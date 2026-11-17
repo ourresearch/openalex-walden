@@ -1279,3 +1279,28 @@ def test_a_seeded_none_or_unsure_is_asked_again_only_when_its_list_or_printed_na
     items = {e: asked for e, asked in d.rows("SELECT entry_id, asked FROM ia_jev_items")}
     assert "1|smith|ann" not in items and "11|pak|jo" not in items
     assert items["2|lee|bo"] is True and items["19|bee|ann"] is True
+
+
+def test_a_link_only_a_curation_added_is_not_evidence_of_who_a_grants_investigator_is():
+    """oxjob #2144: people.sql's paper_authors (the routes' "the grant's papers", the model's funded, Jev's on_a_paper_this_grant_funded)
+    leaves out a (work, grant) pair Nightly Grants' audit says only a person's link curation produced (curations, ADDED). A curated pair
+    a leg also computes (ALREADY_LINKED) stays, as does a pinned list's add and a curation row on another grant."""
+    d = Duck()
+    c = d.con
+    c.execute("CREATE TABLE openalex.awards.work_awards (work_id BIGINT, award STRUCT(id VARCHAR))")
+    c.execute("INSERT INTO openalex.awards.work_awards VALUES (100, {'id': 'https://openalex.org/G1'}), (101, {'id': 'https://openalex.org/G1'}), "
+              "(102, {'id': 'https://openalex.org/G1'}), (103, {'id': 'https://openalex.org/G2'})")
+    c.execute("CREATE TABLE openalex.works.work_authors (work_id BIGINT, author_id BIGINT)")
+    c.execute("INSERT INTO openalex.works.work_authors VALUES (100, 10), (101, 11), (102, 12), (103, 13)")
+    c.execute("CREATE TABLE ia_people (award_id BIGINT)")
+    c.execute("INSERT INTO ia_people VALUES (1), (2)")
+    c.execute("CREATE TABLE openalex.awards.work_award_list_audit (action VARCHAR, list_name VARCHAR, served_work_id BIGINT, "
+              "award_stable_id BIGINT, status VARCHAR)")
+    c.execute("""INSERT INTO openalex.awards.work_award_list_audit VALUES
+                 ('ADD', 'curations', 101, 1, 'ADDED'),            -- only the curation links 101 to G1: left out
+                 ('ADD', 'curations', 102, 1, 'ALREADY_LINKED'),   -- a leg computes it too: stays
+                 ('ADD', 'funder_list', 103, 2, 'ADDED'),          -- a pinned list's add: stays
+                 ('ADD', 'curations', 100, 2, 'ADDED')""")          # a curation on another grant: (100, G1) stays
+    stmt = next(s for s in iaa.statements(iaa.fill(SQL["people.sql"], PINS)) if "ia_paper_authors" in s)
+    c.execute(d.sqlglot.transpile(stmt, read="spark", write="duckdb")[0])
+    assert d.rows("SELECT award_id, work_id, author_id FROM ia_paper_authors ORDER BY 1, 2") == [(1, 100, 10), (1, 102, 12), (2, 103, 13)]

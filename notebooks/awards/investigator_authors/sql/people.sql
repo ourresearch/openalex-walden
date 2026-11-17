@@ -51,9 +51,13 @@ FROM (SELECT DISTINCT try_cast(regexp_extract(id, '([0-9]+)$', 1) AS BIGINT) AS 
 WHERE orcid IS NOT NULL
 ;
 -- Shared piece: the authors of the papers each grant funded (work_awards -> work_authors, the one source for "authors of a paper").
+-- Not a (work, grant) pair only a person's link curation produced (oxjob #2144: Nightly Grants' audit reads ADDED; a pair a leg also
+-- computes reads ALREADY_LINKED and stays): adding one's own paper to a grant must not become evidence of being its investigator.
 CREATE OR REPLACE TABLE __P__paper_authors CLUSTER BY (award_id) AS
 SELECT DISTINCT w.award_id, w.work_id, a.author_id
 FROM (SELECT try_cast(regexp_extract(award.id, '([0-9]+)$', 1) AS BIGINT) AS award_id, work_id FROM openalex.awards.work_awards) w
 LEFT SEMI JOIN (SELECT DISTINCT award_id FROM __P__people) p ON p.award_id = w.award_id
+LEFT ANTI JOIN (SELECT served_work_id, award_stable_id FROM openalex.awards.work_award_list_audit
+                WHERE list_name = 'curations' AND status = 'ADDED') c ON c.served_work_id = w.work_id AND c.award_stable_id = w.award_id
 JOIN openalex.works.work_authors a ON a.work_id = w.work_id
 WHERE a.author_id IS NOT NULL
