@@ -28,7 +28,8 @@
 # MAGIC - *nothing back*: under `min_stored_share` (50%) of 100+ fetches stored or a clear answer (404/410);
 # MAGIC - *nothing useful*: stored PDFs plus stored HTML × the host's 30-day useful-per-stored-HTML share in
 # MAGIC   the funnel, plus answers, under `min_expected_useful_share` (20%) of 100+ fetches (shells and login
-# MAGIC   pages served as 200: Parseland only runs later, so its history stands in);
+# MAGIC   pages served as 200: Parseland only runs later, so its history stands in). A PDF campaign sets
+# MAGIC   `html_useful_share` 0, so a host that answers its PDF links with pages is stopped (oxjob #2370);
 # MAGIC - *too expensive*: estimated Zyte $ per 1,000 stored-or-answer fetches over `max_usd_per_1k_stored`
 # MAGIC   ($15), unless the host is in `allow_hosts`.
 # MAGIC A wave where 90%+ of 200+ fetches failed across 3+ hosts pauses the whole campaign instead (the
@@ -101,6 +102,7 @@ DEFAULTS = {
     "min_fetches_judged": 100,
     "min_stored_share": 0.5,
     "min_expected_useful_share": 0.2,
+    "html_useful_share": None,       # None = the host's 30-day funnel share; a PDF campaign sets 0 (oxjob #2370)
     "max_usd_per_1k_stored": 15.0,
     "allow_hosts": [],
     "campaign_fail_share": 0.9,
@@ -423,8 +425,11 @@ def judge_hosts(c, s, wv):
     camp = sq(c["campaign"])
     good = "outcome IN ('stored', 'answer')"
     # expected useful: stored PDFs count in full, stored HTML at the host's useful-per-stored-HTML share
+    # (or at the campaign's html_useful_share: 0 for a PDF campaign, where a page in place of the file is a miss)
+    fixed_html = s["html_useful_share"]
+    html = "coalesce(r_html, 1.0)" if fixed_html is None else f"{float(fixed_html)!r}D"
     expected = ("CASE WHEN outcome = 'answer' OR (outcome = 'stored' AND content_type = 'pdf') THEN 1.0 "
-                "WHEN outcome = 'stored' THEN coalesce(r_html, 1.0) ELSE 0.0 END")
+                f"WHEN outcome = 'stored' THEN {html} ELSE 0.0 END")
     stats = q(f"""
       WITH f AS (   -- the scoreboard funnel (#1789), first attempts: organic ('first') and campaigns' own ('campaign')
         SELECT host,
@@ -460,9 +465,11 @@ def judge_hosts(c, s, wv):
         if not reason and n >= s["min_fetches_judged"] and g < s["min_stored_share"] * n:
             reason = f"nothing back: {g}/{n} fetches stored or a clear 404"
         # without funnel history r_html counts as 1, which "nothing back" already covers
-        if not reason and r.r_html is not None and n >= s["min_fetches_judged"] and e < s["min_expected_useful_share"] * n:
-            reason = (f"nothing useful: ~{e:.0f}/{n} fetches expected useful (host's 30-day useful share of "
-                      f"stored HTML {r.r_html:.0%})")
+        html_share = r.r_html if fixed_html is None else float(fixed_html)
+        if not reason and html_share is not None and n >= s["min_fetches_judged"] and e < s["min_expected_useful_share"] * n:
+            reason = (f"nothing useful: ~{e:.0f}/{n} fetches expected useful ("
+                      + ("host's 30-day useful share of " if fixed_html is None else "campaign's share for ")
+                      + f"stored HTML {html_share:.0%})")
         usd_per_1k = r.usd * s["cost_margin"] / r.cg * 1000 if r.cg else 0
         if (not reason and r.host not in s["allow_hosts"] and r.cn >= s["min_fetches_judged"]
                 and usd_per_1k > s["max_usd_per_1k_stored"]):
