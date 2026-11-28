@@ -7,9 +7,10 @@
 # MAGIC (`work_topics_v2`, which keeps a row for not-classifiable works too), newest first (highest id), at most `max_works`; the rest
 # MAGIC waits for the next night. Then (oxjob #2085) works whose text changed since they were scored: the row's `text_key` (key of the
 # MAGIC text it was scored on) differs from today's, at most `max_rescore` and within `max_works` (`rescore = true`; MergeTopicsV2
-# MAGIC updates their rows), the longest-scored first (oldest `updated_datetime`; newest-id-first left older works waiting behind
-# MAGIC every surge). The key (oxjob #2515, `text_key.py`) hashes the scorer's input normalised (letters, marks and digits, lower
-# MAGIC case, no markup, no leading "Abstract" heading), so a cleanup that only tidies the text queues nothing; a row still
+# MAGIC updates their rows), abstract removed or gained first (oxjob #2704), then the longest-scored first (oldest `updated_datetime`;
+# MAGIC newest-id-first left older works waiting behind every surge). The key (oxjob #2515, `text_key.py`) hashes the scorer's input
+# MAGIC normalised (letters, marks and digits, lower case, no markup, no "\n"-style escapes, no leading "Abstract" heading), so a
+# MAGIC cleanup that only tidies the text queues nothing; a row still
 # MAGIC holding #2085's raw key counts as current while its raw text is unchanged. A work whose text changed tonight is re-stamped tonight anyway, so its
 # MAGIC new topics add no re-stamp. Venue is not in the key (1.3-1.5M venue-only changes a night, mostly source re-matching). Rows with
 # MAGIC a NULL `text_key` are never re-queued. Fields are the corpus pass's: title, abstract cut to 4,000 characters, venue = primary
@@ -97,12 +98,20 @@ cand = f"""SELECT * FROM (
   FROM {WORKS} w LEFT JOIN (SELECT work_id, text_key, updated_datetime FROM {TARGET}) v ON v.work_id = w.id
   WHERE {scorable}""" + (f" AND w.id IN (SELECT id FROM {FORCE})" if FORCE else "") + f"""
 ) WHERE NOT rescore OR ({changed})"""
-# New works newest first; re-scores longest-scored first (oxjob #2515: newest-first starved older works behind every surge).
-# Ties (a whole scoring run shares one timestamp) break on a hash that changes daily, so no work is always last.
-ORDER = "ORDER BY CASE WHEN rescore THEN scored_at END NULLS LAST, CASE WHEN rescore THEN xxhash64(work_id, current_date()) END, work_id DESC"
+# oxjob #2704: re-scores whose abstract was removed (none now) or gained (the row was scored on the title alone, and the
+# title is unchanged) go first: a removed abstract was usually wrong (another record's text, page chrome), so those
+# topics are the most wrong. Computed on the queued rows only.
+title_only_key = K.text_key_sql("title", "CAST(NULL AS STRING)", ABSTRACT_CUT)
+cand = f"""SELECT *, CASE WHEN rescore AND (coalesce(length(abstract), 0) = 0 OR served_key = {title_only_key}) THEN 0 ELSE 1 END AS prio
+FROM ({cand})"""
+# New works newest first; re-scores abstract removed or gained first, then longest-scored first (oxjob #2515:
+# newest-first starved older works behind every surge). Ties (a whole scoring run shares one timestamp) break on a hash
+# that changes daily, so no work is always last.
+ORDER = ("ORDER BY CASE WHEN rescore THEN prio END, CASE WHEN rescore THEN scored_at END NULLS LAST, "
+         "CASE WHEN rescore THEN xxhash64(work_id, current_date()) END, work_id DESC")
 if DRY:
-    cnt = spark.sql(f"SELECT count_if(NOT rescore) AS new, count_if(rescore) AS changed FROM ({cand})").collect()[0]
-    dbutils.notebook.exit(f"dry run: {cnt.new:,} unscored, {cnt.changed:,} to re-score")
+    cnt = spark.sql(f"SELECT count_if(NOT rescore) AS new, count_if(rescore) AS changed, count_if(rescore AND prio = 0) AS prio0 FROM ({cand})").collect()[0]
+    dbutils.notebook.exit(f"dry run: {cnt.new:,} unscored, {cnt.changed:,} to re-score ({cnt.prio0:,} abstract removed or gained)")
 # One pass over the base (critical path): the newest max_works of each kind, with each kind's full count for the log.
 spark.sql(f"""CREATE OR REPLACE TABLE {CAND} COMMENT 'Topics nightly (oxjob #2085): queue candidates of the last run' AS
 SELECT *, count(*) OVER (PARTITION BY rescore) AS n_kind FROM ({cand})
