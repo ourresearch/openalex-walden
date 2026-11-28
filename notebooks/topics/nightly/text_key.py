@@ -6,10 +6,14 @@ stay the same when a cleanup only tidies them. #2085 hashed the raw title and ab
 capped at 1M a night.
 
 The key hashes the scorer's input, normalised: the title and the abstract cut at the scorer's cut (topics 4,000,
-keywords 6,000 characters) exactly as the scorer reads them, then markup tags and punctuation entities dropped, lower
-case, letters, marks and digits only, whitespace collapsed, and a leading abstract heading ("Abstract", Wiley's
-"A BSTRACT", "Summary", "Résumé", "摘要", ...) removed. A gained or lost abstract and any change to the words of the
-title or of the abstract the scorer reads still change the key. Cutting before normalising keeps the regex work bounded
+keywords 6,000 characters) exactly as the scorer reads them, then backslash escapes written as two characters (\\n \\r
+\\t \\b \\f) blanked, markup tags and punctuation entities dropped, lower case, letters, marks and digits only, whitespace
+collapsed, and a leading abstract heading ("Abstract", Wiley's "A BSTRACT", "Summary", "Résumé", "摘要", ...) removed.
+(oxjob #2704: without the escape step a literal "\\n" kept its letter n, so #2396's decoding of legacy repository
+escapes, night 2026-11-26, re-queued ~1.6M topic and ~2.3M keyword rows whose words had not changed. A LaTeX command
+such as "\\theta" loses its first letter in the key too; the key only has to change when the words do.)
+A gained or lost abstract and any change to the words of the title or of the abstract the scorer reads still change
+the key. Cutting before normalising keeps the regex work bounded
 and makes the key a function of the raw key's input, so a row's raw key always maps to one normalised key.
 (A heading strip on an abstract longer than the cut shifts a few characters into the window, so that work is
 re-scored once.)
@@ -27,7 +31,8 @@ CJK_HEADINGS = ("摘要", "要旨", "초록")
 
 def norm_sql(col):
     """SQL: the normalised text of column/expression `col` ('' for NULL)."""
-    s = f"regexp_replace(regexp_replace(coalesce({col}, ''), '(?i)&lt;', '<'), '(?i)&gt;', '>')"     # escaped markup
+    s = f"regexp_replace(coalesce({col}, ''), '\\\\\\\\[nrtbf]', ' ')"                                # escapes, as two characters
+    s = f"regexp_replace(regexp_replace({s}, '(?i)&lt;', '<'), '(?i)&gt;', '>')"                     # escaped markup
     s = f"regexp_replace({s}, '</?[A-Za-z][^<>]{{0,200}}>', ' ')"                                    # markup tags
     s = f"regexp_replace({s}, '(?i)&(amp|quot|apos|nbsp|#160|#x0*a0);', ' ')"                       # punctuation entities
     s = f"regexp_replace(lower({s}), '[^\\\\p{{L}}\\\\p{{M}}\\\\p{{N}}]+', ' ')"                     # letters, marks, digits

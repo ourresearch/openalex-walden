@@ -6,9 +6,10 @@
 # MAGIC seeded from the full-corpus retag + the 2026-09-30 catch-up) and no row in the served table (`target`). Then (oxjob #2085)
 # MAGIC works whose text changed since they were tagged: the tagged record's `text_key` (key of the text it was tagged on) differs
 # MAGIC from today's, at most `max_retag` and within `max_works` (`retag = true`; AppendKeywords updates, inserts or deletes their
-# MAGIC served row), the longest-tagged first (oldest `tagged_at`; newest-first left older works waiting behind every surge). The
-# MAGIC key (oxjob #2515, the topics queue's `text_key.py`) hashes the tagger's input normalised (letters, marks and digits,
-# MAGIC lower case, no markup, no leading "Abstract" heading), so a cleanup that only tidies the text queues nothing; a record
+# MAGIC served row), abstract removed or gained first (oxjob #2704), then the longest-tagged first (oldest `tagged_at`; newest-first
+# MAGIC left older works waiting behind every surge). The key (oxjob #2515, the topics queue's `text_key.py`) hashes the tagger's
+# MAGIC input normalised (letters, marks and digits, lower case, no markup, no "\n"-style escapes, no leading "Abstract" heading),
+# MAGIC so a cleanup that only tidies the text queues nothing; a record
 # MAGIC still holding #2085's raw key counts as current while its raw text is unchanged. Their new keywords re-stamp the work at the next
 # MAGIC End 2 End. A NULL `text_key` is never re-queued; venue is not in the key. A work tagged with no keywords is re-tagged
 # MAGIC only when its text changes. xpac included, as in the corpus run. Fields are the corpus run's: title, abstract cut to
@@ -123,13 +124,20 @@ cand = f"""SELECT * FROM (
     WHERE NOT coalesce(w.primary_location.provenance = 'crossref' AND w.primary_location.raw_type = 'component', false)""" + (f"""
       AND w.id IN (SELECT id FROM {FORCE})""" if FORCE else "") + f"""
 ) WHERE NOT {'served' if FORCE else 'retag'} OR ({changed})"""
+# oxjob #2704: re-tags whose abstract was removed (none now) or gained (tagged on the title alone, title unchanged) go
+# first: a removed abstract was usually wrong, so those keywords are the most wrong. Computed on the queued rows only.
+title_only_key = K.text_key_sql("title", "CAST(NULL AS STRING)", ABSTRACT_CUT)
+cand = f"""SELECT *, CASE WHEN retag AND (coalesce(length(abstract), 0) = 0 OR tagged_key = {title_only_key}) THEN 0 ELSE 1 END AS prio
+FROM ({cand})"""
 if DRY:
-    cnt = spark.sql(f"SELECT count_if(NOT retag) AS new, count_if(retag) AS changed FROM ({cand})").collect()[0]
-    dbutils.notebook.exit(f"dry run: {cnt.new:,} untagged, {cnt.changed:,} to tag again")
+    cnt = spark.sql(f"SELECT count_if(NOT retag) AS new, count_if(retag) AS changed, count_if(retag AND prio = 0) AS prio0 FROM ({cand})").collect()[0]
+    dbutils.notebook.exit(f"dry run: {cnt.new:,} untagged, {cnt.changed:,} to tag again ({cnt.prio0:,} abstract removed or gained)")
 # One pass over openalex_works: the newest max_works of each kind, with each kind's full count for the log.
-# New works newest first; re-tags longest-tagged first (oxjob #2515: newest-first starved older works behind every surge).
-# Ties (the corpus run tagged ~400M works at one timestamp) break on a hash that changes daily, so no work is always last.
-order = "ORDER BY CASE WHEN retag THEN tagged_at END NULLS LAST, CASE WHEN retag THEN xxhash64(id, current_date()) END, created_date DESC, id DESC"
+# New works newest first; re-tags abstract removed or gained first, then longest-tagged first (oxjob #2515: newest-first
+# starved older works behind every surge). Ties (the corpus run tagged ~400M works at one timestamp) break on a hash that
+# changes daily, so no work is always last.
+order = ("ORDER BY CASE WHEN retag THEN prio END, CASE WHEN retag THEN tagged_at END NULLS LAST, "
+         "CASE WHEN retag THEN xxhash64(id, current_date()) END, created_date DESC, id DESC")
 spark.sql(f"""CREATE OR REPLACE TABLE {CAND} COMMENT 'Keywords nightly (oxjob #2085): queue candidates of the last run' AS
 SELECT *, count(*) OVER (PARTITION BY retag) AS n_kind FROM ({cand})
 QUALIFY row_number() OVER (PARTITION BY retag {order}) <= {MAX_WORKS}""")
