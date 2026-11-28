@@ -11,7 +11,7 @@
 # MAGIC newest-id-first left older works waiting behind every surge). The key (oxjob #2515, `text_key.py`) hashes the scorer's input
 # MAGIC normalised (letters, marks and digits, lower case, no markup, no "\n"-style escapes, no leading "Abstract" heading), so a
 # MAGIC cleanup that only tidies the text queues nothing; a row still
-# MAGIC holding #2085's raw key counts as current while its raw text is unchanged. A work whose text changed tonight is re-stamped tonight anyway, so its
+# MAGIC holding #2085's raw key (or #2515's, oxjob #2704) counts as current while its text still matches it. A work whose text changed tonight is re-stamped tonight anyway, so its
 # MAGIC new topics add no re-stamp. Venue is not in the key (1.3-1.5M venue-only changes a night, mostly source re-matching). Rows with
 # MAGIC a NULL `text_key` are never re-queued. Fields are the corpus pass's: title, abstract cut to 4,000 characters, venue = primary
 # MAGIC location's source name. Shards `pmod(hash(work_id), n)` with n = ceil(works / shard_works).
@@ -88,8 +88,10 @@ scorable = "(length(trim(w.title)) > 0 OR length(w.abstract) > 0)"   # = the cor
 # title>": its topics would be its article's again, and the 7.5M of the backfill night would fill the queue for three nights
 scorable += " AND NOT coalesce(w.primary_location.provenance = 'crossref' AND w.primary_location.raw_type = 'component', false)"
 # new = no row yet; rescore = a row scored on other text (oxjob #2085), or forced (every served work in FORCE). A row keyed
-# before #2515 holds the raw key (K.raw_key_sql): it is current while either key matches.
-changed = "true" if FORCE_RESCORE else "served_key IS NOT NULL AND served_key <> raw_key AND served_key <> text_key"
+# before #2515 holds the raw key (K.raw_key_sql), one keyed before #2704 #2515's (K.prev_key_sql, which differs from
+# today's only on text with an escape, so it is computed only there): it is current while the key it holds matches.
+prev_ok = f"CASE WHEN {K.has_escape_sql('title', 'abstract', ABSTRACT_CUT)} THEN served_key = {K.prev_key_sql('title', 'abstract', ABSTRACT_CUT)} ELSE false END"
+changed = "true" if FORCE_RESCORE else f"served_key IS NOT NULL AND served_key <> raw_key AND served_key <> text_key AND NOT ({prev_ok})"
 cand = f"""SELECT * FROM (
   SELECT w.id AS work_id, w.title, substr(w.abstract, 1, {ABSTRACT_CUT}) AS abstract, w.primary_location.source.display_name AS venue,
          v.work_id IS NOT NULL AS rescore, v.text_key AS served_key, v.updated_datetime AS scored_at,
@@ -98,11 +100,14 @@ cand = f"""SELECT * FROM (
   FROM {WORKS} w LEFT JOIN (SELECT work_id, text_key, updated_datetime FROM {TARGET}) v ON v.work_id = w.id
   WHERE {scorable}""" + (f" AND w.id IN (SELECT id FROM {FORCE})" if FORCE else "") + f"""
 ) WHERE NOT rescore OR ({changed})"""
-# oxjob #2704: re-scores whose abstract was removed (none now) or gained (the row was scored on the title alone, and the
-# title is unchanged) go first: a removed abstract was usually wrong (another record's text, page chrome), so those
-# topics are the most wrong. Computed on the queued rows only.
-title_only_key = K.text_key_sql("title", "CAST(NULL AS STRING)", ABSTRACT_CUT)
-cand = f"""SELECT *, CASE WHEN rescore AND (coalesce(length(abstract), 0) = 0 OR served_key = {title_only_key}) THEN 0 ELSE 1 END AS prio
+# oxjob #2704: re-scores whose abstract is now empty (removed, or a title edit on a work that never had one) or that were
+# scored on the title alone and now have an abstract (gained; title unchanged) go first: a removed abstract was usually
+# wrong (another record's text, page chrome), so those topics are the most wrong. A heuristic: the row does not record
+# whether it was scored with an abstract. Computed on the queued rows only.
+no_abstract = f"{K.abstract_norm_sql('abstract', ABSTRACT_CUT)} = ''"
+title_only = (f"served_key IN ({K.text_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)}, "
+              f"{K.raw_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)}, {K.prev_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)})")
+cand = f"""SELECT *, CASE WHEN rescore AND ({no_abstract} OR {title_only}) THEN 0 ELSE 1 END AS prio
 FROM ({cand})"""
 # New works newest first; re-scores abstract removed or gained first, then longest-scored first (oxjob #2515:
 # newest-first starved older works behind every surge). Ties (a whole scoring run shares one timestamp) break on a hash
@@ -111,7 +116,7 @@ ORDER = ("ORDER BY CASE WHEN rescore THEN prio END, CASE WHEN rescore THEN score
          "CASE WHEN rescore THEN xxhash64(work_id, current_date()) END, work_id DESC")
 if DRY:
     cnt = spark.sql(f"SELECT count_if(NOT rescore) AS new, count_if(rescore) AS changed, count_if(rescore AND prio = 0) AS prio0 FROM ({cand})").collect()[0]
-    dbutils.notebook.exit(f"dry run: {cnt.new:,} unscored, {cnt.changed:,} to re-score ({cnt.prio0:,} abstract removed or gained)")
+    dbutils.notebook.exit(f"dry run: {cnt.new:,} unscored, {cnt.changed:,} to re-score ({cnt.prio0:,} first: abstract now empty or gained)")
 # One pass over the base (critical path): the newest max_works of each kind, with each kind's full count for the log.
 spark.sql(f"""CREATE OR REPLACE TABLE {CAND} COMMENT 'Topics nightly (oxjob #2085): queue candidates of the last run' AS
 SELECT *, count(*) OVER (PARTITION BY rescore) AS n_kind FROM ({cand})

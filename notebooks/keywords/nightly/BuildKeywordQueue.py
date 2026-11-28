@@ -10,7 +10,7 @@
 # MAGIC left older works waiting behind every surge). The key (oxjob #2515, the topics queue's `text_key.py`) hashes the tagger's
 # MAGIC input normalised (letters, marks and digits, lower case, no markup, no "\n"-style escapes, no leading "Abstract" heading),
 # MAGIC so a cleanup that only tidies the text queues nothing; a record
-# MAGIC still holding #2085's raw key counts as current while its raw text is unchanged. Their new keywords re-stamp the work at the next
+# MAGIC still holding #2085's raw key (or #2515's, oxjob #2704) counts as current while its text still matches it. Their new keywords re-stamp the work at the next
 # MAGIC End 2 End. A NULL `text_key` is never re-queued; venue is not in the key. A work tagged with no keywords is re-tagged
 # MAGIC only when its text changes. xpac included, as in the corpus run. Fields are the corpus run's: title, abstract cut to
 # MAGIC 6,000 characters, venue = primary location's source name. Shards `pmod(hash(id), n)` with n = ceil(works / shard_works);
@@ -108,8 +108,10 @@ if "text_key" not in {c.name for c in spark.table(TAGGED).schema}:   # oxjob #20
 
 # new = never tagged; retag = tagged before (oxjob #2085) and its text changed since (the tagged record's key), or forced.
 # FORCE (test / backfill) narrows to these works (column id), keeping the pre-#2085 rule that any work not served may be queued.
-# A record keyed before #2515 holds the raw key (K.raw_key_sql): it is current while either key matches.
-changed = "true" if FORCE_RETAG else "tagged_key IS NOT NULL AND tagged_key <> raw_key AND tagged_key <> text_key"
+# A record keyed before #2515 holds the raw key (K.raw_key_sql), one keyed before #2704 #2515's (K.prev_key_sql, which
+# differs from today's only on text with an escape, so it is computed only there): current while the key it holds matches.
+prev_ok = f"CASE WHEN {K.has_escape_sql('title', 'abstract', ABSTRACT_CUT)} THEN tagged_key = {K.prev_key_sql('title', 'abstract', ABSTRACT_CUT)} ELSE false END"
+changed = "true" if FORCE_RETAG else f"tagged_key IS NOT NULL AND tagged_key <> raw_key AND tagged_key <> text_key AND NOT ({prev_ok})"
 cand = f"""SELECT * FROM (
     SELECT w.id, w.title, substr(w.abstract, 1, {ABSTRACT_CUT}) AS abstract, w.primary_location.source.display_name AS journal,
            COALESCE(w.is_xpac, false) AS is_xpac, w.created_date, (t.work_id IS NOT NULL OR k.work_id IS NOT NULL) AS retag,
@@ -124,14 +126,18 @@ cand = f"""SELECT * FROM (
     WHERE NOT coalesce(w.primary_location.provenance = 'crossref' AND w.primary_location.raw_type = 'component', false)""" + (f"""
       AND w.id IN (SELECT id FROM {FORCE})""" if FORCE else "") + f"""
 ) WHERE NOT {'served' if FORCE else 'retag'} OR ({changed})"""
-# oxjob #2704: re-tags whose abstract was removed (none now) or gained (tagged on the title alone, title unchanged) go
-# first: a removed abstract was usually wrong, so those keywords are the most wrong. Computed on the queued rows only.
-title_only_key = K.text_key_sql("title", "CAST(NULL AS STRING)", ABSTRACT_CUT)
-cand = f"""SELECT *, CASE WHEN retag AND (coalesce(length(abstract), 0) = 0 OR tagged_key = {title_only_key}) THEN 0 ELSE 1 END AS prio
+# oxjob #2704: re-tags whose abstract is now empty (removed, or a title edit on a work that never had one) or that were
+# tagged on the title alone and now have an abstract (gained; title unchanged) go first: a removed abstract was usually
+# wrong, so those keywords are the most wrong. A heuristic: the record does not say whether it was tagged with an
+# abstract. Computed on the queued rows only.
+no_abstract = f"{K.abstract_norm_sql('abstract', ABSTRACT_CUT)} = ''"
+title_only = (f"tagged_key IN ({K.text_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)}, "
+              f"{K.raw_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)}, {K.prev_key_sql('title', 'CAST(NULL AS STRING)', ABSTRACT_CUT)})")
+cand = f"""SELECT *, CASE WHEN retag AND ({no_abstract} OR {title_only}) THEN 0 ELSE 1 END AS prio
 FROM ({cand})"""
 if DRY:
     cnt = spark.sql(f"SELECT count_if(NOT retag) AS new, count_if(retag) AS changed, count_if(retag AND prio = 0) AS prio0 FROM ({cand})").collect()[0]
-    dbutils.notebook.exit(f"dry run: {cnt.new:,} untagged, {cnt.changed:,} to tag again ({cnt.prio0:,} abstract removed or gained)")
+    dbutils.notebook.exit(f"dry run: {cnt.new:,} untagged, {cnt.changed:,} to tag again ({cnt.prio0:,} first: abstract now empty or gained)")
 # One pass over openalex_works: the newest max_works of each kind, with each kind's full count for the log.
 # New works newest first; re-tags abstract removed or gained first, then longest-tagged first (oxjob #2515: newest-first
 # starved older works behind every surge). Ties (the corpus run tagged ~400M works at one timestamp) break on a hash that
