@@ -46,6 +46,15 @@ Morning after any walden ship, check the End 2 End result before reading any "af
 acceptance test. Step-by-step (front-load the upstream job, pre-clear, morning checks, the manual-run
 fallback): `docs/runbooks/end2end-guardrails-override.md`.
 
+## Text cleanups: check what they queue for topics and keywords first
+
+The topics and keywords nightlies re-score a work when the key of its title + abstract changes, at most 1M a night
+each (`notebooks/topics/nightly/text_key.py`). A cleanup the key does not see as cosmetic queues every work it touches
+and holds real re-scores back for nights (oxjob #2515: a stripped "Abstract" heading, 5.4M works; #2704: decoded
+`\n` escapes, ~1.6M). Before shipping a change to more than ~1M served titles or abstracts, run
+`python3 scripts/text_key_check.py "<query: id, new title, new abstract>" | dbsql -`. If it queues more than ~1M,
+teach `text_key.py` the new cosmetic step and re-key (#2515 / #2704 `gen_rekey_sql.py`), or price a drain.
+
 ## GPU batch when AWS GPUs are short
 
 For a big one-off GPU job (embeddings, model scoring) that AWS can't supply GPUs for, run it on Modal and land the results
