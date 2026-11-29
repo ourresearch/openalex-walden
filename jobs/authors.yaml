@@ -44,6 +44,12 @@ resources:
             notebook_path: notebooks/authors/SyncAuthorHiddenNames
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
+        # oxjob #2680: the profiles with an approved claim in users-api, copied to Delta; CreateAuthors serves is_claimed
+        - task_key: Sync_Author_Claims
+          notebook_task:
+            notebook_path: notebooks/authors/SyncAuthorClaims
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
         - task_key: Create_Author_Observed_Orcids
           notebook_task:
             notebook_path: notebooks/authors/CreateAuthorObservedOrcids
@@ -68,6 +74,7 @@ resources:
             - task_key: Apply_Author_Orcid_Curations
             - task_key: Create_Author_Observed_Orcids
             - task_key: Sync_Author_Hidden_Names
+            - task_key: Sync_Author_Claims
           notebook_task:
             notebook_path: notebooks/authors/CreateAuthors
             source: GIT
