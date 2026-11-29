@@ -27,6 +27,20 @@
 # MAGIC `mode=report` (the default) writes nothing and prints what a rebuild WOULD add — run it
 # MAGIC quarterly, read the diff, then run `mode=build` if the additions look right.
 # MAGIC
+# MAGIC **Prune (oxjob #2710).** Adding is only half the rule. When a key fix splits a mega-work (#880, #1864), its
+# MAGIC records get their own work ids, the rule no longer captures them, and a listed row would keep dropping a real
+# MAGIC record for good: on 28 Nov 2026, 243,025 findable DataCite records (234K CCDC structures) were still dropped by
+# MAGIC 8 Sep rows. `mode=prune` prints the rows that may leave; `mode=prune_apply` backs them up to a dated table and
+# MAGIC deletes them. A row leaves only when ALL hold:
+# MAGIC - it is this builder's own row (`group_n` set, endpoint not an `oxjob...` label): other jobs' rows on this
+# MAGIC   table (hidden DOIs, takedowns, spam, moved repositories) are never touched;
+# MAGIC - the rule no longer captures its record, and the record sits ALONE on its registry work id (any provenance), so
+# MAGIC   a prune never restores a small collapse;
+# MAGIC - no other row on the table lists the same record; its work id is no merge winner or loser and not deleted;
+# MAGIC - a DataCite record is on DataCite's findable list (`findable_table`) and its DOI is on no served work: a
+# MAGIC   record DataCite has hidden stays dropped (19,374 such 8 Sep rows on 28 Nov, mostly EMSL 10.25582).
+# MAGIC Revert of a prune: `INSERT INTO location_denylist SELECT * FROM <the printed backup table>`.
+# MAGIC
 # MAGIC Counted from the **pre-filter** source (`locations_w_types`), never from
 # MAGIC `locations_mapped` — otherwise the filter hides its own input, groups fall back under the
 # MAGIC threshold, and the list oscillates.
@@ -34,10 +48,14 @@
 # COMMAND ----------
 
 dbutils.widgets.text("threshold", "100", "Locations from one endpoint that make a group junk")
-dbutils.widgets.dropdown("mode", "report", ["report", "build"], "report = print the diff only")
+dbutils.widgets.dropdown("mode", "report", ["report", "build", "prune", "prune_apply"],
+                         "report / prune = print only; build adds rows; prune_apply backs up and removes rows")
+dbutils.widgets.text("findable_table", "openalex.oxlane.oxjob1251_datacite_findable",
+                     "DataCite findable DOIs (one lower-case `doi` column); prune keeps a DataCite record listed unless it is here")
 
 THRESHOLD = int(dbutils.widgets.get("threshold"))
 MODE = dbutils.widgets.get("mode")
+FINDABLE = dbutils.widgets.get("findable_table").strip()
 
 CATALOG = "openalex"
 DENYLIST = f"{CATALOG}.works.location_denylist"
@@ -84,6 +102,81 @@ JOIN grp g ON s.work_id = g.work_id AND s.src = g.src
 """)
 
 # COMMAND ----------
+
+if MODE in ("prune", "prune_apply"):
+    # The rows this builder wrote whose record the rule no longer captures and which now stand alone (header: Prune).
+    spark.sql(f"""
+    CREATE OR REPLACE TEMP VIEW denylist_prune AS
+    WITH own AS (
+      SELECT * FROM {DENYLIST}
+      WHERE group_n IS NOT NULL AND endpoint NOT LIKE 'oxjob%'
+    ),
+    held_elsewhere AS (
+      SELECT DISTINCT provenance, native_id_namespace, native_id FROM {DENYLIST}
+      WHERE group_n IS NULL OR endpoint LIKE 'oxjob%'
+    ),
+    reg AS (
+      SELECT r.provenance, r.native_id_namespace, r.native_id, r.work_id
+      FROM {CATALOG}.works.location_work_ids r
+      LEFT SEMI JOIN own o
+        ON r.provenance = o.provenance AND r.native_id_namespace <=> o.native_id_namespace AND r.native_id = o.native_id
+    ),
+    alone AS (
+      SELECT work_id FROM {CATALOG}.works.location_work_ids
+      WHERE work_id IN (SELECT work_id FROM reg)
+      GROUP BY work_id HAVING COUNT(*) = 1
+    ),
+    blocked_ids AS (
+      SELECT winner_work_id AS id FROM {CATALOG}.works.merged_work_ids
+      UNION SELECT loser_work_id FROM {CATALOG}.works.merged_work_ids
+      UNION SELECT id FROM {CATALOG}.works.merged_work_ids_map
+      UNION SELECT merge_into_id FROM {CATALOG}.works.merged_work_ids_map
+      UNION SELECT work_id FROM {CATALOG}.works.deleted_works
+      UNION SELECT work_id FROM own
+    ),
+    served_dois AS (
+      SELECT DISTINCT lower(regexp_replace(doi, '^https://doi.org/', '')) AS doi
+      FROM {CATALOG}.works.openalex_works WHERE doi IS NOT NULL
+    )
+    SELECT o.*, reg.work_id AS work_id_now
+    FROM own o
+    JOIN reg ON reg.provenance = o.provenance AND reg.native_id_namespace <=> o.native_id_namespace
+            AND reg.native_id = o.native_id
+    JOIN alone a ON a.work_id = reg.work_id
+    LEFT ANTI JOIN denylist_candidates c
+      ON c.provenance = o.provenance AND c.native_id_namespace <=> o.native_id_namespace AND c.native_id = o.native_id
+    LEFT ANTI JOIN held_elsewhere h
+      ON h.provenance = o.provenance AND h.native_id_namespace <=> o.native_id_namespace AND h.native_id = o.native_id
+    LEFT ANTI JOIN blocked_ids b ON b.id = reg.work_id
+    WHERE o.provenance <> 'datacite'
+       OR (lower(o.native_id) IN (SELECT doi FROM {FINDABLE})
+           AND lower(o.native_id) NOT IN (SELECT doi FROM served_dois))
+    """)
+    print(f"Listed locations the rule no longer captures, alone on their work id, free to leave: "
+          f"{spark.table('denylist_prune').count():,}")
+    display(spark.sql("""
+        SELECT endpoint, provenance, COUNT(*) AS locations FROM denylist_prune
+        GROUP BY endpoint, provenance ORDER BY locations DESC LIMIT 40
+    """))
+    if MODE == "prune":
+        print("mode=prune — nothing written. Re-run with mode=prune_apply to back up and remove these rows.")
+        dbutils.notebook.exit("prune-report-only")
+    stamp = spark.sql("SELECT date_format(current_timestamp(), 'yyyyMMdd_HHmmss') AS t").first().t
+    backup = f"{CATALOG}.transient.location_denylist_pruned_{stamp}"
+    spark.sql(f"""CREATE TABLE {backup} AS
+        SELECT provenance, native_id_namespace, native_id, work_id, endpoint, group_n, listed_at FROM denylist_prune""")
+    n_backup = spark.table(backup).count()
+    deleted = spark.sql(f"""
+        MERGE INTO {DENYLIST} t USING {backup} b
+          ON t.provenance = b.provenance AND t.native_id_namespace <=> b.native_id_namespace
+         AND t.native_id = b.native_id AND t.endpoint = b.endpoint AND t.group_n IS NOT NULL
+        WHEN MATCHED THEN DELETE
+    """).collect()[0].num_deleted_rows
+    print(f"Backed up {n_backup:,} rows to {backup}; deleted {deleted:,} from {DENYLIST}.")
+    print(f"Revert: INSERT INTO {DENYLIST} SELECT * FROM {backup}")
+    if deleted != n_backup:
+        raise Exception(f"deleted {deleted:,} != backed up {n_backup:,}: check, then revert from {backup}")
+    dbutils.notebook.exit(f"pruned {deleted}")
 
 if spark.catalog.tableExists(DENYLIST):
     new_rows = spark.sql(f"""
