@@ -101,10 +101,10 @@ GATE_GLUE = (
     r'|(?iu:Abstract|Background|Backgrounds|Objective|Objectives|Aim|Aims|Purpose|Purposes|Method|Methods|Methodology|Result|Results|Conclusion|Conclusions|Introduction|Discussion|Findings|Design|Setting|Settings|Participants|Patients|Intervention|Interventions|Measurements|Significance|Limitations|Implications|Context|Highlights|Summary|Keywords|Resumen|Resumo|Objetivo|Objetivos|Metodología|Metodologia|Método|Métodos|Resultados|Conclusión|Conclusiones|Conclusão|Conclusões|Introducción|Introdução|Contexte|Méthodes|Résultats|Hintergrund|Methoden|Ergebnisse|Schlussfolgerung|Schlussfolgerungen|Zusammenfassung|Fazit|Résumé)\p{M}*:\p{L}'
     r'|(Background|Objectives?|Aims?|Purpose|Methods|Methodology|Results|Conclusions?|Introduction|Discussion|Findings|Highlights)[A-Z][a-z]'
 )
-# oxjob #2729: a soft hyphen, ZWSP, word joiner or BOM anywhere, a direction mark between two letters, or a hyphen +
-# space before a lowercase letter ('deficien- cies'); broad on purpose, the cleaner decides.
-GATE_HIDDEN = r"[\x{00AD}\x{200B}\x{2060}\x{FEFF}]|[\p{L}\p{M}\x{200C}\x{200D}][\x{200E}\x{200F}]+\p{L}|\p{L}\p{M}*[-\x{2010}] \p{Ll}"
-GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN})"
+# oxjob #2729: invisible characters and line-break hyphens ('my\u00adocardial', 'deficien- cies'); the gate lives in
+# dlt_utils, shared with CleanLocationAbstracts; broad on purpose, the cleaner decides.
+from openalex.dlt.text_clean import GATE_HIDDEN_WORDS
+GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN_WORDS})"
 
 print(f"source  : {SOURCE_TABLE}")
 print(f"stage   : {STAGE_TABLE}")
@@ -242,8 +242,8 @@ for chunk in range(N_CHUNKS):
 
 # COMMAND ----------
 
-from openalex.dlt.text_clean import fix_hidden_words, space_sentence_joins
-from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type, clean_abstract_text
+from openalex.dlt.text_clean import space_sentence_joins
+from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type, clean_if_hidden_words
 import pandas as pd
 
 
@@ -254,9 +254,11 @@ def _spaced_features(abstract: pd.Series, index: pd.Series) -> pd.DataFrame:
     rebuilt from the new text (#191.1); every other row keeps its text and index as they are, and no row is dropped."""
     rows = []
     for a, i in zip(abstract, index):
-        h = fix_hidden_words(a) if isinstance(a, str) else a
-        n = (clean_abstract_text(a) if h != a else space_sentence_joins(a)) if isinstance(a, str) else a
-        rows.append((n, _inverted_index_from_cleaned(n)) if isinstance(a, str) and n and n != a else (a, i))
+        if not isinstance(a, str):
+            rows.append((a, i))
+            continue
+        n = clean_if_hidden_words(a) or space_sentence_joins(a)
+        rows.append((n, _inverted_index_from_cleaned(n)) if n and n != a else (a, i))
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
 

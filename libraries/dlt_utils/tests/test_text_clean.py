@@ -578,20 +578,20 @@ def test_line_break_compounds_and_coordinations_kept():
 
 
 def test_line_break_joins_never_chain_past_the_table(monkeypatch=None):
-    saved = tc._LINE_BREAK_PAIRS
-    tc._LINE_BREAK_PAIRS = frozenset({"re\tcover", "cover\tage"})
+    saved = tc._word_table(tc._LINE_BREAK_PAIRS_FILE)
+    tc._TABLES[tc._LINE_BREAK_PAIRS_FILE] = frozenset({"re\tcover", "cover\tage"})
     try:
         assert tc.join_line_break_splits("the re- cover- age here") == "the recover- age here"
         assert tc.join_line_break_splits("to re- cover after a pre-cover") == "to recover after a pre-cover"
         assert tc.join_line_break_splits("to re- cover after a re-cover") == "to re- cover after a re-cover"
     finally:
-        tc._LINE_BREAK_PAIRS = saved
+        tc._TABLES[tc._LINE_BREAK_PAIRS_FILE] = saved
 
 
 def test_line_break_table_ships():
-    pairs = tc._line_break_pairs()
+    pairs = tc._word_table(tc._LINE_BREAK_PAIRS_FILE)
     assert len(pairs) > 200000 and "deficien\tcies" in pairs and "long\tterm" not in pairs
-    compounds = tc._word_table("soft_hyphen_compounds.tsv.gz")
+    compounds = tc._word_table(tc._SOFT_HYPHEN_COMPOUNDS_FILE)
     assert len(compounds) > 10000 and "thin\tfilm" in compounds and "mol\tecule" not in compounds
 
 

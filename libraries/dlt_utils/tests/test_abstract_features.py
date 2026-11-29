@@ -16,12 +16,13 @@ _ns = {"clean_text": clean_text, "drop_wrap_whitespace": drop_wrap_whitespace, "
        "strip_abstract_heading": strip_abstract_heading, "fix_hidden_words": fix_hidden_words, "re": re}
 for _node in ast.parse(_SRC).body:
     if isinstance(_node, ast.FunctionDef) and _node.name in (
-            "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index"):
+            "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index", "clean_if_hidden_words"):
         exec(compile(ast.get_source_segment(_SRC, _node), "transform.py", "exec"), _ns)
 
 clean_abstract_text = _ns["clean_abstract_text"]
 _inverted_index_from_cleaned = _ns["_inverted_index_from_cleaned"]
 f_generate_inverted_index = _ns["f_generate_inverted_index"]
+clean_if_hidden_words = _ns["clean_if_hidden_words"]
 
 CASES = [
     None,
@@ -150,4 +151,12 @@ def test_escaped_markup_with_hidden_words_idempotent():
         once = clean_abstract_text(raw)
         assert clean_abstract_text(once) == once, raw
         assert f_generate_inverted_index(raw) == _inverted_index_from_cleaned(once), raw
+
+
+def test_stored_text_rebuild_gives_the_cleaner_fixpoint():
+    stored = "Ab\u00adstract. Acute my\u00adocardial damage with deficien- cies.Conclusions were firm here."
+    rebuilt = clean_if_hidden_words(stored)
+    assert rebuilt == clean_abstract_text(stored) and clean_abstract_text(rebuilt) == rebuilt
+    assert clean_if_hidden_words("A plain stored abstract with nothing hidden in it at all.") is None
+    assert clean_if_hidden_words(None) is None
 

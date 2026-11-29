@@ -3,10 +3,10 @@
 # MAGIC # Clean stored location abstracts through the current shared cleaner (oxjob #2689 phase 2, #2729)
 # MAGIC
 # MAGIC A source's `*_works` table keeps each record's abstract as the cleaner of its ingest day left it. New records
-# MAGIC get dlt_utils 0.3.50 (`text_clean.space_sentence_joins`: 'response.Starting' -> 'response. Starting'), but the
+# MAGIC get the current dlt_utils (0.3.50 `space_sentence_joins`: 'response.Starting' -> 'response. Starting'), but the
 # MAGIC stock only changes at a full refresh. This notebook builds, for ONE source, the rows whose stored abstract changes.
-# MAGIC mode=narrow (default): ONLY the sentence-join rule, as CleanAbstractsBackfill's `_spaced_features` (re-running the
-# MAGIC whole cleaner on already-cleaned text is not proven idempotent); the index is rebuilt from the new text (#191.1).
+# MAGIC mode=narrow (default): ONLY the sentence-join rule, as CleanAbstractsBackfill's `_spaced_features` (#2689 kept the
+# MAGIC whole cleaner off already-cleaned text); the index is rebuilt from the new text (#191.1).
 # MAGIC mode=hidden_words (oxjob #2729, dlt_utils 0.3.51): only the rows `fix_hidden_words` changes ('my\u00adocardial' ->
 # MAGIC 'myocardial', 'deficien- cies' -> 'deficiencies'), and those through the whole `clean_abstract_text`, so the stored
 # MAGIC text is the cleaner's fixpoint; on rows its own narrow gate stages. A text that cleans to nothing is left as it is.
@@ -29,8 +29,8 @@ from pyspark.sql import functions as F
 
 import pandas as pd
 
-from openalex.dlt.text_clean import fix_hidden_words, space_sentence_joins
-from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_abstract_text,
+from openalex.dlt.text_clean import GATE_HIDDEN_WORDS, space_sentence_joins
+from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_if_hidden_words,
                                     udf_abstract_features)
 
 
@@ -52,8 +52,7 @@ def _hidden_word_features(abstract: pd.Series) -> pd.DataFrame:
     it be repaired). The new text and its index, or NULLs for every other row."""
     rows = []
     for a in abstract:
-        n = fix_hidden_words(a) if isinstance(a, str) else None
-        n = clean_abstract_text(a) if n is not None and n != a else n
+        n = clean_if_hidden_words(a)
         rows.append((n, _inverted_index_from_cleaned(n)) if n and n != a else (None, None))   # never an empty text
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
@@ -81,7 +80,7 @@ LEDGER_TABLE = f"{BUILD_TABLE}_chunks"
 N_CHUNKS = int(dbutils.widgets.get("chunks"))
 FEATURES = {"narrow": _spaced_features, "hidden_words": _hidden_word_features}.get(MODE, udf_abstract_features)
 
-# The gate of notebooks/maintenance/CleanAbstractsBackfill, byte for byte (copied 28 Nov 2026 from walden 3daa4d9c): broad
+# narrow / full modes: the gate of notebooks/maintenance/CleanAbstractsBackfill before #2729, byte for byte (copied 28 Nov 2026 from walden 3daa4d9c): broad
 # on purpose; the cleaner decides, and only rows whose text changes are kept.
 GATE_ENTITY = r"&[A-Za-z][A-Za-z0-9]*;|&#[0-9]+;|&#[xX][0-9A-Fa-f]+;"
 GATE_TAG = r"<(/[a-zA-Z]|[a-zA-Z])[^>]*>"
@@ -98,11 +97,8 @@ GATE_GLUE = (
     r'|(Background|Objectives?|Aims?|Purpose|Methods|Methodology|Results|Conclusions?|Introduction|Discussion|Findings|Highlights)[A-Z][a-z]'
 )
 GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})"
-# oxjob #2729: a soft hyphen, ZWSP, word joiner or BOM anywhere, a direction mark between letters, or a hyphen + space
-# before a lowercase letter (the rules decide)
-GATE_HIDDEN = r"[\x{00AD}\x{200B}\x{2060}\x{FEFF}]|[\p{L}\p{M}\x{200C}\x{200D}][\x{200E}\x{200F}]+\p{L}|\p{L}\p{M}*[-\x{2010}] \p{Ll}"
-if MODE == "hidden_words":
-    GATE = GATE_HIDDEN
+if MODE == "hidden_words":   # oxjob #2729: its own gate, from dlt_utils (shared with CleanAbstractsBackfill)
+    GATE = GATE_HIDDEN_WORDS
 print(f"source {SOURCE_TABLE} -> {BUILD_TABLE} ({N_CHUNKS} chunks, mode {MODE}, stage {STAGE_TABLE})")
 
 # COMMAND ----------

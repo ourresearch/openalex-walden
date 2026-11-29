@@ -44,6 +44,14 @@ def clean_abstract_text(abstract_string_input, _rounds=3):
 
     return abstract_s if abstract_s else None
 
+def clean_if_hidden_words(abstract_s):
+    """oxjob #2729, for the stored-text rebuilds: the whole cleaner's text when fix_hidden_words changes this stored
+    abstract (so the stored text becomes what ingest gives today), else None (leave the row as it is). A text that
+    cleans to nothing also gives None."""
+    if not isinstance(abstract_s, str) or fix_hidden_words(abstract_s) == abstract_s:
+        return None
+    return clean_abstract_text(abstract_s)
+
 def _inverted_index_from_cleaned(abstract_s):
     """Index builder over ALREADY-CLEANED text. Split out (oxjob #881) so the main UDF does not
     pay a redundant second cleaning pass per abstract."""
