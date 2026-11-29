@@ -305,7 +305,7 @@ def linked_award(retired):
                 "state_candidate (stable_id BIGINT, entity_kind VARCHAR)",
                 "awards_candidate (id BIGINT, provenance VARCHAR, display_name VARCHAR, end_year INTEGER)",
                 "normalization_lookup (funder_id BIGINT, award_key VARCHAR, is_direct BOOLEAN, sharp_key VARCHAR, sharp_eligible BOOLEAN, is_weak BOOLEAN)",
-                "work_normalized (work_id BIGINT, funder_id BIGINT, award_key VARCHAR, nk VARCHAR, sk VARCHAR, priority INTEGER)"):
+                "work_normalized (work_id BIGINT, funder_id BIGINT, award_key VARCHAR, nk VARCHAR, sk VARCHAR)"):
         con.execute("CREATE TABLE " + ddl)
     con.execute(f"""INSERT INTO resolved_observations VALUES ('r',{RECORD},1,{CIHR},'192552_1','1925521','192552',true),
         ('s',{SHELL},2,{CIHR},'mop192552','mop192552','192552',false)""")
@@ -319,7 +319,7 @@ def linked_award(retired):
         con.execute(f"INSERT INTO resolve_candidate VALUES ({RECORD},{RECORD},'ACTIVE'),({SHELL},{SHELL},'ACTIVE')")
         con.execute(f"INSERT INTO awards_candidate VALUES ({SHELL},'crossref_work_funders',NULL,NULL)")
         con.execute(f"INSERT INTO state_candidate VALUES ({SHELL},'SHELL')")
-    con.execute(f"INSERT INTO work_normalized VALUES (1,{CIHR},'mop192552','mop192552','192552',4),(2,{CIHR},'192552','192552','192552',4)")
+    con.execute(f"INSERT INTO work_normalized VALUES (1,{CIHR},'mop192552','mop192552','192552'),(2,{CIHR},'192552','192552','192552')")
     for name, sql in election_sql():
         db.artifact(name, sql)
     return dict(db.rows("SELECT work_id,stable_id FROM work_matches ORDER BY work_id"))

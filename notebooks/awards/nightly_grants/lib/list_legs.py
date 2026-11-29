@@ -21,7 +21,7 @@ from stable_award_ids import ident, literal
 NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
 COLUMN = re.compile(r"[A-Za-z_][A-Za-z_0-9]*")
 NUMBER_LEG = "list_add_number"            # the WorkAwards leg view (work_awards.LEGS) fed by number-kind ADD lists
-KEYS = {"name", "relation", "version", "expected_rows", "tolerance", "kind", "source", "columns", "filter", "priority",
+KEYS = {"name", "relation", "version", "expected_rows", "tolerance", "kind", "source", "columns", "filter",
         "max_unresolved", "max_unmatched", "note"}
 COLUMNS = {("add", "award_id"): ("work_id", "award_id"),
            ("add", "number"): ("work_id", "funder_id", "number"),
@@ -29,7 +29,7 @@ COLUMNS = {("add", "award_id"): ("work_id", "award_id"),
 G = "concat('https://openalex.org/G',{})"
 EMPTY = {
     "add_award": "SELECT CAST(NULL AS STRING) list_name,CAST(NULL AS BIGINT) list_version,CAST(NULL AS STRING) source,"
-                 "CAST(NULL AS INT) priority,CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) award_id WHERE false",
+                 "CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) award_id WHERE false",
     "add_number": "SELECT CAST(NULL AS STRING) list_name,CAST(NULL AS BIGINT) list_version,CAST(NULL AS STRING) source,"
                   "CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) funder_id,CAST(NULL AS STRING) number WHERE false",
     "suppress": "SELECT CAST(NULL AS STRING) list_name,CAST(NULL AS BIGINT) list_version,CAST(NULL AS STRING) source,"
@@ -78,12 +78,11 @@ def specs(config, bound=None):
             source = raw.get("source", name)
             if not isinstance(source, str) or not source:
                 raise ValueError(f"LIST_CONFIG: {name}: bad source")
-            priority = _int(raw.get("priority", 3), name + ".priority", 1)
             out.append(dict(action=action, kind=kind, name=name, relation=ident(raw.get("relation")),
                             version=_int(raw["version"], name + ".version"),
                             expected_rows=_int(raw["expected_rows"], name + ".expected_rows"),
                             tolerance=_int(raw.get("tolerance", 0), name + ".tolerance"),
-                            columns=columns, filter=filt, source=source, priority=priority,
+                            columns=columns, filter=filt, source=source,
                             max_unresolved=_int(raw.get("max_unresolved", 0), name + ".max_unresolved"),
                             max_unmatched=_int(raw.get("max_unmatched", 0), name + ".max_unmatched")))
     return out
@@ -99,7 +98,7 @@ def select_sql(s):
     award = lambda k: f"CAST(regexp_replace(CAST({col(k)} AS STRING),'^https://openalex.org/G','') AS BIGINT)"
     where = " AND ".join(f"{k} = {literal(v) if isinstance(v, str) else int(v)}" for k, v in sorted(s["filter"].items())) or "true"
     head = f"SELECT {literal(s['name'])} list_name,CAST({s['version']} AS BIGINT) list_version,{literal(s['source'])} source,"
-    body = {"add_award": f"CAST({s['priority']} AS INT) priority,CAST({col('work_id')} AS BIGINT) work_id,{award('award_id')} award_id",
+    body = {"add_award": f"CAST({col('work_id')} AS BIGINT) work_id,{award('award_id')} award_id",
             "add_number": f"CAST({col('work_id')} AS BIGINT) work_id,CAST({col('funder_id')} AS BIGINT) funder_id,CAST({col('number')} AS STRING) number",
             "suppress": f"CAST({col('work_id')} AS BIGINT) work_id,{award('award_id')} award_id,CAST({col('reason')} AS STRING) reason"}[_bucket(s)]
     return f"{head}{body} FROM {s['relation']} VERSION AS OF {s['version']} WHERE {where}"
@@ -146,11 +145,11 @@ def bindings(c):
         if r.get("action") not in ("add", "suppress"):
             raise ValueError(f"LIST_CONFIG: binding {r.get('list_name')!r}: action must be add or suppress")
         raw = dict(name=r["list_name"], relation=r["relation"], version=r["version"], expected_rows=r["expected_rows"],
-                   kind=r.get("kind"), tolerance=r.get("tolerance"), source=r.get("source"), priority=r.get("priority"),
+                   kind=r.get("kind"), tolerance=r.get("tolerance"), source=r.get("source"),
                    max_unresolved=r.get("max_unresolved"), max_unmatched=r.get("max_unmatched"),
                    columns=json.loads(r["columns_json"]) if r.get("columns_json") else None,
                    filter=json.loads(r["filter_json"]) if r.get("filter_json") else None)
-        raw = {k: (int(v) if k in ("version", "expected_rows", "tolerance", "priority", "max_unresolved", "max_unmatched") else v)
+        raw = {k: (int(v) if k in ("version", "expected_rows", "tolerance", "max_unresolved", "max_unmatched") else v)
                for k, v in raw.items() if v is not None}
         out[r["action"]].append(raw)
     return out
@@ -196,8 +195,8 @@ def resolve_adds(c):
 
 
 def links_sql(c):
-    """Direct ADD links for work_links (same columns: work_id, stable_id, priority, from_list)."""
-    return f"SELECT work_id,stable_id,priority,true from_list FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED')"
+    """Direct ADD links for work_links (same columns: work_id, stable_id, from_list)."""
+    return f"SELECT work_id,stable_id,true from_list FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED')"
 
 
 def apply(c, survivors, move, unsuppressed):

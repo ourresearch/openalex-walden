@@ -10,26 +10,26 @@ import list_legs
 import nih_fold
 from stable_award_ids import generic_sql
 
-# source view, work field, number field, explode, priority, sharp eligibility, registry mode
-LEGS = [('work_funder','paper_id','award_ids',True,1,False,False),
-        ('grobid','paper_id','funder_award_id',False,2,False,False),
-        ('crossref_work_funders','work_id','award_ids',True,4,True,False),
-        ('funder_reported_links','work_id','award_ids',True,3,False,False),   # funders' own output lists (CreateFunderReportedLinks.sql)
-        ('datacite_work_funders','work_id','award_ids',True,4,True,False),
-        ('europepmc_work_funders','work_id','award_ids',True,4,True,False),
-        ('pubmed_work_funders','work_id','award_ids',True,4,True,False),   # PubMed's own GrantList, paper-side like Europe PMC (oxjob #2544)
-        ('kaken_work_funders','work_id','award_ids',True,3,False,False),
-        ('relink','work_id','target_award_id',False,4,True,True),
-        (list_legs.NUMBER_LEG,'work_id','number',False,4,True,True)]   # number-kind ADD lists (list_legs.py), registry mode like relink
+# source view, work field, number field, explode, sharp eligibility, registry mode
+LEGS = [('work_funder','paper_id','award_ids',True,False,False),
+        ('grobid','paper_id','funder_award_id',False,False,False),
+        ('crossref_work_funders','work_id','award_ids',True,True,False),
+        ('funder_reported_links','work_id','award_ids',True,False,False),   # funders' own output lists (CreateFunderReportedLinks.sql)
+        ('datacite_work_funders','work_id','award_ids',True,True,False),
+        ('europepmc_work_funders','work_id','award_ids',True,True,False),
+        ('pubmed_work_funders','work_id','award_ids',True,True,False),   # PubMed's own GrantList, paper-side like Europe PMC (oxjob #2544)
+        ('kaken_work_funders','work_id','award_ids',True,False,False),
+        ('relink','work_id','target_award_id',False,True,True),
+        (list_legs.NUMBER_LEG,'work_id','number',False,True,True)]   # number-kind ADD lists (list_legs.py), registry mode like relink
 
 
 def leg_sql():
     parts=[]
-    for view,work,number,explode,priority,sharp,registry in LEGS:
+    for view,work,number,explode,sharp,registry in LEGS:
         funder='target_funder_id' if view=='relink' else 'funder_id'
         expr='number' if explode else 'x.'+number
         tail=f'LATERAL VIEW explode(x.{number}) n AS number' if explode else ''
-        parts.append(f"SELECT '{view}' source,x.{work} work_id,x.{funder} source_funder_id,lower({expr}) award_key,{priority} priority,{str(sharp).lower()} sharp_eligible,{str(registry).lower()} is_direct FROM {view}_v x {tail}")
+        parts.append(f"SELECT '{view}' source,x.{work} work_id,x.{funder} source_funder_id,lower({expr}) award_key,{str(sharp).lower()} sharp_eligible,{str(registry).lower()} is_direct FROM {view}_v x {tail}")
     return '\nUNION ALL\n'.join(parts)
 
 
@@ -132,7 +132,7 @@ def run(c):
       LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk""")
     c.artifact('work_election_report',f"""SELECT match_route,elected_pref,generic_targets>1 generic_tie,sharp_targets>1 sharp_tie,count(*) observations,count(DISTINCT work_id) works
       FROM {r}work_matches WHERE stable_id IS NOT NULL GROUP BY 1,2,3,4""")
-    c.artifact('gtr_work_matches',f"""SELECT DISTINCT g.work_id,x.stable_id,3 priority FROM gtr_v g
+    c.artifact('gtr_work_matches',f"""SELECT DISTINCT g.work_id,x.stable_id FROM gtr_v g
       JOIN {r}keys_candidate k ON k.key_type='NATIVE' AND k.namespace='gtr' AND k.source_record_id=cast(g.id AS STRING)
       JOIN {r}resolve_candidate x ON x.owner_id=k.stable_id AND x.status='ACTIVE' WHERE g.work_id IS NOT NULL""")
     c.zero('GTR_NATIVE_UNRESOLVED',f"""SELECT g.id,g.work_id FROM gtr_v g LEFT ANTI JOIN (
@@ -141,19 +141,18 @@ def run(c):
       ON x.source_record_id=cast(g.id AS STRING) WHERE g.work_id IS NOT NULL""")
     c.artifact('work_unmatched',f"SELECT *,CASE WHEN generic_targets>1 OR sharp_targets>1 THEN 'AMBIGUOUS' ELSE 'NO_CANDIDATE' END disposition FROM {r}work_matches WHERE stable_id IS NULL")
     list_legs.resolve_adds(c)
-    c.artifact('work_links',f"""SELECT work_id,stable_id,priority,source='{list_legs.NUMBER_LEG}' from_list FROM {r}work_matches WHERE stable_id IS NOT NULL
-      UNION ALL SELECT work_id,stable_id,priority,false FROM {r}gtr_work_matches
+    c.artifact('work_links',f"""SELECT work_id,stable_id,source='{list_legs.NUMBER_LEG}' from_list FROM {r}work_matches WHERE stable_id IS NOT NULL
+      UNION ALL SELECT work_id,stable_id,false FROM {r}gtr_work_matches
       UNION ALL {list_legs.links_sql(c)}""")
     survivors=work_survivors(c)
     move=bool(c.config.get('move_merged_work_links',True))
     # NEW (09-29): links on merged-away works move to the surviving work, before the one final (work, award) dedupe.
-    c.artifact('work_links_moved',f"""SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,l.stable_id,l.priority,l.from_list
+    c.artifact('work_links_moved',f"""SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,l.stable_id,l.from_list
       FROM {r}work_links l LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id""")
-    c.artifact('work_awards_listed',f"""WITH links AS (SELECT work_id,stable_id,priority FROM {r}work_links_moved)
+    c.artifact('work_awards_listed',f"""WITH links AS (SELECT DISTINCT work_id,stable_id FROM {r}work_links_moved)
       SELECT l.work_id,named_struct('id',concat('https://openalex.org/G',a.id),'display_name',a.display_name,
         'funder_award_id',a.funder_award_id,'funder_id',a.funder.id,'funder_display_name',a.funder.display_name) award,:rid release_id
-      FROM links l JOIN {r}awards_candidate a ON a.id=l.stable_id
-      QUALIFY row_number() OVER(PARTITION BY l.work_id,a.id ORDER BY l.priority)=1""")
+      FROM links l JOIN {r}awards_candidate a ON a.id=l.stable_id""")
     list_legs.apply(c,survivors,move,r+'work_awards_listed')   # -> work_awards_candidate (minus SUPPRESS rows) + list_audit
     c.zero('WORK_MATCH_HAS_DOCUMENT',f"SELECT DISTINCT stable_id FROM {r}work_matches WHERE stable_id IS NOT NULL EXCEPT SELECT id FROM {r}awards_candidate")
     c.zero('WORK_EMITTED_ACTIVE',f"SELECT w.* FROM {r}work_awards_candidate w LEFT ANTI JOIN {r}resolve_candidate e ON w.award.id=concat('https://openalex.org/G',e.owner_id) AND e.status='ACTIVE'")

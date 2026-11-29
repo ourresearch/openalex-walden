@@ -107,7 +107,7 @@ def test_suppress_takes_award_ids_only_and_names_are_unique_across_actions():
 
 def test_defaults():
     s = list_legs.specs({"list_legs": {"add": [{k: v for k, v in KAKEN.items() if k != "source"}]}})[0]
-    assert (s["kind"], s["source"], s["tolerance"], s["priority"], s["max_unresolved"]) == ("award_id", "kaken_direct_v1", 0, 3, 0)
+    assert (s["kind"], s["source"], s["tolerance"], s["max_unresolved"]) == ("award_id", "kaken_direct_v1", 0, 0)
 
 
 # ---------- pinned read ----------
@@ -220,9 +220,46 @@ def test_suppressed_link_keys_follow_merged_works_only_when_moves_are_on():
 # ---------- wiring ----------
 def test_number_leg_is_a_registry_mode_leg_reading_funder_id():
     leg = [l for l in work_awards.LEGS if l[0] == list_legs.NUMBER_LEG]
-    assert leg == [(list_legs.NUMBER_LEG, "work_id", "number", False, 4, True, True)]
+    assert leg == [(list_legs.NUMBER_LEG, "work_id", "number", False, True, True)]
     sql = work_awards.leg_sql()
-    assert "x.funder_id source_funder_id,lower(x.number) award_key,4 priority,true sharp_eligible,true is_direct FROM list_add_number_v x" in sql
+    assert "x.funder_id source_funder_id,lower(x.number) award_key,true sharp_eligible,true is_direct FROM list_add_number_v x" in sql
+
+
+def test_a_work_award_named_by_several_legs_is_listed_once_with_its_award_record():
+    """The links carry no leg rank: every leg, the GtR matches and the lists give (work, award) pairs, and the paper lists
+    each pair once with the award's own record, whichever legs named it (the step's real SQL, run on DuckDB)."""
+    duckdb, sqlglot = pytest.importorskip("duckdb"), pytest.importorskip("sqlglot")
+
+    class Stop(Exception):
+        pass
+
+    class Capture:
+        r, p, nih, config, counts, versions = "", "", False, {}, {}, {}
+        sql_of = {}
+        def guard(self): pass
+        def zero(self, name, query): pass
+        def sql(self, query, *a, **k): return Rows()
+        def artifact(self, name, query, params=None):
+            self.sql_of[name] = query
+            if name == "work_awards_listed":
+                raise Stop
+            return name
+
+    c = Capture()
+    with pytest.raises(Stop):
+        work_awards.run(c)
+    con = duckdb.connect()
+    con.execute("CREATE TABLE work_links_moved (work_id BIGINT, original_work_id BIGINT, stable_id BIGINT, from_list BOOLEAN)")
+    con.execute("""CREATE TABLE awards_candidate (id BIGINT, display_name VARCHAR, funder_award_id VARCHAR,
+                   funder STRUCT(id VARCHAR, display_name VARCHAR))""")
+    # paper 1: award 7 from three legs (one of them on a paper merged into 1) and award 8 from one; paper 2: award 7 once
+    con.execute("INSERT INTO work_links_moved VALUES (1,1,7,false),(1,1,7,false),(1,9,7,true),(1,1,8,false),(2,2,7,false)")
+    con.execute("""INSERT INTO awards_candidate VALUES (7,'Grant seven','R01 7',{'id':'F1','display_name':'NIH'}),
+                   (8,NULL,'8',{'id':'F2','display_name':'NSF'})""")
+    sql = sqlglot.transpile(c.sql_of["work_awards_listed"].replace(":rid", "'r1'"), read="spark", write="duckdb")[0]
+    rows = con.execute(f"SELECT work_id, award.id, award.display_name, release_id FROM ({sql}) ORDER BY 1, 2").fetchall()
+    assert rows == [(1, "https://openalex.org/G7", "Grant seven", "r1"), (1, "https://openalex.org/G8", None, "r1"),
+                    (2, "https://openalex.org/G7", "Grant seven", "r1")]
 
 
 def test_work_awards_unions_adds_before_moves_and_suppresses_after_the_dedupe():
