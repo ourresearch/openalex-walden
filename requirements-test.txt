@@ -1,0 +1,10 @@
+# The offline test suites (notebooks/*/tests, scripts/test_*.py) run the notebooks' Spark SQL on DuckDB through sqlglot.
+# One pinned set, so every local run and every push kit's test gate agrees. DuckDB 2.0 rejects the old `x -> ...` lambda;
+# sqlglot 30.27 and later write DuckDB's `LAMBDA x : ...`. Install: python -m pip install -r requirements-test.txt
+pytest==7.4.4
+duckdb==2.0.1
+sqlglot==30.27.0
+PyYAML==6.0.1
+numpy==2.5.5
+pandas==3.1.1
+requests==2.34.2
