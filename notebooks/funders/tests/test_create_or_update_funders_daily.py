@@ -287,14 +287,14 @@ def test_open_items_log_once_by_content():
 def test_propagation_keeps_remap_and_residue_per_target():
     names = [s.split('\n')[1] for s in CELLS if s.startswith('%sql\n-- propagation_')]
     targets = [n[len('-- propagation_after_'):] for n in names if n.startswith('-- propagation_after_')]
-    assert len(targets) == 11
+    assert len(targets) == 9   # anr and hakai left with their legs (retired 24 Nov, no reader since)
     for t in targets:
         assert any(n in names for n in (f'-- propagation_remap_{t}', f'-- propagation_delete_{t}')), t
 
 
 def test_award_id_junctions_fold_onto_the_winner_then_delete():
     names = [s.split('\n')[1] for s in CELLS if s.startswith('%sql\n-- propagation_')]
-    for t in ('europepmc', 'datacite', 'anr', 'kaken'):
+    for t in ('europepmc', 'datacite', 'kaken'):
         insert, delete, after = (names.index(f'-- propagation_{step}_awards_{t}_work_funders') for step in ('insert', 'delete', 'after'))
         assert insert + 1 == delete == after - 1, t
         s = CELLS[cell(f'-- propagation_insert_awards_{t}_work_funders')]
