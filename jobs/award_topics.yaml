@@ -19,7 +19,7 @@ resources:
         dry_run = true or dev targets (openalex_dev.rohan_lab.awt_*). The Modal queue copy is openalex.transient.awt_queue because the
         apps read openalex.(works|transient) only.
         Replaced (2026-11-08): the BERT tasks award_topics_create_input / _inference / _merge_output (oxjob #123.1; no run in the 60 days
-        to 2026-11-05; DEV-WH + a g5.12xlarge GPU cluster). Their notebooks stay in notebooks/topics/; rollback = the previous version of this file.
+        to 2026-11-05; DEV-WH + a g5.12xlarge GPU cluster). Their notebooks were deleted 2026-11-29; git history keeps them.
       email_notifications:
         on_failure:
           - richard@openalex.org
