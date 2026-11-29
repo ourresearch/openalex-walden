@@ -173,7 +173,7 @@ def test_resign_follows_publish_compat_and_gates_before_replacing():
     assert "IF (SELECT count(*) FROM IDENTIFIER(trim(:prefix) || 'name_lookup_resign_pin') WHERE run_id = ('fd' || trim(:run_id)) AND lookup_rows > 0) = 1 THEN" in s
     replace = s.index('CREATE OR REPLACE TABLE ' + LOOKUP)
     assert s.index('resign_gates_ok') < replace < s.index('funder_names_active')
-    assert s.index('DEEP CLONE') < replace
+    assert 'DEEP CLONE' not in s                         # rollback = RESTORE ... VERSION AS OF, no per-run copy
     for msg in ('duplicate lookup key', 'not an unmerged catalogue funder', 'unchanged funder was altered or lost',
                 'did not mint', 'more than one signature'):
         assert msg in s[:replace], msg
@@ -284,12 +284,11 @@ def test_open_items_log_once_by_content():
     assert "d.run_id=('fd'" not in promote and "d.run_id=('fd'" not in observe
 
 
-def test_propagation_keeps_backup_remap_and_residue_per_target():
+def test_propagation_keeps_remap_and_residue_per_target():
     names = [s.split('\n')[1] for s in CELLS if s.startswith('%sql\n-- propagation_')]
-    targets = [n[len('-- propagation_backup_'):] for n in names if n.startswith('-- propagation_backup_')]
+    targets = [n[len('-- propagation_after_'):] for n in names if n.startswith('-- propagation_after_')]
     assert len(targets) == 11
     for t in targets:
-        assert f'-- propagation_after_{t}' in names, t
         assert any(n in names for n in (f'-- propagation_remap_{t}', f'-- propagation_delete_{t}')), t
 
 
@@ -310,6 +309,12 @@ def test_crossref_junction_keeps_a_merged_funders_rows():
     delete = CELLS[cell('-- propagation_delete_awards_crossref_work_funders')]
     assert "WHEN MATCHED AND m.status='withdrawn' THEN DELETE;" in delete and 'merged_into_id' not in delete.split('MERGE INTO')[1]
     assert "WHERE m.status='withdrawn';" in CELLS[cell('-- propagation_after_awards_crossref_work_funders')]
+
+
+def test_no_per_run_backup_copies():
+    # NEXT.md item 1 (10-16): rollback is Delta history (RESTORE TABLE ... VERSION AS OF), so no run writes *_before_fd<run> copies.
+    assert not any('_before_fd' in s for s in CELLS)
+    assert [i for i, s in enumerate(CELLS) if 'DEEP CLONE' in s] == [cell('-- fuse_stage:')]   # the stage copies, not backups
 
 
 def test_seed_ranking_is_built_once():
