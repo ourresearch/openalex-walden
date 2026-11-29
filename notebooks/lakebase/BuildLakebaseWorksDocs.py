@@ -49,6 +49,7 @@ IDS_TABLE = f"{SCHEMA}.lakebase_works_ids"
 BUILD_STAGING = f"{SCHEMA}._lakebase_docs_build"
 INCR_STAGING = f"{SCHEMA}._lakebase_docs_incr"
 GONE_STAGING = f"{SCHEMA}._lakebase_gone_incr"
+GIVEN_UP_STAGING = f"{SCHEMA}._lakebase_ids_given_up_incr"  # oxjob #1656: id-map keys a churned work gave up
 SYNC_STATE_TABLE = f"{SCHEMA}.elastic_sync_state"  # the ES syncs' watermark table; this notebook owns one row
 SYNC_STATE_KEY = "lakebase_works_docs"
 WATERMARK_BUFFER_SECONDS = 60  # clock skew only, as in sync_works: a longer buffer re-selects the previous night's stamps
@@ -667,6 +668,19 @@ if not IS_FULL_BUILD:
             INSERT (ext_id, work_id, updated_at) VALUES (source.ext_id, source.work_id, current_timestamp())
     """).collect()[0]
     print(f"{IDS_TABLE} (churn): updated={result.num_updated_rows:,} inserted={result.num_inserted_rows:,}")
+    # Keys a churned work gave up, with no claimant left (oxjob #1656): after the MERGE above, a key that still points at
+    # a churned work which no longer claims it has no claimant at all (any other claimant would have won it in that
+    # MERGE), so only the full sweep removed it, and /works/doi:<a DOI the work no longer carries> kept answering with
+    # that work (247,590 such keys on 2026-11-29, 29,393 of them from that night's churn). These are rows the sweep's
+    # NOT MATCHED BY SOURCE would delete. Staged first, as the gone works are, so the DELETE reads a fixed key list.
+    spark.sql(f"""
+        CREATE OR REPLACE TABLE {GIVEN_UP_STAGING} AS
+        SELECT t.ext_id FROM {IDS_TABLE} t JOIN {INCR_STAGING} d ON t.work_id = d.work_id
+        LEFT ANTI JOIN ({EXT_ID_CLAIMS}) c ON c.ext_id = t.ext_id AND c.work_id = t.work_id
+    """)
+    result = spark.sql(f"DELETE FROM {IDS_TABLE} WHERE ext_id IN (SELECT ext_id FROM {GIVEN_UP_STAGING})").collect()[0]
+    print(f"{IDS_TABLE} (churn, key given up, no claimant left): deleted={result.num_affected_rows:,}")
+    spark.sql(f"DROP TABLE IF EXISTS {GIVEN_UP_STAGING}")
     result = spark.sql(f"DELETE FROM {IDS_TABLE} WHERE work_id IN (SELECT work_id FROM {GONE_STAGING})").collect()[0]
     print(f"{IDS_TABLE} (gone, no claimant left): deleted={result.num_affected_rows:,}")
     spark.sql(f"DROP TABLE IF EXISTS {GONE_STAGING}")
