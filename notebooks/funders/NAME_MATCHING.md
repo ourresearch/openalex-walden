@@ -1,3 +1,19 @@
+## Lookup tables the matchers read, and who builds them
+
+- `funders.funder_name_lookup` (Crossref and DataCite readers, CreateFunderReportedWorkFunders): rebuilt by the Funders job
+  (`CreateOrUpdateFunders`) when names change; first published by hand with Funders Name Release (`PublishFunderNameRelease`).
+- `common.funder_names_keep` (TagPdfAwardsIncremental, End 2 End's serving filter): no builder in walden. A file Artem uploaded
+  through the Databricks UI on 7 Oct 2025, rows Rohan added by hand on 1 Oct 2026, some removed by hand on 16 Oct 2026; since then only
+  the Funders job's merge step rewrites funder ids in it.
+- `funders.funder_match_policy` (DataCite reader, CreateDataCiteAwards, Awards): no builder in walden. Made by hand by Rohan on
+  9 Sep 2026 from the legacy common funder list, one hand change on 16 Oct 2026; since then only the Funders job's merge step.
+- `s3://openalex-ingest/awards/europepmc/nih_funder_map.json` (CreateEuropePmcWorkFunders, CreatePubmedWorkFunders): no builder
+  in walden; written once on 18 Jun 2026 for the Europe PMC links (oxjob #477).
+
+When a builder moves into walden (the name matcher, oxjob #2373), change its line here.
+
+## The 16 Oct name switch, as shipped (the registry job has run daily since 16 Oct)
+
 Owner Rohan. Current switch: registry package A, no-DOI-forward readers, 204 reviewed aliases, hierarchy/name rules and catalogue-bound lookup. **Zero active merges.** The 59 reviewed twin decisions are audit-only in `deferred_merges.csv`; NICHD is separately deferred in `DEFERRED.md`. `edits.csv` has only its header, and all executable merge mirrors are typed empty relations.
 
 `CreateOrUpdateFunders` is the daily registry loop in plain SQL (production parameters in jobs/create_or_update_funders.yaml); it publishes compat and re-signs the signed name lookup. `name_aliases.csv` contains 183 reviewed and 21 programme aliases, mirrored byte-for-byte in PublishFunderNameRelease's SQL. Aliases do not edit descriptive fields or stored DOIs. Existing registry, identifier and compatibility rows remain byte-identical in this switch. Run `python scripts/validate_funder_name_fixes.py` after changing these files.
