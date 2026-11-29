@@ -763,6 +763,119 @@ def space_sentence_joins(s):
     return s
 
 
+# oxjob #2729: two ways a word in an abstract is hidden from search although a reader sees it whole.
+# (1) An invisible format character inside the word: a soft hyphen U+00AD ('my\u00adocardial'; every IUCr Acta Cryst E
+# abstract writes 'mol\u00adecule'), a zero-width space U+200B, word joiner U+2060, BOM U+FEFF or a direction mark
+# U+200E / U+200F. The search tokenizer keeps the character inside the token (or splits there), so 'myocardial' is
+# not found, and abstract_inverted_index carries the broken key. Titles lose these characters at serving time
+# (BuildLakebaseWorksDocs sanitize_name); abstracts never did. A run of them between two letters is decided by the
+# letters around it: between two Arabic-script letters it stands where a zero-width non-joiner belongs (Persian
+# 'می\u00adشود', 'نظام\u200fهای'), so it becomes U+200C; a ZWSP between two Thai, Lao, Myanmar or Khmer letters is
+# the word-break hint those scripts use and stays; a lowercase letter then a capital is a lost space
+# ('Conclusions\ufeffWe', 'Chicago\u200bIn') and becomes one; anything else is deleted. ZWNJ / ZWJ are never touched,
+# nor a character after a non-ASCII capital: there it is a byte of mojibake ('flex\u00c3\u00advel' is 'flex\u00edvel' read as
+# Latin-1, 'z\u0102\u00adskan' 'z\u00edskan' read as cp1250, '\u0420\u00ad' an '\u042d' read as cp1251), kept whole for
+# repair_mojibake; a real word puts a capital before a soft hyphen only in all-caps text, and ASCII capitals still join. Shortcut, known ceiling: a ZWSP between two
+# lowercase letters is deleted, so the rare one that stood for a space ('values\u200bwere', ~1 in 10 of 1.2K works)
+# joins two words.
+# (2) A printed line-break hyphen left in: 'deficien- cies', 're- sults', 'com\u00ad monly'. Joined only when the
+# corpus says the pair is a split (line_break_pairs.tsv.gz, built by oxjob #2729 work/07-08: the closed word is common
+# in OpenAlex abstracts, at least 20x as common as the hyphenated form, the tail alone at most 5x as common as the
+# closed word, head and tail 2+ letters, the tail no conjunction), so compounds broken at their own hyphen
+# ('long- term', 'follow- up', 'non- linear') and coordinations ('pre- and post-', 'B- and T-cells', 'pré- e pós-')
+# stay. A pair the table does not know is left alone.
+_INVISIBLE_RUN_RE = re.compile("[\u00ad\u200b\u2060\ufeff\u200e\u200f]+")
+_ZWNJ = "\u200c"
+
+
+def _is_arabic_script(ch):
+    o = ord(ch)
+    return (0x0600 <= o <= 0x06FF or 0x0750 <= o <= 0x077F or 0x08A0 <= o <= 0x08FF
+            or 0xFB50 <= o <= 0xFDFF or 0xFE70 <= o <= 0xFEFC)
+
+
+def _is_zwsp_script(ch):
+    o = ord(ch)
+    return 0x0E00 <= o <= 0x0EFF or 0x1000 <= o <= 0x109F or 0x1780 <= o <= 0x17FF  # Thai, Lao, Myanmar, Khmer
+
+
+def _base_letter(s, i):
+    """The letter at or before index i, skipping combining marks; '' when there is none."""
+    while i >= 0 and unicodedata.category(s[i]).startswith("M"):
+        i -= 1
+    return s[i] if i >= 0 and unicodedata.category(s[i]).startswith("L") else ""
+
+
+def _invisible_run(m):
+    s, a, b = m.string, m.start(), m.end()
+    if a == 0 or b == len(s) or not unicodedata.category(s[b]).startswith("L"):
+        return m.group(0)
+    left, right = _base_letter(s, a - 1), s[b]
+    if not left or (left.isupper() and left > "\x7f"):   # a mojibake byte ('flex\u00c3\u00advel'): kept
+        return m.group(0)
+    if _is_arabic_script(left) and _is_arabic_script(right):
+        return _ZWNJ
+    if "\u200b" in m.group(0) and _is_zwsp_script(left) and _is_zwsp_script(right):
+        return m.group(0)
+    if left.islower() and right.isupper():
+        return " "
+    return ""
+
+
+def fix_invisible_in_words(s):
+    """Drop (or, per the letters around it, turn into ZWNJ or a space) an invisible format character inside a word
+    (oxjob #2729). Characters not between two letters are left alone. Idempotent."""
+    if not s or not isinstance(s, str) or not _INVISIBLE_RUN_RE.search(s):
+        return s
+    return _INVISIBLE_RUN_RE.sub(_invisible_run, s)
+
+
+_LINE_BREAK_PAIRS = None
+_LINE_BREAK_PAIRS_FILE = "line_break_pairs.tsv.gz"
+# Head: a whole word (letters, decomposed accents); a hyphen (U+002D, U+2010) or soft hyphen; one space; then the tail,
+# a whole word starting with a lowercase letter. The tail is a lookahead so it can be the next pair's head
+# ('multi- dimen- sional'); the replacement drops only the hyphen and the space.
+_LB_WORD = r"(?:[^\W\d_]|[\u0300-\u036f])"
+_LINE_BREAK_RE = re.compile(
+    rf"(?<![^\W\d_])(?<![\u0300-\u036f])([^\W\d_]{_LB_WORD}*)[-\u2010\u00ad] (?=([^\W\d_]{_LB_WORD}*)(?!{_LB_WORD}))"
+)
+_MAX_LINE_BREAK_ROUNDS = 8
+
+
+def _line_break_pairs():
+    global _LINE_BREAK_PAIRS
+    if _LINE_BREAK_PAIRS is None:
+        import gzip
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), _LINE_BREAK_PAIRS_FILE)
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            _LINE_BREAK_PAIRS = frozenset(line.rstrip("\n") for line in f if line.strip())
+    return _LINE_BREAK_PAIRS
+
+
+def _line_break_join(m):
+    head, tail = m.group(1), m.group(2)
+    if not tail[0].islower() or f"{head.lower()}\t{tail.lower()}" not in _line_break_pairs():
+        return m.group(0)
+    return head
+
+
+def join_line_break_splits(s):
+    """Join a word a printed line break split with a hyphen ('deficien- cies' -> 'deficiencies') when the corpus
+    table says the pair is a split (oxjob #2729). Runs on whitespace-collapsed text; iterated to a fixpoint (a join
+    can make a new pair); a text that does not settle within _MAX_LINE_BREAK_ROUNDS comes back unchanged, so the
+    result is always idempotent."""
+    if not s or not isinstance(s, str) or not _LINE_BREAK_RE.search(s):
+        return s
+    cur = s
+    for _ in range(_MAX_LINE_BREAK_ROUNDS):
+        nxt = _LINE_BREAK_RE.sub(_line_break_join, cur)
+        if nxt == cur:
+            return cur
+        cur = nxt
+    return s
+
+
 # oxjob #2570: a pretty-printed deposit starts a new indented line after an inline tag
 # ("<i>Cyprinus carpio</i>\n      , to"), and collapsing that whitespace to one space served "carpio , to".
 # Whitespace holding a line break goes before closing punctuation (not a "." that starts a spaced ellipsis

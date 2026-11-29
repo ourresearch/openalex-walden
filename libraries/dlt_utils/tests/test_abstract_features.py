@@ -8,11 +8,13 @@ import ast
 import os
 import re
 
-from openalex.dlt.text_clean import clean_text, drop_wrap_whitespace, space_sentence_joins, strip_abstract_heading
+from openalex.dlt.text_clean import (clean_text, drop_wrap_whitespace, fix_invisible_in_words, join_line_break_splits,
+                                     space_sentence_joins, strip_abstract_heading)
 
 _SRC = open(os.path.join(os.path.dirname(__file__), "..", "openalex", "dlt", "transform.py")).read()
 _ns = {"clean_text": clean_text, "drop_wrap_whitespace": drop_wrap_whitespace, "space_sentence_joins": space_sentence_joins,
-       "strip_abstract_heading": strip_abstract_heading, "re": re}
+       "strip_abstract_heading": strip_abstract_heading, "fix_invisible_in_words": fix_invisible_in_words,
+       "join_line_break_splits": join_line_break_splits, "re": re}
 for _node in ast.parse(_SRC).body:
     if isinstance(_node, ast.FunctionDef) and _node.name in (
             "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index"):
@@ -117,3 +119,17 @@ def test_heading_strip_and_join_rule_compose_idempotently():
         assert f_generate_inverted_index(raw) == _inverted_index_from_cleaned(once), raw
     assert clean_abstract_text("Abstract.The study found a fast response.Starting from oxides here.") == \
         "The study found a fast response. Starting from oxides here."
+
+
+# oxjob #2729: a soft hyphen inside a word and a printed line-break split hid the word from search
+HIDDEN_JATS = ("<jats:p>Acute my\u00adocardial infarction: the deficien-\n      cies were large.Conclusions\ufeffWe "
+               "saw it.</jats:p>")
+
+
+def test_hidden_words_whole_in_text_and_index():
+    cleaned = clean_abstract_text(HIDDEN_JATS)
+    assert cleaned == "Acute myocardial infarction: the deficiencies were large. Conclusions We saw it."
+    assert clean_abstract_text(cleaned) == cleaned
+    index = f_generate_inverted_index(HIDDEN_JATS)
+    assert index == _inverted_index_from_cleaned(cleaned)
+    assert '"myocardial"' in index and '"deficiencies"' in index and "\\u00ad" not in index

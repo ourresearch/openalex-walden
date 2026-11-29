@@ -481,6 +481,90 @@ def test_long_run_left_alone():
     text = ("word " * 40) + run + " and more words follow here."
     assert tc.space_sentence_joins(text) == text
 
+
+# --- oxjob #2729: invisible characters inside words; printed line-break splits --- #
+
+INVISIBLE = [
+    ("Acute my\u00adocardial infarction was seen.", "Acute myocardial infarction was seen."),
+    ("In the title compound the mol\u00adecule is planar.", "In the title compound the molecule is planar."),
+    ("Housing Aff\u200bordability in cities", "Housing Affordability in cities"),
+    ("Er hat es offenge\u2060hal\u2060ten.", "Er hat es offengehalten."),
+    ("The erythroid-d\ufefferived cells", "The erythroid-derived cells"),
+    ("Sie\u200eben Jahre", "Sieben Jahre"),
+    ("DE EXTRAC\u00adCION Y", "DE EXTRACCION Y"),
+    ("Na\u0301\u00adme mit Akzent", "Na\u0301me mit Akzent"),            # a combining accent before the character
+    # a lost space: lowercase then capital
+    ("Many were treated.Conclusions\ufeffWe found more cases.", "Many were treated.Conclusions We found more cases."),
+    ("Held in Chicago\u200bIn 2020 the meeting moved.", "Held in Chicago In 2020 the meeting moved."),
+    # Persian: a ZWNJ position (soft hyphen, RLM, LRM)
+    ("این می\u00adشود", "این می\u200cشود"),
+    ("نظام\u200fهای مهم\u200eترین",
+     "نظام\u200cهای مهم\u200cترین"),
+]
+
+INVISIBLE_KEPT = [
+    "การ\u200bศ\u0e36กษา in Thai keeps its word-break hint",
+    "A soft hyphen before a space stays for the line-break rule: deficien\u00ad cies",
+    "\u00adAt the start, at the end\u200b, or 12\u00ad34 between digits, nothing changes.",
+    "می\u200cشود already has its ZWNJ and the ZWJ in क\u094d\u200dष stays.",
+    "Mojibake keeps its byte: flex\u00c3\u00advel, sintomatolog\u00c3\u00ada cl\u00c3\u00adnica.",
+    "So does cp1250 and cp1251 mojibake: z\u0102\u00adskan\u0102\u0160, \u0420\u00ad\u0442\u043e.",
+]
+
+
+def test_invisible_characters_inside_words():
+    for raw, want in INVISIBLE:
+        assert tc.fix_invisible_in_words(raw) == want, raw
+
+
+def test_invisible_characters_outside_words_kept():
+    for raw in INVISIBLE_KEPT:
+        assert tc.fix_invisible_in_words(raw) == raw, raw
+
+
+LINE_BREAKS = [
+    ("The deficien- cies were large and re- sults clear.", "The deficiencies were large and results clear."),
+    ("a mul- tidimensional view", "a multidimensional view"),
+    ("most com\u00ad monly used", "most commonly used"),
+    ("Die Untersu- chung der Proben", "Die Untersuchung der Proben"),
+    ("two azimuth-inde- pendent components", "two azimuth-independent components"),
+    ("how- ever, the copolymer of tetrafluo- roethylene", "however, the copolymer of tetrafluoroethylene"),
+    ("matrice de tran- sition des moments", "matrice de transition des moments"),
+]
+
+LINE_BREAKS_KEPT = [
+    "Both pre- and post-test scores rose, as did B- and T-cells.",
+    "Scores rose from pre- to post-test in most of the pupils.",
+    "Ober- und Unterkiefer, pré- e pós-operatório, short- or long-term.",
+    "The long- term follow- up of a cross- sectional and non- linear model.",
+    "Hyphens without a space stay: well-known, beta-lactamase, 2-methyl-4- propyl.",
+    "Unknown pairs stay as they are: zqxw- vbnm and Foo- Bar.",
+]
+
+
+def test_line_break_splits_joined():
+    for raw, want in LINE_BREAKS:
+        assert tc.join_line_break_splits(raw) == want, raw
+
+
+def test_line_break_compounds_and_coordinations_kept():
+    for raw in LINE_BREAKS_KEPT:
+        assert tc.join_line_break_splits(raw) == raw, raw
+
+
+def test_invisible_and_line_break_rules_idempotent():
+    for raw in [r for r, _ in INVISIBLE] + INVISIBLE_KEPT + [r for r, _ in LINE_BREAKS] + LINE_BREAKS_KEPT + [
+            "multi- dimen- sional", "re- re- re- sults", "a\u00adb\u200bC\u200fd"]:
+        once = tc.join_line_break_splits(tc.fix_invisible_in_words(raw))
+        assert tc.join_line_break_splits(tc.fix_invisible_in_words(once)) == once, raw
+
+
+def test_invisible_and_line_break_rules_pass_none_and_empty():
+    for fn in (tc.fix_invisible_in_words, tc.join_line_break_splits):
+        assert fn(None) is None
+        assert fn("") == ""
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
