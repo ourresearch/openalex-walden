@@ -3,18 +3,24 @@ resources:
     Funder_Reported_Work_Funders:
       name: Funder Reported Work Funders
       description: |
-        Three tasks, daily. create_funder_reported_links: funders' own output lists (NWO, FWF, ANR,
+        Four tasks, daily. create_funder_reported_links: funders' own output lists (NWO, FWF, ANR,
         Hakai, KAKEN) -> openalex.awards.funder_reported_links, a Nightly Grants leg that follows each
         source, deletions included. create_pubmed_work_funders (oxjob #2544): PubMed's own GrantList ->
         openalex.awards.pubmed_work_funders (a Nightly Grants leg) and its award shells.
         create_funder_reported_work_funders (oxjob #739, Casey-approved 2026-08-10): the additive union
         openalex.awards.funder_reported_work_funders that CreateWorksEnriched reads for work.funders, from
         Europe PMC, DataCite, kaken_work_funders, PubMed and the ANR and Hakai links (MERGE ... WHEN NOT
-        MATCHED THEN INSERT; never drops a previously served pair).
+        MATCHED THEN INSERT; never drops a previously served pair). match_listed_outputs: Casey's reference
+        matcher for listed outputs no identifier names, read by the next day's links task.
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      timeout_seconds: 7200
       schedule:
-        # 23:30 UTC — after DataCite_Work_Funders (23:00 UTC, the union's one input with its own nightly
-        # job; it commits in ~45 s, measured 2026-08-24), before Nightly Grants (00:00 UTC, which reads the
-        # links) and Walden_End_2_End (03:00 UTC, which runs CreateWorksEnriched and needs the union fresh).
+        # 23:30 UTC — after the Crossref and DataCite paper-link readers (23:00 UTC), before Nightly Grants
+        # (00:00 UTC, which reads the links) and Walden_End_2_End (03:00 UTC, which runs CreateWorksEnriched
+        # and needs the union fresh).
         quartz_cron_expression: 0 30 23 * * ?
         timezone_id: UTC
         # UNPAUSED 2026-08-31 (owner's go): attended first runs landed 08-28 (both
@@ -53,9 +59,6 @@ resources:
             source: GIT
           environment_key: Matcher
           timeout_seconds: 3600
-          email_notifications:
-            on_failure:
-              - rohan@openalex.org
         # Every funder's own output list -> openalex.awards.funder_reported_links, one row per (source, work, funder).
         - task_key: create_funder_reported_links
           notebook_task:
@@ -63,9 +66,6 @@ resources:
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
           timeout_seconds: 3600
-          email_notifications:
-            on_failure:
-              - rohan@openalex.org
         # Reads the links the task above wrote, and PubMed's leg (create_pubmed_work_funders re-resolves funders merged
         # since its last run; the union's GATE 2 refuses merge losers). ALL_DONE: if either fails, its table is as it was
         # and the union still adds the other sources' pairs.

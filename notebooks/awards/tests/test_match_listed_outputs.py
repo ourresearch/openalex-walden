@@ -169,7 +169,7 @@ def test_the_daily_job_runs_it_after_the_links_task_on_serverless():
     assert task['depends_on'] == [{'task_key': 'create_funder_reported_links'}] and task['run_if'] == 'ALL_DONE'
     assert task['notebook_task'] == {'notebook_path': 'notebooks/awards/MatchListedOutputs', 'source': 'GIT'}
     assert task['environment_key'] == 'Matcher' and task['timeout_seconds'] == 3600
-    assert task['email_notifications']['on_failure'] == ['rohan@openalex.org']
+    assert 'email_notifications' not in task and job['email_notifications']['on_failure'] == ['rohan@openalex.org']   # the job's one failure email
     env = {e['environment_key']: e['spec'] for e in job['environments']}['Matcher']
     theirs = yaml.safe_load((ROOT / 'jobs/match_references.yaml').read_text())['resources']['jobs']['Match_References']['environments'][0]['spec']
     assert env == theirs   # the scikit-learn that refits Casey's models exactly, as his own job pins it

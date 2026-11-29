@@ -2,6 +2,11 @@ resources:
   jobs:
     Sync_Funders_to_Elasticsearch:
       name: Sync Funders to Elasticsearch
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      timeout_seconds: 7200
       schedule:
         quartz_cron_expression: 0 0 2 ? * *
         timezone_id: UTC

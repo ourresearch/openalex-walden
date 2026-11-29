@@ -199,7 +199,8 @@ def test_the_daily_job_runs_it_next_to_the_union():
     task = job.split('- task_key: create_funder_reported_links', 1)[1].split('git_source:', 1)[0]
     assert 'notebook_path: notebooks/awards/CreateFunderReportedLinks' in task
     assert 'source: GIT' in task and 'warehouse_id: 3996dc0a9b183ce3' in task
-    assert 'timeout_seconds: 3600' in task and 'on_failure:' in task and 'rohan@openalex.org' in task
+    assert 'timeout_seconds: 3600' in task
+    assert '      email_notifications:\n        on_failure:\n          - rohan@openalex.org' in job   # one job-level failure email
     assert 'quartz_cron_expression: 0 30 23 * * ?' in job   # 23:30 UTC, before Nightly Grants (00:00)
 
 
