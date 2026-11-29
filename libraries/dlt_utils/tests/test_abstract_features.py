@@ -8,13 +8,12 @@ import ast
 import os
 import re
 
-from openalex.dlt.text_clean import (clean_text, drop_wrap_whitespace, fix_invisible_in_words, join_line_break_splits,
-                                     space_sentence_joins, strip_abstract_heading)
+from openalex.dlt.text_clean import (clean_text, drop_wrap_whitespace, fix_hidden_words, space_sentence_joins,
+                                     strip_abstract_heading)
 
 _SRC = open(os.path.join(os.path.dirname(__file__), "..", "openalex", "dlt", "transform.py")).read()
 _ns = {"clean_text": clean_text, "drop_wrap_whitespace": drop_wrap_whitespace, "space_sentence_joins": space_sentence_joins,
-       "strip_abstract_heading": strip_abstract_heading, "fix_invisible_in_words": fix_invisible_in_words,
-       "join_line_break_splits": join_line_break_splits, "re": re}
+       "strip_abstract_heading": strip_abstract_heading, "fix_hidden_words": fix_hidden_words, "re": re}
 for _node in ast.parse(_SRC).body:
     if isinstance(_node, ast.FunctionDef) and _node.name in (
             "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index"):
@@ -133,3 +132,22 @@ def test_hidden_words_whole_in_text_and_index():
     index = f_generate_inverted_index(HIDDEN_JATS)
     assert index == _inverted_index_from_cleaned(cleaned)
     assert '"myocardial"' in index and '"deficiencies"' in index and "\\u00ad" not in index
+
+
+def test_hidden_heading_stripped_in_one_pass():
+    for raw in ("Ab\u00adstract. The study found a fast response here and more.",
+                "Ab- stract: The study found a fast response here and more.",
+                "Abstract\ufeffWe found a fast response here and more besides."):
+        once = clean_abstract_text(raw)
+        assert clean_abstract_text(once) == once, raw
+        assert not once.lower().startswith("abstract"), once
+
+
+def test_escaped_markup_with_hidden_words_idempotent():
+    for raw in ("&lt;i&gt;my\u00adocardial&lt;/i&gt; damage with p &lt; 0.05 and x &gt; 3 in the defi- cient group here",
+                "&amp;lt;b&amp;gt;deficien- cies&amp;lt;/b&amp;gt; and a soft\u00ad hyphen at p < 0.05 here and there",
+                "Values p < 0.05 and x > 3 were mol\u00adecular <i>in vivo</i> results with treat- ment arms here"):
+        once = clean_abstract_text(raw)
+        assert clean_abstract_text(once) == once, raw
+        assert f_generate_inverted_index(raw) == _inverted_index_from_cleaned(once), raw
+

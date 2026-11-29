@@ -9,7 +9,7 @@ setup(
     description="Shared utilities for OpenAlex DLT pipelines",
     packages=find_packages(),   # This will find your 'utils' package and any sub-packages
                                 # It looks for directories with __init__.py
-    package_data={"openalex.dlt": ["line_break_pairs.tsv.gz"]},  # oxjob #2729: the line-break join table
+    package_data={"openalex.dlt": ["line_break_pairs.tsv.gz", "soft_hyphen_compounds.tsv.gz"]},  # oxjob #2729 tables
     install_requires=[
         "nameparser==2.1.0",
         "pandas>=1.5.3",         # Required by Pandas UDFs implicitly

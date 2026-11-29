@@ -7,8 +7,9 @@
 # MAGIC stock only changes at a full refresh. This notebook builds, for ONE source, the rows whose stored abstract changes.
 # MAGIC mode=narrow (default): ONLY the sentence-join rule, as CleanAbstractsBackfill's `_spaced_features` (re-running the
 # MAGIC whole cleaner on already-cleaned text is not proven idempotent); the index is rebuilt from the new text (#191.1).
-# MAGIC mode=hidden_words (oxjob #2729, dlt_utils 0.3.51): ONLY `fix_invisible_in_words` then `join_line_break_splits`
-# MAGIC ('my\u00adocardial' -> 'myocardial', 'deficien- cies' -> 'deficiencies'), on rows its own narrow gate stages.
+# MAGIC mode=hidden_words (oxjob #2729, dlt_utils 0.3.51): only the rows `fix_hidden_words` changes ('my\u00adocardial' ->
+# MAGIC 'myocardial', 'deficien- cies' -> 'deficiencies'), and those through the whole `clean_abstract_text`, so the stored
+# MAGIC text is the cleaner's fixpoint; on rows its own narrow gate stages. A text that cleans to nothing is left as it is.
 # MAGIC mode=full: the whole cleaner via `udf_abstract_features` (measurement only). It writes only its own build tables;
 # MAGIC a separate, guarded MERGE (oxjob #2689 work/) applies them to the source table.
 # MAGIC
@@ -28,8 +29,9 @@ from pyspark.sql import functions as F
 
 import pandas as pd
 
-from openalex.dlt.text_clean import fix_invisible_in_words, join_line_break_splits, space_sentence_joins
-from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type, udf_abstract_features
+from openalex.dlt.text_clean import fix_hidden_words, space_sentence_joins
+from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_abstract_text,
+                                    udf_abstract_features)
 
 
 @F.pandas_udf(abstract_features_struct_type)
@@ -45,11 +47,14 @@ def _spaced_features(abstract: pd.Series) -> pd.DataFrame:
 
 @F.pandas_udf(abstract_features_struct_type)
 def _hidden_word_features(abstract: pd.Series) -> pd.DataFrame:
-    """Only the #2729 rules: the new text and its index, or NULLs when they leave the text as it is."""
+    """Only the texts the #2729 rules change, and those through the whole 0.3.51 cleaner, so the stored text is what
+    clean_abstract_text gives (a fixpoint: 'Ab\u00adstract.The' becomes a heading, a soft hyphen that hid mojibake lets
+    it be repaired). The new text and its index, or NULLs for every other row."""
     rows = []
     for a in abstract:
-        n = join_line_break_splits(fix_invisible_in_words(a)) if isinstance(a, str) else None
-        rows.append((n, _inverted_index_from_cleaned(n)) if n is not None and n != a else (None, None))
+        n = fix_hidden_words(a) if isinstance(a, str) else None
+        n = clean_abstract_text(a) if n is not None and n != a else n
+        rows.append((n, _inverted_index_from_cleaned(n)) if n and n != a else (None, None))   # never an empty text
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
 
@@ -93,8 +98,9 @@ GATE_GLUE = (
     r'|(Background|Objectives?|Aims?|Purpose|Methods|Methodology|Results|Conclusions?|Introduction|Discussion|Findings|Highlights)[A-Z][a-z]'
 )
 GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})"
-# oxjob #2729: an invisible character between two letters, or a hyphen + space before a lowercase letter (the rules decide)
-GATE_HIDDEN = r"\p{L}\p{M}*[\x{00AD}\x{200B}\x{2060}\x{FEFF}\x{200E}\x{200F}]+\p{L}|\p{L}[-\x{2010}\x{00AD}] \p{Ll}"
+# oxjob #2729: a soft hyphen, ZWSP, word joiner or BOM anywhere, a direction mark between letters, or a hyphen + space
+# before a lowercase letter (the rules decide)
+GATE_HIDDEN = r"[\x{00AD}\x{200B}\x{2060}\x{FEFF}]|[\p{L}\p{M}\x{200C}\x{200D}][\x{200E}\x{200F}]+\p{L}|\p{L}\p{M}*[-\x{2010}] \p{Ll}"
 if MODE == "hidden_words":
     GATE = GATE_HIDDEN
 print(f"source {SOURCE_TABLE} -> {BUILD_TABLE} ({N_CHUNKS} chunks, mode {MODE}, stage {STAGE_TABLE})")

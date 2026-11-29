@@ -768,24 +768,42 @@ def space_sentence_joins(s):
 # abstract writes 'mol\u00adecule'), a zero-width space U+200B, word joiner U+2060, BOM U+FEFF or a direction mark
 # U+200E / U+200F. The search tokenizer keeps the character inside the token (or splits there), so 'myocardial' is
 # not found, and abstract_inverted_index carries the broken key. Titles lose these characters at serving time
-# (BuildLakebaseWorksDocs sanitize_name); abstracts never did. A run of them between two letters is decided by the
-# letters around it: between two Arabic-script letters it stands where a zero-width non-joiner belongs (Persian
-# 'می\u00adشود', 'نظام\u200fهای'), so it becomes U+200C; a ZWSP between two Thai, Lao, Myanmar or Khmer letters is
-# the word-break hint those scripts use and stays; a lowercase letter then a capital is a lost space
-# ('Conclusions\ufeffWe', 'Chicago\u200bIn') and becomes one; anything else is deleted. ZWNJ / ZWJ are never touched,
-# nor a character after a non-ASCII capital: there it is a byte of mojibake ('flex\u00c3\u00advel' is 'flex\u00edvel' read as
-# Latin-1, 'z\u0102\u00adskan' 'z\u00edskan' read as cp1250, '\u0420\u00ad' an '\u042d' read as cp1251), kept whole for
-# repair_mojibake; a real word puts a capital before a soft hyphen only in all-caps text, and ASCII capitals still join. Shortcut, known ceiling: a ZWSP between two
-# lowercase letters is deleted, so the rare one that stood for a space ('values\u200bwere', ~1 in 10 of 1.2K works)
-# joins two words.
+# (BuildLakebaseWorksDocs sanitize_name); abstracts never did. A run of them between two letters is deleted, except:
+# - between two Arabic-script letters in a Persian or Urdu text (one with a letter Arabic lacks: پ چ ژ
+#   ک گ ی ...) it stands where the zero-width non-joiner belongs ('می\u00adشود', 'نظام\u200fهای') and becomes U+200C, which the search
+#   tokenizer keeps inside the word; in Arabic text a soft hyphen or ZWSP is deleted and a direction mark stays (there
+#   it stands for a space as often as not: '\u0639\u0644\u0649\u200e\u0639\u0645\u0644\u0627\u0621');
+# - a ZWSP between two Thai, Lao, Myanmar or Khmer letters is the word-break hint those scripts use and stays;
+# - a ZWSP or BOM between a lowercase letter and a capitalised word stood for a space ('Conclusions\ufeffWe',
+#   'Chicago\u200bIn') and becomes one (never a soft hyphen or word joiner, never before an all-caps run: 'm\u00adRNA');
+#   in a text that uses ZWSP as its word separator (3+ between letters, at least one per four spaces) every such ZWSP
+#   becomes a space;
+# - a lone soft hyphen after an accented capital that follows a non-capital is a byte of mojibake ('flexÃ\u00advel' is 'flexível' read as Latin-1,
+#   'zĂ\u00adskan' read as cp1250), kept whole for repair_mojibake (the capital is a UTF-8 lead byte decoded as
+#   Latin-1, cp1250 or cp1251; all-caps words like 'APLICACI\u00d3\u00adN' still join).
+# Characters of this kind at the edge of a word (U+00AD, U+200B, U+2060, U+FEFF; never the direction marks, which do a
+# job in mixed-direction text) are invisible too and kept the word out of the index key ('long\u00ad term' when the pair
+# does not join, '\u200bIdan'): drop_invisible_at_word_edges removes them, after the line-break rule.
+# - a soft hyphen between two whole words that the corpus writes hyphenated ('thin\u00adfilm', 'Chi\u00adsquare',
+#   'desperta\u00adse'; soft_hyphen_compounds.tsv.gz, oxjob #2729 work/12: the hyphenated form more common than the
+#   closed one) stood for the compound's hyphen and becomes '-';
+# - next to a ZWNJ / ZWJ already there, it is dropped and the joiner stays.
+# Shortcut, known ceiling: a ZWSP between two lowercase letters is deleted, so the rare one that stood for a space
+# ('values\u200bwere', ~1 in 10 of 1.2K works) joins two words.
 # (2) A printed line-break hyphen left in: 'deficien- cies', 're- sults', 'com\u00ad monly'. Joined only when the
 # corpus says the pair is a split (line_break_pairs.tsv.gz, built by oxjob #2729 work/07-08: the closed word is common
 # in OpenAlex abstracts, at least 20x as common as the hyphenated form, the tail alone at most 5x as common as the
 # closed word, head and tail 2+ letters, the tail no conjunction), so compounds broken at their own hyphen
 # ('long- term', 'follow- up', 'non- linear') and coordinations ('pre- and post-', 'B- and T-cells', 'pré- e pós-')
-# stay. A pair the table does not know is left alone.
+# stay, and never when the same text spells the word with its hyphen elsewhere ('Co- operative ... Co-operative').
+# A pair the table does not know is left alone. The table loads once per process (~34 MB as a frozenset).
 _INVISIBLE_RUN_RE = re.compile("[\u00ad\u200b\u2060\ufeff\u200e\u200f]+")
 _ZWNJ = "\u200c"
+_SPACE_LIKE = frozenset("\u200b\ufeff")
+# Capitals that a UTF-8 two-byte lead (0xC2-0xDE) becomes when read as Latin-1 / cp1252, cp1250 or cp1251.
+_MOJIBAKE_LEADS = frozenset(c for b in range(0xC2, 0xDF) for cp in ("latin-1", "cp1250", "cp1251")
+                            for c in [bytes([b]).decode(cp, errors="ignore")] if c and c.isupper())
+_PERSIAN_URDU_RE = re.compile("[\u067e\u0686\u0698\u06a9\u06af\u06cc\u0679\u0688\u0691\u06ba\u06be\u06d2]")
 
 
 def _is_arabic_script(ch):
@@ -806,35 +824,89 @@ def _base_letter(s, i):
     return s[i] if i >= 0 and unicodedata.category(s[i]).startswith("L") else ""
 
 
-def _invisible_run(m):
+def _mojibake_byte(s, a, run):
+    """True when the soft hyphen at s[a] is the 0xAD byte of a UTF-8 character read as a one-byte code page."""
+    if run != "\u00ad" or a == 0 or s[a - 1] not in _MOJIBAKE_LEADS:
+        return False
+    return a < 2 or not s[a - 2].isupper()
+
+
+_TABLES = {}
+
+
+def _word_table(name):
+    """A packaged 'left<TAB>right' word-pair table (lowercase), loaded once per process."""
+    if name not in _TABLES:
+        import gzip
+        import os
+        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), name)
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            _TABLES[name] = frozenset(line.rstrip("\n") for line in f if line.strip())
+    return _TABLES[name]
+
+
+def _is_word_char(ch):
+    return unicodedata.category(ch)[0] in "LM"
+
+
+def _soft_hyphen_compound(s, a, b):
+    """True when the words on both sides of the soft hyphen(s) s[a:b] are a compound the corpus writes hyphenated."""
+    i = a
+    while i > 0 and _is_word_char(s[i - 1]):
+        i -= 1
+    j = b
+    while j < len(s) and _is_word_char(s[j]):
+        j += 1
+    return f"{s[i:a].lower()}\t{s[b:j].lower()}" in _word_table("soft_hyphen_compounds.tsv.gz")
+
+
+_ZWSP_BETWEEN_LETTERS_RE = re.compile("(?<=[^\\W\\d_])\u200b+(?=[^\\W\\d_])")
+
+
+def _invisible_run(m, zwnj_text, zwsp_space):
     s, a, b = m.string, m.start(), m.end()
+    if 0 < a and b + 1 < len(s) and s[b] in "\u200c\u200d" and _base_letter(s, a - 1) and _is_word_char(s[b + 1]):
+        return ""                                          # a joiner is already there, after the run
     if a == 0 or b == len(s) or not unicodedata.category(s[b]).startswith("L"):
         return m.group(0)
-    left, right = _base_letter(s, a - 1), s[b]
-    if not left or (left.isupper() and left > "\x7f"):   # a mojibake byte ('flex\u00c3\u00advel'): kept
-        return m.group(0)
+    if s[a - 1] in "\u200c\u200d" and a > 1 and _base_letter(s, a - 2):
+        return ""                                          # a joiner is already there ('\u0628\u0647\u200c\u00ad\u0637\u0648\u0631\u06cc')
+    run, left, right = m.group(0), _base_letter(s, a - 1), s[b]
+    if not left or _mojibake_byte(s, a, run):
+        return run
     if _is_arabic_script(left) and _is_arabic_script(right):
-        return _ZWNJ
-    if "\u200b" in m.group(0) and _is_zwsp_script(left) and _is_zwsp_script(right):
-        return m.group(0)
-    if left.islower() and right.isupper():
+        if zwnj_text:
+            return _ZWNJ
+        return "".join(c for c in run if c in "\u200e\u200f")
+    if zwsp_space and set(run) == {"\u200b"} and not (_is_zwsp_script(left) and _is_zwsp_script(right)):
         return " "
+    if "\u200b" in run and _is_zwsp_script(left) and _is_zwsp_script(right):
+        return "\u200b"
+    if (left.islower() and right.isupper() and b + 1 < len(s) and s[b + 1].islower()
+            and any(c in _SPACE_LIKE for c in run)):
+        return " "
+    if set(run) == {"\u00ad"} and _soft_hyphen_compound(s, a, b):
+        return "-"
     return ""
 
 
 def fix_invisible_in_words(s):
-    """Drop (or, per the letters around it, turn into ZWNJ or a space) an invisible format character inside a word
-    (oxjob #2729). Characters not between two letters are left alone. Idempotent."""
+    """Drop an invisible format character inside a word, or turn it into a ZWNJ (Persian / Urdu) or a space (a lost
+    word boundary), per the letters around it (oxjob #2729). Characters not between two letters are left alone.
+    Idempotent."""
     if not s or not isinstance(s, str) or not _INVISIBLE_RUN_RE.search(s):
         return s
-    return _INVISIBLE_RUN_RE.sub(_invisible_run, s)
+    zwnj_text = bool(_PERSIAN_URDU_RE.search(s))
+    n_zwsp = len(_ZWSP_BETWEEN_LETTERS_RE.findall(s)) if "\u200b" in s else 0
+    zwsp_space = n_zwsp >= 3 and n_zwsp * 4 >= s.count(" ")
+    return _INVISIBLE_RUN_RE.sub(lambda m: _invisible_run(m, zwnj_text, zwsp_space), s)
 
 
 _LINE_BREAK_PAIRS = None
 _LINE_BREAK_PAIRS_FILE = "line_break_pairs.tsv.gz"
 # Head: a whole word (letters, decomposed accents); a hyphen (U+002D, U+2010) or soft hyphen; one space; then the tail,
 # a whole word starting with a lowercase letter. The tail is a lookahead so it can be the next pair's head
-# ('multi- dimen- sional'); the replacement drops only the hyphen and the space.
+# ('multi- dimen- sional'); a join drops only the hyphen and the space.
 _LB_WORD = r"(?:[^\W\d_]|[\u0300-\u036f])"
 _LINE_BREAK_RE = re.compile(
     rf"(?<![^\W\d_])(?<![\u0300-\u036f])([^\W\d_]{_LB_WORD}*)[-\u2010\u00ad] (?=([^\W\d_]{_LB_WORD}*)(?!{_LB_WORD}))"
@@ -845,19 +917,32 @@ _MAX_LINE_BREAK_ROUNDS = 8
 def _line_break_pairs():
     global _LINE_BREAK_PAIRS
     if _LINE_BREAK_PAIRS is None:
-        import gzip
-        import os
-        path = os.path.join(os.path.dirname(os.path.abspath(__file__)), _LINE_BREAK_PAIRS_FILE)
-        with gzip.open(path, "rt", encoding="utf-8") as f:
-            _LINE_BREAK_PAIRS = frozenset(line.rstrip("\n") for line in f if line.strip())
+        _LINE_BREAK_PAIRS = _word_table(_LINE_BREAK_PAIRS_FILE)
     return _LINE_BREAK_PAIRS
 
 
-def _line_break_join(m):
-    head, tail = m.group(1), m.group(2)
-    if not tail[0].islower() or f"{head.lower()}\t{tail.lower()}" not in _line_break_pairs():
-        return m.group(0)
-    return head
+def _line_break_round(s, pairs):
+    """One left-to-right pass. A word just made by a join is not joined again in the same pass (its tail is the next
+    pair's head): the next pass looks the whole new word up, so every joined word passed the table itself."""
+    out, pos, blocked, low = [], 0, -1, None
+    for m in _LINE_BREAK_RE.finditer(s):
+        if m.start() < blocked:
+            continue
+        head, tail = m.group(1), m.group(2)
+        h, t = head.lower(), tail.lower()
+        if not tail[0].islower() or f"{h}\t{t}" not in pairs:
+            continue
+        if low is None:
+            low = s.lower()
+        if (f"{h}-{t}" in low or f"{h}\u2010{t}" in low) and re.search(   # the text's own hyphenated spelling wins
+                rf"(?<![^\W\d_]){re.escape(h)}[-\u2010]{re.escape(t)}(?![^\W\d_])", low):
+            continue
+        out.append(s[pos:m.end(1)])
+        pos, blocked = m.end(), m.end() + len(tail)
+    if not out:
+        return s
+    out.append(s[pos:])
+    return "".join(out)
 
 
 def join_line_break_splits(s):
@@ -865,11 +950,52 @@ def join_line_break_splits(s):
     table says the pair is a split (oxjob #2729). Runs on whitespace-collapsed text; iterated to a fixpoint (a join
     can make a new pair); a text that does not settle within _MAX_LINE_BREAK_ROUNDS comes back unchanged, so the
     result is always idempotent."""
-    if not s or not isinstance(s, str) or not _LINE_BREAK_RE.search(s):
+    if not s or not isinstance(s, str) or ("- " not in s and "\u2010 " not in s and "\u00ad " not in s):
         return s
-    cur = s
+    pairs, cur = _line_break_pairs(), s
     for _ in range(_MAX_LINE_BREAK_ROUNDS):
-        nxt = _LINE_BREAK_RE.sub(_line_break_join, cur)
+        nxt = _line_break_round(cur, pairs)
+        if nxt == cur:
+            return cur
+        cur = nxt
+    return s
+
+
+_EDGE_RUN_RE = re.compile("[\u00ad\u200b\u2060\ufeff]+")
+_DOUBLE_SPACE_RE = re.compile(" {2,}")
+
+
+def _edge_run(m):
+    s, a, b = m.string, m.start(), m.end()
+    prev, nxt = (s[a - 1] if a else ""), (s[b] if b < len(s) else "")
+    if prev.isalnum() and nxt.isalnum():           # inside a word or a code like 'MCP\u00ad1': fix_invisible_in_words' call
+        return m.group(0)
+    if m.group(0)[0] == "\u00ad" and _mojibake_byte(s, a, "\u00ad"):
+        return "\u00ad"                             # 'aqu\u00c3\u00ad' is 'aqu\u00ed' read as Latin-1: the byte stays
+    return ""
+
+
+def drop_invisible_at_word_edges(s):
+    """Drop soft hyphens, ZWSP, word joiners and BOMs that touch a space, punctuation or the end of the text (oxjob
+    #2729), after the line-break rule had its look at 'deficien\u00ad cies'. A mojibake byte stays; a word left empty
+    goes with its space. Runs on whitespace-collapsed text. Idempotent."""
+    if not s or not isinstance(s, str) or not _EDGE_RUN_RE.search(s):
+        return s
+    out = _EDGE_RUN_RE.sub(_edge_run, s)
+    return _DOUBLE_SPACE_RE.sub(" ", out).strip() if out != s else s
+
+
+_MAX_HIDDEN_ROUNDS = 4
+
+
+def fix_hidden_words(s):
+    """oxjob #2729, in order: invisible characters inside words, printed line-break splits, invisible characters at
+    word edges; repeated until nothing changes, because one step can make work for another ('gior-\u00ad nata' only
+    becomes a line-break pair once the edge step drops the soft hyphen). Runs on whitespace-collapsed text, before the
+    heading strip. A text that does not settle within _MAX_HIDDEN_ROUNDS comes back unchanged (idempotent)."""
+    cur = s
+    for _ in range(_MAX_HIDDEN_ROUNDS):
+        nxt = drop_invisible_at_word_edges(join_line_break_splits(fix_invisible_in_words(cur)))
         if nxt == cur:
             return cur
         cur = nxt

@@ -101,9 +101,9 @@ GATE_GLUE = (
     r'|(?iu:Abstract|Background|Backgrounds|Objective|Objectives|Aim|Aims|Purpose|Purposes|Method|Methods|Methodology|Result|Results|Conclusion|Conclusions|Introduction|Discussion|Findings|Design|Setting|Settings|Participants|Patients|Intervention|Interventions|Measurements|Significance|Limitations|Implications|Context|Highlights|Summary|Keywords|Resumen|Resumo|Objetivo|Objetivos|Metodología|Metodologia|Método|Métodos|Resultados|Conclusión|Conclusiones|Conclusão|Conclusões|Introducción|Introdução|Contexte|Méthodes|Résultats|Hintergrund|Methoden|Ergebnisse|Schlussfolgerung|Schlussfolgerungen|Zusammenfassung|Fazit|Résumé)\p{M}*:\p{L}'
     r'|(Background|Objectives?|Aims?|Purpose|Methods|Methodology|Results|Conclusions?|Introduction|Discussion|Findings|Highlights)[A-Z][a-z]'
 )
-# oxjob #2729: an invisible character between two letters ('my\u00adocardial'), or a hyphen + space before a lowercase
-# letter ('deficien- cies'); broad on purpose, the cleaner decides.
-GATE_HIDDEN = r"\p{L}\p{M}*[\x{00AD}\x{200B}\x{2060}\x{FEFF}\x{200E}\x{200F}]+\p{L}|\p{L}[-\x{2010}\x{00AD}] \p{Ll}"
+# oxjob #2729: a soft hyphen, ZWSP, word joiner or BOM anywhere, a direction mark between two letters, or a hyphen +
+# space before a lowercase letter ('deficien- cies'); broad on purpose, the cleaner decides.
+GATE_HIDDEN = r"[\x{00AD}\x{200B}\x{2060}\x{FEFF}]|[\p{L}\p{M}\x{200C}\x{200D}][\x{200E}\x{200F}]+\p{L}|\p{L}\p{M}*[-\x{2010}] \p{Ll}"
 GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN})"
 
 print(f"source  : {SOURCE_TABLE}")
@@ -242,20 +242,21 @@ for chunk in range(N_CHUNKS):
 
 # COMMAND ----------
 
-from openalex.dlt.text_clean import fix_invisible_in_words, join_line_break_splits, space_sentence_joins
-from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type
+from openalex.dlt.text_clean import fix_hidden_words, space_sentence_joins
+from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type, clean_abstract_text
 import pandas as pd
 
 
 @F.pandas_udf(abstract_features_struct_type)
 def _spaced_features(abstract: pd.Series, index: pd.Series) -> pd.DataFrame:
-    """oxjob #2689: only the narrow rules, never the whole cleaner again: #2729's invisible-character and line-break
-    rules, then #2689's sentence-join rule (their order in clean_abstract_text). A row they change gets its index
+    """oxjob #2689: only the sentence-join rule, never the whole cleaner again; except a text #2729's rules change,
+    which goes through the whole 0.3.51 cleaner (its output is a fixpoint of the cleaner). A row they change gets its index
     rebuilt from the new text (#191.1); every other row keeps its text and index as they are, and no row is dropped."""
     rows = []
     for a, i in zip(abstract, index):
-        n = space_sentence_joins(join_line_break_splits(fix_invisible_in_words(a))) if isinstance(a, str) else a
-        rows.append((n, _inverted_index_from_cleaned(n)) if isinstance(a, str) and n != a else (a, i))
+        h = fix_hidden_words(a) if isinstance(a, str) else a
+        n = (clean_abstract_text(a) if h != a else space_sentence_joins(a)) if isinstance(a, str) else a
+        rows.append((n, _inverted_index_from_cleaned(n)) if isinstance(a, str) and n and n != a else (a, i))
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
 

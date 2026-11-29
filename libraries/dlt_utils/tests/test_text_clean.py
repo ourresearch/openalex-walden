@@ -492,6 +492,14 @@ INVISIBLE = [
     ("The erythroid-d\ufefferived cells", "The erythroid-derived cells"),
     ("Sie\u200eben Jahre", "Sieben Jahre"),
     ("DE EXTRAC\u00adCION Y", "DE EXTRACCION Y"),
+    ("m\u00adRNA and m\u2060RNA and e\u200bGFR levels", "mRNA and mRNA and eGFR levels"),       # never a space here
+    ("thin\u00adfilm transistors and a Chi\u00adsquare test", "thin-film transistors and a Chi-square test"),  # compounds
+    ("\u0628\u0647\u200c\u00ad\u0637\u0648\u0631\u06cc", "\u0628\u0647\u200c\u0637\u0648\u0631\u06cc"),                                  # joiner kept, no second one
+    ("\u0645\u06cc\u00ad\u200c\u0634\u0648\u062f", "\u0645\u06cc\u200c\u0634\u0648\u062f"),                                        # either side of it
+    ("UNA APLICACI\u00d3\u00adN DEL M\u00c9\u00adTODO", "UNA APLICACI\u00d3N DEL M\u00c9TODO"),           # all caps: not mojibake
+    ("\u0627\u0644\u00ad\u0643\u062a\u0627\u0628 \u0627\u0644\u0639\u0631\u0628\u064a", "\u0627\u0644\u0643\u062a\u0627\u0628 \u0627\u0644\u0639\u0631\u0628\u064a"),  # Arabic: deleted, no ZWNJ
+    ("\u0639\u0644\u0649\u200e\u0639\u0645\u0644\u0627\u0621 \u0648\u00ad\u0647\u064a", "\u0639\u0644\u0649\u200e\u0639\u0645\u0644\u0627\u0621 \u0648\u0647\u064a"),  # Arabic: marks stay
+    ("one\u200bbenign\u200btumor\u200bgroup and\u200bthe\u200brest", "one benign tumor group and the rest"),  # ZWSP as separator
     ("Na\u0301\u00adme mit Akzent", "Na\u0301me mit Akzent"),            # a combining accent before the character
     # a lost space: lowercase then capital
     ("Many were treated.Conclusions\ufeffWe found more cases.", "Many were treated.Conclusions We found more cases."),
@@ -522,6 +530,22 @@ def test_invisible_characters_outside_words_kept():
         assert tc.fix_invisible_in_words(raw) == raw, raw
 
 
+EDGES = [
+    ("a long\u00ad term view", "a long term view"),
+    ("yang \u200bI\u200bdan saham", "yang Idan saham"),
+    ("\ufeffAbstract text and a \u200b lone mark", "Abstract text and a lone mark"),
+    ("aqu\u00c3\u00ad est\u00c3\u00a1", "aqu\u00c3\u00ad est\u00c3\u00a1"),                     # mojibake byte at the end stays
+    ("aqu\u00c3\u00ad\u200b est\u00c3\u00a1", "aqu\u00c3\u00ad est\u00c3\u00a1"),               # ... and only the byte
+    ("(\u200bIdan) the word\u00ad. and \"x\u2060\", MCP\u00ad1", "(Idan) the word. and \"x\", MCP\u00ad1"),  # punctuation edges
+    ("\u0645\u0647\u0645\u200f \u0648 \u200e(a)", "\u0645\u0647\u0645\u200f \u0648 \u200e(a)"),   # direction marks stay
+]
+
+
+def test_invisible_characters_at_word_edges():
+    for raw, want in EDGES:
+        assert tc.fix_hidden_words(raw) == want, raw
+
+
 LINE_BREAKS = [
     ("The deficien- cies were large and re- sults clear.", "The deficiencies were large and results clear."),
     ("a mul- tidimensional view", "a multidimensional view"),
@@ -533,6 +557,7 @@ LINE_BREAKS = [
 ]
 
 LINE_BREAKS_KEPT = [
+    "The Co- operative Bank and other Co-operative banks.",              # the text's own hyphenated spelling wins
     "Both pre- and post-test scores rose, as did B- and T-cells.",
     "Scores rose from pre- to post-test in most of the pupils.",
     "Ober- und Unterkiefer, pré- e pós-operatório, short- or long-term.",
@@ -552,15 +577,33 @@ def test_line_break_compounds_and_coordinations_kept():
         assert tc.join_line_break_splits(raw) == raw, raw
 
 
+def test_line_break_joins_never_chain_past_the_table(monkeypatch=None):
+    saved = tc._LINE_BREAK_PAIRS
+    tc._LINE_BREAK_PAIRS = frozenset({"re\tcover", "cover\tage"})
+    try:
+        assert tc.join_line_break_splits("the re- cover- age here") == "the recover- age here"
+        assert tc.join_line_break_splits("to re- cover after a pre-cover") == "to recover after a pre-cover"
+        assert tc.join_line_break_splits("to re- cover after a re-cover") == "to re- cover after a re-cover"
+    finally:
+        tc._LINE_BREAK_PAIRS = saved
+
+
+def test_line_break_table_ships():
+    pairs = tc._line_break_pairs()
+    assert len(pairs) > 200000 and "deficien\tcies" in pairs and "long\tterm" not in pairs
+    compounds = tc._word_table("soft_hyphen_compounds.tsv.gz")
+    assert len(compounds) > 10000 and "thin\tfilm" in compounds and "mol\tecule" not in compounds
+
+
 def test_invisible_and_line_break_rules_idempotent():
     for raw in [r for r, _ in INVISIBLE] + INVISIBLE_KEPT + [r for r, _ in LINE_BREAKS] + LINE_BREAKS_KEPT + [
-            "multi- dimen- sional", "re- re- re- sults", "a\u00adb\u200bC\u200fd"]:
-        once = tc.join_line_break_splits(tc.fix_invisible_in_words(raw))
-        assert tc.join_line_break_splits(tc.fix_invisible_in_words(once)) == once, raw
+            "multi- dimen- sional", "re- re- re- sults", "a\u00adb\u200bC\u200fd"] + [r for r, _ in EDGES]:
+        once = tc.fix_hidden_words(raw)
+        assert tc.fix_hidden_words(once) == once, raw
 
 
 def test_invisible_and_line_break_rules_pass_none_and_empty():
-    for fn in (tc.fix_invisible_in_words, tc.join_line_break_splits):
+    for fn in (tc.fix_invisible_in_words, tc.join_line_break_splits, tc.drop_invisible_at_word_edges, tc.fix_hidden_words):
         assert fn(None) is None
         assert fn("") == ""
 

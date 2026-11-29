@@ -1,8 +1,8 @@
 from .normalize import *
-from .text_clean import (clean_text, clean_title, drop_wrap_whitespace, fix_invisible_in_words, join_line_break_splits,
-                         space_sentence_joins, strip_abstract_heading)
+from .text_clean import (clean_text, clean_title, drop_wrap_whitespace, fix_hidden_words, space_sentence_joins,
+                         strip_abstract_heading)
 
-def clean_abstract_text(abstract_string_input):
+def clean_abstract_text(abstract_string_input, _rounds=3):
     # Shared cleaner: the searched `abstract`/`fulltext` ES fields and the
     # `abstract_inverted_index` MUST derive from identical text. If they don't,
     # a JATS tag between two words pushes a token position into the searched
@@ -28,11 +28,16 @@ def clean_abstract_text(abstract_string_input):
 
     abstract_s = " ".join(abstract_s.split()).strip()
 
-    abstract_s = strip_abstract_heading(abstract_s)  # oxjob #2059
+    # oxjob #2729: invisible characters inside and at the edge of a word, printed line-break splits ('deficien- cies');
+    # before the heading strip ('Ab\u00adstract.' is a heading too) and the sentence rule, so both see whole words. A
+    # text they change is cleaned again from the top: a stray soft hyphen can hide mojibake from repair_mojibake (its
+    # 0xAD byte breaks the round trip), so the result is a fixpoint of this function.
+    hidden = fix_hidden_words(abstract_s)
+    if hidden != abstract_s and _rounds > 0:
+        return clean_abstract_text(hidden, _rounds - 1)
+    abstract_s = hidden
 
-    # oxjob #2729: invisible characters inside a word, then printed line-break splits ('deficien- cies'), before the
-    # sentence rule so it sees whole words
-    abstract_s = join_line_break_splits(fix_invisible_in_words(abstract_s))
+    abstract_s = strip_abstract_heading(abstract_s)  # oxjob #2059
 
     # oxjob #2689: after the heading strip, so a second pass sees the same text (idempotent)
     abstract_s = space_sentence_joins(abstract_s)
