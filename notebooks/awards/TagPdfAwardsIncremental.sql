@@ -21,6 +21,17 @@
 -- MAGIC funder_award_id) with kind = 'award' (proved on clones 16 Nov: both tables back to their exact row counts). Limit: a
 -- MAGIC PDF that matches a logged pair later is not inserted (step 4 skips pairs already there), so a revert drops that pair
 -- MAGIC until the PDF is matched again.
+-- MAGIC
+-- MAGIC Funding sentences (oxjob #2712, Nov 2026): a PDF's funding note often sits outside GROBID's acknowledgement and
+-- MAGIC funding sections (a first-page footnote GROBID runs into the body, a figure note, an unrecognised heading). Step 1c's
+-- MAGIC reader takes the sentences of the whole TEI that say who paid for the work and step 2 adds them as their own
+-- MAGIC section (source 'pdf_sentence'); step 3 matches them like the others, with one more guard (an alias that is only part
+-- MAGIC of a longer organisation's name), and step 3c has a model check each new pair before it is added. Pairs and awards only
+-- MAGIC these sentences gave are logged (steps 4b, 5d). Revert: drop the step 1c cell, the 'pdf_sentence' branch of step 2, the
+-- MAGIC guard in step 3 and steps 3c, 4b and 5d, then delete the logged rows: `MERGE INTO openalex.works.fulltext_work_funders t USING (SELECT DISTINCT work_id, funder_id FROM
+-- MAGIC openalex.pdf.pdf_sentence_funder_rows WHERE kind = 'funder') s ON t.work_id = s.work_id AND t.funder_id = s.funder_id
+-- MAGIC WHEN MATCHED THEN DELETE`, and the same for `openalex.pdf.grobid_award_matches` on (paper_id, funder_id,
+-- MAGIC funder_award_id) with kind = 'award' (the limit above applies too).
 
 -- COMMAND ----------
 
@@ -109,8 +120,86 @@ WHEN MATCHED THEN UPDATE SET
 
 -- COMMAND ----------
 
+-- Step 1c (oxjob #2712): the funding-sentence reader, a temporary function for step 2. It returns the sentences of a
+-- PDF's whole TEI that say who paid for the work, outside the sections step 2 already reads, cut to what step 3 should
+-- read of each. The rules came from reading seeded samples of PDFs whose work served no funder (#2712 EXPLORE); each is
+-- named where it is written. One expression, because a SQL function can't be called inside another's lambda. Every
+-- regex runs unchanged in Python too (tests/test_tag_pdf_funding_sentences.py); none repeats an alternation without a
+-- bound, because Java recurses on those and one PDF overflowed its stack.
+CREATE OR REPLACE TEMPORARY FUNCTION tei_funding_sentences(xml STRING) RETURNS STRING
+RETURN transform(array(
+    -- The text: no bibliography (cut where it starts: GROBID writes it last), nothing step 2 reads already, no tables,
+    -- no markup. Figures stay: GROBID often puts a page's footnotes, the funding note among them, in a figure's
+    -- description.
+    replace(regexp_replace(regexp_replace(regexp_replace(substring_index(xml, '<listBibl', 1),
+      '(?s)<div[^>]*type="(?:acknowledgement|funding)"[^>]*>.*?</div>|<funder[^>]*>.*?</funder>|<table[^>]*>.*?</table>', ' '),
+      '<[^>]+>', ' '), '\\s+', ' '), '&amp;', '&')
+  ), t -> CASE
+    -- A page of conference abstracts prints each abstract's funding note next to the next abstract's title, so its
+    -- notes can't be told from their neighbours': skip it (poster or session codes, or two numbered all-capitals titles).
+    WHEN t RLIKE '\\b\\d{1,4}-(?:Pos|Plat|Symp|Subg|Wkshp)\\b|\\bBoard B\\d{1,4}\\b|\\b\\d{1,2}:\\d{2} [0-9]?[A-Z]{1,6}\\d{1,2}\\.'
+      OR size(regexp_extract_all(t, '(?<![\\w.])\\d{1,4}\\s+[A-Z][A-Z-]{2,}(?:\\s+(?:[A-Z][A-Z,:-]+|A)){4,30}', 0)) >= 2 THEN ''
+    ELSE transform(array(filter(
+      -- Sentences end at . ! ? before a capital (not after an initial or a common abbreviation), and also at a footnote
+      -- number, an address, a copyright or "Received" line run into the paragraph, and a period with no space before
+      -- the next article's title.
+      split(t, '(?<=[.!?])(?<!\\bNo\\.)(?<!\\bNos\\.)(?<!\\bno\\.)(?<!\\bnos\\.)(?<!\\bNr\\.)(?<!\\bnr\\.)(?<!\\bDr\\.)(?<!\\bProf\\.)(?<!\\bInc\\.)(?<!\\bCo\\.)(?<!\\bLtd\\.)(?<!\\bCorp\\.)(?<!\\bSt\\.)(?<!\\bJr\\.)(?<!\\bvs\\.)(?<!\\bal\\.)(?<!\\bMr\\.)(?<!\\bMs\\.)(?<!\\bFig\\.)(?<!\\bEq\\.)(?<!\\bRef\\.)(?<!\\bcf\\.)(?<!\\bGrant\\.)(?<!\\bgrant\\.)(?<!\\bContr\\.)(?<!\\bProj\\.)(?<!\\bUniv\\.)(?<!\\bDept\\.)(?<!\\bInst\\.)(?<!\\bNatl\\.)(?<!\\bSci\\.)(?<!\\bRes\\.)(?<!\\bFound\\.)(?<!\\bAssoc\\.)(?<!\\bSoc\\.)(?<!\\bAgric\\.)(?<!\\bMed\\.)(?<!\\bTech\\.)(?<!\\bAcad\\.)(?<!\\bMin\\.)(?<!\\bGov\\.)(?<!\\bGovt\\.)(?<!\\bDev\\.)(?<!\\bEduc\\.)(?<!\\bAdmin\\.)(?<!\\bMgmt\\.)(?<!\\bComm\\.)(?<!\\bCoop\\.)(?<!\\bDiv\\.)(?<!\\bLab\\.)(?<!\\bHosp\\.)(?<!\\bCtr\\.)(?<!\\bCent\\.)(?<!\\bFed\\.)(?<!\\bNat\\.)(?<!\\bAm\\.)(?<!\\bInt\\.)(?<!\\bSer\\.)(?<!\\bVol\\.)(?<!\\bSuppl\\.)(?<!\\bSect\\.)(?<!\\b[A-Z]\\.)\\s+(?=[A-Z])|(?<=[a-z0-9]{2}\\.)(?=[A-Z][a-z]{2,})|(?<=[.;:,)])\\s+(?=\\d{1,2}\\s?[A-Z][a-z])|(?<=[.!?][)\\]\\x22”])\\s+(?=[A-Z])|\\s+(?=\\(Corresponding author)|\\s+(?=(?:\\(?[a-z\\d]\\)\\s?)?(?:Present|Current|Permanent|Postal) [Aa]ddress|Also at\\b|[Aa]ddress\\s?:|E-?mail\\b|Corresponding author|©|Copyright\\b|Received\\b|Accepted\\b|Downloaded from\\b|Key ?words\\b|https?://|[Oo]n (?:study |sabbatical )?leave from\\b)'),
+      s -> length(s) <= 1500
+        -- a funding verb or phrase ("supported", "funded", "under grant", "financial support", "funding was provided")
+        AND s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b'
+        -- not a report disclaimer, a "no funding" line, a conflict-of-interest line, a facility's boilerplate ("IRAM is
+        -- supported by", "operated by"), an idea supported by evidence, or a cited claim ("(Smith, 2017)")
+        AND NOT s RLIKE '(?i)prepared as an account of work sponsored|neither the united states government|nor any agency thereof|\\bno (?:[\\w-]+ ){0,3}(?:funding|financial support|grants?|funds|sponsorship)\\b|\\bnot (?:[\\w-]+ ){0,2}(?:funded|supported|sponsored)\\b|\\bwithout (?:any )?(?:[\\w-]+ )?(?:funding|financial support)\\b|conflicts? of interest|competing interests?|consult(?:ing|ancy) fees|consultant (?:to|for)\\b|\\bhonorari|speakers?\\W? (?:bureau|fees)|advisory board|\\bstock\\b|\\bequity\\b|royalt|\\bemployee of|declarations? of (?:competing )?interests?|\\boperated by\\b|\\bIRAM is supported\\b|\\bis a (?:national )?facility\\b|\\b(?:supported|funded) by (?:(?:the|a|an|these|this|our|their|previous|recent|other|several|many|some) )*(?:theor|findings?\\b|results?\\b|data\\b|evidence|literature|stud(?:y|ies)\\b|observations?\\b|analys|experiments?\\b|arguments?\\b|facts?\\b|examples?\\b|reports?\\b|the fact\\b|research\\b|data ?sets?\\b)|\\([A-Z][\\w .&-]{1,60},? (?:19|20)\\d\\d[a-z]?\\)|\\b[A-Z][a-z]+ (?:et al\\. )?\\((?:19|20)\\d\\d[a-z]?\\)|nothing to disclose'
+        -- and it says this work was paid for, one of:
+        -- the work as subject ("This work was partly supported by"; never through "which ... is funded by")
+        AND (s RLIKE '(?i)\\b(?:this|the present|the current|our|present)\\s+(?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b(?:\\s+(?!(?:which|that|who|whose)\\b)[\\w,()-]+){0,6}?\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bthe\\s+(?:work|research|study|project|investigation|paper|article)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|(?-i:\\b(?:[A-Z]\\.\\s?)+[A-Z][a-z]+)[\\x27’]s\\s+(?:research|work|study|project)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bfunding (?:for|of) (?:this|the present|our) (?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b.{0,40}?\\b(?:was|is) provided by\\b'
+          -- a work noun right before the verb ("* The project supported by", "based upon work supported by")
+          OR s RLIKE '(?:(?i:\\b(?:the|this|our)\\s+(?:project|work|research|study))|\\b(?:Project|Work|Research|Study))\\s+(?i:(?:(?:was|is|has been)\\s+)?(?:(?:partially|partly|in part|financially|jointly|mainly|also)\\s+)?(?:supported|funded|sponsored|financed)\\s+(?:in part\\s+)?by)\\b|(?i:\\bbased (?:in part )?(?:up)?on work supported (?:in part )?by\\b)'
+          -- a note's opening ("Supported in part by NSF grant ...")
+          OR s RLIKE '(?i)^\\W{0,3}(?:\\d{1,2}\\s+|[a-z]\\s+)?(?:(?:the|this)\\s+)?(?:(?:project|work|research|study|investigation|paper)\\s+)?(?:(?:was|is|has been)\\s+)?(?:(?:partially|partly|in part|financially|jointly|generously|also)\\s+)?(?:supported|funded|sponsored|financed|aided)\\b'
+          -- a grant number ("grant #CCF-0431088", "Grant Nos. 11774131", "contract DE-AC02-05CH11231")
+          OR s RLIKE '(?i)(?:\\b(?:grants?|awards?|contracts?|agreements?|fellowships?)\\b\\s*(?:no\\.?|nos\\.?|nr\\.?|numbers?|#|n°|n\\.°)?|\\bprojects?\\s*(?:no\\.?|nos\\.?|nr\\.?|numbers?|#|n°|n\\.°))\\s*[:#]?\\s*\\(?(?-i:[A-Z]{0,8})[-\\s/]?\\d[\\w/.-]*\\d'
+          -- the authors' thanks that name money ("We acknowledge financial support from"; "the support of Dr. X" is help)
+          OR s RLIKE '(?i)^(?=.*\\b(?:financial|financially|funding|funds?|grants?|fellowships?|scholarships?|awards?|contracts?|sponsor\\w*)\\b).*?(?:\\b(?:we|the authors?|authors?|I)\\s+(?:[\\w-]+\\s+){0,2}?(?:acknowledges?|thanks?|(?:is|are) grateful|gratefully acknowledges?)\\b.{0,120}?\\b(?:support|funding|grants?|fellowships?|scholarships?)\\b|\\b(?:financial|research)\\s+support\\s+(?:from|of|by)\\b.{0,160}?\\b(?:acknowledged|appreciated)\\b)'
+          -- an author as subject ("H. Spinrad's research was supported by", "G. H. was supported by")
+          OR s RLIKE '(?:\\b(?:[A-Z]\\.\\s?){1,3}\\s?[A-Z][a-z]+|\\b(?:[A-Z]\\.\\s?){2,3}|\\b[A-Z][a-z]+\\s+[A-Z][a-z]+|\\b[A-Z]{2,4})(?:[\\x27’]s)?\\s+(?:(?:research|work)\\s+)?(?:is|was|were|are|has been|have been)\\s+(?:(?:partially|partly|also|in part|financially|generously)\\s+)?(?:supported|funded)\\s+(?:in part\\s+)?by\\b')
+    )),
+    -- More than 4 such sentences is a collection (a proceedings volume, an abstracts book, a review quoting each
+    -- study's funding): none of them is the work's. Of each kept sentence step 3 reads from its first funding verb to
+    -- 80 words on, since funders are named after the verb and what comes before it is the subject ("The National Drug
+    -- and Alcohol Research Centre is supported by") or a heading or address run in. That stops before "which" (a
+    -- funder's own funders), "managed", "operated", "approved", ethics, and "granted / awarded to"; a contract's other
+    -- party ("under Contract No. X with the National Renewable Energy Laboratory") and " at / to <name>" (a programme's
+    -- host, a grant's recipient) are dropped, except an institution's own funding unit ("Deanship of Scientific
+    -- Research at King Saud University" becomes "..., King Saud University") and a campus ("University of California
+    -- at Berkeley" keeps its " at ", marked with chr(1) while the hosts are dropped). The replacements are written
+    -- with chr(36) because a job run blanks a literal dollar sign (#1932).
+    a -> CASE WHEN size(a) <= 4 THEN array_join(transform(a, s ->
+      replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+        regexp_extract(s, '((?i:\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b)(?:\\s*(?!(?:which|managed|operated|approved|[Ee]thics|[Ee]thical)\\b|(?:granted|awarded|allocated) to\\b)\\S+){0,80})', 1),
+        '\\b((?:Deanship|Graduate School|Research Fund|Research Foundation|Scientific Research Projects?|Research Office|Office of Research)\\b[^,;()]{0,40}?) at\\b', concat(chr(36), '1,')),
+        '((?:[Cc]ontract|[Aa]greement)\\b[^,;()]{0,40}?) with (?:the )?(?:[A-Z][^\\s,;()]*\\s?(?:(?:of|for|and|de|du|für|di)\\s(?:the\\s)?)?)+', concat(chr(36), '1 ')),
+        '\\b(Universit(?:y|é|à|ät|ad|ade|ate) of [A-Z][\\w.-]*(?: [A-Z][\\w.-]*){0,2}) at\\b', concat(chr(36), '1 ', chr(1), 'at')),
+        ' (?:at|to) (?:the )?(?:[A-Z][^\\s,;()]*\\s?(?:(?:of|for|and|de|du|für|di)\\s(?:the\\s)?)?)+', ' '), chr(1), '')), ' ')
+      ELSE '' END)[0]
+  END)[0];
+
+-- COMMAND ----------
+
+-- Funder and award rows that only the funding sentences gave (oxjob #2712), so they can be found and removed.
+CREATE TABLE IF NOT EXISTS openalex.pdf.pdf_sentence_funder_rows (
+  kind STRING,
+  work_id BIGINT,
+  funder_id STRING,
+  funder_award_id STRING,
+  logged_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
 -- Step 2: Extract funder/acknowledgement/funding sections from PDFs in window (and, oxjob #2215, from the landing
 --         pages in step 1b's range), map (native_id, native_id_namespace) -> work_id; source = 'pdf' | 'landing_page'
+--         (oxjob #2712: and a PDF's funding sentences outside those sections, source = 'pdf_sentence')
 CREATE OR REPLACE TEMP VIEW funder_sections AS
 WITH checkpoint AS (
   SELECT window_start, run_cutoff FROM openalex.pdf.funder_award_parse_checkpoint
@@ -159,7 +248,8 @@ raw_sections AS (
     array_join(transform(
       regexp_extract_all(xml_content, '<div[^>]*type="funding"[^>]*>(.*?)</div>', 1),
       block -> regexp_replace(block, '<[^>]+>', ' ')
-    ), ' ') AS funding
+    ), ' ') AS funding,
+    tei_funding_sentences(xml_content) AS sentences  -- oxjob #2712 (step 1c)
   FROM with_work_id
 ),
 -- oxjob #2215: landing pages in this run's range (step 1b), their sections as Parseland read them (verbatim text, no
@@ -200,6 +290,14 @@ SELECT
   'pdf' AS source
 FROM raw_sections
 WHERE funders != '' OR acknowledgement != '' OR funding != ''
+UNION ALL
+-- oxjob #2712: the funding sentences outside those sections, as a section of their own
+SELECT
+  work_id, '' AS funders, '' AS acknowledgement, '' AS funding,
+  sentences AS all_sections,
+  'pdf_sentence' AS source
+FROM raw_sections
+WHERE sentences != ''
 UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
@@ -291,7 +389,48 @@ parent_child AS (
   FROM openalex.institutions.ror_relationships
   WHERE LOWER(relationship_type) = 'parent'
 ),
-suppressed_spans AS (
+nationalities AS (
+  -- oxjob #2712: a country's adjective or name and the country it names, for embedded_spans
+  SELECT * FROM VALUES
+    ('American','US'),('US','US'),('U.S.','US'),('USA','US'),('British','GB'),('UK','GB'),('U.K.','GB'),('English','GB'),
+    ('Scottish','GB'),('Welsh','GB'),('Irish','IE'),('Canadian','CA'),('Australian','AU'),('German','DE'),('French','FR'),
+    ('Italian','IT'),('Spanish','ES'),('Portuguese','PT'),('Dutch','NL'),('Belgian','BE'),('Swiss','CH'),('Austrian','AT'),
+    ('Swedish','SE'),('Danish','DK'),('Norwegian','NO'),('Finnish','FI'),('Icelandic','IS'),('Polish','PL'),('Czech','CZ'),
+    ('Slovak','SK'),('Hungarian','HU'),('Romanian','RO'),('Bulgarian','BG'),('Greek','GR'),('Turkish','TR'),
+    ('Russian','RU'),('Ukrainian','UA'),('Estonian','EE'),('Latvian','LV'),('Lithuanian','LT'),('Slovenian','SI'),
+    ('Croatian','HR'),('Serbian','RS'),('Israeli','IL'),('Iranian','IR'),('Egyptian','EG'),('Chinese','CN'),
+    ('Taiwanese','TW'),('Japanese','JP'),('Korean','KR'),('Indian','IN'),('Pakistani','PK'),('Thai','TH'),
+    ('Vietnamese','VN'),('Malaysian','MY'),('Indonesian','ID'),('Brazilian','BR'),('Mexican','MX'),('Argentine','AR'),
+    ('Argentinian','AR'),('Chilean','CL'),('Colombian','CO'),('Peruvian','PE'),('Nigerian','NG'),('Kenyan','KE'),
+    ('Saudi','SA'),('Canada','CA'),('Sweden','SE'),('Denmark','DK'),('Norway','NO'),('Finland','FI'),('Germany','DE'),
+    ('France','FR'),('Italy','IT'),('Spain','ES'),('Japan','JP'),('China','CN'),('Korea','KR'),('India','IN'),
+    ('Brazil','BR'),('Russia','RU'),('Australia','AU')
+  AS t(word, country)
+),
+embedded_spans AS (
+  -- oxjob #2712: in a PDF's funding sentence (source 'pdf_sentence'), an alias that is only part of a longer
+  -- organisation's name names that other organisation: a different country's adjective right before it ("Swedish
+  -- Medical Research Council" is not the UK's MRC; a funder with no country is never a mismatch), "<name> of" before it
+  -- ("Natural Science Fund of Jiangsu Province"), " of <name>" after it when the funder's own name has no " of "
+  -- ("National Cancer Institute of Canada", "Royal Society of Tropical Medicine"), or an organisation word after it
+  -- ("Novo Nordisk Research Foundation"). Dropped like a covered span: a funder goes only when every span of it is.
+  SELECT s.work_id, s.all_sections, s.funder_id_numeric, s.span_start, s.span_end
+  FROM (
+    SELECT a.*,
+      substring(a.all_sections, greatest(1, a.span_start - 40), a.span_start - greatest(1, a.span_start - 40)) AS before,
+      substring(a.all_sections, a.span_end, 40) AS after
+    FROM alias_spans a
+    WHERE a.source = 'pdf_sentence'
+  ) s
+  JOIN openalex.funders.funders_api fa ON fa.id = s.funder_id_numeric
+  LEFT JOIN nationalities n
+    ON n.word = regexp_extract(s.before, '([A-Z][A-Za-z.]*)\\s+$', 1)
+  WHERE (n.country IS NOT NULL AND fa.country_code IS NOT NULL AND n.country <> fa.country_code)
+    OR s.before RLIKE '[A-Z][\\w-]*\\s+of\\s+(?:the\\s+)?$'
+    OR (s.after RLIKE '^\\s+of\\s+(?:the\\s+)?[A-Z]' AND NOT fa.display_name RLIKE ' of ')
+    OR s.after RLIKE '^\\s+(?:Research\\s+)?(?:Foundation|Fund|Council|Institute|Society|Association|Agency|Trust|Academy)\\b'
+),
+covered_spans AS (
   SELECT s.work_id, s.all_sections, s.funder_id_numeric, s.span_start, s.span_end
   FROM alias_spans s
   JOIN alias_spans l
@@ -308,6 +447,11 @@ suppressed_spans AS (
     OR (NULLIF(REPLACE(s.ror_id, 'https://ror.org/', ''), '') =
         NULLIF(REPLACE(l.ror_id, 'https://ror.org/', ''), ''))
     THEN 1 ELSE 0 END) = 0
+),
+suppressed_spans AS (
+  SELECT * FROM covered_spans
+  UNION
+  SELECT * FROM embedded_spans
 ),
 surviving_funder_windows AS (
   SELECT DISTINCT s.work_id, s.all_sections, s.funder_id_numeric
@@ -394,18 +538,136 @@ LEFT ANTI JOIN author_countries h ON h.work_id = a.work_id AND h.country = a.hom
 
 -- COMMAND ----------
 
+-- Step 3c (oxjob #2712): a model checks every new pair that only a PDF's funding sentences gave, before step 4 adds it.
+-- Body text is noisier than an acknowledgement: a sentence can name a host, a contractor, an abstract printed beside
+-- this work, or an organisation whose name only contains a funder's alias. On a judged sample of 371 pairs the reader
+-- alone was 91.6% right; with this check 98.1% (#2712 EXPLORE). Each section text (one PDF's sentences) is checked on
+-- its own. A 'pdf_sentence' row survives only when the model said yes for that pair and that text; the rest leave the
+-- staging table with their awards, including rows for pairs another source or an earlier run already gave (those are
+-- not checked, so a sentence never adds an unchecked award). Verdicts are kept in openalex.pdf.pdf_sentence_checks.
+CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run AS
+SELECT s.work_id, s.all_sections, s.funder_id,
+  coalesce(first(s.funder_display_name), first(s.funder_name)) AS display_name,
+  array_sort(collect_set(s.funder_name)) AS aliases
+FROM openalex.pdf.funder_matches_staging s
+LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source <> 'pdf_sentence') p
+  ON s.work_id = p.work_id AND s.funder_id = p.funder_id
+LEFT ANTI JOIN openalex.works.fulltext_work_funders f
+  ON s.work_id = f.work_id AND s.funder_id = f.funder_id
+LEFT ANTI JOIN distrusted_acronym_matches d
+  ON s.work_id = d.work_id AND s.funder_id = d.funder_id
+WHERE s.source = 'pdf_sentence'
+GROUP BY s.work_id, s.all_sections, s.funder_id;
+
+-- COMMAND ----------
+
+-- A run with far more texts to check than a day's PDFs give (a re-parse campaign let into the window) stops here, before
+-- it spends: it needs a priced backfill instead (#2712 work/). The checkpoint does not advance.
+SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
+  THEN raise_error(concat('oxjob #2712: ', count(DISTINCT work_id, all_sections),
+    ' funding-sentence texts to check in one run (limit 200,000); run them as a priced backfill'))
+  END AS volume_check
+FROM openalex.pdf.pdf_sentence_candidates_run;
+
+-- COMMAND ----------
+
+CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS
+WITH numbered AS (
+  SELECT *, row_number() OVER (PARTITION BY work_id, all_sections ORDER BY funder_id) AS n
+  FROM openalex.pdf.pdf_sentence_candidates_run
+),
+texts AS (
+  SELECT work_id, all_sections,
+    array_join(transform(array_sort(collect_list(named_struct('n', n, 'line',
+      concat(n, ': ', display_name, ' [', array_join(aliases, '; '), ']')))), x -> x.line), '\n') AS orgs
+  FROM numbered
+  GROUP BY work_id, all_sections
+),
+prompts AS (
+  SELECT t.work_id, t.all_sections,
+    concat(
+      'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding statement; each is cut to start at its funding verb. A name matcher then linked organisation records to words in them. Decide for each linked organisation whether the text says it gave money (a grant, award, contract, fellowship, scholarship or other funding) for THIS work, or for an author''s work on it.\n\n',
+      'Answer no when: the organisation is only an affiliation or address; the host or location of a funded programme, centre, lab, fellowship or project; a grant''s recipient or a contract''s contractor or partner; a facility or survey whose own sponsors are named; a funder of another funder ("X, which is funded by Y": Y is no); a person''s or a group''s help, permission or data without money; a conflict-of-interest or disclosure of company ties; a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). Answer yes when the text names the organisation, or a programme, fund or agency of it, as paying for this work.\n\n',
+      'This work''s title: ', coalesce(w.title, '(unknown)'), '\n\n',
+      'Text:\n<<<', t.all_sections, '>>>\n\n',
+      'Linked organisations (number: record name [the words matched]):\n', t.orgs,
+      '\n\nAnswer with one line per number and nothing else, in the form "1: yes" or "1: no".'
+    ) AS prompt
+  FROM texts t
+  LEFT JOIN openalex.works.openalex_works w ON w.id = t.work_id
+),
+answered AS (
+  SELECT work_id, all_sections, ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out
+  FROM prompts
+)
+SELECT c.work_id, c.funder_id, c.all_sections, a.out.result AS answer, a.out.errorMessage AS error,
+  lower(regexp_extract(a.out.result, concat('(?im)^\\W*', c.n, '\\W*[:.)-]\\W*(yes|no)\\b'), 1)) AS verdict,
+  now() AS checked_at
+FROM numbered c JOIN answered a ON a.work_id = c.work_id AND a.all_sections = c.all_sections;
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.pdf.pdf_sentence_checks (
+  work_id BIGINT, funder_id STRING, all_sections STRING, answer STRING, error STRING, verdict STRING, checked_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
+INSERT INTO openalex.pdf.pdf_sentence_checks SELECT * FROM openalex.pdf.pdf_sentence_checks_run;
+
+-- COMMAND ----------
+
+-- An endpoint outage or a format change is not a "no": if more than 5% of the checks have no verdict, the run stops
+-- here (before step 4, so the checkpoint does not advance and the next run checks them again).
+SELECT CASE WHEN count_if(verdict IS NULL) > greatest(25, 0.05 * count(*))
+  THEN raise_error(concat('oxjob #2712: ', count_if(verdict IS NULL), ' of ', count(*),
+    ' funding-sentence checks have no verdict (first error: ', coalesce(first(error, true), 'none'), ')'))
+  END AS verdict_check
+FROM openalex.pdf.pdf_sentence_checks_run;
+
+-- COMMAND ----------
+
+-- Only checked-and-yes sentence rows stay.
+MERGE INTO openalex.pdf.funder_matches_staging t
+USING (
+  SELECT DISTINCT work_id, funder_id, all_sections FROM openalex.pdf.funder_matches_staging WHERE source = 'pdf_sentence'
+  EXCEPT
+  SELECT work_id, funder_id, all_sections FROM openalex.pdf.pdf_sentence_checks_run WHERE verdict = 'yes'
+) r
+ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.all_sections = r.all_sections AND t.source = 'pdf_sentence'
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
 -- Step 4a (oxjob #2215): log the pairs step 4 is about to add that only a landing page gave (no PDF in this run
--- matched the same pair), so they can be removed by work_id + funder_id. Its exclusions are step 4's: change both.
+-- matched the same pair, its funding sentences included: oxjob #2712), so they can be removed by work_id + funder_id.
+-- Its exclusions are step 4's: change both.
 INSERT INTO openalex.pdf.landing_page_funder_rows
 SELECT DISTINCT 'funder' AS kind, s.work_id, s.funder_id, CAST(NULL AS STRING) AS funder_award_id, now() AS logged_at
 FROM openalex.pdf.funder_matches_staging s
-LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source = 'pdf') p
+LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source <> 'landing_page') p
   ON s.work_id = p.work_id AND s.funder_id = p.funder_id
 LEFT ANTI JOIN openalex.works.fulltext_work_funders f
   ON s.work_id = f.work_id AND s.funder_id = f.funder_id
 LEFT ANTI JOIN distrusted_acronym_matches d
   ON s.work_id = d.work_id AND s.funder_id = d.funder_id
 WHERE s.source = 'landing_page';
+
+-- COMMAND ----------
+
+-- Step 4b (oxjob #2712): log the pairs step 4 is about to add that only a PDF's funding sentences gave (no PDF section
+-- and no landing page in this run matched the same pair), so they can be removed by work_id + funder_id. Its
+-- exclusions are step 4's: change both.
+INSERT INTO openalex.pdf.pdf_sentence_funder_rows
+SELECT DISTINCT 'funder' AS kind, s.work_id, s.funder_id, CAST(NULL AS STRING) AS funder_award_id, now() AS logged_at
+FROM openalex.pdf.funder_matches_staging s
+LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source <> 'pdf_sentence') p
+  ON s.work_id = p.work_id AND s.funder_id = p.funder_id
+LEFT ANTI JOIN openalex.works.fulltext_work_funders f
+  ON s.work_id = f.work_id AND s.funder_id = f.funder_id
+LEFT ANTI JOIN distrusted_acronym_matches d
+  ON s.work_id = d.work_id AND s.funder_id = d.funder_id
+WHERE s.source = 'pdf_sentence';
 
 -- COMMAND ----------
 
@@ -588,7 +850,7 @@ LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
 -- COMMAND ----------
 
 -- Step 5c (oxjob #2215): log the award rows step 5b just added that only a landing page gave (step 1 stamped run_cutoff
--- before 5b's batch_time).
+-- before 5b's batch_time; oxjob #2712: a PDF's funding sentence is a PDF too).
 INSERT INTO openalex.pdf.landing_page_funder_rows
 SELECT DISTINCT 'award' AS kind, g.paper_id, CAST(g.funder_id AS STRING), g.funder_award_id, now() AS logged_at
 FROM openalex.pdf.grobid_award_matches g
@@ -599,7 +861,25 @@ JOIN (
   ON g.paper_id = m.work_id AND g.funder_id = m.funder_id AND g.funder_award_id = m.funder_award_id
   AND g.funding_sections = m.all_sections
 LEFT ANTI JOIN (
-  SELECT DISTINCT work_id, funder_id, funder_award_id FROM openalex.pdf.award_matches_staging WHERE source = 'pdf'
+  SELECT DISTINCT work_id, funder_id, funder_award_id FROM openalex.pdf.award_matches_staging WHERE source <> 'landing_page'
+) p
+  ON g.paper_id = p.work_id AND g.funder_id = p.funder_id AND g.funder_award_id = p.funder_award_id
+WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_checkpoint);
+
+-- COMMAND ----------
+
+-- Step 5d (oxjob #2712): log the award rows step 5b just added that only a PDF's funding sentences gave.
+INSERT INTO openalex.pdf.pdf_sentence_funder_rows
+SELECT DISTINCT 'award' AS kind, g.paper_id, CAST(g.funder_id AS STRING), g.funder_award_id, now() AS logged_at
+FROM openalex.pdf.grobid_award_matches g
+JOIN (
+  SELECT DISTINCT work_id, funder_id, funder_award_id, all_sections FROM openalex.pdf.award_matches_staging
+  WHERE source = 'pdf_sentence'
+) m
+  ON g.paper_id = m.work_id AND g.funder_id = m.funder_id AND g.funder_award_id = m.funder_award_id
+  AND g.funding_sections = m.all_sections
+LEFT ANTI JOIN (
+  SELECT DISTINCT work_id, funder_id, funder_award_id FROM openalex.pdf.award_matches_staging WHERE source <> 'pdf_sentence'
 ) p
   ON g.paper_id = p.work_id AND g.funder_id = p.funder_id AND g.funder_award_id = p.funder_award_id
 WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_checkpoint);
