@@ -130,6 +130,10 @@ WHERE r.native_id IS NULL OR r.work_id IS NULL
 -- 869 / 121 / 114 / 26 a night, every one bound to the DOI's own work before; hand samples 18/18, 25/25, 41/41 and 15/15
 -- different items (chapters and abstracts on their book's DOI, theses on works they cite). Pinned records are never re-resolved:
 -- the records already bound this way need a repair. Corpus sizing and samples: oxjob 1161 work/guardb_binding_sizing_2026-11-26.md.
+-- Name words are folded to ASCII first (translate + combining marks dropped: Akküçük -> akkucuk, not akk; oxjob 1161, 29 Nov:
+-- unfolded, 6 same-author records were withheld on night 2026-11-28 and fragments like 'mar' / 'nez' matched across people).
+-- A withheld record also loses its arXiv key unless it is an arXiv record: a repository record's arxiv comes from any arXiv URL
+-- in it, a thesis's reference list included, and carried one UAN thesis back to the work it cites on night 2026-11-29.
 MERGE INTO __PENDING__ AS t
 USING (
   WITH pr AS (
@@ -140,14 +144,22 @@ USING (
   rec AS (
     SELECT pr.provenance, pr.native_id_namespace, pr.native_id, pr.d, l.title, l.normalized_title AS nt, l.language AS lang,
            year(l.published_date) AS yr,
-           array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(lower(coalesce(a.name, concat_ws(' ', a.given, a.family))), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
+           array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
+             lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
+             'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
+             'aaaaaaaaaaaaaaaaaaaaaacccccdddeeeeeeeeeeeeeeeeegggghhiiiiiiiiiiiijklllllnnnnooooooooooooooooooooooorrrsssssttttuuuuuuuuuuuuuuuuuuuuuuuwyyyyyyyzzzsaot'),
+             '\\p{M}', ''), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
     FROM __LOCATIONS__ l
     JOIN pr ON l.provenance = pr.provenance AND l.native_id_namespace = pr.native_id_namespace AND l.native_id = pr.native_id
     QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id ORDER BY l.updated_date DESC) = 1
   ),
   reg AS (
     SELECT k.d, l.normalized_title AS nt, l.language AS lang, year(l.published_date) AS yr,
-           array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(lower(coalesce(a.name, concat_ws(' ', a.given, a.family))), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
+           array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
+             lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
+             'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
+             'aaaaaaaaaaaaaaaaaaaaaacccccdddeeeeeeeeeeeeeeeeegggghhiiiiiiiiiiiijklllllnnnnooooooooooooooooooooooorrrsssssttttuuuuuuuuuuuuuuuuuuuuuuuwyyyyyyyzzzsaot'),
+             '\\p{M}', ''), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
     FROM __LOCATIONS__ l
     JOIN (SELECT DISTINCT d FROM pr) k ON lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) = k.d
     WHERE l.provenance IN ('crossref', 'datacite')
@@ -165,7 +177,8 @@ USING (
     AND coalesce(lower(rec.title), '') NOT LIKE 'do not reclaim%'
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
-WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
+WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL,
+  t.arxiv = CASE WHEN lower(t.native_id) LIKE 'oai:arxiv.org:%' THEN t.arxiv END
 ;
 -- The first-pass answer. `established_conflict` marks strong-tier disagreement between existing works (the bridge class);
 -- `routing_key_unseen` marks records whose strongest key is new to the map (resolved ones become alias rows in AssignWorkIds).
