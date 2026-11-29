@@ -334,9 +334,10 @@ def test_b_rows_new_shell_into_survivor_is_exempt_narrowly():
     q = dict(c.statements)
     gate = q["RETIREMENT_SAME_FUNDER"]
     assert "NOT EXISTS (SELECT 1 FROM dev.lab.ngr_s_eu_rule_into_survivor e WHERE e.old_id=t.old_id AND e.canonical_id=t.canonical_id)" in gate
-    # the listed B rows (applied ones included) with their loser's recorded funder, made canonical
+    # the listed B rows that have applied (loser redirected to the listed target) with their loser's recorded funder, made canonical
     rows = q["eu_b_rows"]
-    assert f"FROM migration_manifest_v m JOIN dev.lab.ngr_s_entities_before e ON e.stable_id=m.loser_id" in rows
+    assert ("FROM migration_manifest_v m JOIN dev.lab.ngr_s_entities_before e ON e.stable_id=m.loser_id"
+            " AND e.status='REDIRECTED' AND e.redirect_to=m.target_id") in rows
     assert "coalesce(fc.canonical_funder_id,e.funder_id) funder_id" in rows and "get_json_object(m.evidence_json,'$.doi') IS NOT NULL" in rows
     shells = q["eu_rule_shell_obs"]
     # only the shell rule's retirements (never a manifest or DOI-twin one), only into a listed B row's target, which is an EU survivor
@@ -384,7 +385,8 @@ class Night:
     EC), which now holds the loser's grant-DOI observation under F; SHELL, a paper-side shell under F with the grant's number, retires
     into TARGET by the shell rule. Each knob breaks one condition of the exemption."""
     def __init__(self, rule=True, shell_direct=False, shell_plan=F, shell_obs=(F, NUM), loser_funder=F, loser_canon=None,
-                 survivor_ns="crossref_grant", survivor_doi="https://doi.org/" + DOI, survivor_obs_funder=F, b_row=True):
+                 survivor_ns="crossref_grant", survivor_doi="https://doi.org/" + DOI, survivor_obs_funder=F, b_row=True,
+                 loser_state=("REDIRECTED", TARGET)):
         duckdb = pytest.importorskip("duckdb")
         self.sqlglot = pytest.importorskip("sqlglot")
         self.db = db = duckdb.connect()
@@ -393,8 +395,8 @@ class Night:
         self.table("migration_manifest_v", "loser_id BIGINT,target_id BIGINT,evidence_class VARCHAR,evidence_json VARCHAR",
                    [(LOSER, TARGET, EU, json.dumps(evidence))])
         recorded = 77 if loser_canon else loser_funder   # a merged funder id the canon maps to loser_canon
-        self.table("dev.lab.ngr_s_entities_before", "stable_id BIGINT,funder_id BIGINT,status VARCHAR",
-                   [(LOSER, recorded, "REDIRECTED"), (TARGET, EC, "ACTIVE"), (SHELL, shell_plan, "ACTIVE")])
+        self.table("dev.lab.ngr_s_entities_before", "stable_id BIGINT,funder_id BIGINT,status VARCHAR,redirect_to BIGINT",
+                   [(LOSER, recorded, *loser_state), (TARGET, EC, "ACTIVE", None), (SHELL, shell_plan, "ACTIVE", None)])
         self.table("dev.lab.ngr_s_funder_canon", "funder_id BIGINT,canonical_funder_id BIGINT",
                    [(f, f) for f in (EC, F, G)] + ([(77, loser_canon)] if loser_canon else []))
         self.table("dev.lab.ngr_s_nih_survivors", "stable_id BIGINT,pinned_funder_id BIGINT,family_class VARCHAR", [(TARGET, EC, EU)])
@@ -456,8 +458,10 @@ def test_b_shell_exempt_positive_variants_execute(knobs):
     dict(survivor_doi="10.3030/754497"),      # ... or is a grant DOI of another number
     dict(survivor_obs_funder=EC),             # the survivor holds nothing under F (before the B row applied)
     dict(b_row=False),                        # the target is an A row's survivor (no doi): no B exemption at all
+    dict(loser_state=("ACTIVE", None)),       # the B row is listed but never applied (held, or tonight is its first night)
+    dict(loser_state=("REDIRECTED", 102)),    # the loser redirected to another record than the listed target
 ], ids=["not_rule", "shell_direct", "shell_plan", "shell_obs_funder", "number", "loser_funder", "survivor_namespace",
-        "survivor_doi", "survivor_funder", "a_row"])
+        "survivor_doi", "survivor_funder", "a_row", "loser_not_applied", "loser_redirected_elsewhere"])
 def test_b_shell_exempt_each_negative_path_stops_the_night(knobs):
     exempted, stopped = Night(**knobs).run()
     assert exempted == [] and stopped == [(SHELL, TARGET)]

@@ -435,9 +435,10 @@ def _eu_b_shell_exempt(c, retirements_alias):
     """After a B row applied, the grant-DOI record's direct observation binds to the CORDIS survivor under its own programme funder
     (unpinned()), so a new paper-side shell under that funder with the same number matches it in shell_targets and the shell rule
     retires the shell into the survivor, whose plan funder is the registry's: RETIREMENT_SAME_FUNDER would stop the night. Exempt
-    exactly that and nothing wider (oxjob #690 night-2 review, 27 Nov): a shell-rule retirement (retirements_rule; never a manifest or
-    DOI-twin one) into the target of a listed B row, of a shell with no direct observation, when the B loser's funder (its entity's
-    recorded funder, made canonical: the loser is REDIRECTED once the row applied) is an EU programme funder other than the survivor's
+    exactly that and nothing wider (oxjob #690 night-2 reviews, 27 and 29 Nov): a shell-rule retirement (retirements_rule; never a
+    manifest or DOI-twin one) into the target of a listed B row that has applied (its loser REDIRECTED to that target before tonight;
+    a held or not-yet-applied row authorizes nothing), of a shell with no direct observation, when the B loser's funder (its entity's
+    recorded funder, made canonical) is an EU programme funder other than the survivor's
     and is also the shell's plan funder before the pin and the funder of a shell observation carrying the B row's number, and the
     survivor holds the loser's own grant-DOI observation (direct, crossref_grant, the listed doi) under that funder with that number:
     the match the rule made. Any other cross-funder retirement still stops the night. A same-funder retirement needs no exemption.
@@ -447,7 +448,7 @@ def _eu_b_shell_exempt(c, retirements_alias):
     # retirements into their targets, then the shell's and the survivor's observations
     c.artifact("eu_b_rows", f"""SELECT m.loser_id,m.target_id,get_json_object(m.evidence_json,'$.number') nk,
         get_json_object(m.evidence_json,'$.doi') doi,coalesce(fc.canonical_funder_id,e.funder_id) funder_id
-      FROM migration_manifest_v m JOIN {r}entities_before e ON e.stable_id=m.loser_id
+      FROM migration_manifest_v m JOIN {r}entities_before e ON e.stable_id=m.loser_id AND e.status='REDIRECTED' AND e.redirect_to=m.target_id
       LEFT JOIN {r}funder_canon fc ON fc.funder_id=e.funder_id
       WHERE m.evidence_class={cls} AND get_json_object(m.evidence_json,'$.doi') IS NOT NULL""")
     c.artifact("eu_rule_shell_obs", f"""SELECT DISTINCT t.old_id,t.canonical_id,b.funder_id,b.nk,b.doi FROM {r}retirements_rule t
