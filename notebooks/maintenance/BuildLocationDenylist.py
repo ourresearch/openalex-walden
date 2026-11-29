@@ -134,9 +134,19 @@ if MODE in ("prune", "prune_apply"):
       UNION SELECT work_id FROM {CATALOG}.works.deleted_works
       UNION SELECT work_id FROM own
     ),
+    -- DataCite checks as plain joins on just the listed DOIs: a NOT IN against every served DOI plans as a
+    -- BroadcastNestedLoopJoin (null-aware anti join too big to broadcast) and ran for hours.
+    dc_keys AS (
+      SELECT DISTINCT lower(native_id) AS doi FROM own WHERE provenance = 'datacite'
+    ),
+    findable AS (
+      SELECT DISTINCT f.doi FROM {FINDABLE} f LEFT SEMI JOIN dc_keys k ON k.doi = f.doi
+    ),
     served_dois AS (
-      SELECT DISTINCT lower(regexp_replace(doi, '^https://doi.org/', '')) AS doi
-      FROM {CATALOG}.works.openalex_works WHERE doi IS NOT NULL
+      SELECT DISTINCT d.doi FROM (
+        SELECT lower(regexp_replace(doi, '^https://doi.org/', '')) AS doi
+        FROM {CATALOG}.works.openalex_works WHERE doi IS NOT NULL
+      ) d LEFT SEMI JOIN dc_keys k ON k.doi = d.doi
     )
     SELECT o.*, reg.work_id AS work_id_now
     FROM own o
@@ -148,9 +158,9 @@ if MODE in ("prune", "prune_apply"):
     LEFT ANTI JOIN held_elsewhere h
       ON h.provenance = o.provenance AND h.native_id_namespace <=> o.native_id_namespace AND h.native_id = o.native_id
     LEFT ANTI JOIN blocked_ids b ON b.id = reg.work_id
-    WHERE o.provenance <> 'datacite'
-       OR (lower(o.native_id) IN (SELECT doi FROM {FINDABLE})
-           AND lower(o.native_id) NOT IN (SELECT doi FROM served_dois))
+    LEFT JOIN findable f ON o.provenance = 'datacite' AND f.doi = lower(o.native_id)
+    LEFT JOIN served_dois s ON o.provenance = 'datacite' AND s.doi = lower(o.native_id)
+    WHERE o.provenance <> 'datacite' OR (f.doi IS NOT NULL AND s.doi IS NULL)
     """)
     print(f"Listed locations the rule no longer captures, alone on their work id, free to leave: "
           f"{spark.table('denylist_prune').count():,}")
