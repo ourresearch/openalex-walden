@@ -38,7 +38,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.50-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.51-py3-none-any.whl
 # MAGIC %restart_python
 
 # COMMAND ----------
@@ -101,7 +101,10 @@ GATE_GLUE = (
     r'|(?iu:Abstract|Background|Backgrounds|Objective|Objectives|Aim|Aims|Purpose|Purposes|Method|Methods|Methodology|Result|Results|Conclusion|Conclusions|Introduction|Discussion|Findings|Design|Setting|Settings|Participants|Patients|Intervention|Interventions|Measurements|Significance|Limitations|Implications|Context|Highlights|Summary|Keywords|Resumen|Resumo|Objetivo|Objetivos|Metodología|Metodologia|Método|Métodos|Resultados|Conclusión|Conclusiones|Conclusão|Conclusões|Introducción|Introdução|Contexte|Méthodes|Résultats|Hintergrund|Methoden|Ergebnisse|Schlussfolgerung|Schlussfolgerungen|Zusammenfassung|Fazit|Résumé)\p{M}*:\p{L}'
     r'|(Background|Objectives?|Aims?|Purpose|Methods|Methodology|Results|Conclusions?|Introduction|Discussion|Findings|Highlights)[A-Z][a-z]'
 )
-GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})"
+# oxjob #2729: an invisible character between two letters ('my\u00adocardial'), or a hyphen + space before a lowercase
+# letter ('deficien- cies'); broad on purpose, the cleaner decides.
+GATE_HIDDEN = r"\p{L}\p{M}*[\x{00AD}\x{200B}\x{2060}\x{FEFF}\x{200E}\x{200F}]+\p{L}|\p{L}[-\x{2010}\x{00AD}] \p{Ll}"
+GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN})"
 
 print(f"source  : {SOURCE_TABLE}")
 print(f"stage   : {STAGE_TABLE}")
@@ -239,24 +242,25 @@ for chunk in range(N_CHUNKS):
 
 # COMMAND ----------
 
-from openalex.dlt.text_clean import space_sentence_joins
+from openalex.dlt.text_clean import fix_invisible_in_words, join_line_break_splits, space_sentence_joins
 from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type
 import pandas as pd
 
 
 @F.pandas_udf(abstract_features_struct_type)
 def _spaced_features(abstract: pd.Series, index: pd.Series) -> pd.DataFrame:
-    """oxjob #2689: only the sentence-join rule, never the whole cleaner again: a row it changes gets its index rebuilt
-    from the new text (#191.1); every other row keeps its text and index as they are, and no row is dropped."""
+    """oxjob #2689: only the narrow rules, never the whole cleaner again: #2729's invisible-character and line-break
+    rules, then #2689's sentence-join rule (their order in clean_abstract_text). A row they change gets its index
+    rebuilt from the new text (#191.1); every other row keeps its text and index as they are, and no row is dropped."""
     rows = []
     for a, i in zip(abstract, index):
-        n = space_sentence_joins(a) if isinstance(a, str) else a
+        n = space_sentence_joins(join_line_break_splits(fix_invisible_in_words(a))) if isinstance(a, str) else a
         rows.append((n, _inverted_index_from_cleaned(n)) if isinstance(a, str) and n != a else (a, i))
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
 
 def _recleaned_view(table, where, view):
-    """The restored / extracted texts get the space back at glued sentence joins too (oxjob #2689)."""
+    """The restored / extracted texts get the narrow rules too (oxjob #2689, #2729)."""
     (spark.table(table).where(where)
      .withColumn("_f", _spaced_features(F.col("abstract"), F.col("abstract_inverted_index")))
      .select("work_id", F.col("_f.abstract").alias("abstract"),
