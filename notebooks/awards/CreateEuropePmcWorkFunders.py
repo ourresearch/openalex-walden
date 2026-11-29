@@ -15,12 +15,12 @@
 # MAGIC
 # MAGIC **Outputs (both funder AND grant linkages):**
 # MAGIC 1. `openalex.awards.europepmc_work_funders (work_id, funder_id, award_ids)` — the junction.
-# MAGIC 2. Award entities → `openalex.awards.openalex_awards_raw` (provenance `europepmc_work_funders`, priority 2).
+# MAGIC 2. Award entities → `openalex.awards.openalex_awards_raw` (provenance `europepmc_work_funders`, priority 0).
 # MAGIC
-# MAGIC **Surfaces on /works via (go-live, after review):**
-# MAGIC - funder edges: `funder_reported_work_funders` UNION (CreateFunderReportedWorkFunders, nightly 02:30 UTC) → `from_funder_reported` leg.
-# MAGIC - award (grant) entities: `WorkAwards` `europepmc_work_funder_awards` leg (priority 4) → `from_work_awards`.
-# MAGIC - Order: this notebook → RefreshWorkAwards (CreateAwards+WorkAwards) → Funder_Reported_Work_Funders → walden_end2end.
+# MAGIC **Surfaces on /works via:**
+# MAGIC - funder edges: `funder_reported_work_funders` UNION (CreateFunderReportedWorkFunders, nightly 23:30 UTC) → End 2 End's funders.
+# MAGIC - award (grant) entities: Nightly Grants' `europepmc_work_funders` leg (`nightly_grants/lib/work_awards.py`) → `work_awards`.
+# MAGIC - No job runs this notebook (`jobs/europepmc_work_funders.yaml` is not in `databricks.yml`); the table holds its 6 Aug build.
 # MAGIC
 # MAGIC Widget `data_prefix=_bounded/` for the bounded test; empty for the full corpus.
 
