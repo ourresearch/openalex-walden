@@ -174,8 +174,9 @@ def test_no_unbounded_repeated_alternation():
 def test_step_2_adds_the_sentences_as_their_own_section():
     step2 = code(cell('CREATE OR REPLACE TEMP VIEW funder_sections AS'))
     assert 'tei_funding_sentences(xml_content) AS sentences' in step2
-    assert re.search(r"sentences AS all_sections,\s+'pdf_sentence' AS source\s+FROM raw_sections\s+WHERE sentences != ''",
-                     step2)
+    assert "'all_sections', sentences, 'source', 'pdf_sentence'" in step2
+    # raw_sections is read once: every read scans the GROBID table again
+    assert len(re.findall(r'\bFROM raw_sections\b', step2)) == 1
 
 
 def test_step_3_guard_applies_to_funding_sentences_only():

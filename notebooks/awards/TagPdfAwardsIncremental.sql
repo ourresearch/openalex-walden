@@ -284,20 +284,19 @@ page_sections AS (
   JOIN page_work_ids pw
     ON rp.native_id = pw.native_id AND rp.native_id_namespace = pw.native_id_namespace
 )
+-- oxjob #2712: each PDF gives up to two sections, its funder / acknowledgement / funding text ('pdf') and its funding
+-- sentences outside those ('pdf_sentence'). raw_sections is read once (an explode, not a second UNION branch): each
+-- read of it scans the GROBID table again (~40 TB a run).
 SELECT
-  work_id, funders, acknowledgement, funding,
-  concat_ws(' ', funders, acknowledgement, funding) AS all_sections,
-  'pdf' AS source
+  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source
 FROM raw_sections
-WHERE funders != '' OR acknowledgement != '' OR funding != ''
-UNION ALL
--- oxjob #2712: the funding sentences outside those sections, as a section of their own
-SELECT
-  work_id, '' AS funders, '' AS acknowledgement, '' AS funding,
-  sentences AS all_sections,
-  'pdf_sentence' AS source
-FROM raw_sections
-WHERE sentences != ''
+LATERAL VIEW explode(array(
+  named_struct('funders', funders, 'acknowledgement', acknowledgement, 'funding', funding,
+    'all_sections', concat_ws(' ', funders, acknowledgement, funding), 'source', 'pdf'),
+  named_struct('funders', '', 'acknowledgement', '', 'funding', '',
+    'all_sections', sentences, 'source', 'pdf_sentence'))) e AS x
+WHERE (x.source = 'pdf' AND (x.funders != '' OR x.acknowledgement != '' OR x.funding != ''))
+  OR (x.source = 'pdf_sentence' AND x.all_sections != '')
 UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
