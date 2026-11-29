@@ -1,0 +1,46 @@
+resources:
+  jobs:
+    Move_Closed_PDFs:
+      name: Move Closed PDFs (weekly)
+      description: |
+        oxjob #2430. Once a week, PDFs (and their GROBID XML) whose location the works API has shown closed at two
+        weekly checks in a row move to the private R2 buckets openalex-pdfs-closed / openalex-grobid-xml-closed,
+        tracked in openalex.pdf.closed_pdfs; moved files whose location has read open at two checks move back.
+        Outside End 2 End and the manifest job; the next manifest leaves moved files out.
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+      schedule:
+        # Mondays 18:00 UTC (12:00 CT): after that day's End 2 End publish, before the next 03:30 UTC manifest
+        quartz_cron_expression: 0 0 18 ? * MON
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: Move_Closed_PDFs
+          notebook_task:
+            notebook_path: notebooks/elastic/move_closed_pdfs
+            source: GIT
+          job_cluster_key: move-closed-cluster
+          timeout_seconds: 43200
+      job_clusters:
+        - job_cluster_key: move-closed-cluster
+          new_cluster:
+            spark_version: 16.4.x-scala2.12
+            node_type_id: m5d.2xlarge
+            num_workers: 4
+            runtime_engine: PHOTON
+            aws_attributes:
+              availability: ON_DEMAND
+              zone_id: auto
+              ebs_volume_type: GENERAL_PURPOSE_SSD
+              ebs_volume_count: 1
+              ebs_volume_size: 64
+            data_security_mode: SINGLE_USER
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
+      performance_target: STANDARD

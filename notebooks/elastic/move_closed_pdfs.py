@@ -1,16 +1,17 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # Closed PDFs upkeep (oxjob #2430)
+# MAGIC # Move closed PDFs (weekly, oxjob #2430)
 # MAGIC
-# MAGIC Rule (Casey + Jason, 19 Nov 2026): a PDF whose locations the works API shows closed lives in the private R2 bucket
-# MAGIC `openalex-pdfs-closed` (its GROBID XML in `openalex-grobid-xml-closed`), with a row in `openalex.pdf.closed_pdfs`
-# MAGIC saying how it was linked and since when; it moves back the night its location turns open. Runs before the manifest
-# MAGIC export, so the manifest, the content API (D1) and `has_content` never name a file that isn't in the client bucket.
+# MAGIC Rule (Casey + Jason, 19 Nov 2026; weekly with a delay, Casey 29 Nov): once a week, a PDF whose locations the works
+# MAGIC API has shown closed at two weekly checks in a row moves to the private R2 bucket `openalex-pdfs-closed` (its GROBID
+# MAGIC XML to `openalex-grobid-xml-closed`), with a row in `openalex.pdf.closed_pdfs` saying how it was linked and since
+# MAGIC when; a moved file whose location has read open at two checks in a row moves back. `openalex.pdf.closed_pdf_checks`
+# MAGIC remembers what each check saw; a flip that lasts less than a week never moves anything (`min_days`).
 # MAGIC
-# MAGIC Order: (1) new closed files get a pending row (the manifest and D1 pairs skip them from now on); (2) reopened files
-# MAGIC are copied back and stamped `moved_back_at`; (3) D1 rows of every touched work are re-pointed (old rows saved to
-# MAGIC `content_index_removed_rows`); (4) pending files are copied, checked and removed from the client buckets, then
-# MAGIC stamped `moved_at`. A file that fails stays pending (still left out everywhere) and is retried the next night.
+# MAGIC Order: (1) files ready to leave get a pending row (the manifest and D1 pairs skip them from now on); (2) files ready
+# MAGIC to return are copied back and stamped `moved_back_at`; (3) D1 rows of every touched work are re-pointed (old rows
+# MAGIC saved to `content_index_removed_rows`); (4) pending files are copied, checked and removed from the client buckets,
+# MAGIC then stamped `moved_at` (a file that fails stays pending and left out, and is retried next week).
 
 # COMMAND ----------
 
@@ -26,19 +27,23 @@ from botocore.exceptions import ClientError
 
 dbutils.widgets.text("dry_run", "false", "dry run: count only, change nothing")
 dbutils.widgets.text("max_files", "300000", "stop before changing anything if more files than this would move")
+dbutils.widgets.text("min_days", "7", "a file moves only after it read closed (or open) this many days ago and still does")
 DRY_RUN = dbutils.widgets.get("dry_run").strip().lower() in ("true", "1", "yes")
 MAX_FILES = int(dbutils.widgets.get("max_files").strip() or "300000")
+MIN_DAYS = int(dbutils.widgets.get("min_days").strip() or "7")
+THREADS = 128
 
 CF_ACCOUNT_ID = "a452eddbbe06eb7d02f4879cee70d29c"
 D1_URL = (f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}"
           "/d1/database/c2e1cc17-1810-400b-a7c8-c5103ab366de/query")
 D1_TOKEN = dbutils.secrets.get(scope="cloudflare", key="d1_api_token")
 BUCKETS = {"pdf": ("openalex-pdfs", "openalex-pdfs-closed"), "xml": ("openalex-grobid-xml", "openalex-grobid-xml-closed")}
+CHECKS = "openalex.pdf.closed_pdf_checks"
 s3 = boto3.client(
     "s3", endpoint_url=f"https://{CF_ACCOUNT_ID}.r2.cloudflarestorage.com", region_name="auto",
     aws_access_key_id=dbutils.secrets.get(scope="cloudflare", key="closed-r2-access-key-id"),
     aws_secret_access_key=dbutils.secrets.get(scope="cloudflare", key="closed-r2-secret-access-key"),
-    config=Config(max_pool_connections=64, read_timeout=300, retries={"max_attempts": 3, "mode": "standard"}))
+    config=Config(max_pool_connections=THREADS, read_timeout=300, retries={"max_attempts": 3, "mode": "standard"}))
 spark.conf.set("spark.sql.session.timeZone", "UTC")
 
 REPO_ROOT = os.path.abspath(os.path.join(os.getcwd(), "..", ".."))
@@ -54,7 +59,7 @@ from utils.content_files import primary_pair_sql  # noqa: E402
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## Which files turned closed, which turned open
+# MAGIC ## Which files read closed, which read open, and which have for two checks
 
 # COMMAND ----------
 
@@ -67,7 +72,7 @@ FROM openalex.works.openalex_works w LATERAL VIEW explode(w.locations) t AS loc
 
 # A file is closed when no open location uses it or its record and a closed one does: linked to closed locations
 # only (a #1006 dead host, a #1170 curation), or named only by a parse row that isn't open (#1105 pdf_removed).
-new_df = spark.sql("""
+closed_df = spark.sql("""
 WITH open_file AS (SELECT DISTINCT pdf_s3_id AS key FROM api WHERE oa AND pdf_s3_id IS NOT NULL),
 open_rec AS (SELECT DISTINCT nid FROM api WHERE oa AND nid IS NOT NULL),
 closed_rec AS (SELECT nid, min_by(struct(work_id, native_id, doi), work_id) AS r FROM api WHERE NOT oa GROUP BY nid),
@@ -108,40 +113,63 @@ SELECT n.key, n.r.work_id, n.r.native_id, n.r.doi, 'parse row',
             ELSE 'parse row not open (#757)' END,
        n.xml
 FROM not_open n LEFT ANTI JOIN held h ON h.key = n.key LEFT ANTI JOIN linked lk ON lk.key = n.key
-""")
-new_df = new_df.dropDuplicates(["key"])  # a host listed twice in dead_link_hosts (url_rlike variants) joins twice
-new_df.createOrReplaceTempView("new_closed")
+""").dropDuplicates(["key"])  # a host listed twice in dead_link_hosts (url_rlike variants) joins twice
+closed_df.createOrReplaceTempView("closed_now")
 
-# Back to the client bucket: the mirror of the rule above, so a file never flips back and forth. A file closed by
-# its location returns when an open location uses it; one closed by its record (parse row, file metadata) also
-# returns when that record has an open location. An XML follows its PDF.
-reopen_df = spark.sql("""
+# The mirror of the rule above, so a file never flips back and forth. A file closed by its location returns when an
+# open location uses it; one closed by its record (parse row, file metadata) also returns when that record has an
+# open location.
+spark.sql("""
 WITH open_file AS (SELECT DISTINCT pdf_s3_id AS key FROM api WHERE oa AND pdf_s3_id IS NOT NULL),
-open_rec AS (SELECT DISTINCT nid FROM api WHERE oa AND nid IS NOT NULL),
-moved AS (SELECT * FROM openalex.pdf.closed_pdfs WHERE moved_back_at IS NULL AND moved_at IS NOT NULL),
-back_pdf AS (
-  SELECT m.key FROM moved m
-  WHERE m.kind = 'pdf' AND (m.key IN (SELECT key FROM open_file)
-        OR (m.linked_via <> 'location' AND lower(m.native_id) IN (SELECT nid FROM open_rec))))
-SELECT m.key, m.kind, m.work_id FROM moved m
-WHERE m.key IN (SELECT key FROM back_pdf) OR (m.kind = 'xml' AND m.pdf_key IN (SELECT key FROM back_pdf))
+open_rec AS (SELECT DISTINCT nid FROM api WHERE oa AND nid IS NOT NULL)
+SELECT m.key FROM openalex.pdf.closed_pdfs m
+WHERE m.moved_back_at IS NULL AND m.moved_at IS NOT NULL AND m.kind = 'pdf'
+  AND (m.key IN (SELECT key FROM open_file)
+       OR (m.linked_via <> 'location' AND lower(m.native_id) IN (SELECT nid FROM open_rec)))
+""").createOrReplaceTempView("open_now")
+
+# Two checks in a row: keep the first day each file was seen this way; a file not seen today drops out (the flip ended).
+prev = (spark.table(CHECKS) if spark.catalog.tableExists(CHECKS)
+        else spark.createDataFrame([], "key string, direction string, first_seen date"))
+prev.createOrReplaceTempView("prev_checks")
+seen = spark.sql("""
+SELECT t.key, t.direction, coalesce(p.first_seen, current_date()) AS first_seen
+FROM (SELECT key, 'out' AS direction FROM closed_now UNION ALL SELECT key, 'back' FROM open_now) t
+LEFT JOIN prev_checks p USING (key, direction)
+""").localCheckpoint()  # read before the table it came from is rewritten below
+seen.createOrReplaceTempView("seen")
+spark.sql(f"SELECT key FROM seen WHERE direction = 'out' AND first_seen <= current_date() - {MIN_DAYS}") \
+    .createOrReplaceTempView("ready_out")
+spark.sql(f"SELECT key FROM seen WHERE direction = 'back' AND first_seen <= current_date() - {MIN_DAYS}") \
+    .createOrReplaceTempView("ready_back")
+
+new_df = spark.sql("SELECT c.* FROM closed_now c JOIN ready_out USING (key)")
+new_df.createOrReplaceTempView("new_closed")
+reopen_df = spark.sql("""
+SELECT m.key, m.kind, m.work_id FROM openalex.pdf.closed_pdfs m
+WHERE m.moved_back_at IS NULL AND m.moved_at IS NOT NULL
+  AND (m.key IN (SELECT key FROM ready_back) OR (m.kind = 'xml' AND m.pdf_key IN (SELECT key FROM ready_back)))
 """)
-new_rows = [r.asDict() for r in new_df.collect()]
+new_rows = [r.asDict() for r in new_df.collect()]  # bounded by max_files below
 reopen_rows = [r.asDict() for r in reopen_df.collect()]
 n_new = len(new_rows) + sum(1 for r in new_rows if r["xml_key"])
 n_pending = spark.sql("SELECT count(*) n FROM openalex.pdf.closed_pdfs WHERE moved_at IS NULL AND moved_back_at IS NULL").first()["n"]
-print(f"new closed PDFs: {len(new_rows):,} (+ {n_new - len(new_rows):,} XMLs); already pending: {n_pending:,}; "
-      f"to move back: {len(reopen_rows):,}")
+n_seen = {r["direction"]: r["n"] for r in spark.sql("SELECT direction, count(*) n FROM seen GROUP BY 1").collect()}
+print(f"read closed now: {n_seen.get('out', 0):,} PDFs, ready to move out (seen {MIN_DAYS}+ days): {len(new_rows):,} "
+      f"(+ {n_new - len(new_rows):,} XMLs); read open now: {n_seen.get('back', 0):,}, ready to move back: "
+      f"{len(reopen_rows):,} files; already pending: {n_pending:,}")
 if n_new + n_pending + len(reopen_rows) > MAX_FILES:
     raise Exception(f"{n_new + n_pending + len(reopen_rows):,} files would move, over max_files={MAX_FILES:,}: check the "
-                    "night's changes, then rerun with a higher max_files (oxjob #2430). Nothing was changed.")
+                    "week's changes, then rerun with a higher max_files (oxjob #2430). Nothing was changed.")
 if DRY_RUN:
-    dbutils.notebook.exit(f"dry run: {len(new_rows)} new closed PDFs, {len(reopen_rows)} to move back")
+    dbutils.notebook.exit(f"dry run: {len(new_rows)} closed PDFs ready to move out, {len(reopen_rows)} files to move "
+                          f"back; {n_seen.get('out', 0)} read closed and {n_seen.get('back', 0)} read open now")
+seen.write.mode("overwrite").saveAsTable(CHECKS)
 
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## (1) Pending rows for the new closed files
+# MAGIC ## (1) Pending rows for the files ready to leave
 
 # COMMAND ----------
 
@@ -164,13 +192,13 @@ if new_rows:
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ## (2) Move reopened files back
+# MAGIC ## (2) Move the files ready to return
 
 # COMMAND ----------
 
 
 def copy_checked(src, dst, key, storage_class):
-    """Copy key src -> dst and check it; returns (size, etag, last_modified) of the copy, or None."""
+    """Copy key src -> dst and check it; returns (size, etag, last_modified) of the copy, or None (retried next run)."""
     try:
         h = s3.head_object(Bucket=src, Key=key)
         r = s3.copy_object(Bucket=dst, Key=key, CopySource={"Bucket": src, "Key": key}, StorageClass=storage_class)
@@ -182,12 +210,15 @@ def copy_checked(src, dst, key, storage_class):
         if e.response.get("Error", {}).get("Code") not in ("NoSuchKey", "404"):
             print(f"{src}/{key}: {e}")
             return None
-        try:  # already copied by an earlier night that stopped before the delete
+        try:  # already copied by an earlier run that stopped before the delete
             h = s3.head_object(Bucket=dst, Key=key)
             return h["ContentLength"], h["ETag"].strip('"'), h["LastModified"]
-        except ClientError:
+        except Exception:
             print(f"{key}: in neither {src} nor {dst}")
             return None
+    except Exception as e:  # 28 Nov: one dropped connection (ConnectionClosedError) ended the whole run
+        print(f"{src}/{key}: {type(e).__name__}: {e}"[:300])
+        return None
 
 
 def move(rows, kind_of, back):
@@ -199,11 +230,11 @@ def move(rows, kind_of, back):
             return None
         try:
             s3.delete_object(Bucket=src, Key=r["key"])
-        except ClientError as e:
-            print(f"delete {src}/{r['key']}: {e}")
+        except Exception as e:
+            print(f"delete {src}/{r['key']}: {type(e).__name__}: {e}"[:300])
             return None
         return r["key"], got
-    with ThreadPoolExecutor(32) as ex:
+    with ThreadPoolExecutor(THREADS) as ex:
         return dict(x for x in ex.map(one, rows) if x)
 
 
@@ -282,8 +313,9 @@ if moved:
                  ON t.key = m.key AND t.moved_at IS NULL AND t.moved_back_at IS NULL
                  WHEN MATCHED THEN UPDATE SET t.moved_at = current_timestamp(), t.size = m.size, t.etag = m.etag,
                                               t.last_modified = m.last_modified""")
-print(f"moved out: {len(moved):,} of {len(pending_rows):,} pending (the rest stay pending and left out; retried tomorrow)")
+print(f"moved out: {len(moved):,} of {len(pending_rows):,} pending (the rest stay pending and left out; retried next week)")
+
 stuck = spark.sql("""SELECT count(*) n FROM openalex.pdf.closed_pdfs
-                     WHERE moved_at IS NULL AND moved_back_at IS NULL AND closed_since < current_date() - 3""").first()["n"]
+                     WHERE moved_at IS NULL AND moved_back_at IS NULL AND closed_since < current_date() - 8""").first()["n"]
 if stuck:  # fail (job email) rather than retry quietly forever
-    raise Exception(f"{stuck:,} closed files have failed to move for more than 3 nights (oxjob #2430)")
+    raise Exception(f"{stuck:,} closed files have failed to move for more than a week (oxjob #2430)")
