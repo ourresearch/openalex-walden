@@ -417,7 +417,8 @@ def _eu_b_held(c):
       B_LOSER_KEYS       the loser's NATIVE keys are exactly one, a crossref_grant key whose DOI is the listed doi (MIGRATION_DOI_KEYS' test,
                          read from award_keys, so a SEED-born record qualifies);
       B_LOSER_GRANT_DOI  every observation bound to the loser tonight is rank 2 or lower (award_source_rank: no funder's own row binds
-                         to it), so once they bind to the survivor through the redirect the registry's rank-1 row still wins the election;
+                         to it; an unranked observation fails), so once they bind to the survivor through the redirect the registry's
+                         rank-1 row still wins the election;
       B_TARGET_DOI       the target serves the listed doi (a CORDIS record without its DOI yet waits)."""
     r, p = c.r, c.p
     return (f"""
@@ -425,7 +426,7 @@ def _eu_b_held(c):
           WHERE p.doi IS NOT NULL GROUP BY p.loser_id,p.doi
           HAVING NOT COALESCE(count(k.stable_id)=1 AND min(k.namespace)='crossref_grant' AND min({norm_doi_sql('k.source_record_id')})=p.doi,false)
         UNION ALL SELECT p.loser_id,'B_LOSER_GRANT_DOI' FROM {r}eu_pairs p LEFT JOIN {r}bindings b ON b.stable_id=p.loser_id
-          WHERE p.doi IS NOT NULL GROUP BY p.loser_id HAVING NOT COALESCE(min(b.source_rank)>=2,false)
+          WHERE p.doi IS NOT NULL GROUP BY p.loser_id HAVING NOT COALESCE(min(coalesce(b.source_rank,0))>=2,false)
         UNION ALL SELECT loser_id,'B_TARGET_DOI' FROM {r}eu_pair_numbers
           WHERE doi IS NOT NULL AND NOT COALESCE({norm_doi_sql('target_doi')}=doi,false)""")
 
@@ -434,19 +435,31 @@ def _eu_b_shell_exempt(c, retirements_alias):
     """After a B row applied, the grant-DOI record's direct observation binds to the CORDIS survivor under its own programme funder
     (unpinned()), so a new paper-side shell under that funder with the same number matches it in shell_targets and the shell rule
     retires the shell into the survivor, whose plan funder is the registry's: RETIREMENT_SAME_FUNDER would stop the night. Exempt
-    exactly that: a retirement into the target of a listed B row (never any other EU survivor) of a shell under another EU programme
-    funder than the survivor's, matched by a direct observation the survivor holds tonight under the shell's funder with the shell's
-    number (the match the rule made). A same-funder retirement needs no exemption. Counted as eu_rule_into_survivor."""
+    exactly that and nothing wider (oxjob #690 night-2 review, 27 Nov): a shell-rule retirement (retirements_rule; never a manifest or
+    DOI-twin one) into the target of a listed B row, of a shell with no direct observation, when the B loser's funder (its entity's
+    recorded funder, made canonical: the loser is REDIRECTED once the row applied) is an EU programme funder other than the survivor's
+    and is also the shell's plan funder before the pin and the funder of a shell observation carrying the B row's number, and the
+    survivor holds the loser's own grant-DOI observation (direct, crossref_grant, the listed doi) under that funder with that number:
+    the match the rule made. Any other cross-funder retirement still stops the night. A same-funder retirement needs no exemption.
+    Counted as eu_rule_into_survivor."""
     r = c.r; cls = literal(EU_CLASS); ro = unpinned(c, "resolved_observations")
-    # two steps (op21: a join predicate never references two earlier relations): the shells' observations, then the survivor's
-    c.artifact("eu_rule_shell_obs", f"""SELECT DISTINCT t.old_id,t.canonical_id,so.funder_id,so.nk FROM {r}retirements t
+    # three steps (op21: a join predicate never references two earlier relations): the B rows with their loser's funder, the rule's
+    # retirements into their targets, then the shell's and the survivor's observations
+    c.artifact("eu_b_rows", f"""SELECT m.loser_id,m.target_id,get_json_object(m.evidence_json,'$.number') nk,
+        get_json_object(m.evidence_json,'$.doi') doi,coalesce(fc.canonical_funder_id,e.funder_id) funder_id
+      FROM migration_manifest_v m JOIN {r}entities_before e ON e.stable_id=m.loser_id
+      LEFT JOIN {r}funder_canon fc ON fc.funder_id=e.funder_id
+      WHERE m.evidence_class={cls} AND get_json_object(m.evidence_json,'$.doi') IS NOT NULL""")
+    c.artifact("eu_rule_shell_obs", f"""SELECT DISTINCT t.old_id,t.canonical_id,b.funder_id,b.nk,b.doi FROM {r}retirements_rule t
+      JOIN {r}eu_b_rows b ON b.target_id=t.canonical_id
       JOIN {r}nih_survivors s ON s.stable_id=t.canonical_id AND s.family_class={cls}
-      JOIN (SELECT DISTINCT target_id FROM migration_manifest_v WHERE evidence_class={cls}
-            AND get_json_object(evidence_json,'$.doi') IS NOT NULL) bt ON bt.target_id=t.canonical_id
-      JOIN {ro} so ON so.stable_id=t.old_id WHERE NOT so.is_direct AND so.nk IS NOT NULL AND so.funder_id IN {EU_FAMILY_SQL}
-        AND so.funder_id<>s.pinned_funder_id""")
+      WHERE b.funder_id IN {EU_FAMILY_SQL} AND b.funder_id<>s.pinned_funder_id""")
     c.artifact("eu_rule_into_survivor", f"""SELECT DISTINCT x.old_id,x.canonical_id FROM {r}eu_rule_shell_obs x
-      JOIN {ro} d ON d.stable_id=x.canonical_id AND d.funder_id=x.funder_id AND d.nk=x.nk WHERE d.is_direct""")
+      JOIN {r}ownership_plan_unpinned u ON u.stable_id=x.old_id AND u.funder_id=x.funder_id
+      LEFT ANTI JOIN {r}resolved_observations sd ON sd.stable_id=x.old_id AND sd.is_direct
+      LEFT SEMI JOIN {ro} so ON so.stable_id=x.old_id AND NOT so.is_direct AND so.funder_id=x.funder_id AND so.nk=x.nk
+      LEFT SEMI JOIN {ro} d ON d.stable_id=x.canonical_id AND d.is_direct AND d.funder_id=x.funder_id AND d.nk=x.nk
+        AND d.namespace='crossref_grant' AND {norm_doi_sql('d.source_record_id')}=x.doi""")
     c.count("eu_rule_into_survivor", r + "eu_rule_into_survivor")
     return (f" AND NOT EXISTS (SELECT 1 FROM {r}eu_rule_into_survivor e WHERE e.old_id={retirements_alias}.old_id"
             f" AND e.canonical_id={retirements_alias}.canonical_id)")

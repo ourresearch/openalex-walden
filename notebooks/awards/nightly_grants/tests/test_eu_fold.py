@@ -4,6 +4,7 @@ Without EU pairs the build (build_awards + nih_fold, NIH pairs listed or not) an
 code at git HEAD does; with them, every hook the class needs is on, each held reason is in the proof, and the EU class never gets
 the NIH bare-number exemption from the direct-target gates."""
 import importlib.util
+import json
 import pathlib
 import re
 import subprocess
@@ -314,7 +315,7 @@ def test_b_rows_proof():
     assert "LEFT JOIN dev.lab.ngr_award_keys k ON k.stable_id=p.loser_id AND k.key_type='NATIVE'" in held
     assert "count(k.stable_id)=1 AND min(k.namespace)='crossref_grant'" in held and "=p.doi,false)" in held
     # B: nothing better than a grant DOI binds to the loser, so the registry's rank-1 row wins after the redirect
-    assert "LEFT JOIN dev.lab.ngr_s_bindings b ON b.stable_id=p.loser_id" in held and "min(b.source_rank)>=2" in held
+    assert "LEFT JOIN dev.lab.ngr_s_bindings b ON b.stable_id=p.loser_id" in held and "min(coalesce(b.source_rank,0))>=2" in held
     # B: the target serves the listed doi
     assert "ta.doi target_doi" in q["eu_pair_numbers"] and "target_doi" in held
     assert "eu_b_pending_pairs" in c.counts
@@ -333,17 +334,25 @@ def test_b_rows_new_shell_into_survivor_is_exempt_narrowly():
     q = dict(c.statements)
     gate = q["RETIREMENT_SAME_FUNDER"]
     assert "NOT EXISTS (SELECT 1 FROM dev.lab.ngr_s_eu_rule_into_survivor e WHERE e.old_id=t.old_id AND e.canonical_id=t.canonical_id)" in gate
+    # the listed B rows (applied ones included) with their loser's recorded funder, made canonical
+    rows = q["eu_b_rows"]
+    assert f"FROM migration_manifest_v m JOIN dev.lab.ngr_s_entities_before e ON e.stable_id=m.loser_id" in rows
+    assert "coalesce(fc.canonical_funder_id,e.funder_id) funder_id" in rows and "get_json_object(m.evidence_json,'$.doi') IS NOT NULL" in rows
     shells = q["eu_rule_shell_obs"]
-    # only into an EU survivor, only a shell observation under another EU programme funder than the survivor's
+    # only the shell rule's retirements (never a manifest or DOI-twin one), only into a listed B row's target, which is an EU survivor
+    assert "FROM dev.lab.ngr_s_retirements_rule t JOIN dev.lab.ngr_s_eu_b_rows b ON b.target_id=t.canonical_id" in shells
     assert f"nih_survivors s ON s.stable_id=t.canonical_id AND s.family_class='{EU}'" in shells
-    # only into a listed B row's target (its grant-DOI record's observation is the one that binds there), never any EU survivor
-    assert (f"SELECT DISTINCT target_id FROM migration_manifest_v WHERE evidence_class='{EU}' AND "
-            "get_json_object(evidence_json,'$.doi') IS NOT NULL) bt ON bt.target_id=t.canonical_id") in shells
-    assert "NOT so.is_direct AND so.nk IS NOT NULL AND so.funder_id IN (4320314745," in shells
-    assert "so.funder_id<>s.pinned_funder_id" in shells and "nih_obs_funder" in shells   # each observation's own funder
-    # matched by a direct observation the survivor holds under that funder with that number; the join reads one earlier relation
+    assert "WHERE b.funder_id IN (4320314745," in shells and "b.funder_id<>s.pinned_funder_id" in shells
     into = q["eu_rule_into_survivor"]
-    assert "d.stable_id=x.canonical_id AND d.funder_id=x.funder_id AND d.nk=x.nk WHERE d.is_direct" in into
+    # the shell: plan funder before the pin = the loser's funder, no direct observation, an observation under it with the B number
+    assert "JOIN dev.lab.ngr_s_ownership_plan_unpinned u ON u.stable_id=x.old_id AND u.funder_id=x.funder_id" in into
+    assert "LEFT ANTI JOIN dev.lab.ngr_s_resolved_observations sd ON sd.stable_id=x.old_id AND sd.is_direct" in into
+    assert "so.stable_id=x.old_id AND NOT so.is_direct AND so.funder_id=x.funder_id AND so.nk=x.nk" in into
+    # the survivor holds the loser's own grant-DOI observation under that funder with that number; each observation's own funder
+    assert "d.stable_id=x.canonical_id AND d.is_direct AND d.funder_id=x.funder_id AND d.nk=x.nk AND d.namespace='crossref_grant'" in into
+    assert "=x.doi" in into and "nih_obs_funder" in into
+    # op21: every join predicate reads one earlier relation (x), never two
+    assert "b.funder_id=" not in into and "t.old_id" not in into
     assert "eu_rule_into_survivor" in c.counts
 
 
@@ -361,3 +370,112 @@ def test_b_flag_reads_strict():
     assert nih_fold._eu_b(c) is False and nih_fold.native_loser_exempt(c, "m") == ""
     c.eu, c.eu_b = False, True
     assert nih_fold._eu_b(c) is False   # never without EU rows
+
+
+# ---------- sub-class B, executed: the rendered statements run on DuckDB over a small night of dev.lab tables ----------
+EC, F, G = 4320320300, 4320338339, 4320337662   # the CORDIS records' funder (EC) and two other EU programme funders
+NUM, DOI = "754496", "10.3030/754496"
+LOSER, TARGET, SHELL = 9000000001, 101, 9500000001
+EXEMPT_STATEMENTS = ("eu_b_rows", "eu_rule_shell_obs", "eu_rule_into_survivor", "nih_unpinned_same_funder")
+
+
+class Night:
+    """One B row applied (night 2 and later): grant-DOI record LOSER (programme funder F, REDIRECTED) -> CORDIS record TARGET (pinned to
+    EC), which now holds the loser's grant-DOI observation under F; SHELL, a paper-side shell under F with the grant's number, retires
+    into TARGET by the shell rule. Each knob breaks one condition of the exemption."""
+    def __init__(self, rule=True, shell_direct=False, shell_plan=F, shell_obs=(F, NUM), loser_funder=F, loser_canon=None,
+                 survivor_ns="crossref_grant", survivor_doi="https://doi.org/" + DOI, survivor_obs_funder=F, b_row=True):
+        duckdb = pytest.importorskip("duckdb")
+        self.sqlglot = pytest.importorskip("sqlglot")
+        self.db = db = duckdb.connect()
+        db.execute("ATTACH ':memory:' AS dev"); db.execute("CREATE SCHEMA dev.lab")
+        evidence = {"number": NUM, "registry": "cordis"} | ({"doi": DOI} if b_row else {})
+        self.table("migration_manifest_v", "loser_id BIGINT,target_id BIGINT,evidence_class VARCHAR,evidence_json VARCHAR",
+                   [(LOSER, TARGET, EU, json.dumps(evidence))])
+        recorded = 77 if loser_canon else loser_funder   # a merged funder id the canon maps to loser_canon
+        self.table("dev.lab.ngr_s_entities_before", "stable_id BIGINT,funder_id BIGINT,status VARCHAR",
+                   [(LOSER, recorded, "REDIRECTED"), (TARGET, EC, "ACTIVE"), (SHELL, shell_plan, "ACTIVE")])
+        self.table("dev.lab.ngr_s_funder_canon", "funder_id BIGINT,canonical_funder_id BIGINT",
+                   [(f, f) for f in (EC, F, G)] + ([(77, loser_canon)] if loser_canon else []))
+        self.table("dev.lab.ngr_s_nih_survivors", "stable_id BIGINT,pinned_funder_id BIGINT,family_class VARCHAR", [(TARGET, EC, EU)])
+        plan = [(TARGET, EC, "DIRECT"), (SHELL, shell_plan, "SHELL")]
+        self.table("dev.lab.ngr_s_ownership_plan_unpinned", "stable_id BIGINT,funder_id BIGINT,entity_kind VARCHAR", plan)
+        self.table("dev.lab.ngr_s_ownership_plan", "stable_id BIGINT,funder_id BIGINT,entity_kind VARCHAR", plan)
+        # resolved_observations carries the owner's plan funder; nih_obs_funder each survivor observation's own funder (unpinned())
+        obs = [("cordis", TARGET, EC, NUM, True, "cordis", "754496"),
+               ("grant", TARGET, EC, NUM, True, survivor_ns, survivor_doi),
+               ("paper", SHELL, shell_plan, shell_obs[1], False, "crossref_work", "W1")]
+        if shell_direct:
+            obs.append(("shell_direct", SHELL, shell_plan, NUM, True, "openaire", "x"))
+        self.table("dev.lab.ngr_s_resolved_observations", "observation_key VARCHAR,stable_id BIGINT,funder_id BIGINT,nk VARCHAR,"
+                   "is_direct BOOLEAN,namespace VARCHAR,source_record_id VARCHAR", obs)
+        self.table("dev.lab.ngr_s_nih_obs_funder", "observation_key VARCHAR,funder_id BIGINT",
+                   [("cordis", EC), ("grant", survivor_obs_funder)] + ([("paper", shell_obs[0])] if shell_obs[0] != shell_plan else []))
+        self.table("dev.lab.ngr_s_retirements_rule", "old_id BIGINT,canonical_id BIGINT", [(SHELL, TARGET)] if rule else [])
+        self.table("dev.lab.ngr_s_retirements", "old_id BIGINT,canonical_id BIGINT", [(SHELL, TARGET)])   # rule or another source
+
+    def table(self, name, cols, rows):
+        self.db.execute(f"CREATE TABLE {name} ({cols})")
+        if rows:
+            self.db.executemany(f"INSERT INTO {name} VALUES ({','.join('?' * len(rows[0]))})", rows)
+
+    def query(self, q):
+        return self.db.execute(self.sqlglot.transpile(q, read="spark", write="duckdb")[0]).fetchall()
+
+    def run(self):
+        """The build's own rendered statements, in build order: the exemption's artifacts, then the gate. Returns (exempted, stopped)."""
+        q = dict(b_build().statements)
+        for name in EXEMPT_STATEMENTS:
+            self.db.execute(f"CREATE OR REPLACE TABLE dev.lab.ngr_s_{name} AS "
+                            + self.sqlglot.transpile(q[name], read="spark", write="duckdb")[0])
+        exempted = self.query("SELECT old_id,canonical_id FROM dev.lab.ngr_s_eu_rule_into_survivor")
+        return exempted, self.query(q["RETIREMENT_SAME_FUNDER"])
+
+
+def test_b_shell_exempt_positive_path_executes():
+    """Night 2 and later: the new shell under the loser's programme funder retires into the CORDIS record and the night goes on."""
+    exempted, stopped = Night().run()
+    assert exempted == [(SHELL, TARGET)] and stopped == []
+
+
+@pytest.mark.parametrize("knobs", [dict(loser_canon=F, loser_funder=None),   # the loser's entity holds a merged funder id
+                                   dict(survivor_doi=DOI.upper())])         # the grant observation's DOI is normalized
+def test_b_shell_exempt_positive_variants_execute(knobs):
+    exempted, stopped = Night(**knobs).run()
+    assert exempted == [(SHELL, TARGET)] and stopped == []
+
+
+@pytest.mark.parametrize("knobs", [
+    dict(rule=False),                         # a manifest or DOI-twin retirement, not the shell rule's
+    dict(shell_direct=True),                  # the shell has a direct observation
+    dict(shell_plan=G, shell_obs=(F, NUM)),   # the shell's plan funder is not the loser's
+    dict(shell_obs=(G, NUM)),                 # the shell's observation is under another funder than the loser's
+    dict(shell_obs=(F, "754497")),            # the shell's observation carries another number
+    dict(loser_funder=G),                     # the loser was filed under another funder than the observation's
+    dict(survivor_ns="openaire"),             # the survivor's observation under F is not the loser's grant-DOI record
+    dict(survivor_doi="10.3030/754497"),      # ... or is a grant DOI of another number
+    dict(survivor_obs_funder=EC),             # the survivor holds nothing under F (before the B row applied)
+    dict(b_row=False),                        # the target is an A row's survivor (no doi): no B exemption at all
+], ids=["not_rule", "shell_direct", "shell_plan", "shell_obs_funder", "number", "loser_funder", "survivor_namespace",
+        "survivor_doi", "survivor_funder", "a_row"])
+def test_b_shell_exempt_each_negative_path_stops_the_night(knobs):
+    exempted, stopped = Night(**knobs).run()
+    assert exempted == [] and stopped == [(SHELL, TARGET)]
+
+
+def test_b_loser_grant_doi_holds_an_unranked_observation_executes():
+    """B_LOSER_GRANT_DOI as rendered: rank 2 or lower only; an unranked (NULL) observation, a rank-1 row or no binding holds the row."""
+    duckdb = pytest.importorskip("duckdb")
+    sqlglot = pytest.importorskip("sqlglot")
+    held = dict(b_build().statements)["eu_held"]
+    branch = re.search(r"SELECT p\.loser_id,'B_LOSER_GRANT_DOI'.*?(?= UNION ALL )", held).group(0)
+    db = duckdb.connect()
+    db.execute("ATTACH ':memory:' AS dev"); db.execute("CREATE SCHEMA dev.lab")
+    db.execute("CREATE TABLE dev.lab.ngr_s_eu_pairs (loser_id BIGINT,target_id BIGINT,number VARCHAR,registry VARCHAR,doi VARCHAR)")
+    db.executemany("INSERT INTO dev.lab.ngr_s_eu_pairs VALUES (?,?,?,?,?)",
+                   [(1, 11, NUM, "cordis", DOI), (2, 12, NUM, "cordis", DOI), (3, 13, NUM, "cordis", DOI), (4, 14, NUM, "cordis", DOI),
+                    (5, 15, NUM, "cordis", None)])
+    db.execute("CREATE TABLE dev.lab.ngr_s_bindings (stable_id BIGINT,source_rank INT)")
+    db.executemany("INSERT INTO dev.lab.ngr_s_bindings VALUES (?,?)", [(1, 2), (1, 3), (2, 2), (2, None), (3, 1), (3, 2), (5, 1)])
+    got = sorted(r[0] for r in db.execute(sqlglot.transpile(branch, read="spark", write="duckdb")[0]).fetchall())
+    assert got == [2, 3, 4]   # 1 passes; 2 unranked, 3 rank 1, 4 unbound; 5 is an A row (its proof is LOSER_DIRECT / LOSER_NATIVE)
