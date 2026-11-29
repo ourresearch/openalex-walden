@@ -17,7 +17,6 @@ include:
   - jobs/create_or_update_awards.yaml
   - jobs/create_or_update_funders.yaml
   - jobs/funder_name_release.yaml
-  - jobs/ror_funder_proposals.yaml
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
   - jobs/meta_tags_daily.yaml
