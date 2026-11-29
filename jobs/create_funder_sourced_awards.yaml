@@ -30,57 +30,11 @@ resources:
           run_if: ALL_SUCCESS
           timeout_seconds: 0
           webhook_notifications: {}
-        - task_key: Backfill_Awards
-          email_notifications: {}
-          notebook_task:
-            notebook_path: notebooks/awards/CreateBackfillAwards
-            source: GIT
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
         - task_key: CFI_Awards
           email_notifications: {}
           environment_key: Default
           notebook_task:
             notebook_path: notebooks/awards/CreateCFIAwards
-            source: GIT
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: Crossref_Awards
-          email_notifications: {}
-          pipeline_task:
-            full_refresh: false
-            pipeline_id: ${resources.pipelines.crossref_awards.id}
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: Crossref_Awards_Insert
-          depends_on:
-            - task_key: Crossref_Awards
-          email_notifications: {}
-          environment_key: Default
-          notebook_task:
-            notebook_path: notebooks/awards/InsertCrossrefAwardsToRaw
-            source: GIT
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: DataCite_Awards
-          email_notifications: {}
-          pipeline_task:
-            full_refresh: false
-            pipeline_id: ${resources.pipelines.datacite_awards.id}
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: DataCite_Awards_Insert
-          depends_on:
-            - task_key: DataCite_Awards
-          email_notifications: {}
-          environment_key: Default
-          notebook_task:
-            notebook_path: notebooks/awards/InsertDataCiteAwardsToRaw
             source: GIT
           run_if: ALL_SUCCESS
           timeout_seconds: 0
@@ -435,71 +389,6 @@ resources:
           environment_key: Default
           notebook_task:
             notebook_path: notebooks/awards/CreateBrightFocusAwards
-            source: GIT
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: Create_Awards
-          depends_on:
-            - task_key: BrightFocus_Awards
-            - task_key: BMV_Awards
-            - task_key: BMWE_Awards
-            - task_key: RSCF_Awards
-            - task_key: RFBR_Awards
-            - task_key: OTKA_NKFIH_Awards
-            - task_key: JiangxiNSF_Awards
-            - task_key: LiaoningNSF_Awards
-            - task_key: NSSFC_Awards
-            - task_key: ChongqingNSF_Awards
-            - task_key: FujianNSF_Awards
-            - task_key: GuangdongNSF_Awards
-            - task_key: HHSTaggs_Awards
-            - task_key: HainanNSF_Awards
-            - task_key: HeilongjiangNSF_Awards
-            - task_key: NCBR_Awards
-            - task_key: ShandongNSF_Awards
-            - task_key: ShanghaiNSF_Awards
-            - task_key: ShanghaiSTCSM_Awards
-            - task_key: VlaamseRegering_Awards
-            - task_key: VLAIO_Awards
-            - task_key: MEYS_Awards
-            - task_key: OSTIFacility_Awards
-            - task_key: NASA_Awards
-            - task_key: NSERC_Awards
-            - task_key: StrokeAssociation_Awards
-            - task_key: KRUK_Awards
-            - task_key: Independent_Research_Fund_Denmark_Awards
-            - task_key: ANID_Awards
-            - task_key: NHMRC_Awards
-            - task_key: DOD_Awards
-            - task_key: Crossref_Awards_Insert
-            - task_key: DataCite_Awards_Insert
-            - task_key: BMBF_Awards
-            - task_key: GTR_Project_Awards
-            - task_key: Gateway_to_Research_Awards
-            - task_key: CFI_Awards
-            - task_key: NCN_Awards
-            - task_key: DOE_Awards
-            - task_key: Backfill_Awards
-            - task_key: Argentina_MINCYT_Awards
-            - task_key: IATI_Awards
-            - task_key: Templeton_Awards
-            - task_key: OSF_Awards
-            - task_key: RWJF_Awards
-            - task_key: NSFC_Awards
-          email_notifications: {}
-          notebook_task:
-            notebook_path: notebooks/awards/CreateAwards
-            source: GIT
-          run_if: ALL_SUCCESS
-          timeout_seconds: 0
-          webhook_notifications: {}
-        - task_key: Work_Awards
-          depends_on:
-            - task_key: Create_Awards
-          email_notifications: {}
-          notebook_task:
-            notebook_path: notebooks/awards/WorkAwards
             source: GIT
           run_if: ALL_SUCCESS
           timeout_seconds: 0

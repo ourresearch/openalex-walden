@@ -39,7 +39,6 @@ include:
   - jobs/affiliation_related_org_guard.yaml
   - jobs/sync_all_works_to_elasticsearch.yaml
   - jobs/sync_authors_to_elasticsearch.yaml
-  - jobs/sync_awards_to_elasticsearch.yaml
   - jobs/sync_concepts_to_elasticsearch.yaml
   - jobs/sync_common_entities_to_elasticsearch.yaml
   - jobs/sync_content_index_to_d1.yaml
@@ -112,7 +111,6 @@ include:
   - jobs/tag_pdf_awards_incremental.yaml
   - jobs/crossref_work_funders.yaml
   - jobs/funder_reported_work_funders.yaml
-  - jobs/refresh_work_awards.yaml
   - jobs/create_backfill_awards.yaml
   - jobs/create_funder_sourced_awards.yaml
   - jobs/datacite_awards.yaml

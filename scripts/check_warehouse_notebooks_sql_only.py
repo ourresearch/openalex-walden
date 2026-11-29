@@ -23,11 +23,6 @@ import sys
 import tempfile
 
 OK_MAGIC = {"sql", "md", "run"}
-# Python notebooks that already named a warehouse when this check landed (20 Nov 2026), outside the End 2 End: listed
-# so the check can block new cases now. Each is either a task that fails when it runs or one whose warehouse_id should
-# move under base_parameters; drop its line once its job is fixed.
-KNOWN = {("refresh_work_awards.yaml", "Create_Awards"), ("refresh_work_awards.yaml", "Work_Awards"),
-         ("sync_awards_to_elasticsearch.yaml", "create_awards_api")}
 TASK = re.compile(r"^[ \t]*- task_key:[ \t]*(\S+)", re.M)
 
 
@@ -114,7 +109,7 @@ def problems(root):
     for yml in sorted(glob.glob(os.path.join(root, "jobs", "*.yaml")) + glob.glob(os.path.join(root, "jobs", "*.yml"))):
         for key, path in warehouse_notebook_tasks(open(yml, encoding="utf-8").read()):
             f = notebook_file(root, path)
-            if not f or (os.path.basename(yml), key) in KNOWN:
+            if not f:
                 continue
             for i, lang in bad_cells(open(f, encoding="utf-8").read(), f):
                 out.append(f"{os.path.relpath(f, root)} code cell {i}: {lang} cell, but {os.path.relpath(yml, root)} task "
