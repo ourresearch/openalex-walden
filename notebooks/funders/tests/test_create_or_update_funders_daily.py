@@ -545,3 +545,13 @@ def test_step7_feed_takes_no_crossref_funder_id():
     assert 'fundref_predecessor_bridge' not in s and "'crossref_cited'," not in s.split('WHEN NOT MATCHED BY SOURCE')[0]
     assert "sha2(concat(j, '[]'), 256) fingerprint" in s and "CAST(NULL AS ARRAY<STRING>) fundref_ids" in s
     assert not [c for c in CELLS if c.startswith(('%sql\n-- fundref_multi_keeper', '%sql\n-- remove_nonseed_fundref_keys', '%sql\n-- no_nonseed_fundref_keys'))]
+
+
+def test_publish_compat_serves_the_registry_ror():
+    """oxjob #2373 (funder-catalogue, kit C): a seed funder's served ror_id is the registry's. The seed's exact bytes are kept when
+    both name the same ROR record, so a funder nothing changed is byte-identical; a reviewed set_ror / clear_ror or step 7's attach
+    reaches the served catalogue (before, publish_compat served the 16 Oct seed's ROR and hid every registry change)."""
+    s = CELLS[cell('-- publish_compat')]
+    assert ("CASE WHEN v41.j IS NOT NULL AND lower(regexp_extract(get_json_object(v41.j, '$.ror_id'), '([0-9a-z]{9})/*$', 1)) <=> "
+            "lower(regexp_extract(f.ror_id, '([0-9a-z]{9})/*$', 1)) THEN get_json_object(v41.j, '$.ror_id') ELSE f.ror_id END ror_id") in s
+    assert "CASE WHEN v41.j IS NOT NULL THEN get_json_object(v41.j, '$.ror_id') ELSE f.ror_id END ror_id" not in s
