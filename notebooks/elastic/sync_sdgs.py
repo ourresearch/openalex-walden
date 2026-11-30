@@ -45,6 +45,7 @@ print("Hash snapshot complete")
 # MAGIC       sdg_id
 # MAGIC     FROM openalex.works.openalex_works
 # MAGIC     LATERAL VIEW explode(sustainable_development_goals.id) AS sdg_id
+# MAGIC     WHERE NOT openalex.common.is_hidden_work(TO_JSON(parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     GROUP BY sdg_id
 # MAGIC )
 # MAGIC SELECT

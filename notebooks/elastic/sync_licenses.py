@@ -49,6 +49,7 @@ print("Hash snapshot complete")
 # MAGIC         FROM openalex.works.openalex_works
 # MAGIC         LATERAL VIEW explode(locations) as location
 # MAGIC         WHERE location.license IS NOT NULL
+# MAGIC           AND NOT openalex.common.is_hidden_work(TO_JSON(parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     ) distinct_records
 # MAGIC     GROUP BY license
 # MAGIC )

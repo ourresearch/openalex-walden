@@ -66,6 +66,7 @@ print("Hash snapshot complete")
 # MAGIC     FROM openalex.works.openalex_works w
 # MAGIC     LATERAL VIEW explode(w.primary_location.source.listed_in) AS list_id
 # MAGIC     WHERE w.is_xpac IS NOT TRUE
+# MAGIC       AND NOT openalex.common.is_hidden_work(TO_JSON(w.parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     GROUP BY list_id
 # MAGIC )
 # MAGIC SELECT

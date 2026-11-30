@@ -49,6 +49,7 @@ print("Hash snapshot complete")
 # MAGIC     FROM openalex.works.openalex_works
 # MAGIC     WHERE type IS NOT NULL
 # MAGIC       AND type != 'grant'
+# MAGIC       AND NOT openalex.common.is_hidden_work(TO_JSON(parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     GROUP by type
 # MAGIC )
 # MAGIC SELECT

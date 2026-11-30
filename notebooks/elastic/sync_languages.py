@@ -41,6 +41,7 @@ print("Hash snapshot complete")
 # MAGIC       language
 # MAGIC     FROM openalex.works.openalex_works
 # MAGIC     WHERE language IS NOT NULL
+# MAGIC       AND NOT openalex.common.is_hidden_work(TO_JSON(parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     GROUP by language
 # MAGIC )
 # MAGIC SELECT
