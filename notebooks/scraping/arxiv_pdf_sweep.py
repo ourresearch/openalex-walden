@@ -47,6 +47,7 @@ dbutils.widgets.text("no_pdf_retry_days", "90", "Retry after an arxiv.org 404 (a
 dbutils.widgets.text("arxiv_limit", "3000", "Max fetches from arxiv.org per run (mirror misses)")
 dbutils.widgets.text("arxiv_pace_seconds", "3", "Seconds between arxiv.org fetches")
 dbutils.widgets.text("dry_run", "false", "true = select and report only")
+dbutils.widgets.text("max_fetch_minutes", "165", "Stop fetching from arxiv.org this long after the run starts: inside the 3 h task timeout (#2747)")
 
 MAX_RECORDS = int(dbutils.widgets.get("max_records"))
 MIN_AGE_HOURS = int(dbutils.widgets.get("min_age_hours"))
@@ -55,6 +56,12 @@ NO_PDF_RETRY_DAYS = int(dbutils.widgets.get("no_pdf_retry_days"))
 ARXIV_LIMIT = int(dbutils.widgets.get("arxiv_limit"))
 ARXIV_PACE = float(dbutils.widgets.get("arxiv_pace_seconds"))
 DRY_RUN = dbutils.widgets.get("dry_run").strip().lower() == "true"
+# oxjob #2747: the 20:00 UTC run takes the day's new papers, and Parse PDFs starts at 00:30 UTC. Rows are written every
+# FLUSH_EVERY results and fetching stops MAX_FETCH_MINUTES after the start, so a slow night still hands Parse PDFs
+# what it fetched, and a crash keeps the rows written before it.
+MAX_FETCH_MINUTES = int(dbutils.widgets.get("max_fetch_minutes"))
+FLUSH_EVERY = 500
+RUN_T0 = time.time()
 
 MIRROR = "https://storage.googleapis.com/arxiv-dataset/"
 LIST_API = "https://storage.googleapis.com/storage/v1/b/arxiv-dataset/o"
@@ -127,6 +134,25 @@ from utils.pdf_store import md5_table, store_pdf  # noqa: E402
 pdf_md5 = md5_table(dbutils)
 reused = []
 
+schema = T.StructType([
+    T.StructField("taxicab_id", T.StringType()), T.StructField("url", T.StringType()),
+    T.StructField("resolved_url", T.StringType()), T.StructField("status_code", T.IntegerType()),
+    T.StructField("content_type", T.StringType()), T.StructField("native_id", T.StringType()),
+    T.StructField("native_id_namespace", T.StringType()), T.StructField("s3_path", T.StringType()),
+    T.StructField("is_soft_block", T.BooleanType()), T.StructField("created_date", T.TimestampType()),
+    T.StructField("processed_date", T.TimestampType()), T.StructField("error", T.StringType()),
+])
+written = {"rows": 0, "stored": 0}
+
+
+def flush(rows):
+    """Append the pending taxicab_results rows (stored PDFs and misses) and empty the list."""
+    if rows:
+        spark.createDataFrame(rows, schema).write.mode("append").format("delta").saveAsTable("openalex.taxicab.taxicab_results")
+        written["rows"] += len(rows)
+        written["stored"] += sum(1 for r in rows if r[7])
+        rows.clear()
+
 
 def mirror_object(arxiv_id):
     """(object name, md5) of the paper's highest version in the mirror, or None."""
@@ -192,9 +218,15 @@ with ThreadPoolExecutor(max_workers=16) as ex:
         (mirror_misses if kind == "not_in_mirror" else rows).append(val)
 print(f"mirror: {sum(1 for r in rows if r[7]):,} stored, {sum(1 for r in rows if not r[7]):,} failed, "
       f"{len(mirror_misses):,} not in the mirror ({time.time() - t0:.0f}s)")
+flush(rows)
 
 # arxiv.org, paced, newest first (the mirror lags; these are mostly the last couple of weeks)
+tried = 0
 for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
+    if time.time() - RUN_T0 > MAX_FETCH_MINUTES * 60:
+        print(f"stopping at the {MAX_FETCH_MINUTES}-minute limit")
+        break
+    tried += 1
     started = time.time()
     try:
         r = session.get(f"https://arxiv.org/pdf/{arxiv_id}", timeout=120)
@@ -205,9 +237,10 @@ for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
                              r.status_code))
     except Exception as e:
         rows.append(miss(native_id, arxiv_id, f"arxiv.org {type(e).__name__}: {e}"))
+    if len(rows) >= FLUSH_EVERY:
+        flush(rows)
     time.sleep(max(0.0, ARXIV_PACE - (time.time() - started)))
-print(f"arxiv.org: tried {min(len(mirror_misses), ARXIV_LIMIT):,} (cap {ARXIV_LIMIT:,}); "
-      f"{max(0, len(mirror_misses) - ARXIV_LIMIT):,} left for the next run")
+print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(mirror_misses) - tried:,} left for the next run")
 
 # COMMAND ----------
 
@@ -215,16 +248,6 @@ print(f"arxiv.org: tried {min(len(mirror_misses), ARXIV_LIMIT):,} (cap {ARXIV_LI
 
 # COMMAND ----------
 
-schema = T.StructType([
-    T.StructField("taxicab_id", T.StringType()), T.StructField("url", T.StringType()),
-    T.StructField("resolved_url", T.StringType()), T.StructField("status_code", T.IntegerType()),
-    T.StructField("content_type", T.StringType()), T.StructField("native_id", T.StringType()),
-    T.StructField("native_id_namespace", T.StringType()), T.StructField("s3_path", T.StringType()),
-    T.StructField("is_soft_block", T.BooleanType()), T.StructField("created_date", T.TimestampType()),
-    T.StructField("processed_date", T.TimestampType()), T.StructField("error", T.StringType()),
-])
-if rows:
-    spark.createDataFrame(rows, schema).write.mode("append").format("delta").saveAsTable("openalex.taxicab.taxicab_results")
-n_stored = sum(1 for r in rows if r[7])
-print(f"Wrote {len(rows):,} rows: {n_stored:,} PDFs stored ({len(reused):,} of them a file we already held), "
-      f"{len(rows) - n_stored:,} misses ({time.time() - t0:.0f}s)")
+flush(rows)
+print(f"Wrote {written['rows']:,} rows: {written['stored']:,} PDFs stored ({len(reused):,} of them a file we already held), "
+      f"{written['rows'] - written['stored']:,} misses ({time.time() - t0:.0f}s)")
