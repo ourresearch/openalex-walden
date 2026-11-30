@@ -610,15 +610,18 @@ CREATE OR REPLACE FUNCTION openalex.funders.funder_loose_key(name STRING) RETURN
 """The one normal form of a written funder name (oxjob #2373, the shared funder name matcher).
 
 Every reader (Crossref, DataCite, Europe PMC, PDF and landing-page text, funders' own lists) and the funder catalogue pass a
-name through funder_name_key before comparing, so "Austrian Science Fund &#x28;FWF&#x29;", "AUSTRIAN SCIENCE FUND (FWF)" and
-"Austrian Science Fund (FWF)" are one key. Pure Python with no dependencies: the same text is the body of the Unity Catalog
-function openalex.funders.funder_name_key (FunderResolver publishes it) and is imported by the tests.
+name through funder_name_key before comparing, so "Austrian Science Fund (FWF)" with its brackets as HTML character references,
+"AUSTRIAN SCIENCE FUND (FWF)" and "Austrian Science Fund (FWF)" are one key. Pure Python with no dependencies: the same text is
+the body of the Unity Catalog function openalex.funders.funder_name_key (FunderResolverFunctions publishes it) and is imported
+by the tests. So it holds no semicolon, not even in a comment: the SQL warehouse's statement splitter cuts a dollar-quoted
+function body at one (30 Nov 2026).
 
 What it does, in order:
-  1. HTML character references are decoded, up to three times ("&amp;#x28;" is a double escape), and markup tags dropped;
-  2. Unicode is folded: compatibility forms (full-width letters, ligatures), accents, and the letters NFKD leaves alone;
-  3. lower case; "&" becomes "and"; dotted initials join ("U.S." -> "us"); apostrophes are dropped ("People's" -> "peoples");
-  4. every other run of punctuation or space becomes one space; the word "the" is dropped.
+  1. HTML character references are decoded, up to three times (an escaped "&amp" before "#x28" is a double escape), and
+     markup tags dropped.
+  2. Unicode is folded: compatibility forms (full-width letters, ligatures), accents, and the letters NFKD leaves alone.
+  3. Lower case. "&" becomes "and", dotted initials join ("U.S." -> "us"), apostrophes are dropped ("People's" -> "peoples").
+  4. Every other run of punctuation or space becomes one space, and the word "the" is dropped.
 It never drops a bracketed acronym or a programme: those are rules of the resolver, not of the key.
 """
 import html
@@ -666,7 +669,7 @@ def funder_leaf_key(name):
 
 
 # ---- v0.1 (name-matcher-mm, 21 Nov 2026): a looser key, used only by funder_resolver_loose.sql for names the resolver leaves
-# unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants); measured on the
+# unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants), measured on the
 # holdout gold set v1b.
 _LOOSE_STOP = frozenset('and of for the de la le les des du der die das den und di del della da do dos das e et y en in on to a an '
                         'fur pour para per zur zum van von voor'.split())
@@ -706,7 +709,7 @@ def funder_loose_key(name):
 # ---- round 5 (name-matcher, 23 Nov 2026): a key for text whose accented letters were lost or garbled, used only by
 # funder_resolver_loose.sql's encoding rule. Round 4 (OPEN-CLASSES.md): 1.1% of the Crossref-ID gold list was such text.
 def funder_repair(name):
-    """UTF-8 text that was read as Latin-1 and written back ("FundaÃ§Ã£o" -> "Fundação"); unchanged when that round trip fails."""
+    """UTF-8 text that was read as Latin-1 and written back ("FundaÃ§Ã£o" -> "Fundação"), unchanged when that round trip fails."""
     if name is None:
         return None
     try:
@@ -716,7 +719,7 @@ def funder_repair(name):
 
 
 def funder_skeleton_key(name):
-    """Lower-case ASCII letters only, after the repair above; every other character dropped. "Funda??o de Amparo ? Pesquisa"
+    """Lower-case ASCII letters only, after the repair above, every other character dropped. "Funda??o de Amparo ? Pesquisa"
     and "Fundação de Amparo à Pesquisa" share it, because both lose the same letters."""
     if name is None:
         return None
@@ -731,15 +734,18 @@ CREATE OR REPLACE FUNCTION openalex.funders.funder_skeleton_key(name STRING) RET
 """The one normal form of a written funder name (oxjob #2373, the shared funder name matcher).
 
 Every reader (Crossref, DataCite, Europe PMC, PDF and landing-page text, funders' own lists) and the funder catalogue pass a
-name through funder_name_key before comparing, so "Austrian Science Fund &#x28;FWF&#x29;", "AUSTRIAN SCIENCE FUND (FWF)" and
-"Austrian Science Fund (FWF)" are one key. Pure Python with no dependencies: the same text is the body of the Unity Catalog
-function openalex.funders.funder_name_key (FunderResolver publishes it) and is imported by the tests.
+name through funder_name_key before comparing, so "Austrian Science Fund (FWF)" with its brackets as HTML character references,
+"AUSTRIAN SCIENCE FUND (FWF)" and "Austrian Science Fund (FWF)" are one key. Pure Python with no dependencies: the same text is
+the body of the Unity Catalog function openalex.funders.funder_name_key (FunderResolverFunctions publishes it) and is imported
+by the tests. So it holds no semicolon, not even in a comment: the SQL warehouse's statement splitter cuts a dollar-quoted
+function body at one (30 Nov 2026).
 
 What it does, in order:
-  1. HTML character references are decoded, up to three times ("&amp;#x28;" is a double escape), and markup tags dropped;
-  2. Unicode is folded: compatibility forms (full-width letters, ligatures), accents, and the letters NFKD leaves alone;
-  3. lower case; "&" becomes "and"; dotted initials join ("U.S." -> "us"); apostrophes are dropped ("People's" -> "peoples");
-  4. every other run of punctuation or space becomes one space; the word "the" is dropped.
+  1. HTML character references are decoded, up to three times (an escaped "&amp" before "#x28" is a double escape), and
+     markup tags dropped.
+  2. Unicode is folded: compatibility forms (full-width letters, ligatures), accents, and the letters NFKD leaves alone.
+  3. Lower case. "&" becomes "and", dotted initials join ("U.S." -> "us"), apostrophes are dropped ("People's" -> "peoples").
+  4. Every other run of punctuation or space becomes one space, and the word "the" is dropped.
 It never drops a bracketed acronym or a programme: those are rules of the resolver, not of the key.
 """
 import html
@@ -787,7 +793,7 @@ def funder_leaf_key(name):
 
 
 # ---- v0.1 (name-matcher-mm, 21 Nov 2026): a looser key, used only by funder_resolver_loose.sql for names the resolver leaves
-# unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants); measured on the
+# unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants), measured on the
 # holdout gold set v1b.
 _LOOSE_STOP = frozenset('and of for the de la le les des du der die das den und di del della da do dos das e et y en in on to a an '
                         'fur pour para per zur zum van von voor'.split())
@@ -827,7 +833,7 @@ def funder_loose_key(name):
 # ---- round 5 (name-matcher, 23 Nov 2026): a key for text whose accented letters were lost or garbled, used only by
 # funder_resolver_loose.sql's encoding rule. Round 4 (OPEN-CLASSES.md): 1.1% of the Crossref-ID gold list was such text.
 def funder_repair(name):
-    """UTF-8 text that was read as Latin-1 and written back ("FundaÃ§Ã£o" -> "Fundação"); unchanged when that round trip fails."""
+    """UTF-8 text that was read as Latin-1 and written back ("FundaÃ§Ã£o" -> "Fundação"), unchanged when that round trip fails."""
     if name is None:
         return None
     try:
@@ -837,7 +843,7 @@ def funder_repair(name):
 
 
 def funder_skeleton_key(name):
-    """Lower-case ASCII letters only, after the repair above; every other character dropped. "Funda??o de Amparo ? Pesquisa"
+    """Lower-case ASCII letters only, after the repair above, every other character dropped. "Funda??o de Amparo ? Pesquisa"
     and "Fundação de Amparo à Pesquisa" share it, because both lose the same letters."""
     if name is None:
         return None
