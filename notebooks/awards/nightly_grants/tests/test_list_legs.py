@@ -62,6 +62,9 @@ class FakeC:
         if not condition:
             raise RuntimeError(name)
 
+    def has_extra(self, name):
+        return name in self.config.get("extra_inputs", {})
+
     def sql(self, statement, params=None):
         self.statements.append(statement)
         s = " ".join(statement.split())
@@ -238,6 +241,8 @@ def test_a_work_award_named_by_several_legs_is_listed_once_with_its_award_record
         sql_of = {}
         def guard(self): pass
         def zero(self, name, query): pass
+        def has_extra(self, name): return False   # link curations (oxjob #2652) not configured
+        def count(self, name, relation): return 0
         def sql(self, query, *a, **k): return Rows()
         def artifact(self, name, query, params=None):
             self.sql_of[name] = query

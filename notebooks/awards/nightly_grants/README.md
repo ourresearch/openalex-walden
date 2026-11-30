@@ -37,6 +37,34 @@ The migration-manifest retirement path stays, driven by an optional approved inp
 - Never-public ACTIVE ids (minted by a run that failed before its swap) that nothing binds today become GONE (never served, nothing to renumber).
 - Write fence: every write target must start with a configured prefix (dev: openalex_dev.rohan_lab.ngr_).
 
+## Link curations (optional input, oxjob #2144)
+`extra_inputs.link_curations` names End 2 End's Delta mirror of users-api work field curations
+(`openalex.works.work_field_curations`, filled by `Sync_Work_Field_Curations` at 03:00 UTC; oxjob #2652: a grant link is the
+works list field `awards`, beside `referenced_works`). Columns `curation_id, work_id, property, action, value, user_id, created,
+updated_datetime`. Nightly reads `curation_id, work_id, property, action,
+value, created` by name, so `user_id` reaches no scratch table, and only rows with `property='awards'` and action `'add'` or
+`'remove'` (funders rows and other actions are not read). `value` is the award id; ids as numbers or OpenAlex ids/URLs.
+Name the Delta table itself, not a view over it: `bind()` copies a non-Delta relation whole (every column) into scratch.
+Each row moves to the surviving work and the award's current id. A work id that
+cannot be read reads `NO_WORK` and does nothing. Per (work, award) one row decides: rows made on that work and award before rows
+carried over by a merge or redirect, then the latest (`created`, then `curation_id`). A winning add is served with or without a
+computed link; on a work that is not served it reads `NO_WORK` and is not linked. A winning remove takes the link out whatever
+produced it, and a pinned ADD list's row for it reads `OUTRANKED`. Against a pinned SUPPRESS list the remove wins: the curated add
+reads `OUTRANKED`. The work keeps the funder, as with SUPPRESS lists.
+One audit row per curation in `work_award_list_audit` (`list_name='curations'`, `source` = curation id): `ADDED`, `ALREADY_LINKED`,
+`REMOVED`, `NOT_SERVED`, `SUPERSEDED`, `OUTRANKED`, `NO_WORK`, `UNRESOLVED`, `NO_DOCUMENT`. A row never stops the night, except
+on a migration-manifest night (Known limit below).
+No volume fuse here: users-api caps a researcher at 1,000 adds a day, and the Sync's own guards (an empty source; a decline of
+more than 10 rows plus deleted accounts' rows) protect the mirror. A row reaches the API two nights after it is written: the Sync
+copies it at 03:00 UTC, this job applies it at 00:00 UTC the next day, End 2 End serves it at 03:00 UTC.
+Nightly keeps no state between nights for curations and needs no first-night override. Rollback: remove the config line.
+Known limit: on a night an award retires through the migration manifest, `UK_LINEAGE_MAPPED_LINKS_PRESERVED` (`uk_lineage`) and
+`REGISTRY_TWIN_MAPPED_LINKS_PRESERVED` (`registry_twin`) keep last night's link to the retired award only as a link to its target
+that is still a candidate or was removed by a SUPPRESS row. So a curated add whose row is deleted, or whose work leaves the served
+set, that same night trips them. Rare; a test for it is owed before claim owners can write. Not a curation gap:
+`MIGRATION_PUBLIC_DOI_NO_PAPER_LINKS` (`build_awards`) refuses a public-DOI manifest pair whose loser has any live link, a
+standing curated add the same as a computed or pinned one; it is a condition on approving the manifest.
+
 ## Institution matching: country guard and affiliation-matcher answers (proposal, oxjob #1518 workstream D23)
 `sql/api_payload.sql` builds `institution_awarded` from the affiliation names on the award. Three changes:
 - **Country codes.** `country/award_country_lookup.csv` maps each source's free-text `affiliation.country` to ISO 3166-1 alpha-2

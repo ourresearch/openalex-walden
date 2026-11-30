@@ -12,7 +12,11 @@ Every list is a config-pinned Delta VERSION (config "list_legs"), never "current
 Each list has a size fuse (expected_rows +- tolerance) and a resolution fuse (max_unresolved / max_unmatched); any breach stops
 the night before the first state change (fail closed). Rebuilt from the pinned inputs every night, so re-running is idempotent.
 Rollback = pin an empty version with expected_rows 0 (or drop the entry): the next night serves without the list.
-Everything a list did tonight is one row per list row in the `list_audit` output (action, status, award)."""
+Everything a list did tonight is one row per list row in the `list_audit` output (action, status, award).
+
+Link curations (optional input extra_inputs.link_curations, oxjob #2144): a person's add / remove of one (work, award) link joins
+the same ADD and SUPPRESS rows, as list 'curations' with the curation id in `source` (resolve_curations). The input is End 2 End's
+work-field mirror (oxjob #2652); users-api caps what one researcher can add in a day, so no volume fuse sits here."""
 import json
 import re
 
@@ -34,7 +38,10 @@ EMPTY = {
                   "CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) funder_id,CAST(NULL AS STRING) number WHERE false",
     "suppress": "SELECT CAST(NULL AS STRING) list_name,CAST(NULL AS BIGINT) list_version,CAST(NULL AS STRING) source,"
                 "CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) award_id,CAST(NULL AS STRING) reason WHERE false",
+    "curations": "SELECT CAST(NULL AS STRING) curation_id,CAST(NULL AS STRING) work_id,CAST(NULL AS STRING) property,"
+                 "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS TIMESTAMP) created WHERE false",
 }
+CURATION_COLUMNS = "curation_id,work_id,property,action,value,created"   # read by name from the mirror: user_id never enters scratch
 
 
 def _int(value, name, low=0):
@@ -53,7 +60,7 @@ def specs(config, bound=None):
         lists = {a: list(lists.get(a) or []) + list(bound.get(a) or []) for a in ("add", "suppress")}
     if not isinstance(lists, dict) or set(lists) - {"add", "suppress"}:
         raise ValueError("LIST_CONFIG: list_legs takes only 'add' and 'suppress'")
-    out, names = [], set()
+    out, names = [], {"curations"}                        # reserved: the link curations' rows in list_audit
     for action in ("add", "suppress"):
         for raw in lists.get(action) or []:
             if not isinstance(raw, dict) or set(raw) - KEYS:
@@ -159,7 +166,8 @@ def bind(c):
     """Called from bind_inputs before derive_inputs (the number leg feeds work_observations_in). Creates the three views
     list_add_award_v, list_add_number_v, list_suppress_v (empty and typed when no list is configured or bound)."""
     lists = specs(c.config, bindings(c))
-    c.require(not lists or "list_audit" in (getattr(c, "outputs", None) or {"list_audit": None}), "LIST_AUDIT_OUTPUT_REQUIRED")
+    c.require(not (lists or c.has_extra("link_curations")) or "list_audit" in (getattr(c, "outputs", None) or {"list_audit": None}),
+              "LIST_AUDIT_OUTPUT_REQUIRED")
     c.list_specs = {s["name"]: s for s in lists}
     parts = {"add_award": [], "add_number": [], "suppress": []}
     for s in lists:
@@ -176,14 +184,19 @@ def bind(c):
         c.view(view, c.artifact(view, " UNION ALL ".join(selects) if selects else EMPTY[bucket]))
 
 
+def resolved_sql(r):
+    """l.award_id -> tonight's ACTIVE stable id and its resolution: one rule for ADD lists and link curations. (columns, joins)"""
+    return ("x.stable_id,CASE WHEN x.stable_id IS NULL THEN 'UNRESOLVED' WHEN a.id IS NULL THEN 'NO_DOCUMENT' "
+            "WHEN x.stable_id<>l.award_id THEN 'REDIRECTED' ELSE 'OK' END resolution",
+            f"LEFT JOIN {r}resolve_candidate x ON x.owner_id=l.award_id AND x.status='ACTIVE' "
+            f"LEFT JOIN (SELECT DISTINCT id FROM {r}awards_candidate) a ON a.id=x.stable_id")
+
+
 def resolve_adds(c):
     """award_id ADD rows -> tonight's ACTIVE stable id (a redirected/folded id resolves to its survivor). Returns the relation."""
     r = c.r
-    rel = c.artifact("list_add_resolved", f"""SELECT l.*,x.stable_id,
-        CASE WHEN x.stable_id IS NULL THEN 'UNRESOLVED' WHEN a.id IS NULL THEN 'NO_DOCUMENT'
-             WHEN x.stable_id<>l.award_id THEN 'REDIRECTED' ELSE 'OK' END resolution
-      FROM list_add_award_v l LEFT JOIN {r}resolve_candidate x ON x.owner_id=l.award_id AND x.status='ACTIVE'
-      LEFT JOIN (SELECT DISTINCT id FROM {r}awards_candidate) a ON a.id=x.stable_id""")
+    cols, joins = resolved_sql(r)
+    rel = c.artifact("list_add_resolved", f"SELECT l.*,{cols} FROM list_add_award_v l {joins}")
     bad = {row.list_name: int(row.n) for row in c.sql(
         f"SELECT list_name,count(*) n FROM {rel} WHERE resolution IN ('UNRESOLVED','NO_DOCUMENT') GROUP BY 1").collect()}
     for name, s in getattr(c, "list_specs", {}).items():
@@ -194,17 +207,61 @@ def resolve_adds(c):
     return rel
 
 
+def resolve_curations(c, survivors, move):
+    """Link curations. The input is End 2 End's Delta mirror of users-api work field curations, openalex.works.work_field_curations
+    (curation_id, work_id, property, action, value, user_id, created, updated_datetime; Sync_Work_Field_Curations, oxjob #2652);
+    this reads curation_id, work_id, property, action, value, created by name (user_id never reaches scratch),
+    and only rows with property 'awards' and action 'add' | 'remove' (other properties, e.g. funders rows, and other actions are not
+    read). value is the award id; ids as numbers or OpenAlex ids/URLs. Not configured = a typed empty relation. Each row is keyed
+    like a list row: the surviving work, tonight's ACTIVE award. not_applied = why a row does nothing tonight, decided in this order:
+    NO_WORK for a work id that cannot be read (either action, before the winner is chosen, so it never blocks or supersedes
+    anything); UNRESOLVED / NO_DOCUMENT for the award; SUPERSEDED when another row on the same (work, award) decides, as work-author
+    curations do (#2008): rows made on that work and award before rows carried over by a merge or redirect, then the latest
+    (created, then curation_id); NO_WORK for a winning add on a work that is not served (never linked; before OUTRANKED); OUTRANKED
+    for a winning add on a pair a pinned SUPPRESS list names (between a person and a pinned list the remove wins). Rows whose
+    not_applied is NULL feed apply()."""
+    r, on = c.r, "true" if move else "false"
+    src = f"SELECT {CURATION_COLUMNS} FROM link_curations_v" if c.has_extra("link_curations") else EMPTY["curations"]
+    cols, joins = resolved_sql(r)
+    rel = c.artifact("curations_keyed", f"""WITH k AS (SELECT l.*,coalesce(m.survivor_work_id,l.work_id) served_work_id,{cols}
+      FROM (SELECT curation_id,CAST(regexp_replace(CAST(work_id AS STRING),'^(https://openalex.org/)?W','') AS BIGINT) work_id,
+          CAST(regexp_replace(CAST(value AS STRING),'^(https://openalex.org/)?G','') AS BIGINT) award_id,
+          CASE action WHEN 'add' THEN 'ADD' ELSE 'SUPPRESS' END action,created FROM ({src})
+        WHERE property='awards' AND action IN ('add','remove')) l
+      LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=l.work_id {joins}),
+    pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({suppress_keyed_sql(survivors, on)}))
+    SELECT k.*,CASE WHEN k.work_id IS NULL THEN 'NO_WORK'
+        WHEN k.resolution IN ('UNRESOLVED','NO_DOCUMENT') THEN k.resolution
+        WHEN row_number() OVER (PARTITION BY k.served_work_id,k.stable_id
+          ORDER BY (k.served_work_id<>k.work_id OR k.resolution='REDIRECTED'),k.created DESC,k.curation_id DESC)>1 THEN 'SUPERSEDED'
+        WHEN k.action='ADD' AND v.id IS NULL THEN 'NO_WORK'
+        WHEN k.action='ADD' AND p.served_work_id IS NOT NULL THEN 'OUTRANKED' END not_applied
+      FROM k LEFT JOIN works_v v ON v.id=k.served_work_id
+      LEFT JOIN pinned p ON p.served_work_id=k.served_work_id AND p.award_id=k.stable_id""")
+    c.count("link_curations_rows", rel)
+
+
+def suppress_keyed_sql(survivors, on):
+    """Pinned SUPPRESS rows on the served work id (merged works moved like every other link): apply() and resolve_curations()."""
+    return (f"SELECT s.*,coalesce(m.survivor_work_id,s.work_id) served_work_id,{G.format('s.award_id')} award_url\n"
+            f"      FROM list_suppress_v s LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=s.work_id")
+
+
 def links_sql(c):
-    """Direct ADD links for work_links (same columns: work_id, stable_id, from_list, source = the list's source, evidence = its name)."""
-    return f"SELECT work_id,stable_id,true from_list,source,list_name evidence FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED')"
+    """Direct ADD links and applied curated adds for work_links (same columns: work_id, stable_id, from_list, source = the list's
+    source or 'person', evidence = the list's name or the curation id)."""
+    return (f"SELECT work_id,stable_id,true from_list,source,list_name evidence FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED') "
+            f"UNION ALL SELECT work_id,stable_id,true,'person',CAST(curation_id AS STRING) FROM {c.r}curations_keyed "
+            f"WHERE not_applied IS NULL AND action='ADD'")
 
 
 def apply(c, survivors, move, unsuppressed):
     """unsuppressed = work_awards rows after every leg + dedupe. Builds work_awards_candidate (minus SUPPRESS rows) and list_audit."""
     r = c.r
     on = "true" if move else "false"
-    c.artifact("list_suppress_keyed", f"""SELECT s.*,coalesce(m.survivor_work_id,s.work_id) served_work_id,{G.format('s.award_id')} award_url
-      FROM list_suppress_v s LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=s.work_id""")
+    c.artifact("list_suppress_keyed", f"""{suppress_keyed_sql(survivors, on)}
+      UNION ALL SELECT 'curations',NULL,curation_id,work_id,stable_id,NULL,served_work_id,{G.format('stable_id')} FROM {r}curations_keyed
+        WHERE not_applied IS NULL AND action='SUPPRESS'""")
     # every ADD row of both kinds, on the served work id (merged works moved like every other link) with its resolved award
     c.artifact("list_adds", f"""SELECT a.list_name,a.list_version,a.source,a.work_id,coalesce(m.survivor_work_id,a.work_id) served_work_id,
         CAST(a.award_id AS STRING) list_award,a.stable_id,a.resolution detail FROM {r}list_add_resolved a
@@ -214,28 +271,37 @@ def apply(c, survivors, move, unsuppressed):
         LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=n.work_id
         LEFT JOIN (SELECT DISTINCT work_id,source_funder_id,award_key,stable_id FROM {r}work_matches
                    WHERE source='{NUMBER_LEG}' AND stable_id IS NOT NULL) x
-          ON x.work_id=n.work_id AND x.source_funder_id=n.funder_id AND x.award_key=lower(n.number)""")
+          ON x.work_id=n.work_id AND x.source_funder_id=n.funder_id AND x.award_key=lower(n.number)
+      UNION ALL SELECT 'curations',NULL,curation_id,work_id,served_work_id,CAST(award_id AS STRING),stable_id,resolution
+        FROM {r}curations_keyed WHERE not_applied IS NULL AND action='ADD'""")
+    # a curated remove outranks an ADD list (that row reads OUTRANKED): only lists against each other conflict
     c.zero("LIST_ADD_SUPPRESS_CONFLICT", f"""SELECT a.list_name add_list,s.list_name suppress_list,s.served_work_id,s.award_id
-      FROM {r}list_adds a JOIN {r}list_suppress_keyed s ON s.served_work_id=a.served_work_id AND s.award_id=a.stable_id""")
+      FROM {r}list_adds a JOIN {r}list_suppress_keyed s ON s.served_work_id=a.served_work_id AND s.award_id=a.stable_id
+      WHERE s.list_name<>'curations'""")
     c.artifact("work_awards_candidate", f"""SELECT w.* FROM {unsuppressed} w
       LEFT ANTI JOIN {r}list_suppress_keyed s ON s.served_work_id=w.work_id AND s.award_url=w.award.id""")
     # ADD status: ADDED = no other leg produces the pair tonight (after merged-work moves); ALREADY_LINKED = served anyway;
-    # NO_WORK = the (survivor) work is not a served work; DROPPED = resolved but missing from tonight's rows (gated to zero)
+    # NO_WORK = the (survivor) work is not a served work; OUTRANKED = a curated remove takes the pair out;
+    # DROPPED = resolved but missing from tonight's rows (gated to zero). Curation rows that do not apply: their not_applied.
     c.artifact("list_audit", f"""WITH other AS (SELECT DISTINCT work_id,stable_id FROM {r}work_links_moved WHERE NOT from_list),
       served AS (SELECT DISTINCT l.served_work_id work_id FROM {r}list_adds l LEFT SEMI JOIN works_v v ON v.id=l.served_work_id)
       SELECT 'ADD' action,a.list_name,a.list_version,a.source,a.work_id,a.served_work_id,a.list_award,a.stable_id award_stable_id,
         CASE WHEN a.detail IN ('UNRESOLVED','NO_DOCUMENT','UNMATCHED') THEN a.detail
-             WHEN sv.work_id IS NULL THEN 'NO_WORK' WHEN w.work_id IS NULL THEN 'DROPPED'
+             WHEN sv.work_id IS NULL THEN 'NO_WORK' WHEN k.served_work_id IS NOT NULL THEN 'OUTRANKED' WHEN w.work_id IS NULL THEN 'DROPPED'
              WHEN o.work_id IS NOT NULL THEN 'ALREADY_LINKED' ELSE 'ADDED' END status,
         a.detail,CAST(NULL AS STRING) reason,w.award,:rid release_id
       FROM {r}list_adds a LEFT JOIN other o ON o.work_id=a.served_work_id AND o.stable_id=a.stable_id
       LEFT JOIN served sv ON sv.work_id=a.served_work_id
+      LEFT JOIN {r}curations_keyed k ON k.not_applied IS NULL AND k.action='SUPPRESS' AND k.served_work_id=a.served_work_id AND k.stable_id=a.stable_id
       LEFT JOIN {r}work_awards_candidate w ON w.work_id=a.served_work_id AND w.award.id={G.format('a.stable_id')}
       UNION ALL
       SELECT 'SUPPRESS',s.list_name,s.list_version,s.source,s.work_id,s.served_work_id,CAST(s.award_id AS STRING),s.award_id,
         CASE WHEN u.work_id IS NULL THEN 'NOT_SERVED' ELSE 'REMOVED' END,NULL,s.reason,u.award,:rid
       FROM {r}list_suppress_keyed s
-      LEFT JOIN {unsuppressed} u ON u.work_id=s.served_work_id AND u.award.id=s.award_url""")
+      LEFT JOIN {unsuppressed} u ON u.work_id=s.served_work_id AND u.award.id=s.award_url
+      UNION ALL
+      SELECT action,'curations',NULL,curation_id,work_id,served_work_id,CAST(award_id AS STRING),stable_id,not_applied,resolution,NULL,NULL,:rid
+      FROM {r}curations_keyed WHERE not_applied IS NOT NULL""")
     rows = c.sql(f"SELECT list_name,status,count(*) n FROM {r}list_audit GROUP BY 1,2").collect()
     got = {}
     for row in rows:

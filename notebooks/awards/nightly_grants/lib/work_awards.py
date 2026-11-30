@@ -141,12 +141,13 @@ def run(c):
       ON x.source_record_id=cast(g.id AS STRING) WHERE g.work_id IS NOT NULL""")
     c.artifact('work_unmatched',f"SELECT *,CASE WHEN generic_targets>1 OR sharp_targets>1 THEN 'AMBIGUOUS' ELSE 'NO_CANDIDATE' END disposition FROM {r}work_matches WHERE stable_id IS NULL")
     list_legs.resolve_adds(c)
+    survivors=work_survivors(c)
+    move=bool(c.config.get('move_merged_work_links',True))
+    list_legs.resolve_curations(c,survivors,move)   # a curation is decided on the surviving work, before work_links
     # source + evidence (the leg or list, and the number as the source wrote it) ride along for funding_links.py (oxjob #2014)
     c.artifact('work_links',f"""SELECT work_id,stable_id,source='{list_legs.NUMBER_LEG}' from_list,source,award_key evidence FROM {r}work_matches WHERE stable_id IS NOT NULL
       UNION ALL SELECT work_id,stable_id,false,'gtr',CAST(NULL AS STRING) FROM {r}gtr_work_matches
       UNION ALL {list_legs.links_sql(c)}""")
-    survivors=work_survivors(c)
-    move=bool(c.config.get('move_merged_work_links',True))
     # NEW (09-29): links on merged-away works move to the surviving work, before the one final (work, award) dedupe.
     c.artifact('work_links_moved',f"""SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,l.stable_id,l.from_list,l.source,l.evidence
       FROM {r}work_links l LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id""")
