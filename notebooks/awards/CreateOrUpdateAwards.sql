@@ -72,7 +72,7 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (29, 'aragon_boa_research_groups', 522, 98, array(4320326208L), 'frozen', 1),
  (30, 'aramis_seri', 533, 98, array(4320335238L), 'frozen', 1),
  (31, 'arcadia_360giving', 148, 98, array(4320313262L), 'frozen', 1),
- (32, 'arc', 20, 98, array(4320334704L), 'frozen', 1),
+ (32, 'arc', 20, 98, array(4320334704L), 'monthly', 1),
  (33, 'aris_ecris', 423, 98, array(4320322554L), 'frozen', 1),
  (34, 'arnold_ventures_algolia', 41, 98, array(4320315359L), 'frozen', 1),
  (35, 'arthritis_foundation_announcements', 538, 98, array(4320306237L), 'frozen', 1),
@@ -369,7 +369,7 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (326, 'treilles_prix_jeune_chercheur', 178, 98, array(4320327761L), 'frozen', 4),
  (327, 'trygfonden_donations_api', 122, 98, array(4320324424L), 'frozen', 4),
  (328, 'tsc_alliance', 321, 98, array(4320306781L), 'frozen', 4),
- (329, 'trdizin_tubitak_projects', 200, 98, array(4320322626L), 'frozen', 4),
+ (329, 'trdizin_tubitak_projects', 200, 98, array(4320322626L), 'monthly', 4),
  (330, 'twas_awards', 72, 98, array(4320321078L), 'frozen', 4),
  (331, 'twcf_project_database', 477, 98, array(4320327239L), 'frozen', 4),
  (332, 'ucop_grants', 106, 98, array(4320333677L), 'frozen', 4),
@@ -401,9 +401,9 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (358, 'fct', 385, 98, array(4320334779L, 4320324421L, 4320320300L, 4320335322L), 'frozen', 4),
  (359, 'fwf_open_api', 51, 98, array(4320321181L), 'weekly', 4),
  (360, 'bhf_europepmc_grist', 575, 98, array(4320319992L), 'frozen', 4),
- (361, 'grb_nstc_projects', 202, 98, array(2461203286L), 'frozen', 4),
+ (361, 'grb_nstc_projects', 202, 98, array(2461203286L), 'monthly', 4),
  (362, 'grb_most_projects', 210, 98, array(4320322795L), 'frozen', 4),
- (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'frozen', 4)
+ (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'weekly', 4)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk);
 
 -- COMMAND ----------
@@ -438,7 +438,6 @@ SELECT * FROM VALUES
  ('aragon_boa_research_groups', 's3://openalex-ingest/awards/aragon_research_groups/aragon_research_groups_projects.parquet'),
  ('aramis_seri', 's3://openalex-ingest/awards/aramis_seri/aramis_seri_projects.parquet'),
  ('arcadia_360giving', 's3://openalex-ingest/awards/arcadia/arcadia_grants.parquet'),
- ('arc', 's3://openalex-ingest/awards/arc_rgs/2026-11-09.parquet'),
  ('aris_ecris', 's3://openalex-ingest/awards/aris_ecris/aris_ecris_projects.parquet'),
  ('arnold_ventures_algolia', 's3://openalex-ingest/awards/arnold_ventures/arnold_ventures_projects.parquet'),
  ('arthritis_foundation_announcements', 's3://openalex-ingest/awards/arthritis_foundation/arthritis_foundation_projects.parquet'),
@@ -734,7 +733,6 @@ SELECT * FROM VALUES
  ('treilles_prix_jeune_chercheur', 's3://openalex-ingest/awards/treilles/treilles_young_researcher.parquet'),
  ('trygfonden_donations_api', 's3://openalex-ingest/awards/trygfonden/trygfonden_donations.parquet'),
  ('tsc_alliance', 's3://openalex-ingest/awards/tsc_alliance/tsc_alliance_grants.parquet'),
- ('trdizin_tubitak_projects', 's3://openalex-ingest/awards/tubitak_trdizin/2026-11-18.parquet'),
  ('twas_awards', 's3://openalex-ingest/awards/twas_awards/twas_awards.parquet'),
  ('twcf_project_database', 's3://openalex-ingest/awards/twcf/twcf_projects.parquet'),
  ('ucop_grants', 's3://openalex-ingest/awards/ucop/ucop_awards.parquet'),
@@ -765,9 +763,7 @@ SELECT * FROM VALUES
  ('zonmw_projects_jsonapi', 's3://openalex-ingest/awards/zonmw/zonmw_projects.parquet'),
  ('fct', 's3://openalex-ingest/awards/fct_sciproj/2026-11-06.parquet'),
  ('bhf_europepmc_grist', 's3://openalex-ingest/awards/bhf/bhf_grist_projects.parquet'),
- ('grb_nstc_projects', 's3://openalex-ingest/awards/grb_nstc/2026-11-18.parquet'),
- ('grb_most_projects', 's3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet'),
- ('nih_exporter', 's3://openalex-ingest/awards/nih_reporter/2026-11-18.parquet')
+ ('grb_most_projects', 's3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -785,11 +781,23 @@ UNION ALL
 SELECT 'kaken' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/kaken_api/*.parquet', format => 'parquet')
 UNION ALL
+SELECT 'arc' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/arc_rgs/*.parquet', format => 'parquet')
+UNION ALL
 SELECT 'nwopen' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/nwopen/*.parquet', format => 'parquet')
 UNION ALL
+SELECT 'trdizin_tubitak_projects' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/tubitak_trdizin/*.parquet', format => 'parquet')
+UNION ALL
 SELECT 'fwf_open_api' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/fwf_open_api/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'grb_nstc_projects' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/grb_nstc/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'nih_exporter' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/nih_reporter/*.parquet', format => 'parquet')
 ));
 
 -- COMMAND ----------
@@ -4677,10 +4685,10 @@ UNION ALL
 -- carries everyone but the lead, in ARC's order (as the 11-06 co-investigators change served them from the list string).
 -- A grant whose detail record is missing falls back to the list string, parsed as main + arc-coinv + names-c do.
 -- created_date and updated_date are the run timestamp.
--- arc: priority 20, frozen fetch cadence (descriptive).
+-- arc: priority 20, monthly fetch cadence (descriptive).
 SELECT 'arc' AS _source, * FROM (
 WITH arc_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arc_rgs/2026-11-09.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arc_rgs/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'arc')
 ),
 arc_funder AS (
@@ -37530,10 +37538,10 @@ SELECT * FROM incoming)
 UNION ALL
 -- Mapping from CreateTUBITAKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over trdizin_tubitak_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/tubitak/tubitak_trdizin_projects.parquet); created_date and updated_date are the run timestamp.
--- trdizin_tubitak_projects: priority 200, frozen fetch cadence (descriptive).
+-- trdizin_tubitak_projects: priority 200, monthly fetch cadence (descriptive).
 SELECT 'trdizin_tubitak_projects' AS _source, * FROM (
 WITH trdizin_tubitak_projects_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tubitak_trdizin/2026-11-18.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tubitak_trdizin/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'trdizin_tubitak_projects')
 ),
 tubitak_funder AS (
@@ -41225,10 +41233,10 @@ UNION ALL
 -- anything else stays as printed, and a name that already has a given name is untouched.
 -- Descriptions: the open files carry no abstract text, only a link. carry_saved_abstracts keeps the abstracts the laptop
 -- export saved (nstc_grb_projects.parquet, 2026-06-03, read-only) for the plans it held; plans added since have none.
--- grb_nstc_projects: priority 202, frozen fetch cadence (descriptive).
+-- grb_nstc_projects: priority 202, monthly fetch cadence (descriptive).
 SELECT 'grb_nstc_projects' AS _source, * FROM (
 WITH grb_nstc_projects_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/grb_nstc/2026-11-18.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/grb_nstc/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'grb_nstc_projects')
 ),
 nstc_funder AS (
@@ -41476,10 +41484,10 @@ UNION ALL
 -- awards; the two asserts emit an invalid row instead of failing the run; chr(59) for ';'; run timestamp for the dates.
 -- The keys are unchanged: funder from administering_ic, number lower(full_project_num) or core[-a<appl>]:sub-project,
 -- id xxhash64(funder:number) (the NIH fold keys on them).
--- nih_exporter: priority 3, frozen fetch cadence (descriptive).
+-- nih_exporter: priority 3, weekly fetch cadence (descriptive).
 SELECT 'nih_exporter' AS _source, * FROM (
 WITH nih_exporter_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nih_reporter/2026-11-18.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nih_reporter/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nih_exporter')
 ),
 ic_funder_map AS (

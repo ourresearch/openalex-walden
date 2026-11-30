@@ -30,7 +30,7 @@ apvv,367,F4320323251,s3://openalex-ingest/awards/apvv/apvv_grants.parquet,frozen
 aragon_boa_research_groups,522,F4320326208,s3://openalex-ingest/awards/aragon_research_groups/aragon_research_groups_projects.parquet,frozen,98
 aramis_seri,533,F4320335238,s3://openalex-ingest/awards/aramis_seri/aramis_seri_projects.parquet,frozen,98
 arcadia_360giving,148,F4320313262,s3://openalex-ingest/awards/arcadia/arcadia_grants.parquet,frozen,98
-arc,20,F4320334704,s3://openalex-ingest/awards/arc_rgs/2026-11-09.parquet,frozen,98
+arc,20,F4320334704,s3://openalex-ingest/awards/arc_rgs/,monthly,98
 aris_ecris,423,F4320322554,s3://openalex-ingest/awards/aris_ecris/aris_ecris_projects.parquet,frozen,98
 arnold_ventures_algolia,41,F4320315359,s3://openalex-ingest/awards/arnold_ventures/arnold_ventures_projects.parquet,frozen,98
 arthritis_foundation_announcements,538,F4320306237,s3://openalex-ingest/awards/arthritis_foundation/arthritis_foundation_projects.parquet,frozen,98
@@ -327,7 +327,7 @@ tourettes,336,F4320312907,s3://openalex-ingest/awards/tourettes/tourettes_grants
 treilles_prix_jeune_chercheur,178,F4320327761,s3://openalex-ingest/awards/treilles/treilles_young_researcher.parquet,frozen,98
 trygfonden_donations_api,122,F4320324424,s3://openalex-ingest/awards/trygfonden/trygfonden_donations.parquet,frozen,98
 tsc_alliance,321,F4320306781,s3://openalex-ingest/awards/tsc_alliance/tsc_alliance_grants.parquet,frozen,98
-trdizin_tubitak_projects,200,F4320322626,s3://openalex-ingest/awards/tubitak_trdizin/2026-11-18.parquet,frozen,98
+trdizin_tubitak_projects,200,F4320322626,s3://openalex-ingest/awards/tubitak_trdizin/,monthly,98
 twas_awards,72,F4320321078,s3://openalex-ingest/awards/twas_awards/twas_awards.parquet,frozen,98
 twcf_project_database,477,F4320327239,s3://openalex-ingest/awards/twcf/twcf_projects.parquet,frozen,98
 ucop_grants,106,F4320333677,s3://openalex-ingest/awards/ucop/ucop_awards.parquet,frozen,98
@@ -359,6 +359,6 @@ zonmw_projects_jsonapi,92,F4320321007,s3://openalex-ingest/awards/zonmw/zonmw_pr
 fct,385,F4320334779|F4320324421|F4320320300|F4320335322,s3://openalex-ingest/awards/fct_sciproj/2026-11-06.parquet,frozen,98
 fwf_open_api,51,F4320321181,s3://openalex-ingest/awards/fwf_open_api/,weekly,98
 bhf_europepmc_grist,575,F4320319992,s3://openalex-ingest/awards/bhf/bhf_grist_projects.parquet,frozen,98
-grb_nstc_projects,202,F2461203286,s3://openalex-ingest/awards/grb_nstc/2026-11-18.parquet,frozen,98
+grb_nstc_projects,202,F2461203286,s3://openalex-ingest/awards/grb_nstc/,monthly,98
 grb_most_projects,210,F4320322795,s3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet,frozen,98
-nih_exporter,3,F4320332161|F4320332162|F4320332163|F4320332164|F4320332175|F4320332177|F4320306127|F4320337382|F4320337419|F4320332207|F4320332208|F4320332334,s3://openalex-ingest/awards/nih_reporter/2026-11-18.parquet,frozen,98
+nih_exporter,3,F4320332161|F4320332162|F4320332163|F4320332164|F4320332175|F4320332177|F4320306127|F4320337382|F4320337419|F4320332207|F4320332208|F4320332334,s3://openalex-ingest/awards/nih_reporter/,weekly,98
