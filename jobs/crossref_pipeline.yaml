@@ -14,15 +14,24 @@ resources:
           level: IS_OWNER
       catalog: openalex
       target: crossref
-      serverless: true
-      photon: true
+      # REFRESH PROFILE (oxjob #2751 + #2723, 2026-11-30; as #2187 / #2570) -- TEMPORARY. Revert this commit (serverless,
+      # photon, development true, arrow 100) once the full refresh of crossref_parsed + crossref_works lands, before 03:00 UTC.
+      serverless: false
+      photon: false
+      clusters:
+        - label: default
+          node_type_id: r5d.8xlarge
+          driver_node_type_id: r5d.8xlarge
+          num_workers: 40
+          spark_conf:
+            spark.task.cpus: "2"
       continuous: false
-      development: true
+      development: false
       channel: CURRENT
       configuration:
         environment: prod
         pipelines.clusterShutdown.delay: 300s
-        spark.sql.execution.arrow.maxRecordsPerBatch: "100"
+        spark.sql.execution.arrow.maxRecordsPerBatch: "50"
       tags:
         environment: prod
         workflow: crossref
