@@ -29,6 +29,7 @@ resolved = client.indices.resolve_index(name=TARGET)
 indices = sorted({i["name"] for i in resolved.get("indices", [])}
                  | {n for a in resolved.get("aliases", []) for n in a.get("indices", [])})
 assert indices, f"{TARGET} resolves to no index"
+result = {}
 for idx in indices:
     props = client.indices.get_mapping(index=idx)[idx]["mappings"]["properties"]
     assert props.get("indexed_in") == HOUSE, f"{idx}: indexed_in is {props.get('indexed_in')}; the house shape moved, stop"
@@ -39,5 +40,7 @@ for idx in indices:
     else:
         assert current == HOUSE, f"{idx}: {FIELD} is already mapped as {current}; stop and compare"
         print(f"{idx}: {FIELD} already mapped")
-    print(idx, json.dumps(client.indices.get_mapping(index=idx)[idx]["mappings"]["properties"][FIELD]))
+    result[idx] = client.indices.get_mapping(index=idx)[idx]["mappings"]["properties"][FIELD]
+    print(idx, json.dumps(result[idx]))
 client.close()
+dbutils.notebook.exit(json.dumps(result))  # the run's output: each index's mapping of the field
