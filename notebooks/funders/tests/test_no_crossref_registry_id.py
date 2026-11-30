@@ -53,7 +53,6 @@ SKIP = {
     "notebooks/funders/release/": "D1 the one-time 16 Oct funders release; no job runs it",
     "notebooks/_deprecated/": "D4 deprecated notebooks",
     "notebooks/funders/SeedFunders.ipynb": "D3 one-time registry seed, run by hand, never again",
-    "notebooks/funders/StageNoDoiMainCut.ipynb": "D2 one-time staging of the 16 Oct cut",
     "/tests/": "D7 tests decide nothing (they are rewritten with each fix)",
 }
 
