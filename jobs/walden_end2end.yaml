@@ -451,9 +451,8 @@ resources:
           spark_python_task:
             python_file: notebooks/authors/confirm_author_types.py
             source: GIT
-            # --seed-table applies on the very first run only (the answers table empty): bar v3's answers, created at ship time
-            parameters: ["--max-calls", "2000", "--max-usd", "20", "--max-minutes", "30",
-                         "--seed-table", "openalex.works.work_author_type_confirmation_seed"]
+            # the ship-time --seed-table (bar v3's answers) was read on the first run only (night 2026-11-23) and is dropped
+            parameters: ["--max-calls", "2000", "--max-usd", "20", "--max-minutes", "30"]
           job_cluster_key: author_type_cpu
           timeout_seconds: 3600
         - task_key: Author_Types_Gate
