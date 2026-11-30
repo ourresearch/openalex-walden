@@ -289,6 +289,19 @@ resources:
             source: GIT
             # jobs-xl (X-Large): the job tier's smaller SQL warehouse
             warehouse_id: 3996dc0a9b183ce3
+        # oxjob #1709 (D19): publication_date_precision of the works dated on the 1st of a month (day, month, year; NULL when
+        # we can't tell), read from each work's raw records; merged onto the build by Works_Enriched. Needs tonight's dates
+        # and locations, so it follows Works_Base; off the critical path (the author steps take hours).
+        # Revert: delete this task and Works_Enriched's dependency on it, with CreateWorksEnriched's two cells.
+        - task_key: Work_Date_Precision
+          timeout_seconds: 2400
+          max_retries: 1
+          depends_on:
+            - task_key: Works_Base
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkDatePrecision
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #2065: which works each work is part of (chapter -> book, DataCite IsPartOf): parent_works, lineage,
         # child_works_count, merged onto the work by Works_Enriched. Needs tonight's live works, types and titles, so it
         # follows Works_Base. ~3 min on a 4X-Large; off the critical path (the author steps take hours).
@@ -567,6 +580,8 @@ resources:
             - task_key: Merged_Work_Ids_Map
             # the parent/child merge reads work_parents (oxjob #2065)
             - task_key: Work_Parents
+            # the publication_date_precision merge reads work_publication_date_precision (oxjob #1709)
+            - task_key: Work_Date_Precision
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksEnriched
             source: GIT

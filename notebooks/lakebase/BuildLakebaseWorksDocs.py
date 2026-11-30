@@ -316,6 +316,11 @@ is_pulled_col = F.coalesce(F.col("is_pulled"), F.lit(False)) if "is_pulled" in d
 # oxjob #2481: reviewed_by_count reaches openalex_works on the first End 2 End run after it ships; a sync run before
 # that (the manual full sync) must not fail on the missing column. NULL on a work nothing reviews (the API serves 0).
 reviewed_by_count_col = F.col("reviewed_by_count") if "reviewed_by_count" in df.columns else F.lit(None).cast("int")
+# oxjob #1709 (D19): how much of publication_date the work's record states: day, month or year; NULL when we can't tell.
+# NULL whenever the served publication_date is NULL (none, or out of range). A run before the first build that carries
+# the column serves NULL.
+publication_date_precision_col = (F.when(F.col("publication_date").isNotNull(), F.col("publication_date_precision"))
+                                  if "publication_date_precision" in df.columns else F.lit(None).cast("string"))
 # oxjob #2264: pull_notice_works reaches openalex_works on the first End 2 End run after it ships; a run before that must
 # not fail on the missing column. NULL on a work no pull notice names (the API serves []).
 pull_notice_works_col = (F.col("pull_notice_works") if "pull_notice_works" in df.columns
@@ -415,6 +420,7 @@ df_transformed = (
         # oxjob #2184: indexed_in is computed once, in CreateWorksBase (openalex_works.indexed_in), as in sync_works.
         F.coalesce(F.col("indexed_in"), F.array().cast("array<string>")).alias("indexed_in"),
         F.col("publication_date"),
+        publication_date_precision_col.alias("publication_date_precision"),  # oxjob #1709
         F.col("publication_year"),
         F.col("language"),
         F.col("type"),
