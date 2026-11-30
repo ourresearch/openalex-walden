@@ -12,8 +12,9 @@ Each run reads the current state (no watermark), so a parse that can't be tried 
   1. Candidates: pdf_works rows with a parse and an empty list whose parse is under --max-age-days old (parse date), or
      whose parse fired before.
   2. The cache (openalex.pdf.pdf_reference_fallback: one row per parse tried, latest wins) decides:
-     - the parse fired before: its list is written again, no model call (a row re-ingested with an empty list, a full
-       refresh of PDF_Ingest_DLT, a run that died after its model calls);
+     - the parse fired before for this url: its list is written again, no model call (a row re-ingested with an empty
+       list, a full refresh of PDF_Ingest_DLT, a run that died after its model calls); another url sharing that parse
+       id is left alone;
      - the parse was tried with a final outcome (no_region, no_fire, model_stop, held_*, reverted): skipped;
      - otherwise the parse is new, and is tried when its work (by its DOI / repository id, as CreateSuperLocations
        attaches PDF rows) holds no reference list. One that can't be tried now (no work yet; a list the coming night
@@ -116,7 +117,7 @@ log(f"run {RUN_ID} dry_run={DRY} max_usd={MAX_USD} max_apply={MAX_APPLY} max_age
 
 # ---- 1-2. candidates and their cache state ----
 spark.sql(f"""CREATE OR REPLACE TABLE {CAND} AS
-  WITH fired AS (SELECT DISTINCT pid FROM {CACHE} WHERE status = 'fire'),
+  WITH fired AS (SELECT DISTINCT pid, native_id FROM {CACHE} WHERE status = 'fire'),
   cand AS (
     SELECT native_id, {pid_of('ids')} AS pid, created_date, references IS NULL AS old_is_null, ids
     FROM {WORKS}
@@ -127,8 +128,10 @@ spark.sql(f"""CREATE OR REPLACE TABLE {CAND} AS
       SELECT pid, status, refs, row_number() OVER (PARTITION BY pid ORDER BY created_at DESC, status) AS rn
       FROM {CACHE} WHERE pid IN (SELECT pid FROM cand)) WHERE rn = 1
   )
-  SELECT c.*, l.status AS cached_status, l.refs AS cached_refs FROM cand c LEFT JOIN latest l ON l.pid = c.pid""")
-counts = one(f"""SELECT count(*) AS candidates, count_if(cached_status = 'fire') AS reapply,
+  -- a cached list is written again only on the url it was made for: other urls can share a parse id
+  SELECT c.*, l.status AS cached_status, l.refs AS cached_refs, f.pid IS NOT NULL AS fired_here
+  FROM cand c LEFT JOIN latest l ON l.pid = c.pid LEFT JOIN fired f ON f.pid = c.pid AND f.native_id = c.native_id""")
+counts = one(f"""SELECT count(*) AS candidates, count_if(cached_status = 'fire' AND fired_here) AS reapply,
     count_if((cached_status IS NULL OR cached_status IN {RETRY}) AND created_date >= date_sub(current_date(), {MAX_AGE}))
       AS untried_recent
   FROM {CAND}""").asDict()
@@ -290,7 +293,7 @@ log(f"model: {tot['called']:,} calls, ${tot['usd']:.2f}, errors {tot['err']}, st
 # ---- 5. the write set: parses that fired before (no model call) + this run's fires; ledger first, then one MERGE ----
 spark.sql(f"""CREATE OR REPLACE TABLE {APPLY} AS
   SELECT c.native_id, c.pid, c.old_is_null, {ref_structs('c.cached_refs')} AS new_references, 'cache' AS source
-  FROM {CAND} c WHERE c.cached_status = 'fire'
+  FROM {CAND} c WHERE c.cached_status = 'fire' AND c.fired_here
   UNION ALL
   SELECT m.native_id, m.pid, c.old_is_null, {ref_structs('m.refs')}, 'model'
   FROM {MODEL} m JOIN {CAND} c ON c.native_id = m.native_id AND c.pid = m.pid
