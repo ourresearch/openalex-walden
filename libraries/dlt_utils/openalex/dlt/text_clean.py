@@ -338,9 +338,10 @@ def _tag_replacement(name):
 
 # oxjob #2751: publishers often deposit an emphasised word with no space around its tags, so the tags are the only
 # boundary: 'the<i>Nocardia</i>spp.', 'THE<i>IN VITRO</i>ERYTHROCYTE'. Such a tag, with a letter on both sides, becomes a
-# space. It still closes up when the emphasised text has under 3 letters ('K<i>m</i>', '<i>p</i>K<i>a</i>'), before a lone
-# plural 's' ('Pointe</i>s'), and between letters of scripts written without spaces. A lone capital after the tag is
-# a word ('bicolor</i>L.', 'coli</i>O157'), so gene and enzyme names italicised in part read 'rbc L', 'Pst I'.
+# space. It still closes up when the emphasised text has under 3 letters ('K<i>m</i>', '<i>p</i>K<i>a</i>'), after a
+# drop capital (a lone capital other than A or I, then lower case inside: 'S<i>cientific</i>'), before a lone plural
+# 's' ('Pointe</i>s'), and between letters of scripts written without spaces. A lone capital after the tag is a word
+# ('bicolor</i>L.', 'coli</i>O157'), so gene and enzyme names italicised in part read 'rbc L', 'Pst I'.
 _EMPHASIS_TAGS = frozenset("i b em strong u italic bold".split())
 
 
@@ -398,6 +399,9 @@ def _emphasis_spaces(s, spans, removed):
             if i < 0 or j >= len(s) or not (_spaced_letter(s[i]) and _spaced_letter(s[j])):
                 continue
             if k == c and s[j] == "s" and not (j + 1 < len(s) and s[j + 1].isalpha()):
+                continue
+            if (k == o and s[i].isupper() and s[i] not in "AI" and s[j].islower()
+                    and not (i > 0 and (s[i - 1].isalpha() or s[i - 1] in "'\u2019"))):
                 continue
             spaced.add(k)
     return spaced

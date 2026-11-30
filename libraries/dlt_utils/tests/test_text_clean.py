@@ -626,6 +626,9 @@ def test_emphasis_between_letters_becomes_space():
         ("(<i>Sorghum bicolor</i>L.) at", "(Sorghum bicolor L.) at"),               # a lone capital is a word
         ("<i>Escherichia coli</i>O157:H7", "Escherichia coli O157:H7"),
         ("<i>Caudotestis dobrovolski</i>n. sp.", "Caudotestis dobrovolski n. sp."),
+        ("Group B<i>Streptococcus</i>", "Group B Streptococcus"),                    # a capital word before the tag
+        ("A<i>new</i>species", "A new species"),
+        ("Hitchcock's<i>Vertigo</i>", "Hitchcock's Vertigo"),
     ]:
         assert tc.clean_title(raw) == want, raw
 
@@ -635,6 +638,8 @@ def test_emphasis_closes_up_where_it_marks_part_of_a_word():
         ("K<i>m</i> and V<sub>max</sub>", "Km and Vmax"),      # under 3 letters
         ("<i>p</i>K<i>a</i> values", "pKa values"),
         ("<i>Torsades de Pointe</i>s in", "Torsades de Pointes in"),  # a lone plural 's' after the closing tag
+        ("<jats:p>S<jats:italic>cientific</jats:italic> P<jats:italic>rogram</jats:italic></jats:p>", "Scientific Program"),
+        ("the genus S<i>yngonanthus</i> in", "the genus Syngonanthus in"),             # a drop capital
         ("CO<sub>2</sub>uptake", "CO2uptake"),               # sub/sup unchanged
         ("日本<b>日本語</b>テキスト", "日本日本語テキスト"),       # scripts written without spaces
         ("<i>Escherichia coli</i> growth", "Escherichia coli growth"),
