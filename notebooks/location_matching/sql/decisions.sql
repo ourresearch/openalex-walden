@@ -8,6 +8,9 @@
 -- its repository or MAG copy with the same title (location_work_match_pages, pages.sql), bind that work (layer page_bind); a model
 -- bind is never overridden. Replay on night 11-14: the rule fired on 21,433 records; where the model bound, it picked the same work
 -- for 20,926 of 20,980; the 453 it minted are the copies #2026's cleanups merged by hand.
+-- Language-blind journal pages (oxjob #2619, 2026-11-30): where the model would mint an NDL article-index record whose journal,
+-- volume / issue and pages match exactly one work (location_work_match_lb, lb.sql), bind that work (layer lb_bind), unless a model
+-- or page bind already took that work tonight; a model bind is never overridden.
 -- A model bind only ever names a work that existed before the run. cmp: same_bind / both_mint / other_work (both bind, different works) / model_mints
 -- (the nightly binds, the model mints) / model_binds (the nightly mints or parks, the model binds). rule_pick = the model's work
 -- is the title tier's own pick; emb_only = the model's work came only from the embedding neighbours.
@@ -50,8 +53,17 @@ p AS (
     CASE WHEN pg.work_id IS NOT NULL AND d.layer IN ('no_candidates', 'xgb_mint', 'qwen_over_cap', 'qwen_mint') THEN 'page_bind' ELSE d.layer END AS layer
   FROM d LEFT JOIN openalex.works.location_work_match_pages pg ON pg.seed_id = d.seed_id
 ),
+mb AS (SELECT DISTINCT CASE layer WHEN 'qwen_bind' THEN q_cid WHEN 'qwen_copy_bind' THEN c_cid WHEN 'page_bind' THEN p_cid END AS work_id
+       FROM p WHERE layer IN ('qwen_bind', 'qwen_copy_bind', 'page_bind')),
+pl AS (
+  SELECT p.* EXCEPT (layer), lb.work_id AS l_cid,
+    CASE WHEN lb.work_id IS NOT NULL AND p.layer IN ('no_candidates', 'xgb_mint', 'qwen_over_cap', 'qwen_mint')
+          AND lb.work_id NOT IN (SELECT work_id FROM mb) THEN 'lb_bind' ELSE p.layer END AS layer
+  FROM p LEFT JOIN openalex.works.location_work_match_lb lb ON lb.seed_id = p.seed_id
+),
 m AS (
-  SELECT p.*, CASE layer WHEN 'qwen_bind' THEN q_cid WHEN 'qwen_copy_bind' THEN c_cid WHEN 'page_bind' THEN p_cid END AS model_work FROM p
+  SELECT pl.*, CASE layer WHEN 'qwen_bind' THEN q_cid WHEN 'qwen_copy_bind' THEN c_cid WHEN 'page_bind' THEN p_cid
+                          WHEN 'lb_bind' THEN l_cid END AS model_work FROM pl
 )
 SELECT DATE'__NIGHT__', '__MODE__', m.provenance, m.native_id_namespace, m.native_id, m.seed_id, m.prov, m.decision, m.nightly_work,
   m.model_work, m.layer, m.x_cid, m.x_p, m.q_cid, m.q_p,

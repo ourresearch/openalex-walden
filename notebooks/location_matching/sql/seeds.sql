@@ -9,7 +9,7 @@ FROM openalex.works.location_work_match_frame f
 ;
 CREATE OR REPLACE TABLE openalex.works.location_work_match_records AS
 SELECT t.provenance, t.native_id_namespace, t.native_id, t.title, t.authors, t.ids, t.raw_type, t.type, t.version, t.language,
-  t.published_date, t.issue, t.volume, t.first_page, COALESCE(t.is_retracted, FALSE) AS is_retracted, t.abstract, t.source_name,
+  t.published_date, t.issue, t.volume, t.first_page, t.last_page, COALESCE(t.is_retracted, FALSE) AS is_retracted, t.abstract, t.source_name,
   t.publisher, t.landing_page_url, t.pdf_url, t.best_doi, t.source_id, CAST(t.updated_date AS TIMESTAMP) AS openalex_updated_dt
 FROM __LOCATIONS__ t
 LEFT SEMI JOIN openalex.works.location_work_match_seeds s
