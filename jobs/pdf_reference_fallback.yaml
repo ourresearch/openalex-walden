@@ -4,14 +4,16 @@ resources:
       name: PDF Reference Fallback
       description: |
         oxjob #2354: reference lists for PDFs whose GROBID parse found none (GROBID misses lists under non-English
-        headings such as DAFTAR PUSTAKA or Список литературы). Reads pdf_works' change feed since the last good run, up
-        to the last version the night's reference tables saw; re-applies cached lists by parse id (no model call); for a
-        new parse whose work holds no reference list, cuts the text after the bibliography heading (UDF
-        openalex.pdf.pdf_reference_fallback_region) and has Claude Haiku 5.5 split it, every string checked against the
-        PDF text (frozen v3 code, notebooks/references/pdf_reference_fallback). One MERGE into openalex.pdf.pdf_works;
-        the next End 2 End files the strings and the nightly matcher links them. Tables: openalex.pdf.pdf_reference_fallback
-        (cache), _runs, _writes. Caps: max_usd of model spend per run (the rest waits as deferred), max_apply rows
-        written (a bigger run fails, writing nothing: pre-clear the night first).
+        headings such as DAFTAR PUSTAKA or Список литературы). Each run reads the current state of openalex.pdf.pdf_works
+        (no watermark): a row with a parse and an empty list takes its cached list again when that parse fired before
+        (no model call); a new parse under 21 days old whose work holds no reference list has the text after its
+        bibliography heading cut (UDF openalex.pdf.pdf_reference_fallback_region) and split by Claude Haiku 5.5, every
+        string checked against the PDF text (frozen v3 code, notebooks/references/pdf_reference_fallback). One MERGE into
+        pdf_works; the next End 2 End files the strings and the nightly matcher links them. Tables:
+        openalex.pdf.pdf_reference_fallback (cache, latest row per parse), _runs, _writes (from the MERGE's change feed).
+        Caps: max_usd of model spend per run (soft: sending stops there; the rest waits for the next run), max_apply rows
+        written (a bigger run fails before any write: pre-clear the night first). Failed or refused model calls are not
+        cached; a run where they pile up fails.
         Revert: pause this job (here), then notebooks/references/pdf_reference_fallback/revert_run.sql.
       schedule:
         # 16:00 UTC: after the night's reference tables are rebuilt, clear of PDF_Ingest_DLT (03:00 UTC End 2 End) and
@@ -38,7 +40,7 @@ resources:
                          "--max-apply", "{{job.parameters.max_apply}}"]
           environment_key: Default
           timeout_seconds: 7200
-          # a retry repeats the run from the same window: parses that fired are re-applied from the cache, no new spend
+          # a retry re-reads the state: parses that fired before it died are written from the cache, no new spend
           max_retries: 1
           min_retry_interval_millis: 600000
       environments:
@@ -46,7 +48,7 @@ resources:
           spec:
             environment_version: "4"
             dependencies:
-              - anthropic
+              - anthropic==2.6.0
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
