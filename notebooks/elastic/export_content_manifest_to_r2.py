@@ -2,18 +2,16 @@
 # MAGIC %md
 # MAGIC # Export Content Manifest to R2
 # MAGIC
-# MAGIC Exports a Parquet manifest mapping OpenAlex work IDs to PDF/Grobid UUIDs in the
-# MAGIC `openalex-pdfs` R2 bucket, plus the source native_id/native_id_namespace of the
-# MAGIC location that supplied the file. Partners doing bulk sync use this to locate files.
+# MAGIC Exports a Parquet manifest with one row per work location that has a PDF or XML in the `openalex-pdfs` R2
+# MAGIC bucket (work ids repeat): the file UUIDs, the location's native_id/native_id_namespace, `version`, and
+# MAGIC `is_primary` (one per work, the pair the content API serves; rule in `utils/content_files.py`).
+# MAGIC Partners doing bulk sync use this to locate files.
 # MAGIC
-# MAGIC **Runs**: Daily after end2end completes
+# MAGIC **Runs**: Daily at 03:30 UTC (job "Export Content Manifest to R2")
 # MAGIC **Source**: `openalex.works.locations_mapped`
 # MAGIC **Target**: `s3://openalex-pdfs/_manifest/content_index/` (R2 via S3 API)
 # MAGIC
-# MAGIC **Switch** (oxjob #1958): from the 2026-11-23 run `content_index/` holds one row per work location that has
-# MAGIC a file (work ids repeat), the same six columns plus `version` and `is_primary` (rule in `utils/content_files.py`).
-# MAGIC `_manifest/content_index_preview/` has held that layout since 2026-11-02 and is written until the 2026-11-29 run.
-# MAGIC Each folder holds one file, `manifest.parquet`, replaced in full by each run (one upload, so never empty or partial).
+# MAGIC The folder holds one file, `manifest.parquet`, replaced in full by each run (one upload, so never empty or partial).
 # MAGIC
 # MAGIC Output is one Parquet file:
 # MAGIC ```python
@@ -33,7 +31,6 @@
 import boto3
 import os
 import sys
-from datetime import date, datetime
 
 import pyarrow.parquet as pq
 
@@ -42,9 +39,6 @@ CF_ACCOUNT_ID = "a452eddbbe06eb7d02f4879cee70d29c"
 R2_ENDPOINT = f"https://{CF_ACCOUNT_ID}.r2.cloudflarestorage.com"
 R2_BUCKET = "openalex-pdfs"
 R2_PREFIX = "_manifest/content_index"
-R2_PREVIEW_PREFIX = "_manifest/content_index_preview"
-SWITCH_DATE = date(2026, 11, 23)  # content_index/ takes the per-location layout (oxjob #1958)
-PREVIEW_END = date(2026, 11, 30)  # content_index_preview/ is no longer written from this run
 
 R2_ACCESS_KEY = dbutils.secrets.get(scope="cloudflare", key="r2-access-key-id")
 R2_SECRET_KEY = dbutils.secrets.get(scope="cloudflare", key="r2-secret-access-key")
@@ -63,48 +57,6 @@ s3 = boto3.client(
 
 # COMMAND ----------
 
-# Use GROUP BY instead of ROW_NUMBER window function — much faster on single node.
-# No ORDER BY needed — Parquet handles random access fine.
-# Skip separate count() — get it from the write stats instead.
-# native_id comes from the same location row as the reported pdf_uuid
-# (grobid row as fallback) — ~7.5% of works have multiple native_ids.
-df = spark.sql("""
-    SELECT
-      openalex_id,
-      pdf_uuid,
-      grobid_xml_id,
-      src.native_id,
-      src.native_id_namespace,
-      updated_date
-    FROM (
-      SELECT
-        CONCAT('W', work_id) AS openalex_id,
-        REPLACE(MIN(pdf_s3_id), '.pdf', '') AS pdf_uuid,
-        REPLACE(MIN(grobid_s3_id), '.xml.gz', '') AS grobid_xml_id,
-        COALESCE(
-          MIN_BY(STRUCT(native_id, native_id_namespace), pdf_s3_id),
-          MIN_BY(STRUCT(native_id, native_id_namespace), grobid_s3_id)
-        ) AS src,
-        MAX(updated_date) AS updated_date
-      FROM openalex.works.locations_mapped lm
-      WHERE (pdf_s3_id IS NOT NULL OR grobid_s3_id IS NOT NULL)
-        AND work_id IS NOT NULL
-        -- files that failed the byte check: missing, HTML, damaged or truncated (oxjob #2298, #981), as in the per-location layout
-        AND NOT EXISTS (
-          SELECT 1 FROM openalex.pdf.manifest_excluded_pdfs x
-          WHERE x.pdf_uuid = REPLACE(lm.pdf_s3_id, '.pdf', '')
-        )
-        -- closed PDFs, kept in the private bucket (oxjob #2430), as in the per-location layout
-        AND NOT EXISTS (
-          SELECT 1 FROM openalex.pdf.closed_pdfs c
-          WHERE c.key = lm.pdf_s3_id AND c.moved_back_at IS NULL
-        )
-      GROUP BY work_id
-    )
-""")
-
-# COMMAND ----------
-
 REPO_ROOT = os.path.abspath(os.path.join(os.getcwd(), "..", ".."))
 if not os.path.exists(os.path.join(REPO_ROOT, "utils", "content_files.py")):
     for cand in ("/Workspace/Repos", "/Workspace/Shared"):
@@ -115,8 +67,8 @@ if not os.path.exists(os.path.join(REPO_ROOT, "utils", "content_files.py")):
 sys.path.insert(0, REPO_ROOT)
 from utils.content_files import content_files_sql  # noqa: E402
 
-# New columns go last so readers of the six current columns keep working.
-preview_df = spark.sql(f"""
+# version and is_primary go last, after the six columns of the old one-row-per-work layout.
+manifest_df = spark.sql(f"""
     SELECT
       CONCAT('W', work_id) AS openalex_id,
       pdf_uuid,
@@ -175,10 +127,4 @@ def export_manifest(manifest_df, r2_prefix):
 
 # COMMAND ----------
 
-run_date = datetime.utcnow().date()
-export_manifest(preview_df if run_date >= SWITCH_DATE else df, R2_PREFIX)
-
-# COMMAND ----------
-
-if run_date < PREVIEW_END:
-    export_manifest(preview_df, R2_PREVIEW_PREFIX)
+export_manifest(manifest_df, R2_PREFIX)
