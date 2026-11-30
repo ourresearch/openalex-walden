@@ -507,3 +507,41 @@ def test_add_alias_behaviour():
     assert con.execute(check).fetchone()[0] is True
     stage(); con.execute("UPDATE fuse_stage_funder SET status = 'merged' WHERE funder_id = 2")
     assert con.execute(check).fetchone()[0] is False
+
+
+def test_step7_decide_attaches_by_name_and_country_never_by_crossref_id():
+    """oxjob #2373 purge step 7 (funder-catalogue): decide reads no Crossref funder ID and keeps its order of outcomes: one funder
+    with the name in the country attaches; two funders, a funder already on a ROR, or a funder whose names sit on several free
+    records hold; then a non-funder record is ignored; a withdrawn funder's name, an alternate-name match or a near name holds a
+    would-be mint; only then a mint."""
+    s = CELLS[cell('-- decide')]
+    assert not re.search(r'(?i)fundref_ids|fid_fr|allfr|fr_rors|fundref_tombstone|\br_t\b', s)
+    order = ["'NO_ATTACH_NAME_MULTI_FUNDER'", "'NO_ATTACH_FUNDER_HAS_OTHER_ROR'", "'NO_ATTACH_FUNDER_MULTI_ROR'", "'ATTACH_ROR'", "'IGNORE'",
+             "'NO_ATTACH_NAME_OF_WITHDRAWN'", "'NO_ATTACH_ALIAS_ONLY_MATCH'", "'NO_ATTACH_NEAR_NAME'", "'NO_ATTACH_MINT_INCOMPLETE'",
+             "'NO_ATTACH_ID_COLLISION'", "'MINT_ROR'"]
+    case = s[s.index('    CASE\n'):s.index(' END action')]
+    assert [case.index(a) for a in order] == sorted(case.index(a) for a in order)
+    # the attach side: the funder's own names only (alternate names only ever hold), ROR's names without acronyms
+    own = s[s.index('own AS ('):s.index('fk AS (')]
+    assert 'alt_names' not in own
+    assert s.count("NOT array_contains(coalesce(") >= 2 and "'acronym')" in s
+    # the last line: only records whose fingerprint changed are decided
+    assert s.rstrip().endswith("AND src.fingerprint IS DISTINCT FROM src.decided_fingerprint));")
+
+
+def test_no_python_udf_inside_a_lambda():
+    """Databricks refuses a Python UDF inside a higher-order function's lambda (UNSUPPORTED_FEATURE.LAMBDA_FUNCTION_WITH_EXTERNAL_UDF,
+    found by the step 7 dev run, 30 Nov): every funder_name_key call sits outside any `->` lambda body."""
+    for i, s in enumerate(CELLS):
+        for m in re.finditer(r'openalex\.funders\.funder_name_key\(', s):
+            line = s[s.rfind('\n', 0, m.start()) + 1:m.start()]
+            assert '->' not in line, (i, line.strip()[:120])
+
+
+def test_step7_feed_takes_no_crossref_funder_id():
+    """upsert_sources keeps no Crossref ID: no bridge, no Crossref-cited or crosswalk intake, DataCite-cited by ROR id only; the
+    fingerprint is built as before so an unchanged ROR record is not decided again."""
+    s = CELLS[cell('-- upsert_sources')]
+    assert 'fundref_predecessor_bridge' not in s and "'crossref_cited'," not in s.split('WHEN NOT MATCHED BY SOURCE')[0]
+    assert "sha2(concat(j, '[]'), 256) fingerprint" in s and "CAST(NULL AS ARRAY<STRING>) fundref_ids" in s
+    assert not [c for c in CELLS if c.startswith(('%sql\n-- fundref_multi_keeper', '%sql\n-- remove_nonseed_fundref_keys', '%sql\n-- no_nonseed_fundref_keys'))]
