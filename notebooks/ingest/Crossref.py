@@ -41,19 +41,24 @@ TITLE_BLANK_ORIGINAL_TITLE_SET_SQL = (
 ORIGINAL_TITLE_SQL = "get(filter(`original-title`, x -> trim(x) <> ''), 0)"
 # oxjob #2187: an entry with no DOI, no text and no article-title gets its raw text from its fields; bare keys are dropped.
 # Entries with an article-title keep raw NULL: #2054 carries their title matches by coalesce(raw, title).
+# oxjob #2188 B / #2723: no text from whitespace alone (no-break and other Unicode spaces too: 1.63M entries) or from fields
+# holding only a year or "0" (IEEE deposits {"year": "0"}: 3.4M entries); an entry left with nothing is dropped.
+_WS = "\\t\\n\\r\\u00A0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200A\\u200B\\u202F\\u205F\\u3000\\uFEFF"
+_UNSTRUCTURED_SQL = f"nullif(trim(translate(r.unstructured, '{_WS}', '{' ' * _WS.count(chr(92))}')), '')"
 REFERENCES_SQL = """filter(transform(reference, r -> CASE
-  WHEN coalesce(nullif(trim(r.DOI), ''), nullif(trim(r.unstructured), ''), nullif(trim(r.`article-title`), '')) IS NOT NULL
+  WHEN coalesce(nullif(trim(r.DOI), ''), UNSTRUCTURED, nullif(trim(r.`article-title`), '')) IS NOT NULL
   THEN named_struct('doi', r.DOI, 'pmid', CAST(NULL AS STRING), 'arxiv', CAST(NULL AS STRING),
-    'title', r.`article-title`, 'authors', r.author, 'year', r.year, 'raw', r.unstructured)
+    'title', r.`article-title`, 'authors', r.author, 'year', r.year, 'raw', CASE WHEN UNSTRUCTURED IS NOT NULL THEN r.unstructured END)
   ELSE named_struct('doi', r.DOI, 'pmid', CAST(NULL AS STRING), 'arxiv', CAST(NULL AS STRING),
     'title', coalesce(nullif(trim(r.`volume-title`), ''), nullif(trim(r.`series-title`), '')),
     'authors', r.author, 'year', r.year,
-    'raw', nullif(concat_ws('. ', nullif(trim(TRAILING '.' FROM trim(r.author)), ''), nullif(trim(r.year), ''),
+    'raw', get(filter(array(nullif(concat_ws('. ', nullif(trim(TRAILING '.' FROM trim(r.author)), ''), nullif(trim(r.year), ''),
       nullif(trim(TRAILING '.' FROM trim(r.`volume-title`)), ''), nullif(trim(TRAILING '.' FROM trim(r.`series-title`)), ''),
       nullif(concat_ws(', ', nullif(concat_ws(' ', nullif(trim(r.`journal-title`), ''),
         nullif(concat(coalesce(trim(r.volume), ''), coalesce('(' || nullif(trim(r.issue), '') || ')', '')), '')), ''),
-        nullif(trim(r.`first-page`), '')), '')), ''))
-  END), x -> coalesce(nullif(trim(x.doi), ''), nullif(trim(x.title), ''), x.raw) IS NOT NULL)"""
+        nullif(trim(r.`first-page`), '')), '')), '')), t -> NOT t RLIKE '^[0-9]{1,4}[a-z]?$'), 0))
+  END), x -> coalesce(nullif(trim(x.doi), ''), nullif(trim(x.title), ''), x.raw) IS NOT NULL)""".replace(
+    "UNSTRUCTURED", _UNSTRUCTURED_SQL)
 
 # oxjob #2240: page strings read the way NCBI reads them (its StartPage / EndPage). MEDLINE writes ranges short
 # ("358-60" is 358-360, "C845-53" is C845-C853), lists as "27, 31-2, 34-7" (27-37) or "1001-6; discussion 1006-7"
