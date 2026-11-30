@@ -64,6 +64,10 @@ ALLOW = {
     "notebooks/awards/CreateCrossrefWorkFunders.ipynb#checksum": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/awards/CreateDataCiteWorkFunders.ipynb#checksum": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/funders/CreateOrUpdateFunders.ipynb#checksum": (4, "C4", "catalogue checksum over funder columns"),
+    # A7 left with purge step 7 (funder-catalogue, 30 Nov): ROR records attach by name + country. What stays is storage, never a
+    # match: the registry's legacy columns fundref_ids (source records) and fundref (decisions), written NULL from now on and
+    # carried by the promote/log copies, and the served ids.crossref (decision 11, from the seed's own JSON).
+    "notebooks/funders/CreateOrUpdateFunders.ipynb": (8, "C6", "NULL-only legacy columns fundref_ids / fundref, and the served ids.crossref (display)"),
     "notebooks/funders/FunderResolver.sql#checksum": (1, "C4", "catalogue checksum over funder columns (binds the signed name lookup)"),
     "notebooks/awards/CreateFunderReportedWorkFunders.ipynb": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/funders/PublishFunderNameRelease.ipynb": (1, "C4", "catalogue checksum over funder columns"),
@@ -90,9 +94,6 @@ LIVE_TODAY = {
     # A2 B1 B2 (CreateCrossrefWorkFunders) and A4 B3 (CreateDataCiteWorkFunders) left with ORDER.md steps 4 and 3: both readers
     # read the shared funder resolver and name matcher (name-matcher-1123, #2373), 0 lines each. A5 (CreateCrossrefAwards) left
     # with step 5 (matcher-legs, 30 Nov 2026): a grant record's funder is its ROR, its own DOI prefix, then the matcher's answer.
-    "notebooks/funders/CreateOrUpdateFunders.ipynb": (44, "A7", "attaches ROR records by Crossref ID and writes fundref keys"),
-    "notebooks/funders/fundref_predecessor_bridge.csv": (2, "A9", "retired Crossref ID -> successor ROR bridge"),
-    "notebooks/funders/fundref_predecessor_bridge_seed.sql": (4, "A9", "seed for the bridge"),
 }
 
 
