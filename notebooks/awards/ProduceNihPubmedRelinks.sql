@@ -15,10 +15,12 @@
 
 -- COMMAND ----------
 
--- Parameters: relink_map (the production map, or a ce1016_nihp_ dev copy for proofs), max_rows (per-run fuse).
+-- Parameters: relink_map (the production map, or a ce1016_nihp_ dev copy for proofs), max_rows (per-run fuse), rescan_from (empty:
+-- the nightly window; a timestamp: one run re-reads every PubMed row changed since then, the catch-up after a rule change).
 SELECT assert_true(:relink_map = 'openalex.awards.award_relink_map' OR :relink_map RLIKE '^openalex_dev[.]rohan_lab[.]ce1016_nihp_[a-z0-9_]+$',
     'relink_map must be openalex.awards.award_relink_map or a openalex_dev.rohan_lab.ce1016_nihp_ dev copy'),
-  assert_true(try_cast(:max_rows AS INT) BETWEEN 1 AND 50000, 'max_rows must be an integer in 1..50000 (50k is the hard ceiling)')
+  assert_true(try_cast(:max_rows AS INT) BETWEEN 1 AND 50000, 'max_rows must be an integer in 1..50000 (50k is the hard ceiling)'),
+  assert_true(:rescan_from = '' OR try_cast(:rescan_from AS TIMESTAMP) IS NOT NULL, 'rescan_from must be empty or a timestamp')
 
 -- COMMAND ----------
 
@@ -141,7 +143,8 @@ DECLARE OR REPLACE VARIABLE nihp_wm_to TIMESTAMP
 
 -- COMMAND ----------
 
-SET VAR nihp_wm_from = (SELECT greatest(coalesce(max(created_date) - INTERVAL 14 DAYS, TIMESTAMP'2026-10-13 00:00:00'), TIMESTAMP'2026-10-13 00:00:00')
+SET VAR nihp_wm_from = (SELECT CASE WHEN :rescan_from <> '' THEN CAST(:rescan_from AS TIMESTAMP)
+  ELSE greatest(coalesce(max(created_date) - INTERVAL 14 DAYS, TIMESTAMP'2026-10-13 00:00:00'), TIMESTAMP'2026-10-13 00:00:00') END
   FROM IDENTIFIER(nihp_map) WHERE election = 'nih_pubmed_nightly')
 
 -- COMMAND ----------
@@ -198,7 +201,10 @@ FROM openalex.awards.award_migration_manifest WHERE evidence_class = 'NIH_PROJEC
 -- COMMAND ----------
 
 -- P5 candidates (proofs/p5-nih-key/candidates.sql.tmpl), for the window's papers only, against the served links of the latest run.
--- Unchanged: project election, ic_serial uniqueness, fold keying, in_prod / fold_creates / core_linked exclusions, date guard, 1990 rule.
+-- Unchanged: project election, ic_serial uniqueness, fold keying, in_prod / fold_creates / core_linked exclusions, date guard.
+-- ic_serial has no year cutoff (oxjob #2544; it was 1990): before ~1990 a serial was 5 digits and could be reused, and the date guard
+-- (the project started by the paper's year + 1) is what tells a reused serial from the paper's own grant, so before 1990 the route
+-- needs the project's start year (a dateless match was right 2 of 4 times in the blind check, a dated one 46 of 46).
 -- Dropped: the move/add label (shell_keys), which nothing downstream reads.
 CREATE OR REPLACE TEMP VIEW nihp_candidates AS
 WITH sup AS (SELECT * FROM nihp_award_keys WHERE is_supplied AND core IS NOT NULL),
@@ -239,7 +245,8 @@ j AS (
   LEFT JOIN (SELECT DISTINCT work_id, post_award_id FROM plinks) fl ON fl.work_id = a.work_id AND fl.post_award_id = t.target_award_id
   LEFT JOIN linked_cores lc ON lc.work_id = a.work_id AND lc.core = a.core)
 SELECT j.*,
-  (NOT in_prod_exact AND NOT fold_creates AND NOT core_linked AND (py IS NULL OR first_year IS NULL OR py >= first_year - 1) AND (route = 'core' OR py >= 1990)) net_new
+  (NOT in_prod_exact AND NOT fold_creates AND NOT core_linked AND (py IS NULL OR first_year IS NULL OR py >= first_year - 1)
+    AND NOT (route = 'ic_serial' AND py < 1990 AND first_year IS NULL)) net_new
 FROM j
 
 -- COMMAND ----------

@@ -3,6 +3,11 @@
 # 22:30 UTC = 14:30 PST / 15:30 PDT, before Nightly Grants binds its inputs (00:00 UTC). The notebook refuses to start outside 22:00-23:30 UTC
 # and to write after 23:40 UTC or once a Nightly run has started; no queueing. It fails closed (no write) if last night's Nightly is incomplete, the NIH fold is not fully bound,
 # any guard fails, or more than max_rows rows would be added.
+# One retry 45 min later (oxjob #2544): an afternoon Nightly Grants check run holding the lock at 22:30 fails the run with
+# NIGHTLY_RUN_IN_PROGRESS (23 and 24 Nov). A run takes 5-8 min and that check is its first minute, so the retry starts ~23:16, inside
+# the notebook's 22:00-23:30 start window, and writes before its 23:40 deadline. Every failure retries (a retry cannot tell why);
+# each fails closed before the one MERGE, so a deterministic failure just fails again. The run timeout (90 min) ends any 22:30 run
+# by 00:00 UTC, when Nightly Grants binds its inputs.
 # UNPAUSED since 2026-10-16 (Rohan, ccadb78a). pause_status below is what every bundle deploy applies; a UI pause is reset by it.
 resources:
   jobs:
@@ -19,7 +24,7 @@ resources:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
       max_concurrent_runs: 1
-      timeout_seconds: 2700
+      timeout_seconds: 5400   # the whole run, retry included: a 22:30 run ends by 00:00 UTC
       tasks:
         - task_key: produce_nih_pubmed_relinks
           notebook_task:
@@ -28,9 +33,12 @@ resources:
             base_parameters:
               relink_map: openalex.awards.award_relink_map
               max_rows: "50000"   # fuse: more rows in one night stops the run; nothing is written
+              rescan_from: ""     # empty: the nightly window; a timestamp re-reads PubMed from then (one run after a rule change)
           environment_key: Default
           timeout_seconds: 2700
-          max_retries: 0
+          max_retries: 1
+          min_retry_interval_millis: 2700000   # 45 min
+          retry_on_timeout: false
       environments:
         - environment_key: Default
           spec:
