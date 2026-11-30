@@ -502,3 +502,8 @@ def test_add_alias_behaviour():
         assert con.execute(check).fetchone()[0] is False, bad
     stage(); con.execute("UPDATE fuse_stage_funder SET created_by = 'mint_ror' WHERE funder_id = 1")
     assert con.execute(check).fetchone()[0] is False
+    # a funder merged after its row: the check passes once it carries the name (nothing left to add), and stops while it does not
+    stage(); con.execute(merge); con.execute("UPDATE fuse_stage_funder SET status = 'merged' WHERE funder_id = 2")
+    assert con.execute(check).fetchone()[0] is True
+    stage(); con.execute("UPDATE fuse_stage_funder SET status = 'merged' WHERE funder_id = 2")
+    assert con.execute(check).fetchone()[0] is False
