@@ -29,7 +29,7 @@ def lists(text):
 
 def test_one_maintenance_list_in_both_guards():
     assert lists(DATACITE) == [MAINTENANCE] * 4    # pin, first freshness check, re-check of the pin, second freshness check
-    assert lists(NIH) == [MAINTENANCE] * 7         # one per scratch table
+    assert lists(NIH) == [MAINTENANCE] * 8         # one per scratch table
     named = set(re.findall(r"'([^']+)'", MAINTENANCE))
     assert {'COMPUTE STATS', 'SET TBLPROPERTIES'} <= named   # seen on the prod scratch tables, 20 Nov
     assert {'UPGRADE PROTOCOL', 'ROW TRACKING BACKFILL'} <= named   # work_awards gained row tracking, 30 Nov (rows unchanged)

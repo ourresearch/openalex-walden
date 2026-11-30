@@ -48,6 +48,9 @@ SELECT CASE WHEN nihp_map = 'openalex.awards.award_relink_map' AND NOT (hour(cur
 --     itself as GONE (at most 59: losers already GONE before the fold) or to its declared target (or that target's own ACTIVE terminal);
 --     59 = the listed losers the 10-08..10-16 Nightly runs made GONE by source loss (39 by 10-13, +15 on 10-15, +5 on 10-16), all
 --     before nih-all-01/02 were loaded (27/29 Oct); the fold held exactly those 59 pairs, and none has gone GONE since (oxjob #1875).
+--     A listed loser that last night's Nightly HELD (ngr_nih_held: re-proved the next night) may also still be its own record: a new
+--     paper-side copy brings a GONE loser back, and the fold proves pairs on the published numbers, so it folds a night later (28 Nov:
+--     R21ES032353, U 01AA025481). TARGET_IS_FOLD_LOSER below still keeps every relink off a listed loser.
 --     none is still its own record, missing, or resolving elsewhere; NULL/unknown states fail. Before that, a project's newest-year record
 --     can still become a loser and links the fold itself creates would be duplicated (dev 10-16, batch 00 only: 6,603 of 16,625 rows
 --     elected a nih-all-01/02 loser, 8,529 duplicated a fold move).
@@ -76,11 +79,13 @@ SET VAR nihp_ready = (
     count_if(m.batch_id = 'nih-all-00') b00, count_if(m.batch_id = 'nih-all-01') b01, count_if(m.batch_id = 'nih-all-02') b02,
     -- valid = GONE on itself, or ACTIVE on the declared target / that target's ACTIVE terminal; NULL or anything else is invalid
     count_if(NOT coalesce((x.status = 'GONE' AND x.stable_id = m.loser_id)
-      OR (x.status = 'ACTIVE' AND x.stable_id <> m.loser_id AND (x.stable_id = m.target_id OR x.stable_id = tx.stable_id)), false)) not_valid,
+      OR (x.status = 'ACTIVE' AND x.stable_id <> m.loser_id AND (x.stable_id = m.target_id OR x.stable_id = tx.stable_id))
+      OR (x.status = 'ACTIVE' AND x.stable_id = m.loser_id AND h.loser_id IS NOT NULL), false)) not_valid,
     count_if(x.status = 'GONE') gone
   FROM openalex.awards.award_migration_manifest m
   LEFT JOIN openalex.awards.ngr_resolve_candidate x ON x.owner_id = m.loser_id
   LEFT JOIN openalex.awards.ngr_resolve_candidate tx ON tx.owner_id = m.target_id AND tx.status = 'ACTIVE'
+  LEFT JOIN (SELECT DISTINCT loser_id FROM openalex.awards.ngr_nih_held) h ON h.loser_id = m.loser_id
   WHERE m.evidence_class = 'NIH_PROJECT_YEAR_FOLD' AND m.batch_id IN ('nih-all-00','nih-all-01','nih-all-02')) f ON true
   LEFT JOIN (SELECT count(*) n_ok FROM openalex_dev.rohan_lab.pfold_relink_standing_classes
     WHERE election = 'nih_pubmed_nightly' AND insert_only AND max_works_per_night >= CAST(:max_rows AS INT)
@@ -108,7 +113,7 @@ SELECT CASE WHEN nihp_ready <=> 'READY' THEN 'READY: writing allowed if every gu
 SELECT CASE WHEN NOT (nihp_ready <=> 'READY') THEN 'skipped: not ready'
   WHEN n.run_id IS NULL OR n.finished_at IS NULL THEN raise_error('NO_SUCCEEDED_NIGHTLY_RUN')
   WHEN coalesce(n.open_runs, 1) <> 0 THEN raise_error('NIGHTLY_RUN_IN_PROGRESS: Nightly Grants has a run without finished_at')
-  WHEN coalesce(n.good_tables, 0) <> 7 THEN raise_error('SCRATCH_NOT_FROM_LATEST_SUCCEEDED_RUN: ' || coalesce(n.bad_list, '?'))
+  WHEN coalesce(n.good_tables, 0) <> 8 THEN raise_error('SCRATCH_NOT_FROM_LATEST_SUCCEEDED_RUN: ' || coalesce(n.bad_list, '?'))
   WHEN NOT coalesce(n.served_ok, false) THEN raise_error('SERVED_LINKS_NOT_FROM_LATEST_SUCCEEDED_RUN')
   WHEN NOT coalesce(n.parent_canon, false) THEN raise_error('NIH_PARENT_NOT_CANONICAL')
   ELSE 'nightly state ok: ' || n.run_id END nightly_state
@@ -121,6 +126,7 @@ FROM (SELECT 1 one) base LEFT JOIN (
     UNION ALL SELECT 'ngr_resolve_candidate', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_resolve_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
     UNION ALL SELECT 'ngr_awards_candidate', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_awards_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
     UNION ALL SELECT 'ngr_work_survivors', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_work_survivors) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_nih_held', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_nih_held) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
     UNION ALL SELECT 'work_awards', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.work_awards) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL'))
   SELECT run.run_id, run.finished_at,
     (SELECT count(*) FROM openalex.awards.award_nightly_runs WHERE finished_at IS NULL) open_runs,
