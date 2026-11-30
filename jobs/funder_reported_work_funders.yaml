@@ -78,6 +78,7 @@ resources:
             notebook_path: notebooks/awards/CreateFunderReportedWorkFunders
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
