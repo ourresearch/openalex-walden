@@ -72,7 +72,20 @@ def validate():
     assert sql_drops == csv_drops, 'drop_alias mirror differs from edits.csv'
     assert len(set(csv_drops)) == len(csv_drops) and not {f for f, _ in csv_drops} & losers, 'alias dropped twice or on a merge loser'
     assert all(t and t == t.strip() and '\n' not in t for _, t in csv_drops)
-    assert {r['action'] for r in edits} <= {'merge', 'withdraw', 'set_ror', 'clear_ror', 'rename', 'drop_alias'}, 'unknown edits.csv action'
+    csv_adds = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'add_alias']
+    sql_adds = [(int(a), bytes.fromhex(h).decode('utf-8')) for a, h in
+                re.findall(r"\(\d+L,'add_alias',(\d+)L,cast\(unhex\('([0-9a-f]+)'\) AS STRING\),CAST\(NULL AS STRING\)\)", edits_cell)]
+    assert sql_adds == csv_adds, 'add_alias mirror differs from edits.csv'
+    assert len(set(csv_adds)) == len(csv_adds) and not set(csv_adds) & set(csv_drops), 'alias added twice, or added and dropped'
+    assert all(t and t == t.strip() and '\n' not in t for _, t in csv_adds)
+    # ROR edits: the ROR id rides in ror_rid (9 characters), the target is NULL
+    csv_ror = [(r['action'], int(r['funder_id']), r['target'] or None) for r in edits if r['action'] in ('set_ror', 'clear_ror')]
+    sql_ror = [(a, int(f), rid if rid != 'NULL' else None) for a, f, rid in
+               re.findall(r"\(\d+L,'(set_ror|clear_ror)',(\d+)L,CAST\(NULL AS STRING\),(?:'([0-9a-z]{9})'|CAST\((NULL) AS STRING\))\)", edits_cell)]
+    sql_ror = [(a, f, r) for a, f, r in sql_ror]
+    assert [(a, f, r or None) for a, f, r in sql_ror] == csv_ror, 'set_ror / clear_ror mirror differs from edits.csv'
+    assert all(re.fullmatch(r'[0-9a-z]{9}', t) for a, _, t in csv_ror if a == 'set_ror') and all(t is None for a, _, t in csv_ror if a == 'clear_ror')
+    assert {r['action'] for r in edits} <= {'merge', 'withdraw', 'set_ror', 'clear_ror', 'rename', 'drop_alias', 'add_alias'}, 'unknown edits.csv action'
     assert len(re.findall(r"\(\d+L,'\w+',\d+L,", edits_cell)) == len(edits), 'registry_edits mirror row count differs from edits.csv'
 
     merge = next(s for s in funders if '-- Apply reviewed edits' in s)
@@ -80,7 +93,7 @@ def validate():
     fields = set(re.findall(r'f\.(\w+)\s*=', merge.split('UPDATE SET', 1)[1]))
     assert fields == {'status', 'merged_into_id', 'updated_date', 'run_id'}, fields
     rename = next(s for s in funders if '-- Apply reviewed edits' in s)
-    rename, drop = rename[rename.index('-- edit_rename:'):rename.index('-- edit_drop_alias_check')], rename[rename.index('-- edit_drop_alias:'):rename.rindex('END;')]
+    rename, drop = rename[rename.index('-- edit_rename:'):rename.index('-- edit_drop_alias_check')], rename[rename.index('-- edit_drop_alias:'):rename.index('-- edit_add_alias_check')]
     assert set(re.findall(r'f\.(\w+) = ', rename.split('UPDATE SET', 1)[1])) == {'alt_names', 'display_name', 'updated_date', 'run_id'}
     assert set(re.findall(r'f\.(\w+) = ', drop.split('UPDATE SET', 1)[1])) == {'alt_names', 'updated_date', 'run_id'}
     assert not any("trim(:prefix) <> 'openalex.funders.'" in s for s in funders), 'No dev-only harness in the daily notebook'

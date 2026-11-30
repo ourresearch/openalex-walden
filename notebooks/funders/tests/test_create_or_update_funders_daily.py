@@ -341,7 +341,7 @@ def rename_sql(tag, end):
 
 def test_rename_is_set_based_and_writes_only_name_fields():
     s = CELLS[cell('-- Apply reviewed edits')]
-    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias') ORDER BY row_no DO" in s   # not looped row by row
+    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias') ORDER BY row_no DO" in s   # not looped row by row
     assert "edit.action = 'rename'" not in s
     assert s.index('END FOR;') < s.index('-- edit_rename_check') < s.index('-- edit_rename:') < s.rindex('END;')
     u = rename_sql('-- edit_rename:', '-- edit_drop_alias_check')
@@ -399,7 +399,7 @@ def test_drop_alias_is_set_based_and_writes_only_alt_names():
     s = CELLS[cell('-- Apply reviewed edits')]
     assert "edit.action = 'drop_alias'" not in s
     assert s.index('-- edit_rename:') < s.index('-- edit_drop_alias_check') < s.index('-- edit_drop_alias:') < s.rindex('END;')
-    u = rename_sql('-- edit_drop_alias:', 'END;')
+    u = rename_sql('-- edit_drop_alias:', '-- edit_add_alias_check')
     assert u.count('MERGE INTO') == 1 and "MERGE INTO IDENTIFIER(trim(:prefix) || 'fuse_stage_funder') f" in u
     assert 'NOT MATCHED' not in u and 'DELETE' not in u
     assert set(re.findall(r'f\.(\w+) = ', u.split('UPDATE SET', 1)[1])) == {'alt_names', 'updated_date', 'run_id'}
@@ -420,7 +420,7 @@ def test_drop_alias_behaviour():
         q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
         q = sqlglot.parse_one(q.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
         return re.sub(r'(SET |, )f\.(\w+) =', r'\1\2 =', q)
-    check, merge = sql('-- edit_drop_alias_check', '-- edit_drop_alias:'), sql('-- edit_drop_alias:', 'END;')
+    check, merge = sql('-- edit_drop_alias_check', '-- edit_drop_alias:'), sql('-- edit_drop_alias:', '-- edit_add_alias_check')
 
     def stage(extra=()):
         con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, display_name VARCHAR, '
@@ -445,6 +445,59 @@ def test_drop_alias_behaviour():
     con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute(merge)
     assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0   # nothing left to drop
     for bad in ((2, 'drop_alias', 2, 'U.S. Department of Health and Human Services'), (2, 'drop_alias', 9, 'Missing'), (2, 'drop_alias', 2, ' ')):
+        stage([bad])
+        assert con.execute(check).fetchone()[0] is False, bad
+    stage(); con.execute("UPDATE fuse_stage_funder SET created_by = 'mint_ror' WHERE funder_id = 1")
+    assert con.execute(check).fetchone()[0] is False
+
+
+def test_add_alias_is_set_based_and_writes_only_alt_names():
+    """oxjob #2373 (funder-catalogue): a reviewed own name the record lacks (NIADDK for NIDDK; a Horizon Europe programme code) is one
+    check and one MERGE after the drops, on the stage copy, writing only alt_names and the audit fields."""
+    s = CELLS[cell('-- Apply reviewed edits')]
+    assert "edit.action = 'add_alias'" not in s
+    assert s.index('-- edit_drop_alias:') < s.index('-- edit_add_alias_check') < s.index('-- edit_add_alias:') < s.rindex('END;')
+    u = rename_sql('-- edit_add_alias:', 'END;')
+    assert u.count('MERGE INTO') == 1 and 'NOT MATCHED' not in u and 'DELETE' not in u
+    assert set(re.findall(r'f\.(\w+) = ', u.split('UPDATE SET', 1)[1])) == {'alt_names', 'updated_date', 'run_id'}
+
+
+def test_add_alias_behaviour():
+    """edit_add_alias_check and edit_add_alias on DuckDB: the name is added once (a second run writes nothing, an alias already there
+    is not doubled); the check stops on a ROR-minted or inactive funder, a blank name, and a name another active funder shows."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+
+    def sql(tag, end):
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
+        q = sqlglot.parse_one(q.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
+        return re.sub(r'(SET |, )f\.(\w+) =', r'\1\2 =', q)
+    check, merge = sql('-- edit_add_alias_check', '-- edit_add_alias:'), sql('-- edit_add_alias:', 'END;')
+
+    def stage(extra=()):
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, display_name VARCHAR, '
+                    'alt_names VARCHAR[], created_by VARCHAR, updated_date TIMESTAMP, run_id VARCHAR)')
+        con.execute("INSERT INTO fuse_stage_funder VALUES (1, 'active', 'r1', 'National Institute of Diabetes and Digestive and Kidney Diseases', "
+                    "['NIDDK'], 'seed_v41', TIMESTAMP '2026-01-01', 'old'), (2, 'active', 'r2', 'Other', NULL, 'seed_v41', TIMESTAMP '2026-01-01', 'old'), "
+                    "(3, 'merged', NULL, 'Merged one', NULL, 'seed_v41', TIMESTAMP '2026-01-01', 'old')")
+        rows = [(0, 'add_alias', 1, 'National Institute of Arthritis, Diabetes, and Digestive and Kidney Diseases'), (1, 'add_alias', 1, 'NIADDK'),
+                (2, 'add_alias', 1, 'NIDDK'), (3, 'add_alias', 2, 'HORIZON.1.2')] + list(extra)
+        con.execute('CREATE OR REPLACE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR)')
+        con.executemany('INSERT INTO registry_edits VALUES (?, ?, ?, ?)', rows)
+
+    stage()
+    assert con.execute(check).fetchone()[0] is True
+    for run in (1, 2):
+        con.execute(merge)
+        rows = {r[0]: r[1:] for r in con.execute('SELECT funder_id, display_name, alt_names, run_id FROM fuse_stage_funder').fetchall()}
+        assert rows[1][0] == 'National Institute of Diabetes and Digestive and Kidney Diseases'
+        assert sorted(rows[1][1]) == ['NIADDK', 'NIDDK', 'National Institute of Arthritis, Diabetes, and Digestive and Kidney Diseases'], (run, rows[1])
+        assert rows[2][1] == ['HORIZON.1.2'] and rows[3] == ('Merged one', None, 'old')
+    con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute(merge)
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0   # nothing left to add
+    for bad in ((4, 'add_alias', 3, 'X'), (4, 'add_alias', 9, 'X'), (4, 'add_alias', 2, ' '), (4, 'add_alias', 2, 'national institute of diabetes and digestive and kidney diseases')):
         stage([bad])
         assert con.execute(check).fetchone()[0] is False, bad
     stage(); con.execute("UPDATE fuse_stage_funder SET created_by = 'mint_ror' WHERE funder_id = 1")
