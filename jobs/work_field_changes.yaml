@@ -33,9 +33,9 @@ resources:
             base_parameters:
               works_table: openalex.works.openalex_works
               target_schema: openalex.works
-            # jobs-4xl-authorships: only the End 2 End's Authorships task (hours earlier) uses it. Replays of 21-22 Nov
-            # took 3.5-5 min a night on a 2XL (the first run, which bootstraps 446M works, about 7).
-            warehouse_id: 206883a966070d92
+            # jobs-4xl, the jobs tier (the jobs-4xl-authorships warehouse it used first is being retired, #2342).
+            # Nightly runs take about 4 min (replays of 21-22 Nov: 3.5-5 min on a 2XL).
+            warehouse_id: 4d37bf76372a2901
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
