@@ -99,8 +99,10 @@ WAREHOUSE_SIZES = {
 
 DEFAULT_WAREHOUSE = "medium"
 
-# A stuck statement stops at about $400 list: 4 hours on the 2X-Large ($101/h), 2 on the 3X-Large ($190/h) (oxjob #2062).
-STATEMENT_TIMEOUT_SECONDS = {"2xlarge": 4 * 3600, "3xlarge": 2 * 3600}
+# Every statement stops at 4 hours, 2 on the 3X-Large ($190/h): a stuck one costs at most ~$400 list on any size
+# (oxjob #2062; an unbounded X-Large statement ran 21.6 h, ~$2.4K, on 29-30 Nov, #2723).
+DEFAULT_STATEMENT_TIMEOUT_SECONDS = 4 * 3600
+STATEMENT_TIMEOUT_SECONDS = {"3xlarge": 2 * 3600}
 
 
 def get_connection(size: str = None, timeout_seconds: int = None):
@@ -124,12 +126,12 @@ def get_connection(size: str = None, timeout_seconds: int = None):
         raise ValueError(f"No warehouse configured. Set {env_var} or DATABRICKS_HTTP_PATH in .env")
 
     host = os.getenv("DATABRICKS_HOST", "").replace("https://", "").replace("http://", "")
-    timeout = timeout_seconds or STATEMENT_TIMEOUT_SECONDS.get(size)
+    timeout = timeout_seconds or STATEMENT_TIMEOUT_SECONDS.get(size, DEFAULT_STATEMENT_TIMEOUT_SECONDS)
     return sql.connect(
         server_hostname=host,
         http_path=http_path,
         credentials_provider=_credential_provider,
-        session_configuration={"STATEMENT_TIMEOUT": str(timeout)} if timeout else None,
+        session_configuration={"STATEMENT_TIMEOUT": str(timeout)},
     )
 
 
