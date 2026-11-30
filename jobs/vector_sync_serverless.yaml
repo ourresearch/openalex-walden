@@ -1,0 +1,135 @@
+# The semantic index on the Elasticsearch Serverless project (oxjob #2746): its only writer. One job for both modes, so
+# max_concurrent_runs 1 serializes every write (a full build can never run beside a daily sync).
+#
+# mode=daily (the schedule): stage_vector_sync_serverless.sql stages the works that are new or whose filter fields
+#   changed (hash vs the mirror vector_filter_fields_sent_sl), the works re-embedded since the last clean run
+#   (watermark vector_sync_sl_watermark, 24 h overlap) and the deletes of works that no longer exist; then
+#   sync_vector_index_serverless sends them with exact accounting and, after a clean run only, MERGEs the mirror and
+#   moves the watermark. A run that isn't clean keeps its tables; the next run resumes them.
+# mode=full (manual: run-now with job parameters mode=full, concrete_index=<a NEW index name>): builds that index from
+#   work_embeddings_qwen3 (~450M docs), seeds the mirror and the watermark (T0), then points the alias works-vectors at
+#   it. The first load, and the recovery path (Serverless keeps no snapshots of ours); a rebuild over a seeded mirror
+#   also needs reseed_mirror=true.
+#
+# Independent of the old cluster's jobs (Vector_Filter_Sync_Qwen3, Embed_Qwen3_Nightly's sync), which keep their own
+# mirror until that cluster is retired. No pacing guard: Serverless runs ingest and search on separate tiers.
+#
+# Schedule PAUSED until the first full build has seeded the mirror (the stage refuses to run before that anyway).
+# Pause and unpause by committing this file: a UI change is undone by the next bundle deploy.
+resources:
+  jobs:
+    Vector_Sync_Serverless:
+      name: "Semantic index sync, Elasticsearch Serverless (oxjob #2746)"
+      description: |
+        The only writer of the semantic index (alias works-vectors) on the Serverless project. mode=daily: sends new works,
+        changed filter fields, re-embedded works and deletes since the last clean run. mode=full: builds a new index
+        (concrete_index) from work_embeddings_qwen3, seeds the mirror and watermark, moves the alias. Exact per-doc
+        accounting; resumes unclean runs; safe to re-run.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 12 * * ?"   # 12:00 Central, after the 09:00 CT embed nightly
+        timezone_id: America/Chicago
+        pause_status: PAUSED
+      parameters:
+        - name: mode
+          default: "daily"
+        - name: concrete_index
+          default: ""      # full only: a NEW index name matching works-vectors*, e.g. works-vectors-v3-20261202
+        - name: reseed_mirror
+          default: "false"   # full only: true to rebuild over a seeded mirror
+        - name: max_streams
+          default: "64"
+      tasks:
+        - task_key: is_full
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.parameters.mode}}"
+            right: "full"
+        - task_key: full_build
+          depends_on:
+            - task_key: is_full
+              outcome: "true"
+          notebook_task:
+            notebook_path: notebooks/elastic/sync_vector_index_serverless
+            source: GIT
+            base_parameters:
+              is_full_sync: "true"
+              concrete_index: "{{job.parameters.concrete_index}}"
+              reseed_mirror: "{{job.parameters.reseed_mirror}}"
+              num_batches: "200"
+              cleanup: "true"
+              max_streams: "{{job.parameters.max_streams}}"
+          job_cluster_key: full_cluster
+        - task_key: stage
+          depends_on:
+            - task_key: is_full
+              outcome: "false"
+          sql_task:
+            warehouse_id: 8d889de6cd2f2cee   # vector-pipeline, as the other vector stages (oxjob #1433)
+            file:
+              path: notebooks/elastic/stage_vector_sync_serverless.sql
+              source: GIT
+          timeout_seconds: 7200
+        - task_key: sync
+          depends_on:
+            - task_key: stage
+          notebook_task:
+            notebook_path: notebooks/elastic/sync_vector_index_serverless
+            source: GIT
+            base_parameters:
+              is_full_sync: "false"
+              num_batches: "20"   # must match pmod(hash(id), 20) in the stage
+              max_deletes: "1000000"
+              cleanup: "true"
+              max_streams: "{{job.parameters.max_streams}}"
+          job_cluster_key: daily_cluster
+          timeout_seconds: 21600
+      job_clusters:
+        - job_cluster_key: daily_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            aws_attributes:
+              first_on_demand: 1
+              availability: ON_DEMAND
+              zone_id: auto
+              spot_bid_price_percent: 100
+              ebs_volume_count: 0
+            node_type_id: rd-fleet.12xlarge
+            driver_node_type_id: rd-fleet.8xlarge
+            spark_env_vars:
+              PYSPARK_PYTHON: /databricks/python3/bin/python3
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            num_workers: 2
+            custom_tags:
+              oxjob: "2746"
+        # 8 workers for a full build: its staging write shuffles all of work_embeddings_qwen3 (1.87 TB); on 2 workers
+        # the first Qwen3 build filled both workers' disks and stalled (run 572997100030065, sync_vector_index_qwen3.yaml).
+        - job_cluster_key: full_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            aws_attributes:
+              first_on_demand: 1
+              availability: ON_DEMAND
+              zone_id: auto
+              spot_bid_price_percent: 100
+              ebs_volume_count: 0
+            node_type_id: rd-fleet.12xlarge
+            driver_node_type_id: rd-fleet.8xlarge
+            spark_env_vars:
+              PYSPARK_PYTHON: /databricks/python3/bin/python3
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            num_workers: 8
+            custom_tags:
+              oxjob: "2746"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
