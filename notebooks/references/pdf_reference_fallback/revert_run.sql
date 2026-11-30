@@ -4,7 +4,7 @@
 -- replace REPLACE_WITH_RUN_ID with one run id from openalex.pdf.pdf_reference_fallback_runs (or with % for every run)
 -- and run both statements. The 29 Nov 2026 backfill is reverted separately (oxjobs #2354 work/backfill/71_revert_pdf_works.sql).
 MERGE INTO openalex.pdf.pdf_works t
-USING (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY native_id ORDER BY merge_version DESC) AS rn
+USING (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY native_id ORDER BY written_at DESC) AS rn
                       FROM openalex.pdf.pdf_reference_fallback_writes WHERE run_id LIKE 'REPLACE_WITH_RUN_ID')
        WHERE rn = 1) s
 ON t.native_id = s.native_id
