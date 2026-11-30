@@ -72,6 +72,7 @@ if "contributor_roles" in authorship_fields:
             LATERAL VIEW explode(w.authorships) AS a
             LATERAL VIEW explode(a.contributor_roles) AS r
             WHERE w.is_xpac IS NOT TRUE
+              AND NOT openalex.common.is_hidden_work(TO_JSON(w.parent_works))  -- oxjob #2724: hidden pieces count toward no entity
         )
         GROUP BY role_id"""
 else:

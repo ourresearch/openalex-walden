@@ -48,6 +48,7 @@ print("Hash snapshot complete")
 # MAGIC         LATERAL VIEW explode(w.authorships) as authorship
 # MAGIC         LATERAL VIEW explode(authorship.institutions) as institution
 # MAGIC         WHERE institution.type IS NOT NULL
+# MAGIC           AND NOT openalex.common.is_hidden_work(TO_JSON(w.parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     ) distinct_records
 # MAGIC     GROUP BY institution_type
 # MAGIC )

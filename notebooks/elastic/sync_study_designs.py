@@ -66,6 +66,7 @@ if "study_designs" in spark.table("openalex.works.openalex_works").columns:
         FROM openalex.works.openalex_works w
         LATERAL VIEW explode(w.study_designs) AS sd
         WHERE w.is_xpac IS NOT TRUE
+          AND NOT openalex.common.is_hidden_work(TO_JSON(w.parent_works))  -- oxjob #2724: hidden pieces count toward no entity
         GROUP BY sd.id"""
 else:
     print("openalex_works has no study_designs column yet: counts are 0")

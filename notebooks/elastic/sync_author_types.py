@@ -71,6 +71,7 @@ print("Hash snapshot complete")
 # COMMAND ----------
 
 # Rebuild author_types_api. works_count = works with at least one author of that type (one scan of openalex_works).
+# oxjob #2724: hidden pieces (openalex.common.is_hidden_work) count toward no type; the 'other' check reads every work.
 # Before the first End 2 End that carries authorships[].author.type, counts are 0 instead of failing the job.
 spark.createDataFrame(
     [(slug, name, desc, [dict(zip(("vocabulary", "term", "url"), t)) for t in STANDARD_TERMS[slug]])
@@ -84,11 +85,12 @@ author_fields = (spark.table("openalex.works.openalex_works").schema["authorship
 if "type" in author_fields:
     slugs = ", ".join(f"'{slug}'" for slug, _, _ in VOCAB)
     per_slug = ",\n               ".join(
-        f"COUNT_IF(EXISTS(authorships, a -> a.author.type = '{slug}')) AS `{slug}`" for slug, _, _ in VOCAB)
+        f"COUNT_IF(NOT is_hidden AND EXISTS(authorships, a -> a.author.type = '{slug}')) AS `{slug}`" for slug, _, _ in VOCAB)
     scan = spark.sql(f"""
         SELECT {per_slug},
                COUNT_IF(EXISTS(authorships, a -> a.author.type IS NOT NULL AND a.author.type NOT IN ({slugs}))) AS other
-        FROM openalex.works.openalex_works""").first()
+        FROM (SELECT authorships, openalex.common.is_hidden_work(TO_JSON(parent_works)) AS is_hidden
+              FROM openalex.works.openalex_works)""").first()
     # A type the pipeline serves but this vocabulary does not describe would be a work pointing at a 404.
     assert scan["other"] == 0, f"{scan['other']} works carry an author type with no vocabulary row"
     counts = [(slug, int(scan[slug])) for slug, _, _ in VOCAB]
