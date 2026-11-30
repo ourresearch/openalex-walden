@@ -1,8 +1,8 @@
 """CreateCrossrefWorkFunders, the evidence cell: which Crossref references carry their award ids into the junction.
 
-Since the 10-16 Funders switch every new or changed reference entered with an empty array, so no new Crossref grant number
-reached the Nightly. The cell now gives ROR / FundRef DOI references their usable ids, keeps name-resolved references as links
-only (#1303), and appends to published pairs without ever removing an id.
+The shared funder resolver (oxjob #2373) decides which numbers a matched reference keeps; the candidates view carries only
+those. The cell gives every resolved reference its kept, usable ids, whichever rule matched it (#1303's links-only rule for
+name matches is gone), and appends to published pairs without ever removing an id.
 
 The behaviour tests run the notebook's own cell in DuckDB via sqlglot (as the Nightly Grants tests do) and skip without them.
 """
@@ -28,8 +28,9 @@ def cell(needle):
 
 def test_evidence_cell_shape():
     ev = cell(EVIDENCE)
-    assert "CASE WHEN n.resolution_path IN ('ROR','FundRef DOI')\n  AND openalex.common.is_usable_award_id(aid) THEN aid END" in ev
-    assert ev.count('resolution_path') == 1                             # ids by ROR / FundRef DOI only: no other path, no switch
+    assert "collect_list(CASE WHEN openalex.common.is_usable_award_id(aid) THEN aid END)" in ev
+    assert 'resolution_path' not in ev                                  # no path decides numbers here: the resolver already did
+    assert 'fundref' not in ev.lower()
     assert 'openalex.common.is_usable_award_id(aid)' in ev              # the junk filter the reader had before the switch
     assert 'LATERAL VIEW OUTER explode(n.award_ids) a AS aid' in ev     # OUTER: a reference with no ids still makes its link
     assert 'WHERE n.hold_reason IS NULL' in ev
@@ -95,35 +96,35 @@ def fixture():
     d.published(4, 10, [])                                 # e.g. a pair accepted with no ids since 10-16
     d.published(5, 10, ['Z9'])                             # no new reference
     d.published(6, 11, ['M1'], table='crossref_no_doi_main_cut')
-    d.reference(1, 10, ['P1', 'P2', 'n/a'], 'FundRef DOI')         # changed reference on a published pair
+    d.reference(1, 10, ['P1', 'P2', 'n/a'], 'exact')         # changed reference on a published pair
     d.reference(2, 10, ['N1'], 'exact')                            # name path on a published pair
-    d.reference(3, 10, None, 'FundRef DOI')
-    d.reference(4, 10, ['B2', 'B1'], 'FundRef DOI')
-    d.reference(4, 10, ['B1', 'B3'], 'ROR')
-    d.reference(7, 10, ['A2', 'A1', 'A1', 'none'], 'FundRef DOI')  # new pair
-    d.reference(8, 10, ['R1'], 'ROR')
+    d.reference(3, 10, None, 'exact')
+    d.reference(4, 10, ['B2', 'B1'], 'exact')
+    d.reference(4, 10, ['B1', 'B3'], 'variant')
+    d.reference(7, 10, ['A2', 'A1', 'A1', 'none'], 'exact')  # new pair
+    d.reference(8, 10, ['R1'], 'variant')
     d.reference(9, 10, ['N2'], 'exact')                            # new pair, name path
     d.reference(9, 12, ['N3'], 'programme')
     d.reference(14, 10, ['N5'], 'hierarchy')
     d.reference(14, 11, ['N6'], 'reviewed')
     d.reference(14, 12, ['N7'], 'twin')
-    d.reference(10, 10, [], 'FundRef DOI')                         # new pair, no ids deposited
-    d.reference(11, 10, None, 'FundRef DOI')
-    d.reference(12, 10, ['D1'], 'FundRef DOI')                     # one pair, both kinds of reference
+    d.reference(10, 10, [], 'exact')                         # new pair, no ids deposited
+    d.reference(11, 10, None, 'exact')
+    d.reference(12, 10, ['D1'], 'exact')                     # one pair, both kinds of reference
     d.reference(12, 10, ['N4'], 'reviewed')
     d.reference(13, 10, ['H1'], 'exact', hold='global_name_ambiguity')   # held: no link at all
-    d.reference(6, 11, ['M2'], 'FundRef DOI')                      # pair known only from the frozen main cut
+    d.reference(6, 11, ['M2'], 'exact')                      # pair known only from the frozen main cut
     return d
 
 
-def test_ror_and_doi_references_carry_ids_and_name_paths_do_not():
+def test_every_resolved_reference_carries_its_kept_ids():
     got = fixture().run()
     assert got[(7, 10)] == (['A1', 'A2'], 'accepted')              # usable ids, distinct, sorted
     assert got[(8, 10)] == (['R1'], 'accepted')
-    for pair in ((9, 10), (9, 12), (14, 10), (14, 11), (14, 12)):  # every name path: the link, no numbers (#1303)
-        assert got[pair] == ([], 'accepted'), pair
+    for pair, ids in (((9, 10), ['N2']), ((9, 12), ['N3']), ((14, 10), ['N5']), ((14, 11), ['N6']), ((14, 12), ['N7'])):
+        assert got[pair] == (ids, 'accepted'), pair                # every path keeps the numbers the resolver kept
     assert got[(10, 10)] == ([], 'accepted') and got[(11, 10)] == ([], 'accepted')
-    assert got[(12, 10)] == (['D1'], 'accepted')
+    assert got[(12, 10)] == (['D1', 'N4'], 'accepted')
     assert (13, 10) not in got
 
 
@@ -132,7 +133,7 @@ def test_published_pairs_get_a_union_and_lose_nothing():
     got = d.run()
     before = d.before
     assert got[(1, 10)] == (['P1', 'P1', 'p1', 'P2'], 'preserved')  # old array first and untouched, then the new id
-    assert got[(2, 10)] == (['Q1'], 'preserved')                    # a name-path reference adds nothing
+    assert got[(2, 10)] == (['Q1', 'N1'], 'preserved')              # a name-matched reference adds its number
     assert got[(3, 10)] == (None, 'preserved')
     assert got[(4, 10)] == (['B1', 'B2', 'B3'], 'preserved')
     assert got[(5, 10)] == (['Z9'], 'preserved')
@@ -150,9 +151,9 @@ def test_a_second_run_changes_nothing():
     assert {v[1] for v in second.values()} == {'preserved'}         # last night's accepted pairs are published pairs tonight
 
 
-def test_a_name_reference_never_adds_numbers_to_a_published_pair():
+def test_a_name_reference_adds_its_numbers_once():
     d = fixture()
     first = d.run()
-    assert first[(2, 10)] == (['Q1'], 'preserved') and first[(12, 10)] == (['D1'], 'accepted')
-    second = d.run()                                                # the name references are still there on the next run
-    assert second[(2, 10)][0] == ['Q1'] and second[(12, 10)][0] == ['D1'] and second[(9, 10)][0] == []
+    assert first[(2, 10)] == (['Q1', 'N1'], 'preserved') and first[(12, 10)] == (['D1', 'N4'], 'accepted')
+    second = d.run()                                                # the same references are still there on the next run
+    assert second[(2, 10)][0] == ['Q1', 'N1'] and second[(12, 10)][0] == ['D1', 'N4'] and second[(9, 10)][0] == ['N2']

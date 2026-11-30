@@ -1,0 +1,416 @@
+"""The funder name matcher, nightly (oxjob #2373, round 6; PLAN-V1.md; built like utils/affiliation_matcher/nightly.py).
+
+One stored answer per (name key, context key) in `funder_name_answers`; each name is asked once and keeps its answer (insert-only
+MERGE, restart-safe per chunk). The context key is '*' unless several funders in different countries own the name; then it is the
+authors' countries among the owners' countries (decide.context_key). Readers join a mention to its answer on
+funder_name_key(name) and that context (READER_SQL).
+
+Queue: distinct printed names in `funder_mentions` (by their staged name_key) with no answer a reader would find, most mentions
+first, capped at max_names; or (queue_table) a given list of (qid, name, countries, rule_ids), for test sets. Per chunk: answer
+by rule where decide.route says so; embed only the names bound for the LLM, while budget remains; ask the LLM picker in batches
+until max_usd (estimated) or llm_deadline_min; MERGE. Names a budget or deadline cut, a failed embedding, and replies that failed
+or could not be read get no row and wait for the next night; after MAX_ATTEMPTS failed asks a name is stored as 'llm_failed'
+(no answer) so it stops coming back. An answer's key includes the owners' countries it was decided against: when the catalogue
+changes them, the name is asked again and readers take the latest answer that matches.
+"""
+import dataclasses
+import hashlib
+import time
+from collections import Counter, defaultdict
+
+from . import decide as D
+from . import dense as E
+from .index import Index
+
+MAX_ATTEMPTS = 3
+RULE_COLS = ("funder_id", "name_funder_id", "starts_funder_id", "tiebreak_funder_id", "ror_funder_id", "grant_prefix_funder_id")
+
+
+@dataclasses.dataclass(frozen=True)
+class Tables:
+    """Where the matcher reads and writes. Defaults: the FunderResolver notebook's tables (it runs first)."""
+    names: str = "openalex.funders.funder_resolver_names"
+    catalogue: str = "openalex.funders.funder_resolver_catalogue"
+    lineage: str = "openalex.funders.funder_resolver_lineage"
+    holds: str = "openalex.funders.funder_resolver_holds"
+    name_table: str = "openalex.funders.funder_resolver_name_table"
+    mentions: str = "openalex.funders.funder_mentions"
+    author_countries: str = "openalex.funders.funder_mention_author_countries"
+    rules: str = "openalex.funders.funder_resolver_rules"          # the resolver's first and second pass, per mention
+    final: str = "openalex.funders.funder_mention_resolution"      # what the readers read: written by write_final()
+    name_key_fn: str = "openalex.funders.funder_name_key"
+    funders_api: str = "openalex.funders.funders_api"
+    ror: str = "openalex.institutions.ror"
+    embeddings: str = "openalex.funders.funder_name_embeddings"
+    answers: str = "openalex.funders.funder_name_answers"
+
+
+ANSWERS_DDL = """CREATE TABLE IF NOT EXISTS {t} (
+  name_key STRING NOT NULL, context_key STRING NOT NULL, name STRING, countries ARRAY<STRING>, owner_countries ARRAY<STRING>,
+  funder_ids ARRAY<BIGINT> NOT NULL, status STRING, decider STRING, candidates ARRAY<BIGINT>, why STRING, mentions BIGINT,
+  tier STRING, matcher_version STRING, llm_ids ARRAY<BIGINT>, run_at TIMESTAMP
+) CLUSTER BY (name_key)"""
+CHUNK_SCHEMA = ("name_key STRING, context_key STRING, name STRING, countries ARRAY<STRING>, owner_countries ARRAY<STRING>, "
+                "funder_ids ARRAY<BIGINT>, status STRING, decider STRING, candidates ARRAY<BIGINT>, why STRING, mentions BIGINT, "
+                "tier STRING, matcher_version STRING, llm_ids ARRAY<BIGINT>")
+
+def ctx_match(a, cc):
+    """Does answer row `a` apply to a mention whose authors' countries are the sorted array `cc`? The one formula for readers,
+    the final step and the queue (decide.context_key writes it)."""
+    return (f"({a}.context_key = '*' OR {a}.context_key = CASE WHEN array_contains({a}.owner_countries, 'ALL') THEN array_join({cc}, ',') "
+            f"ELSE array_join(array_sort(array_intersect({cc}, {a}.owner_countries)), ',') END)")
+
+
+# How a reader maps a mention to its stored answer: the mention's staged name_key and its work's authors' countries; the latest
+# answer that matches wins (one row per mention even when the owners' countries changed between nights).
+READER_SQL = """
+WITH wc AS (SELECT work_id, array_sort(collect_set(country_code)) cc FROM {author_countries} GROUP BY work_id),
+m AS (SELECT m.mention_id, m.name_key, coalesce(wc.cc, array()) cc FROM {mentions} m LEFT JOIN wc ON wc.work_id = m.work_id)
+SELECT m.mention_id, a.funder_ids, a.status, a.decider
+FROM m JOIN {answers} a ON a.name_key = m.name_key AND """ + ctx_match("a", "m.cc") + """
+QUALIFY row_number() OVER (PARTITION BY m.mention_id ORDER BY a.run_at DESC, a.context_key) = 1
+"""
+
+
+class SparkEnv:
+    """SQL through a Spark session. guard(sql) may refuse a statement (dev runs: writes only to the dev schema)."""
+
+    def __init__(self, spark, guard=None, log=print):
+        self.spark, self.guard, self.log = spark, guard, log
+
+    def sql(self, q):
+        if self.guard:
+            self.guard(q)
+        return [r.asDict(recursive=True) for r in self.spark.sql(q).collect()]
+
+    def execute(self, q):
+        if self.guard:
+            self.guard(q)
+        self.spark.sql(q)
+
+    def frame(self, q):
+        """A read as a pandas frame (Arrow): the catalogue's embeddings are 150K x 512 floats, too many for Python lists."""
+        if self.guard:
+            self.guard(q)
+        return self.spark.sql(q).toPandas()
+
+    def temp_view(self, name, rows, schema):
+        self.spark.createDataFrame(rows, schema).createOrReplaceTempView(name)
+
+    def exists(self, t):
+        return self.spark.catalog.tableExists(t)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# inputs
+# ---------------------------------------------------------------------------------------------------------------------------
+
+def load_index(env, T, S):
+    names = [(r["name_key"], r["raw_key"], r["funder_id"]) for r in env.sql(f"SELECT name_key, raw_key, funder_id FROM {T.names}")]
+    funders = env.sql(f"""
+WITH rr AS (SELECT lower(regexp_extract(id, '([0-9a-z]{{9}})$', 1)) rk,
+                   max(try_element_at(filter(names, n -> array_contains(n.types, 'ror_display')), 1).value) ror_name FROM {T.ror} GROUP BY 1)
+SELECT c.funder_id, f.display_name, f.alternate_titles other_names, c.country_code, c.ror_key, rr.ror_name, f.works_count
+FROM {T.catalogue} c LEFT JOIN {T.funders_api} f ON f.id = c.funder_id LEFT JOIN rr ON rr.rk = c.ror_key""")
+    lineage = [(r["funder_id"], r["ancestor_id"], r["depth"]) for r in env.sql(f"SELECT funder_id, ancestor_id, depth FROM {T.lineage}")]
+    return Index(names, funders, lineage)
+
+
+def load_holds(env, T):
+    return {r["name_key"]: r["reason"] for r in env.sql(f"SELECT name_key, reason FROM {T.holds}")}
+
+
+def load_name_table(env, T):
+    """The reviewed name table: {raw name: {country or '*': funder}}."""
+    out = defaultdict(dict)
+    for r in env.sql(f"SELECT raw_key, country, funder_id FROM {T.name_table}"):
+        out[D.raw_key(r["raw_key"])][r["country"]] = int(r["funder_id"])
+    return dict(out)
+
+def refresh_embeddings(env, T, per_pass=40000):
+    """Embed the catalogue names the cache lacks (one rolling cache: a name is embedded once, ever)."""
+    env.execute(f"CREATE TABLE IF NOT EXISTS {T.embeddings} (t STRING NOT NULL, e ARRAY<FLOAT>, model STRING, embedded_at TIMESTAMP)")
+    missing = env.sql(f"SELECT count(*) n FROM (SELECT DISTINCT raw_key FROM {T.names}) n LEFT ANTI JOIN {T.embeddings} c ON c.t = n.raw_key")[0]["n"]
+    passes = max(1, -(-missing // per_pass)) if missing else 0
+    for p in range(passes):
+        env.execute(f"""
+MERGE INTO {T.embeddings} c USING (
+  {E.embed_sql(f"(SELECT DISTINCT raw_key k, raw_key t FROM {T.names} n LEFT ANTI JOIN {T.embeddings} c ON c.t = n.raw_key WHERE pmod(xxhash64(raw_key), {passes}) = {p})")}
+) s ON c.t = s.k
+WHEN NOT MATCHED THEN INSERT (t, e, model, embedded_at) VALUES (s.k, CAST(s.e AS ARRAY<FLOAT>), '{E.EMBED_ENDPOINT}/{E.DIMS}', current_timestamp())""")
+    return missing
+
+
+def load_dense(env, T, ix):
+    owners = defaultdict(set)
+    for f, ns in ix.names_of.items():
+        for n in ns:
+            owners[n].add(f)
+    df = env.frame(f"SELECT c.t, c.e FROM {T.embeddings} c WHERE c.t IN (SELECT raw_key FROM {T.names}) AND c.e IS NOT NULL")
+    keep = [i for i, t in enumerate(df["t"]) if t in owners]
+    vecs = [df["e"].iloc[i] for i in keep]
+    return E.Dense([df["t"].iloc[i] for i in keep], E.np.stack([E.np.asarray(v, dtype=E.np.float32) for v in vecs]) if vecs else [], owners)
+
+
+def embed_names(env, names):
+    if not names:
+        return []
+    env.temp_view("fm_embed_q", [(str(i), n) for i, n in enumerate(names)], "k STRING, t STRING")
+    got = {r["k"]: r["e"] for r in env.sql(E.embed_sql("fm_embed_q"))}
+    return [got.get(str(i)) for i in range(len(names))]
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# queue
+# ---------------------------------------------------------------------------------------------------------------------------
+
+def _group(ix, rows, holds=None, S=None, table=None):
+    """rows: dicts (nk, name, cc, n, ids: {funder_id: count}, qid) -> one item per (name key, context key). Whether a name key is
+    keyed by country is decided once, from its most-mentioned spelling, so "MOE" and "Moe" can't give one key both a '*' answer
+    and country answers (review finding 2)."""
+    spell = defaultdict(Counter)
+    for r in rows:
+        spell[r["nk"]][r["name"]] += r["n"]
+    rep = {nk: c.most_common(1)[0][0] for nk, c in spell.items()}
+    items = {}
+    for r in rows:
+        ctx, oc = D.context_key(ix, rep[r["nk"]], r["cc"], holds, S, table)
+        it = items.setdefault((r["nk"], ctx), {"name_key": r["nk"], "context_key": ctx, "owner_countries": oc, "mode_name": rep[r["nk"]],
+                                              "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": []})
+        it["spell"][r["name"]] += r["n"]
+        it["cc"][tuple(r["cc"])] += r["n"]
+        it["ids"].update(r.get("ids") or {})
+        it["mentions"] += r["n"]
+        if r.get("qid") is not None:
+            it["qids"].append(r["qid"])
+    out = []
+    for it in items.values():
+        it["name"] = it["spell"].most_common(1)[0][0]
+        it["countries"] = list(it["cc"].most_common(1)[0][0])
+        it["rule_ids"] = [f for f, _ in it["ids"].most_common(5)]
+        out.append(it)
+    return sorted(out, key=lambda x: (-x["mentions"], x["name_key"], x["context_key"]))
+
+
+def _drop_done(env, target, items):
+    """Items already answered: the same (name key, context key, owners' countries), or a name key answered the other way ('*'
+    against per country). A name first answered per country stays so; a re-sweep handles catalogue changes."""
+    if not items or not env.exists(target):
+        return items
+    env.temp_view("fm_q_keys", sorted({(i["name_key"],) for i in items}), "name_key STRING")
+    rows = env.sql(f"SELECT a.name_key, a.context_key, a.owner_countries FROM {target} a JOIN fm_q_keys q ON q.name_key = a.name_key")
+    done = {(r["name_key"], r["context_key"], tuple(r["owner_countries"] or ())) for r in rows}
+    star = {nk for nk, ctx, _ in done if ctx == "*"}
+    by_country = {nk for nk, ctx, _ in done if ctx != "*"}
+    return [i for i in items if (i["name_key"], i["context_key"], tuple(i["owner_countries"])) not in done and i["name_key"] not in star
+            and not (i["context_key"] == "*" and i["name_key"] in by_country)]
+
+
+def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None):
+    """Printed names in the mentions table with no answer a reader would find, most mentions first. Answered (name, countries)
+    groups are dropped in SQL before the limit, so answered names never crowd out new ones (review finding 1)."""
+    S = S or D.Settings()
+    cols = {r["col_name"] for r in env.sql(f"DESCRIBE {T.rules}") if r.get("col_name") and not r["col_name"].startswith("#")}
+    weak = "res.resolution_path = 'acronym and country'" if "resolution_path" in cols and not S.acronym_and_country else "false"
+    # call 2 off: the weak rule's answer is in funder_id and starts_funder_id (funder_resolver.sql, acronym = 1)
+    rule = ", ".join(f"CASE WHEN {weak} THEN NULL ELSE res.{c} END" if c in ("funder_id", "starts_funder_id") else f"res.{c}"
+                     for c in RULE_COLS if c in cols) or "CAST(NULL AS BIGINT)"
+    anti = f"LEFT ANTI JOIN {target} a ON a.name_key = g.nk AND {ctx_match('a', 'g.cc')}" if env.exists(target) else ""
+    groups = env.sql(f"""
+WITH m AS (SELECT work_id, trim(funder_name) nm, name_key nk FROM {T.mentions}
+           WHERE funder_name IS NOT NULL AND trim(funder_name) <> '' AND name_key IS NOT NULL AND name_key <> ''),
+wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
+       JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
+j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
+g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n FROM j GROUP BY k, cc)
+SELECT g.k, g.nk, g.cc, g.nm, g.n FROM g {anti} ORDER BY g.n DESC, g.k, g.cc LIMIT {int(max_names) * 3}""")
+    if not groups:
+        return []
+    env.temp_view("fm_queue_keys", [(g["k"], list(g["cc"] or [])) for g in groups], "k STRING, cc ARRAY<STRING>")
+    ids = defaultdict(dict)
+    for r in env.sql(f"""
+WITH m AS (SELECT mention_id, work_id, lower(trim(funder_name)) k FROM {T.mentions} WHERE lower(trim(funder_name)) IN (SELECT k FROM fm_queue_keys)),
+wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
+       JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
+j AS (SELECT m.mention_id, m.k, coalesce(wc.cc, array()) cc FROM m LEFT JOIN wc ON wc.work_id = m.work_id)
+SELECT j.k, j.cc, x fid, count(*) c FROM j JOIN fm_queue_keys q ON q.k = j.k AND q.cc = j.cc
+JOIN {T.rules} res ON res.mention_id = j.mention_id
+LATERAL VIEW explode(filter(array({rule}), v -> v IS NOT NULL)) e AS x GROUP BY 1, 2, 3"""):
+        ids[(r["k"], tuple(r["cc"] or ()))][int(r["fid"])] = int(r["c"])
+    rows = [{"nk": g["nk"], "name": g["nm"], "cc": list(g["cc"] or []), "n": int(g["n"]), "ids": ids.get((g["k"], tuple(g["cc"] or ())), {})}
+            for g in groups]
+    return _drop_done(env, target, _group(ix, rows, holds, S, table))[:int(max_names)]
+
+
+def queue_from_table(env, T, ix, table, target, holds=None, S=None, name_table=None):
+    """A given list: qid, name, countries, rule_ids (test sets). qid -> answer key goes to <target>_qkeys."""
+    rows = env.sql(f"SELECT qid, name, countries, rule_ids, {T.name_key_fn}(trim(name)) nk FROM {table} WHERE trim(name) <> ''")
+    rows = [{"nk": r["nk"] or "", "name": r["name"].strip(), "cc": sorted(r["countries"] or []), "n": 1, "qid": r["qid"],
+             "ids": {int(x): 1 for x in (r["rule_ids"] or [])}} for r in rows]
+    items = _group(ix, [r for r in rows if r["nk"]], holds, S, name_table)
+    keys = [(q, i["name_key"], i["context_key"]) for i in items for q in i["qids"]]
+    if keys:
+        env.execute(f"CREATE TABLE IF NOT EXISTS {target}_qkeys (qid STRING, name_key STRING, context_key STRING)")
+        env.temp_view("fm_qkeys", keys, "qid STRING, name_key STRING, context_key STRING")
+        env.execute(f"MERGE INTO {target}_qkeys t USING fm_qkeys s ON t.qid = s.qid WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *")
+    return _drop_done(env, target, items)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# the run
+# ---------------------------------------------------------------------------------------------------------------------------
+
+def ask_llm(env, prompts, parallel):
+    """[(key, prompt)] -> {key: (reply or None, error or None)}; one ai_query pass."""
+    env.temp_view("fm_prompts", prompts, "k STRING, prompt STRING")
+    rows = env.sql(f"""SELECT k, r.result reply, r.errorMessage err FROM (
+  SELECT /*+ REPARTITION({int(parallel)}) */ k, ai_query('{D.LLM_ENDPOINT}', prompt, modelParameters => named_struct('max_tokens', 2000),
+         failOnError => false) r FROM fm_prompts)""")
+    return {r["k"]: (r["reply"], r["err"]) for r in rows}
+
+
+def version(S):
+    sha = hashlib.sha256((D.HEAD + D.PROGRAMME[True] + D.PROGRAMME[False]).encode()).hexdigest()[:8]
+    return f"v1/{D.LLM_ENDPOINT}/{sha}/{S.tag()}"
+
+
+def _attempts(env, att, keys):
+    """Failed asks so far per (name key, context key, owners' countries)."""
+    if not keys or not env.exists(att):
+        return {}
+    env.temp_view("fm_att_keys", sorted({(k[0],) for k in keys}), "name_key STRING")
+    return {(r["name_key"], r["context_key"], tuple(r["owner_countries"] or ())): int(r["n"]) for r in env.sql(
+        f"SELECT a.name_key, a.context_key, a.owner_countries, a.n FROM {att} a JOIN fm_att_keys k ON k.name_key = a.name_key")}
+
+
+def run(env, T, S, max_names=60000, max_minutes=40.0, chunk=2000, llm_batch=1000, llm_parallel=64, max_usd=25.0,
+        llm_deadline_min=30.0, dry_run=False, queue_table="", target_table="", tier="nightly", refresh_cache=None, log=print):
+    t0 = time.time()
+    target = T.answers + "_dryrun" if dry_run else T.answers
+    if queue_table:
+        assert target_table and target_table != T.answers, "queue_table needs a target_table other than the answers table"
+        target = target_table
+    att = target + "_attempts"
+    ix = load_index(env, T, S)
+    holds = load_holds(env, T) if S.reviewed_holds else {}
+    table = load_name_table(env, T)
+    log(f"index: {len(ix.f):,} funders, {sum(len(v) for v in ix.names_of.values()):,} names; holds {len(holds):,}; name table {len(table):,} names")
+    # a dry run or a test list never writes the shared embedding cache unless told to (review finding 12)
+    if refresh_cache if refresh_cache is not None else not (dry_run or queue_table):
+        log(f"embeddings: {refresh_embeddings(env, T):,} catalogue names embedded this run")
+    dense = load_dense(env, T, ix)
+    log(f"dense: {len(dense.texts):,} names in memory")
+    env.execute(ANSWERS_DDL.format(t=target))
+    env.execute(f"CREATE TABLE IF NOT EXISTS {att} (name_key STRING, context_key STRING, owner_countries ARRAY<STRING>, n INT, "
+                f"last_error STRING, last_at TIMESTAMP)")
+    if dry_run and not queue_table:
+        env.execute(f"TRUNCATE TABLE {target}")
+    items = (queue_from_table(env, T, ix, queue_table, target, holds, S, table) if queue_table
+             else queue_nightly(env, T, ix, target, max_names, holds, S, table))
+    mv = version(S)
+    log(f"queue: {len(items):,} names (with context) to answer -> {target}; matcher_version {mv}")
+    totals, spent, llm_s = Counter(), 0.0, 0.0
+    for c0 in range(0, len(items), chunk):
+        if (time.time() - t0) / 60 >= max_minutes:
+            log(f"stop: max_minutes {max_minutes:.0f}; {len(items) - c0:,} names wait for the next night")
+            totals["cut_by_time"] += len(items) - c0
+            break
+        C = items[c0:c0 + chunk]
+        rows, pending, asks, failed = [], [], [], []
+        row = lambda it, ids, st, dec, cands, why, llm=None: (it["name_key"], it["context_key"], it["name"], it["countries"], it["owner_countries"],
+                                                             [int(x) for x in ids], st, dec, [int(x) for x in cands], why, it["mentions"], tier, mv,
+                                                             [int(x) for x in llm] if llm is not None else None)
+        for it in C:
+            kind, ids, decider = D.route(ix, it["mode_name"], it["countries"], holds, S, table)
+            if kind != "llm":
+                rows.append(row(it, ids, "match" if ids else "held", decider, ids, None))
+            else:
+                pending.append(it)
+        # embed only the names bound for the LLM, and only while the budget and deadline allow (review finding 9)
+        if pending and (spent >= max_usd or llm_s / 60 >= llm_deadline_min):
+            totals["cut_by_budget"] += len(pending)
+            pending = []
+        if pending and not dense.texts:
+            log(f"  !!! no catalogue embeddings loaded: {len(pending):,} names wait for the next night")
+            totals["no_dense_index"] += len(pending)
+            pending = []
+        for it, q in zip(pending, embed_names(env, [i["name"] for i in pending])):
+            if q is None:                    # a failed embedding is retried next night, never stored as "none" (finding 3)
+                totals["embed_failed"] += 1
+                continue
+            cands = D.candidates(ix, it["name"], it["countries"], it["rule_ids"], dense.topk(q, 10), S)
+            if not cands:
+                rows.append(row(it, [], "none", "no_candidates", [], None))
+                continue
+            asks.append((it, cands, D.prompt(ix, it["name"], it["countries"], cands, S)))
+        tried = _attempts(env, att, [(a[0]["name_key"], a[0]["context_key"], tuple(a[0]["owner_countries"])) for a in asks])
+        for b0 in range(0, len(asks), llm_batch):
+            B = asks[b0:b0 + llm_batch]
+            est = D.estimate_usd([p for _, _, p in B])
+            if spent + est > max_usd or llm_s / 60 >= llm_deadline_min:
+                totals["cut_by_budget"] += len(asks) - b0
+                log(f"  llm: stop (spent ${spent:.2f} of max_usd {max_usd}, {llm_s / 60:.1f} of {llm_deadline_min} min); "
+                    f"{len(asks) - b0:,} names wait for the next night")
+                break
+            t = time.time()
+            got = ask_llm(env, [(str(k), p) for k, (_, _, p) in enumerate(B)], llm_parallel)
+            llm_s += time.time() - t
+            spent += D.estimate_usd([p for _, _, p in B], sum(len(got.get(str(k), (None,))[0] or "") for k in range(len(B))))
+            for k, (it, cands, _) in enumerate(B):
+                reply, err = got.get(str(k), (None, "no row"))
+                st, ids, why = D.parse(reply, cands) if not err else ("error", [], "")
+                if ids:
+                    ids = D.collapse(ix, ids)              # a body and its own unit: the unit
+                    st = "match" if len(ids) == 1 else st
+                if st in ("error", "unparsed"):
+                    totals["llm_" + st] += 1
+                    if totals["llm_" + st] <= 3:
+                        log(f"    {st}: {it['name'][:60]!r} -> {(err or reply or '')[:300]!r}")
+                    key = (it["name_key"], it["context_key"], tuple(it["owner_countries"]))
+                    n = tried.get(key, 0) + 1
+                    if n >= MAX_ATTEMPTS:        # stop asking: stored as no answer (review finding 1)
+                        rows.append(row(it, [], st, "llm_failed", cands, (err or reply or "")[:200]))
+                    else:
+                        failed.append((it["name_key"], it["context_key"], it["owner_countries"], n, (err or reply or "")[:500]))
+                    continue
+                backed = [i for i in ids if D.supported(ix, it["name"], it["countries"], it["rule_ids"], [i])] if S.llm_needs_support else ids
+                if ids and not backed:
+                    rows.append(row(it, [], st, "held_unsupported", cands, why, ids))      # the pick is kept, not served
+                else:   # only the backed funders are served (an unbacked one listed first must not be the one served)
+                    rows.append(row(it, backed, st if len(backed) > 1 or not ids else ("match" if ids else st), "llm", cands, why, ids))
+            log(f"  llm: {len(B):,} names in {time.time() - t:.0f}s; ${spent:.2f} so far (estimate)")
+        for r in rows:
+            totals[r[7]] += 1
+        if failed:
+            env.temp_view("fm_attempts", failed, "name_key STRING, context_key STRING, owner_countries ARRAY<STRING>, n INT, last_error STRING")
+            env.execute(f"""MERGE INTO {att} t USING fm_attempts s
+ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countries = s.owner_countries
+WHEN MATCHED THEN UPDATE SET n = s.n, last_error = s.last_error, last_at = current_timestamp()
+WHEN NOT MATCHED THEN INSERT (name_key, context_key, owner_countries, n, last_error, last_at) VALUES (s.name_key, s.context_key, s.owner_countries, s.n, s.last_error, current_timestamp())""")
+        if rows:
+            env.temp_view("fm_chunk", rows, CHUNK_SCHEMA)
+            env.execute(f"""MERGE INTO {target} t USING (SELECT *, current_timestamp() AS run_at FROM fm_chunk) s
+ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countries = s.owner_countries WHEN NOT MATCHED THEN INSERT *""")
+        log(f"chunk {c0 // chunk}: wrote {len(rows):,}; totals {dict(totals)}")
+    totals["usd_estimate"] = round(spent, 2)
+    totals["minutes"] = round((time.time() - t0) / 60, 1)
+    log(f"done: {dict(totals)}")
+    return totals
+
+
+def write_final(env, T, dry_run=False, log=print):
+    """Each mention's final answer for the readers (final.py): the rules, the matcher's stored answers, the precedence. Runs
+    even when the matcher's run failed (the notebook calls it in a finally), so a failure means the rules' answers for names
+    not yet answered, never last night's table. Checks: one row per mention, the same mentions as the rules."""
+    from .final import final_sql
+    target, answers = (T.final + "_dryrun", T.answers + "_dryrun") if dry_run else (T.final, T.answers)
+    env.execute(ANSWERS_DDL.format(t=answers))
+    env.execute(final_sql(T.rules, T.mentions, T.author_countries, answers, target, T.catalogue))
+    c = env.sql(f"""SELECT (SELECT count(*) FROM {target}) n, (SELECT count(DISTINCT mention_id) FROM {target}) u,
+  (SELECT count(*) FROM {T.rules}) r""")[0]
+    assert c["n"] == c["u"] == c["r"], f"final answers: {c} (one row per mention, as many as the rules)"
+    for r in env.sql(f"""SELECT source, CASE WHEN resolution_path LIKE 'matcher %' THEN 'matcher' WHEN resolution_path IN ('ROR', 'grant DOI')
+  THEN resolution_path WHEN resolution_path IS NULL THEN 'none' ELSE 'rules (not yet asked)' END how, count(*) mentions,
+  count_if(funder_id IS NOT NULL) answered FROM {target} GROUP BY 1, 2 ORDER BY 1, 3 DESC"""):
+        log(f"  final {r['source']}: {r['how']}: {r['mentions']:,} mentions, {r['answered']:,} answered")
+    return c

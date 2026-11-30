@@ -65,6 +65,7 @@ ALLOW = {
     "notebooks/awards/CreateCrossrefWorkFunders.ipynb#checksum": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/awards/CreateDataCiteWorkFunders.ipynb#checksum": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/funders/CreateOrUpdateFunders.ipynb#checksum": (4, "C4", "catalogue checksum over funder columns"),
+    "notebooks/funders/FunderResolver.sql#checksum": (1, "C4", "catalogue checksum over funder columns (binds the signed name lookup)"),
     "notebooks/awards/CreateFunderReportedWorkFunders.ipynb": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/funders/PublishFunderNameRelease.ipynb": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/maintenance/MergeFunders.ipynb": (1, "C5", "shows crossref_id in the hand-run merge preflight"),
@@ -86,8 +87,8 @@ LIVE_TODAY = {
     "notebooks/ingest/DataCite.py": (1, "A1", "carries the deposit's funder DOI on as a key"),
     # Added 23 Nov after review (the first scan missed it): no reader uses IRDB's funder DOI today.
     "notebooks/ingest/IRDB.py": (1, "A1", "carries a Crossref-Funder-typed identifier on as the funder's doi"),
-    "notebooks/awards/CreateCrossrefWorkFunders.ipynb": (14, "A2 B1 B2", "backup key (funder_fundref_owners, fk), numbers kept only on Crossref-ID matches, holds skipped; its ROR step is dead (the ingest writes NULL) and goes with it"),
-    "notebooks/awards/CreateDataCiteWorkFunders.ipynb": (15, "A4 B3", "Crossref ID tried before names; numbers dropped"),
+    # A2 B1 B2 (CreateCrossrefWorkFunders) and A4 B3 (CreateDataCiteWorkFunders) left with ORDER.md steps 4 and 3: both readers
+    # read the shared funder resolver and name matcher (name-matcher-1123, #2373), 0 lines each.
     "notebooks/awards/CreateCrossrefAwards.ipynb": (10, "A5", "a grant record's funder comes from the deposited funder DOI"),
     "notebooks/funders/CreateOrUpdateFunders.ipynb": (44, "A7", "attaches ROR records by Crossref ID and writes fundref keys"),
     "notebooks/funders/RorFunderProposals.py": (28, "A8", "ATTACH_FUNDREF / MINT_FUNDREF proposals"),
@@ -273,9 +274,15 @@ def test_datacite_deposit_ror_is_kept():
     funders = "\n".join(_blocks(_code(ROOT / "notebooks/ingest/DataCite.py"), "funders"))
     assert re.search(r'funderIdentifierType.*==\s*"ROR"', funders) and re.search(r'\.alias\(\s*"ror"\s*\)', funders), (
         "The DataCite ingest must keep ROR-typed funder ids: DataCite deposit RORs are trusted (decision 6).\n" + funders)
-    reader = _code(ROOT / "notebooks/awards/CreateDataCiteWorkFunders.ipynb")
-    assert "LEFT JOIN ror_owners r ON r.k=e.rk" in reader and "CASE WHEN r.owners=1 THEN 'ROR'" in reader, (
-        "The DataCite paper-link reader must resolve a deposited ROR first (decision 6)")
+    # the DataCite reader reads the shared resolver (#2373 ORDER.md step 3): its stage carries the deposit's ROR, the resolver
+    # resolves a ROR one funder owns, and the final step keeps that answer ahead of the name matcher's
+    stage = _code(ROOT / "notebooks/awards/StageDataCiteFunderMentions.ipynb")
+    assert "nullif(m.rk,'') deposit_ror" in stage, "The DataCite stage must carry the deposit's ROR (decision 6)"
+    resolver = (ROOT / "notebooks/funders/resolver/funder_resolver.sql").read_text()
+    assert "LEFT JOIN fr_ror_owners r ON r.ror_key = m.deposit_ror AND r.owners = 1" in resolver, "The resolver must resolve a deposited ROR"
+    final = (ROOT / "utils/funder_matcher/final.py").read_text()
+    assert "r.ror_funder_id IS NOT NULL OR" in final and "rules_decide" in final, (
+        "The final step must let a deposit ROR (its answer or its ROR-and-name hold) stand ahead of the name matcher (decision 6)")
 
 
 # ---- the scanner itself, on small made-up trees ----
