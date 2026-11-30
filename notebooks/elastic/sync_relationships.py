@@ -3,8 +3,9 @@
 # syncs it to Elasticsearch in one notebook.
 #
 # "relationships" (link types from the /link-types rename, oxjob #2481) is the vocabulary of work-to-work links:
-# citation (a work's referenced_works, oxjob #1490), the four part-of kinds of works.parent_works[].relationship
-# (oxjob #2065), written by notebooks/end2end/CreateWorkParents, review (oxjob #2481, rows of work_links built from
+# citation (a work's referenced_works, oxjob #1490), the three part-of kinds of works.parent_works[].link_type
+# (subwork, component, data-series: oxjob #2724; volume and part until 7 Dec 2026), written by
+# notebooks/end2end/CreateWorkParents, review (oxjob #2481, rows of work_links built from
 # work_review_links), and the three pull notices retraction, withdrawal and removal (oxjob #2264, rows of work_links
 # built from work_pull_notice_links), and translation (oxjob #2536, rows of work_links built from
 # work_translation_links), and summary (oxjob #2535, rows of work_links built from work_summary_links). This notebook only describes and counts them; the API's /links serves the links themselves.
@@ -41,15 +42,18 @@ HASH_EXPR = hash_expr()
 # key, display_name, description. Keep in step with openalex-elastic-api (tests) and the help page.
 VOCAB = [
     ("citation", "Citation", "The work cites another work: that work is in its reference list."),
-    ("volume", "Volume",
-     "The work is in a book or proceedings volume: a chapter, entry, front matter or paper of that volume."),
+    # oxjob #2724: the parts of works. A piece that stands on its own is a subwork (it shows and counts like any work);
+    # a piece that depends on its whole is a component (left out of the default view and of entity counts, as a
+    # data-series record is). volume and part retired on 7 Dec 2026 (RETIRED below).
+    ("subwork", "Subwork",
+     "The work is a subwork of another work: a work in its own right, with its own title and usually its own "
+     "authors, published inside a larger work, such as a chapter in an edited book, a paper in a proceedings volume, "
+     "an article in an issue or a signed encyclopedia entry."),
     ("component", "Component",
-     "The work is a piece of another work that does not stand alone: a figure, table, file or supplement."),
+     "The work is a component of another work: a piece that depends on that work for its meaning and is not a work "
+     "of its own, such as a figure, table, supplement, data file, page or front matter."),
     ("data-series", "Data series",
      "The work is one record of a data series: datasets published separately that share an instrument and method."),
-    ("part", "Part",
-     "The work is declared part of another work in some other way: an article in an issue, a dataset in a "
-     "collection, a component of a project."),
     ("review", "Review",
      "The work reviews another work: an evaluation of that specific work by someone other than its authors, such as "
      "a peer review, preprint review or book review (a literature review article is the work type review, not this "
@@ -82,6 +86,16 @@ VOCAB = [
      "The work summarizes another work: it gives a condensed account of that work's content, separate from the work's "
      "own abstract, by its authors or anyone else (an abstracting service's abstract, a digest entry, a research "
      "highlight, a plain-language summary, an agent's summary)."),
+]
+
+# oxjob #2724: the part-of values retired on 7 Dec 2026. A row is published only while works still carry the value
+# (the night the new values land, this notebook may run before or after the build that writes them).
+RETIRED = [
+    ("volume", "Volume",
+     "The work is in a book or proceedings volume: a chapter, entry, front matter or paper of that volume."),
+    ("part", "Part",
+     "The work is declared part of another work in some other way: an article in an issue, a dataset in a "
+     "collection, a component of a project."),
 ]
 
 # The same link in standard vocabularies (vocabulary, term, url, match), per value. Keep in step with the help page.
@@ -117,11 +131,23 @@ STANDARD_TERMS = {
         ("Crossref", "references", _CROSSREF[2], "exact"),
         ("CiTO", "cites", "http://purl.org/spar/cito/cites", "exact"),
     ],
-    # DataCite's IsPublishedIn ("A is published inside B, but is independent of other things published inside B")
-    # fits a chapter in its book better than IsPartOf.
+    # oxjob #2724 (crosswalk of 27 vocabularies and 20 comparable graphs: that job's work/parthood_crosswalk.md and
+    # work/prior_art_graphs.md). DataCite's IsPublishedIn ("A is published inside B, but is independent of other
+    # things published inside B") is a subwork exactly; Wikidata's "published in", LC's "aggregated by" and RDA's
+    # "is aggregated by" say the same thing from the whole; every plain isPartOf is broader.
+    "subwork": [
+        ("DataCite", "IsPublishedIn", _DATACITE_DOCS + "#ispublishedin", "exact"),
+        ("Wikidata", "P1433", "https://www.wikidata.org/wiki/Property:P1433", "close"),
+        ("LC Relationship", "aggregatedby", "http://id.loc.gov/vocabulary/relationship/aggregatedby", "close"),
+        ("RDA", "is aggregated by", "http://rdaregistry.info/Elements/e/P20320", "close"),
+        _DCTERMS, _SCHEMA, _DATACITE, _CROSSREF,
+    ],
+    # LC's "contained in" (partof) is defined as a part essential to the whole; the plain isPartOf terms are broader.
+    "component": [("LC Relationship", "partof", "http://id.loc.gov/vocabulary/relationship/partof", "close")] + _PART_OF,
+    "data-series": _PART_OF + [("DCAT", "inSeries", "https://www.w3.org/ns/dcat#inSeries", "exact"),
+                               ("Wikidata", "P179", "https://www.wikidata.org/wiki/Property:P179", "close")],
+    # retired 7 Dec 2026 (oxjob #2724), kept for the night they may still be published
     "volume": [_DCTERMS, _SCHEMA, ("DataCite", "IsPublishedIn", _DATACITE_DOCS + "#ispublishedin", "close"), _CROSSREF],
-    "component": _PART_OF,
-    "data-series": _PART_OF + [("DCAT", "inSeries", "https://www.w3.org/ns/dcat#inSeries", "exact")],
     "part": _PART_OF,
     # oxjob #2481 (crosswalk of 24 vocabularies: that job's work/review_crosswalk.md): the four exact equivalents first,
     # then two broader terms. CiTO's reviews types a citation, so a literature review may use it for every paper it
@@ -236,13 +262,6 @@ print("Hash snapshot complete")
 # view, and the filter the record links to shows them all), once per kind.
 # Before the first End 2 End that carries the column, openalex_works has no parent_works: counts are 0 until then
 # instead of failing the common-entities job.
-spark.createDataFrame(
-    [(slug, name, desc, [dict(zip(("vocabulary", "term", "url", "match"), t)) for t in STANDARD_TERMS[slug]])
-     for slug, name, desc in VOCAB],
-    "slug STRING, display_name STRING, description STRING, "
-    "standard_terms ARRAY<STRUCT<vocabulary: STRING, term: STRING, url: STRING, match: STRING>>",
-).createOrReplaceTempView("work_relationship_vocab")
-
 if "parent_works" in spark.table("openalex.works.openalex_works").columns:
     counts_sql = """
         SELECT relationship AS slug, COUNT(*) AS works_count
@@ -283,6 +302,16 @@ summary_sql = """
     SELECT 'summary' AS slug, COUNT(DISTINCT origin_work_id) AS works_count
     FROM openalex.works.work_links WHERE relationship = 'summary'"""
 
+# oxjob #2724: a retired part-of value is published only while works still carry it.
+live_part_slugs = {r.slug for r in spark.sql(counts_sql).collect() if r.slug}
+vocab_rows = VOCAB + [row for row in RETIRED if row[0] in live_part_slugs]
+spark.createDataFrame(
+    [(slug, name, desc, [dict(zip(("vocabulary", "term", "url", "match"), t)) for t in STANDARD_TERMS[slug]])
+     for slug, name, desc in vocab_rows],
+    "slug STRING, display_name STRING, description STRING, "
+    "standard_terms ARRAY<STRUCT<vocabulary: STRING, term: STRING, url: STRING, match: STRING>>",
+).createOrReplaceTempView("work_relationship_vocab")
+
 spark.sql(f"""
 CREATE OR REPLACE TABLE {TABLE} AS
 WITH counts AS ({counts_sql} UNION ALL {citation_sql} UNION ALL {review_sql} UNION ALL {pull_notice_sql}
@@ -312,6 +341,8 @@ SELECT
          WHEN v.slug = 'translation' THEN TIMESTAMP '2026-11-23 00:00:00'
          -- summary (oxjob #2535): live 22 Nov 2026 CT (23 Nov UTC).
          WHEN v.slug = 'summary' THEN TIMESTAMP '2026-11-23 00:00:00'
+         -- subwork (oxjob #2724): the release of 7 Dec 2026.
+         WHEN v.slug = 'subwork' THEN TIMESTAMP '2026-12-07 00:00:00'
          ELSE TIMESTAMP '2026-11-14 00:00:00' END AS created_date,
     CAST(NULL AS TIMESTAMP) AS updated_date
 FROM work_relationship_vocab v
@@ -445,7 +476,7 @@ def write_index(client, index_name, rows):
 
 client = Elasticsearch(hosts=[ELASTIC_URL], max_retries=3, request_timeout=180)
 try:
-    rows = [r.asDict(True) for r in spark.table(TABLE).collect()]   # nine rows
+    rows = [r.asDict(True) for r in spark.table(TABLE).collect()]   # a dozen rows
     write_index(client, INDEX_NAME, rows)
     write_index(client, LINK_TYPES_INDEX, [as_link_type(r) for r in rows])
 finally:
