@@ -88,7 +88,8 @@ def one(sql):
 
 
 def pid_of(ids):
-    return f"regexp_replace(filter({ids}, x -> x.namespace = 'docs.parsed-pdf')[0].id, '\\\\.xml\\\\.gz$', '')"
+    # get(): NULL, not an error, on rows with no parse (Spark may evaluate this before the filter that drops them)
+    return f"regexp_replace(get(filter({ids}, x -> x.namespace = 'docs.parsed-pdf'), 0).id, '\\\\.xml\\\\.gz$', '')"
 
 
 def ref_structs(col):

@@ -20,7 +20,7 @@ resources:
         # the parse_pdfs pipeline run (~01:00 UTC), both of which write pdf_works.
         quartz_cron_expression: 0 0 16 * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       # failures reach Sentry through the Databricks bridge (ox-errors databricks); no email
       timeout_seconds: 14400
       max_concurrent_runs: 1

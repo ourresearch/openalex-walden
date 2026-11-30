@@ -9,7 +9,7 @@ USING (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY native_id ORDER 
        WHERE rn = 1) s
 ON t.native_id = s.native_id
 WHEN MATCHED AND t.references <=> s.new_references
-  AND regexp_replace(filter(t.ids, x -> x.namespace = 'docs.parsed-pdf')[0].id, '\\.xml\\.gz$', '') = s.pid
+  AND regexp_replace(get(filter(t.ids, x -> x.namespace = 'docs.parsed-pdf'), 0).id, '\\.xml\\.gz$', '') = s.pid
 THEN UPDATE SET t.references = CASE WHEN s.old_is_null THEN NULL ELSE filter(t.references, x -> false) END,
                 t.updated_date = current_date();
 
