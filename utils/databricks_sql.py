@@ -99,10 +99,9 @@ WAREHOUSE_SIZES = {
 
 DEFAULT_WAREHOUSE = "medium"
 
-# Every statement stops at 4 hours, 2 on the 3X-Large ($190/h): a stuck one costs at most ~$400 list on any size
-# (oxjob #2062; an unbounded X-Large statement ran 21.6 h, ~$2.4K, on 29-30 Nov, #2723).
-DEFAULT_STATEMENT_TIMEOUT_SECONDS = 4 * 3600
-STATEMENT_TIMEOUT_SECONDS = {"3xlarge": 2 * 3600}
+# Every statement stops after 1 hour on any size (oxjob #2062): in 30 days to 30 Nov, the longest run_query statement
+# that finished took 21 min, and an unbounded X-Large one ran 21.6 h (~$2.4K list, #2723).
+STATEMENT_TIMEOUT_SECONDS = 3600
 
 
 def get_connection(size: str = None, timeout_seconds: int = None):
@@ -113,7 +112,7 @@ def get_connection(size: str = None, timeout_seconds: int = None):
         size: Warehouse size - "small", "medium", "xlarge", "2xlarge", "3xlarge", or "4xlarge".
               Defaults to DEFAULT_WAREHOUSE. Falls back to DATABRICKS_HTTP_PATH
               if the sized env var is not set.
-        timeout_seconds: Stop a statement after this long instead of the size's safety stop
+        timeout_seconds: Stop a statement after this long instead of the 1-hour safety stop
               (STATEMENT_TIMEOUT_SECONDS), for a planned long build.
     """
     size = size or DEFAULT_WAREHOUSE
@@ -126,7 +125,7 @@ def get_connection(size: str = None, timeout_seconds: int = None):
         raise ValueError(f"No warehouse configured. Set {env_var} or DATABRICKS_HTTP_PATH in .env")
 
     host = os.getenv("DATABRICKS_HOST", "").replace("https://", "").replace("http://", "")
-    timeout = timeout_seconds or STATEMENT_TIMEOUT_SECONDS.get(size, DEFAULT_STATEMENT_TIMEOUT_SECONDS)
+    timeout = timeout_seconds or STATEMENT_TIMEOUT_SECONDS
     return sql.connect(
         server_hostname=host,
         http_path=http_path,
@@ -145,7 +144,7 @@ def run_query(query: str, params: dict = None, allow_writes: bool = False, size:
         params: Optional dict of parameters for parameterized queries
         allow_writes: If False (default), validates query is read-only before executing
         size: Warehouse size - "small", "medium", "xlarge", "2xlarge", "3xlarge", or "4xlarge"
-        timeout_seconds: Stop the statement after this long instead of the size's safety stop
+        timeout_seconds: Stop the statement after this long instead of the 1-hour safety stop
 
     Returns:
         List of dicts, one per row, with column names as keys
