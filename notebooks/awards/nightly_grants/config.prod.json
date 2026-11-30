@@ -18,7 +18,8 @@
     "openalex.awards.award_registry_lock",
     "openalex.awards.award_relations",
     "openalex.awards.work_award_list_audit",
-    "openalex.pdf.grobid_award_matches"
+    "openalex.pdf.grobid_award_matches",
+    "openalex.awards.work_funding_links"
   ],
   "outputs": {
     "awards": "openalex.awards.openalex_awards",
@@ -90,6 +91,15 @@
     "suppress": []
   },
   "list_bindings": "openalex.awards.award_list_bindings",
+  "funding_links": {
+    "output": "openalex.awards.work_funding_links",
+    "min_ratio": 0.98,
+    "inputs": {
+      "fulltext_work_funders": "openalex.works.fulltext_work_funders",
+      "funder_names_keep": "openalex.common.funder_names_keep",
+      "funder_reported_work_funders": "openalex.awards.funder_reported_work_funders"
+    }
+  },
   "org_id_rors": "openalex.awards.org_id_rors",
   "relations_drop_fuse": 0.01,
   "recipients_drop_fuse": 0.01,

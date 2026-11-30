@@ -195,8 +195,8 @@ def resolve_adds(c):
 
 
 def links_sql(c):
-    """Direct ADD links for work_links (same columns: work_id, stable_id, from_list)."""
-    return f"SELECT work_id,stable_id,true from_list FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED')"
+    """Direct ADD links for work_links (same columns: work_id, stable_id, from_list, source = the list's source, evidence = its name)."""
+    return f"SELECT work_id,stable_id,true from_list,source,list_name evidence FROM {c.r}list_add_resolved WHERE resolution IN ('OK','REDIRECTED')"
 
 
 def apply(c, survivors, move, unsuppressed):

@@ -1,0 +1,244 @@
+"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and the view work_funders serves exactly the
+(paper, funder) pairs End 2 End's funders step serves today.
+
+The equality test runs the real SQL on DuckDB: CreateWorksEnriched cell 19 as it is on main (its CTEs up to the GROUP BY, through
+sqlglot) against the builder's rows plus the view in sql/NIGHTLY-DDL.sql, on one fixture with every case cell 19 handles: a merged
+funder, a withdrawn funder, a text name off the keep list, a grant link a SUPPRESS list took out (it keeps its funder), a pinned
+list, GtR with and without a paper, the union's provenances, and one pair named by several legs."""
+import json
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "lib"))
+import funding_links  # noqa: E402
+import work_awards  # noqa: E402
+
+duckdb = pytest.importorskip("duckdb")
+sqlglot = pytest.importorskip("sqlglot")
+
+CELL19 = "".join(json.loads((ROOT.parents[1] / "end2end/CreateWorksEnriched.ipynb").read_text())["cells"][19]["source"])
+DDL = (ROOT / "sql/NIGHTLY-DDL.sql").read_text()
+F = "https://openalex.org/F"
+G = "https://openalex.org/G"
+
+
+class Row(dict):
+    __getattr__ = dict.__getitem__
+
+
+class DuckC:
+    """A Nightly stand-in on DuckDB: artifacts become tables named r+name, bind() makes {view}_v, swap() copies."""
+    def __init__(self, db):
+        self.db, self.r, self.counts, self.checks = db, "", {}, {}
+        self.config = {"funding_links": {"output": "work_funding_links", "inputs": {
+            "fulltext_work_funders": "openalex.works.fulltext_work_funders", "funder_names_keep": "openalex.common.funder_names_keep",
+            "funder_reported_work_funders": "openalex.awards.funder_reported_work_funders"}}, "family_min_ratio": 0.98}
+        self.swapped = {}
+
+    @staticmethod
+    def t(q):
+        return q.replace("LEFT ANTI JOIN", "ANTI JOIN").replace(":rid", "'r1'")
+
+    def sql(self, q):
+        try:
+            cur = self.db.execute(self.t(q))
+        except duckdb.CatalogException as exc:            # Spark's wording for a missing table
+            raise RuntimeError("[TABLE_OR_VIEW_NOT_FOUND] " + str(exc)) from exc
+        cols = [d[0] for d in cur.description]
+        rows = [Row(zip(cols, r)) for r in cur.fetchall()]
+        return type("Result", (), {"collect": lambda self: rows})()
+
+    def artifact(self, name, q, params=None):
+        self.db.execute(f"CREATE OR REPLACE TABLE {self.r}{name} AS {self.t(q)}")
+        return self.r + name
+
+    def zero(self, name, q):
+        rows = self.sql(f"SELECT * FROM ({q}) x LIMIT 20").collect()
+        self.checks[name] = not rows
+        if rows:
+            raise RuntimeError(name + repr(rows))
+
+    def count(self, name, relation):
+        self.counts[name] = n = self.sql(f"SELECT count(*) n FROM {relation} x").collect()[0].n
+        return n
+
+    def bind(self, view, relation):
+        self.db.execute(f"CREATE OR REPLACE VIEW {view}_v AS SELECT * FROM {relation}")
+
+    def require(self, condition, name):
+        if not condition:
+            raise RuntimeError(name)
+
+    def swap(self, mapping):
+        for dest, src in mapping.items():
+            self.db.execute(f"CREATE OR REPLACE TABLE {dest} AS SELECT * FROM {src}")
+            self.swapped[dest] = src
+
+
+def table(db, name, cols, rows):
+    db.execute(f"CREATE TABLE {name} ({cols})")
+    for r in rows:
+        db.execute(f"INSERT INTO {name} VALUES ({','.join('?' * len(r))})", r)
+
+
+def award(i, funder, name):
+    return {"id": G + str(i), "display_name": None, "funder_award_id": "n" + str(i), "funder_id": F + str(funder), "funder_display_name": name}
+
+
+def fixture():
+    db = duckdb.connect()
+    db.execute("ATTACH ':memory:' AS openalex")
+    for s in ("funders", "mid", "works", "common", "awards"):
+        db.execute(f"CREATE SCHEMA openalex.{s}")
+    # registry: 3 merged into 4; 5 withdrawn; 2 has no ROR
+    table(db, "openalex.funders.funders", "funder_id BIGINT, display_name VARCHAR, ror_id VARCHAR, merge_into_id BIGINT", [
+        (1, "NIH", "r1", None), (2, "NSF", None, None), (3, "Wellcome (old)", "r3", 4), (4, "Wellcome", "r4", None),
+        (5, "Withdrawn Org", None, None), (6, "JSPS", "r6", None), (7, "ANR", "r7", None)])
+    table(db, "openalex.funders.deleted_funders", "funder_id BIGINT", [(5,)])
+    table(db, "openalex.mid.work_funder", "paper_id BIGINT, funder_id BIGINT, award VARCHAR, award_ids VARCHAR[]",
+          [(10, 1, None, []), (11, 3, None, [])])
+    table(db, "openalex.works.fulltext_work_funders", "work_id BIGINT, funder_name VARCHAR, funder_display_name VARCHAR, funder_id VARCHAR, ror_id VARCHAR, doi VARCHAR", [
+        (12, "NSF", "NSF", F + "2", None, None), (12, "Wellcome Trust", "Wellcome", F + "3", None, None),
+        (13, "a name off the list", "NIH", F + "1", None, None), (14, "Withdrawn", "Withdrawn Org", F + "5", None, None),
+        (10, "NIH", "NIH", F + "1", None, None)])
+    table(db, "openalex.common.funder_names_keep", "name VARCHAR", [("NSF",), ("Wellcome Trust",), ("Withdrawn",), ("NIH",)])
+    table(db, "openalex.awards.gtr_awards", "id BIGINT, funder STRUCT(id VARCHAR, display_name VARCHAR), work_id BIGINT", [
+        (900, {"id": F + "4", "display_name": "Wellcome"}, 15), (901, {"id": F + "1", "display_name": "NIH"}, None)])
+    table(db, "openalex.awards.crossref_work_funders", "work_id BIGINT, funder_id BIGINT, award_ids VARCHAR[]", [(16, 2, ["a"]), (10, 1, [])])
+    table(db, "openalex.awards.funder_reported_work_funders", "work_id BIGINT, funder_id BIGINT, provenance VARCHAR", [
+        (17, 6, "kaken_work_funders"), (17, 6, "europepmc_work_funders"), (18, 7, "anr_work_funders"), (18, 3, "datacite_work_funders")])
+    table(db, "openalex.works.funder_work_survivors", "loser_work_id BIGINT, survivor_work_id BIGINT", [])
+    table(db, "openalex.works.openalex_works_build", "id BIGINT, funders STRUCT(id VARCHAR, display_name VARCHAR, ror VARCHAR)[]",
+          [(w, []) for w in range(10, 25)])
+    # tonight's grant links (work_awards.py scratch): 21 merged into 20; work 19's link to G501 is SUPPRESSed; G503 comes from a list
+    A = "work_id BIGINT, award STRUCT(id VARCHAR, display_name VARCHAR, funder_award_id VARCHAR, funder_id VARCHAR, funder_display_name VARCHAR), release_id VARCHAR"
+    table(db, "awards_candidate", "id BIGINT, funder STRUCT(id VARCHAR, display_name VARCHAR)", [
+        (500, {"id": F + "1", "display_name": "NIH"}), (501, {"id": F + "2", "display_name": "NSF"}),
+        (502, {"id": F + "3", "display_name": "Wellcome (old)"}), (503, {"id": F + "6", "display_name": "JSPS"})])
+    table(db, "work_links_moved", "work_id BIGINT, original_work_id BIGINT, stable_id BIGINT, from_list BOOLEAN, source VARCHAR, evidence VARCHAR", [
+        (20, 20, 500, False, "crossref_work_funders", "r01"), (20, 20, 500, False, "europepmc_work_funders", "r01"),
+        (20, 21, 502, False, "grobid", "x1"), (19, 19, 501, False, "pubmed_work_funders", "n5"),
+        (22, 22, 503, True, "kaken_direct_v1", "kaken_list"), (15, 15, 500, False, "gtr", None)])
+    table(db, "list_suppress_keyed", "list_name VARCHAR, work_id BIGINT, award_id BIGINT, reason VARCHAR, served_work_id BIGINT, award_url VARCHAR",
+          [("wrong_funder_w1", 19, 501, "wrong", 19, G + "501")])
+    served = [(20, award(500, 1, "NIH"), "r1"), (20, award(502, 3, "Wellcome (old)"), "r1"), (22, award(503, 6, "JSPS"), "r1"),
+              (15, award(500, 1, "NIH"), "r1")]
+    table(db, "work_awards_candidate", A, served)
+    table(db, "openalex.awards.work_awards", A, served)
+    table(db, "openalex.awards.work_award_list_audit", "action VARCHAR, status VARCHAR, served_work_id BIGINT, award STRUCT(id VARCHAR, display_name VARCHAR, funder_award_id VARCHAR, funder_id VARCHAR, funder_display_name VARCHAR)",
+          [("SUPPRESS", "REMOVED", 19, award(501, 2, "NSF"))])
+    for view, rel in (("work_funder", "openalex.mid.work_funder"), ("gtr", "openalex.awards.gtr_awards"),
+                      ("crossref_work_funders", "openalex.awards.crossref_work_funders"), ("live_funders", "openalex.funders.funders")):
+        db.execute(f"CREATE VIEW {view}_v AS SELECT * FROM {rel}")
+    return db
+
+
+def srt(rows):
+    return sorted(rows, key=lambda r: tuple((x is None, "" if x is None else x) for x in r))
+
+
+def old_pairs(db):
+    """Cell 19 on main, up to its GROUP BY (work, funder): the pairs it rolls into work.funders."""
+    head = CELL19.split("\nrolled_up AS (")[0].replace("%sql", "").rstrip().rstrip(",")
+    sql = sqlglot.transpile(head + "\nSELECT work_id, funder_id, display_name, ror FROM dedup", read="spark", write="duckdb")[0]
+    return srt(db.execute(sql).fetchall())
+
+
+def view_sql():
+    stmt = [s for s in DDL.split(";") if "CREATE OR REPLACE VIEW {P}work_funders" in s][0]
+    return stmt.split(" AS ", 1)[1].replace("{P}", "").replace("LEFT ANTI JOIN", "ANTI JOIN")
+
+
+def built():
+    db = fixture()
+    c = DuckC(db)
+    funding_links.run(c)
+    return db, c
+
+
+def test_the_view_serves_exactly_what_cell_19_serves():
+    db, c = built()
+    new = srt(db.execute(view_sql()).fetchall())
+    old = old_pairs(db)
+    assert new == old
+    assert old == [(10, F + "1", "NIH", "r1"), (11, F + "4", "Wellcome", "r4"), (12, F + "2", "NSF", None),
+                   (12, F + "4", "Wellcome", "r4"), (15, F + "1", "NIH", "r1"), (15, F + "4", "Wellcome", "r4"),
+                   (16, F + "2", "NSF", None), (17, F + "6", "JSPS", "r6"), (18, F + "4", "Wellcome", "r4"),
+                   (18, F + "7", "ANR", "r7"), (19, F + "2", "NSF", None), (20, F + "1", "NIH", "r1"),
+                   (20, F + "4", "Wellcome", "r4"), (22, F + "6", "JSPS", "r6")]
+
+
+def test_each_claim_is_a_row_with_its_source():
+    db, c = built()
+    rows = sorted(db.execute("SELECT work_id,target,funder_id,award_id,source,evidence,status,status_reason,release_id FROM work_funding_links").fetchall(),
+                  key=lambda r: tuple(str(x) for x in r))
+    assert (20, "award", 1, 500, "crossref_deposit", "r01", "served", None, "r1") in rows
+    assert (20, "award", 1, 500, "europepmc", "r01", "served", None, "r1") in rows        # one link, two sources: two rows
+    assert (20, "award", 4, 502, "fulltext", "x1", "served", None, "r1") in rows           # grant's funder 3 merged into 4
+    assert (19, "award", 2, 501, "pubmed", "n5", "suppressed", "wrong_funder_w1", "r1") in rows
+    assert (22, "award", 6, 503, "kaken_direct_v1", "kaken_list", "served", None, "r1") in rows   # a list keeps its own source
+    assert (15, "award", 1, 500, "gtr", None, "served", None, "r1") in rows
+    assert (10, "funder", 1, None, "legacy", None, "served", None, "r1") in rows
+    assert (10, "funder", 1, None, "fulltext", "NIH", "served", None, "r1") in rows
+    assert (10, "funder", 1, None, "crossref_deposit", None, "served", None, "r1") in rows
+    assert (11, "funder", 4, None, "legacy", None, "served", None, "r1") in rows
+    assert (15, "funder", 4, None, "gtr", "900", "served", None, "r1") in rows
+    assert (17, "funder", 6, None, "funder_list:kaken", None, "served", None, "r1") in rows
+    assert (17, "funder", 6, None, "europepmc", None, "served", None, "r1") in rows
+    assert (18, "funder", 7, None, "funder_list:anr_opendata", None, "served", None, "r1") in rows
+    assert (18, "funder", 4, None, "datacite_deposit", None, "served", None, "r1") in rows
+    assert (14, "funder", 5, None, "fulltext", "Withdrawn", "served", None, "r1") in rows   # the claim stays; the view drops the funder
+    assert not [r for r in rows if r[0] == 13]                                              # a name off the keep list is no claim
+    assert len(rows) == 19                                                                 # 13 funder rows, 6 grant rows
+    assert c.counts["funding_links_served_pairs"] == 15 and c.swapped == {"work_funding_links": "funding_links"}
+    assert c.checks == {"FUNDING_LINKS_AWARDS_EQUAL": True} and c.counts["funding_links_rows_without_ids"] == 0
+
+
+def test_an_unreadable_or_unknown_funder_id_is_kept_not_served_and_never_stops_the_night():
+    """The one deliberate difference from the old cell (0 such rows served on 30 Nov): it served a funder id the registry doesn't
+    hold under the paper's own name, and an unreadable id as it came. Here the row is kept and counted, and the view serves
+    neither, as it doesn't serve a withdrawn funder."""
+    db = fixture()
+    db.execute(f"INSERT INTO openalex.works.fulltext_work_funders VALUES (12, 'NSF', 'Odd', 'F2', NULL, NULL)")
+    db.execute("INSERT INTO openalex.awards.crossref_work_funders VALUES (16, 999, []), (16, NULL, [])")
+    old = set(old_pairs(db))
+    assert {(12, "F2", "Odd", None), (16, F + "999", None, None), (16, None, None, None)} <= old
+    c = DuckC(db)
+    funding_links.run(c)
+    assert c.counts["funding_links_rows_without_ids"] == 2                              # 'F2' and NULL; 999 is readable
+    assert srt(db.execute(view_sql()).fetchall()) == srt(old - {(12, "F2", "Odd", None), (16, F + "999", None, None), (16, None, None, None)})
+
+
+def test_served_grant_rows_must_equal_work_awards():
+    db = fixture()
+    db.execute(f"INSERT INTO work_awards_candidate VALUES (23, {{'id': '{G}504', 'display_name': NULL, 'funder_award_id': 'n', 'funder_id': '{F}1', 'funder_display_name': 'NIH'}}, 'r1')")
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_AWARDS_EQUAL"):
+        funding_links.run(DuckC(db))
+
+
+def test_a_drop_in_served_pairs_stops_the_publish():
+    db = fixture()
+    db.execute("CREATE TABLE work_funding_links AS SELECT 1::BIGINT work_id,'funder' AS target,f::BIGINT funder_id,NULL::BIGINT award_id,'x' AS source,"
+               "NULL evidence,'served' status,NULL status_reason,'r0' release_id FROM range(100, 200) t(f)")
+    c = DuckC(db)
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_PAIRS_DROP"):
+        funding_links.run(c)
+    assert not c.swapped
+
+
+def test_a_check_run_builds_and_publishes_nothing():
+    db = fixture()
+    c = DuckC(db)
+    c.config["stop_before_apply"] = True
+    funding_links.run(c)
+    assert not c.swapped and c.counts["funding_links_served_pairs"] == 15
+
+
+def test_every_leg_has_a_source_and_the_view_uses_the_builders_rule():
+    assert {leg[0] for leg in work_awards.LEGS} <= set(funding_links.SOURCE)
+    assert funding_links.SERVED in DDL
+    assert re.search(r"CREATE OR REPLACE VIEW \{P\}work_funders AS .*FROM \{P\}work_funding_links", DDL, re.S)

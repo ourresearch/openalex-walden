@@ -27,7 +27,7 @@ config["package_root"] = PACKAGE_ROOT
 sys.path.insert(0, os.path.join(PACKAGE_ROOT, "lib"))
 
 from nightly_runtime import Nightly
-import build_awards, work_awards, award_relations, award_usd, award_recipients, create_api, sync_awards, pdf_backfill
+import build_awards, work_awards, award_relations, award_usd, award_recipients, create_api, sync_awards, pdf_backfill, funding_links
 
 spark.conf.set("spark.sql.ansi.enabled", "false")   # the deployed chain ran with ANSI off
 c = Nightly(spark, config, dbutils.widgets.get("databricks_run_id") or None)
@@ -74,6 +74,18 @@ except BaseException as exc:
         c.finish("FAILED", f"{type(exc).__name__}: {exc}"[:4000])
     finally:
         raise
+
+# COMMAND ----------
+
+# Shadow (oxjob #2014): the funding links table, one row per funding claim with its source, built from tonight's links after the
+# night is public (a check run builds it in its own scratch and publishes nothing). Nothing reads it yet, so a failure is reported
+# here and never raised: it can't change tonight's result.
+if config.get("funding_links"):
+    try:
+        funding_links.run(c)
+    except Exception as exc:
+        c.counts["funding_links_error"] = f"{type(exc).__name__}: {exc}"[:2000]
+        print("funding_links (shadow) failed; tonight's grants are unaffected:", c.counts["funding_links_error"])
 
 # COMMAND ----------
 

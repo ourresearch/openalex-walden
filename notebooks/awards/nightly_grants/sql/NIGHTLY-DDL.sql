@@ -22,3 +22,15 @@ CREATE TABLE IF NOT EXISTS {P}award_list_bindings (list_name STRING NOT NULL, ac
   version BIGINT NOT NULL, expected_rows BIGINT NOT NULL, tolerance BIGINT, source STRING, columns_json STRING, filter_json STRING, priority INT,
   max_unresolved BIGINT, max_unmatched BIGINT, enabled BOOLEAN NOT NULL, active_from_night DATE NOT NULL, bound_at TIMESTAMP NOT NULL,
   bound_by STRING, note STRING) TBLPROPERTIES ('delta.appendOnly'='true');
+-- oxjob #2014 funding links (lib/funding_links.py): one row per funding claim with its source; the night swaps the table in. Created
+-- empty up front so the view below can be defined before the first night that writes it.
+CREATE TABLE IF NOT EXISTS {P}work_funding_links (work_id BIGINT, target STRING, funder_id BIGINT, award_id BIGINT, source STRING,
+  evidence STRING, status STRING, status_reason STRING, release_id STRING);
+-- The served (paper, funder) pairs, which End 2 End's funders step reads once it switches: every served row and the funder of a grant
+-- link a SUPPRESS list took out (funding_links.SERVED), with the registry's name and ROR; a funder the registry doesn't hold, or
+-- has withdrawn, is never served.
+CREATE OR REPLACE VIEW {P}work_funders AS SELECT l.work_id, concat('https://openalex.org/F', l.funder_id) id, f.display_name, f.ror_id ror
+  FROM (SELECT DISTINCT work_id, funder_id FROM {P}work_funding_links
+        WHERE funder_id IS NOT NULL AND (status = 'served' OR (target = 'award' AND status = 'suppressed'))) l
+  JOIN openalex.funders.funders f ON f.funder_id = l.funder_id
+  LEFT ANTI JOIN openalex.funders.deleted_funders d ON d.funder_id = l.funder_id;
