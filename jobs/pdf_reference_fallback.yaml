@@ -1,0 +1,53 @@
+resources:
+  jobs:
+    PDF_Reference_Fallback:
+      name: PDF Reference Fallback
+      description: |
+        oxjob #2354: reference lists for PDFs whose GROBID parse found none (GROBID misses lists under non-English
+        headings such as DAFTAR PUSTAKA or Список литературы). Reads pdf_works' change feed since the last good run, up
+        to the last version the night's reference tables saw; re-applies cached lists by parse id (no model call); for a
+        new parse whose work holds no reference list, cuts the text after the bibliography heading (UDF
+        openalex.pdf.pdf_reference_fallback_region) and has Claude Haiku 5.5 split it, every string checked against the
+        PDF text (frozen v3 code, notebooks/references/pdf_reference_fallback). One MERGE into openalex.pdf.pdf_works;
+        the next End 2 End files the strings and the nightly matcher links them. Tables: openalex.pdf.pdf_reference_fallback
+        (cache), _runs, _writes. Caps: max_usd of model spend per run (the rest waits as deferred), max_apply rows
+        written (a bigger run fails, writing nothing: pre-clear the night first).
+        Revert: pause this job (here), then notebooks/references/pdf_reference_fallback/revert_run.sql.
+      schedule:
+        # 16:00 UTC: after the night's reference tables are rebuilt, clear of PDF_Ingest_DLT (03:00 UTC End 2 End) and
+        # the parse_pdfs pipeline run (~01:00 UTC), both of which write pdf_works.
+        quartz_cron_expression: 0 0 16 * * ?
+        timezone_id: UTC
+        pause_status: PAUSED
+      # failures reach Sentry through the Databricks bridge (ox-errors databricks); no email
+      timeout_seconds: 14400
+      max_concurrent_runs: 1
+      parameters:
+        - name: dry_run
+          default: "0"
+        - name: max_usd
+          default: "60"
+        - name: max_apply
+          default: "400000"
+      tasks:
+        - task_key: PDF_Reference_Fallback
+          spark_python_task:
+            python_file: notebooks/references/pdf_reference_fallback/PdfReferenceFallback.py
+            source: GIT
+            parameters: ["--dry-run", "{{job.parameters.dry_run}}", "--max-usd", "{{job.parameters.max_usd}}",
+                         "--max-apply", "{{job.parameters.max_apply}}"]
+          environment_key: Default
+          timeout_seconds: 7200
+          # a retry repeats the run from the same window: parses that fired are re-applied from the cache, no new spend
+          max_retries: 1
+          min_retry_interval_millis: 600000
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - anthropic
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
