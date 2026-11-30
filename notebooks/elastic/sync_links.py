@@ -3,8 +3,10 @@
 # MAGIC # Sync work links to Elasticsearch (oxjob #1490)
 # MAGIC
 # MAGIC `openalex.works.work_links` (built by `notebooks/end2end/CreateWorkLinks`) -> the `links` index: one doc per link,
-# MAGIC three keyword fields, `origin`, `target` and `relationship`, as full URLs. `_id` = `origin|target|relationship`
-# MAGIC (the W digits and the relationship value), so a link always lands on the same doc.
+# MAGIC three keyword fields, `origin`, `target` and `link_type` (a /link-types id), as full URLs. `_id` =
+# MAGIC `origin|target|relationship` (the W digits and work_links' relationship value), so a link always lands on the same
+# MAGIC doc. An index made before links-v3 has `relationship` (a /relationships id) in place of `link_type`; the kind is
+# MAGIC written under whichever of the two the index's mapping has.
 # MAGIC
 # MAGIC `openalex.works.work_links_indexed` holds what the index has. Each run: links in `work_links` and not in it are
 # MAGIC indexed, links in it and not in `work_links` are deleted, and after each chunk it takes the links the index
@@ -80,14 +82,15 @@ print(f"mode={MODE} index={INDEX} state={STATE_TABLE} cap={CAP} writers={WRITERS
 
 # The index, created on its first run, kept slim: three keyword fields, no text, no analyzers. (No synthetic _source:
 # this cluster turns it into stored _source; links-v1 asked for it and got stored, checked 22 Nov 2026.)
-# 20 primary shards, ~190M links each (links-v1 had 10 at ~374M, over Elastic's ~200M-docs-per-shard guidance).
+# 40 primary shards, ~90M links each (links-v2's 20 held ~186M each, near Elastic's ~200M-docs-per-shard guidance
+# that AutoOps flags; Casey, 26 Nov 2026).
 # Stored in order by target, then origin, so a work's incoming links sit together and sorted lookups stay fast.
 # Built with no replica and no refresh; once full, set number_of_replicas 1 and refresh_interval 30s by hand.
 INDEX_BODY = {
-    "settings": {"index": {"number_of_shards": 20, "number_of_replicas": 0, "refresh_interval": "-1",
+    "settings": {"index": {"number_of_shards": 40, "number_of_replicas": 0, "refresh_interval": "-1",
                            **({"sort": {"field": SORT, "order": ["asc"] * len(SORT)}} if SORT else {})}},
     "mappings": {"dynamic": "strict", "properties": {
-        "origin": {"type": "keyword"}, "target": {"type": "keyword"}, "relationship": {"type": "keyword"}}},
+        "origin": {"type": "keyword"}, "target": {"type": "keyword"}, "link_type": {"type": "keyword"}}},
 }
 
 
@@ -96,6 +99,7 @@ def es_client():
                          http_compress=True)
 
 
+KIND_FIELD, KIND_URL = "link_type", "https://openalex.org/link-types/"
 if not DRY_RUN:
     client = es_client()
     try:
@@ -105,8 +109,11 @@ if not DRY_RUN:
         if not client.indices.exists_alias(name=ALIAS):
             client.indices.put_alias(index=INDEX, name=ALIAS)
             print(f"Alias {ALIAS} -> {INDEX}")
+        if "relationship" in client.indices.get_mapping(index=INDEX)[INDEX]["mappings"]["properties"]:
+            KIND_FIELD, KIND_URL = "relationship", "https://openalex.org/relationships/"
     finally:
         client.close()
+print(f"{INDEX} stores the kind as {KIND_FIELD}")
 spark.sql(f"CREATE TABLE IF NOT EXISTS {STATE_TABLE} (origin_work_id BIGINT, target_work_id BIGINT, relationship STRING)")
 
 # COMMAND ----------
@@ -167,7 +174,7 @@ def send(idx, rows):
                 yield {"_op_type": "index", "_index": INDEX, "_id": doc_id, "_source": {
                     "origin": f"https://openalex.org/W{r.origin_work_id}",
                     "target": f"https://openalex.org/W{r.target_work_id}",
-                    "relationship": f"https://openalex.org/relationships/{r.relationship}"}}
+                    KIND_FIELD: KIND_URL + r.relationship}}
 
     try:
         for success, info in helpers.streaming_bulk(client, actions(), chunk_size=BULK, raise_on_error=False,
