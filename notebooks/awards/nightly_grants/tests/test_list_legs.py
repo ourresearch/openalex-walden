@@ -300,10 +300,10 @@ def test_runtime_accepts_the_optional_audit_output():
 
 
 def test_works_funders_keep_the_funder_of_a_suppressed_link():
-    nb = json.loads((ROOT.parents[1] / "end2end" / "CreateWorksEnriched.ipynb").read_text())
-    cell = next("".join(c["source"]) for c in nb["cells"] if "from_work_awards AS" in "".join(c["source"]))
-    block = cell[cell.index("from_work_awards AS"):cell.index("from_funder_reported AS")]
-    assert "openalex.awards.work_award_list_audit" in block and "action = 'SUPPRESS' AND status = 'REMOVED'" in block
+    # End 2 End's funders step reads the view work_funders (oxjob #2014): a grant row a SUPPRESS list took out keeps its funder
+    # there (funding_links.SERVED; tests/test_funding_links.py runs it: work 19 keeps NSF)
+    import funding_links
+    assert "(target = 'award' AND status = 'suppressed')" in funding_links.SERVED
 
 
 def test_audit_ddl_matches_the_columns_the_night_writes():
@@ -331,8 +331,6 @@ def test_every_query_on_list_audit_names_real_columns():
         pass
     for m in re.finditer(r"count\(DISTINCT ([a-z_]+),([a-z_]+)\) n FROM \{(?:r\}list_audit|audit\})", src):
         assert {m.group(1), m.group(2)} <= cols, m.group(0)
-    nb = (ROOT.parents[1] / "end2end" / "CreateWorksEnriched.ipynb").read_text()
-    assert "SELECT served_work_id, award FROM openalex.awards.work_award_list_audit" in nb
 
 
 def test_conflict_check_covers_both_add_kinds_and_dropped_is_gated():

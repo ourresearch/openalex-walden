@@ -42,6 +42,7 @@ try:
     c.bind_inputs()
     build_awards.run(c)
     work_awards.run(c)
+    links = funding_links.run(c) if config.get("funding_links") else None   # one row per funding claim; End 2 End's funders read it
     award_relations.run(c)                        # sub-award links onto awards_candidate (no work-link change)
     award_usd.run(c)                              # amount_usd + basis (start-date rate; `amount` untouched)
     award_recipients.run(c)                       # recipient countries / regions from award_recipients_raw (uses amount_usd)
@@ -62,6 +63,7 @@ try:
         c.swap({**({o["list_audit"]: first} if first else {}),
                 o["awards"]: c.r + "awards_candidate", o["aliases"]: c.r + "aliases_candidate",
                 o["work_awards"]: c.r + "work_awards_candidate", o["api"]: c.r + "api_candidate",
+                **({config["funding_links"]["output"]: links} if links else {}),
                 **({o["relations"]: c.r + "relations_candidate"} if "relations" in o else {})})
         if first:
             c.swap({o["list_audit"]: c.r + "list_audit"})
@@ -74,18 +76,6 @@ except BaseException as exc:
         c.finish("FAILED", f"{type(exc).__name__}: {exc}"[:4000])
     finally:
         raise
-
-# COMMAND ----------
-
-# Shadow (oxjob #2014): the funding links table, one row per funding claim with its source, built from tonight's links after the
-# night is public (a check run builds it in its own scratch and publishes nothing). Nothing reads it yet, so a failure is reported
-# here and never raised: it can't change tonight's result.
-if config.get("funding_links"):
-    try:
-        funding_links.run(c)
-    except Exception as exc:
-        c.counts["funding_links_error"] = f"{type(exc).__name__}: {exc}"[:2000]
-        print("funding_links (shadow) failed; tonight's grants are unaffected:", c.counts["funding_links_error"])
 
 # COMMAND ----------
 

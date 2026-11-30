@@ -215,7 +215,7 @@ def test_crossref_registry_id_purge_complete():
 # Crossref deposits: a ROR in a Crossref deposit is never used to decide a funder. Paper links see deposit funders only
 # through the Crossref ingest, which writes each funder's ROR as NULL (0 of 43,384,097 deposit funder references carried
 # one on 23 Nov 2026, dev). Of the files that read whole Crossref deposits, only the grant-record reader reads a funder's
-# id list (End 2 End's enrichment step reads our own funder ids, never a deposit's). A grant DOI is registered by the funder itself, and Kyle's grant-DOI direction (DIRECTION-19NOV.md section 2) says to use
+# id list (End 2 End's enrichment step reads no funder ids since oxjob #2014). A grant DOI is registered by the funder itself, and Kyle's grant-DOI direction (DIRECTION-19NOV.md section 2) says to use
 # a ROR in the record when present; whether decision 6 covers grant records too is open (#2373 ORDER.md).
 # DataCite deposits: the ROR is trusted, so the DataCite ingest keeps ROR-typed funder ids and its reader tries them first.
 CROSSREF_INGEST = "notebooks/ingest/Crossref.py"
@@ -223,7 +223,6 @@ RAW_CROSSREF = re.compile(r"crossref_items|crossref_exploded|crossref_deduplicat
 FUNDER_ID_READ = re.compile(r"""(?i)\bfun(der)?\w*["'\])\[\d\s]*(\[["']id["']\]|\.id\b|\[["']id-type)|\bfun(der)?\w*[^\n]*id-type""")
 FUNDER_ID_READERS = {   # files that read raw Crossref tables AND read some funder's id list, and why that is allowed
     "notebooks/awards/CreateCrossrefAwards.ipynb": "grant records, registered by the funder itself (open question, see above)",
-    "notebooks/end2end/CreateWorksEnriched.ipynb": "reads OpenAlex funder ids (g.funder.id, e.funder.id), never a deposit's",
 }
 
 

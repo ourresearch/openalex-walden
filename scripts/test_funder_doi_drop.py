@@ -48,13 +48,12 @@ def test_awards_funder_doi_unchanged():
 
 
 def test_works_funders_drop_withdrawn():
-    cell = next(s for s in cells('notebooks/end2end/CreateWorksEnriched.ipynb') if '1) Build rolled funders' in s)
-    assert 'FROM openalex.funders.deleted_funders' in cell
-    assert 'LEFT ANTI JOIN withdrawn_funders x ON x.funder_id = work_projected.funder_id' in cell
-    assert 'USING (SELECT work_id, funders FROM rolled_up UNION ALL SELECT work_id, funders FROM withdrawn_only) AS source' in cell
-    assert 'LEFT ANTI JOIN rolled_up r ON r.work_id = w.id' in cell
-    # Spark: a JOIN may not follow LATERAL VIEW in one FROM clause (the first draft did; dev parse caught it)
-    assert not re.search(r'LATERAL VIEW[^\n]*\n\s*(LEFT |RIGHT |INNER )?(SEMI |ANTI )?JOIN', cell)
+    # End 2 End's funders step reads the view work_funders (oxjob #2014), and the view drops withdrawn funders
+    cell = next(s for s in cells('notebooks/end2end/CreateWorksEnriched.ipynb') if 'FROM openalex.awards.work_funders f' in s)
+    assert 'MERGE INTO openalex.works.openalex_works_build AS target' in cell
+    ddl = (ROOT / 'notebooks/awards/nightly_grants/sql/NIGHTLY-DDL.sql').read_text()
+    view = ddl[ddl.index('CREATE OR REPLACE VIEW {P}work_funders'):]
+    assert 'LEFT ANTI JOIN openalex.funders.deleted_funders d ON d.funder_id = l.funder_id' in view[:view.index(';')]
 
 
 # The ES stale-delete cap exemption is tested with the merge-redirect cell in notebooks/elastic/tests/test_sync_funders_merge_redirects.py

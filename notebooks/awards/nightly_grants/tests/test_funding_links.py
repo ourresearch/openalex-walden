@@ -1,10 +1,11 @@
-"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and the view work_funders serves exactly the
-(paper, funder) pairs End 2 End's funders step serves today.
+"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and End 2 End's funders step (CreateWorksEnriched
+cell 19) serves the view work_funders over it.
 
-The equality test runs the real SQL on DuckDB: CreateWorksEnriched cell 19 as it is on main (its CTEs up to the GROUP BY, through
-sqlglot) against the builder's rows plus the view in sql/NIGHTLY-DDL.sql, on one fixture with every case cell 19 handles: a merged
-funder, a withdrawn funder, a text name off the keep list, a grant link a SUPPRESS list took out (it keeps its funder), a pinned
-list, GtR with and without a paper, the union's provenances, and one pair named by several legs."""
+The serving tests run the real SQL on DuckDB (the builder, the view in sql/NIGHTLY-DDL.sql, and cell 19's redirect step through
+sqlglot) on one fixture with every case the old six-leg cell 19 handled: a merged funder, a withdrawn funder, a text name off the
+keep list, a grant link a SUPPRESS list took out (it keeps its funder), a pinned list, GtR with and without a paper, the union's
+provenances, and one pair named by several legs. EXPECTED is what the old cell 19 gave on this fixture (asserted equal at 820bfa1f,
+before the switch); on 30 Nov's real inputs the two gave the same work.funders for all 38,383,112 works (oxjob #2014 COMPARE)."""
 import json
 import re
 import sys
@@ -137,15 +138,17 @@ def fixture():
     return db
 
 
-def srt(rows):
-    return sorted(rows, key=lambda r: tuple((x is None, "" if x is None else x) for x in r))
+EXPECTED = [(10, F + "1", "NIH", "r1"), (11, F + "4", "Wellcome", "r4"), (12, F + "2", "NSF", None), (12, F + "4", "Wellcome", "r4"),
+            (15, F + "1", "NIH", "r1"), (15, F + "4", "Wellcome", "r4"), (16, F + "2", "NSF", None), (17, F + "6", "JSPS", "r6"),
+            (18, F + "4", "Wellcome", "r4"), (18, F + "7", "ANR", "r7"), (19, F + "2", "NSF", None), (20, F + "1", "NIH", "r1"),
+            (20, F + "4", "Wellcome", "r4"), (22, F + "6", "JSPS", "r6")]
 
 
-def old_pairs(db):
-    """Cell 19 on main, up to its GROUP BY (work, funder): the pairs it rolls into work.funders."""
-    head = CELL19.split("\nrolled_up AS (")[0].replace("%sql", "").rstrip().rstrip(",")
-    sql = sqlglot.transpile(head + "\nSELECT work_id, funder_id, display_name, ror FROM dedup", read="spark", write="duckdb")[0]
-    return srt(db.execute(sql).fetchall())
+def cell19_pairs(db):
+    """Cell 19's (work, funder) pairs after tonight's work redirects, before it rolls them into work.funders arrays."""
+    head = CELL19.split("\nMERGE INTO")[0].replace("%sql", "")
+    sql = sqlglot.transpile(head + "\nSELECT DISTINCT work_id, id, display_name, ror FROM projected", read="spark", write="duckdb")[0]
+    return sorted(db.execute(sql).fetchall())
 
 
 def view_sql():
@@ -154,26 +157,32 @@ def view_sql():
 
 
 def built():
+    """The builder, then what the night's swap and the one-time DDL do: the table and the view End 2 End reads."""
     db = fixture()
     c = DuckC(db)
-    funding_links.run(c)
-    return db, c
+    links = funding_links.run(c)
+    db.execute(f"CREATE TABLE work_funding_links AS SELECT * FROM {links}")
+    db.execute(f"CREATE VIEW openalex.awards.work_funders AS {view_sql()}")
+    return db, c, links
 
 
-def test_the_view_serves_exactly_what_cell_19_serves():
-    db, c = built()
-    new = srt(db.execute(view_sql()).fetchall())
-    old = old_pairs(db)
-    assert new == old
-    assert old == [(10, F + "1", "NIH", "r1"), (11, F + "4", "Wellcome", "r4"), (12, F + "2", "NSF", None),
-                   (12, F + "4", "Wellcome", "r4"), (15, F + "1", "NIH", "r1"), (15, F + "4", "Wellcome", "r4"),
-                   (16, F + "2", "NSF", None), (17, F + "6", "JSPS", "r6"), (18, F + "4", "Wellcome", "r4"),
-                   (18, F + "7", "ANR", "r7"), (19, F + "2", "NSF", None), (20, F + "1", "NIH", "r1"),
-                   (20, F + "4", "Wellcome", "r4"), (22, F + "6", "JSPS", "r6")]
+def test_cell_19_serves_what_the_six_legs_served():
+    db, c, links = built()
+    assert sorted(db.execute(view_sql()).fetchall()) == EXPECTED
+    assert cell19_pairs(db) == EXPECTED
+
+
+def test_cell_19_still_applies_tonights_work_redirects():
+    """A merged-away paper's funders move to its survivor; while the loser is still a live row it keeps them too (as before)."""
+    db, c, links = built()
+    db.execute("INSERT INTO openalex.works.funder_work_survivors VALUES (12, 23), (16, 24)")
+    db.execute("DELETE FROM openalex.works.openalex_works_build WHERE id = 16")
+    moved = [(23, F + "2", "NSF", None), (23, F + "4", "Wellcome", "r4"), (24, F + "2", "NSF", None)]
+    assert cell19_pairs(db) == sorted([p for p in EXPECTED if p[0] != 16] + moved)
 
 
 def test_each_claim_is_a_row_with_its_source():
-    db, c = built()
+    db, c, links = built()
     rows = sorted(db.execute("SELECT work_id,target,funder_id,award_id,source,evidence,status,status_reason,release_id FROM work_funding_links").fetchall(),
                   key=lambda r: tuple(str(x) for x in r))
     assert (20, "award", 1, 500, "crossref_deposit", "r01", "served", None, "r1") in rows
@@ -194,23 +203,23 @@ def test_each_claim_is_a_row_with_its_source():
     assert (14, "funder", 5, None, "fulltext", "Withdrawn", "served", None, "r1") in rows   # the claim stays; the view drops the funder
     assert not [r for r in rows if r[0] == 13]                                              # a name off the keep list is no claim
     assert len(rows) == 19                                                                 # 13 funder rows, 6 grant rows
-    assert c.counts["funding_links_served_pairs"] == 15 and c.swapped == {"work_funding_links": "funding_links"}
+    assert c.counts["funding_links_served_pairs"] == 15 and links == "funding_links" and not c.swapped   # NightlyGrants swaps it
     assert c.checks == {"FUNDING_LINKS_AWARDS_EQUAL": True} and c.counts["funding_links_rows_without_ids"] == 0
 
 
 def test_an_unreadable_or_unknown_funder_id_is_kept_not_served_and_never_stops_the_night():
-    """The one deliberate difference from the old cell (0 such rows served on 30 Nov): it served a funder id the registry doesn't
-    hold under the paper's own name, and an unreadable id as it came. Here the row is kept and counted, and the view serves
+    """The one deliberate difference from the old six-leg cell (0 such rows served on 30 Nov): it served a funder id the registry
+    doesn't hold under the paper's own name, and an unreadable id as it came. Here the row is kept and counted, and the view serves
     neither, as it doesn't serve a withdrawn funder."""
     db = fixture()
-    db.execute(f"INSERT INTO openalex.works.fulltext_work_funders VALUES (12, 'NSF', 'Odd', 'F2', NULL, NULL)")
+    db.execute("INSERT INTO openalex.works.fulltext_work_funders VALUES (12, 'NSF', 'Odd', 'F2', NULL, NULL)")
     db.execute("INSERT INTO openalex.awards.crossref_work_funders VALUES (16, 999, []), (16, NULL, [])")
-    old = set(old_pairs(db))
-    assert {(12, "F2", "Odd", None), (16, F + "999", None, None), (16, None, None, None)} <= old
     c = DuckC(db)
-    funding_links.run(c)
+    links = funding_links.run(c)
     assert c.counts["funding_links_rows_without_ids"] == 2                              # 'F2' and NULL; 999 is readable
-    assert srt(db.execute(view_sql()).fetchall()) == srt(old - {(12, "F2", "Odd", None), (16, F + "999", None, None), (16, None, None, None)})
+    assert db.execute(f"SELECT count(*) FROM {links} WHERE work_id = 16 AND funder_id = 999").fetchone()[0] == 1
+    db.execute(f"CREATE TABLE work_funding_links AS SELECT * FROM {links}")
+    assert sorted(db.execute(view_sql()).fetchall(), key=repr) == sorted(EXPECTED, key=repr)
 
 
 def test_served_grant_rows_must_equal_work_awards():
@@ -234,8 +243,7 @@ def test_a_check_run_builds_and_publishes_nothing():
     db = fixture()
     c = DuckC(db)
     c.config["stop_before_apply"] = True
-    funding_links.run(c)
-    assert not c.swapped and c.counts["funding_links_served_pairs"] == 15
+    assert funding_links.run(c) == "funding_links" and c.counts["funding_links_served_pairs"] == 15
 
 
 def test_every_leg_has_a_source_and_the_view_uses_the_builders_rule():

@@ -13,7 +13,8 @@ record), status ('served' | 'suppressed'), status_reason (the SUPPRESS list), re
     with each row's own provenance as its source.
 The view (sql/NIGHTLY-DDL.sql) adds the serving rules for a funder: its name and ROR come from the registry, and a funder the
 registry doesn't hold, or has withdrawn, is never served. A row whose funder id can't be read (or no work) is kept and counted, not
-served, and never stops the night. Shadow: NightlyGrants.py runs this after the night is public; nothing reads the table yet."""
+served, and never stops the night. End 2 End's funders step reads the view; NightlyGrants.py builds this right after work_awards,
+gated before any state change, and publishes it in the same swap as work_awards."""
 import list_legs
 
 # the leg (work_awards.LEGS view, 'gtr') or union provenance -> the source that made the claim; a pinned list keeps its own source
@@ -60,6 +61,7 @@ PAIRS = "SELECT DISTINCT work_id,funder_id FROM {} WHERE " + SERVED
 
 
 def run(c):
+    """Builds and gates tonight's table; returns it for the night's swap."""
     cfg = c.config["funding_links"]
     for view, relation in cfg["inputs"].items():               # fulltext_work_funders, funder_names_keep, funder_reported_work_funders
         c.bind(view, relation)
@@ -84,5 +86,4 @@ def run(c):
     c.counts['funding_links_served_pairs_before'] = before
     ratio = float(cfg.get("min_ratio", 0.98))
     c.require(pairs >= ratio * before, f"FUNDING_LINKS_PAIRS_DROP: {before} -> {pairs} (ratio {ratio})")
-    if not c.config.get("stop_before_apply"):
-        c.swap({cfg['output']: links})
+    return links
