@@ -2,14 +2,19 @@ resources:
   jobs:
     ArXiv_PDF_Sweep:
       name: arXiv PDF Sweep
-      # oxjob #1987: every arXiv record gets its PDF, whatever TaxiCab's windows missed. Daily at 22:00 UTC, so its PDFs
-      # are inside the 00:30 UTC Parse PDFs run's 3-day window and reach the 03:00 UTC End 2 End the same night.
+      # oxjob #1987: every arXiv record gets its PDF, whatever TaxiCab's windows missed. oxjob #2747: it also takes the
+      # day's new papers the same evening (min_age_hours 0; was 48 to let TaxiCab go first). TaxiCab reached their PDFs
+      # via the landing page only the next morning (UTC), after the 00:30 UTC Parse PDFs run, so each new paper lost a
+      # day; TaxiCab Landing Page PDFs skips a record once the sweep has stored its PDF, so arxiv.org gets no extra
+      # requests. Daily at 20:00 UTC (was 22:00): the day's records are in repo_works by the ~18:40 UTC Repo merge, and
+      # rows are written at the end of the run, so a full run (cap 3,000 at one request per 3 s, ~2.5 h) still ends
+      # before Parse PDFs starts and its PDFs reach the 03:00 UTC End 2 End the same night.
       max_concurrent_runs: 1
       email_notifications:
         on_failure:
           - casey@ourresearch.org
       schedule:
-        quartz_cron_expression: "0 0 22 * * ?"
+        quartz_cron_expression: "0 0 20 * * ?"
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
@@ -48,7 +53,7 @@ resources:
         - name: max_records
           default: "50000"
         - name: min_age_hours
-          default: "48"
+          default: "0"
         - name: retry_days
           default: "7"
         - name: arxiv_limit
