@@ -341,7 +341,7 @@ def rename_sql(tag, end):
 
 def test_rename_is_set_based_and_writes_only_name_fields():
     s = CELLS[cell('-- Apply reviewed edits')]
-    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias') ORDER BY row_no DO" in s   # not looped row by row
+    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias', 'set_ror') ORDER BY row_no DO" in s   # not looped row by row
     assert "edit.action = 'rename'" not in s
     assert s.index('END FOR;') < s.index('-- edit_rename_check') < s.index('-- edit_rename:') < s.rindex('END;')
     u = rename_sql('-- edit_rename:', '-- edit_drop_alias_check')
@@ -555,3 +555,67 @@ def test_publish_compat_serves_the_registry_ror():
     assert ("CASE WHEN v41.j IS NOT NULL AND lower(regexp_extract(get_json_object(v41.j, '$.ror_id'), '([0-9a-z]{9})/*$', 1)) <=> "
             "lower(regexp_extract(f.ror_id, '([0-9a-z]{9})/*$', 1)) THEN get_json_object(v41.j, '$.ror_id') ELSE f.ror_id END ror_id") in s
     assert "CASE WHEN v41.j IS NOT NULL THEN get_json_object(v41.j, '$.ror_id') ELSE f.ror_id END ror_id" not in s
+
+
+def test_set_ror_is_set_based():
+    """oxjob #2373 (funder-catalogue, kit C): set_ror rows are one check and four statements after the loop, not five statements a
+    row inside it (228 rows took ~25 minutes a night in the kit C rehearsal)."""
+    s = CELLS[cell('-- Apply reviewed edits')]
+    assert "edit.action = 'set_ror'" not in s
+    assert s.index('END FOR;') < s.index('-- edit_set_ror_check') < s.index('-- edit_set_ror:') < s.index('-- edit_set_ror_demote') \
+        < s.index('-- edit_set_ror_old') < s.index('-- edit_set_ror_id') < s.index('-- edit_rename_check')
+    assert rename_sql('-- edit_set_ror:', '-- edit_rename_check').count('MERGE INTO') == 4
+
+
+def test_set_ror_behaviour():
+    """The set-based set_ror, transpiled to DuckDB on toy stage tables: the funder takes the reviewed ROR as primary, another funder
+    that carried it as primary keeps it as secondary, the funder's old ROR id becomes cleared history, the ROR id row moves to the
+    funder (or is added); a second run writes nothing. The check stops on an inactive funder, a funder or ROR named twice, and a
+    funder that a clear_ror row also names."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+
+    def sql(tag, end):
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
+        out = []
+        for st in [x for x in q.split(';') if x.strip()]:
+            t = sqlglot.parse_one(st.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
+            out.append(re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', t))
+        return out
+    check = sql('-- edit_set_ror_check', '-- edit_set_ror:')[0]
+    writes = sql('-- edit_set_ror:', '-- edit_rename_check')
+
+    def stage(extra=()):
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, ror_primary BOOLEAN, '
+                    'updated_date TIMESTAMP, run_id VARCHAR)')
+        con.execute("INSERT INTO fuse_stage_funder VALUES (1, 'active', 'https://ror.org/oldrid111', true, TIMESTAMP '2026-01-01', 'old'), "
+                    "(2, 'active', 'https://ror.org/newrid111', true, TIMESTAMP '2026-01-01', 'old'), (3, 'active', NULL, NULL, TIMESTAMP '2026-01-01', 'old'), "
+                    "(4, 'merged', NULL, NULL, TIMESTAMP '2026-01-01', 'old')")
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder_id (id_type VARCHAR, id_value VARCHAR, funder_id BIGINT, origin_funder_id BIGINT, '
+                    'is_primary BOOLEAN, source VARCHAR, added_at TIMESTAMP, run_id VARCHAR)')
+        con.execute("INSERT INTO fuse_stage_funder_id VALUES ('ror', 'oldrid111', 1, 1, true, 'seed', TIMESTAMP '2026-01-01', 'old'), "
+                    "('ror', 'newrid111', 2, 2, true, 'seed', TIMESTAMP '2026-01-01', 'old'), ('name', 'x', 1, 1, false, 'seed', TIMESTAMP '2026-01-01', 'old')")
+        rows = [(0, 'set_ror', 1, None, 'newrid111'), (1, 'set_ror', 3, None, 'freerid33')] + list(extra)
+        con.execute('CREATE OR REPLACE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR, ror_rid VARCHAR)')
+        con.executemany('INSERT INTO registry_edits VALUES (?, ?, ?, ?, ?)', rows)
+
+    stage()
+    assert con.execute(check).fetchone()[0] is True
+    for run in (1, 2):
+        for w in writes:
+            con.execute(w)
+        f = {r[0]: r[1:] for r in con.execute('SELECT funder_id, ror_id, ror_primary FROM fuse_stage_funder').fetchall()}
+        assert f[1] == ('https://ror.org/newrid111', True) and f[2] == ('https://ror.org/newrid111', False), (run, f)
+        assert f[3] == ('https://ror.org/freerid33', True) and f[4] == (None, None)
+        ids = sorted(con.execute('SELECT id_type, id_value, funder_id FROM fuse_stage_funder_id').fetchall())
+        assert ids == [('name', 'x', 1), ('ror', 'freerid33', 3), ('ror', 'newrid111', 1), ('ror_cleared', 'oldrid111:1', 1)], (run, ids)
+        if run == 1:
+            con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute("UPDATE fuse_stage_funder_id SET run_id = 'old'")
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0     # second run: nothing
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder_id WHERE run_id = 'fdt1'").fetchone()[0] == 0
+    for bad in ([(2, 'set_ror', 4, None, 'otherrid1')], [(2, 'set_ror', 1, None, 'otherrid1')], [(2, 'set_ror', 2, None, 'freerid33')],
+                [(2, 'clear_ror', 3, None, None)]):
+        stage(bad)
+        assert con.execute(check).fetchone()[0] is False, bad
