@@ -336,6 +336,73 @@ def _tag_replacement(name):
     return "" if _local_name(name) in _INLINE_TAGS else " "
 
 
+# oxjob #2751: publishers often deposit an emphasised word with no space around its tags, so the tags are the only
+# boundary: 'the<i>Nocardia</i>spp.', 'THE<i>IN VITRO</i>ERYTHROCYTE'. Such a tag, with a letter on both sides, becomes a
+# space. It still closes up when the emphasised text has under 3 letters ('K<i>m</i>', '<i>p</i>K<i>a</i>'), before a lone
+# plural 's' ('Pointe</i>s'), and between letters of scripts written without spaces. A lone capital after the tag is
+# a word ('bicolor</i>L.', 'coli</i>O157'), so gene and enzyme names italicised in part read 'rbc L', 'Pst I'.
+_EMPHASIS_TAGS = frozenset("i b em strong u italic bold".split())
+
+
+def _spaced_letter(c):
+    """A letter of a script written with spaces between words (Latin, Greek, Cyrillic and their extensions)."""
+    o = ord(c)
+    return c.isalpha() and (o < 0x0590 or 0x1E00 <= o <= 0x1FFF)
+
+
+def _emphasis_spaces(s, spans, removed):
+    """Indices (into spans) of removed emphasis tags that become a space (#2751). `removed` lists the indices of the
+    spans this pass removes, in order."""
+    pairs, open_by_name = [], {}
+    for k in removed:
+        m = spans[k]
+        local = _local_name(m.group(2))
+        if local not in _EMPHASIS_TAGS or m.group(3).strip() == "/":
+            continue
+        if m.group(1):
+            if open_by_name.get(local):
+                pairs.append((open_by_name[local].pop(), k))
+        else:
+            open_by_name.setdefault(local, []).append(k)
+    if not pairs:
+        return set()
+    starts = {spans[k].start(): k for k in removed}
+    ends = {spans[k].end(): k for k in removed}
+
+    def left_of(k):
+        pos = spans[k].start()
+        while pos in ends:
+            pos = spans[ends[pos]].start()
+        return pos - 1
+
+    def right_of(k):
+        pos = spans[k].end()
+        while pos in starts:
+            pos = spans[starts[pos]].end()
+        return pos
+
+    # Letters of the text outside the removed tags, as a prefix count over positions in s.
+    in_tag = bytearray(len(s))
+    for k in removed:
+        in_tag[spans[k].start():spans[k].end()] = b"\x01" * (spans[k].end() - spans[k].start())
+    letters = [0]
+    for ch, t in zip(s, in_tag):
+        letters.append(letters[-1] + (1 if ch.isalpha() and not t else 0))
+
+    spaced = set()
+    for o, c in pairs:
+        if letters[spans[c].start()] - letters[spans[o].end()] < 3:
+            continue
+        for k in (o, c):
+            i, j = left_of(k), right_of(k)
+            if i < 0 or j >= len(s) or not (_spaced_letter(s[i]) and _spaced_letter(s[j])):
+                continue
+            if k == c and s[j] == "s" and not (j + 1 < len(s) and s[j + 1].isalpha()):
+                continue
+            spaced.add(k)
+    return spaced
+
+
 # Element names that are markup (oxjob #1928): the #807 census lists above, plus every HTML element
 # (current and obsolete), MathML (presentation and the common content elements), the SVG elements
 # that are not English words, the JATS / BITS / NLM tag set, DocBook and TEI inline names seen in
@@ -480,13 +547,15 @@ def _strip_tags_once(s):
     # A text that holds definite markup is a marked-up text; there a word-named tag such as <title>
     # or <sec> is read as markup too.
     markup_context = True in decisions
+    removed = [k for k, d in enumerate(decisions) if d is True or (d is _CONTEXT and markup_context)]
+    spaced = _emphasis_spaces(s, spans, removed) if removed else set()
     out = []
     last = 0
-    for m, d in zip(spans, decisions):
-        if d is True or (d is _CONTEXT and markup_context):
-            out.append(s[last:m.start()])
-            out.append(_tag_replacement(m.group(2)))
-            last = m.end()
+    for k in removed:
+        m = spans[k]
+        out.append(s[last:m.start()])
+        out.append(" " if k in spaced else _tag_replacement(m.group(2)))
+        last = m.end()
     if out:
         out.append(s[last:])
         s = "".join(out)

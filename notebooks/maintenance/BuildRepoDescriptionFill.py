@@ -56,7 +56,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.51-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.52-py3-none-any.whl
 # MAGIC %restart_python
 
 # COMMAND ----------

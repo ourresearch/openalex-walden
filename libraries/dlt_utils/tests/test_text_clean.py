@@ -608,6 +608,46 @@ def test_invisible_and_line_break_rules_pass_none_and_empty():
         assert fn("") == ""
 
 
+
+# --- oxjob #2751: an emphasis tag that is the only boundary between two words -------------------- #
+
+def test_emphasis_between_letters_becomes_space():
+    for raw, want in [
+        ("Clinical and Laboratory Features of the<i>Nocardia</i>spp. Based on Current Molecular Taxonomy",
+         "Clinical and Laboratory Features of the Nocardia spp. Based on Current Molecular Taxonomy"),  # W2129706499
+        ("THE<i>IN VITRO</i>ERYTHROCYTE", "THE IN VITRO ERYTHROCYTE"),                                   # W2029332687
+        ("species<i>Neogobius fluviatilis</i>and<i>Neogobius melanostomus</i>",
+         "species Neogobius fluviatilis and Neogobius melanostomus"),
+        ("the<b><i>Nocardia</i></b>spp.", "the Nocardia spp."),
+        ("<jats:italic>Cronobacter</jats:italic>spp.", "Cronobacter spp."),
+        ("<b>Background</b>The study", "Background The study"),
+        ("PINTER'S<i>HOMECOMING</i>", "PINTER'S HOMECOMING"),
+        ("&lt;i&gt;Lymnaea&lt;/i&gt;and", "Lymnaea and"),
+        ("(<i>Sorghum bicolor</i>L.) at", "(Sorghum bicolor L.) at"),               # a lone capital is a word
+        ("<i>Escherichia coli</i>O157:H7", "Escherichia coli O157:H7"),
+        ("<i>Caudotestis dobrovolski</i>n. sp.", "Caudotestis dobrovolski n. sp."),
+    ]:
+        assert tc.clean_title(raw) == want, raw
+
+
+def test_emphasis_closes_up_where_it_marks_part_of_a_word():
+    for raw, want in [
+        ("K<i>m</i> and V<sub>max</sub>", "Km and Vmax"),      # under 3 letters
+        ("<i>p</i>K<i>a</i> values", "pKa values"),
+        ("<i>Torsades de Pointe</i>s in", "Torsades de Pointes in"),  # a lone plural 's' after the closing tag
+        ("CO<sub>2</sub>uptake", "CO2uptake"),               # sub/sup unchanged
+        ("日本<b>日本語</b>テキスト", "日本日本語テキスト"),       # scripts written without spaces
+        ("<i>Escherichia coli</i> growth", "Escherichia coli growth"),
+    ]:
+        assert tc.clean_title(raw) == want, raw
+
+
+def test_emphasis_rule_idempotent():
+    for raw in ["the<i>Nocardia</i>spp.", "THE<i>IN VITRO</i>ERYTHROCYTE", "a<i>b</i>c", "<i>x</i>"]:
+        once = tc.clean_title(raw)
+        assert tc.clean_title(once) == once
+
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
