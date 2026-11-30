@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[3]
 DATACITE = ''.join(''.join(c['source']) for c in json.loads((ROOT / 'notebooks/awards/CreateDataCiteWorkFunders.ipynb').read_text())['cells'])
 NIH = (ROOT / 'notebooks/awards/ProduceNihPubmedRelinks.sql').read_text()
 MAINTENANCE = ("('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES',"
-               "'UNSET TBLPROPERTIES','REORG')")
+               "'UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')")
 DATA_OPS = ('WRITE', 'MERGE', 'UPDATE', 'DELETE', 'TRUNCATE', 'RESTORE', 'STREAMING UPDATE', 'CREATE TABLE AS SELECT',
             'REPLACE TABLE AS SELECT', 'CREATE OR REPLACE TABLE AS SELECT', 'CREATE TABLE', 'CREATE OR REPLACE TABLE', 'COPY INTO')
 
@@ -32,6 +32,7 @@ def test_one_maintenance_list_in_both_guards():
     assert lists(NIH) == [MAINTENANCE] * 7         # one per scratch table
     named = set(re.findall(r"'([^']+)'", MAINTENANCE))
     assert {'COMPUTE STATS', 'SET TBLPROPERTIES'} <= named   # seen on the prod scratch tables, 20 Nov
+    assert {'UPGRADE PROTOCOL', 'ROW TRACKING BACKFILL'} <= named   # work_awards gained row tracking, 30 Nov (rows unchanged)
     assert not named & set(DATA_OPS)
 
 
