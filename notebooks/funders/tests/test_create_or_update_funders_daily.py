@@ -341,10 +341,10 @@ def rename_sql(tag, end):
 
 def test_rename_is_set_based_and_writes_only_name_fields():
     s = CELLS[cell('-- Apply reviewed edits')]
-    assert "FOR edit AS SELECT * FROM registry_edits WHERE action <> 'rename' ORDER BY row_no DO" in s   # not looped row by row
+    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias') ORDER BY row_no DO" in s   # not looped row by row
     assert "edit.action = 'rename'" not in s
     assert s.index('END FOR;') < s.index('-- edit_rename_check') < s.index('-- edit_rename:') < s.rindex('END;')
-    u = rename_sql('-- edit_rename:', 'END;')
+    u = rename_sql('-- edit_rename:', '-- edit_drop_alias_check')
     assert u.count('MERGE INTO') == 1 and "MERGE INTO IDENTIFIER(trim(:prefix) || 'fuse_stage_funder') f" in u   # stage copy, before the fuse
     assert 'NOT MATCHED' not in u and 'DELETE' not in u
     assert set(re.findall(r'f\.(\w+) = ', u.split('UPDATE SET', 1)[1])) == {'alt_names', 'display_name', 'updated_date', 'run_id'}
@@ -365,7 +365,7 @@ def test_rename_behaviour():
         q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
         q = sqlglot.parse_one(q.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
         return re.sub(r'(SET |, )f\.(\w+) =', r'\1\2 =', q)    # DuckDB takes unqualified SET targets; the right-hand sides stay qualified
-    check, merge = sql('-- edit_rename_check', '-- edit_rename:'), sql('-- edit_rename:', 'END;')
+    check, merge = sql('-- edit_rename_check', '-- edit_rename:'), sql('-- edit_rename:', '-- edit_drop_alias_check')
 
     def stage(extra=()):
         con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, display_name VARCHAR, '
@@ -387,6 +387,64 @@ def test_rename_behaviour():
         assert sorted(alts) == ['CONACYT', 'Consejo Nacional de Ciencia y Tecnología'], (run, alts)
         assert rows[2] == ('active', 'r2', 'Other', None, 'old') and rows[3] == ('merged', None, 'Renamed earlier', ['x'], 'old')
     for bad in ((2, 'rename', 3, 'Never shown'), (2, 'rename', 9, 'Missing'), (2, 'rename', 2, ' ')):
+        stage([bad])
+        assert con.execute(check).fetchone()[0] is False, bad
+    stage(); con.execute("UPDATE fuse_stage_funder SET created_by = 'mint_ror' WHERE funder_id = 1")
+    assert con.execute(check).fetchone()[0] is False
+
+
+def test_drop_alias_is_set_based_and_writes_only_alt_names():
+    """oxjob #2373 (funder-catalogue fix 1): a reviewed alias drop is one check and one MERGE after the renames, on the stage copy,
+    writing only alt_names and the audit fields. It never reaches propagation (only merge/withdraw edits do)."""
+    s = CELLS[cell('-- Apply reviewed edits')]
+    assert "edit.action = 'drop_alias'" not in s
+    assert s.index('-- edit_rename:') < s.index('-- edit_drop_alias_check') < s.index('-- edit_drop_alias:') < s.rindex('END;')
+    u = rename_sql('-- edit_drop_alias:', 'END;')
+    assert u.count('MERGE INTO') == 1 and "MERGE INTO IDENTIFIER(trim(:prefix) || 'fuse_stage_funder') f" in u
+    assert 'NOT MATCHED' not in u and 'DELETE' not in u
+    assert set(re.findall(r'f\.(\w+) = ', u.split('UPDATE SET', 1)[1])) == {'alt_names', 'updated_date', 'run_id'}
+    assert "created_by IS DISTINCT FROM 'mint_ror'" in rename_sql('-- edit_drop_alias_check', '-- edit_drop_alias:')
+    assert "registry_edits WHERE action IN ('merge','withdraw')" in CELLS[cell('-- propagation_map')]
+
+
+def test_drop_alias_behaviour():
+    """edit_drop_alias_check and edit_drop_alias, transpiled to DuckDB on a toy stage table. The reviewed alias leaves the record and
+    every other alias, name, ROR and funder stays; a second run writes nothing. The check stops on a ROR-minted funder (its ROR sync
+    would put the name back), on the name the funder shows, on a funder not in the registry and on a blank alias."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+
+    def sql(tag, end):
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
+        q = sqlglot.parse_one(q.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
+        return re.sub(r'(SET |, )f\.(\w+) =', r'\1\2 =', q)
+    check, merge = sql('-- edit_drop_alias_check', '-- edit_drop_alias:'), sql('-- edit_drop_alias:', 'END;')
+
+    def stage(extra=()):
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, display_name VARCHAR, '
+                    'alt_names VARCHAR[], created_by VARCHAR, updated_date TIMESTAMP, run_id VARCHAR)')
+        con.execute("INSERT INTO fuse_stage_funder VALUES (1, 'active', NULL, 'Iowa Department of Health and Human Services', "
+                    "['Department of Health and Human Services', 'IDHHS', 'Iowa HHS'], 'seed_v41', TIMESTAMP '2026-01-01', 'old'), "
+                    "(2, 'active', 'r2', 'U.S. Department of Health and Human Services', ['HHS', 'Department of Health and Human Services'], "
+                    "'seed_v41', TIMESTAMP '2026-01-01', 'old'), (3, 'merged', NULL, 'Old twin', [' Generic Phrase '], 'seed_v41', TIMESTAMP '2026-01-01', 'old')")
+        rows = [(0, 'drop_alias', 1, 'Department of Health and Human Services'), (1, 'drop_alias', 3, 'Generic Phrase')] + list(extra)
+        con.execute('CREATE OR REPLACE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR)')
+        con.executemany('INSERT INTO registry_edits VALUES (?, ?, ?, ?)', rows)
+
+    stage()
+    assert con.execute(check).fetchone()[0] is True
+    for run in (1, 2):
+        con.execute(merge)
+        rows = {r[0]: r[1:] for r in con.execute('SELECT funder_id, status, ror_id, display_name, alt_names, run_id FROM fuse_stage_funder').fetchall()}
+        assert rows[1] == ('active', None, 'Iowa Department of Health and Human Services', ['IDHHS', 'Iowa HHS'], 'fdt1'), (run, rows[1])
+        assert rows[2] == ('active', 'r2', 'U.S. Department of Health and Human Services', ['HHS', 'Department of Health and Human Services'], 'old')
+        assert rows[3] == ('merged', None, 'Old twin', [], 'fdt1')     # a merged record's names go to its survivor in the matcher
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 2
+    con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute(merge)
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0   # nothing left to drop
+    for bad in ((2, 'drop_alias', 2, 'U.S. Department of Health and Human Services'), (2, 'drop_alias', 9, 'Missing'), (2, 'drop_alias', 2, ' ')):
         stage([bad])
         assert con.execute(check).fetchone()[0] is False, bad
     stage(); con.execute("UPDATE fuse_stage_funder SET created_by = 'mint_ror' WHERE funder_id = 1")
