@@ -60,7 +60,7 @@ resources:
               num_batches: "20"   # must match pmod(hash(id), 20) in the stage
               resume: "true"
               deletes_table: openalex.vector_search.vector_filter_sync_deletes
-              max_deletes: "1000000"   # back to ~1M after the catch-up (13M on 8 Oct for v2's 10.75M); a bad read of openalex_works mid-rebuild would be 100M+
+              max_deletes: "8300000"   # ONE NIGHT (1 Dec 2026, oxjob #2746): 8,239,308 non-merge deletes listed since 8 Nov, checked real (0 of 8,240,402 in openalex_works; sampled ids 404 in the API), so the job has refused them every night; back to "1000000" after the 1 Dec run. Usually ~1M (13M on 8 Oct for v2's 10.75M); a bad read of openalex_works mid-rebuild would be 100M+
               mirror_table: openalex.vector_search.vector_filter_fields_sent
               cleanup: "true"   # drops staging/checkpoint/deletes only after all batches are done
               max_batches: "{{job.parameters.max_batches}}"
