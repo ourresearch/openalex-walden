@@ -80,10 +80,9 @@ def validate():
     assert all(t and t == t.strip() and '\n' not in t for _, t in csv_adds)
     # ROR edits: the ROR id rides in ror_rid (9 characters), the target is NULL
     csv_ror = [(r['action'], int(r['funder_id']), r['target'] or None) for r in edits if r['action'] in ('set_ror', 'clear_ror')]
-    sql_ror = [(a, int(f), rid if rid != 'NULL' else None) for a, f, rid in
-               re.findall(r"\(\d+L,'(set_ror|clear_ror)',(\d+)L,CAST\(NULL AS STRING\),(?:'([0-9a-z]{9})'|CAST\((NULL) AS STRING\))\)", edits_cell)]
-    sql_ror = [(a, f, r) for a, f, r in sql_ror]
-    assert [(a, f, r or None) for a, f, r in sql_ror] == csv_ror, 'set_ror / clear_ror mirror differs from edits.csv'
+    sql_ror = [(a, int(f), rid or None) for a, f, rid in
+               re.findall(r"\(\d+L,'(set_ror|clear_ror)',(\d+)L,CAST\(NULL AS STRING\),(?:'([0-9a-z]{9})'|CAST\(NULL AS STRING\))\)", edits_cell)]
+    assert sql_ror == csv_ror, 'set_ror / clear_ror mirror differs from edits.csv'
     assert all(re.fullmatch(r'[0-9a-z]{9}', t) for a, _, t in csv_ror if a == 'set_ror') and all(t is None for a, _, t in csv_ror if a == 'clear_ror')
     assert {r['action'] for r in edits} <= {'merge', 'withdraw', 'set_ror', 'clear_ror', 'rename', 'drop_alias', 'add_alias'}, 'unknown edits.csv action'
     assert len(re.findall(r"\(\d+L,'\w+',\d+L,", edits_cell)) == len(edits), 'registry_edits mirror row count differs from edits.csv'
