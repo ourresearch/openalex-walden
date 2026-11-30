@@ -179,3 +179,79 @@ def test_prose_after_a_term_is_not_a_surname():
 
 def test_same_role_list_as_the_structured_readers():
     assert CREDIT_ROLES == PMC_ROLES
+
+
+# --- tables whose heading the PDF text lost (AGU / Wiley; oxjob #2075, ZD 28567) ------------------------------------
+
+def test_headless_table_runs_into_the_references():
+    # AGU prints "Author Contributions" as a table; GROBID keeps the rows, not the heading, and the reference list
+    # follows the last row with nothing between
+    text = ("Conflict of Interest The authors declare no conflicts of interest relevant to this study. "
+            "Conceptualization: Hephzibah Christopher, Indujaa Ganesh Data curation: Hephzibah Christopher Formal "
+            "analysis: Hephzibah Christopher Indujaa Ganesh Investigation: Hephzibah Christopher Methodology: Hephzibah "
+            "Christopher, Indujaa Ganesh Project administration: Indujaa Ganesh Resources: Hephzibah Christopher, Indujaa "
+            "Ganesh Software: Hephzibah Christopher Supervision: Indujaa Ganesh Validation: Hephzibah Christopher "
+            "Visualization: Hephzibah Christopher Writing -original draft: Hephzibah Christopher Mars Orbiter Laser "
+            "Altimeter: Receiver model and performance analysis J B Abshire X Sun R S Afzal 10.1364/ao.39.002449 Applied "
+            "Optics 39 15 2000 Validation: Software of the Mars Orbiter Indujaa Ganesh 2019")
+    r = parse(text, ["Hephzibah Christopher", "Indujaa Ganesh"])
+    assert r.status == "ok" and r.layout == "term_first_table"
+    # "Formal analysis: Hephzibah Christopher Indujaa Ganesh": no comma, and the alphabetical row after it (Funding
+    # acquisition) is missing, so Ganesh is that lost row's; neither name is read for Formal analysis
+    assert r.roles[0] == ["conceptualization", "data-curation", "investigation", "methodology", "resources", "software",
+                          "validation", "visualization", "writing-original-draft"]
+    assert r.roles[1] == ["conceptualization", "methodology", "project-administration", "resources", "supervision"]
+
+
+def test_headless_table_rows_glued_to_the_cell_before():
+    # line breaks lost: "Masaki SatoFunding acquisition:", "Fabian BVisualization:"; an empty row is skipped
+    text = ("Conflict of Interest The authors declare no conflicts of interest. Conceptualization: Kazuo Shiokawa Data "
+            "curation: Formal analysis: Masaki SatoFunding acquisition: Kazuo Shiokawa, Arto Oksanen Validation: Arto "
+            "OksanenVisualization: Masaki Sato Writing -original draft: Masaki Sato, Kazuo Shiokawa between geomagnetic "
+            "east and the k vector.")
+    r = parse(text, ["Masaki Sato", "Kazuo Shiokawa", "Arto Oksanen"])
+    assert r.status == "ok"
+    assert r.roles[0] == ["formal-analysis", "visualization", "writing-original-draft"]
+    assert r.roles[1] == ["conceptualization", "funding-acquisition", "writing-original-draft"]
+    assert r.roles[2] == ["funding-acquisition", "validation"]
+
+
+def test_headless_table_needs_three_rows():
+    # two "Term:" lines in the body are not a table
+    text = ("Methodology: we sampled the cores twice. Software: Jane Smith wrote the model. The writing of the "
+            "original draft took a year. Conflict of Interest none")
+    assert parse(text, ["Jane Smith", "John Doe"]).status != "ok"
+
+
+def test_headless_table_names_must_fit_the_byline():
+    # a table from another paper (#2281: stored text that belongs to a different work) is dropped whole
+    text = ("Conceptualization: Ann Lee, Bo Park Data curation: Ann Lee Methodology: Bo Park Writing -original draft: "
+            "Ann Lee Writing -review & editing: Bo Park")
+    assert parse(text, ["Jane Smith", "John Doe"]).status != "ok"
+
+
+def test_heading_read_wins_over_a_table_read():
+    text = ("Author Contributions: Conceptualization, J.S.; writing-original draft, J.D. Funding: none. "
+            "Conceptualization: John Doe Methodology: John Doe Writing -original draft: Jane Smith")
+    r = parse(text, ["Jane Smith", "John Doe"])
+    assert r.layout == "term_first" and r.roles == {0: ["conceptualization"], 1: ["writing-original-draft"]}
+
+
+def test_headless_table_names_joined_without_a_comma_are_not_read():
+    # a lost row label glues the next row's names onto this one; "Kim SH" must not become Kim + S.H.
+    text = ("Conflict of Interest none. Conceptualization: Leif G. Anderson Leif G. Anderson, Christoph Humborg "
+            "Investigation: Kim SH, Christoph Humborg Methodology: Christoph Humborg Writing -original draft: Leif G. "
+            "Anderson")
+    r = parse(text, ["Leif G. Anderson", "Christoph Humborg", "Sang-Hyun Kim", "Soo-Hee Hwang"])
+    assert r.status == "ok"
+    assert "conceptualization" not in r.roles.get(1, [])
+    assert "investigation" not in r.roles.get(3, [])
+    assert r.roles[1] == ["methodology"]
+
+
+def test_headless_table_next_to_an_erratum_is_not_read():
+    text = ("Conceptualization: Shan Wang Formal analysis: Shan Wang, Qiongqiong Wang Investigation: Qiongqiong Wang "
+            "Writing -original draft: Shan Wang Erratum The originally published version of this article contained a "
+            "typographical error. In the Author Contributions section the last line appeared as \"Writing -review & "
+            "Editing: Shan Wang.\" It should be \"Writing -review & Editing: Jian Zhen Yu.\"")
+    assert parse(text, ["Shan Wang", "Qiongqiong Wang", "Jian Zhen Yu"]).status != "ok"

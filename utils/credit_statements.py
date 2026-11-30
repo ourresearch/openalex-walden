@@ -5,6 +5,10 @@ MDPI, PLOS, Springer) or "Jialin Zhou: Conceptualization, Investigation." (name 
 contribution statement, ACS, Wiley, Frontiers). Free-form sentences ("J.Z. designed the study") are skipped, and so
 are roles outside CRediT ("Data collection").
 
+AGU and other Wiley journals print the statement as a table ("Conceptualization: Jane Doe, John Roe" rows) whose
+heading the PDF text loses; such a table is read when no statement under a heading gives roles (find_table,
+layout "term_first_table"; oxjob #2075, ZD 28567).
+
 Every name in the statement is matched to the work's byline (full names, or initials such as "J.Z.", "JZ", "J.-H.L.",
 "RS-H"), and a name is used only when exactly one author on the byline fits it. A statement whose names mostly do not
 fit the byline is dropped whole: the stored full text may belong to another paper (oxjob #2281).
@@ -20,7 +24,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-PARSER_VERSION = "credit-fulltext-4"
+PARSER_VERSION = "credit-fulltext-5"
 
 CREDIT_ROLES = (
     "conceptualization", "data-curation", "formal-analysis", "funding-acquisition", "investigation", "methodology",
@@ -311,13 +315,17 @@ def _looks_like_a_name(chunk):
     return 1 <= len(ws) <= 5 and all(w[0].isupper() or w.lower() in _PARTICLES for w in ws)
 
 
-def _names(text, byline):
+def _names(text, byline, table=False):
     """Read a run of names ("L.Y., J.L. and G.C.") until the first thing that is not a name. Returns
     (seat lists, n name-like chunks, n matched, problems, stopped early).
 
     A chunk that is not a name as a whole may begin with one ("Tikam Singh Rana. Supporting information ..."): that
     name is kept and the run ends. Names in a later ';' clause that runs on into other text are the subject of a
-    sentence, not of the role ("supervision A.V. and S.B.; Z.G. and M.D. performed the analysis"): they are dropped."""
+    sentence, not of the role ("supervision A.V. and S.B.; Z.G. and M.D. performed the analysis"): they are dropped.
+
+    table=True (a headless table, find_table): a cell is a comma list, so written-out names that meet with nothing
+    between them ("Hephzibah Christopher Indujaa Ganesh") mean the PDF text lost the next row's label, or split one name
+    in two ("Kim SH"); none of them is read and the cell ends there."""
     seats, n, ok, problems = [], 0, 0, []
     clause, clause_start = 0, 0
     parts = re.split("(" + _SEP.pattern + ")", text[:_MAX_NAMES_RUN], flags=re.I)
@@ -356,6 +364,10 @@ def _names(text, byline):
                     break
             else:
                 break
+        if table and len(got) > 1 and _written_out(words):
+            n += 1
+            ok += 1   # the names do fit this byline (the paper check below), they just can't be placed
+            return seats, n, ok, problems, True
         if got and i == len(words):
             n += 1
             ok += 1
@@ -380,6 +392,11 @@ def _names(text, byline):
     return seats, n, ok, problems, False
 
 
+def _written_out(words):
+    """Does a run of words hold a written-out name part ("Ganesh", "Kim"), not only initials ("T.H.L. H.K.")?"""
+    return any(len(w.strip(".,;")) >= 2 and "." not in w.strip(".,;") and not w.strip(".,;").isupper() for w in words)
+
+
 @dataclass
 class Result:
     status: str
@@ -389,10 +406,14 @@ class Result:
     statement: str = ""
 
 
+def _first_writing_term(text):
+    return re.search(r"original\s*dra(?:ft)?(?![a-z])|review(?:ing)?[\s,]*(?:&|and)?[\s,]*editing", text, re.I)
+
+
 def find_statement(text):
     """(start, end) of the contribution statement: after the last heading that comes before the first CRediT
     writing term, up to the next back-matter heading. None when there is no heading close enough."""
-    m = re.search(r"original\s*dra(?:ft)?(?![a-z])|review(?:ing)?[\s,]*(?:&|and)?[\s,]*editing", text, re.I)
+    m = _first_writing_term(text)
     if not m:
         return None
     heads = [h for h in _HEADING.finditer(text, max(0, m.start() - 3000), m.start())]
@@ -401,6 +422,72 @@ def find_statement(text):
     start = heads[-1].end()
     stop = _STOP.search(text, start, min(len(text), start + _MAX_STATEMENT))
     end = stop.start() if stop else min(len(text), start + _MAX_STATEMENT)
+    return (start, end) if end > start else None
+
+
+# A contribution TABLE whose heading the PDF text lost (AGU and other Wiley journals print "Author Contributions" as a
+# table of "Conceptualization: Jane Doe, John Roe" rows; GROBID keeps the rows, not the heading; oxjob #2075, ZD 28567).
+# Rows are a CRediT term, an optional degree, then ':'. At least _TABLE_MIN_ROWS of them, each starting within
+# _TABLE_ROW_GAP characters of the one before, the first after the last back-matter heading before the writing term.
+_TABLE_MIN_ROWS = 3
+_TABLE_ROW_GAP = 400
+# A correction notice at or near the table ("Erratum ... appeared as 'Writing - review & editing: Shan Wang.' It should
+# be ...") quotes rows that are wrong: no table read at all then.
+_ERRATUM = re.compile(r"Errat(?:um|a)\b|Corrigend(?:um|a)\b|originally\s+published\s+version|appeared\s+as"
+                      r"|should\s+(?:be|have\s+been)\s+(?:changed|corrected|included|replaced|added|removed)", re.I)
+
+
+# A row's term may be glued to the cell before it, where the PDF text lost a line break ("Masaki SatoFunding
+# acquisition:", "Fabian BVisualization:"); so no word boundary before it, but it must be capitalized.
+_ROW_RE = re.compile("|".join(f"(?P<t{i}>{p})" for i, p in enumerate(_TERM_PATTERNS.values())), re.I)
+_ROW_COLON = re.compile(r"\s*(?:" + _DEGREE.pattern + r")?\s*:", re.I)
+
+
+def _row_terms(text, lo, hi):
+    """(start, end, slug) of every CRediT term in text[lo:hi] that opens a table row: capitalized, followed by ':'.
+    "Original draft" and "review and editing" count only with "Writing" in the term, as in _terms."""
+    out = []
+    pos = lo
+    while True:
+        m = _ROW_RE.search(text, pos, hi)
+        if not m:
+            return out
+        slug = _SLUG_BY_GROUP[m.lastgroup]
+        ok = (text[m.start()].isupper() and not text[m.end():m.end() + 1].isalpha()
+              and _ROW_COLON.match(text, m.end()) is not None
+              and (not slug.startswith("writing-") or m.group(0).lower().startswith("writ")))
+        if ok:
+            out.append((m.start(), m.end(), slug))
+            pos = m.end()
+        else:
+            pos = m.start() + 1
+
+
+def find_table(text):
+    """(start, end) of a contribution table with no heading, or None. The end is the next back-matter heading, or
+    _TABLE_ROW_GAP after the last row's term when the text runs on (often straight into the references)."""
+    m = _first_writing_term(text)
+    if not m:
+        return None
+    lo = max(0, m.start() - 3000)
+    stops = list(_STOP.finditer(text, lo, m.start()))
+    lo = stops[-1].end() if stops else lo
+    rows = _row_terms(text, lo, min(len(text), m.start() + _MAX_STATEMENT))
+    rows = [r for r in rows if r[0] >= lo]
+    if not rows:
+        return None
+    table = [rows[0]]
+    for r in rows[1:]:
+        if r[0] - table[-1][1] > _TABLE_ROW_GAP:
+            break
+        table.append(r)
+    start, last_end = table[0][0], table[-1][1]
+    if len(table) < _TABLE_MIN_ROWS or not (start <= m.start() <= last_end + _TABLE_ROW_GAP):
+        return None
+    stop = _STOP.search(text, start, min(len(text), last_end + _TABLE_ROW_GAP))
+    end = stop.start() if stop else min(len(text), last_end + _TABLE_ROW_GAP)
+    if _ERRATUM.search(text, max(0, start - 1500), min(len(text), last_end + _TABLE_ROW_GAP)):
+        return None
     return (start, end) if end > start else None
 
 
@@ -437,7 +524,7 @@ def _assign(roles, seats, slugs, byline):
             roles.setdefault(idx, set()).update(slugs)
 
 
-def _parse_term_first(st, terms, byline):
+def _parse_term_first(st, terms, byline, table=False):
     """'Conceptualization, L.Y. and J.L.; data curation, G.C.; ...' and 'Conceptualization: Yao Wang. Data ...'."""
     roles, pend = {}, []
     stats = {"chunks": 0, "matched": 0, "named": 0, "problems": [], "skipped_lead": 0, "dropped_empty": 0}
@@ -463,7 +550,7 @@ def _parse_term_first(st, terms, byline):
         if not (re.match(r"^[),:–—\-]|^\(?[A-Z]", seg) or re.match(r"^(?:all|each)\b", seg, re.I)):
             break
         seg = re.sub(r"^[),:–—\-\s]+", "", seg)
-        seats, n, ok, problems, stopped = _names(seg, byline)
+        seats, n, ok, problems, stopped = _names(seg, byline, table)
         stats["chunks"] += n
         stats["matched"] += ok
         stats["problems"] += problems
@@ -568,18 +655,34 @@ def _holds_a_name(text, byline):
 
 
 def parse(text, byline_names, min_match=0.8):
+    """Read the statement under its heading; when that gives no roles, read a contribution table that lost its
+    heading (find_table). A statement read under a heading is never replaced by a table read."""
     byline = Byline(byline_names)
     if not byline.seats:
         return Result("no_byline")
-    span = find_statement(text or "")
-    if not span:
-        return Result("no_statement")
+    text = text or ""
+    span = find_statement(text)
+    res = _parse_span(text, span, byline, min_match) if span else Result("no_statement")
+    if res.status == "ok":
+        return res
+    table = find_table(text)
+    if table:
+        tres = _parse_span(text, table, byline, min_match, table=True)
+        if tres.status == "ok":
+            return tres
+    return res
+
+
+def _parse_span(text, span, byline, min_match, table=False):
     st = _clean(text[span[0]:span[1]])
-    terms = _terms(st)
+    # in a table only a row's own term counts: "Software" in a reference title after the last row is not a row
+    terms = _row_terms(st, 0, len(st)) if table else _terms(st)
     if not terms:
         return Result("no_terms", statement=st)
     best = None
-    for layout, fn in (("term_first", _parse_term_first), ("name_first", _parse_name_first)):
+    layouts = (("term_first_table", lambda st_, terms_, byline_: _parse_term_first(st_, terms_, byline_, table=True)),) \
+        if table else (("term_first", _parse_term_first), ("name_first", _parse_name_first))
+    for layout, fn in layouts:
         roles, stats = fn(st, terms, byline)
         if roles:
             n_pairs = sum(len(v) for v in roles.values())
