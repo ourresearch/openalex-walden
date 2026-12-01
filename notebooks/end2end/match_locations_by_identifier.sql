@@ -184,6 +184,33 @@ ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace
 WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL,
   t.arxiv = CASE WHEN lower(t.native_id) LIKE 'oai:arxiv.org:%' THEN t.arxiv END
 ;
+-- oxjob #2169 (step S3): a pending PubMed retraction, erratum or expression of concern (its PMID declares itself about another
+-- PMID: notice_link_pairs) whose DOI is the DOI PubMed gives the record it is about binds and registers without that DOI, as
+-- #1161's records do. PubMed's ArticleIdList lists the article's DOI on some notices (21818715, the retraction of 10930202,
+-- carries 10.1007/BF03018995; its ELocationID has the notice's own 10.1007/s12630-011-9533-3), so the DOI tier put the notice
+-- on the article and the notice veto below let it stay (its own DOI is the article's). Without the DOI it binds by PMID, or
+-- mints a work of its own; CreateWorksBase takes no DOI from a non-Crossref record whose DOI is registered on another work.
+-- Comments are left alone: a NEJM letter and its reply share one correspondence DOI (10.1056/nejmc...), one item. Dry run,
+-- 1 Dec: 74 PubMed notices carry their article's DOI, 11 of them pinned to the article's work (SplitNotices unpins those);
+-- night 2026-12-01 had 0 such records among its 3,873 pending PubMed records.
+MERGE INTO __PENDING__ AS t
+USING (
+  WITH tgt_doi AS (
+    SELECT DISTINCT merge_key.pmid AS pmid, lower(regexp_replace(merge_key.doi, '[^a-zA-Z0-9\./-]', '')) AS d
+    FROM __LOCATIONS__
+    WHERE provenance = 'pubmed' AND NULLIF(merge_key.doi, '') IS NOT NULL
+      AND merge_key.pmid IN (SELECT target_id FROM openalex.works.notice_link_pairs
+                             WHERE notice_ns = 'pmid' AND notice_type <> 'commenton')
+  )
+  SELECT DISTINCT p.provenance, p.native_id_namespace, p.native_id
+  FROM __PENDING__ p
+  JOIN openalex.works.notice_link_pairs n ON n.notice_ns = 'pmid' AND n.notice_id = p.pmid AND n.notice_type <> 'commenton'
+  JOIN tgt_doi a ON a.pmid = n.target_id AND a.d = lower(p.doi_clean)
+  WHERE p.provenance = 'pubmed' AND p.doi_clean IS NOT NULL
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
+;
 -- The first-pass answer. `established_conflict` marks strong-tier disagreement between existing works (the bridge class);
 -- `routing_key_unseen` marks records whose strongest key is new to the map (resolved ones become alias rows in AssignWorkIds).
 -- Guards on the title tier: title_author length > 20, <= 3 distinct ids per key, no PRIMARY-id conflict (oxjob #880 § 8).
@@ -319,7 +346,8 @@ LEFT JOIN legacy_id_redirect rp ON rp.k = pm.legacy_work_id AND s.provenance IN 
 -- notice declares itself about). They get no answer here: a first sight goes to the location matcher (which applies the same
 -- rule), a re-pinned record mints or joins the notice's own work. A record whose own DOI or PMID the map already gives to that
 -- work keeps its answer: a vetoed record mints on its keys, and a second work for keys the map holds would split them (e.g. a
--- PubMed comment carrying the commented article's DOI). A correction job removes such map rows before unpinning (SplitNotices).
+-- PubMed comment carrying the commented article's DOI; a PubMed retraction, erratum or EoC carrying it lost that DOI above).
+-- A correction job removes such map rows before unpinning (SplitNotices).
 nt AS (
   SELECT f.provenance, f.native_id_namespace, f.native_id, f.work_id, f.doi_clean, f.pmid, n.target_ns, n.target_id
   FROM fin f JOIN openalex.works.notice_link_pairs n ON n.notice_ns = 'doi' AND n.notice_id = f.doi_clean

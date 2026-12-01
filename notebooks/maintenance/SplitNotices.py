@@ -22,6 +22,13 @@
 # MAGIC work, so the article's records are the ones to move (W3026924908: an erratum's work since 2020 that #1902 merged its
 # MAGIC 2018 article into); moving the notice off would hand the notice's id to the article.
 # MAGIC
+# MAGIC
+# MAGIC Since 2026-12-01 (step S3): a PubMed retraction, erratum or EoC that carries its article's DOI (PubMed's ArticleIdList lists
+# MAGIC it: 21818715 carries 10.1007/BF03018995) is no longer held for that DOI. It moves by PMID only (`by_pmid_only`, its
+# MAGIC `doi_clean` staged NULL), and MapWorkIds step 1 matches it without that DOI, so the article keeps its DOI rows. Any other
+# MAGIC record whose DOI is also carried by a record that stays on the work (a PubMed comment carrying the commented article's
+# MAGIC DOI) is held, `doi_stays_on_work`: moving it would delete the article's DOI rows.
+# MAGIC
 # MAGIC - `stage`    build `target_table` (one row per record) and print the plan; refuses a target with executed rows.
 # MAGIC - `execute`  dry run; `confirm = yes`, outside 02:00-09:00 UTC: freeze `<target>_audit` and `<target>_map_audit`, then
 # MAGIC              delete the pins, delete the article work's map rows keyed by a moving DOI (or by a moving PMID on a row with
@@ -121,6 +128,23 @@ if MODE == "stage":
       work_notice_ids AS (
         SELECT DISTINCT ak.work_id, ak.ns, ak.id FROM ak JOIN pairs p ON p.notice_ns = ak.ns AND p.notice_id = ak.id
       ),
+      -- step S3 (2026-12-01): a PubMed retraction, erratum or EoC whose DOI is the DOI PubMed gives the record it is about
+      -- (PubMed 21818715 carries 10.1007/BF03018995, its article's). Its DOI does not hold it: it moves by PMID only (its
+      -- doi_clean is staged NULL, so execute keeps the article's DOI rows and repoint_citations moves PMID edges only).
+      -- MapWorkIds step 1 matches such a record without that DOI (match_locations_by_identifier.sql, same definition), so it
+      -- does not come back. Comments are not in it: a NEJM letter and its reply share one correspondence DOI.
+      pm_tgt_doi AS (
+        SELECT DISTINCT pmid, doi_clean FROM live
+        WHERE provenance = 'pubmed' AND doi_clean IS NOT NULL
+          AND pmid IN (SELECT target_id FROM pairs WHERE notice_ns = 'pmid' AND notice_type <> 'commenton')
+      ),
+      pm_doi_notice AS (
+        SELECT DISTINCT l.provenance, l.native_id_namespace, l.native_id, l.doi_clean
+        FROM live l
+        JOIN pairs p ON p.notice_ns = 'pmid' AND p.notice_id = l.pmid AND p.notice_type <> 'commenton'
+        JOIN pm_tgt_doi a ON a.pmid = p.target_id AND a.doi_clean = l.doi_clean
+        WHERE l.provenance = 'pubmed' AND l.doi_clean IS NOT NULL
+      ),
       held1 AS (
         SELECT DISTINCT r.provenance, r.native_id_namespace, r.native_id
         FROM rec r
@@ -128,6 +152,8 @@ if MODE == "stage":
                  AND k.native_id = r.native_id AND k.work_id = r.old_work_id
         LEFT SEMI JOIN pairs p ON p.target_ns = k.ns AND p.target_id = k.id
         LEFT ANTI JOIN work_notice_ids w ON w.work_id = k.work_id AND w.ns = k.ns AND w.id = k.id
+        LEFT ANTI JOIN pm_doi_notice q ON q.provenance = k.provenance AND q.native_id_namespace = k.native_id_namespace
+                                      AND q.native_id = k.native_id AND k.ns = 'doi' AND k.id = q.doi_clean
       ),
       held_keys AS (
         SELECT DISTINCT ak.work_id, ak.ns, ak.id
@@ -161,8 +187,21 @@ if MODE == "stage":
         WHERE a.work_id IN (SELECT id FROM notice_primary)
           AND (a.other_first IS NULL OR NOT a.other_first < a.notice_first)
       ),
+      -- (2026-12-01) DOIs carried by records that stay on the work (not candidates to move): execute deletes the work's map
+      -- rows keyed by a moving record's DOI, so a moving record carrying one of these would take the article's DOI rows with
+      -- it (on 1 Dec, 166 PubMed comments in the plan carried the DOI of the work's own Crossref record).
+      staying_dois AS (
+        SELECT DISTINCT p.work_id, l.doi_clean
+        FROM {REGISTRY} p
+        JOIN live l ON l.provenance = p.provenance AND l.native_id_namespace = p.native_id_namespace
+                   AND l.native_id = p.native_id
+        LEFT ANTI JOIN rec r ON r.provenance = p.provenance AND r.native_id_namespace = p.native_id_namespace
+                            AND r.native_id = p.native_id AND r.old_work_id = p.work_id
+        WHERE p.work_id IN (SELECT old_work_id FROM rec) AND l.doi_clean IS NOT NULL
+      ),
       t AS (
-        SELECT r.provenance, r.native_id_namespace, r.native_id, l.doi_clean, l.pmid, l.title, r.old_work_id,
+        SELECT r.provenance, r.native_id_namespace, r.native_id, IF(q.native_id IS NULL, l.doi_clean, NULL) AS doi_clean,
+               (q.native_id IS NOT NULL) AS by_pmid_only, l.pmid, l.title, r.old_work_id,
                r.notice_types, r.targets,
                CASE WHEN r.old_work_id IN (SELECT work_id FROM notice_owns) THEN 'notice_owns_the_work'
                     WHEN r.native_id_namespace = 'mag' AND TRY_CAST(r.native_id AS BIGINT) = r.old_work_id
@@ -172,10 +211,18 @@ if MODE == "stage":
                     THEN 'carries_target_id'
                     WHEN EXISTS (SELECT 1 FROM held2 h WHERE h.provenance = r.provenance
                                    AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
-                    THEN 'shares_key_with_held' END AS hold_reason
+                    THEN 'shares_key_with_held'
+                    -- its DOI belongs to a record that stays (the article's, on a PubMed comment): moving it would delete
+                    -- the article's DOI rows, and the nightly would bind it back by that DOI. A by_pmid_only record keeps
+                    -- the DOI rows (its doi_clean is staged NULL) and MapWorkIds matches it without the DOI.
+                    WHEN q.native_id IS NULL AND EXISTS (SELECT 1 FROM staying_dois sd WHERE sd.work_id = r.old_work_id
+                                                           AND sd.doi_clean = l.doi_clean)
+                    THEN 'doi_stays_on_work' END AS hold_reason
         FROM rec r
         JOIN live l ON l.provenance = r.provenance AND l.native_id_namespace = r.native_id_namespace
                    AND l.native_id = r.native_id
+        LEFT JOIN pm_doi_notice q ON q.provenance = r.provenance AND q.native_id_namespace = r.native_id_namespace
+                                 AND q.native_id = r.native_id
       ),
       -- where the nightly will file each record: the map's work for its DOI, else its PMID, once the article's rows are gone
       d AS (
@@ -198,6 +245,7 @@ if MODE == "stage":
                                COUNT_IF(hold_reason IS NULL AND planned_home IS NULL) AS to_new_work
                         FROM {TARGET}"""),
         "holds": rows(f"SELECT hold_reason, COUNT(*) AS records FROM {TARGET} WHERE hold_reason IS NOT NULL GROUP BY 1"),
+        "by_pmid_only": one(f"SELECT COUNT_IF(by_pmid_only AND hold_reason IS NULL) AS to_move, COUNT_IF(by_pmid_only) AS records FROM {TARGET}"),
         "by_provenance": rows(f"""SELECT provenance, COUNT(*) AS records FROM {TARGET} WHERE hold_reason IS NULL
                                   GROUP BY 1 ORDER BY 2 DESC"""),
         "by_type": rows(f"""SELECT notice_types[0] AS notice_type, COUNT(*) AS records FROM {TARGET} WHERE hold_reason IS NULL
