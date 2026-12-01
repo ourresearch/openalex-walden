@@ -127,8 +127,11 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     raw = F.col(raw_id_col)
     if not hosts:
         return df.withColumn("native_id", raw)
-    keys = sorted(hosts)
-    host_map = F.map_from_arrays(F.lit(keys), F.lit([hosts[k] for k in keys]))
+    # One string literal that Spark folds into one map, not two arrays of ~28K literal terms: the driver spent ~4 min building
+    # and analysing those in each of three Repo flows, one flow at a time (oxjob #2198). endpoint_hosts() admits no ',' or ':'.
+    pairs = [f"{k}:{hosts[k]}" for k in sorted(hosts)]
+    assert not any(p.count(":") != 1 or "," in p for p in pairs), "an endpoint id or host holds ',' or ':'"
+    host_map = F.str_to_map(F.lit(",".join(pairs)), F.lit(","), F.lit(":"))
     id_host = F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")),
                      F.try_element_at(host_map, F.col(endpoint_col)))
     return (

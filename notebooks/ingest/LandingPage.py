@@ -195,7 +195,9 @@ def _with_total_order_sequence(df, lead_col):
 @dlt.table(name="landing_page_enriched",
            comment="Landing page data after full parsing and author/feature enrichment.")
 def landing_page_enriched():
-    df_parsed_input = dlt.read_stream("landing_page_combined")
+    # oxjob #2198: a batch arrives as one large file, so the UDFs below ran on one core (227 s on 1 Dec). The merge's
+    # sequence is a total order (parse time, row hash), so spreading the rows can't change which row wins.
+    df_parsed_input = dlt.read_stream("landing_page_combined").repartition(32)
     schema_with_parsed_ts = StructType(
         walden_works_schema.fields + [StructField("parsed_ts", TimestampType(), True)]
     )
