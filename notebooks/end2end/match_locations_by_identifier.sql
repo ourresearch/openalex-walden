@@ -12,7 +12,9 @@
 -- oxjob #2169: a notice about a work (retraction, correction, erratum, expression of concern, comment) never lands on that work's
 -- id, whichever answer put it there; it mints or joins the notice's own work instead.
 -- oxjob #1161: a repository record whose DOI field names another item (its book's or proceedings' DOI, a DOI it cites) binds
--- and registers without that DOI (__PENDING__.doi_withheld keeps it for the night).
+-- and registers without that DOI (__PENDING__.doi_withheld keeps it for the night). oxjob #1161 (Guard A): an author-less
+-- repository record with no DOI / PMID / arXiv id, whose key one endpoint sends tonight with 3+ full dates, mints on its title and
+-- date, so a serial's issues mint apart.
 --
 -- oxjob #2169: notice -> the work it is about, as its record declares it. The help page's "Separate works" notices (Casey
 -- 2026-11-11): Crossref `update-to` / `updated-by` of those types, PubMed CommentsCorrections from the notice's side. One
@@ -379,6 +381,52 @@ SELECT fin.* EXCEPT (work_id, work_id_source, decided_by_model, converged_alias,
 FROM fin
 LEFT JOIN notice_veto v
   ON v.provenance = fin.provenance AND v.native_id_namespace = fin.native_id_namespace AND v.native_id = fin.native_id
+;
+-- oxjob #1161 (Guard A, ZD 7339): issues of a serial share their series title and name no author, so their title key was the
+-- series title alone, and every issue first seen in one night minted ONE work (the title-tier mint in assign_work_ids takes one
+-- row per key and its second pass binds the rest to it): 698 issues of the newspaper 'Igazsag' on W7236949644 (night
+-- 2026-11-20), 197 of 'El Bien publico' on W7233682616. Among tonight's repository records still without a work whose key has
+-- no author part, that carry no DOI / PMID / arXiv id and have a full publication date (a bare year is stored as YYYY-01-01
+-- and is left alone), a key that one repository endpoint sends with three or more such dates is a serial's: each of its dated
+-- records (from any endpoint) carries `<title key>@<yyyy-MM-dd>` into assign_work_ids, so issues of different dates mint apart,
+-- copies of one issue (same title, same date) still mint together, and the dated key is the one that enters work_id_map. A key
+-- seen with one or two dates (a single record; one item's copies with a year-only and a full date; one article posted twice a
+-- fortnight apart, e.g. La Tunisie Medicale OJS 3094 / 3098) is untouched. The title tier pools only within a
+-- night (it never binds through rows that predate the run), so tonight's records are the whole group. Set after the first
+-- pass, so `title_pick`, `mintable` and the location matcher's inputs are what the plain key gave (the pick binds same-item
+-- copies, e.g. SciELO records of an article). Only keys the title tier could use (> 20 characters) change; a nightly retry
+-- binds by identifier only and is left alone. Dry run on nights 2026-11-15..12-01 (oxjob 1161
+-- work/guarda_code_dryrun_2026-12-01.md): 130 pooled works (2,418 records) would have minted as about 2,100 (newspaper and
+-- magazine issues, report series, herbarium specimens).
+MERGE INTO __VERDICTS__ AS t
+USING (
+  WITH c AS (
+    SELECT v.provenance, v.native_id_namespace, v.native_id, v.title_author, l.endpoint_id,
+           date_format(l.published_date, 'yyyy-MM-dd') AS d
+    FROM __VERDICTS__ v
+    JOIN __LOCATIONS__ l
+      ON l.provenance = v.provenance AND l.native_id_namespace = v.native_id_namespace AND l.native_id = v.native_id
+    WHERE v.provenance IN ('repo', 'repo_backfill') AND v.native_id_namespace <> 'ncid' AND NOT v.is_retry AND v.work_id IS NULL
+      AND v.title_author IS NOT NULL AND instr(v.title_author, '_') = 0 AND instr(v.title_author, '@') = 0
+      AND length(v.title_author) > 20 AND v.doi IS NULL AND v.pmid IS NULL AND v.arxiv IS NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id ORDER BY l.updated_date DESC) = 1
+  ),
+  f AS (SELECT * FROM c WHERE d IS NOT NULL AND substr(d, 6) <> '01-01'),
+  serial AS (SELECT title_author FROM f GROUP BY title_author, endpoint_id HAVING count(DISTINCT d) >= 3)
+  SELECT f.provenance, f.native_id_namespace, f.native_id, f.d
+  FROM f LEFT SEMI JOIN serial s ON s.title_author = f.title_author
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED THEN UPDATE SET t.title_author = concat(t.title_author, '@', g.d)
+;
+-- the same key in __PENDING__: assign_work_ids' second pass looks tonight's title rows up by __PENDING__'s keys
+MERGE INTO __PENDING__ AS t
+USING (
+  SELECT provenance, native_id_namespace, native_id, title_author FROM __VERDICTS__
+  WHERE provenance IN ('repo', 'repo_backfill') AND NOT is_retry AND work_id IS NULL AND instr(title_author, '@') > 0
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED AND t.title_author <> g.title_author THEN UPDATE SET t.title_author = g.title_author
 ;
 SELECT is_retry, first_sight, work_id_source, (title_pick IS NOT NULL) AS has_title_pick, count(*) AS records
 FROM __VERDICTS__ GROUP BY ALL ORDER BY records DESC
