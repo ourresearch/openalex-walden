@@ -39,6 +39,8 @@ resources:
           default: "false"   # full only: true to rebuild over a seeded mirror
         - name: max_streams
           default: "64"
+        - name: ramp_start
+          default: "8"   # streams for the first batch, doubling up to max_streams; a resume can start warmer (32)
       tasks:
         - task_key: is_full
           condition_task:
@@ -59,6 +61,7 @@ resources:
               num_batches: "200"
               cleanup: "true"
               max_streams: "{{job.parameters.max_streams}}"
+              ramp_start: "{{job.parameters.ramp_start}}"
           job_cluster_key: full_cluster
         - task_key: stage
           depends_on:
@@ -82,6 +85,7 @@ resources:
               max_deletes: "1000000"
               cleanup: "true"
               max_streams: "{{job.parameters.max_streams}}"
+              ramp_start: "{{job.parameters.ramp_start}}"
           job_cluster_key: daily_cluster
           timeout_seconds: 21600
       job_clusters:
@@ -105,8 +109,11 @@ resources:
             num_workers: 2
             custom_tags:
               oxjob: "2746"
-        # 8 workers for a full build: its staging write shuffles all of work_embeddings_qwen3 (1.87 TB); on 2 workers
+        # Up to 8 workers for a full build: its staging write shuffles all of work_embeddings_qwen3 (1.87 TB); on 2 workers
         # the first Qwen3 build filled both workers' disks and stalled (run 572997100030065, sync_vector_index_qwen3.yaml).
+        # Autoscaled from 2: the send phase is bound by the project's ingest (1 Dec 2026: ~5-6K docs/s at 64 streams,
+        # 4.5K at 32), and 64-96 streams fit on 2 workers' 96 cores, so a resume over existing staging stays at 2
+        # instead of idling 8 for a day; a fresh build's staging scales up on its pending tasks.
         - job_cluster_key: full_cluster
           new_cluster:
             cluster_name: ""
@@ -124,7 +131,9 @@ resources:
             enable_elastic_disk: true
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
-            num_workers: 8
+            autoscale:
+              min_workers: 2
+              max_workers: 8
             custom_tags:
               oxjob: "2746"
       git_source:
