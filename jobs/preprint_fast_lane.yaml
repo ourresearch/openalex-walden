@@ -24,12 +24,8 @@ resources:
             source: GIT
             base_parameters:
               ids_from: oai
-              oai_day: ""
-              oai_wait_until_utc: "02:15"
               stop_at_utc: "02:40"
               parse: "true"
-              arxiv_limit: "3000"
-              max_fetch_minutes: "120"
           job_cluster_key: fast_lane_cluster
           timeout_seconds: 7200
       git_source:

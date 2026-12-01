@@ -6,8 +6,10 @@ before the 03:00 UTC End 2 End and gets its reference list the same day. Both mu
 
 shortcut: parse_pdfs.ipynb still carries its own copy of `parse_pdf` (`process_pdf_single`) and of the invalid-XML rule
 (`write_results_to_table`). Point it at this module once the fast lane has run a few nights; until then a change to
-either copy goes in both.
+either copy goes in both. The invalid-XML rule also lives in notebooks/ingest/PDF.py (grobid_raw's filter) and
+notebooks/elastic/d1_antijoin_grobid.py.
 """
+from collections import Counter
 import random
 import re
 import time
@@ -38,18 +40,24 @@ def make_session(pool_size):
     from requests.adapters import HTTPAdapter
     from urllib3.util import Retry
     s = requests.Session()
-    # 503/504 belong to one layer only, parse_pdf's own loop, which backs off and records an outcome
-    retry = Retry(total=3, backoff_factor=1, status_forcelist=[429, 502], allowed_methods=["GET", "POST"])
+    # 429/503/504 and read timeouts belong to one layer only, parse_pdf's own loop, which backs off and records an
+    # outcome; a hung parse would otherwise hold a thread for several 270 s reads
+    retry = Retry(total=3, read=0, backoff_factor=1, status_forcelist=[502], allowed_methods=["GET", "POST"])
     adapter = HTTPAdapter(pool_connections=pool_size, pool_maxsize=pool_size * 2, max_retries=retry)
     s.mount("http://", adapter)
     s.mount("https://", adapter)
     return s
 
 
+def _row(pdf, **fields):
+    """A grobid_processing_results row for `pdf`: its link and ids, then `fields`."""
+    return {**dict.fromkeys(COLUMNS), "source_pdf_id": pdf["source_pdf_id"], "url": pdf["url"],
+            "native_id": pdf["native_id"], "native_id_namespace": pdf["native_id_namespace"],
+            "created_date": datetime.now(), **fields}
+
+
 def error_row(pdf, message):
-    return {"id": None, "status": "failed", "source_pdf_id": pdf["source_pdf_id"], "url": pdf["url"],
-            "native_id": pdf["native_id"], "native_id_namespace": pdf["native_id_namespace"], "s3_key": None,
-            "s3_path": None, "xml_content": None, "error_message": message, "created_date": datetime.now()}
+    return _row(pdf, status="failed", error_message=message)
 
 
 def parse_pdf(session, headers, pdf, max_retries=1, sleep=time.sleep):
@@ -82,11 +90,10 @@ def parse_pdf(session, headers, pdf, max_retries=1, sleep=time.sleep):
         except Exception as e:
             last_error = f"unreadable GROBID response: {e}"
             continue
-        return {"id": result.get("id"), "status": result.get("status") or "success",
-                "source_pdf_id": result.get("source_pdf_id"), "url": pdf["url"], "native_id": pdf["native_id"],
-                "native_id_namespace": pdf["native_id_namespace"], "s3_key": result.get("s3_key"),
-                "s3_path": result.get("s3_path"), "xml_content": result.get("xml_content"), "error_message": None,
-                "created_date": datetime.now()}
+        # source_pdf_id as GROBID reports it, as Parse PDFs writes it
+        return _row(pdf, id=result.get("id"), status=result.get("status") or "success",
+                    source_pdf_id=result.get("source_pdf_id"), s3_key=result.get("s3_key"),
+                    s3_path=result.get("s3_path"), xml_content=result.get("xml_content"))
     return error_row(pdf, f"Retries exhausted after {max_retries} attempts: {last_error}")
 
 
@@ -98,7 +105,7 @@ def is_terminal(row):
 def mark_invalid_xml(df):
     """Relabel structurally bad GROBID output (empty <body/>, error-wrapper markers, non-TEI) as success_invalid_xml
     with no XML, so it never reaches pdf_works but still counts as parsed. Same predicates as Parse PDFs'
-    write_results_to_table and notebooks/scraping/classify_grobid_xmls.py (#202)."""
+    write_results_to_table, PDF.py's grobid_raw and d1_antijoin_grobid.py (#202)."""
     from pyspark.sql import functions as F
     x = F.col("xml_content")
     bad = F.col("status").startswith("success") & (
@@ -117,11 +124,9 @@ def results_schema():
 
 
 def append_results(spark, rows):
-    """Append grobid_processing_results rows (dicts from parse_pdf) through the invalid-XML rule. Returns {status: n}."""
-    if not rows:
-        return {}
-    df = mark_invalid_xml(spark.createDataFrame([[r[c] for c in COLUMNS] for r in rows], results_schema())).cache()
-    df.write.format("delta").mode("append").saveAsTable("openalex.pdf.grobid_processing_results")
-    counts = {r["status"]: r["count"] for r in df.groupBy("status").count().collect()}
-    df.unpersist()
-    return counts
+    """Append grobid_processing_results rows (dicts from parse_pdf) through the invalid-XML rule. Returns {status: n}
+    as GROBID answered (rows the rule relabels success_invalid_xml are counted as success)."""
+    if rows:
+        df = spark.createDataFrame([[r[c] for c in COLUMNS] for r in rows], results_schema())
+        mark_invalid_xml(df).write.format("delta").mode("append").saveAsTable("openalex.pdf.grobid_processing_results")
+    return Counter(r["status"] for r in rows)

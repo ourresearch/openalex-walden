@@ -130,6 +130,10 @@ recent_misses = (
                   & (F.col("processed_date") >= F.expr(f"current_timestamp() - INTERVAL {NO_PDF_RETRY_DAYS} DAYS")))))
     .select("native_id").distinct()
 )
+session = requests.Session()
+session.headers["User-Agent"] = USER_AGENT
+session.mount("https://", HTTPAdapter(pool_maxsize=32, max_retries=Retry(
+    total=5, backoff_factor=1.5, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])))
 OAI = "https://oaipmh.arxiv.org/oai"
 OAI_MIN_RECORDS = 500  # a weekday announcement stamps ~5-10K records; fewer means not listed yet, or a holiday
 
@@ -141,7 +145,7 @@ def oai_day_ids(day):
     while True:
         ids, params = [], {"verb": "ListIdentifiers", "metadataPrefix": "oai_dc", "from": day, "until": day}
         while True:  # arXiv lists a whole day on one page today; follow a resumptionToken if that changes
-            r = requests.get(OAI, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
+            r = session.get(OAI, params=params, timeout=120)
             r.raise_for_status()
             ids += re.findall(r"<identifier>oai:arXiv.org:([^<]+)</identifier>", r.text)
             token = re.search(r"<resumptionToken[^>]*>([^<]+)</resumptionToken>", r.text)
@@ -158,9 +162,10 @@ def oai_day_ids(day):
 
 
 if IDS_FROM == "oai":
-    day_ids = sorted(set(oai_day_ids(OAI_DAY)))
-    source = (spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in day_ids], "native_id string") if day_ids
-              else spark.createDataFrame([], "native_id string"))
+    # read taxicab_results now, while arXiv may still be listing the day, not after
+    stored, recent_misses = stored.cache(), recent_misses.cache()
+    print(f"{stored.count():,} arXiv records with a stored PDF, {recent_misses.count():,} recent sweep misses")
+    source = spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in set(oai_day_ids(OAI_DAY))], "native_id string")
 else:
     source = (
         spark.table("openalex.repo.repo_works")
@@ -191,10 +196,6 @@ if DRY_RUN or not todo:
 
 # COMMAND ----------
 
-session = requests.Session()
-session.headers["User-Agent"] = USER_AGENT
-session.mount("https://", HTTPAdapter(pool_maxsize=32, max_retries=Retry(
-    total=5, backoff_factor=1.5, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])))
 s3 = boto3.client(
     "s3",
     endpoint_url=dbutils.secrets.get("cloudflare", "r2-endpoint"),
@@ -227,10 +228,10 @@ def flush(rows):
         written["rows"] += len(rows)
         written["stored"] += sum(1 for r in rows if r[7])
         rows.clear()
-    write_parses()
 
 
-# Fast lane: each stored PDF goes to GROBID at once; rows are written with each flush, after its taxicab_results rows.
+# Fast lane: store() sends each new PDF to GROBID at once; parse rows are written after each flush of their
+# taxicab_results rows.
 parsing, parse_counts = [], Counter()
 if PARSE:
     from utils.grobid_client import append_results, is_terminal, make_session, origin_headers, parse_pdf  # noqa: E402
@@ -238,22 +239,13 @@ if PARSE:
     parse_pool = ThreadPoolExecutor(max_workers=PARSE_THREADS)
 
 
-def parse_later(row):
-    """Queue a stored PDF for GROBID. A reused file (bytes we already held) keeps its earlier parse, as in Parse PDFs."""
-    if PARSE and row[7] and row[0] not in reused:
-        parsing.append(parse_pool.submit(parse_pdf, grobid_session, grobid_headers, {
-            "source_pdf_id": row[0], "url": row[1], "native_id": row[5], "native_id_namespace": row[6]}))
-
-
 def write_parses(wait_seconds=0):
     """Append finished parses to grobid_processing_results. Only rows that end a pdf's parsing (success or a permanent
     failure) are written: a transient failure is left for the next Parse PDFs run, which then has all its retries."""
     if not parsing:
         return
-    if wait_seconds:
-        futures_wait(parsing, timeout=wait_seconds)
-    done = [f for f in parsing if f.done()]
-    parsing[:] = [f for f in parsing if not f.done()]
+    done, pending = futures_wait(parsing, timeout=wait_seconds)
+    parsing[:] = pending
     results = [f.result() for f in done]
     parse_counts.update(append_results(spark, [r for r in results if is_terminal(r)]))
     parse_counts["transient (left to Parse PDFs)"] += sum(1 for r in results if not is_terminal(r))
@@ -286,11 +278,12 @@ def store(native_id, arxiv_id, body, source_url):
     pdf_uuid, was_reused = store_pdf(s3, pdf_md5, body, {
         "url": quote(url), "resolved_url": quote(source_url), "created_date": now.isoformat(),
         "content_type": "pdf", "native_id": native_id, "native_id_namespace": "pmh", "source": "arxiv_pdf_sweep"})
-    if was_reused:
+    if was_reused:  # bytes we already held keep their earlier parse, as in Parse PDFs
         reused.append(pdf_uuid)
-    row = (pdf_uuid, url, source_url, 200, "pdf", native_id, "pmh", f"s3://{PDF_BUCKET}/{pdf_uuid}.pdf", False, now, now, None)
-    parse_later(row)
-    return row
+    elif PARSE:
+        parsing.append(parse_pool.submit(parse_pdf, grobid_session, grobid_headers, {
+            "source_pdf_id": pdf_uuid, "url": url, "native_id": native_id, "native_id_namespace": "pmh"}))
+    return (pdf_uuid, url, source_url, 200, "pdf", native_id, "pmh", f"s3://{PDF_BUCKET}/{pdf_uuid}.pdf", False, now, now, None)
 
 
 def miss(native_id, arxiv_id, why, status=None):
@@ -349,6 +342,7 @@ for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
         rows.append(miss(native_id, arxiv_id, f"arxiv.org {type(e).__name__}: {e}"))
     if len(rows) >= FLUSH_EVERY:
         flush(rows)
+        write_parses()  # a crash keeps the parses written so far
     time.sleep(max(0.0, ARXIV_PACE - (time.time() - started)))
 print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(mirror_misses) - tried:,} left for the next run")
 
