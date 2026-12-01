@@ -341,7 +341,7 @@ def rename_sql(tag, end):
 
 def test_rename_is_set_based_and_writes_only_name_fields():
     s = CELLS[cell('-- Apply reviewed edits')]
-    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias', 'set_ror') ORDER BY row_no DO" in s   # not looped row by row
+    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias', 'set_ror', 'clear_ror') ORDER BY row_no DO" in s   # not looped row by row
     assert "edit.action = 'rename'" not in s
     assert s.index('END FOR;') < s.index('-- edit_rename_check') < s.index('-- edit_rename:') < s.rindex('END;')
     u = rename_sql('-- edit_rename:', '-- edit_drop_alias_check')
@@ -562,7 +562,7 @@ def test_set_ror_is_set_based():
     row inside it (228 rows took ~25 minutes a night in the kit C rehearsal)."""
     s = CELLS[cell('-- Apply reviewed edits')]
     assert "edit.action = 'set_ror'" not in s
-    assert s.index('END FOR;') < s.index('-- edit_set_ror_check') < s.index('-- edit_set_ror:') < s.index('-- edit_set_ror_demote') \
+    assert s.index('END FOR;') < s.index('-- edit_set_ror_check') < s.index('-- edit_clear_ror:') < s.index('-- edit_set_ror:') < s.index('-- edit_set_ror_demote') \
         < s.index('-- edit_set_ror_old') < s.index('-- edit_set_ror_id') < s.index('-- edit_rename_check')
     assert rename_sql('-- edit_set_ror:', '-- edit_rename_check').count('MERGE INTO') == 4
 
@@ -584,8 +584,8 @@ def test_set_ror_behaviour():
             t = sqlglot.parse_one(st.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb')
             out.append(re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', t))
         return out
-    check = sql('-- edit_set_ror_check', '-- edit_set_ror:')[0]
-    writes = sql('-- edit_set_ror:', '-- edit_rename_check')
+    check = sql('-- edit_set_ror_check', '-- edit_clear_ror:')[0]
+    writes = sql('-- edit_clear_ror:', '-- edit_rename_check')
 
     def stage(extra=()):
         con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, ror_primary BOOLEAN, '
@@ -616,6 +616,34 @@ def test_set_ror_behaviour():
     assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0     # second run: nothing
     assert con.execute("SELECT count(*) FROM fuse_stage_funder_id WHERE run_id = 'fdt1'").fetchone()[0] == 0
     for bad in ([(2, 'set_ror', 4, None, 'otherrid1')], [(2, 'set_ror', 1, None, 'otherrid1')], [(2, 'set_ror', 2, None, 'freerid33')],
-                [(2, 'clear_ror', 3, None, None)]):
+                [(2, 'clear_ror', 3, None, None)], [(2, 'merge', 1, '3', None)], [(2, 'withdraw', 3, None, None)]):
         stage(bad)
         assert con.execute(check).fetchone()[0] is False, bad
+
+
+def test_clear_ror_is_set_based_behaviour():
+    """oxjob #2373 (funder-catalogue, kit C): clear_ror rows are two MERGEs after the check, before set_ror (the loop's row order had
+    them first too): the funder keeps no ROR, its ROR ids become cleared history; a second run writes nothing."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    s = CELLS[cell('-- Apply reviewed edits')]
+    assert "edit.action = 'clear_ror'" not in s
+    con = duckdb.connect()
+    q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql('-- edit_clear_ror:', '-- edit_set_ror:').split('\n') if not l.startswith('--')))
+    writes = [re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', sqlglot.parse_one(x.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb'))
+              for x in q.split(';') if x.strip()]
+    con.execute('CREATE TABLE fuse_stage_funder (funder_id BIGINT, ror_id VARCHAR, ror_primary BOOLEAN, updated_date TIMESTAMP, run_id VARCHAR)')
+    con.execute("INSERT INTO fuse_stage_funder VALUES (1, 'https://ror.org/aaaaaaaa1', true, TIMESTAMP '2026-01-01', 'old'), (2, 'https://ror.org/bbbbbbbb2', true, TIMESTAMP '2026-01-01', 'old')")
+    con.execute('CREATE TABLE fuse_stage_funder_id (id_type VARCHAR, id_value VARCHAR, funder_id BIGINT, run_id VARCHAR)')
+    con.execute("INSERT INTO fuse_stage_funder_id VALUES ('ror', 'aaaaaaaa1', 1, 'old'), ('ror', 'bbbbbbbb2', 2, 'old'), ('name', 'x', 1, 'old')")
+    con.execute('CREATE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR, ror_rid VARCHAR)')
+    con.execute("INSERT INTO registry_edits VALUES (0, 'clear_ror', 1, NULL, NULL)")
+    for run in (1, 2):
+        for w in writes:
+            con.execute(w)
+        assert con.execute('SELECT funder_id, ror_id, ror_primary FROM fuse_stage_funder ORDER BY 1').fetchall() == [(1, None, None), (2, 'https://ror.org/bbbbbbbb2', True)]
+        assert sorted(con.execute('SELECT id_type, id_value, funder_id FROM fuse_stage_funder_id').fetchall()) == [('name', 'x', 1), ('ror', 'bbbbbbbb2', 2), ('ror_cleared', 'aaaaaaaa1:1', 1)]
+        if run == 1:
+            con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute("UPDATE fuse_stage_funder_id SET run_id = 'old'")
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder_id WHERE run_id = 'fdt1'").fetchone()[0] == 0
