@@ -18,7 +18,6 @@ LEGS = [('work_funder','paper_id','award_ids',True,False,False),
         ('datacite_work_funders','work_id','award_ids',True,True,False),
         ('europepmc_work_funders','work_id','award_ids',True,True,False),
         ('pubmed_work_funders','work_id','award_ids',True,True,False),   # PubMed's own GrantList, paper-side like Europe PMC (oxjob #2544)
-        ('kaken_work_funders','work_id','award_ids',True,False,False),
         ('relink','work_id','target_award_id',False,True,True),
         (list_legs.NUMBER_LEG,'work_id','number',False,True,True)]   # number-kind ADD lists (list_legs.py), registry mode like relink
 

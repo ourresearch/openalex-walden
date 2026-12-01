@@ -9,7 +9,7 @@ resources:
         openalex.awards.pubmed_work_funders (a Nightly Grants leg) and its award shells.
         create_funder_reported_work_funders (oxjob #739, Casey-approved 2026-08-10): the additive union
         openalex.awards.funder_reported_work_funders that CreateWorksEnriched reads for work.funders, from
-        Europe PMC, DataCite, kaken_work_funders, PubMed and the ANR and Hakai links (MERGE ... WHEN NOT
+        Europe PMC, DataCite, PubMed and the ANR and Hakai links (MERGE ... WHEN NOT
         MATCHED THEN INSERT; never drops a previously served pair). match_listed_outputs: Casey's reference
         matcher for listed outputs no identifier names, read by the next day's links task.
       email_notifications:
