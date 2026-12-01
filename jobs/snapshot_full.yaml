@@ -197,9 +197,9 @@ resources:
         # oxjob #1124: loser -> winner maps → {fmt}/{authors,sources,works}/merged_ids.csv.gz in both
         # format trees. A leaf after update_meta (so after export_authors + export_sources, which
         # rm -r their directories): a failure here never blocks the manifests, smoke tests or the
-        # public sync. Cleans its own _temp/merged_ids_* scratch. Runs in ~2 min, long before
-        # sync_to_public (after smoke_tests) lists the entity folders. ALL_DONE (#1917): a failed
-        # map refresh still exports, with the 09:30 CT map.
+        # public sync. Cleans its own _temp/merged_ids_* scratch. ALL_DONE (#1917): a failed
+        # map refresh still exports, with the 09:30 CT map. Takes ~10 min and ends within a minute
+        # or two of smoke_tests, so sync_to_public waits for it through merged_ids_settled below.
         - task_key: export_merged_ids
           depends_on:
             - task_key: update_meta
@@ -221,9 +221,25 @@ resources:
             source: GIT
           environment_key: serverless
           timeout_seconds: 3600
+        # oxjob #1037: sync_to_public copies whatever sits under {fmt}/{entity}/ when it lists, so
+        # it must not list before export_merged_ids has written merged_ids.csv.gz (26 Nov-1 Dec the
+        # export ended 1-2 min before smoke_tests; a retry would have shipped a quarterly release
+        # without the files, and the gate does not republish it). This no-compute gate runs once the
+        # export has finished, whether it passed or failed (ALL_DONE), so a failed export still
+        # never blocks the public sync (#1124's rule); it only removes the race.
+        - task_key: merged_ids_settled
+          depends_on:
+            - task_key: export_merged_ids
+          run_if: ALL_DONE
+          condition_task:
+            op: EQUAL_TO
+            left: "1"
+            right: "1"
         - task_key: sync_to_public
           depends_on:
             - task_key: smoke_tests
+            - task_key: merged_ids_settled
+              outcome: "true"
           job_cluster_key: snapshot_sync_cluster
           notebook_task:
             notebook_path: notebooks/snapshot/sync_to_public
