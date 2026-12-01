@@ -17,10 +17,12 @@ notebooks/topics/nightly/modal_topics_nightly.py.
   (2026-10-27: a mojibake Cyrillic record), so there is nothing to score; that one case gets a row (cid / p null, over_cap true)
   and the job mints it. Any other failure still fails the shard and the night.
 
-Volumes: `oxjob1668-qwen` at /vol (adapter models/ep2_9b_old, read only); `location-work-matcher` at /data (exported prompt shards).
+Volumes: `oxjob1668-qwen` at /vol (adapter models/ep2_9b_old, read only; base weights at BASE, put there once by `seed_base`);
+`location-work-matcher` at /data (exported prompt shards).
 Secrets: `location-work-matcher-token` (LOCATION_MATCH_TOKEN; the same value is in Databricks secret scope `modal`, key
 `location_matcher_token`), `oxjob-databricks` (DATABRICKS_HOST / DATABRICKS_TOKEN: reads the prompt table, writes the UC Volume).
-Deploy from a checkout:  modal deploy notebooks/location_matching/modal_location_matcher.py"""
+Deploy from a checkout:  modal deploy notebooks/location_matching/modal_location_matcher.py
+A new base revision: set BASE_REV, run  modal run notebooks/location_matching/modal_location_matcher.py::seed_base, then deploy."""
 import gzip
 import json
 import os
@@ -31,7 +33,8 @@ import modal
 
 APP = "location-work-matcher"
 VERSION_MARK = "location-work-matcher v4 2026-10-27 (one record per pass; over-cap marked)"
-BASE, ADAPTER = "Qwen/Qwen3.5-9B", "/vol/models/ep2_9b_old"
+BASE_HF, BASE_REV = "Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
+BASE, ADAPTER = f"/vol/base/Qwen3.5-9B-{BASE_REV}", "/vol/models/ep2_9b_old"
 app = modal.App(APP)
 mvol = modal.Volume.from_name("oxjob1668-qwen")
 dvol = modal.Volume.from_name("location-work-matcher", create_if_missing=True, version=2)
@@ -77,11 +80,9 @@ class Scorer:
     @modal.enter()
     def load(self):   # = oxjob #1668 qwen/score.py
         import torch
-        from huggingface_hub import snapshot_download
         from peft import PeftModel
         from transformers import AutoModelForImageTextToText, AutoTokenizer
         print(VERSION_MARK, "scorer load", flush=True)
-        snapshot_download(BASE, max_workers=32)
         self.tok = AutoTokenizer.from_pretrained(BASE)
         model = AutoModelForImageTextToText.from_pretrained(BASE, dtype=torch.bfloat16, attn_implementation="sdpa").to("cuda")
         self.model = PeftModel.from_pretrained(model, ADAPTER).merge_and_unload().eval()
@@ -195,6 +196,13 @@ class Scorer:
             raise RuntimeError(f"shard {shard}: PUT failed")
         return {"shard": shard, "records": len(rows), "pairs": len(scored), "over_cap": len(over), "gpu_s": round(t_gpu, 1), "total_s": round(time.time() - t0, 1),
                 "rps": round(len(rows) / max(t_gpu, 1e-6), 2), "bytes": len(body)}
+
+
+@app.function(image=gpu_image, volumes={"/vol": mvol}, timeout=3600)
+def seed_base():
+    from huggingface_hub import snapshot_download
+    snapshot_download(BASE_HF, revision=BASE_REV, local_dir=BASE, max_workers=32)
+    mvol.commit()
 
 
 def export_rows(table_in, build_id, warehouse):
