@@ -21,6 +21,7 @@ include:
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
   - jobs/meta_tags_daily.yaml
+  - jobs/cyberleninka_feed_daily.yaml  # oxjob #2195
   - jobs/landing_page_scoreboard.yaml
   - jobs/pmc_open_data.yaml
   - jobs/pmc_harvest_gap_check.yaml
