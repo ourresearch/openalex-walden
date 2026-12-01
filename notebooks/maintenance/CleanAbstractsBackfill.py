@@ -73,6 +73,8 @@ dbutils.widgets.text("build_table", "", "Build into this table instead of the li
 BUILD_TABLE = dbutils.widgets.get("build_table").strip()
 if BUILD_TABLE and BUILD_TABLE != TARGET_TABLE:
     STAGE_TABLE, LEDGER_TABLE, TARGET_TABLE = f"{BUILD_TABLE}_stage", f"{BUILD_TABLE}_chunks", BUILD_TABLE
+# oxjob #1040: the rows whose stored inverted index names a word as two keys (Step 2a), staged once like STAGE_TABLE
+REPEATED_KEY_STAGE_TABLE = f"{TARGET_TABLE}_repeated_keys_stage"
 
 # Number of work_id-modulo chunks. Each is an independent clean+append with a ledger row,
 # so a killed run resumes without redoing finished chunks (workspace batch-job rule 2).
@@ -126,7 +128,8 @@ if REBUILD or RESCAN:
 
 if RESCAN:
     spark.sql(f"DROP TABLE IF EXISTS {STAGE_TABLE}")
-    print(f"dropped {STAGE_TABLE} — the source will be re-scanned")
+    spark.sql(f"DROP TABLE IF EXISTS {REPEATED_KEY_STAGE_TABLE}")
+    print(f"dropped {STAGE_TABLE} and {REPEATED_KEY_STAGE_TABLE} — the source will be re-scanned")
 
 # COMMAND ----------
 
@@ -228,6 +231,97 @@ for chunk in range(N_CHUNKS):
         f"[chunk {chunk + 1}/{N_CHUNKS}] in={rows_in:,} changed={rows_changed:,} "
         f"({seconds:,.0f}s, {rate:,.0f} rows/s) — ETA {remaining * seconds / 60:,.1f} min"
     )
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## Step 2a — put back the words a repeated index key hid (oxjob #1040)
+# MAGIC
+# MAGIC Some legacy rows store an inverted index that names one word as two keys: W2566358801 has "development" at
+# MAGIC [21, 227, 239] and again at [261]. A JSON reader keeps only the last key, so the API dropped positions 21, 227
+# MAGIC and 239, and the snapshot wrote both keys (most loaders refuse that). The stored `abstract` was itself rebuilt
+# MAGIC from the index the same way, so it lacks the same words ("economic and social created by the WHO"). The index
+# MAGIC is the source: merge each repeated key's positions, spell the text from the merged index, and send that text
+# MAGIC through the shipped cleaner (`udf_abstract_features`), so text and index come from one call (#191.1). The rows
+# MAGIC MERGE over Step 2's row for the same work (built from the short text); 2b and 2c run after and still win.
+# MAGIC Revert: delete this step, then a `rebuild=true` run (Step 2's rows come back for the cleaned works; the rest
+# MAGIC fall back to the stored row).
+
+# COMMAND ----------
+
+import json
+
+import pandas as pd
+
+# A key is a JSON string right after "{" or ","; inside the index's values only digits follow a ",", so this finds
+# every key. Kept as one constant: the dry run (oxjobs #1040 work/) counted the class with exactly this pattern.
+INDEX_KEY_PATTERN = r'[{,]\s*"((?:[^"\\]|\\.)*)"\s*:'
+
+
+def merged_index_text(index_s):
+    """oxjob #1040: the text a stored inverted index spells once each repeated key's positions are merged (the
+    positions in order, one word each). None when the index isn't a JSON object of word -> list of positions, or two
+    different words claim one position: the work then keeps its stored row."""
+    if not isinstance(index_s, str):
+        return None
+    try:
+        pairs = json.loads(index_s, object_pairs_hook=list)
+    except ValueError:
+        return None
+    if not isinstance(pairs, list) or not all(isinstance(p, tuple) for p in pairs):
+        return None
+    word_at = {}
+    for word, positions in pairs:
+        if not isinstance(positions, list):
+            return None
+        for p in positions:
+            if type(p) is not int or p < 0:
+                return None
+            if word_at.setdefault(p, word) != word:
+                return None
+    return " ".join(word_at[p] for p in sorted(word_at)) or None
+
+
+@F.pandas_udf("string")
+def _merged_index_text(index: pd.Series) -> pd.Series:
+    return index.apply(merged_index_text)
+
+
+if spark.catalog.tableExists(REPEATED_KEY_STAGE_TABLE):
+    print(f"{REPEATED_KEY_STAGE_TABLE} already exists — skipping scan")
+else:
+    t0 = time.time()
+    keys = F.regexp_extract_all(F.col("abstract_inverted_index"), F.lit(INDEX_KEY_PATTERN), F.lit(1))
+    (
+        spark.table(SOURCE_TABLE)
+        .filter(F.col("abstract_inverted_index").isNotNull())
+        .filter(F.size(keys) > F.size(F.array_distinct(keys)))
+        .select("work_id", "abstract_inverted_index")
+        .write.format("delta")
+        .mode("overwrite")
+        .saveAsTable(REPEATED_KEY_STAGE_TABLE)
+    )
+    print(f"staged {spark.table(REPEATED_KEY_STAGE_TABLE).count():,} rows in {time.time() - t0:,.0f}s")
+
+(
+    spark.table(REPEATED_KEY_STAGE_TABLE)
+    .withColumn("_f", udf_abstract_features(_merged_index_text(F.col("abstract_inverted_index"))))
+    .select("work_id", F.col("_f.abstract").alias("abstract"),
+            F.col("_f.abstract_inverted_index").alias("abstract_inverted_index"))
+    # both or neither, as in Step 2 (#191.1)
+    .filter(F.col("abstract").isNotNull() & F.col("abstract_inverted_index").isNotNull())
+    .createOrReplaceTempView("repeated_keys_merged")
+)
+merge_metrics = spark.sql(f"""
+    MERGE INTO {TARGET_TABLE} t
+    USING repeated_keys_merged a
+    ON t.work_id = a.work_id
+    WHEN MATCHED THEN UPDATE SET t.abstract = a.abstract, t.abstract_inverted_index = a.abstract_inverted_index
+    WHEN NOT MATCHED THEN INSERT (work_id, abstract, abstract_inverted_index)
+      VALUES (a.work_id, a.abstract, a.abstract_inverted_index)
+""").collect()[0].asDict()
+# 2026-12-01 dry run: 788,386 staged, all of them written (167,524 update a Step 2 row, the rest insert)
+print(f"repeated index keys merged, of {spark.table(REPEATED_KEY_STAGE_TABLE).count():,} staged rows: {merge_metrics}")
 
 # COMMAND ----------
 
