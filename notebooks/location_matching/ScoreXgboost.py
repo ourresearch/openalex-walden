@@ -94,11 +94,10 @@ spark.sql(f"""
   JOIN wk ON wk.cid = f.cid AND wk.ns = tk.target_ns AND wk.id = tk.target_id
 """)
 pairs = spark.sql(f"""
-  WITH kag AS (
-    SELECT DISTINCT r.id AS seed_id, w.id AS cid FROM {T}ftok r JOIN {T}ftok w
-      ON r.side = 'r' AND w.side = 'w' AND r.kind = 'do' AND w.kind = 'do'
-     AND r.t LIKE '10.34740/kaggle/dsv/%' AND w.t LIKE '10.34740/kaggle/dsv/%'
-  )
+  WITH kr AS (SELECT DISTINCT id FROM {T}ftok WHERE side = 'r' AND kind = 'do' AND t LIKE '10.34740/kaggle/dsv/%'),
+  kw AS (SELECT DISTINCT id FROM {T}ftok WHERE side = 'w' AND kind = 'do' AND t LIKE '10.34740/kaggle/dsv/%'),
+  -- every record x every work with a Kaggle dataset DOI; broadcast, so ftok is not re-read once per partition (oxjob #2198)
+  kag AS (SELECT /*+ BROADCAST(kw) */ kr.id AS seed_id, kw.id AS cid FROM kr CROSS JOIN kw)
   SELECT f.* FROM {T}features f
   LEFT ANTI JOIN {T}type_veto v ON v.type_a = f.type_a AND v.type_b = f.type_b
   LEFT ANTI JOIN kag k ON k.seed_id = f.seed_id AND k.cid = f.cid
