@@ -106,7 +106,9 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
        -- oxjob #1099: a Crossref preprint's declared article DOI(s), or an article's declared preprint DOI(s), cleaned like doi_clean
        cp.dois AS preprint_link_dois,
        COALESCE(cp.is_pre, FALSE) AS preprint_link_is_pre,
-       CAST(NULL AS STRING) AS doi_withheld
+       CAST(NULL AS STRING) AS doi_withheld,
+       -- oxjob #2631: a NACSIS-CAT (CiNii Books) catalogue record's NCID (native_id 'ncid:<NCID>', notebooks/ingest/CiniiBooks.py)
+       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'ncid' THEN upper(substr(t.native_id, 6)) END AS ncid
 FROM t
 LEFT JOIN (SELECT DISTINCT TRIM(title) AS title FROM openalex.system.bad_titles) bt ON bt.title = TRIM(t.title)
 LEFT JOIN cr_partners cp ON t.provenance = 'crossref' AND cp.d = regexp_replace(t.merge_key.doi, '[^a-zA-Z0-9\./-]', '')
@@ -201,6 +203,17 @@ merged_winner AS (
   )
   SELECT f.old_work_id AS k, f.w AS v FROM f LEFT SEMI JOIN __REG__ r ON r.work_id = f.w
 ),
+-- oxjob #2631 (Casey 30 Nov 2026: exact NCID binding): a NACSIS-CAT record joins the work that holds the MAG record whose
+-- CiNii Books URL carries the same NCID (openalex.works.cinii_books_ncid_mag, MAG being frozen), only when exactly one
+-- registered work holds such a MAG record. An NCID on two works resolves nothing here and goes to the location matcher.
+map_ncid_lookup AS (
+  SELECT c.ncid AS k, MIN(r.work_id) AS v
+  FROM openalex.works.cinii_books_ncid_mag c
+  JOIN __REG__ r ON r.provenance = 'mag' AND r.native_id = c.mag_native_id
+  WHERE r.work_id IS NOT NULL AND c.ncid IN (SELECT ncid FROM __PENDING__ WHERE ncid IS NOT NULL)
+  GROUP BY c.ncid
+  HAVING COUNT(DISTINCT r.work_id) = 1
+),
 pmh_mapping AS (
   SELECT LOWER(pmh_id) AS pmh_id, MIN(work_id) AS legacy_work_id
   FROM openalex.works_poc.work_id_to_pmh_id_final
@@ -223,6 +236,7 @@ rs AS (
               WHEN LENGTH(pd.title_author) > 20 AND NOT pd.bad_title AND ARRAY_CONTAINS(hv.doi_row_keys, pd.title_author)
               THEN hv.v END AS hvv,
          pl.v AS plv,
+         nl.v AS nv, -- oxjob #2631
          -- oxjob #880 § 8: the title tier must not bind a record whose PRIMARY-registered id conflicts with one of the same
          -- class already on the work (crossref onto a crossref work, datacite onto a datacite work)
          CASE WHEN LENGTH(pd.title_author) > 20 AND NOT pd.bad_title AND ta.n_ids <= 3
@@ -246,17 +260,19 @@ rs AS (
   LEFT JOIN map_has_version_lookup hv ON pd.has_version_doi_clean = hv.k
   LEFT JOIN map_preprint_lookup pl ON pd.preprint_link_dois = pl.k
   LEFT JOIN merged_winner mw ON pd.old_work_id = mw.k
+  LEFT JOIN map_ncid_lookup nl ON pd.ncid = nl.k -- oxjob #2631
 ),
 scored AS (
   SELECT rs.*,
-         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv) AS resolved_id,
+         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv, rs.nv) AS resolved_id,
          CASE WHEN rs.dv IS NOT NULL THEN 'doi'
               WHEN rs.pv IS NOT NULL THEN 'pmid'
               WHEN rs.av IS NOT NULL THEN 'arxiv'
               WHEN rs.vv IS NOT NULL THEN 'version_of'
               WHEN rs.hvv IS NOT NULL THEN 'has_version'
               WHEN rs.plv IS NOT NULL THEN 'crossref_preprint'
-              WHEN rs.mwv IS NOT NULL THEN 'merged_winner' END AS resolved_source,
+              WHEN rs.mwv IS NOT NULL THEN 'merged_winner'
+              WHEN rs.nv IS NOT NULL THEN 'ncid' END AS resolved_source,
          (rs.doi IS NOT NULL OR rs.pmid IS NOT NULL OR rs.arxiv IS NOT NULL
           OR (LENGTH(rs.title_author) > 20 AND NOT rs.bad_title AND NOT COALESCE(rs.ta_blocked, FALSE)))
            AS mintable,
