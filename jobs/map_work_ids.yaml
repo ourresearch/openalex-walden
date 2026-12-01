@@ -67,7 +67,8 @@ resources:
         - name: max_minutes
           default: "240"
         - name: shard_records
-          default: "4000"
+          # records per Qwen container call; 2,000 lets a ~150K night use all 32 GPUs (oxjob #2198, 1 Dec)
+          default: "2000"
         - name: run_id
           default: "{{job.run_id}}"
       tasks:
@@ -193,9 +194,10 @@ resources:
             node_type_id: g5.2xlarge         # 1 x A10G: deep pools (GPU stockout playbook); 3.4e9 query-vector pairs / s per GPU
             driver_node_type_id: g5.4xlarge
             autoscale:
-              # start small and grow: a 16-node ask got no g5 on 13 Nov; the ramp costs ~5-10 min (new GPU nodes take ~7)
+              # start small and grow: a 16-node ask got no g5 on 13 Nov; the ramp costs ~5-10 min (new GPU nodes take ~7).
+              # max 40 = the 80 parts (2 per GPU) in one wave instead of two (oxjob #2198, Casey 1 Dec); a short upsize runs slower
               min_workers: 4
-              max_workers: 20
+              max_workers: 40
             aws_attributes:
               zone_id: auto
               availability: ON_DEMAND
