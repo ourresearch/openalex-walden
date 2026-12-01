@@ -12,7 +12,7 @@ resources:
       schedule:
         quartz_cron_expression: 0 0 23 * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED  # first run by hand 1 Dec 05:58 CT (run 399585159266431): 5,144 records, 2,834 years
       max_concurrent_runs: 1
       parameters:
         - name: allow_large_change
