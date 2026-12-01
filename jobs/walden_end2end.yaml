@@ -520,6 +520,10 @@ resources:
             - task_key: Author_Affiliations
             - task_key: Topics
             - task_key: Vector_Matcher_Gate
+            # oxjob #2779: Step 2a (name + citation) reads tonight's parsed reference links (work_references). On every night so far
+            # parse_referenced_works ends ~1 h before Author_Matching starts; this makes the order explicit. Not Match_References
+            # (1-4 h; its links reach the cell only when it happens to finish first).
+            - task_key: parse_referenced_works
           notebook_task:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
