@@ -3,7 +3,7 @@ resources:
     AwardTopics:
       name: AwardTopics
       description: |
-        Topics, keywords and SDGs for awards, as works get them. Unscheduled; a small job beside Nightly Grants, not a step inside it.
+        Topics, keywords and SDGs for awards, as works get them. A small job beside Nightly Grants, not a step inside it.
         build_queue (notebooks/awards/enrich/BuildAwardQueue): awards in awards_api with usable text (title >= 4 words or
         description >= 20 words; CJK by characters, >= 8 in the title or >= 40 in the description) missing from a side table or
         whose text changed since (text_key). Then, side by side:
@@ -11,36 +11,43 @@ resources:
         keywords (ScoreAwardKeywords): Jason's Modal app oxjob1322-keywords-nightly, student_qwen4b_v3fix, <= 10 B200s, the shipped
         closed-vocabulary normaliser -> award_keywords;
         sdgs (ScoreAwardSdgs): ai_query databricks-qwen3-embedding-0-6b + the works head sdg_jev_head_v2 (threshold 0.4) -> award_sdgs.
-        papers (BuildAwardTopicsFromPapers, after topics; oxjob #2125 part 2): awards with no text row get their papers' topics
-        (2+ papers with a top share >= 0.5, or 1 paper that 2 of 3 signals confirm) -> award_topics_v2, source papers_v1; a full
-        pass, ~3 min of serverless (1,802,577 awards on 2026-11-10). A text row always wins.
         Nightly Grants serves the three tables (inputs topics / keywords / sdgs: award_topics_v2, award_keywords, award_sdgs, oxjob #2125);
         the BERT table openalex.awards.award_topics is no longer read or written. Estimates (Jason's rates): topics ~$5.5/M + $0.45 a container start; keywords
         $7.6-12.2/M; SDGs ~$3.4/M. 6.85M usable awards (2026-11-08) -> one-time backfill ~$41 + $57-89 + $23.
-        Every task defaults to dry_run = true and to dev tables (openalex_dev.rohan_lab.awt_*); the Modal queue copy defaults to
-        openalex.transient.awt_queue because the apps read openalex.(works|transient) only. warehouse_id has no default: the apps
-        export the queue through it, and it must be named for the run (Jason's DEV-WH needs his OK).
+        Daily at 13:30 UTC (05:30 PT) on new grants and grants whose text changed (oxjob #2125): the defaults are the production run (the
+        openalex.awards tables, shared-2xl, dry_run false) and the max_usd guards stop a queue above ~1M awards; a manual test passes
+        dry_run = true or dev targets (openalex_dev.rohan_lab.awt_*). The Modal queue copy is openalex.transient.awt_queue because the
+        apps read openalex.(works|transient) only.
         Replaced (2026-11-08): the BERT tasks award_topics_create_input / _inference / _merge_output (oxjob #123.1; no run in the 60 days
         to 2026-11-05; DEV-WH + a g5.12xlarge GPU cluster). Their notebooks stay in notebooks/topics/; rollback = the previous version of this file.
       email_notifications:
         on_failure:
           - richard@openalex.org
+          - rohan@openalex.org
         no_alert_for_skipped_runs: true
+      # 13:30 UTC: the queue reads awards_api after the night's Nightly Grants (00:00 UTC, up to 2 h 43) and End 2 End's publish
+      # (13:00 UTC jobs follow it); done before Embed (15:00 UTC, the SDGs' embedding endpoint) and Keywords nightly (18:00 UTC,
+      # the keywords app), and hours before the next Nightly Grants (00:00 UTC) serves it: a grant new in one night's awards_api
+      # has topics the next night. Only MERGEs into the three served tables, never a DELETE (Nightly's 6 h DELETE rule).
+      schedule:
+        quartz_cron_expression: 0 30 13 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       timeout_seconds: 14400
       parameters:
         - name: state_prefix
-          default: openalex_dev.rohan_lab.awt_
+          default: openalex.transient.awt_
         - name: awards_table
           default: openalex.awards.awards_api
         - name: modal_queue_table
           default: openalex.transient.awt_queue
         - name: topics_target
-          default: openalex_dev.rohan_lab.awt_award_topics_v2
+          default: openalex.awards.award_topics_v2
         - name: keywords_target
-          default: openalex_dev.rohan_lab.awt_award_keywords
+          default: openalex.awards.award_keywords
         - name: sdgs_target
-          default: openalex_dev.rohan_lab.awt_award_sdgs
+          default: openalex.awards.award_sdgs
         - name: force_ids_table
           # samples / backfills: queue exactly the usable awards in this table (column id)
           default: ""
@@ -50,8 +57,8 @@ resources:
         - name: max_awards
           default: "2000000"
         - name: warehouse_id
-          # the warehouse Jason's apps export the queue through; no default on purpose
-          default: ""
+          # the warehouse Jason's apps export the queue through: shared-2xl (serverless 2X-Large, auto-stop 1 min), as the backfill
+          default: "8a9e2f371f8c265f"
         - name: approved_warehouse
           # a warehouse on the grants-hub never-use list (e.g. DEV-WH) that Jason or Rohan OKed for this run, by its exact id
           default: ""
@@ -60,13 +67,13 @@ resources:
         - name: keywords_volume_dir
           default: /Volumes/openalex/authors/oxjob_tmp/oxjob1322_god/nightly/awards
         - name: topics_max_usd
-          default: "2"
+          default: "10"
         - name: keywords_max_usd
-          default: "2"
+          default: "20"
         - name: sdgs_max_usd
           default: "5"
         - name: dry_run
-          default: "true"
+          default: "false"
       tasks:
         - task_key: build_queue
           notebook_task:
@@ -133,18 +140,6 @@ resources:
               target: "{{job.parameters.sdgs_target}}"
               awards_table: "{{job.parameters.awards_table}}"
               max_usd: "{{job.parameters.sdgs_max_usd}}"
-              dry_run: "{{job.parameters.dry_run}}"
-          environment_key: Default
-        - task_key: papers
-          depends_on:
-            - task_key: topics
-          notebook_task:
-            notebook_path: notebooks/awards/enrich/BuildAwardTopicsFromPapers
-            source: GIT
-            base_parameters:
-              state_prefix: "{{job.parameters.state_prefix}}"
-              awards_table: "{{job.parameters.awards_table}}"
-              target: "{{job.parameters.topics_target}}"
               dry_run: "{{job.parameters.dry_run}}"
           environment_key: Default
       git_source:
