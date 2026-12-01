@@ -1,0 +1,57 @@
+# oxjob #2759: daily record_declared_types rows (platform publisher-labels, type review) for publisher-labelled reviews that
+# pass the guard and Jev; the rule, guards and revert are in the notebook header (notebooks/maintenance/PublisherReviewLabels).
+# Revert one run: pause_status PAUSED here (pushed), cancel any active run, then DELETE ... WHERE oxjob = 2759 AND
+# platform = 'publisher-labels' AND harvested_at = timestamp'<run ts>+00:00' (the run prints it).
+resources:
+  jobs:
+    Publisher_Review_Labels:
+      name: Publisher Review Labels (oxjob 2759)
+      description: |
+        Daily: works still typed article whose publisher labels them a review article on the DOI landing page (or
+        ScienceDirect's own Review article / Short review label), that pass the guard (#1976's model says review, >= 20
+        references, a judgeable abstract) and that Jev reads as a review at p >= 0.98, and whose DOI record has no row in
+        openalex.works.record_declared_types, get a type review row (notebook header). Jev answers are kept in
+        openalex.works.publisher_review_jev so each work is asked once. Only adds rows, never updates or deletes.
+        Skips while the End 2 End runs; stops before writing above max_new_rows. Dry run: dry_run=true.
+      schedule:
+        # 01:35 UTC (19:35 CT): after ScienceDirect Declared Types (23:00 UTC) and Publisher Notice Labels (00:30 UTC, 1 h
+        # timeout, so done by 01:30), which write the same table; the notebook writes nothing after 02:30 UTC, half an hour
+        # before the 03:00 UTC End 2 End. While an End 2 End is still active the job skips; the next day
+        # catches up.
+        quartz_cron_expression: 0 35 1 * * ?
+        timezone_id: UTC
+        pause_status: PAUSED
+      max_concurrent_runs: 1
+      queue:
+        # no queue: a run that waited could start near the 03:00 UTC End 2 End; a skipped day catches up the next
+        enabled: false
+      tasks:
+        - task_key: add_rows
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/maintenance/PublisherReviewLabels
+            source: GIT
+            base_parameters:
+              dry_run: "{{job.parameters.dry_run}}"
+              max_new_rows: "{{job.parameters.max_new_rows}}"
+              max_new_works: "{{job.parameters.max_new_works}}"
+              max_jev_calls: "{{job.parameters.max_jev_calls}}"
+          timeout_seconds: 2700
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      parameters:
+        - name: dry_run
+          default: "false"
+        - name: max_new_rows
+          default: "1000"
+        - name: max_new_works
+          default: "2000"
+        - name: max_jev_calls
+          default: "20000"
+      performance_target: STANDARD

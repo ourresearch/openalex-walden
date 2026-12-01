@@ -50,7 +50,7 @@
 # MAGIC any active or queued run, then delete the run's rows by the UTC timestamp it printed:
 # MAGIC `DELETE FROM openalex.works.record_declared_types WHERE oxjob = 2728 AND platform = 'publisher-labels' AND harvested_at = timestamp'<run ts>+00:00'`
 # MAGIC (never while the End 2 End runs). The next night recomputes those works' types under the remaining rules (article,
-# MAGIC for most). Revert everything: `... WHERE oxjob = 2728 AND platform = 'publisher-labels'`. Known gap, all rdt platforms:
+# MAGIC for most). Revert everything: `... WHERE oxjob = 2728 AND platform = 'publisher-labels' AND type <> 'review'` (#2728's review rows share the platform). Known gap, all rdt platforms:
 # MAGIC CreateWorksBase's generic rdt WHEN does not check type curations, so a curation made after a row exists loses to the
 # MAGIC row; fix such a ticket by deleting that key's row (the curation then vetoes this job re-adding it).
 
