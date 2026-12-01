@@ -54,6 +54,77 @@ MARC_TO_ISO1 = {
 }
 lang_map = F.create_map(*[F.lit(x) for kv in MARC_TO_ISO1.items() for x in kv])
 
+# --- cinii names block (oxjob #2631): start. Tested by notebooks/ingest/tests/test_cinii_books_names.py (plain Python).
+# NACSIS-CAT names are authority headings: 'Gilbert, W. S. (William Schwenck)', 'Graun, Johann Gottlieb, 1702 or 3',
+# 'Contarini, Ambrogio, 15th cent.', 'Cavour, Camillo Benso, conte di', '渡辺, 信三', corporate bodies such as 'Museum of Modern
+# Art (New York, N.Y.)'. Served raw they become catalogue strings on bylines and profile names (#1912, #1944): library
+# records reach users as 'Duquesnoy, Jean-Paul' today. So each heading becomes the name it holds: Latin script 'Given Family',
+# Han/kana script family first without the comma ('渡辺 信三', as CiNii and #2546 print Japanese names); fuller forms in
+# brackets, dates, centuries, fl./b./d., titles and the romanisation ligature marks (U+FE20-FE23) are dropped. A corporate
+# heading (no comma) is kept only when the record names no person.
+import re as _re
+import unicodedata as _ud
+
+_CJK = _re.compile(r"[぀-ヿ㐀-鿿豈-﫿]")
+_PARENS = _re.compile(r"\s*\([^()]*\)")
+_LIGATURE = _re.compile(r"[︠-︣]")
+_QUALIFIER = _re.compile(r"(?i)^(?:\d|ca\.|b\.|d\.|fl\.|active|approximately|\d+(?:st|nd|rd|th) cent|[a-z]*\s*cent\.?$|"
+                         r"lady|lord|sir|dame|mrs?\.?|dr\.?|count|conte|comte|graf|baron|marquis|duke|king|queen|saint|st\.|"
+                         r"\w+ of\b)")
+_TRAIL_DATE = _re.compile(r"\s*,?\s*(?:b\.|d\.|fl\.|ca\.)?\s*\d{1,4}\??(?:\s*(?:-|or)\s*\d{0,4}\??)*\.?\s*$")
+
+
+_BODY = _re.compile(r"(?i)\b(?:conference|congress|symposium|workshop|seminar|colloquium|meeting|university|universit\w+|"
+                   r"college|institute|institut\w*|society|soci\w+t\w*|association|academy|akademie|museum|library|"
+                   r"committee|commission|council|ministry|department|office|bureau|agency|foundation|centre|center|"
+                   r"company|corporation|inc\.|ltd\.?|press|verlag|editions?|government|state|united states|nations)\b")
+
+
+def nacsis_name(heading):
+    """One NACSIS-CAT name heading -> (display name, is_person), or (None, False) when nothing is left."""
+    if not heading:
+        return None, False
+    h = _ud.normalize("NFC", _LIGATURE.sub("", heading)).strip()
+    h = _PARENS.sub("", h).strip(" ,")
+    if not h:
+        return None, False
+    head = h.split(",", 1)[0].strip()
+    # a personal heading is 'Family, Given', or a single Latin-script name ('Homer', 'Voltaire'). A Han/kana heading without
+    # a comma (国際交流基金アジアセンター), or one whose first part names a body or runs past three words ('Conference on ...,
+    # Dundee, Scot., 1969'), is a corporate body.
+    if "," not in h:
+        bare = _TRAIL_DATE.sub("", h).strip(" ,.")
+        if bare and not _CJK.search(bare) and not _BODY.search(bare) and len(bare.split()) <= 3 and "." not in bare:
+            return bare, True
+        return bare or None, False
+    if not _CJK.search(head) and (_BODY.search(head) or len(head.split()) > 3):
+        return _TRAIL_DATE.sub("", head).strip(" ,.") or None, False
+    family, rest = head, h.split(",", 1)[1].strip()
+    first = rest.split(",", 1)[0].strip()
+    given = "" if (not first or _QUALIFIER.match(first)) else first  # dates, centuries and titles follow the given name
+    given = _TRAIL_DATE.sub("", given).strip(" ,")
+    if given.endswith(".") and len(given.split()[-1]) > 4:  # a full stop after a word, not an initial or 'Gr.', 'Wm.'
+
+        given = given[:-1]
+    family = _TRAIL_DATE.sub("", family).strip(" ,.")
+    if not family:
+        return None, False
+    if _CJK.search(family) or _CJK.search(given):
+        return f"{family} {given}".strip(), True
+    return f"{given} {family}".strip(), True
+
+
+def nacsis_byline(headings):
+    """A record's name headings -> its byline: persons in order (deduplicated); bodies only when there is no person."""
+    persons, bodies = [], []
+    for h in headings or []:
+        name, is_person = nacsis_name(h)
+        if name:
+            (persons if is_person else bodies).append(name)
+    out = persons or bodies
+    return list(dict.fromkeys(out))
+# --- cinii names block (oxjob #2631): end ---
+
 AUTHOR = StructType([
     StructField("given", StringType()), StructField("family", StringType()), StructField("name", StringType()),
     StructField("orcid", StringType()),
@@ -62,6 +133,8 @@ AUTHOR = StructType([
     StructField("is_corresponding", StringType()),
 ])
 ID = StructType([StructField("id", StringType()), StructField("namespace", StringType()), StructField("relationship", StringType())])
+
+byline_udf = F.udf(nacsis_byline, ArrayType(StringType()))
 
 rows = spark.read.parquet(ROWS_PATH)
 parsed = (
@@ -72,9 +145,9 @@ parsed = (
         F.lit("ncid").alias("native_id_namespace"),
         F.col("title"),
         normalize_title_udf(F.col("title")).alias("normalized_title"),
-        # names as NACSIS-CAT prints them ('Family, Given'), the form IRDB rows carry; empty when shape_rows.py left the
-        # byline to MAG (a kanji/kana authority name on a non-CJK-language book)
-        F.transform(F.coalesce(F.col("author_names"), F.array().cast("array<string>")), lambda n: F.struct(
+        # the names the headings hold (nacsis_byline, block above); empty when shape_rows.py left the byline to MAG (a
+        # kanji/kana authority name on a non-CJK-language book)
+        F.transform(byline_udf(F.col("author_names")), lambda n: F.struct(
             F.lit(None).cast("string").alias("given"), F.lit(None).cast("string").alias("family"), n.alias("name"),
             F.lit(None).cast("string").alias("orcid"), F.array().cast(AUTHOR["affiliations"].dataType).alias("affiliations"),
             F.lit(None).cast("string").alias("is_corresponding"))).cast(ArrayType(AUTHOR)).alias("authors"),
