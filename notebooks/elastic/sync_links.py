@@ -5,15 +5,14 @@
 # MAGIC `openalex.works.work_links` (built by `notebooks/end2end/CreateWorkLinks`) -> the `links` index: one doc per link,
 # MAGIC three keyword fields, `origin`, `target` and `link_type` (a /link-types id), as full URLs. `_id` =
 # MAGIC `origin|target|relationship` (the W digits and work_links' relationship value), so a link always lands on the same
-# MAGIC doc. An index made before links-v3 has `relationship` (a /relationships id) in place of `link_type`; the kind is
-# MAGIC written under whichever of the two the index's mapping has.
+# MAGIC doc.
 # MAGIC
-# MAGIC `openalex.works.work_links_indexed` holds what the index has. Each run: links in `work_links` and not in it are
-# MAGIC indexed, links in it and not in `work_links` are deleted, and after each chunk it takes the links the index
+# MAGIC `openalex.works.work_links_indexed_v3` holds what links-v3 has. Each run: links in `work_links` and not in it
+# MAGIC are indexed, links in it and not in `work_links` are deleted, and after each chunk it takes the links the index
 # MAGIC accepted. A failed or stopped run is re-covered by the next. The first run (an empty state) is the full build.
 # MAGIC
-# MAGIC `index` names the index this run writes. Each index keeps its own state table (`links-v2` ->
-# MAGIC `work_links_indexed_v2`), so a new version is built beside the live one and only the `links` alias moves.
+# MAGIC `index` names the index this run writes. Each index keeps its own state table (`links-v3` ->
+# MAGIC `work_links_indexed_v3`), so a new version is built beside the live one and only the `links` alias moves.
 # MAGIC
 # MAGIC `slice_ppm` limits a run to a hash slice of the links (10000 = 1%), to measure size and speed before a full build.
 # MAGIC Load on search (#1642): `writers` bulk streams at night, `day_writers` 07:00-19:00 CT; every stream but the first
@@ -41,7 +40,7 @@ dbutils.widgets.text("chunk_rows", "50000000")     # changes per checkpointed ch
 dbutils.widgets.text("bulk_size", "5000")          # actions per bulk request
 dbutils.widgets.text("slice_ppm", "1000000")       # parts per million of links this run covers (10000 = 1%)
 dbutils.widgets.text("stop_at", "")                # CT HH:MM: start no chunk after the first such time from the start
-dbutils.widgets.text("index", "links-v1")          # the index this run writes; its state table follows its version
+dbutils.widgets.text("index", "links-v3")          # the index this run writes; its state table follows its version
 dbutils.widgets.text("index_sort", "target,origin")  # sort of a NEW index (empty = none); an existing index keeps its own
 
 MODE = dbutils.widgets.get("mode")
@@ -53,11 +52,11 @@ CHUNK_ROWS = int(dbutils.widgets.get("chunk_rows") or 50_000_000)
 BULK = int(dbutils.widgets.get("bulk_size") or 5000)
 SLICE_PPM = int(dbutils.widgets.get("slice_ppm") or 1_000_000)
 STOP_AT = dbutils.widgets.get("stop_at").strip()
-INDEX = dbutils.widgets.get("index").strip() or "links-v1"
+INDEX = dbutils.widgets.get("index").strip() or "links-v3"
 SORT = [f.strip() for f in dbutils.widgets.get("index_sort").split(",") if f.strip()]
 
 LINKS_TABLE = "openalex.works.work_links"
-_v = "" if INDEX == "links-v1" else "_" + INDEX.rsplit("-", 1)[-1]   # links-v2 -> _v2
+_v = "_" + INDEX.rsplit("-", 1)[-1]   # links-v3 -> _v3
 STATE_TABLE = f"openalex.works.work_links_indexed{_v}"
 _scratch = _v + ("_dry" if DRY_RUN else "")
 DIFF_TABLE = f"openalex.works.work_links_sync_diff{_scratch}"
@@ -99,7 +98,6 @@ def es_client():
                          http_compress=True)
 
 
-KIND_FIELD, KIND_URL = "link_type", "https://openalex.org/link-types/"
 if not DRY_RUN:
     client = es_client()
     try:
@@ -109,11 +107,8 @@ if not DRY_RUN:
         if not client.indices.exists_alias(name=ALIAS):
             client.indices.put_alias(index=INDEX, name=ALIAS)
             print(f"Alias {ALIAS} -> {INDEX}")
-        if "relationship" in client.indices.get_mapping(index=INDEX)[INDEX]["mappings"]["properties"]:
-            KIND_FIELD, KIND_URL = "relationship", "https://openalex.org/relationships/"
     finally:
         client.close()
-print(f"{INDEX} stores the kind as {KIND_FIELD}")
 spark.sql(f"CREATE TABLE IF NOT EXISTS {STATE_TABLE} (origin_work_id BIGINT, target_work_id BIGINT, relationship STRING)")
 
 # COMMAND ----------
@@ -174,7 +169,7 @@ def send(idx, rows):
                 yield {"_op_type": "index", "_index": INDEX, "_id": doc_id, "_source": {
                     "origin": f"https://openalex.org/W{r.origin_work_id}",
                     "target": f"https://openalex.org/W{r.target_work_id}",
-                    KIND_FIELD: KIND_URL + r.relationship}}
+                    "link_type": f"https://openalex.org/link-types/{r.relationship}"}}
 
     try:
         for success, info in helpers.streaming_bulk(client, actions(), chunk_size=BULK, raise_on_error=False,
