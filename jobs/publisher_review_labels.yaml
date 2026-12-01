@@ -20,7 +20,7 @@ resources:
         # catches up.
         quartz_cron_expression: 0 35 1 * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       queue:
         # no queue: a run that waited could start near the 03:00 UTC End 2 End; a skipped day catches up the next
