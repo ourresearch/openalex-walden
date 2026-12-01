@@ -54,8 +54,8 @@ SELECT CASE WHEN nihp_map = 'openalex.awards.award_relink_map' AND NOT (hour(cur
 --     none is still its own record, missing, or resolving elsewhere; NULL/unknown states fail. Before that, a project's newest-year record
 --     can still become a loser and links the fold itself creates would be duplicated (dev 10-16, batch 00 only: 6,603 of 16,625 rows
 --     elected a nih-all-01/02 loser, 8,529 duplicated a fold move).
---  3. grants-job's item-7 standing class for this tag is declared (openalex_dev.rohan_lab.pfold_relink_standing_classes, the table its
---     per-night acceptance reads): insert-only, max_works_per_night >= max_rows, and (production) active_from <= now.
+--  3. This tag's standing class allows the run: insert-only, max_works_per_night >= max_rows, and (production) active_from <= now.
+--     Declared here, in the job (Rohan's item-7 declaration of 16 Oct, until 1 Dec read from a dev table); a change is a reviewed commit.
 --  4. The nihA/nihB relink sets are still in the production map (the 4 election counts at least their 10-16 values).
 DECLARE OR REPLACE VARIABLE nihp_ready STRING DEFAULT 'NOT_EVALUATED'
 
@@ -70,7 +70,7 @@ SET VAR nihp_ready = (
     WHEN coalesce(f.not_valid, 1) <> 0 OR coalesce(f.rows, 0) <> coalesce(f.losers, -1) OR coalesce(f.gone, 999) > 59
       THEN 'FOLD_NOT_BOUND: invalid ' || coalesce(f.not_valid, -1) || ', resolver rows ' || coalesce(f.rows, -1) || ' for ' || coalesce(f.losers, -1) || ' losers, GONE ' || coalesce(f.gone, -1) || ' (<= 59)'
     WHEN coalesce(c.n_ok, 0) = 0
-      THEN 'ITEM7_CLASS_NOT_DECLARED: no active insert-only nih_pubmed_nightly row with max_works_per_night >= max_rows in pfold_relink_standing_classes'
+      THEN 'ITEM7_CLASS_NOT_DECLARED: the declared nih_pubmed_nightly standing class is not active, not insert-only, or below max_rows'
     WHEN NOT coalesce(ab.ok, false)
       THEN 'NIHAB_SETS_MISSING: nihA core/ic_serial, nihB core/ic_serial = ' || coalesce(ab.counts, '?') || ', expected >= 445008/370084/946081/474786'
     ELSE 'READY' END
@@ -87,7 +87,8 @@ SET VAR nihp_ready = (
   LEFT JOIN openalex.awards.ngr_resolve_candidate tx ON tx.owner_id = m.target_id AND tx.status = 'ACTIVE'
   LEFT JOIN (SELECT DISTINCT loser_id FROM openalex.awards.ngr_nih_held) h ON h.loser_id = m.loser_id
   WHERE m.evidence_class = 'NIH_PROJECT_YEAR_FOLD' AND m.batch_id IN ('nih-all-00','nih-all-01','nih-all-02')) f ON true
-  LEFT JOIN (SELECT count(*) n_ok FROM openalex_dev.rohan_lab.pfold_relink_standing_classes
+  LEFT JOIN (SELECT count(*) n_ok FROM VALUES ('nih_pubmed_nightly', true, 50000, TIMESTAMP'2026-10-19 01:00:00 UTC')
+      AS standing(election, insert_only, max_works_per_night, active_from)
     WHERE election = 'nih_pubmed_nightly' AND insert_only AND max_works_per_night >= CAST(:max_rows AS INT)
       AND (nihp_map <> 'openalex.awards.award_relink_map' OR active_from <= current_timestamp())) c ON true
   LEFT JOIN (SELECT count_if(election = 'ce1014_nihA:pubmed_nih_core') >= 445008 AND count_if(election = 'ce1014_nihA:pubmed_nih_ic_serial') >= 370084

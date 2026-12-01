@@ -71,3 +71,7 @@ jobs:
         run: |
           python -m pip install --quiet pytest
           python -m pytest notebooks/funders/tests/test_no_crossref_registry_id.py -q -p no:cacheprovider
+      - name: No scheduled funding job reads a dev table (openalex_dev; oxjob #2014)
+        run: |
+          python -m pip install --quiet pytest pyyaml
+          python -m pytest notebooks/awards/tests/test_no_dev_reads.py -q -p no:cacheprovider
