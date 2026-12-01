@@ -89,7 +89,7 @@ class NoCrossrefFunderIdKey(unittest.TestCase):
         """Funder Names stages every source, runs one resolver and the matcher, then the numbers (one job: two resolver runs at
         once would replace its shared tables under each other); the readers run later in their own jobs (oxjob #2373)."""
         y = (ROOT / 'jobs' / 'funder_names.yaml').read_text()
-        r = (ROOT / 'jobs' / 'crossref_work_funders.yaml').read_text()
+        readers = {'CreateCrossrefWorkFunders': 'crossref_work_funders', 'CreateDataCiteWorkFunders': 'datacite_work_funders'}
         stages = ('StageCrossrefFunderMentions', 'StageDataCiteFunderMentions', 'StageGrantFunderMentions', 'StagePubmedFunderMentions',
                   'StageFulltextFunderMentions')
         for stage in stages:
@@ -107,13 +107,16 @@ class NoCrossrefFunderIdKey(unittest.TestCase):
         self.assertIn('task_key: funder_matcher_check\n          depends_on:\n            - task_key: funder_resolver_numbers\n', y)
         self.assertIn('quartz_cron_expression: 0 30 19 * * ?', y)       # after Funders (18:45 UTC), before every reader
         # the readers: no resolver, no stage, no matcher of their own, and later the same evening
-        for reader in ('CreateCrossrefWorkFunders', 'CreateDataCiteWorkFunders'):
+        # one reader job per source (Casey, 1 Dec): each job holds its reader alone
+        for reader, job in readers.items():
+            r = (ROOT / 'jobs' / (job + '.yaml')).read_text()
             self.assertIn('notebooks/awards/' + reader, r)
-        for part in ('FunderResolver', 'FunderMatcher', 'Stage'):
-            self.assertNotIn(part, r)
-        self.assertIn('quartz_cron_expression: 0 0 23 * * ?', r)
+            self.assertEqual(r.count('- task_key:'), 1)
+            for part in ('FunderResolver', 'FunderMatcher', 'Stage'):
+                self.assertNotIn(part, r)
+            self.assertIn('quartz_cron_expression: 0 0 23 * * ?', r)
+            self.assertIn('jobs/' + job + '.yaml', (ROOT / 'databricks.yml').read_text())
         self.assertIn('jobs/funder_names.yaml', (ROOT / 'databricks.yml').read_text())
-        self.assertFalse((ROOT / 'jobs' / 'datacite_work_funders.yaml').exists())
 
 if __name__ == '__main__':
     unittest.main(verbosity=1)

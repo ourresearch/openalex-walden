@@ -39,9 +39,13 @@ def squash(s):
     return ' '.join(s.split())
 
 
-def job():
-    d = yaml.safe_load((ROOT / 'jobs/funder_reported_work_funders.yaml').read_text())
-    return {t['task_key']: t for t in d['resources']['jobs']['Funder_Reported_Work_Funders']['tasks']}
+def job(name='Funder_Reported_Work_Funders', path='jobs/funder_reported_work_funders.yaml'):
+    d = yaml.safe_load((ROOT / path).read_text())
+    return {t['task_key']: t for t in d['resources']['jobs'][name]['tasks']}
+
+
+def pubmed_job():
+    return yaml.safe_load((ROOT / 'jobs/pubmed_work_funders.yaml').read_text())['resources']['jobs']['PubMed_Work_Funders']
 
 
 def test_writes_only_its_leg_and_its_own_shells():
@@ -59,7 +63,7 @@ def test_targets_are_production_or_its_own_scratch():
     guard = squash(code(CELLS[1]))
     assert f":leg_table = '{LEG}' AND :raw_table = '{RAW}'" in guard
     assert "RLIKE '^openalex[.]oxlane[.]oxjob2544_[a-z0-9_]+$'" in guard
-    task = job()['create_pubmed_work_funders']
+    task = job('PubMed_Work_Funders', 'jobs/pubmed_work_funders.yaml')['create_pubmed_work_funders']
     assert task['notebook_task']['notebook_path'] == 'notebooks/awards/CreatePubmedWorkFunders'
     assert task['notebook_task']['base_parameters'] == {'leg_table': LEG, 'raw_table': RAW, 'first_fill_max': '1500000'}
 
@@ -139,10 +143,14 @@ def test_union_reads_the_leg_after_it_is_rebuilt():
     union = (ROOT / 'notebooks/awards/CreateFunderReportedWorkFunders.ipynb').read_text()
     assert f"UNION SELECT work_id, funder_id, '{PROVENANCE}'    FROM {LEG}" in union
     tasks = job()
-    assert tasks['create_funder_reported_work_funders']['depends_on'] == [   # and the links it reads for ANR and Hakai (#2014)
-        {'task_key': 'create_pubmed_work_funders'}, {'task_key': 'create_funder_reported_links'}]
-    assert tasks['create_funder_reported_work_funders']['run_if'] == 'ALL_DONE'   # a failure here never stops the union
-    assert 'depends_on' not in tasks['create_pubmed_work_funders']
+    assert tasks['create_funder_reported_work_funders']['depends_on'] == [   # the links it reads for ANR and Hakai (#2014)
+        {'task_key': 'create_funder_reported_links'}]
+    assert tasks['create_funder_reported_work_funders']['run_if'] == 'ALL_DONE'   # a failure there never stops the union
+    assert 'create_pubmed_work_funders' not in tasks   # one reader job per source (Casey, 1 Dec): PubMed is its own job
+    pub = pubmed_job()   # PubMed Work Funders runs first: 23:00 UTC, the union at 23:30, Nightly Grants at 00:00
+    assert [t['task_key'] for t in pub['tasks']] == ['create_pubmed_work_funders']
+    assert pub['schedule']['quartz_cron_expression'] == '0 0 23 * * ?' and pub['schedule']['timezone_id'] == 'UTC'
+    assert pub['email_notifications']['on_failure'] == ['rohan@openalex.org']
 
 
 def test_shells_are_minted_as_europe_pmc_mints_them():

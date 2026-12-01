@@ -3,11 +3,10 @@ resources:
     Funder_Reported_Work_Funders:
       name: Funder Reported Work Funders
       description: |
-        Four tasks, daily. create_funder_reported_links: funders' own output lists (NWO, FWF, ANR,
-        Hakai, KAKEN) -> openalex.awards.funder_reported_links, a Nightly Grants leg that follows each
-        source, deletions included. create_pubmed_work_funders (oxjob #2544): PubMed's own GrantList ->
-        openalex.awards.pubmed_work_funders (a Nightly Grants leg) and its award shells.
-        create_funder_reported_work_funders (oxjob #739, Casey-approved 2026-08-10): the additive union
+        Three tasks, daily: funders' own lists only (Casey, 1 Dec: one reader job per source; PubMed's leg
+        is its own job, PubMed Work Funders). create_funder_reported_links: funders' own output lists (NWO,
+        FWF, ANR, Hakai, KAKEN) -> openalex.awards.funder_reported_links, a Nightly Grants leg that follows
+        each source, deletions included. create_funder_reported_work_funders (oxjob #739, Casey-approved 2026-08-10): the additive union
         openalex.awards.funder_reported_work_funders that CreateWorksEnriched reads for work.funders, from
         Europe PMC, DataCite, PubMed and the ANR and Hakai links (MERGE ... WHEN NOT
         MATCHED THEN INSERT; never drops a previously served pair). match_listed_outputs: Casey's reference
@@ -18,7 +17,7 @@ resources:
         no_alert_for_skipped_runs: true
       timeout_seconds: 7200
       schedule:
-        # 23:30 UTC — after the Crossref and DataCite paper-link readers (23:00 UTC), before Nightly Grants
+        # 23:30 UTC — after the Crossref, DataCite and PubMed readers (23:00 UTC), before Nightly Grants
         # (00:00 UTC, which reads the links) and Walden_End_2_End (03:00 UTC, which runs CreateWorksEnriched
         # and needs the union fresh).
         quartz_cron_expression: 0 30 23 * * ?
@@ -29,23 +28,6 @@ resources:
         # Audit + verification: grants-work/routing-audit-20260831 (local).
         pause_status: UNPAUSED
       tasks:
-        # PubMed's own GrantList -> openalex.awards.pubmed_work_funders (a Nightly Grants leg, also in the union below) and
-        # its award shells in openalex_awards_raw (oxjob #2544). It reads the funder name matcher's answers for the agencies
-        # StagePubmedFunderMentions staged (the scope is set there: before_year, US Public Health Service agencies), so it
-        # runs after the Funder Names job (19:30 UTC, #2373). A night with no PubMed change writes nothing (MERGE leaves unchanged rows alone).
-        - task_key: create_pubmed_work_funders
-          notebook_task:
-            notebook_path: notebooks/awards/CreatePubmedWorkFunders
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-            base_parameters:
-              leg_table: openalex.awards.pubmed_work_funders
-              raw_table: openalex.awards.openalex_awards_raw
-              first_fill_max: "1500000"
-          timeout_seconds: 3600
-          # openalex_awards_raw has other writers; a concurrent commit conflict is retried once
-          max_retries: 1
-          min_retry_interval_millis: 120000
         # Casey's reference matcher for the listed publications no identifier names: decides each new one once into
         # openalex.awards.funder_reported_refmatch_picks, which tomorrow's create_funder_reported_links reads as the refmatch tier.
         # After the links task (it reads today's unresolved outputs); a failure writes nothing and stops nothing. Serverless,
@@ -66,12 +48,12 @@ resources:
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
           timeout_seconds: 3600
-        # Reads the links the task above wrote, and PubMed's leg (create_pubmed_work_funders re-resolves funders merged
-        # since its last run; the union's GATE 2 refuses merge losers). ALL_DONE: if either fails, its table is as it was
-        # and the union still adds the other sources' pairs.
+        # Reads the links the task above wrote, and PubMed's leg as the PubMed Work Funders job (23:00 UTC) left it (that job
+        # re-resolves funders merged since its last run; the union's GATE 2 refuses merge losers). PubMed leaves this union
+        # once the funding links table serves End 2 End (oxjob #2014). ALL_DONE: if the links task fails, its table is as it
+        # was and the union still adds the other sources' pairs.
         - task_key: create_funder_reported_work_funders
           depends_on:
-            - task_key: create_pubmed_work_funders
             - task_key: create_funder_reported_links
           run_if: ALL_DONE
           notebook_task:

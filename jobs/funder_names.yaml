@@ -14,8 +14,8 @@ resources:
         # oxjob #2373: the one funder name matcher, for every reader. Each source stages its funder names; the shared resolver's
         # rules answer once for all of them; the funder name matcher (FunderMatcherNightly, Haiku picker on new names,
         # insert-only answers) writes each mention's final answer; the number steps run on it. The readers run in their own
-        # jobs and read the answers: Crossref Work Funders (23:00 UTC), Crossref Awards (Casey, 04:53 UTC) and DataCite Awards
-        # (Kyle, 08:33 UTC). 19:30 UTC is after the Funders job (18:45, about 7 minutes): the catalogue is today's.
+        # jobs, one per source, and read the answers: Crossref, DataCite and PubMed Work Funders (23:00 UTC), Crossref Awards
+        # (Casey, 04:53 UTC) and DataCite Awards (Kyle, 08:33 UTC). 19:30 UTC is after the Funders job (18:45, about 7 minutes): the catalogue is today's.
         - task_key: funder_functions
           notebook_task:
             notebook_path: notebooks/funders/FunderResolverFunctions

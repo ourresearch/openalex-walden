@@ -11,17 +11,13 @@ resources:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
       tasks:
-        # oxjob #2373: the two deposit readers. Each reads its staged funder names' final answers, which the Funder Names job
-        # (19:30 UTC) writes; each asserts every staged mention has an answer, so a failed Funder Names run leaves the junctions
-        # as they were or republishes yesterday's answers, never half of tonight's.
+        # oxjob #2373: the Crossref deposit reader, one job per source (Casey, 1 Dec; DataCite and PubMed have their own jobs).
+        # It reads its staged funder names' final answers, which the Funder Names job (19:30 UTC) writes, and asserts every
+        # staged mention has an answer, so a failed Funder Names run leaves the junction as it was or republishes yesterday's
+        # answers, never half of tonight's.
         - task_key: create_crossref_work_funders
           notebook_task:
             notebook_path: notebooks/awards/CreateCrossrefWorkFunders
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-        - task_key: create_datacite_work_funders
-          notebook_task:
-            notebook_path: notebooks/awards/CreateDataCiteWorkFunders
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
       git_source:

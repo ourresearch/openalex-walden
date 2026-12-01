@@ -13,7 +13,8 @@ import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-JOBS = [ROOT / 'jobs' / 'funder_names.yaml', ROOT / 'jobs' / 'crossref_work_funders.yaml']   # the matcher, then the readers
+JOBS = [ROOT / 'jobs' / 'funder_names.yaml', ROOT / 'jobs' / 'crossref_work_funders.yaml',   # the matcher, then the readers,
+        ROOT / 'jobs' / 'datacite_work_funders.yaml', ROOT / 'jobs' / 'pubmed_work_funders.yaml']   # one job per source
 UDF_SOURCES = [ROOT / 'notebooks' / 'funders' / 'resolver' / 'funder_name_key.py']
 
 
