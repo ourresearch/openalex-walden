@@ -658,3 +658,44 @@ def test_step7_company_country_record_is_held_not_minted():
     assert 'r_brand AS (' in s and "LATERAL VIEW explode(ws) t AS w WHERE sub" in s
     assert "e.value RLIKE '\\\\([^()]*[a-z][^()]*\\\\)\\\\s*$' sub" in s
     assert "FROM (SELECT * FROM r_near UNION ALL SELECT * FROM r_brand) GROUP BY rid) rnn ON rnn.rid = r1.rid" in s
+
+
+def test_reask_new_names_after_the_catalogue_is_published():
+    """oxjob #2373 (funder-catalogue, kit C; cos-1130 1 Dec): the names of every funder the registry changed tonight (mint, attach,
+    reviewed edit) lose their stored no-answer in the matcher's answers table, so Funder Names (19:30 UTC) asks them again that night;
+    counted first, a fuse stops the run above 5,000 pairs. On a dev prefix it touches only the prefix's copy of the answers table."""
+    k, d = cell('-- reask_names_tonight'), cell('-- reask_new_names')
+    resign = max(i for i, c in enumerate(CELLS) if '-- resign_name_lookup' in c.split('\n', 2)[1] or c.split('\n', 1)[0].endswith('-- resign_name_lookup:'))
+    assert resign < k < d < cell('-- Nightly counts.')
+    s = CELLS[d]
+    assert "IDENTIFIER(trim(:prefix) || 'funder_name_answers')" in s and 'openalex.funders.funder_name_answers' not in s
+    assert '<= 2000' in s and 'rn = 1' in s and "<> 'held_reviewed'" in s and "NOT context_key LIKE 's:%'" in s
+    assert s.index('assert_true(') < s.index('DELETE FROM')
+    assert "run_id = ('fd' || trim(:run_id)) AND status = 'active'" in CELLS[k]
+
+
+def test_reask_new_names_behaviour():
+    """The pair selection and DELETE, transpiled to DuckDB: a key whose newest row names no funder is asked again (all its rows go);
+    an older held row under a newer served answer is kept (matcher-max's case: verified answers stacked over held rows); a reviewed
+    hold and a paper-text sentence key are left out; a key that is not one of tonight's names is untouched."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    s = CELLS[cell('-- reask_new_names')]
+    body = '\n'.join(l for l in s.split('\n') if not l.startswith('--') and l.strip() not in ('BEGIN', 'END;', '%sql'))
+    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', body)
+    stmts = [sqlglot.parse_one(x, read='spark').sql(dialect='duckdb') for x in body.split(';') if x.strip()]
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+    con.execute('CREATE TABLE reask_names_tonight (run_id VARCHAR, name_key VARCHAR)')
+    con.execute("INSERT INTO reask_names_tonight VALUES ('fdt', 'served over held'), ('fdt', 'newest empty'), ('fdt', 'reviewed'), ('fdt', 'sentence')")
+    con.execute('CREATE TABLE funder_name_answers (name_key VARCHAR, context_key VARCHAR, funder_ids BIGINT[], llm_ids BIGINT[], decider VARCHAR, run_at TIMESTAMP)')
+    con.execute("""INSERT INTO funder_name_answers VALUES
+      ('served over held', '*', [], [5], 'llm', TIMESTAMP '2026-11-30'), ('served over held', '*', [5], [5], 'llm+opus-verified-1201', TIMESTAMP '2026-12-01'),
+      ('newest empty', '*', [7], [7], 'llm', TIMESTAMP '2026-11-30'), ('newest empty', '*', [], [], 'none', TIMESTAMP '2026-12-01'),
+      ('reviewed', '*', [], [], 'held_reviewed', TIMESTAMP '2026-12-01'), ('sentence', 's:abc', [], [], 'none', TIMESTAMP '2026-12-01'),
+      ('not tonight', '*', [], [], 'none', TIMESTAMP '2026-12-01')""")
+    for st in stmts:
+        con.execute(st)
+    left = sorted(con.execute('SELECT name_key, context_key, decider FROM funder_name_answers').fetchall())
+    assert left == [('not tonight', '*', 'none'), ('reviewed', '*', 'held_reviewed'), ('sentence', 's:abc', 'none'),
+                    ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
