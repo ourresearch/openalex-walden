@@ -647,3 +647,14 @@ def test_clear_ror_is_set_based_behaviour():
             con.execute("UPDATE fuse_stage_funder SET run_id = 'old'"); con.execute("UPDATE fuse_stage_funder_id SET run_id = 'old'")
     assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0
     assert con.execute("SELECT count(*) FROM fuse_stage_funder_id WHERE run_id = 'fdt1'").fetchone()[0] == 0
+
+
+def test_step7_company_country_record_is_held_not_minted():
+    """oxjob #2373 (funder-catalogue, kit C): a company's country record in ROR ("Mars (United States)", "Sandoz Group AG
+    (Switzerland)") whose company is one of our funders in any country is held, never minted (on 1 Dec's registry the hold took
+    the would-be mints from 23 to 16: AT&T, Medtronic Ireland, Aso Group, Sandoz, Mettler-Toledo, AES Brazil, Mars). The bracket
+    must hold a lowercase letter: a country, not an acronym ("Anusandhan National Research Foundation (ANRF)" still mints)."""
+    s = CELLS[cell('-- decide')]
+    assert 'r_brand AS (' in s and "LATERAL VIEW explode(ws) t AS w WHERE sub" in s
+    assert "e.value RLIKE '\\\\([^()]*[a-z][^()]*\\\\)\\\\s*$' sub" in s
+    assert "FROM (SELECT * FROM r_near UNION ALL SELECT * FROM r_brand) GROUP BY rid) rnn ON rnn.rid = r1.rid" in s
