@@ -22,6 +22,10 @@ MAINTENANCE_SQL = "openalex.works.is_maintenance_op(operation)"
 # A DELETE newer than this is treated as the first half of a producer rewrite (the version before it is read); an older one is the
 # table's final state. The version before an old DELETE can fall out of time travel (7 days): live funders, 10-09.
 DELETE_REWRITE_HOURS = 6
+# Delta refuses to read a version older than the table's deleted-file retention (7 days by default). A recent DELETE whose prior
+# version is that old is no half rewrite (the table sat untouched for a week before it): its DELETE is the final state. One day of
+# margin, since a run reads its bound version for hours (award_topics_v2, 1 Dec: a lone DELETE after a 16 Nov VACUUM).
+TIME_TRAVEL_DAYS = 6
 PARAM = re.compile(r":(rid|ts)\b")
 WRITE_TARGET = re.compile(r"\s*(?:CREATE (?:OR REPLACE )?TABLE|MERGE INTO|UPDATE|INSERT INTO|DELETE FROM)\s+(\S+)", re.I)
 
@@ -179,12 +183,33 @@ class Nightly:
                 self.locked = False
 
     # ---------- inputs ----------
+    @staticmethod
+    def bound_version(history):
+        """From DESCRIBE HISTORY rows, newest first: (the version to read, (note, delete version) or None). No version means a recent
+        DELETE with no prior version in the history: the caller stops."""
+        row = history[0]
+        for h in history:                                 # newest data commit decides; maintenance after it preserves content
+            if h.maintenance:
+                continue
+            if h.operation == "DELETE" and not h.recent:  # an old lone DELETE is the table's final state, not a half rewrite: read it
+                return row, ("_trailing_delete_bound", int(h.version))
+            if h.operation == "DELETE":                   # producers rewrite as DELETE then WRITE: never read between the two
+                prior = [x for x in history if int(x.version) == int(h.version) - 1]
+                if not prior:
+                    return None, ("INPUT_ENDS_IN_DELETE_WITHOUT_PRIOR_VERSION", int(h.version))
+                if prior[0].past_time_travel:             # ... unless the version before it can't be read: then it's a lone DELETE
+                    return row, ("_recent_delete_bound_prior_past_time_travel", int(h.version))
+                return prior[0], ("_skipped_trailing_delete", int(h.version))
+            return row, None
+        return row, None
+
     def bind(self, view, relation):
         """Current version, read once: every later statement reads exactly this version (no drift inside a run)."""
         relation = ident(relation)
         try:
             history = self.sql(f"""SELECT version,timestamp,operation,{MAINTENANCE_SQL} maintenance,
-                timestamp >= current_timestamp() - INTERVAL {DELETE_REWRITE_HOURS} HOURS recent
+                timestamp >= current_timestamp() - INTERVAL {DELETE_REWRITE_HOURS} HOURS recent,
+                timestamp < current_timestamp() - INTERVAL {TIME_TRAVEL_DAYS} DAYS past_time_travel
               FROM (DESCRIBE HISTORY {relation}) ORDER BY version DESC LIMIT 50""").collect()
         except Exception as exc:
             if "EXPECT_TABLE_NOT_VIEW" not in str(exc) and "not a Delta table" not in str(exc):
@@ -192,18 +217,10 @@ class Nightly:
             history = None
         row = None
         if history:
-            row = history[0]
-            for h in history:                                 # newest data commit decides; maintenance after it preserves content
-                if h.maintenance:
-                    continue
-                if h.operation == "DELETE" and not h.recent:  # an old lone DELETE is the table's final state, not a half rewrite: read it
-                    self.versions.setdefault("_trailing_delete_bound", []).append(dict(relation=relation, delete_version=int(h.version)))
-                elif h.operation == "DELETE":                 # producers rewrite as DELETE then WRITE: never read between the two
-                    prior = [x for x in history if int(x.version) == int(h.version) - 1]
-                    self.require(prior, "INPUT_ENDS_IN_DELETE_WITHOUT_PRIOR_VERSION: " + relation)
-                    row = prior[0]
-                    self.versions.setdefault("_skipped_trailing_delete", []).append(dict(relation=relation, delete_version=int(h.version)))
-                break
+            row, note = self.bound_version(history)
+            if note:
+                self.require(row is not None, note[0] + ": " + relation)
+                self.versions.setdefault(note[0], []).append(dict(relation=relation, delete_version=note[1]))
         if history is None:                                   # a view / materialized view: copy it now
             copy = self.artifact("in_" + view, f"SELECT * FROM {relation}")
             self.versions[view] = dict(relation=relation, copied_to=copy, rows=self.count("input_" + view, copy))

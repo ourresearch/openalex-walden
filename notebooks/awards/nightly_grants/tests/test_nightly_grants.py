@@ -251,13 +251,14 @@ def test_no_release_wrapper_left():
 class HistorySpark(FakeSpark):
     def __init__(self, ops):
         super().__init__()
-        self.ops = ops                                   # newest first: [(version, operation)]
+        self.ops = ops                                   # newest first: [(version, operation[, recent[, past_time_travel]])]
 
     def sql(self, statement, args=None):
         self.statements.append((statement, dict(args or {})))
         if "DESCRIBE HISTORY" in statement:
             return Result([types.SimpleNamespace(version=x[0], timestamp="t", operation=x[1], maintenance=x[1] in MAINTENANCE_OPS,
-                                                 recent=x[2] if len(x) > 2 else True) for x in self.ops])
+                                                 recent=x[2] if len(x) > 2 else True, past_time_travel=x[3] if len(x) > 3 else False)
+                           for x in self.ops])
         return Result()
 
     def views(self):
@@ -295,6 +296,8 @@ def test_bind_reads_an_old_lone_delete():
     assert bound_version([(41, "DELETE", False), (40, "OPTIMIZE", False), (39, "UPDATE", False)]) == "41"
     assert bound_version([(42, "OPTIMIZE", True), (41, "DELETE", False), (40, "WRITE", False)]) == "42"
     assert bound_version([(12, "DELETE", True), (11, "WRITE", False)]) == "11"
+    # 1 Dec: award_topics_v2 ended in a DELETE 4 h old, after a 16 Nov VACUUM past time travel: the DELETE is the final state
+    assert bound_version([(6, "DELETE", True), (5, "VACUUM END", False, True), (4, "WRITE", False, True)]) == "6"
 
 
 def test_run_id_required_when_configured():
