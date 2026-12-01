@@ -6,6 +6,7 @@ Precedence, per mention:
    - a deposit ROR (DataCite, decision 6): its answer, or its hold when the ROR and a clean name disagree;
    - the funder's own grant-DOI prefix, answering or confirming;
    - the reviewed name table;
+   - a MEDLINE agency code ("NCI NIH HHS"): NLM's own vocabulary, read by the second pass's agency-code rule;
    - a reviewed hold other than generic ambiguity.
    Edits to name_match_holds.csv and funder_name_table.csv therefore apply to names already answered.
 2. Otherwise the matcher's stored answer for the name in this context: a funder tonight's catalogue serves (merged or removed
@@ -19,7 +20,7 @@ The rules' own answer stays beside it (rules_funder_id, rules_path, rules_hold) 
 
 from .nightly import ctx_match
 
-KEEP_PATHS = ("ROR", "grant DOI", "name table")
+KEEP_PATHS = ("ROR", "grant DOI", "name table", "agency code")
 REVIEWED_HOLDS = ("predecessor_programme_scope", "country_ambiguous_alias")
 # first-pass name rules, the reviewed lookup, the funder's own identifiers, the tie-breaker's confirmations
 STRONG_PATHS = ("exact", "variant", "hierarchy", "reviewed", "twin", "programme", "ROR", "grant DOI", "name table", "country",

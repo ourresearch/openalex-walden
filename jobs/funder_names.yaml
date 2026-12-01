@@ -1,0 +1,112 @@
+resources:
+  jobs:
+    Funder_Names:
+      name: Funder Names
+      schedule:
+        quartz_cron_expression: 0 30 19 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      tasks:
+        # oxjob #2373: the one funder name matcher, for every reader. Each source stages its funder names; the shared resolver's
+        # rules answer once for all of them; the funder name matcher (FunderMatcherNightly, Haiku picker on new names,
+        # insert-only answers) writes each mention's final answer; the number steps run on it. The readers run in their own
+        # jobs and read the answers: Crossref Work Funders (23:00 UTC), Crossref Awards (Casey, 04:53 UTC) and DataCite Awards
+        # (Kyle, 08:33 UTC). 19:30 UTC is after the Funders job (18:45, about 7 minutes): the catalogue is today's.
+        - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/funders/FunderResolverFunctions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: stage_crossref_funder_mentions
+          depends_on:
+            - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/awards/StageCrossrefFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+            # true only on a run-now that re-reads the frozen Crossref cut once (oxjob #2373 step 4b); never on the schedule
+            base_parameters:
+              reread_frozen_cut: "false"
+          timeout_seconds: 3600
+        - task_key: stage_datacite_funder_mentions
+          depends_on:
+            - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/awards/StageDataCiteFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: stage_grant_funder_mentions
+          depends_on:
+            - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/awards/StageGrantFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: stage_pubmed_funder_mentions
+          depends_on:
+            - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/awards/StagePubmedFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+            base_parameters:
+              before_year: "2000"
+          timeout_seconds: 3600
+        - task_key: funder_resolver
+          depends_on:
+            - task_key: stage_crossref_funder_mentions
+            - task_key: stage_datacite_funder_mentions
+            - task_key: stage_grant_funder_mentions
+            - task_key: stage_pubmed_funder_mentions
+          notebook_task:
+            notebook_path: notebooks/funders/FunderResolver
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: funder_matcher
+          depends_on:
+            - task_key: funder_resolver
+          notebook_task:
+            notebook_path: notebooks/funders/FunderMatcherNightly
+            source: GIT
+            # The job must end by 21:30 UTC (the readers start at 23:00; the Awards job is at 21:30 in case the grant
+            # pipelines move there). The other steps take about 30 minutes; the matcher about 50 with these two (a load, then
+            # chunks until 45 minutes, LLM passes until 40). Names not answered tonight wait for the next night; a one-time
+            # backfill overrides both.
+            base_parameters:
+              max_minutes: "45"
+              llm_deadline_min: "40"
+          environment_key: Default
+          timeout_seconds: 21600
+        - task_key: funder_resolver_numbers
+          depends_on:
+            - task_key: funder_matcher
+          notebook_task:
+            notebook_path: notebooks/funders/FunderResolverNumbers
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: funder_matcher_check
+          depends_on:
+            - task_key: funder_resolver_numbers
+          notebook_task:
+            notebook_path: notebooks/funders/FunderMatcherCheck
+            source: GIT
+          environment_key: Default
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true

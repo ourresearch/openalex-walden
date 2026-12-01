@@ -349,12 +349,13 @@ def test_final_answer_precedence():
          ("m15", "crossref", 70, "exact", None, None, None),        # the matcher's asks failed: the rules' answer
          ("m16", "crossref", 80, "exact", None, None, None),        # the matcher's funder was merged away since: the rules' answer
          ("m17", "crossref", 90, "name table", None, None, None),   # the reviewed name table outranks a stored answer
-         ("m18", "crossref", None, None, "predecessor_programme_scope", None, None)]   # a reviewed hold outranks too
+         ("m18", "crossref", None, None, "predecessor_programme_scope", None, None),   # a reviewed hold outranks too
+         ("m19", "pubmed", 12, "agency code", None, None, None)]   # a MEDLINE agency code decides alone, whatever the LLM said
     c.executemany("INSERT INTO rules VALUES (?, ?, ?, ?, ?, ?, ?)", R)
     names = {"m1": "some foundation", "m2": "dfg", "m3": "nih", "m4": "a lab", "m5": "new name", "m6": "ministry of education",
              "m7": "ministry of education", "m8": "ministry of education", "m9": "department of health", "m10": "copenhagen university",
              "m11": "canada foundation for innovation", "m12": "weak name", "m13": "ror body", "m14": "doi body", "m15": "failed name",
-             "m16": "merged name", "m17": "table name", "m18": "old programme"}
+             "m16": "merged name", "m17": "table name", "m18": "old programme", "m19": "clc nih hhs"}
     c.executemany("INSERT INTO mentions VALUES (?, ?, ?, ?)", [(m, int(m[1:]), n, n) for m, n in names.items()])
     c.executemany("INSERT INTO wc VALUES (?, ?)", [(3, "US"), (6, "CN"), (6, "US"), (7, "MY"), (8, "US"), (9, "IE"), (9, "GB")])
     c.executemany("INSERT INTO answers (name_key, context_key, owner_countries, funder_ids, status, decider) VALUES (?, ?, ?, ?, ?, ?)", [
@@ -364,7 +365,8 @@ def test_final_answer_precedence():
         ("department of health", "GB,IE", ["ALL"], [21], "match", "llm"), ("copenhagen university", "*", [], [], "held", "held_reviewed"),
         ("canada foundation for innovation", "*", [], [], "unsure", "llm"), ("ror body", "*", [], [50], "match", "exact"),
         ("doi body", "*", [], [], "held", "held_reviewed"), ("failed name", "*", [], [], "unparsed", "llm_failed"),
-        ("merged name", "*", [], [999], "match", "llm"), ("table name", "*", [], [91], "match", "llm"), ("old programme", "*", [], [92], "match", "llm")])
+        ("merged name", "*", [], [999], "match", "llm"), ("table name", "*", [], [91], "match", "llm"), ("old programme", "*", [], [92], "match", "llm"),
+        ("clc nih hhs", "*", [], [91], "match", "llm")])
     # the catalogue added a Saudi owner since: a newer row for Chinese authors decided against [CN, MY, SA] wins for m6
     c.execute("INSERT INTO answers VALUES ('ministry of education', 'CN', ['CN', 'MY', 'SA'], [77], 'match', 'llm', TIMESTAMP '2026-11-25 00:00:00')")
     c.execute(_duck(final_sql("rules", "mentions", "wc", "answers", "out", "cat")))
@@ -385,7 +387,8 @@ def test_final_answer_precedence():
     assert got["m16"][:3] == (80, "rules (matcher funder not served): exact", None)
     assert got["m17"][:3] == (90, "name table", None)
     assert got["m18"][:3] == (None, None, "predecessor_programme_scope")
-    assert c.execute("SELECT count(*), count(DISTINCT mention_id) FROM out").fetchone() == (18, 18)
+    assert got["m19"][:3] == (12, "agency code", None)
+    assert c.execute("SELECT count(*), count(DISTINCT mention_id) FROM out").fetchone() == (19, 19)
 
 
 def test_the_bundle_includes_only_job_files_that_exist():

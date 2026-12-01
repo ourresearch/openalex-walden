@@ -1,8 +1,8 @@
-"""CreatePubmedWorkFunders (oxjob #2544): PubMed's own GrantList -> pubmed_work_funders, a Nightly Grants leg.
+"""CreatePubmedWorkFunders (oxjob #2544): PubMed's own GrantList -> pubmed_work_funders, a Nightly Grants leg, on the shared funder
+name matcher (oxjob #2373): StagePubmedFunderMentions stages the agencies, the matcher names them, the leg reads its answers.
 
-Contract tests, offline. The notebook's behaviour on live data (agency resolution agreeing with CreateEuropePmcWorkFunders'
-Python resolver on every in-scope string, rows, shells, a Nightly Grants check run) is checked on scratch copies before
-it ships; see oxjob #2544.
+Contract tests, offline. The leg's behaviour on live data (pairs and shells before and after, a Nightly Grants check run) is
+checked on dev copies before it ships; see oxjob #2373 (matcher-legs-1130/pubmed).
 """
 import json
 import re
@@ -13,6 +13,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[3]
 SQL = (ROOT / 'notebooks/awards/CreatePubmedWorkFunders.sql').read_text()
 CELLS = SQL.split('-- COMMAND ----------')
+STAGE = (ROOT / 'notebooks/awards/StagePubmedFunderMentions.sql').read_text()
 EPMC = (ROOT / 'notebooks/awards/CreateEuropePmcWorkFunders.py').read_text()
 LEG, RAW = 'openalex.awards.pubmed_work_funders', 'openalex.awards.openalex_awards_raw'
 PROVENANCE = 'pubmed_work_funders'
@@ -24,6 +25,12 @@ def code(text):
 
 def cell(needle):
     found = [c for c in CELLS if needle in c]
+    assert len(found) == 1, (needle, len(found))
+    return found[0]
+
+
+def cell_of(text, needle):
+    found = [c for c in text.split('-- COMMAND ----------') if needle in c]
     assert len(found) == 1, (needle, len(found))
     return found[0]
 
@@ -54,16 +61,53 @@ def test_targets_are_production_or_its_own_scratch():
     assert "RLIKE '^openalex[.]oxlane[.]oxjob2544_[a-z0-9_]+$'" in guard
     task = job()['create_pubmed_work_funders']
     assert task['notebook_task']['notebook_path'] == 'notebooks/awards/CreatePubmedWorkFunders'
-    assert task['notebook_task']['base_parameters'] == {'leg_table': LEG, 'raw_table': RAW, 'before_year': '2000',
-                                                        'first_fill_max': '1500000'}
+    assert task['notebook_task']['base_parameters'] == {'leg_table': LEG, 'raw_table': RAW, 'first_fill_max': '1500000'}
 
 
-def test_scope_is_pre_pmc_public_health_service_grants():
-    mentions = squash(code(cell('CREATE OR REPLACE TEMPORARY VIEW pwf_mentions')))
-    assert "lm.provenance = 'pubmed' AND lm.work_id IS NOT NULL" in mentions
-    assert 'lm.published_date < pwf_before' in mentions
-    assert "trim(f.name) RLIKE '(HHS| VA)$'" in mentions
-    assert 'LATERAL VIEW OUTER explode(x.awards)' in mentions   # an agency with no grant keeps its funder link
+def test_scope_is_set_where_the_mentions_are_staged():
+    """Pre-PMC Public Health Service grants (#2544's v1 scope), set once, in the stage; the leg reads every staged PubMed mention."""
+    stage = squash(code(STAGE))
+    assert "lm.provenance = 'pubmed' AND lm.work_id IS NOT NULL" in stage
+    assert 'lm.published_date < make_date(CAST(:before_year AS INT), 1, 1)' in stage
+    assert "trim(f.name) RLIKE '(HHS| VA)$'" in stage
+    for scope in ('published_date', 'before_year', 'pwf_before', 'RLIKE \'(HHS', 'locations_mapped'):
+        assert scope not in code(SQL), scope
+
+
+def test_stage_task_runs_before_the_resolver():
+    tasks = {}
+    for y in sorted((ROOT / 'jobs').glob('*.yaml')):
+        for j in (yaml.safe_load(y.read_text()).get('resources', {}).get('jobs') or {}).values():
+            tasks.update({(y.name, t['task_key']): t for t in j['tasks']})
+    stage = [k for k, t in tasks.items() if t.get('notebook_task', {}).get('notebook_path') == 'notebooks/awards/StagePubmedFunderMentions']
+    assert len(stage) == 1, stage
+    job, key = stage[0]
+    assert tasks[stage[0]]['notebook_task']['base_parameters'] == {'before_year': '2000'}
+    resolver = [k for k, t in tasks.items() if k[0] == job and t.get('notebook_task', {}).get('notebook_path') == 'notebooks/funders/FunderResolver']
+    assert len(resolver) == 1 and {'task_key': key} in tasks[resolver[0]]['depends_on'], resolver
+
+
+def test_stage_writes_only_pubmed_mentions_and_numbers():
+    writes = re.findall(r'\b(INSERT INTO|MERGE INTO|DELETE FROM|UPDATE(?! SET)|CREATE (?:OR REPLACE )?TABLE(?: IF NOT EXISTS)?)\s+(\S+)', code(STAGE))
+    assert writes == [('CREATE TABLE IF NOT EXISTS', 'openalex.funders.funder_mentions'),
+                      ('CREATE TABLE IF NOT EXISTS', 'openalex.funders.funder_mention_numbers'),
+                      ('INSERT INTO', 'openalex.funders.funder_mentions'), ('INSERT INTO', 'openalex.funders.funder_mention_numbers')], writes
+    assert squash(code(STAGE)).count("REPLACE WHERE source = 'pubmed'") == 2   # never another source's partition
+    ddl = lambda t: sorted(squash(x) for x in re.findall(r'CREATE TABLE IF NOT EXISTS openalex\.funders\.funder_mention\w*\s*\([^)]*\)[^\n]*', t))
+    for other in ('StageCrossrefFunderMentions', 'StageDataCiteFunderMentions'):
+        nb = json.loads((ROOT / f'notebooks/awards/{other}.ipynb').read_text())
+        assert ddl(code(STAGE)) == ddl(''.join(''.join(c['source']) + '\n' for c in nb['cells'])), other   # one shape of the shared tables
+
+
+def test_stage_splits_packed_grant_strings_and_keeps_only_usable_ones():
+    numbers = squash(code(STAGE).split('INSERT INTO openalex.funders.funder_mention_numbers', 1)[1])
+    assert "explode(split(g.grant_id, '[,;]'))" in numbers   # "CA11051, CA11198" packs two
+    assert "trim(a) <> '' AND openalex.common.is_usable_award_id(trim(a))" in numbers
+    mentions = squash(code(STAGE).split('INSERT INTO openalex.funders.funder_mentions', 1)[1].split('INSERT INTO', 1)[0])
+    assert 'CAST(NULL AS STRING) deposit_ror, true forward' in mentions   # no ROR read; the leg rebuilds from the whole scope
+    refs = squash(code(cell_of(STAGE, 'CREATE OR REPLACE TEMPORARY VIEW pubmed_funder_references')))
+    assert "concat(lm.work_id, ':', lower(lm.native_id), ':', sha2(trim(f.name), 256)) mention_id" in refs   # one per (record, agency)
+    assert 'GROUP BY lm.work_id, lower(lm.native_id), trim(f.name)' in refs
 
 
 def test_nightly_reads_the_leg_like_europe_pmc():
@@ -180,27 +224,27 @@ def test_nih_key_is_nightlys_nih_parent_key():
     assert {s: nkey(s) for s in cases} == cases
 
 
-def test_resolver_follows_europe_pmc_branch_order():
-    """The SQL CASE takes CreateEuropePmcWorkFunders.resolve()'s acronym branches in the same order and fallbacks."""
-    py = [m for m in re.findall(r'if st\.endswith\("([^"]+)"\)(?: and spec)?:\s+return (spec or acr\.get\("(\w+)"\)|spec)', EPMC)]
-    assert py == [('NIH HHS', 'spec or acr.get("NIH")', 'NIH'), ('CDC HHS', 'spec or acr.get("CDC")', 'CDC'),
-                  (' VA', 'spec or acr.get("VA")', 'VA'), ('HHS', 'spec', '')], py
-    assert 'spec = acr.get(first) or acr.get(first.upper())' in EPMC
-    case = squash(code(cell('CREATE OR REPLACE TEMPORARY VIEW pwf_agency_funder')))
-    assert re.findall(r"WHEN s\.agency LIKE '%( ?[A-Z ]+)'", case) == ['NIH HHS', 'CDC HHS', ' VA', 'HHS']
-    for parent in ('NIH', 'CDC', 'VA'):
-        assert f"coalesce(s.spec, (SELECT funder_id FROM pwf_nih_map WHERE acr = '{parent}'))" in case
-    assert 'm1.acr = a.first_token' in case and 'm2.acr = upper(a.first_token)' in case
-    assert "nih_funder_map.json" in EPMC and "read_files('s3://openalex-ingest/awards/europepmc/nih_funder_map.json'" in SQL
+def test_agency_is_named_by_the_shared_matcher():
+    """No name ladder of its own (#2373): the matcher's final answer, unheld, and the numbers the resolver keeps for it."""
+    body = code(SQL)
+    for ladder in ('nih_funder_map', 'pwf_nih_map', 'pwf_registry_names', 'pwf_agency_funder', 'deleted_funders', 'alternate_titles'):
+        assert ladder not in body, ladder
+    cand = squash(code(cell('CREATE OR REPLACE TEMPORARY VIEW pwf_candidate')))
+    assert ("FROM openalex.funders.funder_mentions m JOIN openalex.funders.funder_mention_resolution r ON r.mention_id = m.mention_id "
+            "WHERE m.source = 'pubmed' AND r.funder_id IS NOT NULL AND r.hold_reason IS NULL") in cand
+    # NLM pairs each GrantID with its agency: every staged number of an answered mention, no cross-listing hold
+    assert "staged AS (SELECT mention_id, award_id FROM openalex.funders.funder_mention_numbers WHERE source = 'pubmed')" in cand
+    assert 'funder_mention_number_resolution' not in cand
+    assert 'LEFT JOIN staged n ON n.mention_id = a.mention_id' in cand   # an agency with no grant keeps its funder link
 
 
 def test_gates_run_before_any_write():
-    for gate in ('PWF_REGEX_MODE', 'PWF_NULL_KEY', 'PWF_FUNDER_NOT_LIVE', 'PWF_SHRINK_GUARD', 'PWF_GROWTH_CEILING', 'PWF_SHELL_CEILING'):
+    for gate in ('PWF_REGEX_MODE', 'PWF_ANSWERS_STALE', 'PWF_NULL_KEY', 'PWF_FUNDER_NOT_LIVE', 'PWF_SHRINK_GUARD', 'PWF_GROWTH_CEILING', 'PWF_SHELL_CEILING'):
         assert SQL.index(gate) < SQL.index('MERGE INTO IDENTIFIER(pwf_leg)'), gate
     assert SQL.index('MERGE INTO IDENTIFIER(pwf_leg)') < SQL.index('MERGE INTO IDENTIFIER(pwf_raw)')
 
 
 def test_regex_backslashes_are_double_escaped_and_no_dollar_parameters():
-    body = code(SQL)
-    assert not re.search(r'(?<!\\)\\(?!\\)', body.replace('\\\\', '')), 'a single backslash in SQL'
-    assert not re.search(r'\$(\d|[A-Za-z_{])', body), 'a dollar parameter a job run would blank'
+    for body in (code(SQL), code(STAGE)):
+        assert not re.search(r'(?<!\\)\\(?!\\)', body.replace('\\\\', '')), 'a single backslash in SQL'
+        assert not re.search(r'\$(\d|[A-Za-z_{])', body), 'a dollar parameter a job run would blank'

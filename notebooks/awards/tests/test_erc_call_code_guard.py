@@ -72,7 +72,7 @@ def test_backfill_door_carries_the_same_patterns():
 
 def test_junctions_are_untouched():
     # the junction tables feed CreateWorksEnriched (work -> funder); the call codes leave only the award minting
-    assert 'ticket 7682' not in ''.join(c for c in EPMC.read_text().split('CREATE OR REPLACE TABLE openalex.awards.europepmc_work_funders')[1].split('# COMMAND ----------')[0])
+    assert 'ticket 7682' not in ''.join(c for c in EPMC.read_text().split('MERGE INTO openalex.awards.europepmc_work_funders')[1].split('# COMMAND ----------')[0])
 
 
 def norm(s):

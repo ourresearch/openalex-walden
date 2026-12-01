@@ -3,49 +3,46 @@ resources:
     EuropePMC_Work_Funders:
       name: EuropePMC Work Funders
       description: |
-        oxjob #477 — EuropePMC funder->work linkages (OUTPUT-LIST pattern, like Hakai).
-        Resolves EuropePMC grantsList agency strings to OpenAlex funder_ids (existing
-        registry matcher + verified NIH/HHS/VA acronym map), crosswalks DOI -> work_id,
-        writes openalex.awards.europepmc_work_funders. Source harvested by
-        openalex-ingest/europepmc.py -> s3://openalex-ingest/awards/europepmc/.
+        oxjob #2373 (#477): re-matches openalex.awards.europepmc_work_funders on the shared funder name matcher from June 2026's
+        frozen Europe PMC harvest. No schedule: run by hand only (run-now, RUN.md in the job's kit), in daytime UTC, never while
+        Funder Names runs (19:30 UTC) or its readers do (from 23:00 UTC). Stages Europe PMC's grant lists, runs the deployed
+        Funder Names job (functions, every stage, resolver, matcher, numbers) so the matcher answers them, then the leg's
+        reader, which re-matches the claims it serves today (no claim added) and ends by clearing Europe PMC's staged
+        mentions. max_moved and max_dropped are the dev re-match's counts plus a third: a run past either stops before any write.
       email_notifications:
         on_failure:
-          - kyle@ourresearch.org
-      schedule:
-        # PAUSED: run on-demand for the initial full load. Later switch to a periodic
-        # incremental refresh (harvester --updated-from) as EuropePMC indexes new works.
-        quartz_cron_expression: 0 0 4 * * ?
-        timezone_id: UTC
-        pause_status: PAUSED
+          - rohan@openalex.org
+      max_concurrent_runs: 1
+      timeout_seconds: 14400
       tasks:
+        - task_key: stage_europepmc_funder_mentions
+          notebook_task:
+            notebook_path: notebooks/awards/StageEuropePmcFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+            base_parameters:
+              files: "s3://openalex-ingest/awards/europepmc/europepmc_funding_*.jsonl.gz"
+          timeout_seconds: 3600
+        - task_key: run_funder_names
+          depends_on:
+            - task_key: stage_europepmc_funder_mentions
+          run_job_task:
+            job_id: ${resources.jobs.Funder_Names.id}
         - task_key: create_europepmc_work_funders
+          depends_on:
+            - task_key: run_funder_names
           notebook_task:
             notebook_path: notebooks/awards/CreateEuropePmcWorkFunders
             source: GIT
+            warehouse_id: 3996dc0a9b183ce3
             base_parameters:
-              data_prefix: ""        # full corpus; bounded test overrides to "_bounded/"
-          job_cluster_key: epmc-cluster
-      job_clusters:
-        - job_cluster_key: epmc-cluster
-          new_cluster:
-            spark_version: 16.4.x-scala2.12
-            # PySpark notebook: registry name-match broadcast + resolve UDF over ~10M
-            # mentions + DOI join to openalex_works. m5d.2xlarge x4 mirrors the content-
-            # manifest job (similar GROUP BY/join scale). Photon for the joins/aggs.
-            node_type_id: m5d.2xlarge
-            num_workers: 4
-            runtime_engine: PHOTON
-            aws_attributes:
-              availability: ON_DEMAND
-              zone_id: auto
-              ebs_volume_type: GENERAL_PURPOSE_SSD
-              ebs_volume_count: 1
-              ebs_volume_size: 64
-            data_security_mode: SINGLE_USER
+              max_moved: "210000"     # dev re-match, 30 Nov: 152,691 pairs moved to another funder; plus a third
+              max_dropped: "1000"     # the reader drops nothing by design (blind check, 30 Nov); this ceiling catches a bug
+              numbers: "resolved"     # or as_served (run-now notebook_params): funders re-matched, grant numbers left as served
+          timeout_seconds: 3600
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
         git_branch: main
       queue:
         enabled: true
-      performance_target: STANDARD

@@ -36,7 +36,11 @@ LOOSE_INPUTS = {'funder_resolver_loose_names': S + 'funder_resolver_loose_names'
 # award provenances that come from papers or deposits, not from a funder's own records
 DEPOSITED = "('crossref_work_funders','europepmc_work_funders','crossref_work.grants','crossref_work','datacite_work_funders')"
 # a funder's own grant-DOI prefix: one funder owns every registry award DOI with it, and at least 200 (awards_api, 17 Nov 2026)
-PREFIXES = "('10.55776',4320321181),('10.35802',4320311904),('10.46540',4320322928),('10.46936',4320306084),('10.47379',4320321003),('10.54224',4320327239),('10.55762',4320308306),('10.61686',4320321800)"
+# The rest (purge step 5, matcher-legs 30 Nov 2026): each prefix that registers 20+ Crossref grant records whose deposited
+# funder names the matcher answers with one funder, and whose Crossref member is that funder (10.67297: BOEM, not its parent
+# department). Proposed, not yet reviewed by a person: matcher-legs-1130/review/grant_prefix_map_proposed.csv.
+PREFIXES = ("('10.55776',4320321181),('10.35802',4320311904),('10.46540',4320322928),('10.46936',4320306084),('10.47379',4320321003),('10.54224',4320327239),('10.55762',4320308306),('10.61686',4320321800),"
+            "('10.54499',4320334779),('10.67599',4320320883),('10.52926',4320334789),('10.52044',4320320338),('10.58275',4320306230),('10.53354',4320306095),('10.67297',4320333318),('10.61918',4320306231),('10.48105',4320306649),('10.37717',4320306183),('10.30852',4320308564),('10.52546',4320306232),('10.48050',4320308296),('10.68759',4320311581),('10.37807',4320306202),('10.55619',4320314164),('10.63055',4320306260),('10.47486',4320331131),('10.55247',4320308987),('10.56610',4320319964),('10.71342',4320325630),('10.57104',4320306237),('10.57196',4320318999)")
 
 
 def step_tables(sql, renames=None):

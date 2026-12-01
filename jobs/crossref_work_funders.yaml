@@ -11,84 +11,19 @@ resources:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
       tasks:
-        # oxjob #2373: each deposit reader stages its funder names; the shared resolver's rules answer once for both; the funder
-        # name matcher (FunderMatcherNightly, Haiku picker on new names, insert-only answers) writes each mention's final answer;
-        # the number steps run on it; each reader builds its junction. The DataCite reader runs here (it had its own job at the
-        # same hour): two resolver runs at once would replace the resolver's shared tables under each other.
-        - task_key: funder_functions
-          notebook_task:
-            notebook_path: notebooks/funders/FunderResolverFunctions
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-        - task_key: stage_crossref_funder_mentions
-          depends_on:
-            - task_key: funder_functions
-          notebook_task:
-            notebook_path: notebooks/awards/StageCrossrefFunderMentions
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-        - task_key: stage_datacite_funder_mentions
-          depends_on:
-            - task_key: funder_functions
-          notebook_task:
-            notebook_path: notebooks/awards/StageDataCiteFunderMentions
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-        - task_key: funder_resolver
-          depends_on:
-            - task_key: stage_crossref_funder_mentions
-            - task_key: stage_datacite_funder_mentions
-          notebook_task:
-            notebook_path: notebooks/funders/FunderResolver
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
-        - task_key: funder_matcher
-          depends_on:
-            - task_key: funder_resolver
-          notebook_task:
-            notebook_path: notebooks/funders/FunderMatcherNightly
-            source: GIT
-            # Nightly Grants starts at 00:00 UTC and reads this job's junctions: the whole job must end well before it.
-            # The other steps take about 30 minutes; the matcher at most about 16 with these two (a load, then chunks until 10 minutes,
-            # LLM passes until 8). Names not answered tonight wait for the next night; a one-time backfill overrides both.
-            base_parameters:
-              max_minutes: "10"
-              llm_deadline_min: "8"
-          environment_key: Default
-          timeout_seconds: 21600
-        - task_key: funder_resolver_numbers
-          depends_on:
-            - task_key: funder_matcher
-          notebook_task:
-            notebook_path: notebooks/funders/FunderResolverNumbers
-            source: GIT
-            warehouse_id: 3996dc0a9b183ce3
+        # oxjob #2373: the two deposit readers. Each reads its staged funder names' final answers, which the Funder Names job
+        # (19:30 UTC) writes; each asserts every staged mention has an answer, so a failed Funder Names run leaves the junctions
+        # as they were or republishes yesterday's answers, never half of tonight's.
         - task_key: create_crossref_work_funders
-          depends_on:
-            - task_key: funder_resolver_numbers
           notebook_task:
             notebook_path: notebooks/awards/CreateCrossrefWorkFunders
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
         - task_key: create_datacite_work_funders
-          depends_on:
-            - task_key: funder_resolver_numbers
           notebook_task:
             notebook_path: notebooks/awards/CreateDataCiteWorkFunders
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
-        - task_key: funder_matcher_check
-          depends_on:
-            - task_key: create_crossref_work_funders
-            - task_key: create_datacite_work_funders
-          notebook_task:
-            notebook_path: notebooks/funders/FunderMatcherCheck
-            source: GIT
-          environment_key: Default
-      environments:
-        - environment_key: Default
-          spec:
-            environment_version: "4"
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub

@@ -1,0 +1,106 @@
+resources:
+  jobs:
+    Funder_Reported_Listed_Match:
+      name: Funder Reported Listed Match
+      description: |
+        The whole reference matcher on funders' listed outputs that the exact-title step leaves unmatched (oxjob #1765). No
+        schedule: started by hand with test_texts = openalex.transient.listmatch_<batch>_texts and, to fill it, texts_from. One
+        task per stage of notebooks/awards/RunReferenceMatcherOnListedOutputs, which runs production's MatchReferences in test mode with its
+        own scratch tables (openalex.transient.listmatch_<batch>_m_*) and ledger (openalex.transient.listmatch_runs): nothing
+        is served, nothing is applied to work_references, no text is marked seen. GPU stages run on our own Modal app
+        listed-outputs-matcher, never the nightly matcher's (the app, the output folder and the warehouse are constants in the
+        notebook, not parameters). It runs only the reviewed matcher: if the matcher's files changed on main it stops and says
+        so. A failed stage fails the run.
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      # three Modal stages of up to max_minutes each, plus the Spark stages
+      timeout_seconds: 21600
+      max_concurrent_runs: 1
+      parameters:
+        - name: test_texts
+          default: ""
+        - name: texts_from
+          # optional: prepare first copies this table's (text_hash, text, raw_text) into test_texts. A table in
+          # openalex_dev.rohan_lab, or openalex.awards.listed_outputs_unmatched for the full run
+          default: ""
+        - name: mode
+          # test only; the notebook refuses anything else
+          default: test
+        - name: night
+          default: "{{job.start_time.iso_date}}"
+        - name: job_run_id
+          default: "{{job.run_id}}"
+        - name: max_usd
+          # a Modal stage fails when its own estimate is over this, after that stage has run: a tripwire, not the cap
+          # (max_texts is the cap). The 2,000-text check: 10; the full unmatched list: 50
+          default: "10"
+        - name: max_minutes
+          default: "90"
+        - name: max_texts
+          # prepare refuses a batch with more texts than this, before any GPU starts: the cap on what a run can spend.
+          # The 2,000-text check: the default; the full unmatched list: set it on purpose (about 2,000,000)
+          default: "5000"
+      tasks:
+        - task_key: prepare
+          notebook_task:
+            notebook_path: notebooks/awards/RunReferenceMatcherOnListedOutputs
+            base_parameters:
+              stage: prepare
+            source: GIT
+          environment_key: Matcher
+          timeout_seconds: 10800
+        - task_key: search
+          depends_on:
+            - task_key: prepare
+          notebook_task:
+            notebook_path: notebooks/awards/RunReferenceMatcherOnListedOutputs
+            base_parameters:
+              stage: search
+            source: GIT
+          environment_key: Matcher
+          timeout_seconds: 10800
+        - task_key: candidates
+          depends_on:
+            - task_key: search
+          notebook_task:
+            notebook_path: notebooks/awards/RunReferenceMatcherOnListedOutputs
+            base_parameters:
+              stage: candidates
+            source: GIT
+          environment_key: Matcher
+          timeout_seconds: 10800
+        - task_key: reader
+          depends_on:
+            - task_key: candidates
+          notebook_task:
+            notebook_path: notebooks/awards/RunReferenceMatcherOnListedOutputs
+            base_parameters:
+              stage: reader
+            source: GIT
+          environment_key: Matcher
+          timeout_seconds: 10800
+        - task_key: decide
+          depends_on:
+            - task_key: reader
+          notebook_task:
+            notebook_path: notebooks/awards/RunReferenceMatcherOnListedOutputs
+            base_parameters:
+              stage: decide
+            source: GIT
+          environment_key: Matcher
+          timeout_seconds: 10800
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
+      environments:
+        - environment_key: Matcher
+          spec:
+            environment_version: "4"
+            dependencies:
+              # as the Match References job: the matcher refits its models each run and 1.8.0 reproduces them exactly
+              - scikit-learn==1.8.0

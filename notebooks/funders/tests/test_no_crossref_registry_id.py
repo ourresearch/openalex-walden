@@ -88,8 +88,8 @@ LIVE_TODAY = {
     # Added 23 Nov after review (the first scan missed it): no reader uses IRDB's funder DOI today.
     "notebooks/ingest/IRDB.py": (1, "A1", "carries a Crossref-Funder-typed identifier on as the funder's doi"),
     # A2 B1 B2 (CreateCrossrefWorkFunders) and A4 B3 (CreateDataCiteWorkFunders) left with ORDER.md steps 4 and 3: both readers
-    # read the shared funder resolver and name matcher (name-matcher-1123, #2373), 0 lines each.
-    "notebooks/awards/CreateCrossrefAwards.ipynb": (10, "A5", "a grant record's funder comes from the deposited funder DOI"),
+    # read the shared funder resolver and name matcher (name-matcher-1123, #2373), 0 lines each. A5 (CreateCrossrefAwards) left
+    # with step 5 (matcher-legs, 30 Nov 2026): a grant record's funder is its ROR, its own DOI prefix, then the matcher's answer.
     "notebooks/funders/CreateOrUpdateFunders.ipynb": (44, "A7", "attaches ROR records by Crossref ID and writes fundref keys"),
     "notebooks/funders/RorFunderProposals.py": (28, "A8", "ATTACH_FUNDREF / MINT_FUNDREF proposals"),
     "notebooks/funders/fundref_predecessor_bridge.csv": (2, "A9", "retired Crossref ID -> successor ROR bridge"),

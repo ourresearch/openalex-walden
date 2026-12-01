@@ -30,8 +30,9 @@ resources:
         pause_status: UNPAUSED
       tasks:
         # PubMed's own GrantList -> openalex.awards.pubmed_work_funders (a Nightly Grants leg, also in the union below) and
-        # its award shells in openalex_awards_raw (oxjob #2544). Scope: records published before before_year, US Public
-        # Health Service agencies. A night with no PubMed change writes nothing (MERGE leaves unchanged rows alone).
+        # its award shells in openalex_awards_raw (oxjob #2544). It reads the funder name matcher's answers for the agencies
+        # StagePubmedFunderMentions staged (the scope is set there: before_year, US Public Health Service agencies), so it
+        # runs after the Funder Names job (19:30 UTC, #2373). A night with no PubMed change writes nothing (MERGE leaves unchanged rows alone).
         - task_key: create_pubmed_work_funders
           notebook_task:
             notebook_path: notebooks/awards/CreatePubmedWorkFunders
@@ -40,7 +41,6 @@ resources:
             base_parameters:
               leg_table: openalex.awards.pubmed_work_funders
               raw_table: openalex.awards.openalex_awards_raw
-              before_year: "2000"
               first_fill_max: "1500000"
           timeout_seconds: 3600
           # openalex_awards_raw has other writers; a concurrent commit conflict is retried once

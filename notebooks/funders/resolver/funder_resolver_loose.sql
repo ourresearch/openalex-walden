@@ -14,7 +14,11 @@
 -- Rules, in order (each fills only what the ones above leave open):
 --   L0 reviewed name table (v0.4): the name as written is in the table; a country-dependent row applies only when exactly one
 --      of the table's funders for that name is in the paper's authors' countries.
---   L1 agency code: "NIDDK NIH HHS", "NCIPC CDC HHS", "NHLBI HHS": the first word is a US funder's own acronym, one owner.
+--   L1 agency code (MEDLINE's GrantList agencies: "NIDDK NIH HHS", "NCIPC CDC HHS", "NHLBI HHS", "BLRD VA"): the first word is a
+--      unit of the US agency the middle word names or of the department the last names (HHS, VA). Its one US owner that is
+--      that agency or department, or their lineage descendant; else the agency named (an office with no record of its own,
+--      "DRS NIH HHS", is NIH's); else, for "... VA", Veterans Affairs. A US owner outside that lineage is never taken ("CLC
+--      NIH HHS" is NIH's Clinical Center, not the Cancer League of Colorado). It decides alone (final.py KEEP_PATHS).
 --   L2 loose name: the loose key of the name is one funder's, and no ROR organisation outside that funder carries it.
 --   L2b word order (round 5): the loose key's words in any order are one funder's, with L2's tests ("Inner Mongolia Autonomous
 --      Region Natural Science Foundation" = "Natural Science Foundation of Inner Mongolia Autonomous Region").
@@ -85,13 +89,36 @@ SELECT coalesce(g.mention_id, c.mention_id) mention_id, coalesce(g.funder_id, c.
 FROM g FULL OUTER JOIN c ON c.mention_id = g.mention_id
 JOIN funder_resolver_catalogue cat ON cat.funder_id = coalesce(g.funder_id, c.funder_id);
 
+CREATE OR REPLACE TEMP VIEW fl_agency_codes AS
+SELECT o.mention_id, regexp_extract(o.nk, '^([a-z][a-z0-9]{1,9})( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr|oash|ophs))? (hhs|va)$', 1) unit,
+ nullif(regexp_extract(o.nk, '^([a-z][a-z0-9]{1,9})( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr|oash|ophs))? (hhs|va)$', 3), '') agency, regexp_extract(o.nk, '^([a-z][a-z0-9]{1,9})( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr|oash|ophs))? (hhs|va)$', 4) dept
+FROM fl_open o WHERE regexp_like(o.nk, '^([a-z][a-z0-9]{1,9})( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr|oash|ophs))? (hhs|va)$');
+
+CREATE OR REPLACE TEMP VIEW fl_us_owners AS
+SELECT DISTINCT n.name_key, n.funder_id FROM funder_resolver_names n
+JOIN funder_resolver_catalogue c ON c.funder_id = n.funder_id AND c.country_code = 'US';
+
+-- what the unit must sit under: the agency's one US owner, and every US owner of the department's code
+CREATE OR REPLACE TEMP VIEW fl_agency_anchors AS
+SELECT a.mention_id, o.funder_id anchor, true is_agency FROM fl_agency_codes a
+JOIN (SELECT name_key, max(funder_id) funder_id FROM fl_us_owners GROUP BY name_key HAVING count(*) = 1) o ON o.name_key = a.agency
+UNION ALL
+SELECT a.mention_id, o.funder_id, false FROM fl_agency_codes a JOIN fl_us_owners o ON o.name_key = a.dept;
+
 CREATE OR REPLACE TEMP VIEW fl_agency AS
-SELECT o.mention_id, max(n.funder_id) funder_id
-FROM fl_open o
-JOIN funder_resolver_names n ON n.name_key = regexp_extract(o.nk, '^([a-z][a-z0-9]{1,9})( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr))? hhs$', 1)
-JOIN funder_resolver_catalogue c ON c.funder_id = n.funder_id AND c.country_code = 'US'
-WHERE regexp_like(o.nk, '^[a-z][a-z0-9]{1,9}( (nih|cdc|fda|hrsa|samhsa|ahrq|acf|acl|cms|ihs|aspr))? hhs$')
-GROUP BY o.mention_id HAVING count(DISTINCT n.funder_id) = 1;
+WITH unit AS (
+ SELECT mention_id, max(funder_id) funder_id FROM (
+  SELECT DISTINCT a.mention_id, o.funder_id FROM fl_agency_codes a JOIN fl_us_owners o ON o.name_key = a.unit
+  JOIN fl_agency_anchors x ON x.mention_id = a.mention_id
+  LEFT JOIN funder_resolver_lineage l ON l.funder_id = o.funder_id AND l.ancestor_id = x.anchor
+  WHERE x.anchor = o.funder_id OR l.funder_id IS NOT NULL) u
+ GROUP BY mention_id HAVING count(*) = 1),
+agency AS (SELECT mention_id, max(anchor) funder_id FROM fl_agency_anchors WHERE is_agency GROUP BY mention_id),
+va AS (SELECT max(funder_id) funder_id FROM fl_us_owners WHERE name_key = 'va' HAVING count(*) = 1)
+SELECT a.mention_id, coalesce(u.funder_id, g.funder_id, v.funder_id) funder_id
+FROM fl_agency_codes a LEFT JOIN unit u ON u.mention_id = a.mention_id LEFT JOIN agency g ON g.mention_id = a.mention_id
+LEFT JOIN va v ON a.dept = 'va'
+WHERE coalesce(u.funder_id, g.funder_id, v.funder_id) IS NOT NULL;
 
 CREATE OR REPLACE TEMP VIEW fl_loose AS
 SELECT o.mention_id, l.funder_id

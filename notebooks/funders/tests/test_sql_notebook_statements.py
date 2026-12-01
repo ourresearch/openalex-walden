@@ -13,15 +13,15 @@ import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
-JOB = ROOT / 'jobs' / 'crossref_work_funders.yaml'
+JOBS = [ROOT / 'jobs' / 'funder_names.yaml', ROOT / 'jobs' / 'crossref_work_funders.yaml']   # the matcher, then the readers
 UDF_SOURCES = [ROOT / 'notebooks' / 'funders' / 'resolver' / 'funder_name_key.py']
 
 
 def warehouse_notebooks():
-    """The notebook files of the job's SQL warehouse tasks."""
-    job = next(iter(yaml.safe_load(JOB.read_text())['resources']['jobs'].values()))
+    """The notebook files of the jobs' SQL warehouse tasks."""
     out = []
-    for t in job['tasks']:
+    for t in (t for job_file in JOBS for job in yaml.safe_load(job_file.read_text())['resources']['jobs'].values()
+              for t in job['tasks']):
         nt = t.get('notebook_task') or {}
         if not nt.get('warehouse_id'):
             continue

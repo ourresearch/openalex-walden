@@ -26,6 +26,9 @@ MCTES, FCT, NSFC_YSF, NSFC_AUTO, NSFC_IRG, UT_ME, EERE, ANPCYT, FONCYT = range(1
 JX, JS_OTHER = 127, 128
 WELLCOME, SANGER = 129, 130
 IMAR, FAPESP_T = 131, 132
+CMAT, MINHO = 133, 134
+HHS, VA, VA_ORD, NIH_CIT, CLC_CO, CSR_NIH, CSR_PRINCETON = range(135, 142)   # MEDLINE agency codes (pubmed-leg, 30 Nov)
+UNIT_X = 160   # funder-catalogue (30 Nov): a unit whose ROR parent is none of our funders
 EXTRA = [(NSERC, 'Natural Sciences and Engineering Research Council of Canada', ['NSERC'], 'CA', 'rnserc000', 'G101'),
          (CFI, 'Canada Foundation for Innovation', ['CFI'], 'CA', 'rcfi00000', 'G102'),
          (NIDDK, 'National Institute of Diabetes and Digestive and Kidney Diseases', ['NIDDK'], 'US', 'rniddk000', 'G5'),
@@ -58,13 +61,28 @@ EXTRA = [(NSERC, 'Natural Sciences and Engineering Research Council of Canada', 
          (SANGER, 'Wellcome Sanger Institute', [], 'GB', 'rsanger00', 'G130'),
          # round 5: word order and encoding damage
          (IMAR, 'Natural Science Foundation of Inner Mongolia Autonomous Region', [], 'CN', 'rimar0000', 'G131'),
-         (FAPESP_T, 'Fundação de Amparo à Pesquisa do Estado de São Paulo', ['FAPESP'], 'BR', 'rfapesp00', 'G132')]
+         (FAPESP_T, 'Fundação de Amparo à Pesquisa do Estado de São Paulo', ['FAPESP'], 'BR', 'rfapesp00', 'G132'),
+         # funder-catalogue (30 Nov): a unit holding its own ROR, which gives it no parent
+         (CMAT, 'Centro de Matemática, Universidade do Minho', [], 'PT', 'rcmat0000', 'G133'),
+         (MINHO, 'Universidade do Minho', [], 'PT', 'rminho000', 'G134'),
+         # MEDLINE agency codes: the department, its agency's units, and US namesakes of their codes outside that lineage
+         (HHS, 'U.S. Department of Health and Human Services', ['HHS'], 'US', 'rhhs00000', 'G135'),
+         (VA, 'U.S. Department of Veterans Affairs', ['VA'], 'US', 'rva000000', 'G136'),
+         (VA_ORD, 'Office of Research and Development', ['ORD'], 'US', 'rvaord000', 'G137'),
+         (NIH_CIT, 'Center for Information Technology', ['CIT'], 'US', 'rnihcit00', 'G5'),
+         (CLC_CO, 'Cancer League of Colorado', ['CLC'], 'US', 'rclcco000', 'G139'),
+         (CSR_NIH, 'Center for Scientific Review', ['CSR'], 'US', 'rnihcsr00', 'G5'),
+         (CSR_PRINCETON, 'Center for the Study of Religion', ['CSR'], 'US', 'rcsrpu000', 'G141'),
+         (UNIT_X, 'Laboratório de Matemática, Universidade do Minho', [], 'PT', 'runitx000', 'G160')]
 # ROR's own names for the records above whose name is their ROR's (so a programme on the same ROR is under them)
 LOOSE_ROR_NAMES = [('National Natural Science Foundation of China', 'rnsfc0000', 'CN'), ('Fundação para a Ciência e a Tecnologia', 'rfct00000', 'PT'),
                    ('Ministério da Ciência, Tecnologia e Ensino Superior', 'rmctes000', 'PT'),
-                   ('Agencia Nacional de Promoción Científica y Tecnológica', 'ranpcyt00', 'AR'), ('University of Texas at Austin', 'rutaustin', 'US')]
-ROR_PARENT = [('rfct00000', 'rmctes000'), ('rnci00000', 'rnih00000'), ('rsanger00', 'rwellcome')]
-PROGRAMME_PARENTS = [(NSFC_YSF, 'rnsfc0000'), (NSFC_AUTO, 'rnsfc0000'), (NSFC_IRG, 'rnsfc0000')]
+                   ('Agencia Nacional de Promoción Científica y Tecnológica', 'ranpcyt00', 'AR'), ('University of Texas at Austin', 'rutaustin', 'US'),
+                   ('Universidade do Minho', 'rminho000', 'PT')]
+ROR_PARENT = [('rfct00000', 'rmctes000'), ('rnci00000', 'rnih00000'), ('rsanger00', 'rwellcome'),
+              ('rniddk000', 'rnih00000'), ('rnih00000', 'rhhs00000'), ('rnihcit00', 'rnih00000'), ('rnihcsr00', 'rnih00000'),
+              ('rvaord000', 'rva000000'), ('runitx000', 'rnotours0')]
+PROGRAMME_PARENTS = [(NSFC_YSF, 'rnsfc0000'), (NSFC_AUTO, 'rnsfc0000'), (NSFC_IRG, 'rnsfc0000'), (CMAT, 'rminho000'), (FCT, 'rnsfc0000'), (UNIT_X, 'rminho000')]
 
 
 class Db(base.Db):
@@ -139,7 +157,30 @@ def test_resolved_and_held_names_are_left_alone():
 def test_agency_codes():
     assert link('NIDDK NIH HHS') == (NIDDK, 'agency code')
     assert link('NIDDK HHS') == (NIDDK, 'agency code')
-    assert link('NHMRC NIH HHS')[0] is None            # the code must be a US funder's own acronym
+    assert link('NCI NIH HHS') == (base.NCI, 'agency code')
+    assert link('NIH HHS') == (base.NIH, 'agency code')
+
+
+def test_agency_code_unit_must_sit_under_the_agency_or_department():
+    """PubMed's leg on dev (30 Nov): the rule took any US owner of the code. "CLC NIH HHS" (NIH's Clinical Center) went to the
+    Cancer League of Colorado; NB, ASPE and GAS to New Balance, plumbing engineers and the Georgia Academy of Science."""
+    assert link('CLC NIH HHS') == (base.NIH, 'agency code')            # a US namesake outside NIH: the agency named
+    assert link('NHMRC NIH HHS') == (base.NIH, 'agency code')          # an Australian namesake: likewise
+    assert link('CIT NIH HHS') == (NIH_CIT, 'agency code')             # NIH's own centre, under NIH by ROR
+    assert link('CSR NIH HHS') == (CSR_NIH, 'agency code')             # two US owners of CSR: the one under NIH
+    assert link('CLC HHS')[0] is None                                  # no agency named and no unit under HHS: open
+
+
+def test_agency_code_office_with_no_record_is_its_agency():
+    """An office code with no record of its own is its agency's, as PubMed's own leg read it (DRS NIH HHS, 596 PubMed works)."""
+    assert link('DRS NIH HHS') == (base.NIH, 'agency code')
+    assert link('PHPPO CDC HHS')[0] is None                            # no CDC record in this catalogue: open
+
+
+def test_agency_code_reads_veterans_affairs():
+    assert link('ORD VA') == (VA_ORD, 'agency code')                   # VA's Office of Research and Development, under VA
+    assert link('CSP VA') == (VA, 'agency code')                       # no record of its own: the department
+    assert link('CLC VA') == (VA, 'agency code')                       # a namesake outside VA is never taken
 
 
 def test_loose_names():
@@ -216,6 +257,9 @@ def test_lineage_from_ror_shared_ror_and_programme_list():
     assert (FONCYT, ANPCYT, 'same ror') in rows
     assert (NSFC_YSF, NSFC, 'programme') in rows                    # no ROR of its own: the programme list
     assert not any(f == NSFC and a == NSFC_DYS for f, a, _ in rows)  # never the other way round
+    assert (CMAT, MINHO, 'programme') in rows                       # its own ROR gives no parent: the listed row counts
+    assert not any(f == FCT and a == NSFC for f, a, _ in rows)       # ROR gives FCT a parent: a listed row never overrides it
+    assert (UNIT_X, MINHO, 'programme') in rows                     # its ROR parent is none of our funders: the listed row counts
 
 
 def test_named_inside_v05_most_specific_body():

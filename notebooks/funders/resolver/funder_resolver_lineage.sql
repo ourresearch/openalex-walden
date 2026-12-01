@@ -4,8 +4,10 @@
 --                 rows and its mirrored "child" rows: ROR lists some links on one side only);
 --   'same ror'    both carry one ROR and the ancestor's own name is one of that ROR's names while the funder's is not (a
 --                 programme filed under its body's ROR, "NSFC Young Scientists Fund" on NSFC's);
---   'programme'   a programme with no ROR of its own, under the record of its body's ROR (funder_programme_parents.csv: the
---                 no-ror-funders review of 19 Nov, rows decided high, medium or by rule).
+--   'programme'   a programme or unit under the record of its body's ROR (funder_programme_parents.csv: the no-ror-funders
+--                 review of 19 Nov, rows decided high, medium or by rule; funder-catalogue's reviewed rows, 30 Nov). A row counts
+--                 for a record with no ROR, or with a ROR whose ROR parents are none of our funders (CMAT under Minho); a ROR
+--                 parent that is one of our funders always wins.
 -- It replaces openalex.transient.oxjob624_funder_anc for the matcher's child and parent choices: that table files NSFC under
 -- 37 ancestors (US DOE among them). funding-designs' LINEAGE.md (23 Nov) designs the lineage table every reader will share;
 -- this view is the matcher's until that exists.
@@ -19,8 +21,9 @@ rp AS (SELECT rk, ark, min(d) d FROM (SELECT * FROM p1 UNION ALL SELECT * FROM p
        WHERE rk <> ark GROUP BY rk, ark),
 c AS (SELECT funder_id, ror_key, display_key FROM funder_resolver_catalogue WHERE ror_key IS NOT NULL),
 own AS (SELECT DISTINCT c.funder_id, c.ror_key FROM c JOIN funder_resolver_ror_names n ON n.ror_key = c.ror_key AND n.name_key = c.display_key),
-pr AS (SELECT DISTINCT p.funder_id, o.funder_id ancestor_id FROM funder_programme_parents p
-       JOIN funder_resolver_catalogue k ON k.funder_id = p.funder_id AND k.ror_key IS NULL
+pr AS (SELECT DISTINCT p.funder_id, o.funder_id ancestor_id FROM funder_programme_parents p   -- a listed row counts unless a ROR parent is one of our funders
+       JOIN funder_resolver_catalogue k ON k.funder_id = p.funder_id AND (k.ror_key IS NULL OR NOT EXISTS (
+         SELECT 1 FROM rp JOIN funder_resolver_catalogue a ON a.ror_key = rp.ark WHERE rp.rk = k.ror_key))
        JOIN own o ON o.ror_key = lower(trim(p.parent_ror)))
 SELECT f.funder_id, g.funder_id ancestor_id, min(rp.d) depth, 'ror parent' via
 FROM c f JOIN rp ON rp.rk = f.ror_key JOIN c g ON g.ror_key = rp.ark GROUP BY f.funder_id, g.funder_id
