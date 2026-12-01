@@ -6,7 +6,8 @@ Edit only the inputs, then rerun this script and commit all three:
       source         the provenance written to raw; also the prefix of the source's CTEs
       priority       raw priority, unchanged from the source's old notebook
       funder_ids     every funder the mapping may emit, F-prefixed, joined with |
-      s3_path        a prefix ending in / (the newest *.parquet under it is read) or one .parquet object
+      s3_path        a prefix ending in / (the newest *.parquet under it is read) or one .parquet object, or for a frozen row
+                     one JSON-lines object (.jsonl), read as JSON
       fetch_cadence  weekly | monthly | manual (a prefix) | frozen (one saved object that never changes)
       row_floor_pct  skip the source when the file maps to fewer rows than this percent of raw's slice (98 = default)
   notebooks/awards/sources/<source>.sql  the mapping: comment lines, then WITH ... awards_transformed AS (...),
@@ -144,7 +145,7 @@ EXECUTE IMMEDIATE awards_sql;
 BRANCH = """-- {source}: priority {priority}, {cadence} fetch cadence (descriptive).
 SELECT '{source}' AS _source, * FROM (
 WITH {source}_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('{read_path}', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('{read_path}', format => '{file_format}'))
     WHERE _file_path = try_element_at(session.awards_objects, '{source}')
 ),
 {mapping_rest},
@@ -433,9 +434,11 @@ def load(awards=AWARDS):
             fail(f'{where}: a {cadence} source reads a prefix (ends with /)')
         if cadence == 'manual' and not path.endswith('/'):
             fail(f'{where}: a manual source reads a prefix (ends with /); a named object is frozen')
-        if cadence == 'frozen' and not path.endswith('.parquet'):
-            fail(f'{where}: a frozen source reads one .parquet object')
-        if cadence not in ('weekly', 'monthly', 'manual', 'frozen') or not path.endswith(('/', '.parquet')):
+        if cadence == 'frozen' and not path.endswith(('.parquet', '.jsonl')):
+            fail(f'{where}: a frozen source reads one .parquet or .jsonl object')
+        if cadence != 'frozen' and path.endswith('.jsonl'):
+            fail(f'{where}: only a frozen row reads a .jsonl object (a prefix reads its newest *.parquet)')
+        if cadence not in ('weekly', 'monthly', 'manual', 'frozen') or not path.endswith(('/', '.parquet', '.jsonl')):
             fail(f'{where}: fetch_cadence or s3_path not recognised')
         if not re.fullmatch(r'[1-9][0-9]?|100', r['row_floor_pct']):
             fail(f'{where}: row_floor_pct must be 1-100')
@@ -461,6 +464,10 @@ def read_path(r):
     return r['s3_path'] + '*.parquet' if r['s3_path'].endswith('/') else r['s3_path']
 
 
+def file_format(r):
+    return 'json' if r['s3_path'].endswith('.jsonl') else 'parquet'
+
+
 def branch(r):
     """The source's comment lines, then its mapping spliced after its pinned input CTE."""
     lines = r['mapping'].splitlines()
@@ -468,7 +475,7 @@ def branch(r):
     comments, code = lines[:k], '\n'.join(lines[k:])
     rest = re.sub(r'^WITH\s+', '', code, count=1)
     body = BRANCH.format(source=r['source'], priority=r['priority'], cadence=r['fetch_cadence'],
-                         read_path=read_path(r), mapping_rest=rest)
+                         read_path=read_path(r), file_format=file_format(r), mapping_rest=rest)
     return '\n'.join(comments + [body]) if comments else body
 
 

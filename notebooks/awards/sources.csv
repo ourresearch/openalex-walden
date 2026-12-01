@@ -362,3 +362,14 @@ bhf_europepmc_grist,575,F4320319992,s3://openalex-ingest/awards/bhf/bhf_grist_pr
 grb_nstc_projects,202,F2461203286,s3://openalex-ingest/awards/grb_nstc/,monthly,98
 grb_most_projects,210,F4320322795,s3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet,frozen,98
 nih_exporter,3,F4320332161|F4320332162|F4320332163|F4320332164|F4320332175|F4320332177|F4320306127|F4320337382|F4320337419|F4320332207|F4320332208|F4320332334,s3://openalex-ingest/awards/nih_reporter/,weekly,98
+osf_grants_past,45,F4320306189,s3://openalex-ingest/awards/osf/osf_grants.parquet,frozen,98
+brightfocus_grant_search,562,F4320308990,s3://openalex-ingest/awards/brightfocus/brightfocus_projects.parquet,frozen,98
+isvavai_msm,226,F4320321005,s3://openalex-ingest/awards/meys/meys_projects.parquet,frozen,98
+hhs_taggs,417,F1724715131|F4320306085|F4320332164|F4320332205|F4320332207,s3://openalex-ingest/awards/hhs_taggs/hhs_taggs_projects.parquet,frozen,98
+rwjf_grants_explorer,46,F4320306139,s3://openalex-ingest/awards/rwj/rwj_grants.parquet,frozen,98
+nsfc_kd,209,F4320321001,s3://openalex-ingest/awards/nsfc/nsfc_projects.parquet,frozen,98
+foerderkatalog_bmwe,550,F4320323803,s3://openalex-ingest/awards/foekat/bmwe_projects.parquet,frozen,98
+foerderkatalog_bmv,551,F4320310476,s3://openalex-ingest/awards/foekat/bmv_projects.parquet,frozen,98
+foerderkatalog,36,F4320321114,s3://openalex-ingest/awards/foekat/bmftr_projects.parquet,frozen,98
+nhmrc,12,F4320334705,s3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet,frozen,98
+forskningsportal_dk,30,F4320322928,s3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl,frozen,98

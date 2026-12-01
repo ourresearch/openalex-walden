@@ -134,12 +134,10 @@ def test_cfi_reads_the_first_leader_as_given_then_family():
         assert cfi_split(raw) == want, raw
 
 
-def test_nhmrc_cells_strip_one_title_list_with_an_escaped_space_class():
-    """nhmrc: the primary and historical cells strip the same titles, written '\\\\s' (Spark SQL reads a lone '\\s' as 's', which
-    left 'Prof' as the given name on 17,149 historical grants)."""
-    cells = [c['source'] if isinstance(c['source'], str) else ''.join(c['source'])
-             for c in json.loads((AWARDS / 'CreateNHMRCAwards.ipynb').read_text())['cells']]
-    titles = [t for c in cells for t in re.findall(r"REGEXP_REPLACE\((?:cia_name|pi_name), '([^']*)'", c)]
+def test_nhmrc_strips_one_title_list_with_an_escaped_space_class():
+    """nhmrc: the primary and historical transforms strip the same titles, written '\\\\s' (Spark SQL reads a lone '\\s' as 's',
+    which left 'Prof' as the given name on 17,149 historical grants)."""
+    titles = re.findall(r"REGEXP_REPLACE\((?:cia_name|pi_name), '([^']*)'", source('nhmrc'))
     assert len(titles) == 4 and len(set(titles)) == 1 and '\\\\s+' in titles[0] and 'A/Pr' in titles[0]
 
 

@@ -403,7 +403,18 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (360, 'bhf_europepmc_grist', 575, 98, array(4320319992L), 'frozen', 4),
  (361, 'grb_nstc_projects', 202, 98, array(2461203286L), 'monthly', 4),
  (362, 'grb_most_projects', 210, 98, array(4320322795L), 'frozen', 4),
- (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'weekly', 4)
+ (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'weekly', 4),
+ (364, 'osf_grants_past', 45, 98, array(4320306189L), 'frozen', 4),
+ (365, 'brightfocus_grant_search', 562, 98, array(4320308990L), 'frozen', 4),
+ (366, 'isvavai_msm', 226, 98, array(4320321005L), 'frozen', 4),
+ (367, 'hhs_taggs', 417, 98, array(1724715131L, 4320306085L, 4320332164L, 4320332205L, 4320332207L), 'frozen', 4),
+ (368, 'rwjf_grants_explorer', 46, 98, array(4320306139L), 'frozen', 4),
+ (369, 'nsfc_kd', 209, 98, array(4320321001L), 'frozen', 4),
+ (370, 'foerderkatalog_bmwe', 550, 98, array(4320323803L), 'frozen', 4),
+ (371, 'foerderkatalog_bmv', 551, 98, array(4320310476L), 'frozen', 4),
+ (372, 'foerderkatalog', 36, 98, array(4320321114L), 'frozen', 4),
+ (373, 'nhmrc', 12, 98, array(4320334705L), 'frozen', 4),
+ (374, 'forskningsportal_dk', 30, 98, array(4320322928L), 'frozen', 4)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk);
 
 -- COMMAND ----------
@@ -763,7 +774,18 @@ SELECT * FROM VALUES
  ('zonmw_projects_jsonapi', 's3://openalex-ingest/awards/zonmw/zonmw_projects.parquet'),
  ('fct', 's3://openalex-ingest/awards/fct_sciproj/2026-11-06.parquet'),
  ('bhf_europepmc_grist', 's3://openalex-ingest/awards/bhf/bhf_grist_projects.parquet'),
- ('grb_most_projects', 's3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet')
+ ('grb_most_projects', 's3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet'),
+ ('osf_grants_past', 's3://openalex-ingest/awards/osf/osf_grants.parquet'),
+ ('brightfocus_grant_search', 's3://openalex-ingest/awards/brightfocus/brightfocus_projects.parquet'),
+ ('isvavai_msm', 's3://openalex-ingest/awards/meys/meys_projects.parquet'),
+ ('hhs_taggs', 's3://openalex-ingest/awards/hhs_taggs/hhs_taggs_projects.parquet'),
+ ('rwjf_grants_explorer', 's3://openalex-ingest/awards/rwj/rwj_grants.parquet'),
+ ('nsfc_kd', 's3://openalex-ingest/awards/nsfc/nsfc_projects.parquet'),
+ ('foerderkatalog_bmwe', 's3://openalex-ingest/awards/foekat/bmwe_projects.parquet'),
+ ('foerderkatalog_bmv', 's3://openalex-ingest/awards/foekat/bmv_projects.parquet'),
+ ('foerderkatalog', 's3://openalex-ingest/awards/foekat/bmftr_projects.parquet'),
+ ('nhmrc', 's3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet'),
+ ('forskningsportal_dk', 's3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -34423,7 +34445,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 4: sources 301 to 363 in sources.csv order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 4: sources 301 to 374 in sources.csv order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
@@ -41834,6 +41856,1616 @@ incoming AS (
     FROM awards_transformed
 )
 SELECT * FROM incoming)
+UNION ALL
+-- OSF grants (past grants) (osf_grants_past, p45): moved from the hand-run CreateOSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (osf/osf_grants.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- osf_grants_past: priority 45, frozen fetch cadence (descriptive).
+SELECT 'osf_grants_past' AS _source, * FROM (
+WITH osf_grants_past_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/osf/osf_grants.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'osf_grants_past')
+),
+osf_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320306189
+),
+src AS (
+    -- Multiple grants to the same grantee in the same year are common; build
+    -- a stable surrogate key from grantee + year + amount + page index.
+    SELECT
+        *,
+        abs(xxhash64(CONCAT(
+            COALESCE(grantee_name, ''), ':', CAST(year AS STRING), ':',
+            COALESCE(CAST(amount_usd AS STRING), ''), ':', CAST(page AS STRING),
+            ':', CAST(monotonically_increasing_id() AS STRING)
+        ))) % 9000000000 AS surrogate_id
+    FROM osf_grants_past_input
+    WHERE grantee_name IS NOT NULL AND TRIM(grantee_name) != ''
+),
+awards_transformed AS (
+    SELECT
+        -- Hash funder_id with the surrogate so the OpenAlex ID is stable across re-runs
+        abs(xxhash64(CONCAT(f.funder_id, ':osf:', CAST(s.surrogate_id AS STRING)))) % 9000000000 AS id,
+        -- "{Grantee} ({YYYY})" gives a readable display
+        CONCAT(s.grantee_name, ' (', CAST(s.year AS STRING), ')') AS display_name,
+        CAST(NULL AS STRING) AS description,
+        f.funder_id,
+        CAST(s.surrogate_id AS STRING) AS funder_award_id,
+        s.amount_usd AS amount,
+        'USD' AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        CAST(NULL AS STRING) AS funder_scheme,
+        'osf_grants_past' AS provenance,
+        -- Listing exposes only year; default start = Jan 1, end = Dec 31 of that year
+        TRY_TO_DATE(CONCAT(s.year, '-01-01'), 'yyyy-MM-dd') AS start_date,
+        TRY_TO_DATE(CONCAT(s.year, '-12-31'), 'yyyy-MM-dd') AS end_date,
+        s.year AS start_year,
+        s.year AS end_year,
+        -- OSF funds organisations; no PI on public listing
+        struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                s.grantee_name AS name,
+                CAST(NULL AS STRING) AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        CONCAT('https://www.opensocietyfoundations.org/grants/past?page=', CAST(s.page AS STRING)) AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':osf:', CAST(s.surrogate_id AS STRING)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    CROSS JOIN osf_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        45 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- BrightFocus Foundation (brightfocus_grant_search, p562): moved from the hand-run CreateBrightFocusAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (brightfocus/brightfocus_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- brightfocus_grant_search: priority 562, frozen fetch cadence (descriptive).
+SELECT 'brightfocus_grant_search' AS _source, * FROM (
+WITH brightfocus_grant_search_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brightfocus/brightfocus_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'brightfocus_grant_search')
+),
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320308990  -- BrightFocus Foundation
+),
+
+parsed AS (
+    SELECT
+        g.*,
+        -- struct field order MUST match openalex_awards_raw: ...orcid, role_start, affiliation.
+        CASE WHEN NULLIF(TRIM(g.lead_family_name), '') IS NOT NULL THEN named_struct(
+            'given_name', NULLIF(TRIM(g.lead_given_name), ''),
+            'family_name', NULLIF(TRIM(g.lead_family_name), ''),
+            'orcid', CAST(NULL AS STRING),
+            'role_start', CAST(NULL AS DATE),
+            'affiliation', named_struct(
+                'name', NULLIF(TRIM(g.lead_institution), ''),
+                'country', NULLIF(TRIM(g.lead_country), ''),
+                'ids', CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+            )
+        ) END AS lead
+    FROM brightfocus_grant_search_input g
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(TRIM(g.funder_award_id))))) % 9000000000 as id,
+        NULLIF(TRIM(g.title), '') as display_name,
+        NULLIF(TRIM(g.description), '') as description,
+        f.funder_id,
+        TRIM(g.funder_award_id) as funder_award_id,
+        TRY_CAST(g.amount AS DOUBLE) as amount,
+        CASE WHEN TRY_CAST(g.amount AS DOUBLE) IS NOT NULL THEN 'USD' END as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+        CASE WHEN LOWER(g.award_type) LIKE '%fellow%' THEN 'fellowship' ELSE 'research' END as funding_type,
+        -- program + award type, e.g. "Alzheimer's Disease Research: Postdoctoral Fellowship"
+        CONCAT_WS(': ', NULLIF(TRIM(g.program), ''), NULLIF(TRIM(g.award_type), '')) as funder_scheme,
+        'brightfocus_grant_search' as provenance,
+        TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.end_date, 'yyyy-MM-dd') as end_date,
+        YEAR(TRY_TO_DATE(g.start_date, 'yyyy-MM-dd')) as start_year,
+        YEAR(TRY_TO_DATE(g.end_date, 'yyyy-MM-dd')) as end_year,
+        g.lead as lead_investigator,
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CASE WHEN g.lead IS NOT NULL THEN array(g.lead) END as investigators,
+        g.landing_page_url as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(TRIM(g.funder_award_id))))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM parsed g
+    CROSS JOIN src_funder f
+    WHERE g.funder_award_id IS NOT NULL AND TRIM(g.funder_award_id) != ''
+      AND g.excluded IS NULL  -- scope exclusions (see header)
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        562 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Czech MEYS (IS VaVaI) (isvavai_msm, p226): moved from the hand-run CreateMEYSAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (meys/meys_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- isvavai_msm: priority 226, frozen fetch cadence (descriptive).
+SELECT 'isvavai_msm' AS _source, * FROM (
+WITH isvavai_msm_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/meys/meys_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_msm')
+),
+funder_resolved AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320321005
+), cleaned AS (
+    SELECT
+        *,
+        COALESCE(lead_org_name_participant, lead_org_name_project) AS lead_org_name,
+        COALESCE(lead_country_participant, lead_country_project) AS lead_country,
+        TRY_CAST(start_year AS INT) AS start_year_int,
+        TRY_CAST(end_year AS INT) AS end_year_int,
+        TRY_CAST(state_support_czk AS DOUBLE) AS amount_czk
+    FROM isvavai_msm_input
+    WHERE funder_award_id IS NOT NULL
+), awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(
+            TRY_CAST(f.funder_id AS STRING), ':', LOWER(TRIM(c.funder_award_id))
+        ))) % 9000000000 AS id,
+        COALESCE(c.title_en, c.title_original, CONCAT('MEYS project ', c.funder_award_id)) AS display_name,
+        COALESCE(c.objectives_en, c.objectives_original, c.keywords_en) AS description,
+        f.funder_id,
+        c.funder_award_id,
+        CASE WHEN c.amount_czk > 0 THEN c.amount_czk ELSE NULL END AS amount,
+        CASE WHEN c.amount_czk > 0 THEN 'CZK' ELSE NULL END AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', TRY_CAST(f.funder_id AS STRING)) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        c.program_code AS funder_scheme,
+        'isvavai_msm' AS provenance,
+        TRY_TO_DATE(c.start_date, 'yyyy-MM-dd') AS start_date,
+        TRY_TO_DATE(c.end_date, 'yyyy-MM-dd') AS end_date,
+        CASE
+            WHEN c.start_year_int > YEAR(current_date()) + 1 THEN NULL
+            ELSE c.start_year_int
+        END AS start_year,
+        CASE
+            WHEN c.start_year_int > YEAR(current_date()) + 1 THEN NULL
+            ELSE c.end_year_int
+        END AS end_year,
+        CASE
+            WHEN c.lead_org_name IS NOT NULL THEN struct(
+                CAST(NULL AS STRING) AS given_name,
+                CAST(NULL AS STRING) AS family_name,
+                CAST(NULL AS STRING) AS orcid,
+                CAST(NULL AS DATE) AS role_start,
+                struct(
+                    c.lead_org_name AS name,
+                    c.lead_country AS country,
+                    CASE
+                        WHEN c.lead_ror IS NOT NULL THEN array(struct(c.lead_ror AS id, 'ror' AS type, 'source' AS asserted_by))
+                        ELSE CAST(array() AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+                    END AS ids
+                ) AS affiliation
+            )
+            ELSE NULL
+        END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        c.source_url AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        CONCAT('https://api.openalex.org/works?filter=awards.id:G',
+               TRY_CAST(abs(xxhash64(CONCAT(
+                   TRY_CAST(f.funder_id AS STRING), ':', LOWER(TRIM(c.funder_award_id))
+               ))) % 9000000000 AS STRING)) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM cleaned c
+    CROSS JOIN funder_resolved f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        226 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- US HHS TAGGS (hhs_taggs, p417): moved from the hand-run CreateHHSTaggsAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (hhs_taggs/hhs_taggs_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- One change from the notebook: its roll-up broke ties non-deterministically (MODE, MAX_BY on title length), so a re-run could
+-- give a different scheme for an award with tied values (8 awards on 30 Nov). Ties now go to the lowest value (mode(x, true))
+-- and the longest-then-last title: the replay then rebuilds raw exactly, and every nightly re-read writes nothing.
+-- hhs_taggs: priority 417, frozen fetch cadence (descriptive).
+SELECT 'hhs_taggs' AS _source, * FROM (
+WITH hhs_taggs_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hhs_taggs/hhs_taggs_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'hhs_taggs')
+),
+-- OPDIV -> OpenAlex funder map (runbook §2.3.2: never blanket-assign one funder).
+-- Resolve every OPDIV, including ASPR, by funder ID.
+funder_map AS (
+    SELECT m.opdiv, f.funder_id, f.display_name, f.ror_id, f.doi
+    FROM (VALUES
+        ('SAMHSA',  4320332164),
+        ('IHS',     4320332207),
+        ('CMS',     4320332205),
+        ('DHHS/OS', 4320306085),
+        ('ASPR',    1724715131)
+    ) AS m(opdiv, funder_id)
+    JOIN openalex.funders.funders f ON f.funder_id = m.funder_id
+),
+
+-- Parse action-level fields defensively
+actions AS (
+    SELECT
+        opdiv,
+        UPPER(TRIM(award_number)) AS award_number,
+        NULLIF(TRIM(award_title), '') AS award_title,
+        NULLIF(TRIM(aln), '') AS aln,
+        NULLIF(TRIM(assistance_listing), '') AS assistance_listing,
+        NULLIF(TRIM(award_class_type), '') AS award_class_type,
+        NULLIF(TRIM(state), '') AS state,
+        NULLIF(TRIM(legal_entity_name), '') AS legal_entity_name,
+        TRY_CAST(REGEXP_REPLACE(award_amount, '[$,()]', '') AS DOUBLE)
+          * CASE WHEN award_amount LIKE '%(%' THEN -1 ELSE 1 END AS amount_signed,
+        COALESCE(
+            TRY_TO_DATE(action_date, 'M/d/yyyy'),
+            TRY_TO_DATE(action_date, 'MM/dd/yyyy')
+        ) AS action_dt,
+        TRY_CAST(budget_year AS INT) AS budget_yr
+    FROM hhs_taggs_input
+    WHERE award_number IS NOT NULL AND TRIM(award_number) != ''
+),
+
+-- Roll obligation actions up to award level
+awards_rolled AS (
+    SELECT
+        opdiv,
+        award_number,
+        max_by(award_title, named_struct('len', LENGTH(award_title), 'title', award_title)) AS award_title,
+        mode(assistance_listing, true) AS assistance_listing,
+        mode(award_class_type, true) AS award_class_type,
+        mode(legal_entity_name, true) AS recipient_name,
+        mode(state, true) AS recipient_state,
+        SUM(amount_signed) AS total_obligated,
+        -- start only when the award's budget-period-1 action is in-window;
+        -- otherwise NULL (the true start predates the FY2022-26 export window)
+        MIN(CASE WHEN budget_yr = 1 THEN action_dt END) AS start_dt,
+        MIN(action_dt) AS first_action_dt,
+        MAX(action_dt) AS last_action_dt,
+        COUNT(*) AS n_actions
+    FROM actions
+    GROUP BY opdiv, award_number
+),
+
+-- Research/discretionary scope (see header): competitively awarded classes only
+awards_scoped AS (
+    SELECT * FROM awards_rolled
+    WHERE award_class_type IN ('DISCRETIONARY', 'COOPERATIVE AGREEMENT')
+),
+
+awards_transformed AS (
+    SELECT
+        -- Unique ID from funder_id : native award number
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(a.award_number)))) % 9000000000 as id,
+
+        a.award_title as display_name,
+
+        -- TAGGS export has no abstract/description
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        a.award_number as funder_award_id,
+
+        -- Sum of signed obligations in the FY2022-26 window; NULL when <= 0
+        CASE WHEN a.total_obligated > 0 THEN a.total_obligated END as amount,
+        'USD' as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        'grant' as funding_type,
+
+        -- Scheme = Assistance Listing (CFDA) program name
+        a.assistance_listing as funder_scheme,
+
+        'hhs_taggs' as provenance,
+
+        a.start_dt as start_date,
+        CAST(NULL AS DATE) as end_date,
+        YEAR(a.start_dt) as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        -- PI not published in the TAGGS search export -> NULL by design
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- TAGGS detail pages need a ProgOfficeCode the export doesn't carry
+        CAST(NULL AS STRING) as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(a.award_number)))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date,
+
+        -- Helper columns (not inserted into openalex_awards_raw)
+        a.opdiv,
+        a.award_class_type,
+        a.recipient_name,
+        a.recipient_state,
+        a.n_actions,
+        a.first_action_dt,
+        a.last_action_dt
+
+    FROM awards_scoped a
+    JOIN funder_map f ON f.opdiv = a.opdiv
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        417 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Robert Wood Johnson Foundation (rwjf_grants_explorer, p46): moved from the hand-run CreateRWJFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (rwj/rwj_grants.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- rwjf_grants_explorer: priority 46, frozen fetch cadence (descriptive).
+SELECT 'rwjf_grants_explorer' AS _source, * FROM (
+WITH rwjf_grants_explorer_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rwj/rwj_grants.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'rwjf_grants_explorer')
+),
+rwj_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320306139
+),
+src AS (
+    SELECT
+        *,
+        abs(xxhash64(CONCAT(
+            COALESCE(grant_title, ''), ':',
+            CAST(COALESCE(year_awarded, 0) AS STRING), ':',
+            COALESCE(CAST(amount_usd AS STRING), ''), ':',
+            COALESCE(location, ''), ':',
+            CAST(page AS STRING), ':',
+            CAST(monotonically_increasing_id() AS STRING)
+        ))) % 9000000000 AS surrogate_id
+    FROM rwjf_grants_explorer_input
+    WHERE grant_title IS NOT NULL AND TRIM(grant_title) != ''
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':rwj:', CAST(s.surrogate_id AS STRING)))) % 9000000000 AS id,
+        s.grant_title AS display_name,
+        CAST(NULL AS STRING) AS description,
+        f.funder_id,
+        CAST(s.surrogate_id AS STRING) AS funder_award_id,
+        s.amount_usd AS amount,
+        'USD' AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        -- Program Area / Areas (multi-line in source; collapse to single string)
+        CASE WHEN s.program_area IS NOT NULL AND TRIM(s.program_area) != ''
+             THEN regexp_replace(s.program_area, '[\\n\\r]+', ' / ')
+             ELSE NULL END AS funder_scheme,
+        'rwjf_grants_explorer' AS provenance,
+        CASE WHEN s.year_awarded IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(CAST(s.year_awarded AS STRING), '-01-01'), 'yyyy-MM-dd') END AS start_date,
+        CASE WHEN s.year_awarded IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(CAST(s.year_awarded AS STRING), '-12-31'), 'yyyy-MM-dd') END AS end_date,
+        s.year_awarded AS start_year,
+        s.year_awarded AS end_year,
+        struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                CAST(NULL AS STRING) AS name,  -- listing has location only, not org
+                -- Last token of "City, ST" is the state/country code
+                element_at(split(s.location, ', '), -1) AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        CONCAT('https://www.rwjf.org/en/grants/awarded-grants.html?s=', CAST(s.page AS STRING)) AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':rwj:', CAST(s.surrogate_id AS STRING)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    CROSS JOIN rwj_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        46 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- NSFC (Knowledge Discovery) (nsfc_kd, p209): moved from the hand-run CreateNSFCAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (nsfc/nsfc_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- nsfc_kd: priority 209, frozen fetch cadence (descriptive).
+SELECT 'nsfc_kd' AS _source, * FROM (
+WITH nsfc_kd_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nsfc/nsfc_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'nsfc_kd')
+),
+-- Get NSFC funder from OpenAlex by explicit funder_id
+nsfc_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320321001  -- National Natural Science Foundation of China
+),
+
+awards_transformed AS (
+    SELECT
+        -- Unique ID from funder_id:funder_award_id (ratify_no)
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000 as id,
+
+        -- Display name = project title
+        g.display_name as display_name,
+
+        -- Description: source list API exposes no abstract -> NULL (keywords kept in raw only)
+        CAST(NULL AS STRING) as description,
+
+        -- Funder info
+        f.funder_id,
+        g.funder_award_id as funder_award_id,
+
+        -- Amount (already CNY from nsfc_to_s3.py); 0/neg already NULLed upstream (6.7)
+        TRY_CAST(g.amount AS DOUBLE) as amount,
+        CASE WHEN TRY_CAST(g.amount AS DOUBLE) > 0 THEN 'CNY' ELSE NULL END as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type from NSFC programme (funder_scheme)
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%创新研究群体%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%基础科学中心%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = NSFC project type
+        g.funder_scheme as funder_scheme,
+
+        -- Provenance
+        'nsfc_kd' as provenance,
+
+        -- Dates: start = approval year, end = conclusion year (both real)
+        TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(CONCAT(g.conclusion_year, '-12-31'), 'yyyy-MM-dd') as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        TRY_CAST(g.conclusion_year AS INT) as end_year,
+
+        -- Lead investigator: NSFC gives PI given_name / family_name / affiliation
+        -- struct field order MUST match openalex_awards_raw: ...orcid, role_start, affiliation
+        CASE
+            WHEN (g.family_name IS NOT NULL AND TRIM(g.family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    g.given_name as given_name, g.family_name as family_name, CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        g.institution as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        -- Co-lead / other investigators not exposed by the list API
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page = NSFC project detail page
+        CONCAT('https://kd.nsfc.cn/finalDetails?id=', g.project_id) as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM nsfc_kd_input g
+    CROSS JOIN nsfc_funder f
+    WHERE g.funder_award_id IS NOT NULL
+      AND TRIM(CAST(g.funder_award_id AS STRING)) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        209 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Foerderkatalog BMWE (foerderkatalog_bmwe, p550): moved from the hand-run CreateBMWEAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (foekat/bmwe_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- foerderkatalog_bmwe: priority 550, frozen fetch cadence (descriptive).
+SELECT 'foerderkatalog_bmwe' AS _source, * FROM (
+WITH foerderkatalog_bmwe_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmwe_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog_bmwe')
+),
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320323803  -- Bundesministerium für Wirtschaft und Energie
+),
+-- FKZs still published under BMBF (CreateBMBFAwards legacy rows, #1491): left out here until phase 2.
+legacy AS (
+    SELECT DISTINCT LOWER(fkz) AS legacy_key
+    FROM read_files('s3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet', format => 'parquet')
+    WHERE fkz IS NOT NULL AND TRIM(CAST(fkz AS STRING)) != ''
+),
+g AS (
+    SELECT
+        TRIM(c.fkz) AS funder_award_id,
+        NULLIF(TRIM(c.title), '') AS title,
+        TRY_CAST(c.amount_eur AS DOUBLE) AS amount,
+        NULLIF(TRIM(c.lps_text), '') AS scheme,
+        CASE WHEN c.title LIKE 'EXIST-Gründerstipendium%' THEN 'fellowship' ELSE 'grant' END AS funding_type,
+        TRY_TO_DATE(c.start_date, 'yyyy-MM-dd') AS start_d,
+        TRY_TO_DATE(c.end_date, 'yyyy-MM-dd') AS end_d,
+        CASE WHEN NULLIF(TRIM(c.recipient), '') IS NOT NULL AND c.recipient NOT LIKE 'Keine Anzeige%' THEN TRIM(c.recipient) END AS inst,
+        NULLIF(TRIM(c.recipient_country_iso), '') AS inst_country,
+        c.landing_page_url
+    FROM foerderkatalog_bmwe_input c
+    LEFT ANTI JOIN legacy l ON l.legacy_key = LOWER(REPLACE(TRIM(c.fkz), ' ', '+'))
+    WHERE c.fkz IS NOT NULL AND TRIM(c.fkz) != '' AND c.ressort = 'BMWE'
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000 as id,
+        g.title as display_name,
+        CAST(NULL AS STRING) as description,
+        f.funder_id,
+        g.funder_award_id,
+        g.amount,
+        'EUR' as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+        g.funding_type,
+        g.scheme as funder_scheme,
+        'foerderkatalog_bmwe' as provenance,
+        g.start_d as start_date,
+        g.end_d as end_date,
+        -- Future-dated placeholders (start more than a year ahead) get no years; see the
+        -- how-to-add-a-funder "Future-dated start/end years" note.
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.start_d) END as start_year,
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.end_d) END as end_year,
+        -- No PI names in the Förderkatalog: institution-only lead (BMEL precedent);
+        -- struct field order MUST match openalex_awards_raw.
+        CASE WHEN g.inst IS NOT NULL THEN named_struct(
+            'given_name', CAST(NULL AS STRING),
+            'family_name', CAST(NULL AS STRING),
+            'orcid', CAST(NULL AS STRING),
+            'role_start', CAST(NULL AS DATE),
+            'affiliation', named_struct(
+                'name', g.inst,
+                'country', g.inst_country,
+                'ids', CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+            )
+        ) END as lead_investigator,
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+        g.landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM g
+    CROSS JOIN src_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        550 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Foerderkatalog BMV (foerderkatalog_bmv, p551): moved from the hand-run CreateBMVAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (foekat/bmv_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- foerderkatalog_bmv: priority 551, frozen fetch cadence (descriptive).
+SELECT 'foerderkatalog_bmv' AS _source, * FROM (
+WITH foerderkatalog_bmv_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmv_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog_bmv')
+),
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320310476  -- Bundesministerium für Verkehr und digitale Infrastruktur
+),
+-- FKZs still published under BMBF (CreateBMBFAwards legacy rows, #1491): left out here until phase 2.
+legacy AS (
+    SELECT DISTINCT LOWER(fkz) AS legacy_key
+    FROM read_files('s3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet', format => 'parquet')
+    WHERE fkz IS NOT NULL AND TRIM(CAST(fkz AS STRING)) != ''
+),
+g AS (
+    SELECT
+        TRIM(c.fkz) AS funder_award_id,
+        NULLIF(TRIM(c.title), '') AS title,
+        TRY_CAST(c.amount_eur AS DOUBLE) AS amount,
+        NULLIF(TRIM(c.lps_text), '') AS scheme,
+        CASE WHEN c.title LIKE 'EXIST-Gründerstipendium%' THEN 'fellowship' ELSE 'grant' END AS funding_type,
+        TRY_TO_DATE(c.start_date, 'yyyy-MM-dd') AS start_d,
+        TRY_TO_DATE(c.end_date, 'yyyy-MM-dd') AS end_d,
+        CASE WHEN NULLIF(TRIM(c.recipient), '') IS NOT NULL AND c.recipient NOT LIKE 'Keine Anzeige%' THEN TRIM(c.recipient) END AS inst,
+        NULLIF(TRIM(c.recipient_country_iso), '') AS inst_country,
+        c.landing_page_url
+    FROM foerderkatalog_bmv_input c
+    LEFT ANTI JOIN legacy l ON l.legacy_key = LOWER(REPLACE(TRIM(c.fkz), ' ', '+'))
+    WHERE c.fkz IS NOT NULL AND TRIM(c.fkz) != '' AND c.ressort = 'BMV'
+      AND COALESCE(TRIM(c.lps_text), '') NOT IN (
+          'Ladeinfrastruktur für Elektrofahrzeuge',
+          'Nachrüstung von Diesel-Bussen im ÖPNV',
+          'Radnetz Deutschland')
+      AND NOT COALESCE(c.title, '') RLIKE '^(Trennschutzvorrichtung|Nachrüstung |Beschaffung|Verbundprojekt: Beschaffung )|- Beschaffung von:|(?i)mar(t)?k(t)?aktivierung'
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000 as id,
+        g.title as display_name,
+        CAST(NULL AS STRING) as description,
+        f.funder_id,
+        g.funder_award_id,
+        g.amount,
+        'EUR' as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+        g.funding_type,
+        g.scheme as funder_scheme,
+        'foerderkatalog_bmv' as provenance,
+        g.start_d as start_date,
+        g.end_d as end_date,
+        -- Future-dated placeholders (start more than a year ahead) get no years; see the
+        -- how-to-add-a-funder "Future-dated start/end years" note.
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.start_d) END as start_year,
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.end_d) END as end_year,
+        -- No PI names in the Förderkatalog: institution-only lead (BMEL precedent);
+        -- struct field order MUST match openalex_awards_raw.
+        CASE WHEN g.inst IS NOT NULL THEN named_struct(
+            'given_name', CAST(NULL AS STRING),
+            'family_name', CAST(NULL AS STRING),
+            'orcid', CAST(NULL AS STRING),
+            'role_start', CAST(NULL AS DATE),
+            'affiliation', named_struct(
+                'name', g.inst,
+                'country', g.inst_country,
+                'ids', CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+            )
+        ) END as lead_investigator,
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+        g.landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM g
+    CROSS JOIN src_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        551 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Foerderkatalog BMBF/BMFTR (foerderkatalog, p36): moved from the hand-run CreateBMBFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (foekat/bmftr_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- foerderkatalog: priority 36, frozen fetch cadence (descriptive).
+SELECT 'foerderkatalog' AS _source, * FROM (
+WITH foerderkatalog_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmftr_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog')
+),
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320321114  -- Bundesministerium für Bildung und Forschung
+),
+legacy AS (
+    SELECT l.*, LOWER(l.fkz) AS legacy_key
+    FROM read_files('s3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet', format => 'parquet') l
+    WHERE l.fkz IS NOT NULL AND TRIM(CAST(l.fkz AS STRING)) != ''
+),
+cur AS (
+    SELECT c.*, LOWER(REPLACE(TRIM(c.fkz), ' ', '+')) AS legacy_form_key
+    FROM foerderkatalog_input c
+    WHERE c.fkz IS NOT NULL AND TRIM(c.fkz) != '' AND c.ressort = 'BMFTR'
+),
+-- (a) today's BMFTR export; published FKZ string kept where one exists
+g_cur AS (
+    SELECT
+        COALESCE(l.fkz, TRIM(c.fkz)) AS funder_award_id,
+        NULLIF(TRIM(c.title), '') AS title,
+        TRY_CAST(c.amount_eur AS DOUBLE) AS amount,
+        NULLIF(TRIM(c.lps_text), '') AS scheme,
+        CASE WHEN c.title LIKE 'EXIST-Gründerstipendium%' THEN 'fellowship' ELSE 'grant' END AS funding_type,
+        TRY_TO_DATE(c.start_date, 'yyyy-MM-dd') AS start_d,
+        TRY_TO_DATE(c.end_date, 'yyyy-MM-dd') AS end_d,
+        CASE WHEN NULLIF(TRIM(c.recipient), '') IS NOT NULL AND c.recipient NOT LIKE 'Keine Anzeige%' THEN TRIM(c.recipient) END AS inst,
+        NULLIF(TRIM(c.recipient_country_iso), '') AS inst_country,
+        c.landing_page_url
+    FROM cur c
+    LEFT JOIN legacy l ON l.legacy_key = c.legacy_form_key
+    WHERE l.legacy_key IS NOT NULL
+       OR COALESCE(TRIM(c.lps_text), '') NOT IN (
+            'Übrige, nicht FuE-relevante Ausgaben der beruflichen Bildung',
+            'Förderung hochschulbezogener zentraler Maßnahmen studentischer Verbände und anderer Organisationen')
+),
+-- (b) published legacy rows not in today's BMFTR export: original (pre-#1491) transformation, verbatim keys
+g_legacy AS (
+    SELECT
+        l.fkz AS funder_award_id,
+        l.title AS title,
+        TRY_CAST(l.amount AS DOUBLE) AS amount,
+        l.foerderprofil AS scheme,
+        CASE
+            WHEN LOWER(l.foerderart) LIKE '%stipend%' THEN 'fellowship'
+            WHEN LOWER(l.foerderart) LIKE '%ausbildung%' THEN 'training'
+            WHEN LOWER(l.foerderart) LIKE '%infrastruktur%' THEN 'infrastructure'
+            ELSE 'grant'
+        END AS funding_type,
+        TRY_TO_DATE(l.start_date, 'yyyy-MM-dd') AS start_d,
+        TRY_TO_DATE(l.end_date, 'yyyy-MM-dd') AS end_d,
+        CASE WHEN l.zuwendungsempfaenger IS NOT NULL AND TRIM(l.zuwendungsempfaenger) != '' THEN l.zuwendungsempfaenger END AS inst,
+        COALESCE(l.staat, 'Germany') AS inst_country,
+        l.landing_page_url
+    FROM legacy l
+    LEFT ANTI JOIN cur c ON c.legacy_form_key = l.legacy_key
+),
+g AS (
+    SELECT * FROM g_cur
+    UNION ALL
+    SELECT * FROM g_legacy
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000 as id,
+        g.title as display_name,
+        CAST(NULL AS STRING) as description,
+        f.funder_id,
+        g.funder_award_id,
+        g.amount,
+        'EUR' as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+        g.funding_type,
+        g.scheme as funder_scheme,
+        'foerderkatalog' as provenance,
+        g.start_d as start_date,
+        g.end_d as end_date,
+        -- Future-dated placeholders (start more than a year ahead) get no years; see the
+        -- how-to-add-a-funder "Future-dated start/end years" note.
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.start_d) END as start_year,
+        CASE WHEN YEAR(g.start_d) > YEAR(current_date()) + 1 THEN NULL ELSE YEAR(g.end_d) END as end_year,
+        -- No PI names in the Förderkatalog: institution-only lead (BMEL precedent);
+        -- struct field order MUST match openalex_awards_raw.
+        CASE WHEN g.inst IS NOT NULL THEN named_struct(
+            'given_name', CAST(NULL AS STRING),
+            'family_name', CAST(NULL AS STRING),
+            'orcid', CAST(NULL AS STRING),
+            'role_start', CAST(NULL AS DATE),
+            'affiliation', named_struct(
+                'name', g.inst,
+                'country', g.inst_country,
+                'ids', CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+            )
+        ) END as lead_investigator,
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+        g.landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM g
+    CROSS JOIN src_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        36 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- NHMRC (nhmrc, p12): moved from the hand-run CreateNHMRCAwards.ipynb (oxjob #2014, stage 1). Its two transforms, unchanged:
+-- the main file (nhmrc/nhmrc_projects.parquet) and the 1993-2016 historical file, read in place as a side object; a historical
+-- award is kept only when the main file lacks its number, as the notebook appended it. The run timestamp for created and
+-- updated dates. Same objects, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- nhmrc: priority 12, frozen fetch cadence (descriptive).
+SELECT 'nhmrc' AS _source, * FROM (
+WITH nhmrc_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'nhmrc')
+),
+-- Get NHMRC funder from OpenAlex by explicit funder_id
+nhmrc_funder AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320334705  -- National Health and Medical Research Council
+),
+
+-- Parse CIA name into given/family names
+-- NHMRC format is typically "Family, Given" or "Dr Given Family"
+cia_parsed AS (
+    SELECT
+        *,
+        CASE
+            WHEN cia_name LIKE '%,%' THEN TRIM(SUBSTRING_INDEX(cia_name, ',', -1))
+            WHEN cia_name LIKE '% %' THEN TRIM(SUBSTRING_INDEX(TRIM(REGEXP_REPLACE(cia_name, '^((Dr|Prof|Professor|Associate Professor|A/Prof|A/Pr|Assoc Prof|Mr|Ms|Mrs|Miss|E/Pr)\\.?\\s+)+', '')), ' ', 1))
+            ELSE NULL
+        END as cia_given_name,
+        CASE
+            WHEN cia_name LIKE '%,%' THEN TRIM(SUBSTRING_INDEX(cia_name, ',', 1))
+            WHEN cia_name LIKE '% %' THEN TRIM(SUBSTRING_INDEX(TRIM(REGEXP_REPLACE(cia_name, '^((Dr|Prof|Professor|Associate Professor|A/Prof|A/Pr|Assoc Prof|Mr|Ms|Mrs|Miss|E/Pr)\\.?\\s+)+', '')), ' ', -1))
+            ELSE cia_name
+        END as cia_family_name
+    FROM nhmrc_input
+),
+
+nhmrc_primary AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:grant_id or app_id
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(COALESCE(g.grant_id, g.app_id))))) % 9000000000 as id,
+
+        -- Display name = grant title
+        COALESCE(g.grant_title, g.simplified_title) as display_name,
+
+        -- Description from plain_description field
+        g.plain_description as description,
+
+        -- Funder info
+        f.funder_id,
+        COALESCE(g.grant_id, g.app_id) as funder_award_id,
+
+        -- Amount in AUD - use TRY_CAST for safety
+        TRY_CAST(g.total AS DOUBLE) as amount,
+        'AUD' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type - map NHMRC grant types
+        CASE
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%investigator%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%ideas%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%synergy%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%fellowship%' THEN 'fellowship'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%scholarship%' THEN 'fellowship'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%postgraduate%' THEN 'fellowship'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%clinical trial%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%cohort%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%project%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%program%' THEN 'research'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%centre%' THEN 'infrastructure'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%equipment%' THEN 'infrastructure'
+            WHEN LOWER(COALESCE(g.grant_type, g.grant_sub_type)) LIKE '%development%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = grant type + sub type
+        CONCAT_WS(' - ', g.grant_type, g.grant_sub_type) as funder_scheme,
+
+        -- Provenance
+        'nhmrc' as provenance,
+
+        -- Dates - use start_date/end_date if available, else derive from start_year/end_year
+        COALESCE(
+            TRY_TO_DATE(g.start_date, 'yyyy-MM-dd HH:mm:ss'),
+            TRY_TO_DATE(g.start_date, 'yyyy-MM-dd'),
+            CASE WHEN TRY_CAST(g.start_year AS INT) IS NOT NULL 
+                 THEN TO_DATE(CONCAT(g.start_year, '-01-01')) 
+                 ELSE NULL END
+        ) as start_date,
+        COALESCE(
+            TRY_TO_DATE(g.end_date, 'yyyy-MM-dd HH:mm:ss'),
+            TRY_TO_DATE(g.end_date, 'yyyy-MM-dd'),
+            CASE WHEN TRY_CAST(g.end_year AS INT) IS NOT NULL 
+                 THEN TO_DATE(CONCAT(g.end_year, '-12-31')) 
+                 ELSE NULL END
+        ) as end_date,
+        COALESCE(
+            TRY_CAST(g.start_year AS INT),
+            YEAR(TRY_TO_DATE(g.start_date, 'yyyy-MM-dd HH:mm:ss')),
+            YEAR(TRY_TO_DATE(g.start_date, 'yyyy-MM-dd'))
+        ) as start_year,
+        COALESCE(
+            TRY_CAST(g.end_year AS INT),
+            YEAR(TRY_TO_DATE(g.end_date, 'yyyy-MM-dd HH:mm:ss')),
+            YEAR(TRY_TO_DATE(g.end_date, 'yyyy-MM-dd'))
+        ) as end_year,
+
+        -- Lead investigator (CIA) - now includes ORCID from 2025 data
+        CASE
+            WHEN g.cia_name IS NOT NULL AND TRIM(g.cia_name) != '' THEN
+                struct(
+                    g.cia_given_name as given_name,
+                    g.cia_family_name as family_name,
+                    g.cia_orcid as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        g.administering_institution as name,
+                        'Australia' as country,
+                        -- Include ROR ID if available (from 2025 data)
+                        CASE 
+                            WHEN g.administering_institution_ror_id IS NOT NULL 
+                            THEN ARRAY(
+                                struct(
+                                    g.administering_institution_ror_id as id, 
+                                    'ror' as type, 
+                                    'nhmrc' as asserted_by
+                                )
+                            )
+                            ELSE CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+                        END as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        -- Co-lead and other investigators (not available in public data)
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page URL
+        CAST(NULL AS STRING) as landing_page_url,
+
+        -- No DOI for NHMRC grants
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(COALESCE(g.grant_id, g.app_id))))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM cia_parsed g
+    CROSS JOIN nhmrc_funder f
+    WHERE COALESCE(g.grant_id, g.app_id) IS NOT NULL
+      AND TRIM(COALESCE(g.grant_id, g.app_id)) != ''
+),
+
+-- historical file (its funder CTE is the same as nhmrc_funder above)
+nhmrc_historical_dedup AS (
+    -- 3 in-file duplicate award_ids: keep latest application_year
+    SELECT * FROM (
+        SELECT *, ROW_NUMBER() OVER (
+            PARTITION BY award_id
+            ORDER BY CAST(TRY_CAST(application_year AS DOUBLE) AS INT) DESC) AS rn
+        FROM read_files('s3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet', format => 'parquet')
+        WHERE award_id IS NOT NULL AND TRIM(award_id) != ''
+    ) WHERE rn = 1
+),
+nhmrc_historical_pi AS (
+    SELECT *,
+        CASE
+            WHEN pi_name LIKE '%,%' THEN TRIM(SUBSTRING_INDEX(pi_name, ',', -1))
+            WHEN pi_name LIKE '% %' THEN TRIM(SUBSTRING_INDEX(TRIM(REGEXP_REPLACE(pi_name, '^((Dr|Prof|Professor|Associate Professor|A/Prof|A/Pr|Assoc Prof|Mr|Ms|Mrs|Miss|E/Pr)\\.?\\s+)+', '')), ' ', 1))
+            ELSE NULL
+        END as pi_given_name,
+        CASE
+            WHEN pi_name LIKE '%,%' THEN TRIM(SUBSTRING_INDEX(pi_name, ',', 1))
+            WHEN pi_name LIKE '% %' THEN TRIM(SUBSTRING_INDEX(TRIM(REGEXP_REPLACE(pi_name, '^((Dr|Prof|Professor|Associate Professor|A/Prof|A/Pr|Assoc Prof|Mr|Ms|Mrs|Miss|E/Pr)\\.?\\s+)+', '')), ' ', -1))
+            ELSE pi_name
+        END as pi_family_name
+    FROM nhmrc_historical_dedup
+),
+nhmrc_historical AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id)))) % 9000000000 as id,
+        g.title as display_name,
+        CAST(NULL AS STRING) as description,
+        f.funder_id,
+        g.award_id as funder_award_id,
+        TRY_CAST(g.budget_total AS DOUBLE) as amount,
+        'AUD' as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name, f.ror_id, f.doi
+        ) as funder,
+        CASE
+            WHEN LOWER(g.grant_type) LIKE '%fellowship%' THEN 'fellowship'
+            WHEN LOWER(g.grant_type) LIKE '%scholarship%' THEN 'fellowship'
+            WHEN LOWER(g.grant_type) LIKE '%postgraduate%' THEN 'fellowship'
+            WHEN LOWER(g.grant_type) LIKE '%centre%' THEN 'infrastructure'
+            WHEN LOWER(g.grant_type) LIKE '%equipment%' THEN 'infrastructure'
+            WHEN g.grant_type IS NOT NULL THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+        g.grant_type as funder_scheme,
+        'nhmrc' as provenance,
+        CASE WHEN CAST(TRY_CAST(g.start_year AS DOUBLE) AS INT) IS NOT NULL
+             THEN TO_DATE(CONCAT(CAST(TRY_CAST(g.start_year AS DOUBLE) AS INT), '-01-01')) END as start_date,
+        CASE WHEN CAST(TRY_CAST(g.end_year AS DOUBLE) AS INT) IS NOT NULL
+             THEN TO_DATE(CONCAT(CAST(TRY_CAST(g.end_year AS DOUBLE) AS INT), '-12-31')) END as end_date,
+        CAST(TRY_CAST(g.start_year AS DOUBLE) AS INT) as start_year,
+        CAST(TRY_CAST(g.end_year AS DOUBLE) AS INT) as end_year,
+        CASE
+            WHEN g.pi_name IS NOT NULL AND TRIM(g.pi_name) != '' THEN
+                struct(
+                    g.pi_given_name as given_name,
+                    g.pi_family_name as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        g.institution as name,
+                        'Australia' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+        CAST(NULL AS STRING) as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id)))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM nhmrc_historical_pi g
+    CROSS JOIN nhmrc_funder f
+),
+-- the main file wins; historical awards it doesn't carry are appended (the notebook's ANTI JOIN)
+awards_transformed AS (
+    SELECT * FROM nhmrc_primary
+    UNION ALL
+    SELECT h.* FROM nhmrc_historical h LEFT ANTI JOIN nhmrc_primary p ON LOWER(h.funder_award_id) = LOWER(p.funder_award_id)
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        12 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- Independent Research Fund Denmark (forskningsportal_dk, p30): moved from the hand-run CreateIndependentResearchFundDenmarkAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (independent_research_fund_denmark/independent_research_fund_denmark.jsonl), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- forskningsportal_dk: priority 30, frozen fetch cadence (descriptive).
+SELECT 'forskningsportal_dk' AS _source, * FROM (
+WITH forskningsportal_dk_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl', format => 'json'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'forskningsportal_dk')
+),
+-- Get Independent Research Fund Denmark funder from OpenAlex
+dff_funder AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320322928  -- Independent Research Fund Denmark
+),
+
+awards_transformed AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:grant_id
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(CAST(g.grant_id AS STRING))))) % 9000000000 as id,
+
+        -- Display name = project title
+        TRIM(g.title) as display_name,
+
+        -- Description = abstract
+        TRIM(g.abstract) as description,
+
+        -- Funder info
+        f.funder_id,
+        g.grant_id as funder_award_id,
+
+        -- Amount in DKK
+        TRY_CAST(g.amount_granted AS DOUBLE) as amount,
+        'DKK' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type - map Danish types
+        CASE
+            WHEN LOWER(g.funding_type) LIKE '%fellowship%' THEN 'fellowship'
+            WHEN LOWER(g.funding_type) LIKE '%postdoctoral%' THEN 'fellowship'
+            WHEN LOWER(g.funding_type) LIKE '%sapere aude%' THEN 'fellowship'
+            WHEN LOWER(g.funding_type) LIKE '%individual%' THEN 'grant'
+            WHEN LOWER(g.funding_type) LIKE '%research project%' THEN 'grant'
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = funding instrument/call
+        COALESCE(g.funder_specific_instrument, g.call) as funder_scheme,
+
+        -- Provenance
+        'forskningsportal_dk' as provenance,
+
+        -- Dates
+        TRY_TO_DATE(g.grant_start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.grant_end_date, 'yyyy-MM-dd') as end_date,
+        TRY_CAST(g.grant_year AS INT) as start_year,
+        TRY_CAST(YEAR(TRY_TO_DATE(g.grant_end_date, 'yyyy-MM-dd')) AS INT) as end_year,
+
+        -- Lead investigator
+        CASE
+            WHEN g.last_name IS NOT NULL AND g.person_role = 'Principal Investigator' THEN
+                struct(
+                    g.first_name as given_name,
+                    g.last_name as family_name,
+                    NULLIF(TRIM(g.orcid), '') as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        g.organisation_name as name,
+                        g.organisation_country as country,
+                        CASE
+                            WHEN g.organisation_ror IS NOT NULL THEN
+                                array(struct(
+                                    g.organisation_ror as id,
+                                    'ror' as type,
+                                    'funder' as asserted_by
+                                ))
+                            ELSE CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>)
+                        END as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        -- Co-lead and other investigators (not in this dataset)
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page URL
+        g.project_url as landing_page_url,
+
+        -- DOI for grant
+        NULLIF(TRIM(g.grant_doi), '') as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(CAST(g.grant_id AS STRING))))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM forskningsportal_dk_input g
+    CROSS JOIN dff_funder f
+    WHERE g.grant_id IS NOT NULL
+      AND g.person_role = 'Principal Investigator'  -- Only get PI rows to avoid duplicates
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        30 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
 ),
 baseline AS (
     SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 4
@@ -42062,4 +43694,4 @@ VALUES (c.id, c.display_name, c.description, c.funder_id, c.funder_award_id, c.a
 
 SELECT CASE WHEN exists(session.awards_results, r -> r.state = 'skipped')
  THEN raise_error('Skipped sources: ' || concat_ws(', ', transform(filter(session.awards_results, r -> r.state = 'skipped'), r -> r.source || ' (' || r.reason || ')')))
- ELSE 'All 363 sources written' END AS result;
+ ELSE 'All 374 sources written' END AS result;

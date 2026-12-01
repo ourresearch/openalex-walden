@@ -2,6 +2,7 @@
 import csv
 import importlib.util
 from pathlib import Path
+import collections
 import re
 import pytest
 import yaml
@@ -115,7 +116,7 @@ def test_sources_view_is_the_csv():
     assert objects.count('max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path))') == len(prefix)
     for r in ROWS:   # a frozen row pins the object it names, without reading it; a prefix row reads its folder once
         if r['fetch_cadence'] == 'frozen':
-            assert f" ('{r['source']}', '{r['s3_path']}')" in objects and r['s3_path'].endswith('.parquet')
+            assert f" ('{r['source']}', '{r['s3_path']}')" in objects and r['s3_path'].endswith(('.parquet', '.jsonl'))
         else:
             assert f"SELECT '{r['source']}' AS source, max_by(" in objects and f"FROM read_files('{r['s3_path']}*.parquet', format => 'parquet')" in objects
 
@@ -125,7 +126,9 @@ def test_source_branch(row):
     source, priority = row['source'], int(row['priority'])
     group = branch_of(source)
     assert f"WITH {source}_input AS (" in group
-    assert "format => 'parquet'" in group and '_metadata.file_path AS _file_path' in group
+    fmt = 'json' if row['s3_path'].endswith('.jsonl') else 'parquet'   # only a frozen row may name a JSON-lines object
+    assert f"format => '{fmt}'" in group and '_metadata.file_path AS _file_path' in group
+    assert fmt == 'parquet' or row['fetch_cadence'] == 'frozen'
     assert f"WHERE _file_path = try_element_at(session.awards_objects, '{source}')" in group
     mapping = (AWARDS / f'sources/{source}.sql').read_text().rstrip('\n')
     code = mapping[mapping.index('WITH'):] if mapping.startswith('--') else mapping
@@ -181,15 +184,18 @@ def test_prod_job():
 
 # A mapping may read one saved object of its own besides its input (declared here): grb_nstc_projects keeps the abstracts
 # of the laptop export, which GRB's open files do not carry.
-SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet',
-                's3://openalex-ingest/awards/nih/nih_reporter_costs.parquet'}   # nih_exporter: RePORTER's FY1985-1999 costs (#2326)
+SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet': 1,
+                's3://openalex-ingest/awards/nih/nih_reporter_costs.parquet': 1,    # nih_exporter: RePORTER's FY1985-1999 costs (#2326)
+                's3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet': 3,   # Foerderkatalog BMBF, BMWE, BMV
+                's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1}   # NHMRC's 1993-2016 file
+# a side object (read besides a row's own object) -> how many mappings read it
 
 
 def test_production_source_prefixes():
     prefixes = re.findall(r"_input AS \(\n    SELECT \* EXCEPT \(_file_path\) FROM \(SELECT \*, _metadata.file_path AS _file_path FROM read_files\('([^']+)'", CANDIDATE)
     assert prefixes == [r['s3_path'] + '*.parquet' if r['s3_path'].endswith('/') else r['s3_path'] for r in ROWS]
     others = re.findall(r"FROM read_files\('([^']+)'", CANDIDATE)
-    assert sorted(set(others) - set(prefixes)) == sorted(SIDE_OBJECTS) and len(others) == len(prefixes) + len(SIDE_OBJECTS)
+    assert collections.Counter(others) == collections.Counter(prefixes) + collections.Counter(SIDE_OBJECTS)
     assert prefixes[:5] == [
         's3://openalex-ingest/awards/nsf/*.parquet',
         's3://openalex-ingest/awards/wellcome/*.parquet',
