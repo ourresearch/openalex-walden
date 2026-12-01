@@ -5,8 +5,11 @@ resources:
       email_notifications:
         on_failure:
           - casey@ourresearch.org
+      # 01:00 UTC run (oxjob #2198): the 03:00 End 2 End's Parseland step then parses ~2 h of pages, not ~10 h. The
+      # timeout ends a long 01:00 run by 02:40 so it never overlaps the nightly's own Parseland and Landing page steps.
+      timeout_seconds: 6000
       schedule:
-        quartz_cron_expression: 56 0 9/8 * * ?
+        quartz_cron_expression: 56 0 1/8 * * ?
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
