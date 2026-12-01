@@ -199,7 +199,7 @@ def apply_initial_processing(df_input, source_key, target_walden_schema):
     return df_doi_normalized
 
 
-def enrich_with_features_and_author_keys(df_input):
+def enrich_with_features_and_author_keys(df_input, authors_udf=None):
     """
     Enriches the DataFrame with author keys (using a Pandas UDF for author name parsing)
     and other derived features like abstract_inverted_index, authors_exist, etc.
@@ -209,8 +209,9 @@ def enrich_with_features_and_author_keys(df_input):
     # Or, the DLT notebook itself defines the Pandas UDFs and passes them as arguments here.
     # For simplicity, let's assume they are imported and available.
     
+    # authors_udf: authors_row_udf for serverless pipelines with hyperauthorship rows (Repo, oxjob #2198)
     df_with_enriched_authors = df_input.withColumn(
-        "authors", udf_last_name_only(F.col("authors")) # This udf_last_name_only is a Pandas UDF
+        "authors", (authors_udf or udf_last_name_only)(F.col("authors"))
     )
     
     df_with_enriched_authors = df_with_enriched_authors.withColumn(

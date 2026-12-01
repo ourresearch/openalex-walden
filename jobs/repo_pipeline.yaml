@@ -69,18 +69,7 @@ resources:
       #   - photon ON crashed repo_enriched's Pandas-UDF stage ("Python worker exited
       #     unexpectedly") -- its off-heap reservation squeezes the Python sandbox.
       #     Keep photon OFF whenever the UDF stages run.
-      # oxjob #1642 (31 Oct 2026, 01:40 CT) TEMPORARY: classic photon-off profile for night 2026-10-31.
-      # repo_enriched_hal_tei died 5x with UDF_PYSPARK_ERROR.OOM on serverless, at Arrow batch 125 and at 25: HAL
-      # TEI's 30 Oct harvest packs 187 hyperauthorship rows over 60 KB into 63K (the night before: 3), which the
-      # serverless Python sandbox can't hold and classic r5d.8xlarge photon-off can (#911 note above). Same code and
-      # output; compute only. Revert this commit (serverless) in daytime once a durable fix for those rows is chosen.
-      serverless: false
-      photon: false
-      clusters:
-        - label: default
-          node_type_id: r5d.8xlarge
-          driver_node_type_id: r5d.8xlarge
-          num_workers: 8
+      serverless: true
       continuous: false
       development: false
       edition: ADVANCED
@@ -96,12 +85,10 @@ resources:
         # on classic r5d.8xlarge photon-off. 125 quarters the per-batch spike; raise to
         # 2000 with the classic full-refresh profile above (proven 08-26/08-28).
         # oxjob #945: raised to "2000" for the 09-01 classic-profile refresh, reverted here.
-        # oxjob #1642 (31 Oct 2026, 01:25 CT): 125 -> 25. repo_enriched_hal_tei died 4x in the nightly with
-        # UDF_PYSPARK_ERROR.OOM (serverless Python sandbox) in this same Pandas-UDF stage: HAL TEI's 30 Oct harvest
-        # (hal_tei_parsed v9, 63K rows) held 1,406 records over 30 KB of metadata and 187 over 60 KB (the night
-        # before: 123 and 3), so 125-row batches of hyperauthorship-sized rows overflowed the sandbox. The UDFs are
-        # row-wise: batch size changes chunking only, never output. Raise again only with the classic profile above.
-        spark.sql.execution.arrow.maxRecordsPerBatch: "125"  # 25 did not help on serverless (31 Oct); 125 on classic
+        # oxjob #2198 (1 Dec 2026): serverless ignores this setting (set to 125, its batches ran 9-4,096 rows), so on
+        # serverless the author UDF runs as a plain Python UDF (authors_row_udf) to fit the 1 GiB Python sandbox. It
+        # still applies on the classic full-refresh profile above.
+        spark.sql.execution.arrow.maxRecordsPerBatch: "125"
       tags:
         environment: prod
         workflow: repo

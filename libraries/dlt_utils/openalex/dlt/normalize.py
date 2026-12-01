@@ -306,66 +306,70 @@ def normalize_doi_spark_col(doi_string_col_expr):
             r"(10\.\d+/[^\s]+)", 1),
         r"\u0000", "")
     
+def _enrich_author(author):
+    """One author dict -> the enriched author dict (parsed given/family, display name, author_key)."""
+    # Select raw name string
+    raw_name = author.get("name")
+    if not raw_name:
+        raw_given = author.get("given", "") or ""
+        raw_family = author.get("family", "") or ""
+        raw_name = f"{raw_given} {raw_family}".strip()
+
+    # Parse components
+    try:
+        parsed_components = last_name_only(raw_name)
+        author_key = parsed_components[0].lower() if parsed_components[0] else None
+        given_clean = parsed_components[1]
+        family_clean = parsed_components[2]
+    except Exception:
+        author_key = None
+        given_clean = author.get("given", "")
+        family_clean = author.get("family", "")
+
+    # Reconstruct display name: prioritize original "name" if present
+    display_name = author.get("name")
+    if not display_name:
+        display_name = f"{raw_given} {raw_family}".strip()
+
+    # Normalize is_corresponding to boolean
+    is_corr = author.get("is_corresponding")
+    if isinstance(is_corr, str):
+        is_corr = is_corr.lower() == "true"
+    elif not isinstance(is_corr, bool):
+        is_corr = None
+
+    return {
+        "given": given_clean,
+        "family": family_clean,
+        "name": display_name,
+        "orcid": author.get("orcid"),
+        "affiliations": author.get("affiliations"),
+        "is_corresponding": is_corr,
+        "author_key": author_key,
+    }
+
+
 @F.pandas_udf(ArrayType(enriched_author_struct_type))
 def udf_last_name_only(authors_arrays_series: pd.Series) -> pd.Series:
-    results = []
+    return pd.Series([None if author_list is None else [None if a is None else _enrich_author(a) for a in author_list]
+                      for author_list in authors_arrays_series])
 
-    for author_list in authors_arrays_series:
-        if author_list is None:
-            results.append(None)
-            continue
 
-        processed_list = []
-        for author in author_list:
-            if author is None:
-                processed_list.append(None)
-                continue
+_ENRICHED_AUTHOR_FIELDS = [f.name for f in enriched_author_struct_type.fields]
 
-            # Select raw name string
-            raw_name = author.get("name")
-            if not raw_name:
-                raw_given = author.get("given", "") or ""
-                raw_family = author.get("family", "") or ""
-                raw_name = f"{raw_given} {raw_family}".strip()
 
-            # Parse components
-            try:
-                parsed_components = last_name_only(raw_name)
-                author_key = parsed_components[0].lower() if parsed_components[0] else None
-                given_clean = parsed_components[1]
-                family_clean = parsed_components[2]
-            except Exception:
-                author_key = None
-                given_clean = author.get("given", "")
-                family_clean = author.get("family", "")
+def enrich_author_rows(author_list):
+    """authors_row_udf's body: a list of author Rows -> a list of enriched author tuples (struct field order)."""
+    if author_list is None:
+        return None
+    return [None if a is None else tuple(_enrich_author(a.asDict()).get(f) for f in _ENRICHED_AUTHOR_FIELDS)
+            for a in author_list]
 
-            # Reconstruct display name: prioritize original "name" if present
-            display_name = author.get("name")
-            if not display_name:
-                display_name = f"{raw_given} {raw_family}".strip()
 
-            # Normalize is_corresponding to boolean
-            is_corr = author.get("is_corresponding")
-            if isinstance(is_corr, str):
-                is_corr = is_corr.lower() == "true"
-            elif not isinstance(is_corr, bool):
-                is_corr = None
-
-            processed_author = {
-                "given": given_clean,
-                "family": family_clean,
-                "name": display_name,
-                "orcid": author.get("orcid"),
-                "affiliations": author.get("affiliations"),
-                "is_corresponding": is_corr,
-                "author_key": author_key,
-            }
-
-            processed_list.append(processed_author)
-
-        results.append(processed_list)
-
-    return pd.Series(results)
+# oxjob #2198: udf_last_name_only as a plain (non-Arrow) Python UDF, same output. Serverless ignores
+# spark.sql.execution.arrow.maxRecordsPerBatch (1 Dec, set to 125: batches of 9-4,096 rows), and a 1,000-row Arrow batch
+# of hyperauthorship rows needs ~2.8 GB in Python against serverless's 1 GiB UDF sandbox. A plain UDF gets small batches.
+authors_row_udf = F.udf(enrich_author_rows, ArrayType(enriched_author_struct_type), useArrow=False)
 
 
 @F.pandas_udf(StringType())

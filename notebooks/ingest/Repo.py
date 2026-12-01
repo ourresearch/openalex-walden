@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.53-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.54-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -13,7 +13,7 @@ import re
 import unicodedata
 from functools import reduce
 
-from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, walden_works_schema
+from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, walden_works_schema, authors_row_udf
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
 from openalex.dlt.repo_filters import apply_repo_policy_filters, apply_endpoint_filters
@@ -1456,7 +1456,7 @@ def finish_repo_enriched(combined_df, source_rank=None):
     combined_df = combined_df.withColumn("provenance", F.lit("repo"))
 
     # Apply enrichment (with fast Pandas UDFs)
-    df_enriched = enrich_with_features_and_author_keys(combined_df)
+    df_enriched = enrich_with_features_and_author_keys(combined_df, authors_udf=authors_row_udf)  # oxjob #2198: fits serverless
 
     return apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE)
 
