@@ -19,4 +19,7 @@ resources:
         - group_name: users
           level: CAN_MANAGE
       tags:
+        area: funding
+        stage: ingest
+        source: "datacite"
         environment: prod

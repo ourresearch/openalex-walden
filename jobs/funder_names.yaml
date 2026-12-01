@@ -2,6 +2,7 @@ resources:
   jobs:
     Funder_Names:
       name: Funder Names
+      tags: {area: funding, stage: match, source: "crossref,datacite,pubmed,paper-text"}
       schedule:
         quartz_cron_expression: 0 30 19 * * ?
         timezone_id: UTC

@@ -2,6 +2,7 @@ resources:
   jobs:
     Sync_Funders_to_Elasticsearch:
       name: Sync Funders to Elasticsearch
+      tags: {area: funding, stage: serve, source: "ror"}
       email_notifications:
         on_failure:
           - rohan@openalex.org

@@ -7,7 +7,7 @@ resources:
     Create_Or_Update_Funders:
       name: Funders
       description: Production funder registry; existing fields and DOIs preserved.
-      tags: {stage: prod, lane: funders}
+      tags: {area: funding, stage: funders, source: "ror"}
       schedule:
         quartz_cron_expression: "0 45 18 * * ?"
         timezone_id: UTC
@@ -19,7 +19,7 @@ resources:
       max_concurrent_runs: 1
       timeout_seconds: 11400   # >= task 5400 + retry interval 600 + retried task 5400, so the one retry can actually run
       tasks:
-        - task_key: fetch_resolve_publish
+        - task_key: create_or_update_funders
           notebook_task:
             notebook_path: notebooks/funders/CreateOrUpdateFunders
             source: GIT

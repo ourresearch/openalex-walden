@@ -177,7 +177,7 @@ def test_prod_job():
     assert task['base_parameters'] == {'raw_table': 'openalex.awards.openalex_awards_raw', 'stage': 'prod'}
     assert job['max_concurrent_runs'] == 1 and job['email_notifications']['on_failure']
 
-    assert job['tags']['stage'] == 'prod'
+    assert job['tags'] == {'area': 'funding', 'stage': 'ingest', 'source': 'funder-lists'}   # the funding jobs' one tag scheme (1 Dec)
     assert job['environments'][0]['spec']['client'] == '2'
     assert 'new_cluster' not in job['tasks'][0] and 'existing_cluster_id' not in job['tasks'][0]
 

@@ -2,6 +2,7 @@ resources:
   jobs:
     DataCite_Work_Funders:
       name: DataCite Work Funders
+      tags: {area: funding, stage: claims, source: "datacite"}
       schedule:
         # 23:00 UTC, after the Funder Names job (19:30 UTC) writes the answers it reads; before Nightly Grants (00:00 UTC)
         quartz_cron_expression: 0 0 23 * * ?

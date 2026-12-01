@@ -2,6 +2,7 @@ resources:
   jobs:
     EuropePMC_Work_Funders:
       name: EuropePMC Work Funders
+      tags: {area: funding, stage: claims, source: "europepmc"}
       description: |
         oxjob #2373 (#477): re-matches openalex.awards.europepmc_work_funders on the shared funder name matcher from June 2026's
         frozen Europe PMC harvest. No schedule: run by hand only (run-now, RUN.md in the job's kit), in daytime UTC, never while

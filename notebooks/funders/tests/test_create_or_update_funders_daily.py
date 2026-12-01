@@ -94,7 +94,7 @@ def test_daily_yaml_is_production_unpaused():
     assert set(p) == {'prefix', 'allow_prod', 'run_id', 'max_mints'}, p   # no mode, no seed parameters: the job runs only the daily loop
     assert p['prefix'] == p['allow_prod'] == 'openalex.funders.'
     assert p['max_mints'] == '280' and p['run_id'] == '{{job.run_id}}'
-    assert job['tags'] == {'stage': 'prod', 'lane': 'funders'}
+    assert job['tags'] == {'area': 'funding', 'stage': 'funders', 'source': 'ror'}   # the funding jobs' one tag scheme (1 Dec)
 
 
 # --- NIH identity guard and name-lookup re-sign (funders-daily-on-resign, 10-14) ---------------------------------------

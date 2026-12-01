@@ -14,7 +14,7 @@ resources:
     Produce_Nih_Pubmed_Relinks:
       name: Produce NIH PubMed Relinks
       description: Nightly incremental PubMed GrantList -> NIH project rows for award_relink_map (insert-only).
-      tags: {lane: awards}
+      tags: {area: funding, stage: grants, source: "pubmed"}
       schedule:
         quartz_cron_expression: "0 30 22 * * ?"
         timezone_id: UTC

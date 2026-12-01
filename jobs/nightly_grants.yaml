@@ -2,6 +2,7 @@ resources:
   jobs:
     Nightly_Grants:
       name: Nightly Grants
+      tags: {area: funding, stage: grants, source: "all"}
       # Replaces the RefreshAwards stable-id release chain (09-30). One task: build ids + awards + paper links + API,
       # check everything, swap, publish changed award docs to search. Code: notebooks/awards/nightly_grants/.
       # Runs before Walden_End_2_End (03:00 UTC), which reads openalex.awards.work_awards.

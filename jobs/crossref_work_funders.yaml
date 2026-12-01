@@ -2,6 +2,7 @@ resources:
   jobs:
     Crossref_Work_Funders:
       name: Crossref Work Funders
+      tags: {area: funding, stage: claims, source: "crossref"}
       schedule:
         quartz_cron_expression: 0 0 23 * * ?
         timezone_id: UTC

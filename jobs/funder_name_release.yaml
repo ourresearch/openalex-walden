@@ -4,6 +4,7 @@ resources:
   jobs:
     Funder_Name_Release:
       name: Funders Name Release
+      tags: {area: funding, stage: funders, source: "ror"}
       description: Stage a production-only catalogue and lookup; explicit activation after review.
       max_concurrent_runs: 1
       parameters:

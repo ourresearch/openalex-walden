@@ -2,6 +2,7 @@ resources:
   jobs:
     AwardTopics:
       name: AwardTopics
+      tags: {area: funding, stage: detail, source: "all"}
       description: |
         Topics, keywords and SDGs for awards, as works get them. A small job beside Nightly Grants, not a step inside it.
         build_queue (notebooks/awards/enrich/BuildAwardQueue): awards in awards_api with usable text (title >= 4 words or

@@ -2,6 +2,7 @@ resources:
   pipelines:
     crossref_awards:
       name: Crossref Awards
+      tags: {area: funding, stage: ingest, source: "crossref"}
       configuration:
         "spark.sql.execution.arrow.maxRecordsPerBatch": "100"
       libraries:
