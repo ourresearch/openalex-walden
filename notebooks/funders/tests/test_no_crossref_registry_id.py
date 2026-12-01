@@ -69,7 +69,8 @@ ALLOW = {
     "notebooks/awards/CreateFunderReportedWorkFunders.ipynb": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/funders/PublishFunderNameRelease.ipynb": (1, "C4", "catalogue checksum over funder columns"),
     "notebooks/maintenance/MergeFunders.ipynb": (1, "C5", "shows crossref_id in the hand-run merge preflight"),
-    "notebooks/parsing/parse_work_references.ipynb": (1, "E1", "a cited DOI starting 10.13039/ is not a cited work"),
+    "notebooks/parsing/parse_work_references.ipynb": (3, "E1", "a cited DOI starting 10.13039/ is not a cited work; "
+                                                      "D8: doi_owner_live's crossref_id is the live work holding a DOI's Crossref record, not a funder's (#1161)"),
     "notebooks/end2end/CreateLocationsMapped.ipynb": (1, "E5", "a location's DOI starting 10.13039/ is not the work's DOI"),
     "notebooks/awards/AwardNormKey.sql": (6, "E3", "strips a leading FUNDREF label from grant strings; a grant string that is a funder DOI is no grant"),
     "notebooks/awards/TagPdfAwardsIncremental.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
@@ -312,7 +313,7 @@ def test_scanner_catches_a_new_matching_key(tmp_path):
         "notebooks/awards/CreateNewReader.sql": "SELECT * FROM refs r JOIN funders f ON CAST(f.crossref_id AS STRING) = r.fk",
         "notebooks/ingest/Crossref.py": 'x = F.struct(fun["DOI"].alias("doi"))',
         "notebooks/awards/CreateEscapedReader.sql": "SELECT regexp_extract(x, '10\\\\.13039/([0-9]+)', 1) k FROM refs",
-        "notebooks/parsing/parse_work_references.ipynb": json.dumps({"cells": [{"cell_type": "code", "source": ["a 10.13039/1\n", "b fundref"]}]}),
+        "notebooks/parsing/parse_work_references.ipynb": json.dumps({"cells": [{"cell_type": "code", "source": ["a 10.13039/1\n", "b fundref\n", "c fundref\n", "d fundref"]}]}),
     })
     over, live = classify(scan(root))
     assert set(over) == {"notebooks/awards/CreateNewReader.sql", "notebooks/parsing/parse_work_references.ipynb",
