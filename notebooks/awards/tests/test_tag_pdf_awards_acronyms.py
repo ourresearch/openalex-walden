@@ -1,5 +1,6 @@
 """TagPdfAwardsIncremental step 3b (oxjob #473): a funder matched only by acronyms that an unrelated active ROR organisation
-abroad also uses is not inserted when no author is from the funder's country and one is from that organisation's.
+abroad also uses is not inserted when no author is from the funder's country and one is from that organisation's. It guards the
+funder name matcher's links as well as the keep list's pairs (oxjob #2373).
 
 The contract tests run anywhere. The behaviour test runs the notebook's own SQL on fixture views where a real Spark is
 available: local pyspark + JVM, or Databricks Connect when DATABRICKS_CONFIG_PROFILE is set. Elsewhere it skips.
@@ -44,6 +45,20 @@ def test_the_rule_is_data_not_a_list():
     tables = set(re.findall(r'\bopenalex\.\w+\.\w+', view))
     assert tables == {'openalex.institutions.ror_relationships', 'openalex.institutions.ror', 'openalex.funders.funders_api',
                       'openalex.pdf.funder_matches_staging', 'openalex.works.work_authorships'}
+
+
+def test_it_guards_the_decided_pairs():
+    """It reads this run's decided staging (the matcher's links and the list's kept pairs alike): on a blind deck of 30 Nov, 17
+    of 19 matcher links it would have removed were the acronym twin (oxjob #2373)."""
+    # it reads this run's decided staging, so it follows the decision cell and precedes step 3c, 4a, 4b and 4
+    assert SQL.index('INSERT OVERWRITE openalex.pdf.funder_matches_staging') < SQL.index(VIEW) < SQL.index(
+        'CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run')
+    for target in ('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run', 'INSERT INTO openalex.pdf.landing_page_funder_rows',
+                   'INSERT INTO openalex.pdf.pdf_sentence_funder_rows', 'INSERT INTO openalex.works.fulltext_work_funders'):
+        found = [c for c in CELLS if target in c and "'award' AS kind" not in c]   # the funder rows, not the award rows
+        assert len(found) == 1, target
+        assert re.search(r'LEFT ANTI JOIN distrusted_acronym_matches d\s+ON s\.work_id = d\.work_id AND s\.funder_id = d\.funder_id',
+                         code(found[0])), target
 
 
 # ---------------------------------------------------------------- behaviour on fixture rows (needs a Spark)

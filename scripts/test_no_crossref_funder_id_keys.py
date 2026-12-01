@@ -90,7 +90,8 @@ class NoCrossrefFunderIdKey(unittest.TestCase):
         once would replace its shared tables under each other); the readers run later in their own jobs (oxjob #2373)."""
         y = (ROOT / 'jobs' / 'funder_names.yaml').read_text()
         r = (ROOT / 'jobs' / 'crossref_work_funders.yaml').read_text()
-        stages = ('StageCrossrefFunderMentions', 'StageDataCiteFunderMentions', 'StageGrantFunderMentions', 'StagePubmedFunderMentions')
+        stages = ('StageCrossrefFunderMentions', 'StageDataCiteFunderMentions', 'StageGrantFunderMentions', 'StagePubmedFunderMentions',
+                  'StageFulltextFunderMentions')
         for stage in stages:
             order = [y.index(k) for k in ('notebooks/awards/' + stage, 'notebooks/funders/FunderResolver\n', 'notebooks/funders/FunderMatcherNightly',
                                           'notebooks/funders/FunderResolverNumbers', 'notebooks/funders/FunderMatcherCheck')]
@@ -98,9 +99,10 @@ class NoCrossrefFunderIdKey(unittest.TestCase):
             self.assertIn('            - task_key: ' + {'StageCrossrefFunderMentions': 'stage_crossref_funder_mentions',
                                                          'StageDataCiteFunderMentions': 'stage_datacite_funder_mentions',
                                                          'StageGrantFunderMentions': 'stage_grant_funder_mentions',
-                                                         'StagePubmedFunderMentions': 'stage_pubmed_funder_mentions'}[stage] + '\n', y)
+                                                         'StagePubmedFunderMentions': 'stage_pubmed_funder_mentions',
+                                                         'StageFulltextFunderMentions': 'stage_fulltext_funder_mentions'}[stage] + '\n', y)
         self.assertLess(y.index('notebooks/funders/FunderResolverFunctions'), y.index('notebooks/awards/StageCrossrefFunderMentions'))
-        self.assertEqual(y.count('- task_key: funder_functions'), 5)   # the task and the four stages' dependency
+        self.assertEqual(y.count('- task_key: funder_functions'), 6)   # the task and the five stages' dependency
         self.assertIn('task_key: funder_matcher\n          depends_on:\n            - task_key: funder_resolver\n', y)
         self.assertIn('task_key: funder_matcher_check\n          depends_on:\n            - task_key: funder_resolver_numbers\n', y)
         self.assertIn('quartz_cron_expression: 0 30 19 * * ?', y)       # after Funders (18:45 UTC), before every reader

@@ -111,6 +111,7 @@ include:
   - jobs/tag_pdf_awards_incremental.yaml
   - jobs/crossref_work_funders.yaml
   - jobs/funder_names.yaml  # oxjob #2373: the funder name matcher, before every reader
+  - jobs/funder_claim_verdicts.yaml  # oxjob #2373: paper-text claims on shared names, judged on their sentence; after Funder Names
   - jobs/europepmc_work_funders.yaml  # oxjob #2373: Europe PMC's one-off rebuild on the matcher (no schedule)
   - jobs/funder_reported_work_funders.yaml
   - jobs/funder_reported_listed_match.yaml

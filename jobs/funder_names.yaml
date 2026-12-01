@@ -59,12 +59,22 @@ resources:
             base_parameters:
               before_year: "2000"
           timeout_seconds: 3600
+        # The PDF and landing-page tagger's queued strings (oxjob #2373): Tag Pdf Awards (13:00 UTC) reads their answers the next day.
+        - task_key: stage_fulltext_funder_mentions
+          depends_on:
+            - task_key: funder_functions
+          notebook_task:
+            notebook_path: notebooks/awards/StageFulltextFunderMentions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
         - task_key: funder_resolver
           depends_on:
             - task_key: stage_crossref_funder_mentions
             - task_key: stage_datacite_funder_mentions
             - task_key: stage_grant_funder_mentions
             - task_key: stage_pubmed_funder_mentions
+            - task_key: stage_fulltext_funder_mentions
           notebook_task:
             notebook_path: notebooks/funders/FunderResolver
             source: GIT

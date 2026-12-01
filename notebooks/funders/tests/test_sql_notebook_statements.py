@@ -68,7 +68,7 @@ NOTEBOOKS = warehouse_notebooks()
 def test_the_job_has_its_sql_notebooks():
     names = {p.stem for p in NOTEBOOKS}
     assert {'FunderResolverFunctions', 'FunderResolver', 'FunderResolverNumbers', 'StageCrossrefFunderMentions',
-            'StageDataCiteFunderMentions', 'CreateCrossrefWorkFunders', 'CreateDataCiteWorkFunders'} <= names, names
+            'StageDataCiteFunderMentions', 'StageFulltextFunderMentions', 'CreateCrossrefWorkFunders', 'CreateDataCiteWorkFunders'} <= names, names
 
 
 @pytest.mark.parametrize('path', NOTEBOOKS, ids=lambda p: p.name)

@@ -9,7 +9,9 @@
 # MAGIC Per name: a reviewed hold stays a no-answer; a name whose key has one owner is answered by rule (`exact`); names several
 # MAGIC funders in different countries share are held or decided by the authors' countries (Kyle's switches); the rest go to an
 # MAGIC LLM picker (Haiku 5.5 via `ai_query`) with up to 15 candidate cards: rules-lite owners, v0.5's own answers, embedding
-# MAGIC neighbours (qwen3-embedding-0.6B), word overlap, and the lineage children of those.
+# MAGIC neighbours (qwen3-embedding-0.6B), word overlap, and the lineage children of those. Paper text with a sentence
+# MAGIC (`funder_mention_context`) whose name several funders own goes to a sentence picker instead, cached per (name, what the
+# MAGIC sentence says about the owners: their countries, their full names) as context_key `'s:...'` (switch `sentence_picker`).
 # MAGIC
 # MAGIC Runs after `FunderResolver` (it reads that notebook's tables, `funder_resolver_rules` among them) and writes each mention's
 # MAGIC final answer to `funder_mention_resolution` (`utils/funder_matcher/final.py`): a deposit ROR or the funder's own grant-DOI
@@ -50,12 +52,20 @@ dbutils.widgets.text("acronym_and_country", "false", "call 2: a shared acronym m
 dbutils.widgets.text("shared_by_country", "true", "call 3: a name funders in different countries share may be decided by the authors' country (false: held)")
 dbutils.widgets.text("ror_crossref_hints", "false", "call 4: ROR's stored Crossref IDs as hints. Not built (Kyle's default is no); true raises")
 dbutils.widgets.text("reviewed_holds", "true", "names in name_match_holds.csv stay no-answers (PLAN-V1)")
+dbutils.widgets.text("shared_prior", "false", "a name owned in 2+ countries: the owner funding far more works wins; the authors' country only decides between comparable owners (false: call 3 as before)")
+dbutils.widgets.text("list_string", "true", "paper text: the keep-list string found inside a printed name (funder_mention_context) adds its owners as candidates and backers")
+dbutils.widgets.text("sentence_picker", "false", "paper text: a mention whose name 2+ funders own and whose sentence names an owner's country or full name is answered from its sentence, cached per (name, signature) as context_key 's:...'")
+dbutils.widgets.text("sentence_reserve_min", "10", "with the sentence picker on: the most LLM minutes its asks take; they run first, the name-level asks get the rest of max_minutes")
+dbutils.widgets.text("claim_verdicts", "true", "final answers: paper-text claims on a shared name read their claim verdict (Funder Claim Verdicts, after this job); none yet = pending")
+dbutils.widgets.text("claim_verdicts_since", "", "with claim_verdicts: claims first found on or after this date (default claims.SINCE); older claims keep the name-level answer")
+dbutils.widgets.text("number_owner", "true", "final answers: a grant number under a name 2+ funders own, in exactly one owner's own records, decides that mention")
 dbutils.widgets.text("llm_needs_support", "true", "an LLM pick is served only when the rules back it (an owner of the name, or v0.5's answer); else held_unsupported, pick kept")
 
 flag = lambda k: dbutils.widgets.get(k).strip().lower() == "true"
 S = D.Settings(parent_counts=flag("parent_counts"), acronym_and_country=flag("acronym_and_country"),
                shared_by_country=flag("shared_by_country"), ror_crossref_hints=flag("ror_crossref_hints"),
-               reviewed_holds=flag("reviewed_holds"), llm_needs_support=flag("llm_needs_support"))
+               reviewed_holds=flag("reviewed_holds"), llm_needs_support=flag("llm_needs_support"), shared_prior=flag("shared_prior"),
+               list_string=flag("list_string"), sentence_picker=flag("sentence_picker"))
 T = fm.Tables(answers=dbutils.widgets.get("answers_table").strip())
 
 # COMMAND ----------
@@ -69,7 +79,7 @@ try:
                     llm_batch=int(dbutils.widgets.get("llm_batch")), llm_parallel=int(dbutils.widgets.get("llm_parallel")),
                     max_usd=float(dbutils.widgets.get("max_usd")), llm_deadline_min=float(dbutils.widgets.get("llm_deadline_min")),
                     dry_run=flag("dry_run"), queue_table=QUEUE_TABLE, target_table=dbutils.widgets.get("target_table").strip(),
-                    tier="nightly")
+                    tier="nightly", sentence_reserve_min=float(dbutils.widgets.get("sentence_reserve_min")))
 except Exception as e:   # loud, not fatal: the readers still get tonight's answers (the rules' for names not answered yet)
     failure = e
     print(f"!!! FUNDER MATCHER RUN FAILED ({type(e).__name__}: {e}); writing the final answers from what is stored")
@@ -78,7 +88,10 @@ except Exception as e:   # loud, not fatal: the readers still get tonight's answ
 
 # Each mention's final answer, for FunderResolverNumbers and the readers (not for a test list).
 if not QUEUE_TABLE:
-    print(fm.write_final(env, T, dry_run=flag("dry_run")))
+    from utils.funder_matcher import claims as CV
+    print(fm.write_final(env, T, dry_run=flag("dry_run"), number_owner=flag("number_owner"), sentence_picker=flag("sentence_picker"),
+                         list_string=flag("list_string"), claim_verdicts=flag("claim_verdicts"),
+                         since=dbutils.widgets.get("claim_verdicts_since").strip() or CV.SINCE))
 # the job's last task (FunderMatcherCheck) fails the job when the matcher failed, after the readers have run on the rules'
 # answers: loud, not a lost night
 try:

@@ -3,7 +3,8 @@
 Per (name, authors' countries):
 1. a reviewed hold (name_match_holds.csv) stays a no-answer;
 2. the name key alone has one owner (ours or ROR's names): that funder ('exact', no model call);
-3. names several funders share: held when Kyle's switches say so, otherwise the LLM decides with the authors' countries;
+3. names funders in several countries share: held when Kyle's switches say so; otherwise shared() decides by the owners' works
+   and the authors' countries, or sends it to the LLM;
 4. everything else: up to `max_cards` candidates (rules-lite owners, v0.5's own answers, embedding neighbours, word overlap, and
    the lineage children of those) go to the LLM picker, which answers match / several / none / not_a_funder / unsure.
 
@@ -22,6 +23,25 @@ Kyle's four open calls are switches (defaults from ~/cos-20261102/updates/BOT-KY
   ror_crossref_hints  call 4, ROR's stored Crossref IDs as hints                 default False (test labels only). Not built:
                       the guard test (test_no_crossref_registry_id.py) allows no new Crossref-ID use, and crossref-purge's
                       ORDER.md says such a crosswalk needs a reviewed one-time list, not a rule. Setting it raises.
+  list_string         not Kyle's: a paper-text name printed with more words than the catalogue holds ("Taiwanese NSTC") comes
+                      with the keep-list string found inside it (funder_mention_context.list_string, the commonest among the
+                      name's mentions): that string's owners join the candidates and back the LLM's pick, as the printed name's
+                      own owners do. Names with no context row (deposits, PubMed, Europe PMC, grant records) are untouched.
+                      Default True.
+  sentence_picker     not Kyle's (matcher-max fix-sentence, 30 Nov): a paper-text mention with a funder_mention_context row
+                      whose name (or list string) two or more funders own, and whose sentence names what tells them apart
+                      (an owner's country, an owner's spelled-out name), is answered from its sentence, cached on (name key,
+                      that signature) as context_key 's:...' (sentence.py, nightly.run_sentences, final.py step 1c). No other
+                      mention is touched. Default True.
+  shared_prior        not Kyle's: refines call 3 (matcher-max, 30 Nov). A name owned in 2+ countries is never decided by the
+                      authors' countries alone (they sent "NIH" on Norwegian papers to the Norwegian School of Sport Sciences,
+                      "JSPS" to its London office). shared(): owners that are one body (a lineage unit, or the same ROR record)
+                      count as the top one; a body with DOMINANT times the works of every other owner is the answer, unless the
+                      authors' countries hold only smaller owners it does not outweigh OVERWHELMING times (then the one owner
+                      in their country: South Africa's DST on a South African paper); comparable owners go to the LLM, told
+                      that the country is a tie-breaker and the works are evidence. Default False (matcher-legs-2, 30 Nov:
+                      paper text gets the sentence picker instead; this waits for names with no sentence): off, route and
+                      prompt are call 3 exactly as before, and matcher_version is unchanged.
 """
 import dataclasses
 import json
@@ -42,6 +62,9 @@ class Settings:
     ror_crossref_hints: bool = False
     reviewed_holds: bool = True
     llm_needs_support: bool = True
+    shared_prior: bool = False
+    list_string: bool = True
+    sentence_picker: bool = False   # off until paper text passes a fresh blind (cos, 30 Nov)
     max_cards: int = 15
 
     def __post_init__(self):
@@ -105,10 +128,15 @@ def context_key(ix, name, countries, holds=None, settings=None, table=None):
     return ",".join(sorted(set(countries or ()) & oc)), sorted(oc)
 
 
-def candidates(ix, name, countries, rule_ids, dense_ids, settings):
-    """Up to settings.max_cards funders, in this order: rules-lite owners (6), v0.5's own answers, embedding neighbours (10),
-    word overlap (5), then the lineage children of those whose own words are in the name (6)."""
-    _, _, _, own = ix.exact(name, countries)
+def owners(ix, name, countries, also=None):
+    """The rules-lite owners of the name, and of the list string found inside it (list_string) when it comes with one."""
+    return sorted(set(ix.exact(name, countries)[3]) | (set(ix.exact(also, countries)[3]) if also else set()))
+
+
+def candidates(ix, name, countries, rule_ids, dense_ids, settings, also=None):
+    """Up to settings.max_cards funders, in this order: rules-lite owners (6; of the list string too), v0.5's own answers,
+    embedding neighbours (10), word overlap (5), then the lineage children of those whose own words are in the name (6)."""
+    own = owners(ix, name, countries, also if settings.list_string else None)
     cc = set(countries or ())
     # owners in the authors' countries first, then the biggest: "Ministry of Science" has 8 owners and the Korean one must be
     # among the 6 a Korean paper's prompt shows (review finding 6)
@@ -139,8 +167,48 @@ def route(ix, name, countries, holds, settings, table=None):
     ids, st, conf, own = ix.exact(name, countries)
     if conf == "high":
         return "answer", ids, "exact"
-    if len(own) >= 2 and len({ix.country(f) for f in own} - {None}) >= 2 and not settings.shared_by_country:
-        return "hold", [], "held_shared_name"
+    if len(own) >= 2 and len({ix.country(f) for f in own} - {None}) >= 2:
+        if not settings.shared_by_country:
+            return "hold", [], "held_shared_name"
+        if settings.shared_prior:
+            return shared(ix, own, countries)
+    return "llm", None, None
+
+
+DOMINANT, OVERWHELMING = 20, 1000     # works ratios, chosen on the building sets (fix-shared/FIX.md)
+
+
+def works(ix, f):
+    return int((ix.f.get(f) or {}).get("works_count") or 0)
+
+
+def shared(ix, own, countries):
+    """A name owned in 2+ countries (shared_prior): -> route()'s answer. Depends on the authors' countries only through the
+    owners' countries among them, so one answer per context_key holds. Owners that are one body count once, as the top one (a
+    lineage parent two levels up, or the bigger of two records on one ROR): "Lundbeck" is H. Lundbeck A/S, not Lundbeck USA.
+    The biggest body by works wins when it has DOMINANT times the works of every other; unless the authors' countries hold
+    only smaller owners and it has less than OVERWHELMING times their works, when the one owner in their countries does
+    ("DST" on a South African paper; "NIH" on a Norwegian one stays the US NIH). Anything else goes to the LLM."""
+    own = set(own)
+    rank = lambda f: (works(ix, f), -f)
+    ror = lambda f: (ix.f.get(f) or {}).get("ror_key")
+    above = lambda b, f: ((f in ix.kids.get(b, ()) and b not in ix.kids.get(f, ()))
+                          or bool(ror(b) and ror(b) == ror(f) and rank(b) > rank(f)))
+    top = {f: max([b for b in own if b != f and above(b, f)] or [f], key=rank) for f in own}
+    for _ in own:      # a unit's unit counts as the top body too
+        top = {f: top[top[f]] for f in own}
+    heads = sorted(set(top.values()), key=lambda h: (-works(ix, h), h))
+    if len(heads) == 1:
+        return "answer", heads, "shared_parent"
+    cc = set(countries or ())
+    inside = [h for h in heads if any(ix.country(f) in cc for f in own if top[f] == h)]
+    big = heads[0]
+    if not inside or works(ix, big) < DOMINANT * max(1, works(ix, heads[1])):
+        return "llm", None, None
+    if big in inside or all(works(ix, big) >= OVERWHELMING * max(1, works(ix, h)) for h in inside):
+        return "answer", [big], "shared_dominant"
+    if len(inside) == 1:
+        return "answer", inside, "shared_country"
     return "llm", None, None
 
 
@@ -150,15 +218,18 @@ Pick the record or records the name refers to:
 - If the name lists several funders, give each one that is a candidate (status "several").
 - If none of the candidates is the organisation the name refers to, answer "none".
 - If the name is not a funding body at all (a person, initials, a facility, a host thanked, junk text), answer "not_a_funder".
-- Use the authors' countries to choose between bodies with the same name in different countries. If you still cannot tell, answer "unsure".
+- {country} If you still cannot tell, answer "unsure".
 Reply with JSON only: {{"status": "match" | "several" | "none" | "not_a_funder" | "unsure", "ids": ["F..."], "why": "at most 12 words"}}
 """
 PROGRAMME = {True: "If the name names a programme or unit that has its own record among the candidates, pick that record; if the programme has no record, pick the body that runs it.",
              False: "If the name names a programme or unit, pick its own record among the candidates; if it has none, answer \"none\" (do not pick the body that runs it)."}
+# shared_prior: how bodies with the same name in different countries are told apart (False: call 3's line as it was)
+COUNTRY = {True: "Bodies with the same name in different countries: the one that funds far more work (the cards' works) is the likelier, an internationally known funder above a small body that shares its name or acronym; use the authors' countries to choose between bodies of comparable size.",
+           False: "Use the authors' countries to choose between bodies with the same name in different countries."}
 
 
 def prompt(ix, name, countries, cands, settings):
-    head = HEAD.format(programme=PROGRAMME[settings.parent_counts])
+    head = HEAD.format(programme=PROGRAMME[settings.parent_counts], country=COUNTRY[settings.shared_prior])
     lines = "\n".join(ix.card(i + 1, f) for i, f in enumerate(cands)) if cands else "(none found)"
     return (head + f"\nName: \"{name}\"\nAuthors' countries: {', '.join(countries) if countries else 'unknown'}\n"
             f"Candidates:\n{lines}")
@@ -225,11 +296,12 @@ def related(ix, a, b):
     return b in ix.kids.get(a, ()) or a in ix.kids.get(b, ()) or bool(ra and ra == rb)
 
 
-def supported(ix, name, countries, rule_ids, ids):
-    """Do the rules back an LLM pick? One of the picked funders owns the name by one of its keys, is one of v0.5's own answers
-    for it, or is a lineage parent or child (or same-ROR record) of one: the rules naming "Sichuan Department of Science and
-    Technology" back the LLM's pick of its "Sichuan Science and Technology Program" record (rehearsal, 25 Nov)."""
-    base = set(ix.exact(name, countries)[3]) | set(int(f) for f in rule_ids or ())
+def supported(ix, name, countries, rule_ids, ids, also=None):
+    """Do the rules back an LLM pick? One of the picked funders owns the name (or the list string found inside it) by one of
+    its keys, is one of v0.5's own answers for it, or is a lineage parent or child (or same-ROR record) of one: the rules naming
+    "Sichuan Department of Science and Technology" back the LLM's pick of its "Sichuan Science and Technology Program" record
+    (rehearsal, 25 Nov)."""
+    base = set(owners(ix, name, countries, also)) | set(int(f) for f in rule_ids or ())
     picked = set(int(i) for i in ids)
     return bool(picked & base) or any(related(ix, p, b) for p in picked for b in base)
 

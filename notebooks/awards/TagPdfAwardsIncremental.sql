@@ -6,7 +6,7 @@
 -- MAGIC
 -- MAGIC Writes to: `openalex.works.fulltext_work_funders`, `openalex.pdf.grobid_award_matches`, and its own state
 -- MAGIC (`openalex.pdf.funder_award_parse_checkpoint`, `openalex.pdf.landing_page_funder_checkpoint`,
--- MAGIC `openalex.pdf.landing_page_funder_rows`)
+-- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`)
 -- MAGIC
 -- MAGIC Uses a checkpoint table with two columns:
 -- MAGIC - `window_start`: start of the range to process (set by previous run)
@@ -32,6 +32,18 @@
 -- MAGIC openalex.pdf.pdf_sentence_funder_rows WHERE kind = 'funder') s ON t.work_id = s.work_id AND t.funder_id = s.funder_id
 -- MAGIC WHEN MATCHED THEN DELETE`, and the same for `openalex.pdf.grobid_award_matches` on (paper_id, funder_id,
 -- MAGIC funder_award_id) with kind = 'award' (the limit above applies too).
+-- MAGIC
+-- MAGIC Funder names (oxjob #2373, Dec 2026): the funder of a string found in the text is the shared funder name matcher's answer
+-- MAGIC for that string and the paper's authors' countries, not the keep list row's fixed id (which named Zambia's NSTC on
+-- MAGIC Taiwanese papers). Step 3 still finds the keep list's strings. Step 3a queues each (work, string) in
+-- MAGIC `openalex.pdf.funder_claims`; the Funder Names job (19:30 UTC) stages the queue as source 'fulltext'
+-- MAGIC (`StageFulltextFunderMentions`) and answers it; the next run's staging holds the answered pairs with the matcher's funder,
+-- MAGIC so a pair is linked one run after it is found. The keep list's pair leaves only when the matcher decides the string
+-- MAGIC by a grant number or the claim's own sentence (a claim verdict), drops on a decided "none"; unsure, held or a name answered
+-- MAGIC by name alone keep the list's pair, still under step 3b (acronym twins abroad). Rows already in
+-- MAGIC `fulltext_work_funders` are not re-answered. Revert: the inverse
+-- MAGIC commit, then drop `openalex.pdf.funder_claims` (its pairs were found by runs whose windows are closed, so they
+-- MAGIC stay unlinked); pairs linked meanwhile are found with a time-travel diff of `fulltext_work_funders` (RUN.md in the kit).
 
 -- COMMAND ----------
 
@@ -486,9 +498,183 @@ LEFT ANTI JOIN suppressed_funder_windows x
 
 -- COMMAND ----------
 
+-- Step 3a (oxjob #2373): the funder of each string found is the shared funder name matcher's answer for that string and
+-- the paper's authors' countries, not the keep list row's fixed id. Each (work, string) joins a queue; the pairs the matcher
+-- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
+-- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
+-- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
+-- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 3 days), so it holds about a day's finds.
+CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
+  mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
+  all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
+-- A run that finds far more than a day's strings (a re-parse let into the window; a day is ~165K, the 18 Nov surge 444K) stops
+-- here, before the nightly matcher is asked to answer it: queue it as a priced backfill. The checkpoint does not advance.
+SELECT CASE WHEN count(*) > 2000000
+  THEN raise_error(concat('oxjob #2373: ', count(*), ' funder strings found in one run (limit 2,000,000); queue them as a ',
+    'priced backfill, not through the nightly matcher'))
+  END AS found_strings_check
+FROM openalex.pdf.funder_matches_staging;
+
+-- COMMAND ----------
+
+-- This run's finds become claims (Casey's claims table, oxjob #2373): one row per (work, sentence, organisation as printed).
+-- Each text is cut into sentences; for each place a keep-list string occurs, the claim holds the name as printed around it
+-- (the capitalised words of the same name before it, "Swedish" Medical Research Council, "Zhejiang Provincial" Natural
+-- Science Foundation of China, never across an "and" ("Oslo University Hospital and the University of Oslo" asks about the
+-- university); an "of <Name>" after it, National Cancer Institute "of Canada", and an organisation word unless the string
+-- already ends in one ("Oklahoma State University" stays itself before "Center for Water Research"); a
+-- heading or sentence word, another organisation's name ending, or an acronym other than a country's ("ERC IUT and ERDF" asks
+-- about ERDF; "EU H2020" and "US NIH" stay) cuts it), the sentence, and the grant numbers written
+-- after that name up to the next name in the sentence ("NSF grant DMR-1234567 and NIH grant R01CA123": DMR-1234567 is
+-- NSF's claim's, R01CA123 NIH's). The matcher answers each claim (the Funder Names job stages it as source 'fulltext', with
+-- its sentence and numbers); the row keeps the list's string as its funder_name. A string no sentence holds whole stays a
+-- claim of its own, with no numbers. A failed run's finds come back from the same window and are not claimed twice.
+MERGE INTO openalex.pdf.funder_claims w
+USING (
+  WITH s AS (
+    SELECT DISTINCT s.work_id, s.funder_name, s.all_sections, s.source, cp.run_cutoff,
+      regexp_replace(s.funder_name, '([\\[\\](){}+*?^$.|\\\\])', '\\\\$1') AS escaped,
+      s.funder_name RLIKE '(?i)\\b(?:Universit\\w*|College|Institut\\w*|Hospital|School|Centre|Center|Foundation|Fund|Council|Society|Association|Agency|Trust|Academy|Ministry|Department|Commission|Office|Laboratory|Programme|Program|Research)$' AS ends_with_body
+    FROM openalex.pdf.funder_matches_staging s
+    CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  ),
+  sentences AS (
+    SELECT t.work_id, t.all_sections, t.source, x.pos AS sentence_no, trim(x.col) AS sentence
+    FROM (SELECT DISTINCT work_id, all_sections, source FROM s) t
+    LATERAL VIEW posexplode(split(t.all_sections,
+      '(?<=[.!?;])(?<!\\bNo\\.)(?<!\\bNos\\.)(?<!\\bno\\.)(?<!\\bnos\\.)(?<!\\bDr\\.)(?<!\\bProf\\.)(?<!\\bInc\\.)(?<!\\bLtd\\.)(?<!\\bCo\\.)(?<!\\bal\\.)(?<!\\bvs\\.)(?<!\\bSt\\.)(?<!\\b[A-Z]\\.)\\s+(?=[A-Z(])')) x AS pos, col
+  ),
+  places AS (
+    SELECT s.work_id, s.funder_name, s.all_sections, s.source, s.run_cutoff, se.sentence_no, se.sentence, x.place
+    FROM s
+    JOIN sentences se ON se.work_id = s.work_id AND se.all_sections = s.all_sections AND se.source = s.source
+    LATERAL VIEW explode(regexp_extract_all(se.sentence, concat(
+      '((?:[A-Z][^\\s\\d,;:()\\[\\]]*\\s+(?:(?:of|for|the|de|du|des|für|&)\\s+)*){0,5}(?i:\\b', s.escaped, '\\b)',
+      '(?:\\s+of(?:\\s+the)?(?:\\s+[A-Z][\\w\\x27’-]*)+',
+      CASE WHEN s.ends_with_body THEN '' ELSE concat('|(?:\\s+(?:Research|Foundation|Fund|Council|Institute|Society|Association|',
+        'Agency|Trust|Academy|Programme|Program|Centre|Center)\\b)+') END, ')?)'), 1)) x AS place
+  ),
+  named AS (
+    SELECT p.*, instr(p.sentence, p.place) AS place_at,
+      trim(concat(
+        regexp_replace(regexp_replace(substring(p.place, 1, instr(lower(p.place), lower(p.funder_name)) - 1),
+          '^.*\\b(?:Foundation|Fund|Council|Institute|Society|Association|Agency|Trust|Academy|University|Centre|Center|Funding|Funded|Funds|Acknowledg\\w*|Supported|Support|Financial|Grants?|Projects?|Programme|Program|Inc|Ltd|The|This|These|We|Our|And|By|From|In|With|Also|(?!(?:US|USA|UK|EU)\\b)[A-Z][A-Z0-9&]+)\\b\\.?\\s*', ''),
+          '^(?:(?:of|for|and|the|de|du|des|für|&)\\s+)+', ''),
+        substring(p.place, instr(lower(p.place), lower(p.funder_name))))) AS printed_name
+    FROM places p
+    WHERE instr(lower(p.place), lower(p.funder_name)) > 0
+  ),
+  segments AS (
+    -- a claim's numbers are written after its name, up to where the next name in the sentence starts
+    -- a number printed with a space inside it stays one number ("SFRH/BD/ 64470/2009", "167 621")
+    SELECT n.work_id, n.funder_name, n.all_sections, n.source, n.run_cutoff, n.sentence, n.printed_name,
+      regexp_replace(regexp_replace(substring(n.sentence, n.place_at + length(n.place),
+        coalesce(min(o.place_at), length(n.sentence) + 1) - n.place_at - length(n.place)),
+        '(?<=[/-]) (?=[0-9A-Za-z])', ''), '\\b(\\d{1,3}) (\\d{3})\\b', concat(chr(36), '1', chr(36), '2')) AS after_name
+    FROM named n
+    LEFT JOIN (SELECT DISTINCT work_id, all_sections, source, sentence_no, place_at FROM named) o
+      ON o.work_id = n.work_id AND o.all_sections = n.all_sections AND o.source = n.source AND o.sentence_no = n.sentence_no
+      AND o.place_at >= n.place_at + length(n.place)
+    GROUP BY n.work_id, n.funder_name, n.all_sections, n.source, n.run_cutoff, n.sentence, n.printed_name, n.place_at, n.place
+  ),
+  claims AS (
+    SELECT work_id, funder_name, all_sections, source, run_cutoff, left(sentence, 2000) AS sentence,
+      CASE WHEN length(printed_name) <= 150 THEN printed_name ELSE funder_name END AS printed_name,
+      array_distinct(flatten(collect_list(filter(regexp_extract_all(after_name, '([A-Za-z0-9][A-Za-z0-9/.-]{2,}[A-Za-z0-9])', 1),
+        x -> length(regexp_replace(x, '[^0-9]', '')) >= 3 AND NOT x RLIKE '^(?:19|20)[0-9]{2}$')))) AS grant_numbers
+    FROM segments
+    GROUP BY work_id, funder_name, all_sections, source, run_cutoff, left(sentence, 2000),
+      CASE WHEN length(printed_name) <= 150 THEN printed_name ELSE funder_name END
+  ),
+  unplaced AS (
+    SELECT s.work_id, s.funder_name, s.all_sections, s.source, s.run_cutoff, left(s.all_sections, 2000) AS sentence,
+      s.funder_name AS printed_name, CAST(array() AS ARRAY<STRING>) AS grant_numbers
+    FROM s LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_name, all_sections, source FROM named) n
+      ON n.work_id = s.work_id AND n.funder_name = s.funder_name AND n.all_sections = s.all_sections AND n.source = s.source
+  )
+  SELECT concat(work_id, ':fulltext:', sha2(concat_ws('|', source, sentence, printed_name), 256)) AS mention_id, *
+  FROM (SELECT * FROM claims UNION ALL SELECT * FROM unplaced)
+) s
+ON w.work_id = s.work_id AND w.funder_name = s.funder_name AND w.printed_name = s.printed_name AND w.sentence = s.sentence
+  AND w.source = s.source AND w.all_sections = s.all_sections
+WHEN NOT MATCHED THEN INSERT (mention_id, work_id, funder_name, printed_name, sentence, grant_numbers, all_sections, source,
+  found_at, decision, decided_funder_id, decided_at)
+  VALUES (s.mention_id, s.work_id, s.funder_name, s.printed_name, s.sentence, s.grant_numbers, s.all_sections, s.source,
+  s.run_cutoff, NULL, NULL, NULL);
+
+-- COMMAND ----------
+
+-- Each claim's answer is the matcher's final answer from the last Funder Names run (funder_mention_resolution, the table
+-- every reader reads, so one precedence decides for all of them). A pair the keep list made leaves only when the matcher
+-- decides the string (the rule every reader of a list follows, matcher-legs-2 30 Nov, as epmc-leg's 3ef21004):
+-- - a funder and no hold, decided by evidence about this claim: a grant number written under it in exactly one owner's own
+--   records ('number owner') or the claim's own sentence (Funder Claim Verdicts, 'claim verdict'): 'link' to that funder. An
+--   answer from the name alone keeps the list's pair (matcher-legs-2, 30 Nov: on a blind deck the matcher's name-level moves
+--   were 28 of 34 right, the wrong ones on unique names too: "University of Oslo" to its hospital);
+-- - the claim's own sentence says it names no funder (a claim verdict of 'none' or 'not_a_funder'; a name-level 'none' alone
+--   keeps the pair: on 30 Nov it dropped the Israel Science Foundation with its grant), or a reviewed hold says the string
+--   names different bodies by country ('country_ambiguous_alias': the list's one-country id is the wrong-country error
+--   itself): 'drop';
+-- - unsure, held, or still unanswered after 14 days: 'keep', the list's own pair, as today;
+-- - not staged yet, or the matcher has stored no answer yet: stays queued (NULL).
+-- A decision holds once made, so a run retried after the matcher's next run never links a second funder for the same string.
+MERGE INTO openalex.pdf.funder_claims w
+USING (
+  WITH q AS (
+    SELECT mention_id, funder_name, min(found_at) AS found_at FROM openalex.pdf.funder_claims GROUP BY mention_id, funder_name
+  ),
+  a AS (
+    SELECT q.mention_id, q.funder_name, q.found_at, r.mention_id AS answered, r.funder_id, r.hold_reason, r.matcher_status,
+      r.resolution_path,
+      r.funder_id IS NOT NULL AND r.hold_reason IS NULL AND r.resolution_path IN ('number owner', 'claim verdict') AS links,
+      CAST(regexp_extract(k.id, 'F(\\d+)', 1) AS BIGINT) AS list_funder_id
+    FROM q
+    LEFT JOIN openalex.funders.funder_mention_resolution r ON r.mention_id = q.mention_id
+    LEFT JOIN openalex.common.funder_names_keep k ON k.name = q.funder_name
+  )
+  SELECT a.mention_id, a.funder_name, cp.run_cutoff,
+    CASE
+      WHEN a.links THEN 'link'
+      WHEN (a.resolution_path = 'claim verdict' AND a.matcher_status IN ('none', 'not_a_funder'))
+        OR a.hold_reason = 'country_ambiguous_alias' THEN 'drop'
+      WHEN a.funder_id IS NOT NULL AND a.hold_reason IS NULL THEN 'keep'
+      WHEN (a.answered IS NULL OR a.matcher_status IS NULL) AND a.found_at >= cp.run_cutoff - INTERVAL 14 DAYS
+        THEN CAST(NULL AS STRING)
+      ELSE 'keep'
+    END AS decision,
+    CASE WHEN a.links THEN a.funder_id ELSE a.list_funder_id END AS funder_id
+  FROM a CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+) d
+ON w.mention_id = d.mention_id AND w.funder_name = d.funder_name
+WHEN MATCHED AND w.decision IS NULL THEN UPDATE SET w.decision = d.decision,
+  w.decided_funder_id = CASE WHEN d.decision IN ('link', 'keep') THEN d.funder_id END, w.decided_at = d.run_cutoff;
+
+-- COMMAND ----------
+
+-- This run's staging: step 3's table (same columns) now holds the queued pairs the matcher answered, with its funder, of
+-- works whose strings are all decided: a work's strings go through steps 3c-5 together, as they were found, so "only a
+-- funding sentence (or a landing page) gave this pair" (steps 3c, 4a, 4b) still compares all of them. The string stays the
+-- row's funder_name (End 2 End serves a row while its string is on the keep list); the display name, ROR and DOI are the
+-- answer's own.
+INSERT OVERWRITE openalex.pdf.funder_matches_staging
+SELECT DISTINCT w.work_id, w.all_sections, w.funder_name, fa.display_name AS funder_display_name,
+  concat('https://openalex.org/F', w.decided_funder_id) AS funder_id, w.decided_funder_id AS funder_id_numeric,
+  fa.ids.ror AS ror_id, fa.ids.doi AS doi, w.source
+FROM openalex.pdf.funder_claims w
+LEFT ANTI JOIN (SELECT DISTINCT work_id FROM openalex.pdf.funder_claims WHERE decision IS NULL) u ON u.work_id = w.work_id
+LEFT JOIN openalex.funders.funders_api fa ON fa.id = w.decided_funder_id
+WHERE w.decision IN ('link', 'keep') AND w.decided_funder_id IS NOT NULL;
+
+-- COMMAND ----------
+
 -- Step 3b (oxjob #473): distrust a funder matched only by acronyms that an unrelated active ROR organisation abroad
 -- also uses, when no author is from the funder's country and one is from that organisation's. Crossref rule 1's test
--- (#1890) with the twins read from ROR. Step 4 skips these pairs; step 5 still matches their award numbers.
+-- (#1890) with the twins read from ROR. Step 4 skips these pairs; step 5 still matches their award numbers. It guards the
+-- matcher's links too (oxjob #2373): on a blind deck of 30 Nov, 17 of 19 matcher links it would have removed were the twin.
 CREATE OR REPLACE TEMP VIEW distrusted_acronym_matches AS
 WITH ror_family AS (
   SELECT ror_id AS ror, related_ror_id AS related FROM openalex.institutions.ror_relationships
@@ -885,6 +1071,33 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- COMMAND ----------
 
+-- Step 6c (oxjob #2373): the pairs of works whose strings were all decided leave the queue (linked by step 4 or dropped),
+-- and so do strings still unanswered after 14 days (the matcher answers a string the night after it is found; step 6d
+-- fails the run when strings wait past 3 days). It runs before step 6, so a run that fails earlier leaves the queue as it
+-- was and the next run takes the same pairs again.
+SELECT count_if(w.decision = 'link' AND u.work_id IS NULL) AS linked, count_if(w.decision = 'keep' AND u.work_id IS NULL) AS kept_the_lists,
+  count_if(w.decision = 'drop' AND u.work_id IS NULL) AS dropped,
+  count_if(w.decision IS NOT NULL AND u.work_id IS NOT NULL) AS decided_held_with_their_work,
+  count_if(w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 14 DAYS) AS expired,
+  count_if(w.decision IS NULL AND w.found_at >= cp.run_cutoff - INTERVAL 14 DAYS) AS still_waiting
+FROM openalex.pdf.funder_claims w
+CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+LEFT JOIN (SELECT DISTINCT work_id FROM openalex.pdf.funder_claims WHERE decision IS NULL) u ON u.work_id = w.work_id;
+
+-- COMMAND ----------
+
+MERGE INTO openalex.pdf.funder_claims w
+USING (
+  SELECT q.work_id, bool_and(q.decision IS NOT NULL) AS decided, max(cp.run_cutoff) AS run_cutoff
+  FROM openalex.pdf.funder_claims q
+  CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  GROUP BY q.work_id
+) d
+ON w.work_id = d.work_id AND (d.decided OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS))
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
 -- Step 6: Advance checkpoint — promote run_cutoff to window_start
 UPDATE openalex.pdf.funder_award_parse_checkpoint
 SET window_start = run_cutoff;
@@ -894,3 +1107,16 @@ SET window_start = run_cutoff;
 -- Step 6b (oxjob #2215): the landing pages of this run are done
 UPDATE openalex.pdf.landing_page_funder_checkpoint
 SET done_through_ts = run_through_ts, done_through_id = run_through_id;
+
+-- COMMAND ----------
+
+-- Step 6d (oxjob #2373): the matcher answers a found string the night after it is found. More than 1,000 strings unanswered
+-- for over 3 days means the Funder Names job is failing or a name is stuck, and step 6c drops them unanswered at 14 days: the
+-- run fails here, after its writes, so the failure email says so.
+SELECT CASE WHEN count(*) > 1000
+  THEN raise_error(concat('oxjob #2373: ', count(*), ' found funder strings (', count(DISTINCT w.funder_name),
+    ' distinct) unanswered by the funder name matcher for more than 3 days; check the Funder Names job'))
+  END AS queue_check
+FROM openalex.pdf.funder_claims w
+CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+WHERE w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 3 DAYS;

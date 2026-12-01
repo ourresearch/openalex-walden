@@ -12,6 +12,13 @@ name_key = _m.funder_name_key
 loose_key = _m.funder_loose_key
 skeleton_key = _m.funder_skeleton_key
 repair = _m.funder_repair
+CONNECTORS = _m._LOOSE_STOP      # the loose key's connector words ("and", "of", "de", "da", ...)
+
+
+def connector_free(text):
+    """The name key with the loose key's connector words dropped, and nothing else changed (no plurals made singular, no
+    country adjective made a country): "Ministério da Educação e da Ciência" and "Ministério da Educação e Ciência" agree."""
+    return " ".join(t for t in (name_key(repair(text or "")) or "").split() if t not in CONNECTORS)
 
 
 def order_key(loose):

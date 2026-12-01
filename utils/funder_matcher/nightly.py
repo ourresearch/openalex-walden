@@ -10,7 +10,10 @@ first, capped at max_names; or (queue_table) a given list of (qid, name, countri
 by rule where decide.route says so; embed only the names bound for the LLM, while budget remains; ask the LLM picker in batches
 until max_usd (estimated) or llm_deadline_min; MERGE. Names a budget or deadline cut, a failed embedding, and replies that failed
 or could not be read get no row and wait for the next night; after MAX_ATTEMPTS failed asks a name is stored as 'llm_failed'
-(no answer) so it stops coming back. An answer's key includes the owners' countries it was decided against: when the catalogue
+(no answer) so it stops coming back. Before all that, the sentence picker (sentence.py, run_sentences): paper-text mentions with a
+context row whose name two or more funders own and whose sentence tells them apart get a bounded key, 's:' + signature, in
+funder_mention_signature; each new key is asked once (at most sentence_reserve_min minutes of LLM time) and stored as one more
+row of the answers table; the name-level asks then get the rest of max_minutes. An answer's key includes the owners' countries it was decided against: when the catalogue
 changes them, the name is asked again and readers take the latest answer that matches.
 """
 import dataclasses
@@ -20,6 +23,7 @@ from collections import Counter, defaultdict
 
 from . import decide as D
 from . import dense as E
+from . import sentence as SP
 from .index import Index
 
 MAX_ATTEMPTS = 3
@@ -35,14 +39,25 @@ class Tables:
     holds: str = "openalex.funders.funder_resolver_holds"
     name_table: str = "openalex.funders.funder_resolver_name_table"
     mentions: str = "openalex.funders.funder_mentions"
+    context: str = "openalex.funders.funder_mention_context"         # paper text: a mention's sentence and keep-list string
     author_countries: str = "openalex.funders.funder_mention_author_countries"
     rules: str = "openalex.funders.funder_resolver_rules"          # the resolver's first and second pass, per mention
     final: str = "openalex.funders.funder_mention_resolution"      # what the readers read: written by write_final()
+    numbers: str = "openalex.funders.funder_mention_numbers"
+    registry: str = "openalex.funders.funder_registry_keys"
     name_key_fn: str = "openalex.funders.funder_name_key"
     funders_api: str = "openalex.funders.funders_api"
     ror: str = "openalex.institutions.ror"
     embeddings: str = "openalex.funders.funder_name_embeddings"
     answers: str = "openalex.funders.funder_name_answers"
+    # the sentence picker (sentence.py): each paper-text mention's bounded key, rebuilt every run; titles for its prompt
+    signature: str = "openalex.funders.funder_mention_signature"
+    works: str = "openalex.works.openalex_works"
+    # the claim verdicts (claims.py, its own job after Funder Names; final.py step 1d): one append-only table, and the tagger's
+    # queue for each claim's first night (found_at)
+    verdicts: str = "openalex.funders.funder_claim_verdicts"
+    claims: str = "openalex.pdf.funder_claims"
+    keep_list: str = "openalex.common.funder_names_keep"    # the keep list: a paper-text string's one fixed funder id
 
 
 ANSWERS_DDL = """CREATE TABLE IF NOT EXISTS {t} (
@@ -56,7 +71,8 @@ CHUNK_SCHEMA = ("name_key STRING, context_key STRING, name STRING, countries ARR
 
 def ctx_match(a, cc):
     """Does answer row `a` apply to a mention whose authors' countries are the sorted array `cc`? The one formula for readers,
-    the final step and the queue (decide.context_key writes it)."""
+    the final step and the queue (decide.context_key writes it). A sentence answer's key ('s:...', sentence.py) never equals '*'
+    or a list of country codes, so this formula never reads one: only final.py's join on the mention's own signature does."""
     return (f"({a}.context_key = '*' OR {a}.context_key = CASE WHEN array_contains({a}.owner_countries, 'ALL') THEN array_join({cc}, ',') "
             f"ELSE array_join(array_sort(array_intersect({cc}, {a}.owner_countries)), ',') END)")
 
@@ -176,8 +192,10 @@ def _group(ix, rows, holds=None, S=None, table=None):
     for r in rows:
         ctx, oc = D.context_key(ix, rep[r["nk"]], r["cc"], holds, S, table)
         it = items.setdefault((r["nk"], ctx), {"name_key": r["nk"], "context_key": ctx, "owner_countries": oc, "mode_name": rep[r["nk"]],
-                                              "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": []})
+                                              "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": [], "ls": Counter()})
         it["spell"][r["name"]] += r["n"]
+        if r.get("ls"):
+            it["ls"][r["ls"]] += r["n"]
         it["cc"][tuple(r["cc"])] += r["n"]
         it["ids"].update(r.get("ids") or {})
         it["mentions"] += r["n"]
@@ -188,6 +206,7 @@ def _group(ix, rows, holds=None, S=None, table=None):
         it["name"] = it["spell"].most_common(1)[0][0]
         it["countries"] = list(it["cc"].most_common(1)[0][0])
         it["rule_ids"] = [f for f, _ in it["ids"].most_common(5)]
+        it["also"] = it["ls"].most_common(1)[0][0] if it["ls"] else None     # the commonest list string (paper text only)
         out.append(it)
     return sorted(out, key=lambda x: (-x["mentions"], x["name_key"], x["context_key"]))
 
@@ -199,7 +218,8 @@ def _drop_done(env, target, items):
         return items
     env.temp_view("fm_q_keys", sorted({(i["name_key"],) for i in items}), "name_key STRING")
     rows = env.sql(f"SELECT a.name_key, a.context_key, a.owner_countries FROM {target} a JOIN fm_q_keys q ON q.name_key = a.name_key")
-    done = {(r["name_key"], r["context_key"], tuple(r["owner_countries"] or ())) for r in rows}
+    # a sentence answer ('s:' key) answers only the mentions carrying that signature: it never counts as a name-level answer
+    done = {(r["name_key"], r["context_key"], tuple(r["owner_countries"] or ())) for r in rows if not SP.is_sentence_key(r["context_key"])}
     star = {nk for nk, ctx, _ in done if ctx == "*"}
     by_country = {nk for nk, ctx, _ in done if ctx != "*"}
     return [i for i in items if (i["name_key"], i["context_key"], tuple(i["owner_countries"])) not in done and i["name_key"] not in star
@@ -216,14 +236,18 @@ def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None)
     rule = ", ".join(f"CASE WHEN {weak} THEN NULL ELSE res.{c} END" if c in ("funder_id", "starts_funder_id") else f"res.{c}"
                      for c in RULE_COLS if c in cols) or "CAST(NULL AS BIGINT)"
     anti = f"LEFT ANTI JOIN {target} a ON a.name_key = g.nk AND {ctx_match('a', 'g.cc')}" if env.exists(target) else ""
+    has_ls = S.list_string and env.exists(T.context) and "list_string" in {
+        r["col_name"] for r in env.sql(f"DESCRIBE {T.context}") if r.get("col_name")}
+    ls, ls_join = (("nullif(trim(x.list_string), '')", f"LEFT JOIN {T.context} x ON x.mention_id = f.mention_id") if has_ls
+                   else ("CAST(NULL AS STRING)", ""))
     groups = env.sql(f"""
-WITH m AS (SELECT work_id, trim(funder_name) nm, name_key nk FROM {T.mentions}
-           WHERE funder_name IS NOT NULL AND trim(funder_name) <> '' AND name_key IS NOT NULL AND name_key <> ''),
+WITH m AS (SELECT f.work_id, trim(f.funder_name) nm, f.name_key nk, {ls} ls FROM {T.mentions} f {ls_join}
+           WHERE f.funder_name IS NOT NULL AND trim(f.funder_name) <> '' AND f.name_key IS NOT NULL AND f.name_key <> ''),
 wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
        JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
-j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
-g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n FROM j GROUP BY k, cc)
-SELECT g.k, g.nk, g.cc, g.nm, g.n FROM g {anti} ORDER BY g.n DESC, g.k, g.cc LIMIT {int(max_names) * 3}""")
+j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
+g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls FROM j GROUP BY k, cc)
+SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls FROM g {anti} ORDER BY g.n DESC, g.k, g.cc LIMIT {int(max_names) * 3}""")
     if not groups:
         return []
     env.temp_view("fm_queue_keys", [(g["k"], list(g["cc"] or [])) for g in groups], "k STRING, cc ARRAY<STRING>")
@@ -237,16 +261,18 @@ SELECT j.k, j.cc, x fid, count(*) c FROM j JOIN fm_queue_keys q ON q.k = j.k AND
 JOIN {T.rules} res ON res.mention_id = j.mention_id
 LATERAL VIEW explode(filter(array({rule}), v -> v IS NOT NULL)) e AS x GROUP BY 1, 2, 3"""):
         ids[(r["k"], tuple(r["cc"] or ()))][int(r["fid"])] = int(r["c"])
-    rows = [{"nk": g["nk"], "name": g["nm"], "cc": list(g["cc"] or []), "n": int(g["n"]), "ids": ids.get((g["k"], tuple(g["cc"] or ())), {})}
-            for g in groups]
+    rows = [{"nk": g["nk"], "name": g["nm"], "cc": list(g["cc"] or []), "n": int(g["n"]), "ids": ids.get((g["k"], tuple(g["cc"] or ())), {}),
+             "ls": g.get("ls")} for g in groups]
     return _drop_done(env, target, _group(ix, rows, holds, S, table))[:int(max_names)]
 
 
 def queue_from_table(env, T, ix, table, target, holds=None, S=None, name_table=None):
     """A given list: qid, name, countries, rule_ids (test sets). qid -> answer key goes to <target>_qkeys."""
-    rows = env.sql(f"SELECT qid, name, countries, rule_ids, {T.name_key_fn}(trim(name)) nk FROM {table} WHERE trim(name) <> ''")
+    has_ls = S is not None and S.list_string and "list_string" in {r["col_name"] for r in env.sql(f"DESCRIBE {table}") if r.get("col_name")}
+    rows = env.sql(f"SELECT qid, name, countries, rule_ids, {'list_string' if has_ls else 'CAST(NULL AS STRING) list_string'}, "
+                   f"{T.name_key_fn}(trim(name)) nk FROM {table} WHERE trim(name) <> ''")
     rows = [{"nk": r["nk"] or "", "name": r["name"].strip(), "cc": sorted(r["countries"] or []), "n": 1, "qid": r["qid"],
-             "ids": {int(x): 1 for x in (r["rule_ids"] or [])}} for r in rows]
+             "ids": {int(x): 1 for x in (r["rule_ids"] or [])}, "ls": r.get("list_string")} for r in rows]
     items = _group(ix, [r for r in rows if r["nk"]], holds, S, name_table)
     keys = [(q, i["name_key"], i["context_key"]) for i in items for q in i["qids"]]
     if keys:
@@ -254,6 +280,185 @@ def queue_from_table(env, T, ix, table, target, holds=None, S=None, name_table=N
         env.temp_view("fm_qkeys", keys, "qid STRING, name_key STRING, context_key STRING")
         env.execute(f"MERGE INTO {target}_qkeys t USING fm_qkeys s ON t.qid = s.qid WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *")
     return _drop_done(env, target, items)
+
+
+# ---------------------------------------------------------------------------------------------------------------------------
+# the sentence picker (sentence.py; final.py step 1c): paper text only, a bounded key per (name key, signature)
+# ---------------------------------------------------------------------------------------------------------------------------
+
+SIGNATURE_SCHEMA = ("mention_id STRING, source STRING, work_id BIGINT, name_key STRING, name STRING, list_string STRING, "
+                    "context_key STRING, owner_countries ARRAY<STRING>")
+
+
+SIG_BUCKETS = 256             # the input is split by hash of mention id; the driver holds one batch of buckets at a time
+SIG_BATCH = 25000             # rows a batch (~0.7 KB each in the driver, measured: ~20 MB)
+SIG_MAX_ROWS = 1000000        # ~40x a night's 25,809 (30 Nov); more is a re-parse wave, not a night: stop and say so
+
+
+def build_signatures(env, T, ix, S, log=print):
+    """Rebuild funder_mention_signature from tonight's mentions: one row per mention that is source 'fulltext', has a
+    funder_mention_context row with a sentence, carries a name (or list string) two or more funders own, and whose sentence
+    gives a signature. Every other mention gets no row, so final.py reads its name-level answer as before. A mention with a
+    grant number keeps its key: in final.py the number owner (step 1b) goes first, and where it declines, the key answers. Those candidates are written once to <signature>_input, keyed in the driver a batch of hash buckets at a
+    time (at most ~SIG_BATCH rows held), into <signature>_build, which then replaces the table whole (restart-safe: a failed run
+    leaves last night's table). Over SIG_MAX_ROWS candidates it raises before keying anything. -> rows written."""
+    inp, build = T.signature + "_input", T.signature + "_build"
+    env.execute(f"CREATE OR REPLACE TABLE {build} ({SIGNATURE_SCHEMA}, built_at TIMESTAMP)")
+    n_rows = 0
+    if env.exists(T.context):
+        has_ls = S.list_string and "list_string" in {r["col_name"] for r in env.sql(f"DESCRIBE {T.context}") if r.get("col_name")}
+        ls = "coalesce(trim(x.list_string), '')" if has_ls else "''"
+        base = (f"FROM {T.mentions} f JOIN {T.context} x ON x.mention_id = f.mention_id WHERE f.source = 'fulltext' AND "
+                f"f.name_key IS NOT NULL AND f.name_key <> '' AND trim(coalesce(f.funder_name, '')) <> '' AND trim(coalesce(x.sentence, '')) <> ''")
+        names = env.sql(f"SELECT DISTINCT trim(f.funder_name) nm, {ls} ls {base}")
+        shared = [(r["nm"], r["ls"]) for r in names if len(SP.owners(ix, r["nm"], r["ls"] or None)) >= 2]
+        if shared:
+            env.temp_view("fm_sig_names", shared, "nm STRING, ls STRING")
+            # the authors' countries ride along: they are the key's third part (the picker's prompt shows them)
+            env.execute(f"""CREATE OR REPLACE TABLE {inp} AS
+SELECT f.mention_id, f.work_id, f.name_key, trim(f.funder_name) nm, {ls} ls, x.sentence, coalesce(wc.cc, array()) cc,
+  pmod(xxhash64(f.mention_id), {SIG_BUCKETS}) part
+{base.replace(" WHERE ", f" LEFT JOIN (SELECT work_id, array_sort(collect_set(country_code)) cc FROM {T.author_countries} GROUP BY work_id) wc ON wc.work_id = f.work_id WHERE ", 1)}
+  AND (trim(f.funder_name), {ls}) IN (SELECT nm, ls FROM fm_sig_names)""")
+            parts = sorted((int(r["part"]), int(r["n"])) for r in env.sql(f"SELECT part, count(*) n FROM {inp} GROUP BY part"))
+            total = sum(n for _, n in parts)
+            if total > SIG_MAX_ROWS:
+                raise RuntimeError(f"sentence picker: {total:,} paper-text mentions to key tonight (limit {SIG_MAX_ROWS:,}, a night is ~26K): "
+                                   f"a re-parse wave; run it as a priced backfill, or set sentence_picker=false for this run")
+            batches, cur, size = [], [], 0
+            for p, n in parts:
+                if cur and size + n > SIG_BATCH:
+                    batches.append(cur)
+                    cur, size = [], 0
+                cur.append(p)
+                size += n
+            if cur:
+                batches.append(cur)
+            for ps in batches:
+                rows, memo = [], {}
+                for r in env.sql(f"SELECT mention_id, work_id, name_key, nm, ls, sentence, cc FROM {inp} WHERE part IN ({', '.join(map(str, ps))})"):
+                    k = (r["nm"], r["ls"], r["sentence"], tuple(r["cc"] or ()))
+                    if k not in memo:
+                        own = SP.owners(ix, r["nm"], r["ls"] or None)
+                        memo[k] = (SP.signature(ix, r["nm"], r["sentence"], r["ls"] or None, list(r["cc"] or ())),
+                                   sorted({ix.country(f) for f in own} - {None}))
+                    sig, oc = memo[k]
+                    if sig:
+                        rows.append((r["mention_id"], "fulltext", r["work_id"], r["name_key"], r["nm"], r["ls"] or None, sig, oc))
+                if rows:
+                    env.temp_view("fm_signature", rows, SIGNATURE_SCHEMA)
+                    env.execute(f"INSERT INTO {build} SELECT *, current_timestamp() AS built_at FROM fm_signature")
+                n_rows += len(rows)
+            log(f"sentence keys: {total:,} candidates in {len(batches):,} batches")
+    env.execute(f"CREATE OR REPLACE TABLE {T.signature} AS SELECT * FROM {build}")
+    log(f"sentence keys: {n_rows:,} mentions keyed")
+    return n_rows
+
+
+def queue_sentences(env, T, target, max_names):
+    """(name key, 's:' key, owners' countries) groups in funder_mention_signature with no stored answer of exactly that key,
+    most mentions first; each with its representative mention (the smallest mention id: deterministic), that mention's
+    sentence, title and authors' countries, for the prompt."""
+    anti = (f"LEFT ANTI JOIN {target} a ON a.name_key = g.name_key AND a.context_key = g.context_key AND "
+            f"a.owner_countries = g.owner_countries") if env.exists(target) else ""
+    groups = env.sql(f"""
+WITH g AS (SELECT name_key, context_key, owner_countries, count(*) n, min(mention_id) rep FROM {T.signature}
+           GROUP BY name_key, context_key, owner_countries)
+SELECT g.name_key, g.context_key, g.owner_countries, g.n, g.rep FROM g {anti}
+ORDER BY g.n DESC, g.name_key, g.context_key LIMIT {int(max_names)}""")
+    if not groups:
+        return []
+    env.temp_view("fm_sq_rep", [(g["rep"],) for g in groups], "mention_id STRING")
+    rep = {r["mention_id"]: r for r in env.sql(f"""
+WITH r AS (SELECT s.mention_id, s.work_id, s.name, s.list_string FROM {T.signature} s JOIN fm_sq_rep q ON q.mention_id = s.mention_id),
+wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
+       JOIN (SELECT DISTINCT work_id FROM r) w ON w.work_id = a.work_id GROUP BY a.work_id)
+SELECT r.mention_id, r.name, r.list_string, x.sentence, t.title, wc.cc FROM r JOIN {T.context} x ON x.mention_id = r.mention_id
+LEFT JOIN (SELECT id, title FROM {T.works} WHERE id IN (SELECT work_id FROM r)) t ON t.id = r.work_id LEFT JOIN wc ON wc.work_id = r.work_id""")}
+    out = []
+    for g in groups:
+        r = rep.get(g["rep"])
+        if r is None:
+            continue
+        out.append({"name_key": g["name_key"], "context_key": g["context_key"], "owner_countries": list(g["owner_countries"] or []),
+                    "name": r["name"], "also": r["list_string"], "countries": sorted(r["cc"] or []), "title": r["title"],
+                    "sentence": r["sentence"], "mentions": int(g["n"])})
+    return out
+
+
+def sentence_version(S):
+    return f"s1/{D.LLM_ENDPOINT}/{SP.PICK_VERSION}/{S.tag()}"
+
+
+def run_sentences(env, T, S, ix, target, att, tier, max_names, deadline, llm_batch, llm_parallel, max_usd, spent, llm_s,
+                  log=print):
+    """The picker's night: rebuild the keys, ask each new key once (the picker sees the representative sentence and the owners'
+    cards), store one row per key with context_key 's:...'. The same backing check as any LLM pick; failed or unread replies get no
+    row and are asked again, at most MAX_ATTEMPTS times. -> (totals, spent, llm_s)."""
+    totals = Counter()
+    build_signatures(env, T, ix, S, log)
+    items = queue_sentences(env, T, target, max_names)
+    mv = sentence_version(S)
+    log(f"sentence queue: {len(items):,} keys to answer -> {target}; matcher_version {mv}")
+    asks = []
+    for it in items:
+        also = it["also"] if S.list_string else None
+        cands = SP.pick_cands(ix, SP.owners(ix, it["name"], also), it["countries"])
+        asks.append((it, cands, SP.pick_prompt(ix, it["name"], it["countries"], it["title"], it["sentence"], cands)))
+    tried = _attempts(env, att, [(a[0]["name_key"], a[0]["context_key"], tuple(a[0]["owner_countries"])) for a in asks])
+    row = lambda it, ids, st, dec, cands, why, llm=None: (it["name_key"], it["context_key"], it["name"], it["countries"], it["owner_countries"],
+                                                         [int(x) for x in ids], st, dec, [int(x) for x in cands], why, it["mentions"], tier, mv,
+                                                         [int(x) for x in llm] if llm is not None else None)
+    for b0 in range(0, len(asks), llm_batch):
+        B = asks[b0:b0 + llm_batch]
+        est = D.estimate_usd([p for _, _, p in B])
+        why = ("spend" if spent + est > max_usd else "the sentence phase's LLM minutes" if llm_s / 60 >= deadline[0]
+               else "max_minutes" if time.time() >= deadline[1] else None)
+        if why:
+            totals["sentence_cut"] += len(asks) - b0
+            log(f"  sentence: stop ({why}: spent ${spent:.2f} of {max_usd}, {llm_s / 60:.1f} of {deadline[0]:.0f} LLM min); "
+                f"{len(asks) - b0:,} keys wait for the next night")
+            break
+        t = time.time()
+        got = ask_llm(env, [(str(k), p) for k, (_, _, p) in enumerate(B)], llm_parallel)
+        llm_s += time.time() - t
+        spent += D.estimate_usd([p for _, _, p in B], sum(len(got.get(str(k), (None,))[0] or "") for k in range(len(B))))
+        rows, failed = [], []
+        for k, (it, cands, _) in enumerate(B):
+            reply, err = got.get(str(k), (None, "no row"))
+            st, ids, why = D.parse(reply, cands) if not err else ("error", [], "")
+            if ids:
+                ids = D.collapse(ix, ids)
+                st = "match" if len(ids) == 1 else st
+            if st in ("error", "unparsed"):
+                totals["sentence_" + st] += 1
+                key = (it["name_key"], it["context_key"], tuple(it["owner_countries"]))
+                n = tried.get(key, 0) + 1
+                if n >= MAX_ATTEMPTS:
+                    rows.append(row(it, [], st, "llm_failed", cands, (err or reply or "")[:200]))
+                else:
+                    failed.append((it["name_key"], it["context_key"], it["owner_countries"], n, (err or reply or "")[:500]))
+                continue
+            also = it["also"] if S.list_string else None
+            backed = [i for i in ids if D.supported(ix, it["name"], it["countries"], [], [i], also)] if S.llm_needs_support else ids
+            if ids and not backed:
+                rows.append(row(it, [], st, "held_unsupported", cands, why, ids))
+            else:
+                rows.append(row(it, backed, st, "sentence", cands, why, ids))
+        for r in rows:
+            totals["sentence:" + (r[6] if r[7] == "sentence" else r[7])] += 1
+        if failed:
+            env.temp_view("fm_attempts", failed, "name_key STRING, context_key STRING, owner_countries ARRAY<STRING>, n INT, last_error STRING")
+            env.execute(f"""MERGE INTO {att} t USING fm_attempts s
+ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countries = s.owner_countries
+WHEN MATCHED THEN UPDATE SET n = s.n, last_error = s.last_error, last_at = current_timestamp()
+WHEN NOT MATCHED THEN INSERT (name_key, context_key, owner_countries, n, last_error, last_at) VALUES (s.name_key, s.context_key, s.owner_countries, s.n, s.last_error, current_timestamp())""")
+        if rows:
+            env.temp_view("fm_chunk", rows, CHUNK_SCHEMA)
+            env.execute(f"""MERGE INTO {target} t USING (SELECT *, current_timestamp() AS run_at FROM fm_chunk) s
+ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countries = s.owner_countries WHEN NOT MATCHED THEN INSERT *""")
+        log(f"  sentence: {len(B):,} keys in {time.time() - t:.0f}s; ${spent:.2f} so far (estimate); {dict(totals)}")
+    return totals, spent, llm_s
 
 
 # ---------------------------------------------------------------------------------------------------------------------------
@@ -270,7 +475,8 @@ def ask_llm(env, prompts, parallel):
 
 
 def version(S):
-    sha = hashlib.sha256((D.HEAD + D.PROGRAMME[True] + D.PROGRAMME[False]).encode()).hexdigest()[:8]
+    # the prompt as this run writes it (shared_prior off: call 3's line, so the hash is the one before the switch existed)
+    sha = hashlib.sha256((D.HEAD.replace("{country}", D.COUNTRY[S.shared_prior]) + D.PROGRAMME[True] + D.PROGRAMME[False]).encode()).hexdigest()[:8]
     return f"v1/{D.LLM_ENDPOINT}/{sha}/{S.tag()}"
 
 
@@ -284,7 +490,13 @@ def _attempts(env, att, keys):
 
 
 def run(env, T, S, max_names=60000, max_minutes=40.0, chunk=2000, llm_batch=1000, llm_parallel=64, max_usd=25.0,
-        llm_deadline_min=30.0, dry_run=False, queue_table="", target_table="", tier="nightly", refresh_cache=None, log=print):
+        llm_deadline_min=30.0, dry_run=False, queue_table="", target_table="", tier="nightly", refresh_cache=None,
+        sentence_reserve_min=10.0, log=print):
+    """Order, with the sentence picker on (not for a test list): the sentence keys are built and asked first, for at most
+    sentence_reserve_min minutes of LLM time (fewer when fewer keys wait, none when none wait), then the name-level asks run
+    with all the time left to max_minutes. The keys need only the Index, the context rows, the authors' countries and the
+    number-owner inputs, never the night's name-level answers, so nothing waits on the order (pdf-leg's run 3, 30 Nov: with
+    the keys last, 15,689 name-level asks used the whole 45 minutes and all 1,473 keys waited a night)."""
     t0 = time.time()
     target = T.answers + "_dryrun" if dry_run else T.answers
     if queue_table:
@@ -305,11 +517,17 @@ def run(env, T, S, max_names=60000, max_minutes=40.0, chunk=2000, llm_batch=1000
                 f"last_error STRING, last_at TIMESTAMP)")
     if dry_run and not queue_table:
         env.execute(f"TRUNCATE TABLE {target}")
+    totals, spent, llm_s = Counter(), 0.0, 0.0
+    # the sentence picker first (paper text with a context row only): its keys are known before any name-level ask
+    if S.sentence_picker and not queue_table:
+        TS = dataclasses.replace(T, signature=T.signature + "_dryrun") if dry_run else T     # a dry run writes no live table
+        st, spent, _ = run_sentences(env, TS, S, ix, target, att, tier, max_names, (float(sentence_reserve_min), t0 + max_minutes * 60),
+                                     llm_batch, llm_parallel, max_usd, spent, 0.0, log=log)
+        totals.update(st)
     items = (queue_from_table(env, T, ix, queue_table, target, holds, S, table) if queue_table
              else queue_nightly(env, T, ix, target, max_names, holds, S, table))
     mv = version(S)
     log(f"queue: {len(items):,} names (with context) to answer -> {target}; matcher_version {mv}")
-    totals, spent, llm_s = Counter(), 0.0, 0.0
     for c0 in range(0, len(items), chunk):
         if (time.time() - t0) / 60 >= max_minutes:
             log(f"stop: max_minutes {max_minutes:.0f}; {len(items) - c0:,} names wait for the next night")
@@ -338,7 +556,7 @@ def run(env, T, S, max_names=60000, max_minutes=40.0, chunk=2000, llm_batch=1000
             if q is None:                    # a failed embedding is retried next night, never stored as "none" (finding 3)
                 totals["embed_failed"] += 1
                 continue
-            cands = D.candidates(ix, it["name"], it["countries"], it["rule_ids"], dense.topk(q, 10), S)
+            cands = D.candidates(ix, it["name"], it["countries"], it["rule_ids"], dense.topk(q, 10), S, it.get("also"))
             if not cands:
                 rows.append(row(it, [], "none", "no_candidates", [], None))
                 continue
@@ -373,7 +591,8 @@ def run(env, T, S, max_names=60000, max_minutes=40.0, chunk=2000, llm_batch=1000
                     else:
                         failed.append((it["name_key"], it["context_key"], it["owner_countries"], n, (err or reply or "")[:500]))
                     continue
-                backed = [i for i in ids if D.supported(ix, it["name"], it["countries"], it["rule_ids"], [i])] if S.llm_needs_support else ids
+                also = it.get("also") if S.list_string else None
+                backed = [i for i in ids if D.supported(ix, it["name"], it["countries"], it["rule_ids"], [i], also)] if S.llm_needs_support else ids
                 if ids and not backed:
                     rows.append(row(it, [], st, "held_unsupported", cands, why, ids))      # the pick is kept, not served
                 else:   # only the backed funders are served (an unbacked one listed first must not be the one served)
@@ -398,14 +617,32 @@ ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countri
     return totals
 
 
-def write_final(env, T, dry_run=False, log=print):
+def write_final(env, T, dry_run=False, number_owner=True, sentence_picker=False, list_string=True, claim_verdicts=True, since=None,
+                log=print):
     """Each mention's final answer for the readers (final.py): the rules, the matcher's stored answers, the precedence. Runs
     even when the matcher's run failed (the notebook calls it in a finally), so a failure means the rules' answers for names
-    not yet answered, never last night's table. Checks: one row per mention, the same mentions as the rules."""
+    not yet answered, never last night's table. Checks: one row per mention, the same mentions as the rules. list_string: the
+    number owner also looks under the owners of a paper-text name's keep-list string (funder_mention_context). claim_verdicts
+    (step 1d): paper-text claims on a shared name first found on or after `since` read their verdict (claims.py's job, which
+    runs after this statement: a claim's first night writes it pending)."""
     from .final import final_sql
     target, answers = (T.final + "_dryrun", T.answers + "_dryrun") if dry_run else (T.final, T.answers)
     env.execute(ANSWERS_DDL.format(t=answers))
-    env.execute(final_sql(T.rules, T.mentions, T.author_countries, answers, target, T.catalogue))
+    sigt = T.signature + "_dryrun" if dry_run else T.signature
+    sig = sigt if sentence_picker and env.exists(sigt) else None
+    ctx = T.context if list_string and env.exists(T.context) and "list_string" in {
+        r["col_name"] for r in env.sql(f"DESCRIBE {T.context}") if r.get("col_name")} else None
+    cv = {}
+    if claim_verdicts and (ctx is None or not env.exists(T.claims)):
+        log(f"  claim verdicts: no paper-text claims staged ({T.context} with list_string, {T.claims}); step 1d not written")
+    elif claim_verdicts:
+        # the table is created at the verdicts job's first run, not here: until then every in-scope claim has no verdict (pending)
+        from .claims import NO_VERDICTS, SINCE
+        cv = dict(claim_verdicts=True, verdicts=T.verdicts if env.exists(T.verdicts) else NO_VERDICTS, claims=T.claims,
+                  since=since or SINCE, keep_list=T.keep_list if env.exists(T.keep_list) else None)
+    env.execute(final_sql(T.rules, T.mentions, T.author_countries, answers, target, T.catalogue, T.numbers, T.names, T.registry,
+                          number_owner=number_owner, signature=sig, sentence_picker=sentence_picker, context=ctx,
+                          name_key_fn=T.name_key_fn, lineage=T.lineage, **cv))
     c = env.sql(f"""SELECT (SELECT count(*) FROM {target}) n, (SELECT count(DISTINCT mention_id) FROM {target}) u,
   (SELECT count(*) FROM {T.rules}) r""")[0]
     assert c["n"] == c["u"] == c["r"], f"final answers: {c} (one row per mention, as many as the rules)"

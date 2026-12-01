@@ -127,7 +127,8 @@ def validate():
     assert '10.13039' not in dc and 'FundRef' not in dc and 'funder_match_policy' not in dc and 'reviewed_name_holds' not in dc
     assert any("nullif(m.rk,'') deposit_ror" in c for c in sd_cells)
     holds = list(csv.DictReader((FUNDER_DIR / 'name_match_holds.csv').open(newline='')))
-    assert len(holds) == 105 and len({r['name_key'] for r in holds}) == 105
+    # 100: the five 973 Program holds left when its names moved to its own record (funder-catalogue kit A2, oxjob #2373, 30 Nov)
+    assert len(holds) == 100 and len({r['name_key'] for r in holds}) == 100
     expected_holds = [(r['name_key'], r['reason']) for r in holds]
     assert [(bytes.fromhex(k).decode('utf-8'), reason) for k, reason in re.findall(r"\('([0-9a-f]+)','(reviewed_generic_ambiguity|country_ambiguous_alias|predecessor_programme_scope)'\)", resolver)] == expected_holds, 'FunderResolver hold mirror differs from name_match_holds.csv'
     for cells in (cr_cells, dc_cells):

@@ -1,5 +1,4 @@
 name_key,reason,evidence
-973 program,predecessor_programme_scope,q455: predecessor alias is attached to successor programme; no retrospective scope policy
 abbott,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 459
 arc,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 147
 basf,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 120
@@ -70,13 +69,9 @@ ministry of the environment,reviewed_generic_ambiguity,name-matching-20261012/BL
 most,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 92
 msd,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 382
 national agency for research and development,country_ambiguous_alias,q455: distinct Chile and Moldova organizations; no country inferred
-national basic research program,predecessor_programme_scope,q455: predecessor alias is attached to successor programme; no retrospective scope policy
-national basic research program of china,predecessor_programme_scope,q455: predecessor alias is attached to successor programme; no retrospective scope policy
-national basic research program of china (973 program),predecessor_programme_scope,q455: predecessor alias is attached to successor programme; no retrospective scope policy
 national cancer center,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 87
 national institute of health,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 105
 national natural science foundation,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 18
-national program on key basic research project (973 program),predecessor_programme_scope,q455: predecessor alias is attached to successor programme; no retrospective scope policy
 national research council,reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 80
 national research foundation,reviewed_generic_ambiguity,q478/q482: campus/country/brand scope is not identified by the bare deposited name
 national research foundation (nrf),reviewed_generic_ambiguity,name-matching-20261012/BLOCKERS2.csv rank 214
