@@ -373,6 +373,17 @@ def _invalid_pdf_filter():
         return spark.createDataFrame([], "source_pdf_id STRING, _damaged_copy BOOLEAN")
 
 
+def _byte_copy_map():
+    # A PDF moved out of openalex-pdfs as a byte copy of a file we keep (archived_files.kept_key): rows name the kept
+    # file instead. Restoring the copy (restored_at) ends the swap. Oxjob #1959.
+    return (
+        spark.read.table("openalex.pdf.archived_files")
+        .where("source_bucket = 'openalex-pdfs' AND kept_key IS NOT NULL AND restored_at IS NULL")
+        .groupBy(regexp_replace("key", r"\.pdf$", "").alias("_copy_pdf_id"))
+        .agg(min(regexp_replace("kept_key", r"\.pdf$", "")).alias("_kept_pdf_id"))
+    )
+
+
 def _invalid_grobids_filter():
     # Filter source for grobid_raw + pdf_backfill — grobid_uuids classified as
     # invalid by classify_grobid_xmls (empty TEI envelopes + [BAD_INPUT_DATA] /
@@ -431,6 +442,9 @@ def grobid_raw():
         .join(_invalid_pdf_filter(), on="source_pdf_id", how="left")
         .where(col("_damaged_copy").isNull() | col("_damaged_copy"))
         .withColumn("_damaged_copy", coalesce(col("_damaged_copy"), lit(False)))
+        .join(_byte_copy_map(), col("source_pdf_id") == col("_copy_pdf_id"), how="left")
+        .withColumn("source_pdf_id", coalesce(col("_kept_pdf_id"), col("source_pdf_id")))
+        .drop("_copy_pdf_id", "_kept_pdf_id")
         .join(invalid_grobids, col("id") == col("_invalid_grobid_uuid"), how="left")
         .withColumn(
             "xml_content",
@@ -589,6 +603,10 @@ def pdf_backfill():
             # invalid-grobid rows stay (the FILE is real) but shed the parse
             # reference — same shell semantics as grobid_raw (oxjob #789)
             .join(invalid_grobids, base._grobid_uuid_for_filter == invalid_grobids._invalid_grobid_uuid, "left")
+            .join(_byte_copy_map(), base._source_pdf_id_for_filter == col("_copy_pdf_id"), "left")
+            .withColumn("ids", expr("""transform(ids, x -> CASE WHEN x.namespace = 'docs.pdf' AND _kept_pdf_id IS NOT NULL
+                THEN struct(concat(_kept_pdf_id, '.pdf') AS id, x.namespace AS namespace, x.relationship AS relationship)
+                ELSE x END)"""))
             .withColumn(
                 "ids",
                 when(damaged, expr("filter(ids, x -> x.namespace NOT IN ('docs.pdf', 'docs.parsed-pdf'))"))
@@ -598,7 +616,7 @@ def pdf_backfill():
                 ).otherwise(col("ids"))
             )
             .drop("_source_pdf_id_for_filter", "_grobid_uuid_for_filter", "_invalid_grobid_uuid",
-                  "_invalid_source_pdf_id", "_damaged_copy")
+                  "_invalid_source_pdf_id", "_damaged_copy", "_copy_pdf_id", "_kept_pdf_id")
     )
 
 def _removed_pdf_urls():
