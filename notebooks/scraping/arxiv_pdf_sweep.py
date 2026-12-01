@@ -18,18 +18,31 @@
 # MAGIC came from), so the 00:30 UTC Parse PDFs run parses it and the PDF reaches the work through the usual path.
 # MAGIC A miss is written as a row too (no `s3_path`, `error` set), and a record is retried after `retry_days`.
 # MAGIC
-# MAGIC Revert: pause the job. Rows it wrote carry `resolved_url` from the mirror or `error LIKE 'arxiv_sweep%'`.
+# MAGIC **Fast-lane mode (`ids_from=oai`, the Preprint Fast Lane job, oxjob #2747).** arXiv announces at 01:00 UTC; the
+# MAGIC records reach `repo_works` only after the 10:00 UTC harvest, so this sweep fetched a new paper's PDF in the evening
+# MAGIC and its references were served the next day. In this mode the run takes the day's identifiers straight from
+# MAGIC arXiv's OAI-PMH (asking again every 2 minutes until the day is listed), skips the mirror (it lags 1-2 weeks), stops
+# MAGIC fetching at `stop_at_utc`, and with `parse=true` sends each stored PDF to GROBID at once (`utils/grobid_client.py`),
+# MAGIC so the 03:00 UTC End 2 End files the reference list the day the paper is announced. Its misses are written as
+# MAGIC `arxiv_fast_lane: ...`, which the 20:00 UTC sweep does not count as its own recent miss, so it retries them the
+# MAGIC same day; anything it stored but could not parse is parsed by the next Parse PDFs run as before.
+# MAGIC
+# MAGIC Revert: pause the job. Rows it wrote carry `resolved_url` from the mirror or `error LIKE 'arxiv_sweep%'`
+# MAGIC (fast lane: `error LIKE 'arxiv_fast_lane%'`).
 
 # COMMAND ----------
 
 import base64
 import datetime
 import hashlib
+import json
 import os
 import re
 import sys
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait as futures_wait
 from urllib.parse import quote
 
 import boto3
@@ -48,6 +61,11 @@ dbutils.widgets.text("arxiv_limit", "3000", "Max fetches from arxiv.org per run 
 dbutils.widgets.text("arxiv_pace_seconds", "3", "Seconds between arxiv.org fetches")
 dbutils.widgets.text("dry_run", "false", "true = select and report only")
 dbutils.widgets.text("max_fetch_minutes", "165", "Stop fetching from arxiv.org this long after the run starts: inside the 3 h task timeout (#2747)")
+dbutils.widgets.text("ids_from", "repo_works", "repo_works: every arXiv record with no stored PDF; oai: the records arXiv's OAI-PMH stamps with oai_day (Preprint Fast Lane, #2747)")
+dbutils.widgets.text("oai_day", "", "oai mode: the announcement day, YYYY-MM-DD (empty: today, UTC)")
+dbutils.widgets.text("oai_wait_until_utc", "02:15", "oai mode: until this UTC time (HH:MM), ask again every 2 min while OAI-PMH lists fewer than 500 records for the day")
+dbutils.widgets.text("stop_at_utc", "", "Stop fetching at this UTC time today, HH:MM (empty: only max_fetch_minutes)")
+dbutils.widgets.text("parse", "false", "true = send each stored PDF to GROBID right away (fast lane); false = Parse PDFs parses it at 00:30 UTC")
 
 MAX_RECORDS = int(dbutils.widgets.get("max_records"))
 MIN_AGE_HOURS = int(dbutils.widgets.get("min_age_hours"))
@@ -62,6 +80,28 @@ DRY_RUN = dbutils.widgets.get("dry_run").strip().lower() == "true"
 MAX_FETCH_MINUTES = int(dbutils.widgets.get("max_fetch_minutes"))
 FLUSH_EVERY = 500
 RUN_T0 = time.time()
+IDS_FROM = dbutils.widgets.get("ids_from").strip().lower()
+assert IDS_FROM in ("repo_works", "oai"), f"ids_from must be repo_works or oai, not {IDS_FROM!r}"
+OAI_DAY = dbutils.widgets.get("oai_day").strip() or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
+OAI_WAIT_UNTIL = dbutils.widgets.get("oai_wait_until_utc").strip()
+STOP_AT = dbutils.widgets.get("stop_at_utc").strip()
+PARSE = dbutils.widgets.get("parse").strip().lower() == "true"
+PARSE_THREADS = 8  # GROBID calls in flight; one PDF arrives every 3 s and a parse takes ~5-30 s
+PARSE_DRAIN_SECONDS = 150  # at the end, wait this long for parses still running; the rest go to Parse PDFs
+# A fast-lane miss must not hold a new paper back from the 20:00 UTC sweep, which skips its own misses for retry_days.
+MISS_PREFIX = "arxiv_fast_lane" if IDS_FROM == "oai" else "arxiv_sweep"
+
+
+def utc_today_at(hhmm):
+    h, m = (int(x) for x in hhmm.split(":"))
+    return datetime.datetime.now(datetime.timezone.utc).replace(hour=h, minute=m, second=0, microsecond=0)
+
+
+FETCH_DEADLINE = RUN_T0 + MAX_FETCH_MINUTES * 60
+if STOP_AT:
+    FETCH_DEADLINE = min(FETCH_DEADLINE, utc_today_at(STOP_AT).timestamp())
+print(f"ids_from={IDS_FROM}" + (f" (day {OAI_DAY})" if IDS_FROM == "oai" else "") + f", parse={PARSE}, "
+      f"fetching until {datetime.datetime.fromtimestamp(FETCH_DEADLINE, datetime.timezone.utc):%Y-%m-%d %H:%M} UTC")
 
 MIRROR = "https://storage.googleapis.com/arxiv-dataset/"
 LIST_API = "https://storage.googleapis.com/storage/v1/b/arxiv-dataset/o"
@@ -90,11 +130,46 @@ recent_misses = (
                   & (F.col("processed_date") >= F.expr(f"current_timestamp() - INTERVAL {NO_PDF_RETRY_DAYS} DAYS")))))
     .select("native_id").distinct()
 )
+OAI = "https://oaipmh.arxiv.org/oai"
+OAI_MIN_RECORDS = 500  # a weekday announcement stamps ~5-10K records; fewer means not listed yet, or a holiday
+
+
+def oai_day_ids(day):
+    """arXiv ids whose OAI-PMH record is stamped `day` (new papers and updated ones). Asks again every 2 minutes
+    while fewer than OAI_MIN_RECORDS are listed, until OAI_WAIT_UNTIL (UTC); then takes what is there."""
+    wait_until = utc_today_at(OAI_WAIT_UNTIL) if OAI_WAIT_UNTIL else None
+    while True:
+        ids, params = [], {"verb": "ListIdentifiers", "metadataPrefix": "oai_dc", "from": day, "until": day}
+        while True:  # arXiv lists a whole day on one page today; follow a resumptionToken if that changes
+            r = requests.get(OAI, params=params, headers={"User-Agent": USER_AGENT}, timeout=120)
+            r.raise_for_status()
+            ids += re.findall(r"<identifier>oai:arXiv.org:([^<]+)</identifier>", r.text)
+            token = re.search(r"<resumptionToken[^>]*>([^<]+)</resumptionToken>", r.text)
+            if not token:
+                break
+            params = {"verb": "ListIdentifiers", "resumptionToken": token.group(1)}
+            time.sleep(ARXIV_PACE)
+        now = datetime.datetime.now(datetime.timezone.utc)
+        if len(ids) >= OAI_MIN_RECORDS or not wait_until or now >= wait_until:
+            print(f"OAI-PMH lists {len(ids):,} records stamped {day} ({now:%H:%M:%S} UTC)")
+            return ids
+        print(f"OAI-PMH lists {len(ids):,} records stamped {day} at {now:%H:%M:%S} UTC; asking again in 2 min")
+        time.sleep(120)
+
+
+if IDS_FROM == "oai":
+    day_ids = sorted(set(oai_day_ids(OAI_DAY)))
+    source = (spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in day_ids], "native_id string") if day_ids
+              else spark.createDataFrame([], "native_id string"))
+else:
+    source = (
+        spark.table("openalex.repo.repo_works")
+        .filter(F.col("native_id").startswith("oai:arXiv.org:")
+                & (F.col("ingested_at") <= F.expr(f"current_timestamp() - INTERVAL {MIN_AGE_HOURS} HOURS")))
+        .select("native_id").distinct()
+    )
 candidates = (
-    spark.table("openalex.repo.repo_works")
-    .filter(F.col("native_id").startswith("oai:arXiv.org:")
-            & (F.col("ingested_at") <= F.expr(f"current_timestamp() - INTERVAL {MIN_AGE_HOURS} HOURS")))
-    .select("native_id").distinct()
+    source
     .join(stored, "native_id", "left_anti")
     .join(recent_misses, "native_id", "left_anti")
     .withColumn("arxiv_id", F.expr("substring(native_id, 15)"))
@@ -152,6 +227,36 @@ def flush(rows):
         written["rows"] += len(rows)
         written["stored"] += sum(1 for r in rows if r[7])
         rows.clear()
+    write_parses()
+
+
+# Fast lane: each stored PDF goes to GROBID at once; rows are written with each flush, after its taxicab_results rows.
+parsing, parse_counts = [], Counter()
+if PARSE:
+    from utils.grobid_client import append_results, is_terminal, make_session, origin_headers, parse_pdf  # noqa: E402
+    grobid_session, grobid_headers = make_session(PARSE_THREADS), origin_headers(dbutils)
+    parse_pool = ThreadPoolExecutor(max_workers=PARSE_THREADS)
+
+
+def parse_later(row):
+    """Queue a stored PDF for GROBID. A reused file (bytes we already held) keeps its earlier parse, as in Parse PDFs."""
+    if PARSE and row[7] and row[0] not in reused:
+        parsing.append(parse_pool.submit(parse_pdf, grobid_session, grobid_headers, {
+            "source_pdf_id": row[0], "url": row[1], "native_id": row[5], "native_id_namespace": row[6]}))
+
+
+def write_parses(wait_seconds=0):
+    """Append finished parses to grobid_processing_results. Only rows that end a pdf's parsing (success or a permanent
+    failure) are written: a transient failure is left for the next Parse PDFs run, which then has all its retries."""
+    if not parsing:
+        return
+    if wait_seconds:
+        futures_wait(parsing, timeout=wait_seconds)
+    done = [f for f in parsing if f.done()]
+    parsing[:] = [f for f in parsing if not f.done()]
+    results = [f.result() for f in done]
+    parse_counts.update(append_results(spark, [r for r in results if is_terminal(r)]))
+    parse_counts["transient (left to Parse PDFs)"] += sum(1 for r in results if not is_terminal(r))
 
 
 def mirror_object(arxiv_id):
@@ -183,13 +288,15 @@ def store(native_id, arxiv_id, body, source_url):
         "content_type": "pdf", "native_id": native_id, "native_id_namespace": "pmh", "source": "arxiv_pdf_sweep"})
     if was_reused:
         reused.append(pdf_uuid)
-    return (pdf_uuid, url, source_url, 200, "pdf", native_id, "pmh", f"s3://{PDF_BUCKET}/{pdf_uuid}.pdf", False, now, now, None)
+    row = (pdf_uuid, url, source_url, 200, "pdf", native_id, "pmh", f"s3://{PDF_BUCKET}/{pdf_uuid}.pdf", False, now, now, None)
+    parse_later(row)
+    return row
 
 
 def miss(native_id, arxiv_id, why, status=None):
     now = datetime.datetime.utcnow()
     return (None, f"https://arxiv.org/pdf/{arxiv_id}", None, status, None, native_id, "pmh", None, False, now, now,
-            f"arxiv_sweep: {why}"[:500])
+            f"{MISS_PREFIX}: {why}"[:500])
 
 
 def from_mirror(item):
@@ -213,18 +320,21 @@ def from_mirror(item):
 
 t0 = time.time()
 rows, mirror_misses = [], []
-with ThreadPoolExecutor(max_workers=16) as ex:
-    for kind, val in ex.map(from_mirror, todo):
-        (mirror_misses if kind == "not_in_mirror" else rows).append(val)
-print(f"mirror: {sum(1 for r in rows if r[7]):,} stored, {sum(1 for r in rows if not r[7]):,} failed, "
-      f"{len(mirror_misses):,} not in the mirror ({time.time() - t0:.0f}s)")
-flush(rows)
+if IDS_FROM == "oai":
+    mirror_misses = list(todo)  # the day's new papers: the mirror lags 1-2 weeks, so don't ask it
+else:
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        for kind, val in ex.map(from_mirror, todo):
+            (mirror_misses if kind == "not_in_mirror" else rows).append(val)
+    print(f"mirror: {sum(1 for r in rows if r[7]):,} stored, {sum(1 for r in rows if not r[7]):,} failed, "
+          f"{len(mirror_misses):,} not in the mirror ({time.time() - t0:.0f}s)")
+    flush(rows)
 
 # arxiv.org, paced, newest first (the mirror lags; these are mostly the last couple of weeks)
 tried = 0
 for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
-    if time.time() - RUN_T0 > MAX_FETCH_MINUTES * 60:
-        print(f"stopping at the {MAX_FETCH_MINUTES}-minute limit")
+    if time.time() > FETCH_DEADLINE:
+        print(f"stopping at the fetch deadline ({MAX_FETCH_MINUTES}-minute limit or stop_at_utc {STOP_AT or '-'})")
         break
     tried += 1
     started = time.time()
@@ -249,5 +359,14 @@ print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(mirror_misses) - 
 # COMMAND ----------
 
 flush(rows)
+write_parses(wait_seconds=PARSE_DRAIN_SECONDS)
 print(f"Wrote {written['rows']:,} rows: {written['stored']:,} PDFs stored ({len(reused):,} of them a file we already held), "
       f"{written['rows'] - written['stored']:,} misses ({time.time() - t0:.0f}s)")
+if PARSE:
+    left = len(parsing)
+    parse_pool.shutdown(wait=False, cancel_futures=True)
+    print(f"GROBID: {dict(parse_counts)}; {left:,} still running at the end, left to Parse PDFs")
+dbutils.notebook.exit(json.dumps({
+    "ids_from": IDS_FROM, "oai_day": OAI_DAY if IDS_FROM == "oai" else None, "candidates": len(todo),
+    "arxiv_tried": tried, "rows": written["rows"], "stored": written["stored"], "reused": len(reused),
+    "parsed": dict(parse_counts), "finished_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S")}))

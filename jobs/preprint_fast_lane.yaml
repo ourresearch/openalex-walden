@@ -1,0 +1,59 @@
+resources:
+  jobs:
+    Preprint_Fast_Lane:
+      name: Preprint Fast Lane
+      # oxjob #2747: a new preprint's references the day it is announced, not the next day. One task per preprint server
+      # ("lane"); arXiv is the only lane so far. arXiv announces at 01:00 UTC (00:00 in summer), Mon-Fri. Its records
+      # reach S3 from a separate openalex-ingest harvest of the arXiv endpoint shortly after; this task takes the day's
+      # identifiers from arXiv's OAI-PMH, fetches each new PDF from arxiv.org at the sweep's pace (one request every
+      # 3 s, one connection: the 20:00 UTC sweep has ended by then) and parses it with GROBID at once (warm 00:10-04:00
+      # UTC), stopping at 02:40 so its rows are in before the 03:00 UTC End 2 End reads them. A paper it misses is
+      # fetched by the 20:00 UTC arXiv PDF Sweep and parsed by Parse PDFs, as before. Revert: pause this job.
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+      schedule:
+        quartz_cron_expression: "0 5 1 ? * MON-FRI"
+        timezone_id: UTC
+        pause_status: PAUSED
+      tasks:
+        - task_key: arxiv
+          notebook_task:
+            notebook_path: notebooks/scraping/arxiv_pdf_sweep
+            source: GIT
+            base_parameters:
+              ids_from: oai
+              oai_day: ""
+              oai_wait_until_utc: "02:15"
+              stop_at_utc: "02:40"
+              parse: "true"
+              arxiv_limit: "3000"
+              max_fetch_minutes: "120"
+          job_cluster_key: fast_lane_cluster
+          timeout_seconds: 7200
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      job_clusters:
+        - job_cluster_key: fast_lane_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            spark_conf:
+              spark.master: local[*, 4]
+              spark.databricks.cluster.profile: singleNode
+            aws_attributes:
+              first_on_demand: 1
+              availability: SPOT_WITH_FALLBACK
+              zone_id: us-east-1f
+              spot_bid_price_percent: 100
+            node_type_id: m5d.xlarge
+            driver_node_type_id: m5d.xlarge
+            custom_tags:
+              ResourceClass: SingleNode
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            num_workers: 0
