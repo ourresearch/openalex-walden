@@ -29,6 +29,7 @@ include:
   - jobs/concepts.yaml
   - jobs/institutions.yaml
   - jobs/institutions_frontfill.yaml
+  - jobs/ror_load_shadow.yaml
   - jobs/hal_api_affiliations.yaml
   - jobs/retraction_watch.yaml
   - jobs/openapc.yaml  # oxjob #1231

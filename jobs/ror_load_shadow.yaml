@@ -1,0 +1,39 @@
+resources:
+  jobs:
+    ROR_Load_Shadow:
+      name: ROR Load (shadow)
+      description: "Shadow of the ROR pipeline (oxjob #2014; Casey and Rohan, 1 Dec 2026): loads the newest ROR dump from s3://openalex-ingest/ror/json into openalex.institutions.ror_shadow with one plain notebook (notebooks/institutions/LoadRor, the Retraction Watch pattern). Nothing reads the shadow. After several days identical to openalex.institutions.ror, the switch points this job at the live table, retires the declarative pipeline ROR and chains Funders after it. A failed run leaves the shadow as it was."
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      tags:
+        area: funding
+        stage: ingest
+        source: ror
+      schedule:
+        quartz_cron_expression: "0 30 20 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: load
+          notebook_task:
+            notebook_path: notebooks/institutions/LoadRor
+            source: GIT
+            base_parameters:
+              table: openalex.institutions.ror_shadow
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 2
+          min_retry_interval_millis: 600000
+      environments:
+        - environment_key: Default
+          spec:
+            client: "3"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
