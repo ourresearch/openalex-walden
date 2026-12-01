@@ -16,7 +16,7 @@ resources:
       schedule:
         quartz_cron_expression: "0 5 1 ? * MON-FRI"
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       tasks:
         - task_key: arxiv
           notebook_task:
