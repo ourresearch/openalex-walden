@@ -177,9 +177,7 @@ def work_survivors(c):
     """loser work -> surviving work, from the one map of merged works that End 2 End and the API's redirects use:
     openalex.works.merged_work_ids_map (#2006; rules in notebooks/elastic/sync_merged_ids: the merge ledger plus the legacy files,
     one edge per loser (the latest), chains followed to a live winner, a loser that is live again left out). A link moves only to
-    a served survivor, and never off a work that is itself served. Nightly walked raw merged_work_ids itself until 2 Dec 2026:
-    against the map that night, 625,427 dead losers it didn't move (448 grant links), 138,901 live works it moved links off (860)
-    and 14,606 other winners (21), oxjob #2652. One edge per loser is checked, never assumed."""
+    a served survivor, and never off a work that is itself served. One edge per loser is checked, never assumed."""
     r=c.r
     c.zero('WORK_MERGE_MAP_ONE_WINNER',"SELECT id FROM merged_work_ids_map_v GROUP BY id HAVING count(DISTINCT merge_into_id)>1")
     c.artifact('work_merge_unserved',f"""SELECT m.id loser_work_id,m.merge_into_id survivor_work_id FROM merged_work_ids_map_v m
