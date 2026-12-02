@@ -10,6 +10,12 @@ Cases (21 Nov: ORCID picks are not logged; a seat that is itself an address is n
 person that must pass (initials, accents, katakana vs kanji, Cyrillic vs Latin, identical names), the ORCID exemption, a tie
 between two seats picked tonight, and a holder that is itself in tonight's batch.
 
+ORCID picks (2 Dec, when the cell carries author_one_per_work_orcid_control, ORCID_MODE 'narrow'): blocked only when the ORCID
+seat's printed name does not fit the profile's display name and the holder's does (W4407954469: 'Adarsh Kumar Shukla' by ORCID
+onto Ashwani Kumar's profile). Not when the ORCID seat fits and the holder doesn't (a slid holder, #1893's), when neither fits,
+or when either name is in another script than the profile's. Profile display names come from fixture rows (fx_prof), and the
+ORCID mode's truth table is checked against the cell's own CASE.
+
     python3 qa/oxjob2186_one_per_work_test.py     # warehouse: $DATABRICKS_SQL_WAREHOUSE_ID or the serverless default
 """
 import json
@@ -44,7 +50,18 @@ PENDING = [
     (16, 1758, "Schune, Philippe", 9000000016, "vector"),  # holder printed 'Schune, Ph.': an abbreviation, same person (23 Nov)
     (15, 5, "Universidad Ricardo Palma. Lima, Perú", 9000000015, "name"),  # the seat itself is an address (first shadow
                                                          #   night, 21 Nov): never blocked, so no address-named profile is minted
+    # ORCID picks (2 Dec); profile names in PROFILES
+    (17, 0, "Adarsh Kumar Shukla", 9000000017, "orcid"),  # misfits 'Ashwani Kumar', the holder fits: blocked (narrow)
+    (18, 0, "Tim Steinert", 9000000018, "orcid"),        # fits 'Tim Steinert', the holder Nico doesn't (slid, #1893): pass
+    (19, 2, "Robert Clanton", 9000000019, "orcid"),      # neither name fits 'Paul Graham': pass
+    (20, 1, "К.А. Бронников", 9000000020, "orcid"),       # other script than 'Jacob Miller': no misfit, pass
+    (21, 1, "Robert Clanton", 9000000021, "orcid"),      # the holder fits only across scripts: no fit, pass
+    (22, 3, "Ashwani Kumar", 9000000022, "orcid"),       # identical to the holder's printed name: never blocked
+    (23, 0, "Tim Steinert", 9000000023, "orcid"),        # tonight tie: the ORCID pick still wins ...
+    (23, 1, "Nico Steinert", 9000000023, "name"),        # ... and the other seat is blocked (both modes)
 ]
+PROFILES = {JING_CHEN: "Jing Chen", 9000000017: "Ashwani Kumar", 9000000018: "Tim Steinert", 9000000019: "Paul Graham",
+            9000000020: "Jacob Miller", 9000000021: "A. V. Dostovalov", 9000000022: "Paul Graham", 9000000023: "Tim Steinert"}
 SERVED = [
     (1, 3, JING_CHEN, "CHEN Jing"), (2, 0, 9000000002, "Guillen-Gosalbez, Gonzalo"), (3, 0, 9000000003, "Anita RøNne"),
     (4, 3, 9000000004, "Wei Wang"), (5, 3, JING_CHEN, "CHEN Jing"), (7, 0, 9000000007, "勲男 林"),
@@ -52,19 +69,34 @@ SERVED = [
     (6, 2, None, "Zhe Zhang"),   # a batch seat as served (unbound): never a holder
     (12, 1, 9000000012, "Jun Li"), (13, 0, 9000000013, "Christopher Smith"),
     (14, 0, 9000000014, "Université Sorbonne Nouvelle - Paris 3 (Francia)"), (15, 4, 9000000015, "Doris Gala A."), (16, 1757, 9000000016, "Schune, Ph."),
+    (17, 2, 9000000017, "Ashwani Kumar"), (18, 1, 9000000018, "Nico Steinert"), (19, 4, 9000000019, "Jacob Miller"),
+    (20, 0, 9000000020, "Jacob Miller"), (21, 0, 9000000021, "К.А. Бронников"), (22, 5, 9000000022, "Ashwani Kumar"),
 ]
-EXPECT = {(1, 2): "blocked", (6, 5): "blocked", (10, 14): "blocked", (12, 3): "blocked"}   # every other seat: no row
-MUST_PARSE = ["Schune, Philippe", "Schune, Ph.", "CHEN Baozhang", "CHEN Jing", "Zhe Zhang", "Zhenyang Zhang", "Do Hoon Lim", "Il Han Kim", "Junhong Li", "Jun Li"]
+EXPECT = {(1, 2): "blocked", (6, 5): "blocked", (10, 14): "blocked", (12, 3): "blocked", (23, 1): "blocked"}   # every other seat: no row
+EXPECT_NARROW = {(5, 2): "blocked", (17, 0): "blocked"}   # ORCID picks, only when the cell has the ORCID mode
+MUST_PARSE = ["Schune, Philippe", "Schune, Ph.", "CHEN Baozhang", "CHEN Jing", "Zhe Zhang", "Zhenyang Zhang", "Do Hoon Lim", "Il Han Kim", "Junhong Li", "Jun Li",
+              "Jing Chen", "Adarsh Kumar Shukla", "Ashwani Kumar", "Tim Steinert", "Nico Steinert", "Paul Graham", "Robert Clanton", "Jacob Miller",
+              "К.А. Бронников", "A. V. Dostovalov"]
+
+
+def cell():
+    cells = ["".join(c["source"]) for c in json.load(open(NOTEBOOK))["cells"]]
+    return next(c for c in cells if c.startswith("-- oxjob #2186 step C"))
+
+
+NARROW = "one_per_work_orcid_mode" in cell()
 
 
 def step_select():
     """The cell's three statements (stage -> features -> judge) composed into one SELECT over the fixture tables."""
-    cells = ["".join(c["source"]) for c in json.load(open(NOTEBOOK))["cells"]]
-    cell = next(c for c in cells if c.startswith("-- oxjob #2186 step C"))
+    cell_ = cell()
     stage = re.search(r"CREATE OR REPLACE TABLE openalex\.authors\.one_per_work_stage\n  COMMENT '[^']*' AS\n(.*?);\nCREATE OR REPLACE TABLE "
-                      r"openalex\.authors\.one_per_work_stage_f", cell, re.S).group(1)
-    feat = re.search(r"CREATE OR REPLACE TABLE openalex\.authors\.one_per_work_stage_f\n  COMMENT '[^']*' AS\n(.*?);\nINSERT INTO", cell, re.S).group(1)
-    judge = re.search(r"SELECT c\.\*, one_per_work_mode AS mode FROM \((.*)\) c\nWHERE one_per_work_mode", cell, re.S).group(1)
+                      r"openalex\.authors\.one_per_work_stage_f", cell_, re.S).group(1)
+    feat = re.search(r"CREATE OR REPLACE TABLE openalex\.authors\.one_per_work_stage_f\n  COMMENT '[^']*' AS\n(.*?);\nINSERT INTO", cell_, re.S).group(1)
+    judge = (re.search(r"END AS mode\n +FROM \((.*)\) c\)\nWHERE mode IN", cell_, re.S) if NARROW else
+             re.search(r"SELECT c\.\*, one_per_work_mode AS mode FROM \((.*)\) c\nWHERE one_per_work_mode", cell_, re.S)).group(1)
+    assert feat.count("openalex.authors.openalex_authors") == 1
+    feat = feat.replace("openalex.authors.openalex_authors", "fx_prof")   # fixture profile names
     assert "openalex.authors.pending_author_assignments" in stage and "openalex.works.work_authors_curated" in stage
     stage = (stage.replace("openalex.authors.pending_author_assignments", "fx_pending")
              .replace("openalex.works.work_authors_curated", "fx_served").replace("one_per_work_mode IN ('shadow', 'on')", "TRUE"))
@@ -84,7 +116,8 @@ def build_sql():
     served = " UNION ALL ".join(
         f"SELECT {num(w)} AS work_id, {s} AS author_sequence, {num(a)} AS author_id, {lit(n)} AS raw_author_name"
         for w, s, a, n in SERVED + [(w, s, a, n) for w, s, n, a, _ in PENDING])   # tonight's seats are served too (as bound)
-    return (f"WITH fx_pending AS ({pend}), fx_served AS ({served}) "
+    prof = " UNION ALL ".join(f"SELECT {num(i)} AS id, {lit(n)} AS display_name, {lit(n)} AS full_name" for i, n in PROFILES.items())
+    return (f"WITH fx_pending AS ({pend}), fx_served AS ({served}), fx_prof AS ({prof}) "
             f"SELECT work_id, author_sequence, action FROM ({step_select()}) ORDER BY 1, 2")
 
 
@@ -98,8 +131,31 @@ def mint_skips_blocked():
     print("PASS  Step 3 mints no seat Step 2b blocked (left blank)")
 
 
+def orcid_mode_table():
+    """The ORCID mode never exceeds the main mode; ORCID log rows carry it, and only 'on' rows are applied."""
+    cell_ = cell()
+    expr = re.search(r"SET VAR one_per_work_orcid_mode = (CASE.*?END);", cell_, re.S).group(1)
+    assert "CASE WHEN c.match_method = 'orcid' THEN one_per_work_orcid_mode ELSE one_per_work_mode END AS mode" in cell_
+    assert "WHERE run_date = current_date() AND action = 'blocked' AND mode = 'on') b" in cell_
+    want = {("off", c): "off" for c in (None, "off", "shadow", "on")}
+    want.update({("shadow", None): "shadow", ("shadow", "off"): "off", ("shadow", "shadow"): "shadow", ("shadow", "on"): "shadow",
+                 ("on", None): "shadow", ("on", "off"): "off", ("on", "shadow"): "shadow", ("on", "on"): "on"})
+    q = " UNION ALL ".join(
+        f"SELECT {lit(m)}, {lit(c or 'empty')}, " + expr.replace("one_per_work_mode", lit(m)).replace(
+            "(SELECT FIRST(mode) FROM openalex.authors.author_one_per_work_orcid_control)", f"CAST({lit(c) if c else 'NULL'} AS STRING)")
+        for m, c in want)
+    got = {(m, None if c == "empty" else c): v for m, c, v in run(q)}
+    bad = {k: (v, got.get(k)) for k, v in want.items() if got.get(k) != v}
+    assert not bad, f"ORCID mode table wrong: {bad}"
+    print(f"PASS  ORCID mode table ({len(want)} cases): never above the main mode, empty control = shadow")
+
+
 def main():
     mint_skips_blocked()
+    if NARROW:
+        orcid_mode_table()
+    expect = {**EXPECT, **(EXPECT_NARROW if NARROW else {})}
+    print("cell:", "ORCID picks under the rule (narrow)" if NARROW else "ORCID picks exempt")
     names = ", ".join(lit(n) for n in MUST_PARSE)
     parsed = {r[0] for r in run(f"SELECT raw_author_name FROM openalex.authors.author_names WHERE raw_author_name IN ({names}) "
                                f"AND match_last IS NOT NULL")}
@@ -108,11 +164,11 @@ def main():
     got = {(int(w), int(s)): a for w, s, a in run(build_sql())}
     ok = True
     for w, s, n, a, m in PENDING:
-        want, have = EXPECT.get((w, s)), got.get((w, s))
+        want, have = expect.get((w, s)), got.get((w, s))
         mark = "PASS" if want == have else "FAIL"
         ok &= want == have
         print(f"{mark}  work {w} seat {s} {n!r} ({m}): expected {want or 'no row'}, got {have or 'no row'}")
-    print(f"{sum(1 for k in [(w, s) for w, s, *_ in PENDING] if EXPECT.get(k) == got.get(k))}/{len(PENDING)} seats as expected")
+    print(f"{sum(1 for k in [(w, s) for w, s, *_ in PENDING] if expect.get(k) == got.get(k))}/{len(PENDING)} seats as expected")
     sys.exit(0 if ok else 1)
 
 
