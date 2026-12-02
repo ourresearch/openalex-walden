@@ -437,6 +437,8 @@ df_transformed = (
         F.col("locations_count"),
         F.col("primary_location"),
         F.col("best_oa_location"),
+        # oxjob #2755: as in sync_works; a run before the first build that carries the column must not fail on it
+        *([F.col("citation_location")] if "citation_location" in df.columns else []),
         F.coalesce(F.col("sustainable_development_goals"), empty_sdg_array).alias("sustainable_development_goals"),
         F.coalesce(F.col("study_designs"), empty_study_design_array).alias("study_designs"),
         F.col("awards"),
