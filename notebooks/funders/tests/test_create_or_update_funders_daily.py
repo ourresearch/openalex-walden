@@ -737,20 +737,20 @@ def test_reask_new_names_behaviour():
     duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
     s = CELLS[cell('-- reask_new_names')]
     body = '\n'.join(l for l in s.split('\n') if not l.startswith('--') and l.strip() not in ('BEGIN', 'END;', '%sql'))
-    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', body)
+    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'dev_\1', body)   # a dev prefix, as a rehearsal names the tables
     stmts = [sqlglot.parse_one(x, read='spark').sql(dialect='duckdb') for x in body.split(';') if x.strip()]
     con = duckdb.connect()
     con.execute('CREATE MACRO assert_true(c, m) AS c')
-    con.execute('CREATE TABLE reask_names_tonight (run_id VARCHAR, name_key VARCHAR)')
-    con.execute("INSERT INTO reask_names_tonight VALUES ('fdt', 'served over held'), ('fdt', 'newest empty'), ('fdt', 'reviewed'), ('fdt', 'sentence')")
-    con.execute('CREATE TABLE funder_name_answers (name_key VARCHAR, context_key VARCHAR, funder_ids BIGINT[], llm_ids BIGINT[], decider VARCHAR, run_at TIMESTAMP)')
-    con.execute("""INSERT INTO funder_name_answers VALUES
+    con.execute('CREATE TABLE dev_reask_names_tonight (run_id VARCHAR, name_key VARCHAR)')
+    con.execute("INSERT INTO dev_reask_names_tonight VALUES ('fdt', 'served over held'), ('fdt', 'newest empty'), ('fdt', 'reviewed'), ('fdt', 'sentence')")
+    con.execute('CREATE TABLE dev_funder_name_answers (name_key VARCHAR, context_key VARCHAR, funder_ids BIGINT[], llm_ids BIGINT[], decider VARCHAR, run_at TIMESTAMP)')
+    con.execute("""INSERT INTO dev_funder_name_answers VALUES
       ('served over held', '*', [], [5], 'llm', TIMESTAMP '2026-11-30'), ('served over held', '*', [5], [5], 'llm+opus-verified-1201', TIMESTAMP '2026-12-01'),
       ('newest empty', '*', [7], [7], 'llm', TIMESTAMP '2026-11-30'), ('newest empty', '*', [], [], 'none', TIMESTAMP '2026-12-01'),
       ('reviewed', '*', [], [], 'held_reviewed', TIMESTAMP '2026-12-01'), ('sentence', 's:abc', [], [], 'none', TIMESTAMP '2026-12-01'),
       ('not tonight', '*', [], [], 'none', TIMESTAMP '2026-12-01')""")
     for st in stmts:
         con.execute(st)
-    left = sorted(con.execute('SELECT name_key, context_key, decider FROM funder_name_answers').fetchall())
+    left = sorted(con.execute('SELECT name_key, context_key, decider FROM dev_funder_name_answers').fetchall())
     assert left == [('not tonight', '*', 'none'), ('reviewed', '*', 'held_reviewed'), ('sentence', 's:abc', 'none'),
                     ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
