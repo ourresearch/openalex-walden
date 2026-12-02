@@ -31,7 +31,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkReviewLinks
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         # oxjob #2264: pull-notice links (retraction, withdrawal and removal notices to the works they pull), unioned
         # below under their link type.
         - task_key: Build_Pull_Notice_Links
@@ -39,7 +39,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkPullNoticeLinks
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         # oxjob #2536: translation links (Crossref / DataCite translation declarations, translation -> original),
         # unioned below as translation.
         - task_key: Build_Translation_Links
@@ -47,14 +47,14 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkTranslationLinks
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         # oxjob #2535: summary links (a summary to the work it summarizes), unioned below as summary.
         - task_key: Build_Summary_Links
           timeout_seconds: 1800
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkSummaryLinks
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Build_Work_Links
           timeout_seconds: 1800
           depends_on:
@@ -65,7 +65,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkLinks
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Sync_Links_to_Elasticsearch
           timeout_seconds: 14400
           depends_on:

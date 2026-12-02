@@ -821,7 +821,7 @@ resources:
               run_date: "{{job.start_time.iso_date}}"
               job_run_id: "{{job.run_id}}"
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Wunpaywall
           timeout_seconds: 1200
           depends_on:
