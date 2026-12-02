@@ -7,8 +7,10 @@ resources:
       # via the landing page only the next morning (UTC), after the 00:30 UTC Parse PDFs run, so each new paper lost a
       # day; TaxiCab Landing Page PDFs skips a record once the sweep has stored its PDF, so arxiv.org gets no extra
       # requests. Daily at 20:00 UTC (was 22:00): the day's records are in repo_works by the ~18:40 UTC Repo merge; rows
-      # are written every 500 results and fetching stops after max_fetch_minutes, so even a full run (cap 3,000 at one
-      # request per 3 s, ~2.5 h) has its rows in before Parse PDFs starts at 00:30 UTC and reaches the 03:00 UTC End 2 End.
+      # are written every 500 results and fetching stops after max_fetch_minutes, so even a full run has its rows in
+      # before Parse PDFs starts at 00:30 UTC and reaches the 03:00 UTC End 2 End. 240 min (was 165, cap 3,000): on 1 Dec
+      # 2026 the run stopped at 2,900 of 3,913 (17.6 a minute) with 99 min to spare, and TaxiCab fetched the 1,012 left
+      # over only after that night's parse; 240 min is ~4,200 papers and ends by ~00:10 UTC.
       max_concurrent_runs: 1
       email_notifications:
         on_failure:
@@ -23,7 +25,7 @@ resources:
             notebook_path: notebooks/scraping/arxiv_pdf_sweep
             source: GIT
           job_cluster_key: arxiv_pdf_sweep_cluster
-          timeout_seconds: 10800
+          timeout_seconds: 15600
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
@@ -57,10 +59,10 @@ resources:
         - name: retry_days
           default: "7"
         - name: arxiv_limit
-          default: "3000"
+          default: "4500"
         - name: arxiv_pace_seconds
           default: "3"
         - name: dry_run
           default: "false"
         - name: max_fetch_minutes
-          default: "165"
+          default: "240"
