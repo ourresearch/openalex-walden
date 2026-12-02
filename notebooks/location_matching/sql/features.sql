@@ -39,7 +39,11 @@ QUALIFY row_number() OVER (PARTITION BY s.seed_id ORDER BY l.openalex_updated_dt
 -- Work side, at v17025.
 CREATE OR REPLACE TABLE openalex.works.location_work_match_fw AS
 WITH w AS (
-  SELECT * FROM openalex.works.openalex_works VERSION AS OF __V__
+  -- oxjob #2755: a listing row (the journal PubMed names, no link) is our inference, never evidence: it is left
+  -- out of locations and locations_count here, so every feature below reads the harvested locations as before.
+  SELECT * EXCEPT (locations, locations_count), filter(locations, l -> NOT (l.provenance <=> 'listing')) AS locations,
+    locations_count - size(filter(coalesce(locations, array()), l -> l.provenance <=> 'listing')) AS locations_count
+  FROM openalex.works.openalex_works VERSION AS OF __V__
   WHERE id IN (SELECT DISTINCT cid FROM openalex.works.location_work_match_fp)
 )
 SELECT w.id AS cid, f.nt, f.akey, f.keys,

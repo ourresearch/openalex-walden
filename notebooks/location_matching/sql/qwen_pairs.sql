@@ -25,7 +25,9 @@ w AS (
     primary_location.provenance AS prov, primary_location.version AS version,
     regexp_extract(primary_location.landing_page_url, '^https?://([^/]+)', 1) AS host,
     concat_ws(' ', biblio.volume, biblio.issue, biblio.first_page) AS biblio,
-    substr(abstract, 1, 400) AS abstract, cited_by_count AS cites, locations_count
+    substr(abstract, 1, 400) AS abstract, cited_by_count AS cites,
+    -- oxjob #2755: a listing row (the journal PubMed names, no link) is our inference, never evidence
+    locations_count - size(filter(coalesce(locations, array()), l -> l.provenance <=> 'listing')) AS locations_count
   FROM openalex.works.openalex_works VERSION AS OF __V__
   WHERE id IN (SELECT cid FROM e)
 )

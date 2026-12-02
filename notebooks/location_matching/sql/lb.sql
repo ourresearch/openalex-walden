@@ -39,7 +39,8 @@ w AS (
     regexp_replace(regexp_extract(w.biblio.first_page, '([0-9]+)', 1), '^0+', '') AS fp,
     regexp_replace(regexp_extract(w.biblio.last_page, '([0-9]+)', 1), '^0+', '') AS lp
   FROM openalex.works.openalex_works VERSION AS OF __V__ w LATERAL VIEW explode(w.locations) e AS l
-  WHERE l.source.id IS NOT NULL AND w.biblio.first_page RLIKE '[0-9]'
+  WHERE l.source.id IS NOT NULL AND NOT (l.provenance <=> 'listing') -- oxjob #2755: a listing row (the journal PubMed names, no link) is our inference, never evidence
+    AND w.biblio.first_page RLIKE '[0-9]'
     AND CAST(regexp_extract(l.source.id, '([0-9]+)$', 1) AS BIGINT) IN (SELECT DISTINCT source_id FROM r)
 ),
 p AS (

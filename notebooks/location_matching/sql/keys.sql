@@ -17,7 +17,7 @@ WITH b AS (
     lower(translate(get(authorships, 0).author.display_name,
       'ÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕØÚÙÛÜÝáàâäãåçéèêëíìîïñóòôöõøúùûüýÿ',
       'AAAAAACEEEEIIIINOOOOOOUUUUYaaaaaaceeeeiiiinoooooouuuuyy')) AS a0,
-    ids, locations
+    ids, filter(locations, l -> NOT (l.provenance <=> 'listing')) AS locations  -- oxjob #2755: a listing row (the journal PubMed names, no link) is our inference, never evidence
   FROM openalex.works.openalex_works VERSION AS OF __V__
   WHERE NOT exists(locations, l -> coalesce(l.provenance = 'openalex-series' OR (l.provenance = 'crossref' AND l.raw_type = 'component'), false))
 ),
