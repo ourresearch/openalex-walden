@@ -107,7 +107,20 @@ def test_helpers_agree_with_the_rank():
         {R.namespace_sql('x')} FROM raw x ORDER BY id""").fetchall()
     for (i, rank, direct, doi, loader, ns), (p, n, f, want) in zip(got, CASES):
         assert rank == want and direct == (want < 4) and doi == (want == 2) and loader == (want in (1, 3)), (p, n)
-        assert ns == (R.GRANT_DOI[p] if want == 2 else None), (p, n)
+        assert ns == (R.GRANT_DOI[p] if want == 2 else R.NATIVE_LOADERS.get((p, n))), (p, n)
+
+
+def test_gtr_projects_carry_their_reference_as_a_native_key():
+    """A GtR project keeps its grant when GtR files it under another funder (UKRI-wide programmes, 2 Dec 2026): its reference is
+    a NATIVE key. Not the paper-built slice (old number 3), and not a row without a reference."""
+    c = con([(1, "gateway_to_research", 30, 4320334626, " MR/T040866/1 ", None, None),
+             (2, "gateway_to_research", 3, 4320334626, "MR/T040866/1", None, None),
+             (3, "gateway_to_research", 30, 4320334626, "  ", None, None),
+             (4, "crossref_work", 1, 30, "x", "10.1/ABC", None),
+             (5, "nih_exporter", 3, 1, "R01X", None, None)])
+    got = c.execute(f"SELECT id,{R.namespace_sql('x')},{R.native_id_sql('x', 'lower(x.doi)')} FROM raw x ORDER BY id").fetchall()
+    assert got == [(1, "gtr_project", "mr/t040866/1"), (2, None, None), (3, None, None), (4, "crossref_grant", "10.1/abc"),
+                   (5, None, None)]
 
 
 def test_a_row_without_a_number_has_no_rank():

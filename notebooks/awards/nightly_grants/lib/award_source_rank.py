@@ -28,6 +28,12 @@ NAMES = {1: "funder's own data", 2: "grant DOI", 3: "aggregator", 4: "mention-on
 HIGHEST, LOWEST = 1, 4
 
 GRANT_DOI = {"crossref_work": "crossref_grant", "datacite": "datacite_award"}   # grant-DOI provenance -> its NATIVE key namespace
+# A loader whose own grant reference names the grant whatever funder it is filed under: (provenance, old number) -> NATIVE key
+# namespace; the record id is the reference, trimmed and lower case. A funder correction then keeps the grant's id instead of
+# opening a new grant. GtR projects (2 Dec 2026, oxjob #2014: UKRI-wide programmes move from a council to UKRI, GCRF or the
+# Newton Fund): 162,679 references, one award each. Not GtR's paper-built slice (old number 3): 21 of its references sit on
+# another award. 'gtr' is the legacy GtR adapter's namespace.
+NATIVE_LOADERS = {("gateway_to_research", 30): "gtr_project"}
 # Somebody else's collection: (how to match the provenance, text, why). Reviewed list: add a row, with the reason, to add one.
 AGGREGATORS = (
     ("prefix", "usaspending", "USAspending bulk downloads, all agencies"),
@@ -73,10 +79,26 @@ def is_direct_sql(x="x"):
     return f"({is_loader_sql(x)} OR {is_grant_doi_sql(x)})"
 
 
+def _ref(x):
+    return f"{x}.funder_award_id" if x else "funder_award_id"
+
+
+def _native_loader_sql(x, p, n):
+    return f"({_prov(x)}='{p}' AND {_old(x)}={n} AND nullif(trim({_ref(x)}),'') IS NOT NULL)"
+
+
 def namespace_sql(x="x"):
-    """The NATIVE key namespace of a grant-DOI record (its DOI is the key), else NULL."""
+    """The NATIVE key namespace: a grant-DOI record's (its DOI is the key), a native loader's (its reference is), else NULL."""
     whens = " ".join(f"WHEN {_prov(x)}='{p}' THEN '{ns}'" for p, ns in GRANT_DOI.items())
-    return f"CASE WHEN {is_grant_doi_sql(x)} THEN CASE {whens} END END"
+    loaders = " ".join(f"WHEN {_native_loader_sql(x, p, n)} THEN '{ns}'" for (p, n), ns in NATIVE_LOADERS.items())
+    return f"CASE WHEN {is_grant_doi_sql(x)} THEN CASE {whens} END {loaders} END"
+
+
+def native_id_sql(x, doi_sql):
+    """The NATIVE key's record id, beside namespace_sql: a grant-DOI record's normalized DOI (doi_sql), a native loader's
+    reference (trimmed, lower case), else NULL."""
+    loaders = " ".join(f"WHEN {_native_loader_sql(x, p, n)} THEN lower(trim({_ref(x)}))" for (p, n) in NATIVE_LOADERS)
+    return f"CASE WHEN {is_grant_doi_sql(x)} THEN {doi_sql} {loaders} END"
 
 
 def rank(provenance, legacy_priority, funder_id=None, owners=None):

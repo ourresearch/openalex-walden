@@ -115,13 +115,13 @@ def prepare(c):
     owner_joins,not_own=award_source_rank.owner_join_sql('x') if c.has_extra('source_owners') else ('',None)
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
-        CASE WHEN {award_source_rank.is_grant_doi_sql('x')} THEN {rawdoi} END source_record_id,
+        {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
         struct(x.*) payload FROM raw_v x{owner_joins})
       SELECT to_json(named_struct('adapter','raw','staging_id',id,'funder_id',funder_id,
         'award_key',lower(funder_award_id),'namespace',namespace,'native_id',source_record_id),map('ignoreNullFields','false')) observation_key,
         id staging_id,funder_id source_funder_id,lower(funder_award_id) award_key,namespace,source_record_id,
         source_rank<{award_source_rank.LOWEST} is_direct,priority,source_rank,payload,
-        coalesce(namespace,'raw') family FROM classified""")
+        CASE WHEN {award_source_rank.is_grant_doi_sql('')} THEN namespace ELSE 'raw' END family FROM classified""")   # a native loader stays in the raw family
     raw_schema=c.spark.table('raw_v').schema.simpleString()
     # FROM_JSON fills absent GTR metadata with typed nulls. No fabricated payload.
     c.artifact('gtr_observations',f"""SELECT
