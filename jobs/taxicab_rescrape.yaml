@@ -14,7 +14,9 @@ resources:
       # oxjob #1646 (23 Nov 2026, 10:30 CT): 8 -> 10. #2381's paced FCCN campaigns hold up to 2 slots for days
       # (site_per_hour waves run for hours); 10 keeps room for the xpac run's PDF campaigns and everyone else's.
       # Revert: 8.
-      max_concurrent_runs: 10
+      # oxjob #1955 (2 Dec 2026): 10 -> 12. 14 campaigns are active and each needs a slot, ~8 of them paced runs that hold
+      # one for hours, so #1955's no-page sweep would queue behind them (3 waves were already waiting). Revert: 10.
+      max_concurrent_runs: 12
       queue:
         enabled: true
       tasks:

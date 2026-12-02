@@ -10,7 +10,9 @@ resources:
       schedule:
         quartz_cron_expression: 0 10/20 * * * ?
         timezone_id: UTC
-        # oxjob #1646 xpac full run (4 campaigns xpac-full-1646-*, 7.45M URLs, from 21 Nov 2026); re-pause when all read complete
+        # Unpaused by oxjob #1646 on 21 Nov 2026 (xpac full run) and kept on since: other campaigns use it too. Now oxjob #1955's
+        # no-page sweep (freshness-nopage-2026-12 and -bc, from 2 Dec 2026, ~1.1M URLs over several days). Before re-pausing check
+        # openalex.taxicab.campaigns has no row with status 'active' (or a campaign waiting to be activated)
         pause_status: UNPAUSED
       max_concurrent_runs: 1
       queue:
