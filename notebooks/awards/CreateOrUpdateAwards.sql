@@ -12288,8 +12288,10 @@ awards_transformed AS (
         f.funder_id,
         g.project_id as funder_award_id,
 
-        TRY_CAST(g.amount AS DOUBLE) as amount,
-        'EUR' as currency,
+        -- DFG publishes no per-project amounts; the file's amount was a third party's estimate (the Kaggle snapshot's
+        -- estimated_budget). A funder that publishes no amounts gets none (Kyle, 1 Dec 2026, oxjob #2782).
+        CAST(NULL AS DOUBLE) as amount,
+        CAST(NULL AS STRING) as currency,
 
         struct(
             CONCAT('https://openalex.org/F', f.funder_id) as id,

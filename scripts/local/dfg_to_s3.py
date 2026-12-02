@@ -12,8 +12,8 @@ Output columns (mapped for CreateDFGAwards.ipynb):
     project_id          -> funder_award_id
     title               -> display_name
     description         -> description
-    amount              -> amount (DOUBLE, in EUR; the snapshot's estimated_budget, converted from
-                           source millions. An estimate: GEPRIS publishes no per-project amounts)
+    (no amount: GEPRIS publishes no per-project amounts, and the snapshot's estimated_budget is a third party's estimate,
+     so it is dropped; a funder that publishes no amounts gets none: Kyle, 1 Dec 2026, oxjob #2782)
     program_type        -> funder_scheme
     area                -> subject_area
     start_date          -> start_date (STRING, YYYY-MM-DD)
@@ -166,12 +166,10 @@ def process_projects(data_path: Path, output_dir: Path) -> Path:
     # title stays as title
     # description stays as description (source has 'description' not 'abstract')
 
-    # estimated_budget -> amount (convert from millions of EUR to EUR)
-    # e.g., 0.22 million EUR -> 220,000 EUR
+    # estimated_budget is the snapshot's estimate, not DFG's: dropped, never written as an amount (oxjob #2782)
     if 'estimated_budget' in df.columns:
-        df['amount'] = pd.to_numeric(df['estimated_budget'], errors='coerce') * 1_000_000
         df = df.drop(columns=['estimated_budget'])
-        print("  estimated_budget * 1M -> amount (EUR)")
+        print("  estimated_budget dropped (an estimate; DFG publishes no amounts)")
 
     # start/stop (years as floats) -> dates
     # Use Int64 (nullable integer) to avoid float conversion when nulls present
