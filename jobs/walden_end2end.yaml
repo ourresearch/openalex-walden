@@ -184,10 +184,31 @@ resources:
             - task_key: Merge_Declared_Links_Gate
           run_job_task:
             job_id: ${resources.jobs.Map_Work_Ids.id}
+        # oxjob #2198: what Locations_Mapped and Work_Volumes read that needs nothing Map_Work_Ids writes, built while it runs
+        # (same start as Map_Work_Ids), so those ~3.5 min leave the critical path.
+        - task_key: Locations_Mapped_Inputs
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Locations_with_Types
+            - task_key: Merge_Declared_Links_Gate
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateLocationsMappedInputs
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
+        - task_key: Work_Volumes_Inputs
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Locations_with_Types
+            - task_key: Merge_Declared_Links_Gate
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkVolumesInputs
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         - task_key: Locations_Mapped
           timeout_seconds: 1500
           depends_on:
             - task_key: Map_Work_Ids
+            - task_key: Locations_Mapped_Inputs
           notebook_task:
             notebook_path: notebooks/end2end/CreateLocationsMapped
             source: GIT
@@ -261,6 +282,7 @@ resources:
           timeout_seconds: 1200
           depends_on:
             - task_key: Map_Work_Ids
+            - task_key: Work_Volumes_Inputs
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkVolumes
             source: GIT
