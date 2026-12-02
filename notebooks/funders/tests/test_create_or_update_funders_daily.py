@@ -719,7 +719,7 @@ def test_reask_new_names_after_the_catalogue_is_published():
     """oxjob #2373 (funder-catalogue, kit C; cos-1130 1 Dec): the names of every funder the registry changed tonight (mint, attach,
     reviewed edit) lose their stored no-answer in the matcher's answers table, so Funder Names (19:30 UTC) asks them again that night;
     counted first, a fuse stops the run above 5,000 pairs. On a dev prefix it touches only the prefix's copy of the answers table."""
-    k, d = cell('-- reask_names_tonight'), cell('-- reask_new_names')
+    k, d = cell('-- funder_reask_names'), cell('-- reask_new_names')
     resign = max(i for i, c in enumerate(CELLS) if '-- resign_name_lookup' in c.split('\n', 2)[1] or c.split('\n', 1)[0].endswith('-- resign_name_lookup:'))
     assert resign < k < d < cell('-- Nightly counts.')
     s = CELLS[d]
@@ -741,8 +741,8 @@ def test_reask_new_names_behaviour():
     stmts = [sqlglot.parse_one(x, read='spark').sql(dialect='duckdb') for x in body.split(';') if x.strip()]
     con = duckdb.connect()
     con.execute('CREATE MACRO assert_true(c, m) AS c')
-    con.execute('CREATE TABLE dev_reask_names_tonight (run_id VARCHAR, name_key VARCHAR)')
-    con.execute("INSERT INTO dev_reask_names_tonight VALUES ('fdt', 'served over held'), ('fdt', 'newest empty'), ('fdt', 'reviewed'), ('fdt', 'sentence')")
+    con.execute('CREATE TABLE dev_funder_reask_names (run_id VARCHAR, name_key VARCHAR)')
+    con.execute("INSERT INTO dev_funder_reask_names VALUES ('fdt', 'served over held'), ('fdt', 'newest empty'), ('fdt', 'reviewed'), ('fdt', 'sentence')")
     con.execute('CREATE TABLE dev_funder_name_answers (name_key VARCHAR, context_key VARCHAR, funder_ids BIGINT[], llm_ids BIGINT[], decider VARCHAR, run_at TIMESTAMP)')
     con.execute("""INSERT INTO dev_funder_name_answers VALUES
       ('served over held', '*', [], [5], 'llm', TIMESTAMP '2026-11-30'), ('served over held', '*', [5], [5], 'llm+opus-verified-1201', TIMESTAMP '2026-12-01'),
