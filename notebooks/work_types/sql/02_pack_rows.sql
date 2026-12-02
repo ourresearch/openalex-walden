@@ -19,6 +19,9 @@ k AS (
   SELECT DISTINCT w.work_id, x.pos, x.loc.provenance AS provenance, x.loc.native_id AS native_id
   FROM w LATERAL VIEW posexplode(w.locations) x AS pos, loc
   WHERE x.loc.provenance IS NOT NULL AND x.loc.native_id IS NOT NULL
+    -- oxjob #2755: a listing row (the journal PubMed names, no link) is our inference, not a record. No record joins it
+    -- below either, so no work's pack or input_key changes; this keeps it so.
+    AND x.loc.provenance <> 'listing'
 ),
 kk AS (SELECT DISTINCT provenance, native_id FROM k),
 t AS (
