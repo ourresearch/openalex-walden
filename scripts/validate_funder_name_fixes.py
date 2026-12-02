@@ -84,6 +84,10 @@ def validate():
                re.findall(r"\(\d+L,'(set_ror|clear_ror)',(\d+)L,CAST\(NULL AS STRING\),(?:'([0-9a-z]{9})'|CAST\(NULL AS STRING\))\)", edits_cell)]
     assert sql_ror == csv_ror, 'set_ror / clear_ror mirror differs from edits.csv'
     assert all(re.fullmatch(r'[0-9a-z]{9}', t) for a, _, t in csv_ror if a == 'set_ror') and all(t is None for a, _, t in csv_ror if a == 'clear_ror')
+    # A ROR row on a funder a merge or withdraw row names stops the nightly run at its check (CreateOrUpdateFunders' edit_set_ror_check):
+    # refuse it here, before a push.
+    merged_away = {int(r['funder_id']) for r in edits if r['action'] in ('merge', 'withdraw')}
+    assert not {f for _, f, _ in csv_ror} & merged_away, 'set_ror / clear_ror on a funder a merge or withdraw row names'
     # Country edits (oxjob #2279): the ISO 3166-1 alpha-2 code rides in target, ror_rid is NULL; one row per funder; never on a funder
     # a merge or withdraw row names (the daily's check refuses the same).
     csv_cc = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'set_country']
