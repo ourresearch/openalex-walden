@@ -139,7 +139,7 @@ def build_sql():
                     f"{'TRUE' if pub else 'FALSE'} AS deposit_byline, ARRAY({auths}) AS authorships, "
                     f"{confirm_sql(srcs, fold)} AS confirm_src")
     return ("WITH fixtures AS (\n" + "\nUNION ALL\n".join(rows) + "\n),\n"
-            "enriched_authorships AS (SELECT work_id, updated_datetime, deposit_byline, "
+            "enriched_authorships AS (SELECT work_id, updated_datetime, deposit_byline, FALSE AS is_dataset, "
             "TRANSFORM(authorships, a -> a.author.id) AS author_ids, authorships, confirm_src, "
             "CASE WHEN confirm_src IS NOT NULL THEN TRANSFORM(authorships, a -> NAMED_STRUCT('name', a.raw_author_name, "
             f"'orcid', a.raw_orcid)) ELSE CAST(NULL AS {SEAT_KEYS_TYPE}) END AS seat_keys, "

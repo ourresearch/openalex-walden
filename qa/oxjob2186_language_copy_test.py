@@ -115,7 +115,7 @@ def task_sql():
 def build_sql():
     guard = guard_sql().replace("ba.authorships", "f.authorships")
     return ("WITH fixtures AS (\n" + fixtures_sql() + "\n),\n"
-            "enriched_authorships AS (SELECT f.work_id, f.updated_datetime, f.deposit_byline, "
+            "enriched_authorships AS (SELECT f.work_id, f.updated_datetime, f.deposit_byline, FALSE AS is_dataset, "
             "TRANSFORM(f.authorships, a -> a.author.id) AS author_ids, f.authorships, "
             f"CAST(NULL AS {CONFIRM_SRC_TYPE}) AS confirm_src, CAST(NULL AS {SEAT_KEYS_TYPE}) AS seat_keys, "
             f"{guard} AS lc_t FROM fixtures f LEFT JOIN {TEST_TASK} lc ON lc.work_id = f.work_id),\n"

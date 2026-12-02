@@ -126,9 +126,11 @@ def build_sql():
     for k, (_, pub, seats, _, _) in enumerate(CASES):
         auths = ", ".join(authorship_sql(s, i, len(seats)) for i, s in enumerate(seats))
         rows.append(f"SELECT {k} AS work_id, CAST(NULL AS TIMESTAMP) AS updated_datetime, "
-                    f"{'TRUE' if pub else 'FALSE'} AS deposit_byline, ARRAY({auths}) AS authorships")
+                    f"{'TRUE' if pub else 'FALSE'} AS deposit_byline, "
+                    # oxjob #2812: a fixture whose deposit flag is 'dataset' is a dataset (and a deposit)
+                    f"{'TRUE' if pub == 'dataset' else 'FALSE'} AS is_dataset, ARRAY({auths}) AS authorships")
     return ("WITH fixtures AS (\n" + "\nUNION ALL\n".join(rows) + "\n),\n"
-            "enriched_authorships AS (SELECT work_id, updated_datetime, deposit_byline, "
+            "enriched_authorships AS (SELECT work_id, updated_datetime, deposit_byline, is_dataset, "
             "TRANSFORM(authorships, a -> a.author.id) AS author_ids, authorships, "
             # oxjob #2186: no confirming records here, so step 5b-E passes every fixture through
             f"CAST(NULL AS {CONFIRM_SRC_TYPE}) AS confirm_src, CAST(NULL AS {SEAT_KEYS_TYPE}) AS seat_keys, "
