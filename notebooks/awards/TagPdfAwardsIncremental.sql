@@ -6,7 +6,7 @@
 -- MAGIC
 -- MAGIC Writes to: `openalex.works.fulltext_work_funders`, `openalex.pdf.grobid_award_matches`, and its own state
 -- MAGIC (`openalex.pdf.funder_award_parse_checkpoint`, `openalex.pdf.landing_page_funder_checkpoint`,
--- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`)
+-- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`, `openalex.pdf.award_number_checks`)
 -- MAGIC
 -- MAGIC Uses a checkpoint table with two columns:
 -- MAGIC - `window_start`: start of the range to process (set by previous run)
@@ -970,6 +970,160 @@ JOIN paper_funder_sections pfs
   ON pfs.funder_id_numeric = ka.funder_id
   AND pfs.all_sections RLIKE ka.award_match_pattern
 WHERE ka.award_key = '';
+
+-- COMMAND ----------
+
+-- Step 5a (oxjob #2205): step 5 offers every number on file for every funder a paper names, so a paper naming NIH and the
+-- American Heart Association files NIH's numbers under AHA too. A number leaves a funder only when a judge reading the text
+-- says another organisation issued it. It is asked only about the numbers this rule flags: nothing backs this funder (its own
+-- grant records, its number format, or its name the nearest before the number), and another funder the same text names holds
+-- the number in its own records or fits its format, the two not ancestor and descendant in the funder lineage. Rules alone
+-- stalled at ~90% right on four blind checks (#2205 ACCEPTANCE test 1b); the judge is step 3c's pattern.
+CREATE OR REPLACE TABLE openalex.pdf.award_number_candidates_run AS
+WITH c AS (
+  -- only the pairs step 5b would add: a pair filed by an earlier run is not asked again (step 5b's own key)
+  SELECT DISTINCT m.work_id, m.funder_id, m.funder_award_id, m.all_sections, instr(lower(m.all_sections), lower(m.funder_award_id)) AS p
+  FROM openalex.pdf.award_matches_staging m
+  LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
+    ON m.work_id = g.paper_id AND m.funder_id = g.funder_id AND m.funder_award_id = g.funder_award_id
+  WHERE NOT m.from_funder_feed AND NOT coalesce(openalex.awards.award_fits_format(m.funder_id, m.funder_award_id), false)
+),
+named AS (
+  SELECT DISTINCT work_id, all_sections, funder_name, funder_id_numeric FROM openalex.pdf.funder_matches_staging
+),
+nearest AS (
+  -- the nearest funder name before the number's first place, within 300 characters; at a tie the longer name
+  SELECT c.work_id, c.funder_id, c.funder_award_id, c.all_sections,
+    min_by(n.funder_id_numeric, struct(instr(reverse(lower(substring(c.all_sections, 1, greatest(c.p - 1, 0)))),
+      reverse(lower(n.funder_name))), -length(n.funder_name), n.funder_id_numeric)) AS named_id
+  FROM c JOIN named n ON n.work_id = c.work_id AND n.all_sections = c.all_sections
+  WHERE instr(reverse(lower(substring(c.all_sections, 1, greatest(c.p - 1, 0)))), reverse(lower(n.funder_name))) BETWEEN 1 AND 300
+  GROUP BY c.work_id, c.funder_id, c.funder_award_id, c.all_sections
+),
+unbacked AS (
+  SELECT c.* FROM c
+  LEFT ANTI JOIN nearest x ON x.work_id = c.work_id AND x.funder_id = c.funder_id AND x.funder_award_id = c.funder_award_id
+    AND x.all_sections = c.all_sections AND x.named_id = c.funder_id
+),
+others AS (
+  SELECT DISTINCT u.work_id, u.funder_id, u.funder_award_id, u.all_sections, u.p, n.funder_id_numeric AS claimant
+  FROM unbacked u
+  JOIN (SELECT DISTINCT work_id, all_sections, funder_id_numeric FROM named) n
+    ON n.work_id = u.work_id AND n.all_sections = u.all_sections AND n.funder_id_numeric <> u.funder_id
+  LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l1 ON l1.funder_id = u.funder_id AND l1.ancestor_id = n.funder_id_numeric
+  LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l2 ON l2.funder_id = n.funder_id_numeric AND l2.ancestor_id = u.funder_id
+),
+claims AS (
+  SELECT o.* FROM others o
+  WHERE coalesce(openalex.awards.award_fits_format(o.claimant, o.funder_award_id), false)
+    OR EXISTS (SELECT 1 FROM openalex.awards.openalex_awards oa
+               WHERE oa.funder_id = o.claimant AND oa.funder_award_id = o.funder_award_id
+                 AND NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false))
+)
+SELECT work_id, funder_id, funder_award_id, all_sections, sha2(all_sections, 256) AS text_sha, first(p) AS p,
+  array_sort(collect_set(claimant)) AS claimants
+FROM claims
+GROUP BY work_id, funder_id, funder_award_id, all_sections;
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.pdf.award_number_checks (
+  work_id BIGINT, funder_id BIGINT, funder_award_id STRING, text_sha STRING, claimants ARRAY<BIGINT>, answer STRING,
+  error STRING, pick STRING, issuer BIGINT, removed BOOLEAN, checked_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
+-- The judge, once per flagged (paper, funder, number, text): a flag judged before keeps its stored verdict. Organisation 1 is
+-- the funder the number is filed under; 2, 3, ... are the claimants. A pick of a claimant or "other" removes the number from
+-- this funder; "1" and "unclear" keep it.
+CREATE OR REPLACE TABLE openalex.pdf.award_number_checks_run AS
+WITH todo AS (
+  SELECT c.* FROM openalex.pdf.award_number_candidates_run c
+  LEFT ANTI JOIN openalex.pdf.award_number_checks k
+    ON k.work_id = c.work_id AND k.funder_id = c.funder_id AND k.funder_award_id = c.funder_award_id AND k.text_sha = c.text_sha
+    AND k.pick IS NOT NULL
+),
+listed AS (
+  SELECT e.work_id, e.funder_id, e.funder_award_id, e.text_sha,
+    array_sort(collect_list(named_struct('k', e.k, 'b', e.b, 'line',
+      concat(e.k, ': ', coalesce(fa.display_name, '(unnamed record)'), coalesce(concat(' (', fa.country_code, ')'), ''))))) AS lst
+  FROM (SELECT t.work_id, t.funder_id, t.funder_award_id, t.text_sha, x.pos + 2 AS k, x.b
+        FROM todo t LATERAL VIEW posexplode(t.claimants) x AS pos, b) e
+  LEFT JOIN openalex.funders.funders_api fa ON fa.id = e.b
+  GROUP BY e.work_id, e.funder_id, e.funder_award_id, e.text_sha
+),
+prompts AS (
+  SELECT t.work_id, t.funder_id, t.funder_award_id, t.text_sha, t.claimants, l.lst,
+    concat(
+      'Below is the funding or acknowledgement text of a scholarly paper. A tagger filed the grant number ', t.funder_award_id,
+      ' under one organisation, and another organisation the text also names claims the same number. Decide which organisation',
+      ' issued (awarded) this grant number, from what the text says.\n\n',
+      'Rules: an organisation issued the number when the text gives it as that organisation''s grant, award, contract or project',
+      ' number, or as the number of a programme, fund, agency, council or unit of that organisation (a programme of the European',
+      ' Commission counts as the Commission, and an institute of the US National Institutes of Health counts as NIH). A ministry and',
+      ' the agency it runs count as the same organisation when the text attributes the number to either. When the text says the',
+      ' number was awarded jointly by two organisations, or you cannot tell from the text, answer unclear. Use the text first, and',
+      ' use what you know of funders'' number formats only to support it.\n\n',
+      'This work''s title: ', coalesce(w.title, '(unknown)'), '\n\n',
+      'Text:\n<<<', CASE WHEN length(t.all_sections) <= 6000 THEN t.all_sections
+                         ELSE substring(t.all_sections, greatest(1, t.p - 3000), 6000) END, '>>>\n\n',
+      'Grant number: ', t.funder_award_id, '\n',
+      'Organisations:\n1: ', coalesce(fa.display_name, '(unnamed record)'), coalesce(concat(' (', fa.country_code, ')'), ''), '\n',
+      array_join(transform(l.lst, y -> y.line), '\n'),
+      '\n\nAnswer with one line and nothing else: the organisation''s number (for example "2"), or "other" if the text gives the',
+      ' number to a different organisation not listed, or "unclear".'
+    ) AS prompt
+  FROM todo t
+  JOIN listed l ON l.work_id = t.work_id AND l.funder_id = t.funder_id AND l.funder_award_id = t.funder_award_id
+    AND l.text_sha = t.text_sha
+  LEFT JOIN openalex.funders.funders_api fa ON fa.id = t.funder_id
+  LEFT JOIN openalex.works.openalex_works w ON w.id = t.work_id
+),
+answered AS (
+  SELECT *, ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out FROM prompts
+),
+picked AS (
+  -- the answer's only line, or the last line when the judge explained itself first
+  SELECT *, coalesce(nullif(lower(regexp_extract(out.result, '(?i)^\\W*([0-9]+|other|unclear)\\b', 1)), ''),
+                     nullif(lower(regexp_extract(out.result, '(?is)(?:^|\\n)\\W*([0-9]+|other|unclear)\\W*$', 1)), '')) AS pick
+  FROM answered
+)
+SELECT work_id, funder_id, funder_award_id, text_sha, claimants, out.result AS answer, out.errorMessage AS error, pick,
+  CASE WHEN pick RLIKE '^[0-9]+$' AND pick <> '1' THEN filter(lst, y -> y.k = CAST(pick AS INT))[0].b END AS issuer,
+  coalesce(pick = 'other' OR (pick RLIKE '^[0-9]+$' AND pick <> '1'), false) AS removed,
+  now() AS checked_at
+FROM picked;
+
+-- COMMAND ----------
+
+INSERT INTO openalex.pdf.award_number_checks SELECT * FROM openalex.pdf.award_number_checks_run;
+
+-- COMMAND ----------
+
+-- An endpoint outage or a format change is not a verdict: if more than 5% of this run's asks have no pick, the run stops
+-- here (before step 5b, so the checkpoint does not advance and the next run asks them again).
+SELECT CASE WHEN count_if(pick IS NULL) > greatest(25, 0.05 * count(*))
+  THEN raise_error(concat('oxjob #2205: ', count_if(pick IS NULL), ' of ', count(*),
+    ' grant-number checks have no verdict (first error: ', coalesce(first(error, true), 'none'), ')'))
+  END AS number_check
+FROM openalex.pdf.award_number_checks_run;
+
+-- COMMAND ----------
+
+-- A number leaves a funder when the judge's verdict for this paper, funder, number and text names another organisation.
+MERGE INTO openalex.pdf.award_matches_staging t
+USING (
+  SELECT DISTINCT c.work_id, c.funder_id, c.funder_award_id, c.all_sections
+  FROM openalex.pdf.award_number_candidates_run c
+  JOIN (SELECT work_id, funder_id, funder_award_id, text_sha, max_by(removed, checked_at) AS removed
+        FROM openalex.pdf.award_number_checks WHERE pick IS NOT NULL
+        GROUP BY work_id, funder_id, funder_award_id, text_sha) k
+    ON k.work_id = c.work_id AND k.funder_id = c.funder_id AND k.funder_award_id = c.funder_award_id AND k.text_sha = c.text_sha
+  WHERE k.removed
+) r
+ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.funder_award_id = r.funder_award_id AND t.all_sections = r.all_sections
+WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------
 

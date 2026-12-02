@@ -170,7 +170,9 @@ def test_writes_only_its_tables():
                       'openalex.pdf.funder_award_parse_checkpoint', 'openalex.pdf.landing_page_funder_checkpoint',
                       'openalex.pdf.landing_page_funder_rows', 'openalex.pdf.pdf_sentence_funder_rows',
                       STAGING, 'openalex.pdf.award_matches_staging', 'openalex.pdf.pdf_sentence_candidates_run',
-                      'openalex.pdf.pdf_sentence_checks_run', 'openalex.pdf.pdf_sentence_checks', QUEUE}, writes
+                      'openalex.pdf.pdf_sentence_checks_run', 'openalex.pdf.pdf_sentence_checks', QUEUE,
+                      'openalex.pdf.award_number_candidates_run', 'openalex.pdf.award_number_checks_run',
+                      'openalex.pdf.award_number_checks'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 
 
@@ -232,9 +234,10 @@ def test_a_claims_numbers_are_those_written_after_its_name():
     assert "x -> length(regexp_replace(x, '[^0-9]', '')) >= 3 AND NOT x RLIKE '^(?:19|20)[0-9]{2}$'" in queued   # numbers, not years
 
 
-def test_grant_numbers_are_filed_as_today():
-    """#2205's pairing rules failed their blind checks (30 Nov): step 5 files numbers as before, on the whole text."""
-    assert 'Step 5a' not in SQL and 'award_fits_format' not in code(SQL)
+def test_grant_numbers_are_judged_only_where_the_rule_flags_them():
+    """#2205: the pairing rules alone failed their blinds (30 Nov - 1 Dec); step 5a asks a judge about the numbers they flag
+    (its own tests: test_tag_pdf_award_numbers.py)."""
+    assert SQL.count('-- Step 5a (oxjob #2205)') == 1
 
 
 def test_a_printed_name_never_runs_across_and_nor_past_a_body_word():
