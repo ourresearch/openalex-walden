@@ -21,7 +21,8 @@
 # MAGIC **Fast-lane mode (`ids_from=oai`, the Preprint Fast Lane job, oxjob #2747).** arXiv announces at 01:00 UTC; the
 # MAGIC records reach `repo_works` only after the 10:00 UTC harvest, so this sweep fetched a new paper's PDF in the evening
 # MAGIC and its references were served the next day. In this mode the run takes the day's identifiers straight from
-# MAGIC arXiv's OAI-PMH (asking again every 2 minutes until the day is listed), skips the mirror (it lags 1-2 weeks), stops
+# MAGIC arXiv's OAI-PMH (asking again every 2 minutes until the day is listed, then again whenever it runs out of papers or
+# MAGIC every 10 minutes, because arXiv lists a day's records over a few hours), skips the mirror (it lags 1-2 weeks), stops
 # MAGIC fetching at `stop_at_utc`, and with `parse=true` sends each stored PDF to GROBID at once (`utils/grobid_client.py`),
 # MAGIC so the 03:00 UTC End 2 End files the reference list the day the paper is announced. Its misses are written as
 # MAGIC `arxiv_fast_lane: ...`, which the 20:00 UTC sweep does not count as its own recent miss, so it retries them the
@@ -35,12 +36,14 @@
 import base64
 import datetime
 import hashlib
+import itertools
 import json
 import os
+import random
 import re
 import sys
 import time
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import wait as futures_wait
 from urllib.parse import quote
@@ -63,7 +66,7 @@ dbutils.widgets.text("dry_run", "false", "true = select and report only")
 dbutils.widgets.text("max_fetch_minutes", "165", "Stop fetching from arxiv.org this long after the run starts: inside the 3 h task timeout (#2747)")
 dbutils.widgets.text("ids_from", "repo_works", "repo_works: every arXiv record with no stored PDF; oai: the records arXiv's OAI-PMH stamps with oai_day (Preprint Fast Lane, #2747)")
 dbutils.widgets.text("oai_day", "", "oai mode: the announcement day, YYYY-MM-DD (empty: today, UTC)")
-dbutils.widgets.text("oai_wait_until_utc", "02:15", "oai mode: until this UTC time (HH:MM), ask again every 2 min while OAI-PMH lists fewer than 500 records for the day")
+dbutils.widgets.text("oai_wait_until_utc", "02:15", "oai mode: until this UTC time (HH:MM), ask again every 2 min while OAI-PMH lists no record for the day")
 dbutils.widgets.text("stop_at_utc", "", "Stop fetching at this UTC time today, HH:MM (empty: only max_fetch_minutes)")
 dbutils.widgets.text("parse", "false", "true = send each stored PDF to GROBID right away (fast lane); false = Parse PDFs parses it at 00:30 UTC")
 
@@ -135,24 +138,51 @@ session.headers["User-Agent"] = USER_AGENT
 session.mount("https://", HTTPAdapter(pool_maxsize=32, max_retries=Retry(
     total=5, backoff_factor=1.5, status_forcelist=[429, 500, 502, 503, 504], allowed_methods=["GET"])))
 OAI = "https://oaipmh.arxiv.org/oai"
-OAI_MIN_RECORDS = 500  # a weekday announcement stamps ~5-10K records; fewer means not listed yet, or a holiday
+# arXiv lists a day's records over a few hours, not at once: on 2 Dec 2026 ~1,270 were listed at 02:16 UTC and ~2,460
+# at 03:32, still growing ~16 a minute (oxjob #2747). So the run starts as soon as any record is listed and asks again
+# whenever it runs out of papers (at most every 2 min) or every OAI_TOPUP_SECONDS.
+OAI_MIN_RECORDS = 1
+OAI_TOPUP_SECONDS = 600
+# OAI-PMH answers pass through a CDN that keeps an answer for hours: on 2 Dec 2026 an ask at 00:40 UTC got
+# noRecordsMatch and the same URL still returned that answer at 03:30, so the lane, asking one URL from 01:05 to 02:15,
+# found nothing while the harvester's own URL listed the day. OAI-PMH takes its arguments in any order and each order is
+# its own cache key, so every ask uses the next order (from a random start), and an answer more than OAI_STALE_SECONDS
+# old is asked again.
+OAI_ARG_ORDERS = list(itertools.permutations(("verb", "metadataPrefix", "from", "until")))
+oai_asks = itertools.count(random.randrange(len(OAI_ARG_ORDERS)))
+OAI_STALE_SECONDS = 300
 
 
-def oai_day_ids(day):
-    """arXiv ids whose OAI-PMH record is stamped `day` (new papers and updated ones). Asks again every 2 minutes
-    while fewer than OAI_MIN_RECORDS are listed, until OAI_WAIT_UNTIL (UTC); then takes what is there."""
-    wait_until = utc_today_at(OAI_WAIT_UNTIL) if OAI_WAIT_UNTIL else None
-    while True:
-        ids, params = [], {"verb": "ListIdentifiers", "metadataPrefix": "oai_dc", "from": day, "until": day}
-        while True:  # arXiv lists a whole day on one page today; follow a resumptionToken if that changes
-            r = session.get(OAI, params=params, timeout=120)
+def oai_list(day):
+    """arXiv ids whose OAI-PMH record is stamped `day` (new papers and updated ones), as listed right now."""
+    for attempt in range(3):
+        args = {"verb": "ListIdentifiers", "metadataPrefix": "oai_dc", "from": day, "until": day}
+        params = {k: args[k] for k in OAI_ARG_ORDERS[next(oai_asks) % len(OAI_ARG_ORDERS)]}
+        r = session.get(OAI, params=params, timeout=120)
+        r.raise_for_status()
+        answered = re.search(r"<responseDate>([^<]+)</responseDate>", r.text)
+        age = (datetime.datetime.now(datetime.timezone.utc)
+               - datetime.datetime.fromisoformat(answered.group(1).replace("Z", "+00:00"))).total_seconds() if answered else 0
+        if age > OAI_STALE_SECONDS and attempt < 2:
+            print(f"OAI-PMH gave a cached answer ({age / 60:.0f} min old); asking in another argument order")
+            continue
+        ids = re.findall(r"<identifier>oai:arXiv.org:([^<]+)</identifier>", r.text)
+        token = re.search(r"<resumptionToken[^>]*>([^<]+)</resumptionToken>", r.text)
+        while token:  # arXiv lists a whole day on one page today; follow a resumptionToken if that changes
+            time.sleep(ARXIV_PACE)
+            r = session.get(OAI, params={"verb": "ListIdentifiers", "resumptionToken": token.group(1)}, timeout=120)
             r.raise_for_status()
             ids += re.findall(r"<identifier>oai:arXiv.org:([^<]+)</identifier>", r.text)
             token = re.search(r"<resumptionToken[^>]*>([^<]+)</resumptionToken>", r.text)
-            if not token:
-                break
-            params = {"verb": "ListIdentifiers", "resumptionToken": token.group(1)}
-            time.sleep(ARXIV_PACE)
+        return ids
+
+
+def oai_day_ids(day):
+    """The day's ids as first listed: asks again every 2 minutes while fewer than OAI_MIN_RECORDS are listed, until
+    OAI_WAIT_UNTIL (UTC); then takes what is there."""
+    wait_until = utc_today_at(OAI_WAIT_UNTIL) if OAI_WAIT_UNTIL else None
+    while True:
+        ids = oai_list(day)
         now = datetime.datetime.now(datetime.timezone.utc)
         if len(ids) >= OAI_MIN_RECORDS or not wait_until or now >= wait_until:
             print(f"OAI-PMH lists {len(ids):,} records stamped {day} ({now:%H:%M:%S} UTC)")
@@ -165,7 +195,9 @@ if IDS_FROM == "oai":
     # read taxicab_results now, while arXiv may still be listing the day, not after
     stored, recent_misses = stored.cache(), recent_misses.cache()
     print(f"{stored.count():,} arXiv records with a stored PDF, {recent_misses.count():,} recent sweep misses")
-    source = spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in set(oai_day_ids(OAI_DAY))], "native_id string")
+    oai_seen = set(oai_day_ids(OAI_DAY))
+    oai_last_ask = time.time()
+    source = spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in oai_seen], "native_id string")
 else:
     source = (
         spark.table("openalex.repo.repo_works")
@@ -173,20 +205,28 @@ else:
                 & (F.col("ingested_at") <= F.expr(f"current_timestamp() - INTERVAL {MIN_AGE_HOURS} HOURS")))
         .select("native_id").distinct()
     )
-candidates = (
-    source
-    .join(stored, "native_id", "left_anti")
-    .join(recent_misses, "native_id", "left_anti")
-    .withColumn("arxiv_id", F.expr("substring(native_id, 15)"))
-    # newest first: they matter most and the old backlog was backfilled (#1987). Old-style ids ("hep-th/9901001")
-    # sort after new-style ones ("2511.01234"); as plain text they sorted first and took the arxiv.org cap on 3 Nov.
-    .orderBy(F.col("arxiv_id").contains("/").asc(), F.desc("arxiv_id"))
-    .limit(MAX_RECORDS)
-)
-todo = [(r.native_id, r.arxiv_id) for r in candidates.collect()]
+
+
+def pick(source):
+    """(native_id, arxiv_id) of the records in `source` with no stored PDF and no recent sweep miss, newest first."""
+    candidates = (
+        source
+        .join(stored, "native_id", "left_anti")
+        .join(recent_misses, "native_id", "left_anti")
+        .withColumn("arxiv_id", F.expr("substring(native_id, 15)"))
+        # newest first: they matter most and the old backlog was backfilled (#1987). Old-style ids ("hep-th/9901001")
+        # sort after new-style ones ("2511.01234"); as plain text they sorted first and took the arxiv.org cap on 3 Nov.
+        .orderBy(F.col("arxiv_id").contains("/").asc(), F.desc("arxiv_id"))
+        .limit(MAX_RECORDS)
+    )
+    return [(r.native_id, r.arxiv_id) for r in candidates.collect()]
+
+
+todo = pick(source)
 print(f"{len(todo):,} arXiv records with no stored PDF (cap {MAX_RECORDS:,}); "
       f"first {[a for _, a in todo[:5]]}, last {[a for _, a in todo[-5:]]}")
-if DRY_RUN or not todo:
+# fast lane: a day already listed whose first records we hold keeps going, since arXiv lists the rest over hours
+if DRY_RUN or not (todo or (IDS_FROM == "oai" and oai_seen)):
     dbutils.notebook.exit(f"dry_run={DRY_RUN}, candidates={len(todo)}, "
                           f"first={[a for _, a in todo[:5]]}, last={[a for _, a in todo[-5:]]}")
 
@@ -324,11 +364,36 @@ else:
     flush(rows)
 
 # arxiv.org, paced, newest first (the mirror lags; these are mostly the last couple of weeks)
-tried = 0
-for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
+queue, tried = deque(mirror_misses), 0
+while True:
     if time.time() > FETCH_DEADLINE:
         print(f"stopping at the fetch deadline ({MAX_FETCH_MINUTES}-minute limit or stop_at_utc {STOP_AT or '-'})")
         break
+    if tried >= ARXIV_LIMIT:
+        break
+    # fast lane: arXiv is still listing the day, so ask again when out of papers (at most every 2 min) or every 10 min
+    if IDS_FROM == "oai" and (not queue or time.time() - oai_last_ask > OAI_TOPUP_SECONDS):
+        if not queue:
+            time.sleep(max(0.0, min(oai_last_ask + 120, FETCH_DEADLINE) - time.time()))
+            if time.time() > FETCH_DEADLINE:
+                continue
+        oai_last_ask = time.time()
+        try:
+            listed = oai_list(OAI_DAY)
+        except Exception as e:  # a failed ask must not lose the PDFs fetched so far; the next ask may work
+            print(f"OAI-PMH ask failed: {type(e).__name__}: {e}")
+            listed = []
+        fresh = [i for i in set(listed) if i not in oai_seen]
+        oai_seen.update(fresh)
+        added = pick(spark.createDataFrame([(f"oai:arXiv.org:{i}",) for i in fresh], "native_id string")) if fresh else []
+        queue.extend(added)
+        print(f"{datetime.datetime.now(datetime.timezone.utc):%H:%M:%S} UTC: OAI-PMH lists {len(listed):,} records stamped "
+              f"{OAI_DAY}, {len(fresh):,} new to this run, {len(added):,} to fetch; {len(queue):,} queued")
+    if not queue:
+        if IDS_FROM == "oai":
+            continue
+        break
+    native_id, arxiv_id = queue.popleft()
     tried += 1
     started = time.time()
     try:
@@ -344,7 +409,7 @@ for native_id, arxiv_id in mirror_misses[:ARXIV_LIMIT]:
         flush(rows)
         write_parses()  # a crash keeps the parses written so far
     time.sleep(max(0.0, ARXIV_PACE - (time.time() - started)))
-print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(mirror_misses) - tried:,} left for the next run")
+print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(queue):,} left for the next run")
 
 # COMMAND ----------
 
@@ -362,5 +427,6 @@ if PARSE:
     print(f"GROBID: {dict(parse_counts)}; {left:,} still running at the end, left to Parse PDFs")
 dbutils.notebook.exit(json.dumps({
     "ids_from": IDS_FROM, "oai_day": OAI_DAY if IDS_FROM == "oai" else None, "candidates": len(todo),
+    "oai_listed": len(oai_seen) if IDS_FROM == "oai" else None,
     "arxiv_tried": tried, "rows": written["rows"], "stored": written["stored"], "reused": len(reused),
     "parsed": dict(parse_counts), "finished_utc": datetime.datetime.now(datetime.timezone.utc).strftime("%H:%M:%S")}))
