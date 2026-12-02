@@ -84,7 +84,15 @@ def validate():
                re.findall(r"\(\d+L,'(set_ror|clear_ror)',(\d+)L,CAST\(NULL AS STRING\),(?:'([0-9a-z]{9})'|CAST\(NULL AS STRING\))\)", edits_cell)]
     assert sql_ror == csv_ror, 'set_ror / clear_ror mirror differs from edits.csv'
     assert all(re.fullmatch(r'[0-9a-z]{9}', t) for a, _, t in csv_ror if a == 'set_ror') and all(t is None for a, _, t in csv_ror if a == 'clear_ror')
-    assert {r['action'] for r in edits} <= {'merge', 'withdraw', 'set_ror', 'clear_ror', 'rename', 'drop_alias', 'add_alias'}, 'unknown edits.csv action'
+    # Country edits (oxjob #2279): the ISO 3166-1 alpha-2 code rides in target, ror_rid is NULL; one row per funder; never on a funder
+    # a merge or withdraw row names (the daily's check refuses the same).
+    csv_cc = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'set_country']
+    sql_cc = [(int(f), cc) for f, cc in re.findall(r"\(\d+L,'set_country',(\d+)L,'([A-Z]{2})',CAST\(NULL AS STRING\)\)", edits_cell)]
+    assert sql_cc == csv_cc, 'set_country mirror differs from edits.csv'
+    assert all(re.fullmatch(r'[A-Z]{2}', t) for _, t in csv_cc), 'set_country target is not two capital letters'
+    gone = {int(r['funder_id']) for r in edits if r['action'] in ('merge', 'withdraw')}
+    assert len({f for f, _ in csv_cc}) == len(csv_cc) and not {f for f, _ in csv_cc} & gone, 'set_country twice, or on a merged or withdrawn funder'
+    assert {r['action'] for r in edits} <= {'merge', 'withdraw', 'set_ror', 'clear_ror', 'set_country', 'rename', 'drop_alias', 'add_alias'}, 'unknown edits.csv action'
     assert len(re.findall(r"\(\d+L,'\w+',\d+L,", edits_cell)) == len(edits), 'registry_edits mirror row count differs from edits.csv'
 
     merge = next(s for s in funders if '-- Apply reviewed edits' in s)

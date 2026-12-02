@@ -341,7 +341,7 @@ def rename_sql(tag, end):
 
 def test_rename_is_set_based_and_writes_only_name_fields():
     s = CELLS[cell('-- Apply reviewed edits')]
-    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias', 'set_ror', 'clear_ror') ORDER BY row_no DO" in s   # not looped row by row
+    assert "FOR edit AS SELECT * FROM registry_edits WHERE action NOT IN ('rename', 'drop_alias', 'add_alias', 'set_ror', 'clear_ror', 'set_country') ORDER BY row_no DO" in s   # not looped row by row
     assert "edit.action = 'rename'" not in s
     assert s.index('END FOR;') < s.index('-- edit_rename_check') < s.index('-- edit_rename:') < s.rindex('END;')
     u = rename_sql('-- edit_rename:', '-- edit_drop_alias_check')
@@ -563,8 +563,8 @@ def test_set_ror_is_set_based():
     s = CELLS[cell('-- Apply reviewed edits')]
     assert "edit.action = 'set_ror'" not in s
     assert s.index('END FOR;') < s.index('-- edit_set_ror_check') < s.index('-- edit_clear_ror:') < s.index('-- edit_set_ror:') < s.index('-- edit_set_ror_demote') \
-        < s.index('-- edit_set_ror_old') < s.index('-- edit_set_ror_id') < s.index('-- edit_rename_check')
-    assert rename_sql('-- edit_set_ror:', '-- edit_rename_check').count('MERGE INTO') == 4
+        < s.index('-- edit_set_ror_old') < s.index('-- edit_set_ror_id') < s.index('-- edit_set_country_check') < s.index('-- edit_rename_check')
+    assert rename_sql('-- edit_set_ror:', '-- edit_set_country_check').count('MERGE INTO') == 4
 
 
 def test_set_ror_behaviour():
@@ -585,7 +585,7 @@ def test_set_ror_behaviour():
             out.append(re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', t))
         return out
     check = sql('-- edit_set_ror_check', '-- edit_clear_ror:')[0]
-    writes = sql('-- edit_clear_ror:', '-- edit_rename_check')
+    writes = sql('-- edit_clear_ror:', '-- edit_set_country_check')
 
     def stage(extra=()):
         con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, ror_id VARCHAR, ror_primary BOOLEAN, '
@@ -618,6 +618,61 @@ def test_set_ror_behaviour():
     for bad in ([(2, 'set_ror', 4, None, 'otherrid1')], [(2, 'set_ror', 1, None, 'otherrid1')], [(2, 'set_ror', 2, None, 'freerid33')],
                 [(2, 'clear_ror', 3, None, None)], [(2, 'merge', 1, '3', None)], [(2, 'withdraw', 3, None, None)]):
         stage(bad)
+        assert con.execute(check).fetchone()[0] is False, bad
+
+
+def test_set_country_behaviour():
+    """oxjob #2279 (quick-wins, kit C): set_country rows are one check and one MERGE after the ROR edits, transpiled to DuckDB on a
+    toy stage table. The funder shows the reviewed code and nothing else on it changes; a funder merged after its row that already
+    shows the code passes; a second run writes nothing. The check stops on a missing or inactive funder, a ROR-minted funder, a
+    funder named twice, a code that is not two capital letters, and a funder a merge or withdraw row names."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    s = CELLS[cell('-- Apply reviewed edits')]
+    assert "edit.action = 'set_country'" not in s
+    assert s.index('-- edit_set_ror_id') < s.index('-- edit_set_country_check') < s.index('-- edit_set_country:') < s.index('-- edit_rename_check')
+    assert rename_sql('-- edit_set_country:', '-- edit_rename_check').count('MERGE INTO') == 1
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+
+    def sql(tag, end):
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in rename_sql(tag, end).split('\n') if not l.startswith('--')))
+        return [re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', sqlglot.parse_one(x.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb'))
+                for x in q.split(';') if x.strip()]
+    check, = sql('-- edit_set_country_check', '-- edit_set_country:')
+    writes = sql('-- edit_set_country:', '-- edit_rename_check')
+
+    def stage(rows):
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, created_by VARCHAR, country_code VARCHAR, '
+                    'display_name VARCHAR, updated_date TIMESTAMP, run_id VARCHAR)')
+        con.execute("INSERT INTO fuse_stage_funder VALUES (1, 'active', 'seed_v41', 'GB', 'SPIE', TIMESTAMP '2026-01-01', 'old'), "
+                    "(2, 'active', 'seed_v41', 'MY', 'Faculty of Public Health', TIMESTAMP '2026-01-01', 'old'), "
+                    "(3, 'merged', 'seed_v41', 'CA', 'Orthopaedics', TIMESTAMP '2026-01-01', 'old'), "
+                    "(4, 'merged', 'seed_v41', 'CH', 'Council', TIMESTAMP '2026-01-01', 'old'), "
+                    "(5, 'active', 'mint_ror', 'FR', 'Minted', TIMESTAMP '2026-01-01', 'old'), "
+                    "(6, 'active', 'seed_v41', 'CH', 'FBRC', TIMESTAMP '2026-01-01', 'old')")
+        con.execute('CREATE OR REPLACE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR, ror_rid VARCHAR)')
+        con.executemany('INSERT INTO registry_edits VALUES (?, ?, ?, ?, ?)', rows)
+
+    good = [(0, 'set_country', 1, 'US', None), (1, 'set_country', 2, 'TH', None), (2, 'set_country', 3, 'CA', None)]
+    stage(good)
+    assert con.execute(check).fetchone()[0] is True
+    for run in (1, 2):
+        for w in writes:
+            con.execute(w)
+        assert con.execute('SELECT funder_id, status, country_code, display_name FROM fuse_stage_funder ORDER BY 1').fetchall() == [
+            (1, 'active', 'US', 'SPIE'), (2, 'active', 'TH', 'Faculty of Public Health'), (3, 'merged', 'CA', 'Orthopaedics'),
+            (4, 'merged', 'CH', 'Council'), (5, 'active', 'FR', 'Minted'), (6, 'active', 'CH', 'FBRC')], run
+        if run == 1:
+            assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 2   # 1 and 2 only
+            con.execute("UPDATE fuse_stage_funder SET run_id = 'old'")
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0          # second run: nothing
+    stage(good + [(3, 'set_country', 6, 'NZ', None)])
+    assert con.execute(check).fetchone()[0] is True                                       # funder 6 itself is fine; only its bad codes stop
+    for bad in ([(3, 'set_country', 4, 'NZ', None)], [(3, 'set_country', 9, 'NZ', None)], [(3, 'set_country', 5, 'DE', None)],
+                [(3, 'set_country', 1, 'GB', None)], [(3, 'set_country', 6, 'nz', None)], [(3, 'set_country', 6, 'NZL', None)],
+                [(3, 'set_country', 6, None, None)], [(3, 'merge', 1, '2', None)], [(3, 'withdraw', 2, None, None)]):
+        stage(good + bad)
         assert con.execute(check).fetchone()[0] is False, bad
 
 
