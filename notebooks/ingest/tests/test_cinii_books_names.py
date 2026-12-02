@@ -46,6 +46,10 @@ NS = _ns()
     ("Torrelavega (Spain). Excmo. Ayuntamiento", "Torrelavega. Excmo. Ayuntamiento", False),
     ("Fedoseev, Gr. (Grigoriĭ)", "Gr. Fedoseev", True),
     ("Homer", "Homer", True),
+    ("Banker Research Unit", "Banker Research Unit", False),
+    ("Dante Alighieri", "Dante Alighieri", True),
+    ("Berliner Philharmoniker", "Berliner Philharmoniker", False),
+    ("International Monetary Fund", "International Monetary Fund", False),
     ("Voltaire, 1694-1778", "Voltaire", True),
     ("United States. Bureau of Labor Statistics", "United States. Bureau of Labor Statistics", False),
     ("Bundeszentrale für Politische Bildung (Germany)", "Bundeszentrale für Politische Bildung", False),
@@ -67,3 +71,26 @@ def test_order_kept_and_duplicates_dropped():
 
 def test_a_single_name_author_stays_beside_a_translator():
     assert NS["nacsis_byline"](["Homer", "Lattimore, Richmond"]) == ["Homer", "Richmond Lattimore"]
+
+
+def test_a_body_without_a_comma_leaves_the_person_alone():
+    assert NS["nacsis_byline"](["Thorn, Philip", "Banker Research Unit"]) == ["Philip Thorn"]
+
+
+@pytest.mark.parametrize("heading,kind,name,is_person", [
+    ("Le Corbusier", "Person", "Le Corbusier", True),
+    ("Plato B.C.", "Person", "Plato", True),
+    ("Demosthenes B.C.", "Person", "Demosthenes", True),
+    ("Great Britain", "Organization", "Great Britain", False),
+    ("Kew Chromosome Conference", "Group", "Kew Chromosome Conference", False),
+    ("近畿大学薬学総合研究所", "Agent", "近畿大学薬学総合研究所", False),
+    ("井端, 正幸", "Agent", "井端 正幸", True),
+    ("Smith Barney Research", "Organization", "Smith Barney Research", False),
+])
+def test_name_with_authority_kind(heading, kind, name, is_person):
+    assert NS["nacsis_name"](heading, kind) == (name, is_person)
+
+
+def test_kinds_line_up_with_headings():
+    assert NS["nacsis_byline"](["Ahl, David H.", "Creative Computing"], ["Person", "Organization"]) == ["David H. Ahl"]
+    assert NS["nacsis_byline"](["Ahl, David H."], None) == ["David H. Ahl"]

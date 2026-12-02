@@ -60,8 +60,9 @@ lang_map = F.create_map(*[F.lit(x) for kv in MARC_TO_ISO1.items() for x in kv])
 # Art (New York, N.Y.)'. Served raw they become catalogue strings on bylines and profile names (#1912, #1944): library
 # records reach users as 'Duquesnoy, Jean-Paul' today. So each heading becomes the name it holds: Latin script 'Given Family',
 # Han/kana script family first without the comma ('渡辺 信三', as CiNii and #2546 print Japanese names); fuller forms in
-# brackets, dates, centuries, fl./b./d., titles and the romanisation ligature marks (U+FE20-FE23) are dropped. A corporate
-# heading (no comma) is kept only when the record names no person.
+# brackets, dates, centuries, fl./b./d., titles and the romanisation ligature marks (U+FE20-FE23) are dropped. Whether a
+# heading is a person or a body comes from NII's own authority record (names.rdf type, shape_rows.py's author_kinds) when
+# the name links to one; otherwise from its form. A body is kept only when the record names no person.
 import re as _re
 import unicodedata as _ud
 
@@ -71,33 +72,41 @@ _LIGATURE = _re.compile(r"[︠-︣]")
 _QUALIFIER = _re.compile(r"(?i)^(?:\d|ca\.|b\.|d\.|fl\.|active|approximately|\d+(?:st|nd|rd|th) cent|[a-z]*\s*cent\.?$|"
                          r"lady|lord|sir|dame|mrs?\.?|dr\.?|count|conte|comte|graf|baron|marquis|duke|king|queen|saint|st\.|"
                          r"\w+ of\b)")
+_ERA = _re.compile(r"\s+(?:B\.\s?C\.?|A\.\s?D\.?|BCE|CE)$")
 _TRAIL_DATE = _re.compile(r"\s*,?\s*(?:b\.|d\.|fl\.|ca\.)?\s*\d{1,4}\??(?:\s*(?:-|or)\s*\d{0,4}\??)*\.?\s*$")
 
 
 _BODY = _re.compile(r"(?i)\b(?:conference|congress|symposium|workshop|seminar|colloquium|meeting|university|universit\w+|"
                    r"college|institute|institut\w*|society|soci\w+t\w*|association|academy|akademie|museum|library|"
                    r"committee|commission|council|ministry|department|office|bureau|agency|foundation|centre|center|"
-                   r"company|corporation|inc\.|ltd\.?|press|verlag|editions?|government|state|united states|nations)\b")
+                   r"company|corporation|inc\.|ltd\.?|press|verlag|editions?|government|state|united states|nations|great britain|"
+                   r"orchestra|orchester|philharmoni\w*|symphony|quartet|quartett|trio|ensemble|choir|chor|band|"
+                   r"fund|bank|unit|group|gruppe|team|service|services|organi[sz]ation|temple|nachla\w*|verwaltung|"
+                   r"genomics|laboratory|laboratories|museum|gallery|galerie)\b")
 
 
-def nacsis_name(heading):
-    """One NACSIS-CAT name heading -> (display name, is_person), or (None, False) when nothing is left."""
+def nacsis_name(heading, kind=""):
+    """One NACSIS-CAT name heading -> (display name, is_person), or (None, False) when nothing is left. kind is the
+    heading's authority record type in NII's names.rdf (Person / Organization / Group / Agent; '' when it links to none):
+    Person and Organization/Group decide; Agent (mostly people, some bodies) and '' fall back to the heading's form."""
     if not heading:
         return None, False
     h = _ud.normalize("NFC", _LIGATURE.sub("", heading)).strip()
-    h = _PARENS.sub("", h).strip(" ,")
+    h = _ERA.sub("", _PARENS.sub("", h).strip(" ,")).strip(" ,")  # 'Plato B.C.' -> 'Plato'
     if not h:
         return None, False
     head = h.split(",", 1)[0].strip()
-    # a personal heading is 'Family, Given', or a single Latin-script name ('Homer', 'Voltaire'). A Han/kana heading without
+    # a personal heading is 'Family, Given', or a one-word Latin-script name ('Homer', 'Voltaire'). A Han/kana heading without
     # a comma (国際交流基金アジアセンター), or one whose first part names a body or runs past three words ('Conference on ...,
     # Dundee, Scot., 1969'), is a corporate body.
     if "," not in h:
         bare = _TRAIL_DATE.sub("", h).strip(" ,.")
-        if bare and not _CJK.search(bare) and not _BODY.search(bare) and len(bare.split()) <= 3 and "." not in bare:
-            return bare, True
+        if kind == "Person" or (kind not in ("Organization", "Group") and bare and not _CJK.search(bare)
+                                and not _BODY.search(bare) and len(bare.split()) <= 3 and "." not in bare):
+            return bare, True  # 'Homer', 'Dante Alighieri', 'Ngũgĩ wa Thiongó'; NII's Person kind when the name is linked
         return bare or None, False
-    if not _CJK.search(head) and (_BODY.search(head) or len(head.split()) > 3):
+    if kind in ("Organization", "Group") or (kind != "Person" and not _CJK.search(head)
+                                             and (_BODY.search(head) or len(head.split()) > 3)):
         return _TRAIL_DATE.sub("", head).strip(" ,.") or None, False
     family, rest = head, h.split(",", 1)[1].strip()
     first = rest.split(",", 1)[0].strip()
@@ -114,11 +123,14 @@ def nacsis_name(heading):
     return f"{given} {family}".strip(), True
 
 
-def nacsis_byline(headings):
-    """A record's name headings -> its byline: persons in order (deduplicated); bodies only when there is no person."""
+def nacsis_byline(headings, kinds=None):
+    """A record's name headings (and their authority kinds) -> its byline: persons in order (deduplicated); bodies only
+    when there is no person."""
     persons, bodies = [], []
-    for h in headings or []:
-        name, is_person = nacsis_name(h)
+    headings = list(headings or [])
+    kinds = list(kinds or []) + [""] * len(headings)
+    for h, k in zip(headings, kinds):
+        name, is_person = nacsis_name(h, k or "")
         if name:
             (persons if is_person else bodies).append(name)
     out = persons or bodies
@@ -134,7 +146,7 @@ AUTHOR = StructType([
 ])
 ID = StructType([StructField("id", StringType()), StructField("namespace", StringType()), StructField("relationship", StringType())])
 
-byline_udf = F.udf(nacsis_byline, ArrayType(StringType()))
+byline_udf = F.udf(lambda names, kinds: nacsis_byline(names, kinds), ArrayType(StringType()))
 
 rows = spark.read.parquet(ROWS_PATH)
 parsed = (
@@ -147,7 +159,7 @@ parsed = (
         normalize_title_udf(F.col("title")).alias("normalized_title"),
         # the names the headings hold (nacsis_byline, block above); empty when shape_rows.py left the byline to MAG (a
         # kanji/kana authority name on a non-CJK-language book)
-        F.transform(byline_udf(F.col("author_names")), lambda n: F.struct(
+        F.transform(byline_udf(F.col("author_names"), F.col("author_kinds")), lambda n: F.struct(
             F.lit(None).cast("string").alias("given"), F.lit(None).cast("string").alias("family"), n.alias("name"),
             F.lit(None).cast("string").alias("orcid"), F.array().cast(AUTHOR["affiliations"].dataType).alias("affiliations"),
             F.lit(None).cast("string").alias("is_corresponding"))).cast(ArrayType(AUTHOR)).alias("authors"),
