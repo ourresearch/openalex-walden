@@ -32,7 +32,9 @@ resources:
               # 143,373 Cairn URLs on 2026-09-20 for 0 PDFs. Skip Cairn URLs that are not
               # the working /article/<id>/pdf route -- that route stays eligible. Also
               # drops the retired load_pdf.php form, which 520s for every client.
-              exclude_url_regex: "cairn\\.info/(?!.*/pdf)"
+              # oxjob #2741: SophiA library sites (Unicamp, SLMandic) link each PDF as /VisualizadorPdf, a PDF.js viewer
+              # page: 6,280 fetches ever, 0 PDFs, 5,061 empty viewer pages stored (one browser render each).
+              exclude_url_regex: "cairn\\.info/(?!.*/pdf)|/VisualizadorPdf"
           job_cluster_key: Taxicab_job_cluster
       job_clusters:
         - job_cluster_key: Taxicab_job_cluster
@@ -73,4 +75,4 @@ resources:
         - name: only_scrape_new
           default: "true"
         - name: exclude_url_regex
-          default: "cairn\\.info/(?!.*/pdf)"
+          default: "cairn\\.info/(?!.*/pdf)|/VisualizadorPdf"
