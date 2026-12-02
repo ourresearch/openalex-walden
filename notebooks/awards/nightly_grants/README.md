@@ -32,8 +32,10 @@ The migration-manifest retirement path stays, driven by an optional approved inp
 | ES full re-sync every release | only new/changed documents (updated_date >= last successful search publish, or missing from the index); redirects, deletes and all scan verifications as before |
 
 ## Added
-- Links on merged-away works move to the surviving work (openalex.works.merged_work_ids; chains followed; a loser with two winners
-  takes the latest merge; cycles skipped and counted; only to a served survivor), before the final (work, award) dedupe.
+- Links on merged-away works move to the surviving work, before the final (work, award) dedupe. The survivor comes from the
+  one map End 2 End and the API's redirects use, openalex.works.merged_work_ids_map (#2006: one live winner per loser, chains
+  followed; a loser that is live again is left out). A link moves only to a served survivor and never off a served work. Until
+  2 Dec 2026 Nightly walked raw merged_work_ids itself, which disagreed with the map on about 779K losers (oxjob #2652).
 - Never-public ACTIVE ids (minted by a run that failed before its swap) that nothing binds today become GONE (never served, nothing to renumber).
 - Write fence: every write target must start with a configured prefix (dev: openalex_dev.rohan_lab.ngr_).
 

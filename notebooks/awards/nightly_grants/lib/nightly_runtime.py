@@ -34,7 +34,7 @@ REQUIRED_INPUTS = {
     "raw", "gtr", "crossref", "datacite", "crossref_grants", "datacite_items", "funders", "awards", "aliases",
     "works", "topics", "keywords", "sdgs", "work_funder", "grobid", "crossref_work_funders", "funder_reported_links",
     "datacite_work_funders", "europepmc_work_funders", "pubmed_work_funders", "relink", "affiliation_lookup",
-    "institutions_api", "previous_api", "merged_work_ids",
+    "institutions_api", "previous_api", "merged_work_ids_map",
 }
 DERIVED = {"crossref_records", "datacite_records", "funder_map", "normalization", "normalization_work", "continuity",
            "receipts", "previous_bindings", "last_state", "merge_doi_pairs"}

@@ -72,7 +72,7 @@ def test_wiring_runtime_work_awards_and_prod_config():
 # ---------- behaviour: the generated SQL on DuckDB ----------
 AWARDS = range(100, 111)                                            # ACTIVE, with a document
 REGISTRY = [(200, 101, "ACTIVE"), (300, 300, "GONE"), (400, 400, "ACTIVE")]   # 200 redirects to 101; 300 retired; 400: no document
-MERGED = [(30, 3), (31, 13)]                                        # merged-away work -> its survivor; works 1..20 are served
+MERGED = [(30, 3), (31, 13)]                                        # merged_work_ids_map: loser -> live winner; works 1..20 are served
 COMPUTED = [(2, 101), (7, 101), (10, 109), (4, 102), (14, 101)]     # links the legs produce
 PINNED_ADD, PINNED_SUPPRESS = [(11, 110)], [(10, 109)]
 USER = "uid-7f3a-never-in-scratch"                                  # the mirror's user_id on every row: must reach no scratch table
@@ -125,8 +125,8 @@ class Night:
         self.counts, self.checks = {}, {}
         self.list_specs = {s["name"]: s for s in list_legs.specs({"list_legs": {"add": [KAKEN], "suppress": [CLEAN]}})}
         con.execute("CREATE TABLE works_v AS SELECT range id FROM range(1, 21)")
-        con.execute("CREATE TABLE merged_work_ids_v (loser_work_id BIGINT, winner_work_id BIGINT, merged_at TIMESTAMP)")
-        con.executemany("INSERT INTO merged_work_ids_v VALUES (?, ?, TIMESTAMP '2026-11-01')", MERGED)
+        con.execute("CREATE TABLE merged_work_ids_map_v (id BIGINT, merge_into_id BIGINT)")   # Jason's one map (#2006), as read
+        con.executemany("INSERT INTO merged_work_ids_map_v VALUES (?, ?)", MERGED)
         con.execute("CREATE TABLE resolve_candidate (owner_id BIGINT, stable_id BIGINT, status VARCHAR)")
         con.executemany("INSERT INTO resolve_candidate VALUES (?, ?, ?)", [(a, a, "ACTIVE") for a in AWARDS] + REGISTRY)
         con.execute("CREATE TABLE awards_candidate (id BIGINT, display_name VARCHAR, funder_award_id VARCHAR, "
@@ -380,6 +380,24 @@ def test_a_curation_on_a_pair_a_pinned_list_also_names_is_counted_once():
     assert statuses(audit, "z1", "cleanup_v1", "z2", "KAKEN") == ["REMOVED", "REMOVED", "ADDED", "ADDED"]
     assert (10, 109) not in served and (11, 110) in served and all(n.checks.values())
     assert (n.counts["list_suppressed_pairs"], n.counts["list_added_pairs"]) == (1, 1)
+
+
+def test_the_survivor_is_the_maps_and_a_served_work_keeps_its_links():
+    """oxjob #2652, 2 Dec: the survivor comes from merged_work_ids_map, the map End 2 End and the API's redirects use. A link
+    moves only to a served survivor, and never off a work that is served itself (a loser that is live again)."""
+    n = Night([("m1", "W5", "G100", "add", 1), ("m2", "W32", "G100", "add", 1), ("m3", "W33", "G100", "add", 1)])
+    n.con.execute("INSERT INTO merged_work_ids_map_v VALUES (5, 6), (32, 40), (33, 2)")   # 5 is served; 40 is not; 2 is
+    served, audit = n.run()
+    assert (5, 100) in served and (6, 100) not in served and audit["m1"].served_work_id == 5
+    assert (audit["m2"].status, audit["m2"].served_work_id) == ("NO_WORK", 32) and not {(32, 100), (40, 100)} & served
+    assert audit["m3"].served_work_id == 2 and (2, 100) in served and (2, 101) in served      # the computed link stays too
+
+
+def test_a_loser_with_two_winners_in_the_map_stops_the_night():
+    n = Night([("c07", "W30", "G106", "add", 1)])
+    n.con.execute("INSERT INTO merged_work_ids_map_v VALUES (30, 4)")
+    with pytest.raises(RuntimeError, match="WORK_MERGE_MAP_ONE_WINNER"):
+        n.run()
 
 
 def test_a_row_on_a_merged_away_work_stays_there_when_moves_are_off():

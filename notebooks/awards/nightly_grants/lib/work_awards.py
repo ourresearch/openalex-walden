@@ -161,9 +161,8 @@ def run(c):
     c.zero('WORK_DUPLICATE',f'SELECT work_id,award.id FROM {r}work_awards_candidate GROUP BY work_id,award.id HAVING count(*)<>1')
     c.zero('WORK_RELEASE_MISMATCH',f'SELECT * FROM {r}work_awards_candidate WHERE release_id<>:rid OR release_id IS NULL')
     c.artifact('work_merge_report',f"""SELECT count_if(work_id<>original_work_id) moved_links,count(DISTINCT CASE WHEN work_id<>original_work_id THEN original_work_id END) moved_from_works,
-      (SELECT count(*) FROM {r}work_links l JOIN {r}work_merge_unresolved u ON u.loser_work_id=l.work_id) unresolved_links,
-      (SELECT count(*) FROM {r}work_links l JOIN {r}work_merge_unserved u ON u.loser_work_id=l.work_id) survivor_not_served_links,
-      (SELECT count(*) FROM {r}work_merge_edges WHERE winners>1) ambiguous_losers FROM {r}work_links_moved""")
+      (SELECT count(*) FROM {r}work_links l JOIN {r}work_merge_unserved u ON u.loser_work_id=l.work_id) survivor_not_served_links
+      FROM {r}work_links_moved""")
     for k,v in c.sql(f'SELECT * FROM {r}work_merge_report').collect()[0].asDict().items():
         c.counts['work_merge_'+k]=int(v)
     c.count('work_awards',r+'work_awards_candidate')
@@ -174,20 +173,17 @@ def run(c):
     nih_fold.link_conservation(c)
 
 
-def work_survivors(c, max_hops=100):
-    """loser work -> terminal surviving work, from openalex.works.merged_work_ids (walden MergeIdenticalKeyWorks record_merges).
-    A loser with several winners takes the most recent merge (ties: lowest winner id). Chains are followed; a chain that does not end
-    within max_hops (a cycle) is skipped and counted, never guessed. A link moves only if the survivor is a served work."""
+def work_survivors(c):
+    """loser work -> surviving work, from the one map of merged works that End 2 End and the API's redirects use:
+    openalex.works.merged_work_ids_map (#2006; rules in notebooks/elastic/sync_merged_ids: the merge ledger plus the legacy files,
+    one edge per loser (the latest), chains followed to a live winner, a loser that is live again left out). A link moves only to
+    a served survivor, and never off a work that is itself served. Nightly walked raw merged_work_ids itself until 2 Dec 2026:
+    against the map that night, 625,427 dead losers it didn't move (448 grant links), 138,901 live works it moved links off (860)
+    and 14,606 other winners (21), oxjob #2652. One edge per loser is checked, never assumed."""
     r=c.r
-    c.artifact('work_merge_edges',"""SELECT loser_work_id,max_by(winner_work_id,struct(merged_at,-winner_work_id)) winner_work_id,
-      count(DISTINCT winner_work_id) winners FROM merged_work_ids_v WHERE loser_work_id<>winner_work_id GROUP BY loser_work_id""")
-    cur=c.artifact('work_merge_walk_0',f'SELECT loser_work_id,winner_work_id survivor_work_id,false done FROM {r}work_merge_edges')
-    for hop in range(1,max_hops+1):
-        cur=c.artifact(f'work_merge_walk_{hop % 2}',f"""SELECT w.loser_work_id,coalesce(e.winner_work_id,w.survivor_work_id) survivor_work_id,
-          w.done OR e.loser_work_id IS NULL done FROM {cur} w LEFT JOIN {r}work_merge_edges e ON NOT w.done AND e.loser_work_id=w.survivor_work_id""")
-        if not c.sql(f'SELECT 1 FROM {cur} WHERE NOT done LIMIT 1').collect():
-            break
-    c.artifact('work_merge_unresolved',f'SELECT loser_work_id FROM {cur} WHERE NOT done')
-    c.artifact('work_merge_unserved',f"""SELECT w.loser_work_id,w.survivor_work_id FROM {cur} w LEFT ANTI JOIN (SELECT id FROM works_v) s ON s.id=w.survivor_work_id WHERE w.done""")
-    return c.artifact('work_survivors',f"""SELECT w.loser_work_id,w.survivor_work_id FROM {cur} w JOIN (SELECT id FROM works_v) s ON s.id=w.survivor_work_id
-      WHERE w.done AND w.survivor_work_id<>w.loser_work_id""")
+    c.zero('WORK_MERGE_MAP_ONE_WINNER',"SELECT id FROM merged_work_ids_map_v GROUP BY id HAVING count(DISTINCT merge_into_id)>1")
+    c.artifact('work_merge_unserved',f"""SELECT m.id loser_work_id,m.merge_into_id survivor_work_id FROM merged_work_ids_map_v m
+      LEFT ANTI JOIN (SELECT id FROM works_v) s ON s.id=m.merge_into_id WHERE m.id<>m.merge_into_id""")
+    return c.artifact('work_survivors',f"""SELECT DISTINCT m.id loser_work_id,m.merge_into_id survivor_work_id FROM merged_work_ids_map_v m
+      JOIN (SELECT id FROM works_v) s ON s.id=m.merge_into_id LEFT ANTI JOIN (SELECT id FROM works_v) l ON l.id=m.id
+      WHERE m.id<>m.merge_into_id""")

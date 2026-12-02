@@ -54,7 +54,7 @@
     "affiliation_lookup": "openalex.institutions.affiliation_strings_lookup",
     "institutions_api": "openalex.institutions.institutions_api",
     "previous_api": "openalex.awards.awards_api",
-    "merged_work_ids": "openalex.works.merged_work_ids"
+    "merged_work_ids_map": "openalex.works.merged_work_ids_map"
   },
   "family_min_ratio": 0.98,
   "move_merged_work_links": true,
