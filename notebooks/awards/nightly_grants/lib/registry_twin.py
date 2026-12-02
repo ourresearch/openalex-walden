@@ -10,6 +10,10 @@ links: the registered DOI, the paper links and the lower record's id (as a redir
    DOI suffix as its number ('g90006'), the feed the grant number ('10AB-1100') and the DOI, so they never share a key and two
    grants are served. doi_twins() retires the grant-DOI grant into the funder's own grant, every night, by rule: the funder's
    id stays, the DOI grant's id redirects to it, its paper links follow the redirect (link_conservation() checks it).
+1b. SAME NUMBER, GRANT DOI WITHOUT ITS FUNDER (oxjob #2373, 853 FCT grant DOIs on 1 Dec). The grant-DOI record names no
+   funder Nightly has bound (the grant readers hold back a funder that would point its two keys at two grants:
+   hold_split_grants), so it was served as its own funderless grant. number_twin_candidates() pairs it with the funder's own
+   grant by the DOI's prefix owner and the number, and doi_twins() retires it like shape 2. Off unless config number_twins.
 3. OTHER SPELLING (class PUBLIC_REGISTRY_FEED_TWIN: Wellcome, DOE/OSTI, JSMF; 11-10). Feed and Crossref deposit write the
    number differently ('076576/Z/05/Z' vs '076576') and the feed carries no DOI, so only the registry norm key pairs them. A
    frozen, reviewed manifest retired the FEED id into the Crossref id (already applied: the ids served are Crossref's). From the
@@ -84,6 +88,35 @@ def filter(c, mm):
     return c.artifact('migration_proven_rt', f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}rt_held h ON h.loser_id=m.loser_id")
 
 
+def number_twin_candidates(c):
+    """Shape 1b: (loser_id, target_id, doi) pairs, or None when config number_twins is absent (every statement then renders as
+    before). Loser: a grant whose best observation is a grant DOI (rank 2) and whose plan has no funder. Its DOI prefix has one
+    canonical owner in the funders' own reviewed prefix table (config number_twins.prefixes, funder_grant_doi_prefixes).
+    Target: a grant with a funder's-own (rank 1) observation of that owner and the loser's number."""
+    cfg = c.config.get('number_twins')
+    if not cfg:
+        return None
+    r = c.r
+    c.bind('grant_doi_prefixes', cfg['prefixes'])
+    c.artifact('nt_prefix_owners', f"""SELECT p.prefix,max(f.canonical_funder_id) owner FROM grant_doi_prefixes_v p
+      JOIN {r}funder_canon f ON f.funder_id=p.funder_id GROUP BY p.prefix HAVING count(DISTINCT f.canonical_funder_id)=1""")
+    return c.artifact('nt_candidates', f"""WITH best AS (SELECT stable_id,min(source_rank) best FROM {r}bindings GROUP BY stable_id),
+      l AS (SELECT DISTINCT b.stable_id,b.source_record_id doi,b.award_key,regexp_extract(b.source_record_id,'^(10[.][0-9]+)/',1) prefix
+        FROM {r}bindings b JOIN best x USING(stable_id) JOIN {r}ownership_plan a USING(stable_id)
+        WHERE b.source_rank=2 AND x.best=2 AND b.source_record_id IS NOT NULL AND a.funder_id IS NULL),
+      t AS (SELECT DISTINCT b.stable_id,a.funder_id,b.award_key FROM {r}bindings b JOIN {r}ownership_plan a USING(stable_id) WHERE b.source_rank=1)
+      SELECT l.stable_id loser_id,t.stable_id target_id,l.doi FROM l JOIN {r}nt_prefix_owners p USING(prefix)
+        JOIN t ON t.funder_id=p.owner AND t.award_key=l.award_key AND t.stable_id<>l.stable_id""")
+
+
+def number_twin_exempt(c, alias):
+    """RETIREMENT_SAME_FUNDER's exemption for shape 1b: the loser has no funder by construction, the target's is the owner of the
+    loser's DOI prefix. Empty when the rule is off."""
+    if not c.config.get('number_twins'):
+        return ""
+    return f" AND NOT EXISTS (SELECT 1 FROM {c.r}nt_candidates n WHERE n.loser_id={alias}.old_id AND n.target_id={alias}.canonical_id)"
+
+
 def doi_twins(c, manifest):
     """Shape 2: tonight's (old_id, canonical_id) retirements of a grant-DOI grant into the funder's own grant with its DOI.
     Called by build_awards.plan() after the shell rule and the manifest (manifest: retirements_manifest exists).
@@ -104,9 +137,14 @@ def doi_twins(c, manifest):
       JOIN {r}dt_sides t ON t.side='T' AND t.doi=l.doi AND t.stable_id<>l.stable_id
       JOIN {r}ownership_plan a ON a.stable_id=l.stable_id JOIN {r}ownership_plan b ON b.stable_id=t.stable_id
       WHERE l.side='L' AND a.funder_id IS NOT NULL AND a.funder_id=b.funder_id""")
+    cands = r + 'dt_candidates'
+    numbers = number_twin_candidates(c)   # shape 1b, when on: the same held reasons, fuse and retirement as shape 2
+    if numbers:
+        cands = c.artifact('dt_candidates_all', f"SELECT loser_id,target_id,doi FROM {r}dt_candidates UNION SELECT loser_id,target_id,doi FROM {numbers}")
+        c.count('number_twin_candidates', numbers)
     retiring = f"SELECT old_id,canonical_id FROM {r}retirements_rule" + (
         f" UNION ALL SELECT old_id,canonical_id FROM {r}retirements_manifest" if manifest else "")
-    c.artifact('dt_held', f"""WITH x AS (SELECT DISTINCT loser_id,target_id FROM {r}dt_candidates), t AS ({retiring})
+    c.artifact('dt_held', f"""WITH x AS (SELECT DISTINCT loser_id,target_id FROM {cands}), t AS ({retiring})
       SELECT DISTINCT loser_id,reason FROM (
         SELECT loser_id,'NOT_ONE_TO_ONE' reason FROM x WHERE loser_id IN (SELECT loser_id FROM x GROUP BY 1 HAVING count(*)>1)
           OR target_id IN (SELECT target_id FROM x GROUP BY 1 HAVING count(*)>1)
@@ -114,7 +152,7 @@ def doi_twins(c, manifest):
         UNION ALL SELECT x.loser_id,'LOSER_RETIRING' FROM x JOIN t ON t.old_id=x.loser_id
         UNION ALL SELECT x.loser_id,'LOSER_IS_TARGET' FROM x JOIN t ON t.canonical_id=x.loser_id
         {"UNION ALL SELECT x.loser_id,'MANIFEST_TARGET' FROM x JOIN migration_manifest_v m ON m.target_id=x.loser_id" if manifest else ""})""")
-    pairs = c.artifact('dt_pairs', f"""SELECT DISTINCT d.loser_id old_id,d.target_id canonical_id FROM {r}dt_candidates d
+    pairs = c.artifact('dt_pairs', f"""SELECT DISTINCT d.loser_id old_id,d.target_id canonical_id FROM {cands} d
       LEFT ANTI JOIN {r}dt_held h ON h.loser_id=d.loser_id""")
     c.count('doi_twin_pairs', pairs)
     c.count('doi_twin_held', f"(SELECT DISTINCT loser_id FROM {r}dt_held) h")
