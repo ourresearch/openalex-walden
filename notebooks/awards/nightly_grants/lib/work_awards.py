@@ -10,6 +10,12 @@ import list_legs
 import nih_fold
 from stable_award_ids import generic_sql
 
+# Crossref's own test and demo members (oxjob #2827): 7822 "Test accounts" (10.18810, 10.9876, 10.5555, 10.88888) and 17333
+# "Society of Psychoceramics" (10.32013), per https://api.crossref.org/members/7822 and /members/17333 on 2 Dec 2026. Their works
+# are fixtures, so no funding note on them links an award. CreateCrossrefWorkFunders and CreateBackfillAwards hold the same
+# prefixes (tests/test_crossref_test_members.py keeps the three equal).
+CROSSREF_TEST_PREFIXES = ('10.18810', '10.9876', '10.5555', '10.88888', '10.32013')
+
 # source view, work field, number field, explode, sharp eligibility, registry mode
 LEGS = [('work_funder','paper_id','award_ids',True,False,False),
         ('grobid','paper_id','funder_award_id',False,False,False),
@@ -34,7 +40,9 @@ def leg_sql():
 
 def run(c):
     c.guard(); p,r=c.p,c.r
-    c.artifact('work_observations',f"SELECT DISTINCT * FROM ({leg_sql()})")
+    prefixes = ','.join(f"'{x}'" for x in CROSSREF_TEST_PREFIXES)
+    c.artifact('crossref_test_works',f"SELECT id work_id FROM works_v WHERE regexp_extract(lower(doi),'(10[.][0-9]+)/',1) IN ({prefixes})")
+    c.artifact('work_observations',f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id")
     c.zero('WORK_FUNDER_COVERAGE',f'SELECT w.* FROM {r}work_observations w LEFT ANTI JOIN {r}funder_canon f ON f.funder_id=w.source_funder_id WHERE w.source_funder_id IS NOT NULL')
     c.zero('WORK_NORMALIZATION_COVERAGE',f"""SELECT w.* FROM {r}work_observations w LEFT JOIN {r}funder_canon f
       ON f.funder_id=w.source_funder_id LEFT ANTI JOIN {r}normalization_lookup n

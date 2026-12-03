@@ -185,7 +185,9 @@ def validate():
     trap_merge = next(s for s in cr_cells if 'USING crossref_distrusted_links d' in s)
     assert cr_cells.index(trap_view) == cr_cells.index(cr_evidence) + 1 and cr_cells.index(trap_merge) == cr_cells.index(trap_view) + 1
     assert "WHEN MATCHED THEN UPDATE SET e.disposition='distrusted'" in trap_merge
-    assert cr_cells.index(cr) == cr_cells.index(trap_merge) + 1 and cr.rstrip().endswith("WHERE disposition<>'distrusted'")
+    test_merge = next(s for s in cr_cells if "SET e.disposition='crossref_test'" in s)   # Crossref's test/demo members (oxjob #2827)
+    assert cr_cells.index(test_merge) == cr_cells.index(trap_merge) + 1 and cr_cells.index(cr) == cr_cells.index(test_merge) + 1
+    assert cr.rstrip().endswith("WHERE disposition NOT IN ('distrusted','crossref_test')")
     assert 'crossref_no_doi_main_cut' in cr_evidence
     assert 'LEFT ANTI JOIN preserved old USING(work_id,funder_id)' in cr_evidence
     dc_junction = next(s for s in dc_cells if 'CREATE OR REPLACE TABLE openalex.awards.datacite_work_funders\n' in s)
