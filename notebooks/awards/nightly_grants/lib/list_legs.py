@@ -372,6 +372,22 @@ def added_pairs_sql(c):
             f"UNION SELECT served_work_id,{G.format('stable_id')} FROM {c.r}list_adds WHERE stable_id IS NOT NULL")
 
 
+def dropped_curation_pairs(c):
+    """(work_id, award url) links that last night's audit says only a person's add made (status ADDED) and whose curation does not
+    apply tonight: its row went with a deleted account (users-api never deletes one otherwise: an undo is a newer row, oxjob #2652),
+    or its work is no longer served. Link-conservation gates take them out of last night's links: a removal the night explains, as
+    a SUPPRESS row is. Returns a relation (empty without an audit output)."""
+    live = c.outputs.get("list_audit")
+    if not live:
+        return "(SELECT CAST(NULL AS BIGINT) work_id,CAST(NULL AS STRING) award_id WHERE false)"
+    return c.artifact("dropped_curation_pairs", f"""SELECT DISTINCT coalesce(sv.survivor_work_id,a.served_work_id) work_id,
+        {G.format('a.award_stable_id')} award_id
+      FROM {live} a LEFT JOIN {c.r}work_survivors sv ON sv.loser_work_id=a.served_work_id
+      LEFT ANTI JOIN {c.r}curations_keyed k ON CAST(k.curation_id AS STRING)=CAST(a.source AS STRING) AND k.not_applied IS NULL
+        AND k.action='ADD'
+      WHERE a.list_name='curations' AND a.action='ADD' AND a.status='ADDED' AND a.award_stable_id IS NOT NULL""")   # grants, not funders
+
+
 def audit_superset(c):
     """Publication order that never drops a funder: CreateWorksEnriched keeps a SUPPRESSed link's funder through the audit, so the
     audit published BEFORE work_awards is tonight's audit plus every pair last night's audit removed that tonight's does not (a list

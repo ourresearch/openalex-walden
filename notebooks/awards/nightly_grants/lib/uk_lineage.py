@@ -73,8 +73,10 @@ def link_conservation(c):
     live = c.outputs['work_awards']
     c.artifact('uk_applied', f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}")
     # Last night's links, with each paper mapped to its surviving paper (the job moves links off merged papers the same night).
+    # A link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs).
     c.artifact('uk_links_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
-      LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id""")
+      LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id
+      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""")
     c.artifact('uk_candidate_edges', f"SELECT DISTINCT work_id,award.id award_id FROM {r}work_awards_candidate")
     c.artifact('uk_links_expected', f"""SELECT DISTINCT work_id,award_id FROM (
         SELECT b.work_id,concat('https://openalex.org/G',m.target_id) award_id FROM {r}uk_links_before b JOIN {r}uk_applied m ON b.award_id=concat('https://openalex.org/G',m.loser_id)

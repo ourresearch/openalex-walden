@@ -53,15 +53,18 @@ produced it, and a pinned ADD list's row for it reads `OUTRANKED`. Against a pin
 reads `OUTRANKED`. The work keeps the funder, as with SUPPRESS lists.
 One audit row per curation in `work_award_list_audit` (`list_name='curations'`, `source` = curation id): `ADDED`, `ALREADY_LINKED`,
 `REMOVED`, `NOT_SERVED`, `SUPERSEDED`, `OUTRANKED`, `NO_WORK`, `UNRESOLVED`, `NO_DOCUMENT`. A row never stops the night, except
-on a migration-manifest night (Known limit below).
+on a migration-manifest night (below).
 No volume fuse here: users-api caps a researcher at 1,000 adds a day, and the Sync's own guards (an empty source; a decline of
 more than 10 rows plus deleted accounts' rows) protect the mirror. A row reaches the API two nights after it is written: the Sync
 copies it at 03:00 UTC, this job applies it at 00:00 UTC the next day, End 2 End serves it at 03:00 UTC.
 Nightly keeps no state between nights for curations and needs no first-night override. Rollback: remove the config line.
-Known limit: on a night an award retires through the migration manifest, `UK_LINEAGE_MAPPED_LINKS_PRESERVED` (`uk_lineage`) and
+On a night an award retires through the migration manifest, `UK_LINEAGE_MAPPED_LINKS_PRESERVED` (`uk_lineage`) and
 `REGISTRY_TWIN_MAPPED_LINKS_PRESERVED` (`registry_twin`) keep last night's link to the retired award only as a link to its target
-that is still a candidate or was removed by a SUPPRESS row. So a curated add whose row is deleted, or whose work leaves the served
-set, that same night trips them. Rare; a test for it is owed before claim owners can write. Not a curation gap:
+that is still a candidate or was removed by a SUPPRESS row. A curated add passes them: one that still applies moves to the target;
+an undo is a newer remove row (users-api never deletes a grant curation), so a SUPPRESS row; and a link last night's audit says
+only a person's add made (`ADDED`), whose curation no longer applies (its row went with a deleted account, or its work left the
+served set), is an explained removal (`list_legs.dropped_curation_pairs`). A computed link that is really lost still stops the
+night. Not a curation gap:
 `MIGRATION_PUBLIC_DOI_NO_PAPER_LINKS` (`build_awards`) refuses a public-DOI manifest pair whose loser has any live link, a
 standing curated add the same as a computed or pinned one; it is a condition on approving the manifest.
 
