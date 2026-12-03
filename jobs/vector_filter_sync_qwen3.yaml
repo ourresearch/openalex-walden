@@ -30,7 +30,7 @@ resources:
         pause_status: UNPAUSED
       parameters:
         - name: max_batches
-          default: "4"     # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "20": each 8M-doc batch sets off 22-34 merges; after the third one on 3 Dec kNN hit 3-6 s and the proxy paused free semantic search for 10 min. 20 = all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M)
+          default: "2"     # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "20": each 8M-doc batch sets off 22-34 merges; on 3 Dec batches 6-7 barely hurt, but from the third one on (8, 9, 10) the proxy paused free semantic search 3 times and 10.5% of semantic requests failed 00:45-04:05 CT (usual 0.5-5%). 20 = all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M)
         - name: max_minutes
           default: "210"   # no batch starts after ≈ 04:15 CT
         - name: knn_guard_ms
