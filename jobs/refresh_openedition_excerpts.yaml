@@ -1,0 +1,43 @@
+resources:
+  jobs:
+    Refresh_OpenEdition_Excerpts:
+      name: Refresh OpenEdition Excerpts
+      description: |
+        oxjob #2817: daily, reads the new OpenEdition excerpts (the first 499 characters of a text with no resume, given by
+        OpenEdition's OAI feeds as dc:description and shown as the work's abstract) with the Jev reader of utils/openedition_reader.py
+        and adds the keys of those that don't describe the work to openalex.abstracts.not_abstract_texts and not_abstract_judged_keys
+        (reason openedition_excerpt); CreateSuperLocations NULLs them the next night. Only adds; a normal day is a few hundred keys,
+        cents of Jev. Stops before writing above max_new_keys. Dry run: job parameter dry_run=true. Revert: the notebook's first cell.
+      schedule:
+        # 20:00 UTC: after the nightly End 2 End publishes (~13:30-16:00 UTC), before the next one (03:00 UTC).
+        quartz_cron_expression: 0 0 20 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: refresh
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/maintenance/RefreshOpenEditionExcerpts
+            source: GIT
+            base_parameters:
+              dry_run: "{{job.parameters.dry_run}}"
+              max_new_keys: "{{job.parameters.max_new_keys}}"
+              max_usd: "{{job.parameters.max_usd}}"
+          timeout_seconds: 5400
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      parameters:
+        - name: dry_run
+          default: "false"
+        - name: max_new_keys
+          default: "30000"
+        - name: max_usd
+          default: "5"
+      performance_target: STANDARD

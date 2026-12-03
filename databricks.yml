@@ -129,6 +129,7 @@ include:
   - jobs/clean_abstracts_backfill.yaml
   - jobs/flag_backfill_not_abstracts.yaml
   - jobs/flag_location_not_abstracts.yaml
+  - jobs/refresh_openedition_excerpts.yaml
   - jobs/refresh_peer_review_borrowed_abstracts.yaml
   - jobs/sciencedirect_declared_types.yaml  # oxjob #2574
   - jobs/publisher_notice_labels.yaml  # oxjob #2728
