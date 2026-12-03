@@ -1,4 +1,8 @@
 -- #1348 Vector_Cards: the seats MatchAuthors will match tonight (same predicate as MatchAuthors cell 7 needs_matching) with card components.
+-- oxjob #2845 (3 Dec 2026): End 2 End task Author_Rematch (PrepareAuthorRematch) now builds tonight's #649 worklist and nulls its
+-- seats before this job, so the worklist read below is tonight's and rematch seats get cards (before, it was the previous night's list
+-- and the seats were still bound here: 1,646 of 210,018 rematch seats had a decision on night 11-22). A seat can't match its own old
+-- binding: Vector_Pool drops every work in these cards from the candidate pool.
 DECLARE OR REPLACE VARIABLE max_updated_date TIMESTAMP DEFAULT to_timestamp('1900-01-01');
 -- oxjob #1642 (21 Nov 2026): the same watermark as MatchAuthors cell 1. Rows stamped after the newest Works_Base stamp don't
 -- count: #2133's byline re-seat step stamps its moved rows with current_timestamp(), and night 11-21's Vector_Cards then

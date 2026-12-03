@@ -1,5 +1,6 @@
 # oxjob #1401 / #1348: the vector author matcher for tonight's new seats. End 2 End calls this job (run_job_task) after
-# Author_Affiliations + Topics and before Author_Matching; MatchAuthors cell 9 LEFT JOINs openalex.authors.vector_match_decisions
+# Author_Affiliations + Author_Rematch (tonight's #649 worklist + nulls, so rematch seats are in the cards) + Topics and before
+# Author_Matching; MatchAuthors LEFT JOINs openalex.authors.vector_match_decisions
 # for today's run_date, so if any task here fails, Author_Matching simply runs on the name cascade alone (the E2E gate is ALL_DONE).
 #   Cards (seats MatchAuthors will match tonight) -> Embed (GPU, seat-base-v2 + e5, #1342's PCA bases) -> Pool (candidate profiles'
 #   stored seats) -> Decide (band small 0.93 / medium 0.95 + hub-pref + centroid) -> Zone cards -> (zone seats: name cascade).

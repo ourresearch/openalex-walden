@@ -536,11 +536,25 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           retry_on_timeout: true
+        # oxjob #2845 (option (b) of #1348's #bot thread, 23 Nov 2026): #1893's rebind and #649's rematch log, worklist and
+        # nulls, moved verbatim out of MatchAuthors' first cells so they run before Vector_Matcher: Vector_Cards then sees tonight's
+        # worklist and the seats it nulled, and rematch seats get a vector decision (night 11-22: 1,646 of 210,018 had one). Same work
+        # as before in the same order on the same warehouse, so the night is no longer. Revert: cells back into MatchAuthors, drop
+        # this task and the two depends_on lines below that name it.
+        - task_key: Author_Rematch
+          timeout_seconds: 3600
+          depends_on:
+            - task_key: Author_Affiliations
+          notebook_task:
+            notebook_path: notebooks/end2end/PrepareAuthorRematch
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #1401 / #1348: vector matcher for tonight's new seats (seat-vector band + Claude Sonnet 5.5 zone judge) ->
         # openalex.authors.vector_match_decisions, which MatchAuthors cell 9 LEFT JOINs. Stopgap judge, to be replaced by a distilled one.
         - task_key: Vector_Matcher
           depends_on:
             - task_key: Author_Affiliations
+            - task_key: Author_Rematch
             - task_key: Topics
           run_job_task:
             job_id: ${resources.jobs.Vector_Matcher_Nightly.id}
@@ -571,6 +585,7 @@ resources:
           timeout_seconds: 7800
           depends_on:
             - task_key: Author_Affiliations
+            - task_key: Author_Rematch
             - task_key: Topics
             - task_key: Vector_Matcher_Gate
           notebook_task:
