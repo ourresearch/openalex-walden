@@ -124,8 +124,22 @@ def test_without_nih_pairs_build_is_byte_identical(extra):
     old = render(BASE / "build_awards.py", extra=extra)
     new = render(ROOT / "lib" / "build_awards.py", extra=extra)
     # the probe is the only statement the fold adds without NIH pairs; drop it on both sides (once the fold is on main, HEAD has it too)
-    def strip(c): return [s for s in c.statements if "NIH_PROJECT_YEAR_FOLD' LIMIT 1" not in s[1]]
+    def strip(c): return [no_lineage(s) for s in c.statements if "NIH_PROJECT_YEAR_FOLD' LIMIT 1" not in s[1]]
     assert four_tier_free(strip(new)) == four_tier_free(strip(old))
+
+
+def no_lineage(statement):
+    """shell_targets without the sub-funder fold (build_awards.lineage_ctes, oxjob #2014): the fold only adds a pass for shells
+    their own funder places nowhere, so everything else must stay byte-identical. Works on the rendered (whitespace-folded) SQL."""
+    import re
+    name, sql = statement
+    if name != "shell_targets":
+        return statement
+    sql = re.sub(r", anc AS \(SELECT funder_id,ancestor_id,depth FROM funder_lineage_v .*? GROUP BY observation_key\) SELECT ", " SELECT ", sql)
+    sql = sql.replace(" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND l.n=1 THEN l.target_id END proposed_target", " END proposed_target")
+    sql = sql.replace(",coalesce(l.n,0) lineage_targets,l.ancestor_id lineage_ancestor", "")
+    sql = sql.replace(" LEFT JOIN lineage l USING(observation_key)", "")
+    return (name, sql)
 
 
 def test_with_nih_pairs_every_hook_is_on():

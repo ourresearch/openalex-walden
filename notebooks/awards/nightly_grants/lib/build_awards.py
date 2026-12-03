@@ -57,6 +57,43 @@ DATE_HOLD_MIN_YEARS=5   # a typo or recycled number is many years off the grant;
 DATE_HOLD_REASON='PREDATES_GRANT'
 
 
+
+LINEAGE_VIA = "ror parent"         # funder_resolver_lineage rows the fold follows (Kyle, 19 Nov: lineage roll-up from ROR parent/child)
+LINEAGE_MIN_KEY = 5                # a number shorter than this, as compared, is too generic to place a grant under another funder
+LINEAGE_MIN_STRIPPED = 7           # with a prefix taken off, what remains must be longer: CTS190069 (an allocation) met a DOE
+                                   # facility proposal 190069; NSF's numbers, the case the strip is for, have 7 digits (1 Dec)
+DIVISION_PREFIX = "^[a-z]+([0-9][a-z0-9]*)$"   # a letters-only division prefix on a number's generic key: cmmi2229228 -> 2229228
+
+
+def lineage_ctes(c):
+    """The sub-funder fold (oxjob #2014, class fix from funder-trace; cos 30 Nov). A paper names NSF's division with the grant
+    ('CMMI-2229228'), so the paper-built award sits under the division next to NSF's own record. A shell that its own funder
+    places nowhere (no own-funder record by either key) matches its funder's nearest ROR ancestor that holds the number: on the
+    number as written (generic key), or with a letters-only division prefix taken off its generic key when what remains is the
+    ancestor record's own number exactly, unfolded (papers print 'DEB‐1237733' or 'DMR-14-20570' for NSF's 1237733 and 1420570,
+    but CIHR's 'PJT-153342' must not meet its record '15334_2'; blind check and pipeline-cleanup, 1 Dec).
+    Exactly one record at that nearest distance proposes the fold; two records, or two ancestors at that distance, hold it.
+    The NIH and EU families keep their own folds (nih_fold: the reviewed NIH list and #690's EU fold), so their ancestors are
+    left out. CTEs `anc`, `unplaced`, `lin_keys`, `direct_strict`, `lin_hits`, `lineage`, for shell_targets."""
+    r = c.r
+    excluded = "(" + nih_fold.FAMILY_SQL.strip("()") + "," + nih_fold.EU_FAMILY_SQL.strip("()") + ")"
+    return f"""anc AS (SELECT funder_id,ancestor_id,depth FROM funder_lineage_v WHERE via='{LINEAGE_VIA}' AND ancestor_id NOT IN {excluded}),
+      unplaced AS (SELECT s.* FROM shells s LEFT ANTI JOIN generic g USING(observation_key) LEFT ANTI JOIN sharp h USING(observation_key)
+        WHERE s.nk IS NOT NULL),
+      lin_keys AS (SELECT observation_key,funder_id,kind,k FROM (
+          SELECT u.observation_key,u.funder_id,'nk' kind,u.nk k FROM unplaced u
+          UNION ALL SELECT u.observation_key,u.funder_id,'strip',regexp_extract(u.nk,'{DIVISION_PREFIX}',1) FROM unplaced u)
+        WHERE length(k)>=CASE WHEN kind='strip' THEN {LINEAGE_MIN_STRIPPED} ELSE {LINEAGE_MIN_KEY} END),
+      direct_strict AS (SELECT DISTINCT stable_id,funder_id,lower(trim(award_key)) strict FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE is_direct),
+      lin_hits AS (SELECT k.observation_key,a.depth,a.ancestor_id,d.stable_id FROM lin_keys k
+          JOIN anc a ON a.funder_id=k.funder_id JOIN direct d ON k.kind='nk' AND d.funder_id=a.ancestor_id AND d.nk=k.k
+        UNION ALL SELECT k.observation_key,a.depth,a.ancestor_id,d.stable_id FROM lin_keys k
+          JOIN anc a ON a.funder_id=k.funder_id JOIN direct_strict d ON k.kind='strip' AND d.funder_id=a.ancestor_id AND d.strict=k.k),
+      lineage AS (SELECT observation_key,count(DISTINCT stable_id) n,min(stable_id) target_id,min(ancestor_id) ancestor_id
+        FROM (SELECT h.*,min(h.depth) OVER (PARTITION BY h.observation_key) nearest FROM lin_hits h) x WHERE depth=nearest
+        GROUP BY observation_key)"""
+
+
 def date_guard(c,proposed):
     """Holds a rule retirement when the papers mostly predate the target record: a typo or recycled number that keys to a newer
     grant (MOP192552 on papers from 2012 keys to a 2024 CIHR award). Decided per target record and normalized number, because
@@ -308,11 +345,13 @@ def plan(c):
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
         JOIN direct d ON s.funder_id=d.funder_id AND s.nk=d.nk WHERE s.nk IS NOT NULL GROUP BY s.observation_key),
       sharp AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
-        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key)
+        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key),
+      {lineage_ctes(c)}
       SELECT s.observation_key,s.stable_id shell_id,
-        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id END proposed_target,
-        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets
-      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key)""")
+        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id
+             WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND l.n=1 THEN l.target_id END proposed_target,
+        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets,coalesce(l.n,0) lineage_targets,l.ancestor_id lineage_ancestor
+      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key) LEFT JOIN lineage l USING(observation_key)""")
     c.artifact('retirements_rule_proposed',f"""SELECT s.shell_id old_id,min(s.proposed_target) canonical_id
       FROM {r}shell_targets s JOIN {r}entities_allocated e ON e.stable_id=s.shell_id
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "lib"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import nih_fold
-from test_nih_fold import RecordingC, Frame, load, four_tier_free
+from test_nih_fold import RecordingC, Frame, load, four_tier_free, no_lineage
 
 EU = "EU_GRANT_FAMILY_FOLD"
 NIH = "NIH_PROJECT_YEAR_FOLD"
@@ -105,7 +105,8 @@ def test_without_eu_pairs_build_renders_as_head(listed, extra):
     old = _render(HEAD / "build_awards.py", _head_fold(), listed, extra)
     new = _render(ROOT / "lib" / "build_awards.py", nih_fold, listed, extra)
     # #2326 (NIH project amounts) owns the sum's year-cost statements; test_funding_population and test_nih_fold pin them
-    own = lambda c: [s for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS]
+    # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
+    own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS]
     assert own(new) == own(old)
     assert new.checks.keys() - {"DOI_TWIN_FUSE"} == old.checks.keys() - {"DOI_TWIN_FUSE"}   # four tiers' one new check
 
@@ -268,7 +269,8 @@ def test_without_b_rows_build_renders_as_head(listed):
     aside), so the B code changes nothing until a B batch loads."""
     old = _render(HEAD / "build_awards.py", _head_fold(), listed)
     new = _render(ROOT / "lib" / "build_awards.py", nih_fold, listed)
-    own = lambda c: [s for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS]
+    # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
+    own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS]
     assert own(new) == own(old)
     assert new.checks.keys() == old.checks.keys() and new.eu_b is False
 
