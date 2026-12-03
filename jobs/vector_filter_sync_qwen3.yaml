@@ -30,7 +30,7 @@ resources:
         pause_status: UNPAUSED
       parameters:
         - name: max_batches
-          default: "20"    # all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M)
+          default: "4"     # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "20": each 8M-doc batch sets off 22-34 merges; after the third one on 3 Dec kNN hit 3-6 s and the proxy paused free semantic search for 10 min. 20 = all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M)
         - name: max_minutes
           default: "210"   # no batch starts after ≈ 04:15 CT
         - name: knn_guard_ms
@@ -86,7 +86,7 @@ resources:
             spark_env_vars:
               PYSPARK_PYTHON: /databricks/python3/bin/python3
             spark_conf:
-              spark.task.cpus: "4"   # 24 concurrent send tasks ≈ 11K docs/s; 8 workers at full speed made 1 in 4 semantic searches 504
+              spark.task.cpus: "8"   # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "4": 12 concurrent send tasks, half the rate, so the merges a batch sets off are spread out. At 4: 24 tasks ≈ 11-15K docs/s; 8 workers at full speed made 1 in 4 semantic searches 504
             enable_elastic_disk: true
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
