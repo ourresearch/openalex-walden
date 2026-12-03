@@ -133,6 +133,9 @@ class Night:
                     "funder STRUCT(id VARCHAR, display_name VARCHAR))")
         con.executemany("INSERT INTO awards_candidate VALUES (?, ?, ?, {'id': 'https://openalex.org/F1', 'display_name': 'F'})",
                         [(a, f"Grant {a}", f"N{a}") for a in AWARDS])
+        # the funder registry (oxjob #2652 funder curations): F1 live, F2 merged into F1, F3 live
+        con.execute("CREATE TABLE live_funders_v (funder_id BIGINT, merge_into_id BIGINT)")
+        con.executemany("INSERT INTO live_funders_v VALUES (?, ?)", [(1, None), (2, 1), (3, None)])
         con.execute("CREATE TABLE work_matches (work_id BIGINT, stable_id BIGINT, priority INT, source VARCHAR, source_funder_id BIGINT, "
                     "award_key VARCHAR)")
         con.executemany("INSERT INTO work_matches VALUES (?, ?, 1, 'crossref_work_funders', NULL, NULL)", COMPUTED)
@@ -196,7 +199,8 @@ class Night:
         assert len(pairs) == len(set(pairs)) and all(w is not None for w, _ in pairs)    # each pair served once, never on a NULL work
         served = set(pairs)
         rows = self.sql("SELECT * FROM list_audit").collect()
-        assert len(rows) == len({r.source for r in rows})          # one audit row per curation row and per list row
+        # one audit row per curation row and per list row; a person's funder remove has one per grant it takes off (oxjob #2652)
+        assert len(rows) == len({(r.source, r.award_stable_id if r.reason == 'funder_removed' else None) for r in rows})
         return served, {r.source: r for r in rows}
 
 
@@ -290,10 +294,51 @@ def test_two_rows_on_one_pair_made_at_the_same_time_the_higher_curation_id_decid
     assert statuses(audit, "e1", "e2") == ["SUPERSEDED", "REMOVED"] and (7, 101) not in served
 
 
-def test_a_funders_row_in_the_mirror_is_not_read():
-    n = Night([("f1", "W2", "G101", "remove", 1, "funders"), ("f2", "W1", "F4320306076", "add", 1, "funders")])
+def funder_rows(n):
+    return n.con.execute("SELECT curation_id, served_work_id, funder_stable_id, action, not_applied FROM funder_curations_keyed "
+                         "ORDER BY curation_id").fetchall()
+
+
+def test_a_person_removes_a_funder_and_with_it_the_funders_grants_on_that_paper():
+    """oxjob #2652: a funder remove takes the funder off the paper and that funder's grants with it. Every grant here is F1's."""
+    n = Night([("f1", "W2", "F1", "remove", 1, "funders"),                       # (2, 101) computed: taken off
+               ("f2", "W4", "https://openalex.org/F2", "remove", 1, "funders")])  # F2 was merged into F1: (4, 102) taken off
     served, audit = n.run()
-    assert n.counts["link_curations_rows"] == 0 and not {"f1", "f2"} & set(audit) and (2, 101) in served
+    assert (2, 101) not in served and (4, 102) not in served and (7, 101) in served
+    rows = n.con.execute("SELECT source, served_work_id, award_stable_id, status, reason, detail FROM list_audit "
+                         "WHERE reason = 'funder_removed' ORDER BY 1").fetchall()
+    # detail 'funder': the funder curation's rows, so a receipt never reads one as a grant curation's
+    assert rows == [("f1", 2, 101, "REMOVED", "funder_removed", "funder"), ("f2", 4, 102, "REMOVED", "funder_removed", "funder")]
+    assert funder_rows(n) == [("f1", 2, 1, "REMOVE", None), ("f2", 4, 1, "REMOVE", None)]
+    assert n.counts["list_suppressed_pairs"] == 3                   # the two pairs and the pinned cleanup list's (10, 109)
+
+
+def test_between_a_grant_row_and_a_funder_row_on_one_pair_the_newer_decides():
+    n = Night([("f1", "W7", "F1", "remove", 1, "funders"), ("g1", "W7", "G101", "add", 2),     # the newer grant add keeps (7, 101)
+               ("g2", "W5", "G104", "add", 1), ("f2", "W5", "F1", "remove", 2, "funders")])   # the newer funder remove takes it
+    served, audit = n.run()
+    assert (7, 101) in served and audit["g1"].status == "ALREADY_LINKED"
+    assert (5, 104) not in served and audit["g2"].status == "OUTRANKED"
+
+
+def test_a_newer_grant_remove_does_not_bring_back_a_removed_funder():
+    n = Night([("f1", "W2", "F1", "remove", 1, "funders"), ("g1", "W2", "G101", "remove", 2)])
+    served, audit = n.run()
+    reasons = n.con.execute("SELECT reason FROM list_suppress_keyed WHERE served_work_id = 2 AND award_id = 101").fetchall()
+    assert (2, 101) not in served and ("funder_removed",) in reasons     # funding_links reads it 'removed', so F1 leaves W2
+
+
+def test_a_funder_add_or_a_row_that_cant_apply_changes_no_grant():
+    n = Night([("f1", "W3", "F3", "add", 1, "funders"),                        # applied: funding_links.py writes it, not work_awards
+               ("f2", "W1", "F4320306076", "add", 1, "funders"),               # a funder the registry doesn't hold
+               ("f3", "W2", "G101", "remove", 1, "funders"),                   # a grant id as a funders value: not a funder
+               ("f4", "W99", "F1", "add", 1, "funders"),                       # a work that isn't served
+               ("f5", "W2", "F1", "add", 1, "funders"), ("f6", "W2", "F1", "remove", 2, "funders")])   # the later remove decides
+    served, audit = n.run()
+    assert funder_rows(n) == [("f1", 3, 3, "ADD", None), ("f2", 1, 4320306076, "ADD", "UNRESOLVED"), ("f3", 2, None, "REMOVE", "UNRESOLVED"),
+                              ("f4", 99, 1, "ADD", "NO_WORK"), ("f5", 2, 1, "ADD", "SUPERSEDED"), ("f6", 2, 1, "REMOVE", None)]
+    assert not {"f1", "f2", "f3", "f4", "f5"} & set(audit)       # their own rows: funding_links.audit_funder_curations
+    assert (2, 101) not in served and n.counts["funder_curations_rows"] == 6
 
 
 def test_the_mirror_user_id_reaches_no_scratch_table(night):
@@ -371,3 +416,14 @@ def test_the_input_is_end_to_ends_work_field_mirror_as_it_is():
     assert n.counts["link_curations_rows"] == 2 and not {"m3", "m4", "m5", "m6"} & set(audit)
     assert statuses(audit, "m1", "m2") == ["ADDED", "REMOVED"]
     assert (1, 100) in served and (2, 101) not in served and (4, 102) in served
+
+
+
+def test_a_funder_remove_also_takes_grants_whose_funder_was_merged_into_it():
+    """Nightly's award funders come from the reviewed basis and can trail live funder merges, so the grant's funder is projected
+    one merge hop, as funding_links.py does. Here G102's funder is F2, merged into F1; a person removes F1 from paper 4."""
+    n = Night([("f1", "W4", "F1", "remove", 1, "funders")])
+    n.con.execute("UPDATE awards_candidate SET funder = {'id': 'https://openalex.org/F2', 'display_name': 'F'} WHERE id = 102")
+    served, audit = n.run()
+    rows = n.con.execute("SELECT status, reason, detail FROM list_audit WHERE source = 'f1' ORDER BY 1").fetchall()
+    assert (4, 102) not in served and rows == [("REMOVED", "funder_removed", "funder")]

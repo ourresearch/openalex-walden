@@ -4,7 +4,11 @@ its GROUP BY; here each claim stays a row, and the view openalex.awards.work_fun
 
 Columns: work_id, target ('funder' | 'award'), funder_id (after funder merges; on a grant row the grant's funder), award_id (grant
 rows), source (who said it), evidence (a pointer: the number as the source wrote it, the list's name, the matched name, the GtR
-record), status ('served' | 'suppressed'), status_reason (the SUPPRESS list), release_id.
+record), status ('served' | 'suppressed' | 'removed'), status_reason (the SUPPRESS list, or 'person'), release_id.
+  - A person's curation (oxjob #2652; list_legs.resolve_curations, funder_curations_keyed): a funder add is one more claim, source
+    'person', evidence the curation id; a funder remove sets every row of that (surviving work, funder) to 'removed', and its
+    grants on the paper, which list_legs.apply took out as reason 'funder_removed', are 'removed' too, so the funder doesn't stay.
+    A grant remove is a SUPPRESS row like a pinned list's: 'suppressed', and the funder stays. 'removed' is never served.
   - Grant rows: work_awards' own links before its final dedupe (work_links_moved, so links of merged works are already moved), one
     row per (work, grant, source, evidence). The 'served' ones are exactly tonight's work_awards (FUNDING_LINKS_AWARDS_EQUAL); the
     'suppressed' ones are the links a pinned SUPPRESS list took out, whose funder stays on the work (ce1014), as today.
@@ -22,7 +26,7 @@ SOURCE = {'work_funder': 'legacy', 'grobid': 'fulltext', 'crossref_work_funders'
           'datacite_work_funders': 'datacite_deposit', 'europepmc_work_funders': 'europepmc', 'pubmed_work_funders': 'pubmed',
           'funder_reported_links': 'funder_list', 'kaken_work_funders': 'funder_list:kaken', 'anr_work_funders': 'funder_list:anr_opendata',
           'hakai_publications': 'funder_list:hakai_publications', 'relink': 'nih_relink', list_legs.NUMBER_LEG: 'pinned_list', 'gtr': 'gtr'}
-F_ID = "try_cast(regexp_extract({},'^https://openalex.org/F([0-9]+)$',1) AS BIGINT)"   # a served funder URL -> its id
+F_ID = list_legs.F_ID   # a served funder URL -> its id (one expression: list_legs matches a person's funder remove with it)
 
 
 def source_sql(col):
@@ -37,16 +41,26 @@ def rows_sql(r):
         JOIN funder_names_keep_v k ON k.name=t.funder_name
       UNION ALL SELECT work_id,{F_ID.format('funder.id')},'gtr',CAST(id AS STRING) FROM gtr_v WHERE work_id IS NOT NULL
       UNION ALL SELECT work_id,funder_id,'crossref_work_funders',NULL FROM crossref_work_funders_v
-      UNION ALL SELECT work_id,funder_id,provenance,NULL FROM funder_reported_work_funders_v),
+      UNION ALL SELECT work_id,funder_id,provenance,NULL FROM funder_reported_work_funders_v
+      UNION ALL SELECT served_work_id,funder_stable_id,'person',CAST(curation_id AS STRING) FROM {r}funder_curations_keyed
+        WHERE not_applied IS NULL AND action='ADD'),
+    -- a removed (work, funder) on the served work and on every work merged into it: a handful of rows, so the legs never join work_survivors
+    removed AS (SELECT served_work_id AS work_id,funder_stable_id FROM {r}funder_curations_keyed WHERE not_applied IS NULL AND action='REMOVE'
+      UNION SELECT m.loser_work_id,x.funder_stable_id FROM {r}funder_curations_keyed x JOIN {r}work_survivors m ON m.survivor_work_id=x.served_work_id
+        WHERE x.not_applied IS NULL AND x.action='REMOVE'),
     funder_rows AS (
       SELECT DISTINCT l.work_id,'funder' AS target,coalesce(f.merge_into_id,l.funder_id) AS funder_id,CAST(NULL AS BIGINT) AS award_id,
-        {source_sql('l.leg')} AS source,l.evidence,'served' AS status,CAST(NULL AS STRING) AS status_reason
-      FROM legs l LEFT JOIN live_funders_v f ON f.funder_id=l.funder_id),
-    suppressed AS (SELECT served_work_id,award_id,min(list_name) AS list_name FROM {r}list_suppress_keyed GROUP BY 1,2),
+        {source_sql('l.leg')} AS source,l.evidence,CASE WHEN x.work_id IS NULL THEN 'served' ELSE 'removed' END AS status,
+        CASE WHEN x.work_id IS NOT NULL THEN 'person' END AS status_reason
+      FROM legs l LEFT JOIN live_funders_v f ON f.funder_id=l.funder_id
+      LEFT JOIN removed x ON x.work_id=l.work_id AND x.funder_stable_id=coalesce(f.merge_into_id,l.funder_id)),
+    suppressed AS (SELECT served_work_id,award_id,min(list_name) AS list_name,max(reason='funder_removed') AS funder_removed
+      FROM {r}list_suppress_keyed GROUP BY 1,2),
     award_rows AS (
       SELECT l.work_id,'award' AS target,coalesce(f.merge_into_id,a.funder_id) AS funder_id,l.stable_id AS award_id,
-        {source_sql('l.source')} AS source,l.evidence,CASE WHEN s.list_name IS NULL THEN 'served' ELSE 'suppressed' END AS status,
-        s.list_name AS status_reason
+        {source_sql('l.source')} AS source,l.evidence,
+        CASE WHEN s.list_name IS NULL THEN 'served' WHEN s.funder_removed THEN 'removed' ELSE 'suppressed' END AS status,
+        CASE WHEN s.funder_removed THEN 'person' ELSE s.list_name END AS status_reason
       FROM (SELECT DISTINCT work_id,stable_id,source,evidence FROM {r}work_links_moved) l
       JOIN (SELECT id,{F_ID.format('funder.id')} AS funder_id FROM {r}awards_candidate) a ON a.id=l.stable_id
       LEFT JOIN live_funders_v f ON f.funder_id=a.funder_id
@@ -60,6 +74,31 @@ SERVED = "funder_id IS NOT NULL AND (status = 'served' OR (target = 'award' AND 
 PAIRS = "SELECT DISTINCT work_id,funder_id FROM {} WHERE " + SERVED
 
 
+def audit_funder_curations(c, links):
+    """Each funder curation's own row in list_legs' audit (list 'curations', detail 'funder', source the curation id), in the grant
+    rows' words, once this table says what it did: a remove is REMOVED when it set rows of the paper's funder 'removed', NOT_SERVED
+    when the paper doesn't carry that funder; an add is ALREADY_LINKED when another source serves the funder on the paper, else
+    ADDED; a row that doesn't apply reads its reason. The grant rows a remove took off are list_legs.apply's (reason
+    'funder_removed'). Tonight's rows on the curated works only, losers merged into them included: a handful."""
+    r = c.r
+    rel = c.artifact('funder_curation_audit', f"""WITH w AS (SELECT served_work_id AS work_id,served_work_id FROM {r}funder_curations_keyed
+        UNION SELECT m.loser_work_id,m.survivor_work_id FROM {r}work_survivors m
+          JOIN {r}funder_curations_keyed x ON x.served_work_id=m.survivor_work_id),
+      h AS (SELECT w.served_work_id,l.funder_id,max(l.status='removed') AS removed,max({SERVED} AND l.source<>'person') AS other
+        FROM {links} l JOIN w ON w.work_id=l.work_id GROUP BY 1,2)
+      SELECT CASE x.action WHEN 'ADD' THEN 'ADD' ELSE 'SUPPRESS' END AS action,'curations' AS list_name,CAST(NULL AS BIGINT) AS list_version,
+        CAST(x.curation_id AS STRING) AS source,x.work_id,x.served_work_id,concat('F',CAST(x.funder_id AS STRING)) AS list_award,
+        CAST(NULL AS BIGINT) AS award_stable_id,
+        coalesce(x.not_applied,CASE WHEN x.action='REMOVE' THEN CASE WHEN h.removed THEN 'REMOVED' ELSE 'NOT_SERVED' END
+                                    WHEN h.other THEN 'ALREADY_LINKED' ELSE 'ADDED' END) AS status,
+        'funder' AS detail,CAST(NULL AS STRING) AS reason,:rid AS release_id
+      FROM {r}funder_curations_keyed x LEFT JOIN h ON h.served_work_id=x.served_work_id AND h.funder_id=x.funder_stable_id""")
+    c.write(f"""INSERT INTO {r}list_audit SELECT action,list_name,list_version,source,work_id,served_work_id,list_award,award_stable_id,
+      status,detail,reason,NULL,release_id FROM {rel}""")   # award: a grant's, none here
+    for row in c.sql(f"SELECT status,count(*) n FROM {rel} GROUP BY 1").collect():
+        c.counts[f"funder_curations_{row.status.lower()}"] = int(row.n)
+
+
 def run(c):
     """Builds and gates tonight's table; returns it for the night's swap."""
     cfg = c.config["funding_links"]
@@ -68,6 +107,7 @@ def run(c):
     r = c.r
     links = c.artifact('funding_links', rows_sql(r))
     c.count('funding_links_rows_without_ids', f"(SELECT * FROM {links} WHERE work_id IS NULL OR funder_id IS NULL)")   # kept, not served
+    audit_funder_curations(c, links)
     # grant rows that are served are exactly tonight's work_awards, both ways
     c.zero('FUNDING_LINKS_AWARDS_EQUAL', f"""(SELECT work_id,concat('https://openalex.org/G',award_id) award FROM {links} WHERE target='award' AND status='served'
         EXCEPT SELECT work_id,award.id FROM {r}work_awards_candidate)

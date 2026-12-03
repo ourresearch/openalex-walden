@@ -57,6 +57,9 @@ class DuckC:
         self.db.execute(f"CREATE OR REPLACE TABLE {self.r}{name} AS {self.t(q)}")
         return self.r + name
 
+    def write(self, q, params=None):
+        return self.sql(q)
+
     def zero(self, name, q):
         rows = self.sql(f"SELECT * FROM ({q}) x LIMIT 20").collect()
         self.checks[name] = not rows
@@ -126,6 +129,13 @@ def fixture():
         (22, 22, 503, True, "kaken_direct_v1", "kaken_list"), (15, 15, 500, False, "gtr", None)])
     table(db, "list_suppress_keyed", "list_name VARCHAR, work_id BIGINT, award_id BIGINT, reason VARCHAR, served_work_id BIGINT, award_url VARCHAR",
           [("wrong_funder_w1", 19, 501, "wrong", 19, G + "501")])
+    # a person's funder curations (oxjob #2652; none by default) and tonight's merged works (21 merged into 20)
+    db.execute("CREATE TABLE funder_curations_keyed (curation_id VARCHAR, served_work_id BIGINT, funder_stable_id BIGINT, action VARCHAR, "
+               "not_applied VARCHAR, work_id BIGINT AS (served_work_id), funder_id BIGINT AS (funder_stable_id))")   # as written: no merge
+    table(db, "work_survivors", "loser_work_id BIGINT, survivor_work_id BIGINT", [(21, 20)])
+    table(db, "list_audit", "action VARCHAR, list_name VARCHAR, list_version BIGINT, source VARCHAR, work_id BIGINT, "
+          "served_work_id BIGINT, list_award VARCHAR, award_stable_id BIGINT, status VARCHAR, detail VARCHAR, reason VARCHAR, "
+          "award VARCHAR, release_id VARCHAR", [])   # list_legs.apply's, written before this table
     served = [(20, award(500, 1, "NIH"), "r1"), (20, award(502, 3, "Wellcome (old)"), "r1"), (22, award(503, 6, "JSPS"), "r1"),
               (15, award(500, 1, "NIH"), "r1")]
     table(db, "work_awards_candidate", A, served)
@@ -250,3 +260,47 @@ def test_every_leg_has_a_source_and_the_view_uses_the_builders_rule():
     assert {leg[0] for leg in work_awards.LEGS} <= set(funding_links.SOURCE)
     assert funding_links.SERVED in DDL
     assert re.search(r"CREATE OR REPLACE VIEW \{P\}work_funders AS .*FROM \{P\}work_funding_links", DDL, re.S)
+
+
+
+def test_a_persons_funder_add_and_remove(monkeypatch):
+    """oxjob #2652: an add is one more served claim (source 'person'); a remove sets every row of that (work, funder) 'removed',
+    including a grant row list_legs took out as 'funder_removed', so the funder leaves the paper; a grant remove keeps the funder."""
+    db = fixture()
+    db.executemany("INSERT INTO funder_curations_keyed VALUES (?, ?, ?, ?, ?)", [
+        ("c1", 24, 7, "ADD", None),          # ANR on a paper with no funder
+        ("c2", 18, 4, "REMOVE", None),       # Wellcome off 18 (its claim came as F3, merged into F4)
+        ("c3", 20, 4, "REMOVE", None),       # Wellcome off 20: its grant G502 was taken out by list_legs (row below)
+        ("c4", 16, 2, "REMOVE", "SUPERSEDED"),   # a row that lost: nothing happens
+        ("c5", 24, 1, "REMOVE", None)])          # NIH off 24, which doesn't carry NIH: NOT_SERVED, as for a grant
+    # list_legs.apply's audit: the grant row c3 took off; each funder curation's own row is written by funding_links
+    db.execute("INSERT INTO list_audit VALUES ('SUPPRESS', 'curations', NULL, 'c3', 20, 20, '502', 502, 'REMOVED', 'funder', "
+               "'funder_removed', NULL, 'r1')")
+    db.execute(f"INSERT INTO list_suppress_keyed VALUES ('curations', 21, 502, 'funder_removed', 20, '{G}502')")
+    db.execute(f"DELETE FROM work_awards_candidate WHERE work_id = 20 AND award.id = '{G}502'")
+    c = DuckC(db)
+    links = funding_links.run(c)
+    db.execute(f"CREATE TABLE work_funding_links AS SELECT * FROM {links}")
+    db.execute(f"CREATE VIEW openalex.awards.work_funders AS {view_sql()}")
+    got = sorted(db.execute("SELECT work_id, id, display_name, ror FROM openalex.awards.work_funders").fetchall())
+    want = sorted(set(EXPECTED) - {(18, F + "4", "Wellcome", "r4"), (20, F + "4", "Wellcome", "r4")} | {(24, F + "7", "ANR", "r7")})
+    assert got == want
+    rows = db.execute("SELECT work_id, target, funder_id, award_id, source, evidence, status, status_reason FROM work_funding_links "
+                      "WHERE status = 'removed' OR source = 'person' ORDER BY 1, 2, 4").fetchall()
+    assert rows == [(18, "funder", 4, None, "datacite_deposit", None, "removed", "person"),
+                    (20, "award", 4, 502, "fulltext", "x1", "removed", "person"),
+                    (24, "funder", 7, None, "person", "c1", "served", None)]
+    audit = dict(db.execute("SELECT source, status FROM list_audit WHERE award_stable_id IS NULL").fetchall())
+    assert audit == {"c1": "ADDED", "c2": "REMOVED", "c3": "REMOVED", "c4": "SUPERSEDED", "c5": "NOT_SERVED"}
+    assert db.execute("SELECT count(*) FROM list_audit WHERE detail <> 'funder' OR list_award NOT LIKE 'F%' "
+                      "AND award_stable_id IS NULL").fetchone()[0] == 0
+    assert {k: v for k, v in c.counts.items() if k.startswith("funder_curations_")} == {
+        "funder_curations_added": 1, "funder_curations_removed": 2, "funder_curations_superseded": 1, "funder_curations_not_served": 1}
+
+
+def test_a_funder_add_the_paper_already_carries_reads_already_linked(monkeypatch):
+    """An add of a funder another source already serves on the paper changes nothing it shows: ALREADY_LINKED, as for a grant."""
+    db = fixture()
+    db.execute("INSERT INTO funder_curations_keyed VALUES ('c1', 18, 4, 'ADD', NULL)")     # Wellcome on 18 (a deposit says so)
+    funding_links.run(DuckC(db))
+    assert db.execute("SELECT source, status, detail FROM list_audit").fetchall() == [("c1", "ALREADY_LINKED", "funder")]

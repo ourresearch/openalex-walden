@@ -5,8 +5,9 @@
            rows (work_id, funder_id, number) -> the `list_add_number` WorkAwards leg (registry mode, same as `relink`), so the
                                                 number is matched and elected exactly like every other observation
   SUPPRESS rows (work_id, award_id, reason)  -> that served (work, award) link is removed from work_awards after every leg and the
-                                                final dedupe. The award document and the work's funder are untouched (the removed
-                                                award struct is kept in list_audit, which CreateWorksEnriched reads for .funders)
+                                                final dedupe. The award document and the work's funder are untouched: the funding
+                                                links table keeps the removed link as a 'suppressed' row, and work_funders still
+                                                serves its funder (funding_links.py; End 2 End reads work_funders)
 
 Every list is a config-pinned Delta VERSION (config "list_legs"), never "current": the night reads exactly what was reviewed.
 Each list has a size fuse (expected_rows +- tolerance) and a resolution fuse (max_unresolved / max_unmatched); any breach stops
@@ -31,6 +32,7 @@ COLUMNS = {("add", "award_id"): ("work_id", "award_id"),
            ("add", "number"): ("work_id", "funder_id", "number"),
            ("suppress", "award_id"): ("work_id", "award_id", "reason")}
 G = "concat('https://openalex.org/G',{})"
+F_ID = "try_cast(regexp_extract({},'^https://openalex.org/F([0-9]+)$',1) AS BIGINT)"   # a served funder URL -> its id (funding_links too)
 EMPTY = {
     "add_award": "SELECT CAST(NULL AS STRING) list_name,CAST(NULL AS BIGINT) list_version,CAST(NULL AS STRING) source,"
                  "CAST(NULL AS BIGINT) work_id,CAST(NULL AS BIGINT) award_id WHERE false",
@@ -42,6 +44,11 @@ EMPTY = {
                  "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS TIMESTAMP) created WHERE false",
 }
 CURATION_COLUMNS = "curation_id,work_id,property,action,value,created"   # read by name from the mirror: user_id never enters scratch
+WORK_ID = "CAST(regexp_replace(CAST(work_id AS STRING),'^(https://openalex.org/)?W','') AS BIGINT) work_id"
+# A person's rows on one slot: rows made on that work and target before rows carried over by a merge or redirect, then the latest
+# (created, then curation_id). One rule for grant and funder curations (#2008, as work-author curations).
+LOSES = ("row_number() OVER (PARTITION BY k.served_work_id,{key} ORDER BY (k.served_work_id<>k.work_id OR {moved}),"
+         "k.created DESC,k.curation_id DESC)>1")
 
 
 def _int(value, name, low=0):
@@ -211,8 +218,8 @@ def resolve_curations(c, survivors, move):
     """Link curations. The input is End 2 End's Delta mirror of users-api work field curations, openalex.works.work_field_curations
     (curation_id, work_id, property, action, value, user_id, created, updated_datetime; Sync_Work_Field_Curations, oxjob #2652);
     this reads curation_id, work_id, property, action, value, created by name (user_id never reaches scratch),
-    and only rows with property 'awards' and action 'add' | 'remove' (other properties, e.g. funders rows, and other actions are not
-    read). value is the award id; ids as numbers or OpenAlex ids/URLs. Not configured = a typed empty relation. Each row is keyed
+    and rows with property 'awards' or 'funders' and action 'add' | 'remove' (other properties and actions are not read; funders
+    rows give funder_curations_keyed, below). value is the award id; ids as numbers or OpenAlex ids/URLs. Not configured = a typed empty relation. Each row is keyed
     like a list row: the surviving work, tonight's ACTIVE award. not_applied = why a row does nothing tonight, decided in this order:
     NO_WORK for a work id that cannot be read (either action, before the winner is chosen, so it never blocks or supersedes
     anything); UNRESOLVED / NO_DOCUMENT for the award; SUPERSEDED when another row on the same (work, award) decides, as work-author
@@ -224,7 +231,7 @@ def resolve_curations(c, survivors, move):
     src = f"SELECT {CURATION_COLUMNS} FROM link_curations_v" if c.has_extra("link_curations") else EMPTY["curations"]
     cols, joins = resolved_sql(r)
     rel = c.artifact("curations_keyed", f"""WITH k AS (SELECT l.*,coalesce(m.survivor_work_id,l.work_id) served_work_id,{cols}
-      FROM (SELECT curation_id,CAST(regexp_replace(CAST(work_id AS STRING),'^(https://openalex.org/)?W','') AS BIGINT) work_id,
+      FROM (SELECT curation_id,{WORK_ID},
           CAST(regexp_replace(CAST(value AS STRING),'^(https://openalex.org/)?G','') AS BIGINT) award_id,
           CASE action WHEN 'add' THEN 'ADD' ELSE 'SUPPRESS' END action,created FROM ({src})
         WHERE property='awards' AND action IN ('add','remove')) l
@@ -232,13 +239,29 @@ def resolve_curations(c, survivors, move):
     pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({suppress_keyed_sql(survivors, on)}))
     SELECT k.*,CASE WHEN k.work_id IS NULL THEN 'NO_WORK'
         WHEN k.resolution IN ('UNRESOLVED','NO_DOCUMENT') THEN k.resolution
-        WHEN row_number() OVER (PARTITION BY k.served_work_id,k.stable_id
-          ORDER BY (k.served_work_id<>k.work_id OR k.resolution='REDIRECTED'),k.created DESC,k.curation_id DESC)>1 THEN 'SUPERSEDED'
+        WHEN {LOSES.format(key='k.stable_id', moved="k.resolution='REDIRECTED'")} THEN 'SUPERSEDED'
         WHEN k.action='ADD' AND v.id IS NULL THEN 'NO_WORK'
         WHEN k.action='ADD' AND p.served_work_id IS NOT NULL THEN 'OUTRANKED' END not_applied
       FROM k LEFT JOIN works_v v ON v.id=k.served_work_id
       LEFT JOIN pinned p ON p.served_work_id=k.served_work_id AND p.award_id=k.stable_id""")
     c.count("link_curations_rows", rel)
+    # funders (oxjob #2652): a person's add or remove of one funder on one paper, on the surviving work and the funder after its
+    # merge, the winner chosen by the same rule. funding_links.py writes the winners as rows (an add: one more claim; a remove: the
+    # pair's every row 'removed'), and apply() takes a removed funder's grants off the paper. not_applied: NO_WORK (a work id that
+    # can't be read, or an add on a work that isn't served), UNRESOLVED (a funder the registry doesn't hold), SUPERSEDED.
+    rel = c.artifact("funder_curations_keyed", f"""WITH k AS (SELECT l.*,coalesce(m.survivor_work_id,l.work_id) served_work_id,
+        coalesce(f.merge_into_id,l.funder_id) funder_stable_id,f.funder_id IS NULL unknown
+      FROM (SELECT curation_id,{WORK_ID},
+          CAST(regexp_replace(CAST(value AS STRING),'^(https://openalex.org/)?F','') AS BIGINT) funder_id,
+          CASE action WHEN 'add' THEN 'ADD' ELSE 'REMOVE' END action,created FROM ({src})
+        WHERE property='funders' AND action IN ('add','remove')) l
+      LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=l.work_id
+      LEFT JOIN live_funders_v f ON f.funder_id=l.funder_id)
+    SELECT k.*,CASE WHEN k.work_id IS NULL THEN 'NO_WORK' WHEN k.unknown THEN 'UNRESOLVED'
+        WHEN {LOSES.format(key='k.funder_stable_id', moved='k.funder_stable_id<>k.funder_id')} THEN 'SUPERSEDED'
+        WHEN k.action='ADD' AND v.id IS NULL THEN 'NO_WORK' END not_applied
+      FROM k LEFT JOIN works_v v ON v.id=k.served_work_id""")
+    c.count("funder_curations_rows", rel)
 
 
 def suppress_keyed_sql(survivors, on):
@@ -259,9 +282,23 @@ def apply(c, survivors, move, unsuppressed):
     """unsuppressed = work_awards rows after every leg + dedupe. Builds work_awards_candidate (minus SUPPRESS rows) and list_audit."""
     r = c.r
     on = "true" if move else "false"
+    # a person's funder remove takes that funder's grants on the paper with it (oxjob #2652), as rows of list 'curations' with
+    # reason 'funder_removed' (audit detail 'funder': they are the funder curation's), unless a newer winning grant add on that
+    # (work, grant) keeps it (a newer grant remove must not keep the funder: its row would read 'suppressed', and a suppressed grant
+    # keeps its funder)
     c.artifact("list_suppress_keyed", f"""{suppress_keyed_sql(survivors, on)}
       UNION ALL SELECT 'curations',NULL,curation_id,work_id,stable_id,NULL,served_work_id,{G.format('stable_id')} FROM {r}curations_keyed
-        WHERE not_applied IS NULL AND action='SUPPRESS'""")
+        WHERE not_applied IS NULL AND action='SUPPRESS'
+      UNION ALL SELECT 'curations',NULL,f.curation_id,f.work_id,g.award_id,'funder_removed',f.served_work_id,g.award_url
+        FROM {r}funder_curations_keyed f
+        JOIN (SELECT DISTINCT u.work_id,u.award.id award_url,CAST(regexp_replace(u.award.id,'^https://openalex.org/G','') AS BIGINT) award_id,
+                coalesce(lf.merge_into_id,{F_ID.format('u.award.funder_id')}) funder_stable_id     -- one merge hop, as funding_links does
+              FROM {unsuppressed} u LEFT SEMI JOIN {r}funder_curations_keyed x ON x.served_work_id=u.work_id AND x.not_applied IS NULL AND x.action='REMOVE'
+              LEFT JOIN live_funders_v lf ON lf.funder_id={F_ID.format('u.award.funder_id')}) g     -- only works a remove names, not all of work_awards
+          ON g.work_id=f.served_work_id AND g.funder_stable_id=f.funder_stable_id
+        LEFT ANTI JOIN {r}curations_keyed k ON k.not_applied IS NULL AND k.action='ADD' AND k.served_work_id=f.served_work_id AND k.stable_id=g.award_id
+          AND (k.created,k.curation_id)>(f.created,f.curation_id)
+        WHERE f.not_applied IS NULL AND f.action='REMOVE'""")
     # every ADD row of both kinds, on the served work id (merged works moved like every other link) with its resolved award
     c.artifact("list_adds", f"""SELECT a.list_name,a.list_version,a.source,a.work_id,coalesce(m.survivor_work_id,a.work_id) served_work_id,
         CAST(a.award_id AS STRING) list_award,a.stable_id,a.resolution detail FROM {r}list_add_resolved a
@@ -292,16 +329,18 @@ def apply(c, survivors, move, unsuppressed):
         a.detail,CAST(NULL AS STRING) reason,w.award,:rid release_id
       FROM {r}list_adds a LEFT JOIN other o ON o.work_id=a.served_work_id AND o.stable_id=a.stable_id
       LEFT JOIN served sv ON sv.work_id=a.served_work_id
-      LEFT JOIN {r}curations_keyed k ON k.not_applied IS NULL AND k.action='SUPPRESS' AND k.served_work_id=a.served_work_id AND k.stable_id=a.stable_id
+      LEFT JOIN (SELECT DISTINCT served_work_id,award_id FROM {r}list_suppress_keyed WHERE list_name='curations') k
+        ON k.served_work_id=a.served_work_id AND k.award_id=a.stable_id
       LEFT JOIN {r}work_awards_candidate w ON w.work_id=a.served_work_id AND w.award.id={G.format('a.stable_id')}
       UNION ALL
       SELECT 'SUPPRESS',s.list_name,s.list_version,s.source,s.work_id,s.served_work_id,CAST(s.award_id AS STRING),s.award_id,
-        CASE WHEN u.work_id IS NULL THEN 'NOT_SERVED' ELSE 'REMOVED' END,NULL,s.reason,u.award,:rid
+        CASE WHEN u.work_id IS NULL THEN 'NOT_SERVED' ELSE 'REMOVED' END,CASE WHEN s.reason='funder_removed' THEN 'funder' END,
+        s.reason,u.award,:rid
       FROM {r}list_suppress_keyed s
       LEFT JOIN {unsuppressed} u ON u.work_id=s.served_work_id AND u.award.id=s.award_url
       UNION ALL
       SELECT action,'curations',NULL,curation_id,work_id,served_work_id,CAST(award_id AS STRING),stable_id,not_applied,resolution,NULL,NULL,:rid
-      FROM {r}curations_keyed WHERE not_applied IS NOT NULL""")
+      FROM {r}curations_keyed WHERE not_applied IS NOT NULL""")   # a funder curation's own row: funding_links.audit_funder_curations
     rows = c.sql(f"SELECT list_name,status,count(*) n FROM {r}list_audit GROUP BY 1,2").collect()
     got = {}
     for row in rows:
@@ -401,7 +440,7 @@ def audit_superset(c):
         return c.artifact("list_audit_superset", f"""SELECT * FROM {r}list_audit UNION ALL
           SELECT l.* FROM {live} l LEFT ANTI JOIN {r}list_audit t ON t.action='SUPPRESS' AND t.status='REMOVED'
             AND t.served_work_id=l.served_work_id AND t.award_stable_id=l.award_stable_id
-          WHERE l.action='SUPPRESS' AND l.status='REMOVED'""")
+          WHERE l.action='SUPPRESS' AND l.status='REMOVED' AND l.award_stable_id IS NOT NULL""")   # grant links, not a funder curation's own row
     except Exception as exc:                             # live audit not created yet (DDL line runs before the push)
         if "TABLE_OR_VIEW_NOT_FOUND" not in str(exc):
             raise

@@ -42,19 +42,26 @@ The migration-manifest retirement path stays, driven by an optional approved inp
 (`openalex.works.work_field_curations`, filled by `Sync_Work_Field_Curations` at 03:00 UTC; oxjob #2652: a grant link is the
 works list field `awards`, beside `referenced_works`). Columns `curation_id, work_id, property, action, value, user_id, created,
 updated_datetime`. Nightly reads `curation_id, work_id, property, action,
-value, created` by name, so `user_id` reaches no scratch table, and only rows with `property='awards'` and action `'add'` or
-`'remove'` (funders rows and other actions are not read). `value` is the award id; ids as numbers or OpenAlex ids/URLs.
+value, created` by name, so `user_id` reaches no scratch table, and only rows with `property` `'awards'` or `'funders'` and action
+`'add'` or `'remove'` (other properties and actions are not read; funders rows become `funder_curations_keyed`, applied by
+`funding_links.py` as rows of the funding links table). `value` is the award id; ids as numbers or OpenAlex ids/URLs.
 Name the Delta table itself, not a view over it: `bind()` copies a non-Delta relation whole (every column) into scratch.
 Each row moves to the surviving work and the award's current id. A work id that
 cannot be read reads `NO_WORK` and does nothing. Per (work, award) one row decides: rows made on that work and award before rows
 carried over by a merge or redirect, then the latest (`created`, then `curation_id`). A winning add is served with or without a
 computed link; on a work that is not served it reads `NO_WORK` and is not linked. A winning remove takes the link out whatever
 produced it, and a pinned ADD list's row for it reads `OUTRANKED`. Against a pinned SUPPRESS list the remove wins: the curated add
-reads `OUTRANKED`. The work keeps the funder, as with SUPPRESS lists.
+reads `OUTRANKED`. A grant remove keeps the work's funder, as SUPPRESS lists do: the funding links table keeps the link as a
+`suppressed` row and `work_funders` serves its funder. A funder remove (`property='funders'`) is the one that takes the funder,
+and that funder's grants on the work, off it.
 One audit row per curation in `work_award_list_audit` (`list_name='curations'`, `source` = curation id): `ADDED`, `ALREADY_LINKED`,
-`REMOVED`, `NOT_SERVED`, `SUPERSEDED`, `OUTRANKED`, `NO_WORK`, `UNRESOLVED`, `NO_DOCUMENT`. A row never stops the night, except
+`REMOVED`, `NOT_SERVED`, `SUPERSEDED`, `OUTRANKED`, `NO_WORK`, `UNRESOLVED`, `NO_DOCUMENT`. A funder curation's rows carry
+`detail='funder'`: its own row (`funding_links.audit_funder_curations`, written once the funding links table says what it did) reads
+the same words (a remove `REMOVED`, or `NOT_SERVED` when the paper doesn't carry the funder; an add `ADDED`, or `ALREADY_LINKED`
+when another source serves it), and a remove has one more row per grant it took off (reason `funder_removed`); a grant add it
+beat reads `OUTRANKED`. A row never stops the night, except
 on a migration-manifest night (below).
-No volume fuse here: users-api caps a researcher at 1,000 adds a day, and the Sync's own guards (an empty source; a decline of
+No volume fuse here: users-api caps a researcher at 1,000 edits a day, and the Sync's own guards (an empty source; a decline of
 more than 10 rows plus deleted accounts' rows) protect the mirror. A row reaches the API two nights after it is written: the Sync
 copies it at 03:00 UTC, this job applies it at 00:00 UTC the next day, End 2 End serves it at 03:00 UTC.
 Nightly keeps no state between nights for curations and needs no first-night override. Rollback: remove the config line.
