@@ -37,7 +37,6 @@
     "crossref_grants": "openalex.awards.crossref_grants_deduplicated",
     "datacite_items": "openalex.awards.datacite_award_items_deduplicated",
     "funders": "openalex.awards.award_funders_basis",
-    "funder_lineage": "openalex.funders.funder_resolver_lineage",
     "awards": "openalex.awards.openalex_awards",
     "aliases": "openalex.awards.award_id_aliases",
     "works": "openalex.works.openalex_works",

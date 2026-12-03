@@ -129,16 +129,3 @@ def test_record_whose_funder_doesnt_resolve_still_stops():
     """A direct record whose funder has no canonical id doesn't decide alone: with a mention under EPSRC it stops, as before."""
     night = Night([obs("gtr", GRANT, 77, True), obs("paper", GRANT, EPSRC, False)], before={GRANT: EPSRC})
     assert night.stops().get("ENTITY_FUNDER_AMBIGUOUS") == [(GRANT,)]
-
-
-def test_with_the_sub_funder_fold_a_council_shell_folds_into_the_moved_grant():
-    """The two rules compose: the moved grant (UKRI's record, plus an EPSRC mention that resolves under UKRI with an EPSRC-normalized
-    key) is the one target for an EPSRC shell of the same number, reached through EPSRC's ROR parent; the mention adds no target."""
-    from test_subfunder_fold import DB
-    db = DB(); db.lineage(EPSRC, UKRI); nk = "epx0123451"                            # EP/X0123451: long enough to cross funders
-    db.obs(GRANT, UKRI, nk, True, sk="ukri:" + nk)                # GtR's record, moved to UKRI
-    db.obs(GRANT, UKRI, nk, False, sk="epsrc:" + nk)              # the paper's EPSRC mention, resolved under the grant's funder
-    db.obs(SHELL, EPSRC, nk, False, sk="epsrc:" + nk)             # another paper's EPSRC grant, a shell of its own
-    targets = db.targets()
-    assert targets[SHELL] == (GRANT, 1, UKRI)
-    assert targets[GRANT][0] == GRANT                             # the grant's own mention proposes only the grant itself
