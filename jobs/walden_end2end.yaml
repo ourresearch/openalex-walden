@@ -583,9 +583,10 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkAuthorships
             source: GIT
-            # jobs-4xl-authorships (4X-Large, auto-stop 1 min), used by this task only, so every attempt starts cold.
-            # Revert: 4d37bf76372a2901 (jobs-4xl).
-            warehouse_id: 206883a966070d92
+            # jobs-4xl again (oxjob #2342, 3 Dec 2026; Casey's call 30 Nov): the hang's cause, step 5b-D's regexes inlined into
+            # per-seat lambdas, was fixed in walden f3ed3ef9 (7 clean nights, 21-27 Nov), so the dedicated cold warehouse
+            # jobs-4xl-authorships (206883a966070d92) is retired. Revert: 206883a966070d92, while that warehouse still exists.
+            warehouse_id: 4d37bf76372a2901
         - task_key: Works_Enriched
           timeout_seconds: 5700
           depends_on:
