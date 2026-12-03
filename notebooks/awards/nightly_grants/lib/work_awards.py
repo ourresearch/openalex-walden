@@ -171,6 +171,34 @@ def run(c):
     import registry_twin
     registry_twin.link_conservation(c)
     nih_fold.link_conservation(c)
+    funded_outputs(c)
+
+
+OUTPUTS_SHOWN = 100   # works listed on the award document; funded_outputs_count and works_api_url cover the rest
+
+
+def funded_outputs(c):
+    """The award side of tonight's links (oxjob #1766): funded_outputs (the first 100 by work id) and funded_outputs_count come from
+    work_awards_candidate, the table the works are rebuilt from, so an award and its works agree. They used to be read back from the
+    pinned works, one build behind and with merged-away work ids. A link counts only if its work is served (works_v)."""
+    r=c.r
+    c.artifact('award_outputs',f"""SELECT CAST(regexp_extract(w.award.id,'([0-9]+)$',1) AS BIGINT) id,count(*) n,
+        slice(transform(sort_array(collect_list(w.work_id)),x->concat('https://openalex.org/W',x)),1,{OUTPUTS_SHOWN}) shown
+      FROM {r}work_awards_candidate w LEFT SEMI JOIN works_v v ON v.id=w.work_id GROUP BY 1""")
+    c.artifact('awards_candidate_before_outputs',f'SELECT * FROM {r}awards_candidate')
+    fill={'funded_outputs':'coalesce(o.shown,a.funded_outputs)','funded_outputs_count':'coalesce(o.n,a.funded_outputs_count)'}
+    columns=c.sql(f'SELECT * FROM {r}awards_candidate_before_outputs LIMIT 0').columns
+    c.require(set(fill)<=set(columns),'FUNDED_OUTPUTS_COLUMNS')
+    c.artifact('awards_candidate',f"""SELECT {','.join(f'{fill[k]} {k}' if k in fill else 'a.'+k for k in columns)}
+      FROM {r}awards_candidate_before_outputs a LEFT JOIN {r}award_outputs o ON o.id=a.id""")
+    c.zero('FUNDED_OUTPUTS_SAME_ROWS',f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_outputs)
+      UNION ALL (SELECT id FROM {r}awards_candidate_before_outputs EXCEPT ALL SELECT id FROM {r}awards_candidate)""")
+    # the regression guard: every served link is counted on exactly one award document, and the list is the first 100 of the count
+    c.zero('FUNDED_OUTPUTS_MATCH_LINKS',f"""SELECT * FROM (SELECT (SELECT coalesce(sum(funded_outputs_count),0) FROM {r}awards_candidate) counted,
+      (SELECT coalesce(sum(n),0) FROM {r}award_outputs) links,
+      (SELECT count(*) FROM {r}awards_candidate WHERE size(funded_outputs)<>least(funded_outputs_count,{OUTPUTS_SHOWN})) misshapen)
+      WHERE counted<>links OR misshapen>0""")
+    c.count('awards_with_more_outputs_than_shown',f"(SELECT id FROM {r}awards_candidate WHERE funded_outputs_count>{OUTPUTS_SHOWN}) x")
 
 
 def work_survivors(c):

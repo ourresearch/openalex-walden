@@ -517,11 +517,7 @@ def project(c):
     metadata=registry_twin.keep_grant_doi(c,merge_doi_metadata(c))   # 11-23: the served grant keeps its registered DOI (oxjob #2486)
     metadata=registry_twin.fill(c,metadata)   # registry twins: the Crossref lead ORCID onto the feed row
     c.artifact('embedded_links',"SELECT w.id work_id,try_cast(regexp_replace(a.id,'^https://openalex[.]org/G','') AS BIGINT) old_id FROM works_v w LATERAL VIEW explode(w.awards) x AS a")
-    resolve_embedded_links(c)
-    c.artifact('award_aggregates',f"""SELECT l.stable_id,
-      transform(sort_array(collect_set(l.work_id)),x->concat('https://openalex.org/W',x)) funded_outputs,
-      count(DISTINCT l.work_id) funded_outputs_count FROM {r}embedded_links_resolved l
-      WHERE l.status='ACTIVE' GROUP BY l.stable_id""")
+    resolve_embedded_links(c)   # a check on the pinned works only; funded_outputs is filled later, by work_awards.funded_outputs
     for v in ('topics_v','keywords_v','sdgs_v'):    # AwardTopics' three tables (oxjob #2125): one row per award each
         c.zero(v.split('_')[0].upper()+'_UNIQUE',f'SELECT award_id FROM {v} GROUP BY award_id HAVING count(*)<>1')
     c.artifact('awards_candidate',f"""SELECT m.payload.* EXCEPT(id,funder_id,funder,start_year,end_year,works_api_url,priority),
@@ -531,10 +527,10 @@ def project(c):
       CASE WHEN m.payload.start_year>year(CAST(:ts AS TIMESTAMP))+1 THEN NULL ELSE m.payload.start_year END start_year,
       CASE WHEN m.payload.start_year>year(CAST(:ts AS TIMESTAMP))+1 THEN NULL ELSE m.payload.end_year END end_year,
       concat('https://api.openalex.org/works?filter=awards.id:G',m.stable_id) works_api_url,
-      slice(coalesce(a.funded_outputs,array()),1,100) funded_outputs,coalesce(a.funded_outputs_count,0) funded_outputs_count,
+      CAST(array() AS ARRAY<STRING>) funded_outputs,CAST(0 AS BIGINT) funded_outputs_count,
       t.topics,t.topics[0] primary_topic,k.keywords,s.sdgs sustainable_development_goals,:rid release_id
       FROM {metadata} m JOIN {r}state_candidate e USING(stable_id)
-      LEFT JOIN funders_v f ON f.funder_id=e.funder_id LEFT JOIN {r}award_aggregates a USING(stable_id)
+      LEFT JOIN funders_v f ON f.funder_id=e.funder_id
       LEFT JOIN topics_v t ON t.award_id=m.stable_id LEFT JOIN keywords_v k ON k.award_id=m.stable_id
       LEFT JOIN sdgs_v s ON s.award_id=m.stable_id WHERE e.status='ACTIVE'""")
     nih_fold.project(c)                           # NIH project record: number, title/people, dates, amount (no-op without NIH pairs)
