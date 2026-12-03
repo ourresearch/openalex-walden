@@ -415,7 +415,8 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (372, 'foerderkatalog', 36, 98, array(4320321114L), 'frozen', 4),
  (373, 'nhmrc', 12, 98, array(4320334705L), 'frozen', 4),
  (374, 'forskningsportal_dk', 30, 98, array(4320322928L), 'frozen', 4),
- (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 4)
+ (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 4),
+ (376, 'uiuc_research_board', 589, 98, array(4320332222L), 'monthly', 4)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk);
 
 -- COMMAND ----------
@@ -824,6 +825,9 @@ SELECT 'nih_exporter' AS source, max_by(_metadata.file_path, struct(_metadata.fi
 UNION ALL
 SELECT 'gateway_to_research' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/gateway_to_research/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'uiuc_research_board' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/uiuc_research_board/*.parquet', format => 'parquet')
 ));
 
 -- COMMAND ----------
@@ -34451,7 +34455,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 4: sources 301 to 375 in sources.csv order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 4: sources 301 to 376 in sources.csv order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
@@ -43747,6 +43751,152 @@ incoming AS (
     FROM awards_transformed
 )
 SELECT * FROM incoming)
+UNION ALL
+-- Illinois Campus Research Board awards, read from the newest object under s3://openalex-ingest/awards/uiuc_research_board/
+-- (openalex-ingest uiuc_research_board_awards.py, monthly: the Board's public past-awards API, every field as published;
+-- oxjob #2628). One award per LogID, the number papers cite (RB24096).
+-- Funder: the University of Illinois Urbana-Champaign, with the programme in funder_scheme (#2625's proposal). Papers file
+-- these numbers under UIUC (F4320332222) and under the programme's own record, Campus Research Board (F4320338407);
+-- a paper's number joins the award only under the award's funder. To serve them under the Board instead, set
+-- uiuc_rb.funder_id to 4320338407 and the sources.csv row's funder_ids to F4320338407 (one commit).
+-- Year: Illinois's fiscal year N runs 1 July N-1 to 30 June N; start_year is FY - uiuc_rb.fy_offset (1: the year the
+-- fiscal year opens). The API gives no dates, amounts or end year: those stay NULL.
+-- People: PI is printed "Family, Given" (every award on 2026-11-30). The Board funds UIUC faculty, so the lead's
+-- institution is UIUC (ROR 047426m28); college and department stay in the S3 object. The list's Abstract is always
+-- NULL; description reads it if Illinois ever fills it. Beckman: the Board designates some awards Arnold O. Beckman Awards.
+-- Priority 589: the next number free in raw, sources.csv and open PRs on 2026-12-02 (577 is conquer_cancer_recipients_db's).
+-- created_date and updated_date are the run timestamp.
+-- uiuc_research_board: priority 589, monthly fetch cadence (descriptive).
+SELECT 'uiuc_research_board' AS _source, * FROM (
+WITH uiuc_research_board_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/uiuc_research_board/*.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'uiuc_research_board')
+),
+uiuc_rb AS (
+    SELECT 4320332222 AS funder_id, 1 AS fy_offset
+),
+
+uiuc_rb_funder AS (
+    SELECT f.funder_id, f.display_name, f.ror_id, f.doi, c.fy_offset
+    FROM openalex.funders.funders f
+    JOIN uiuc_rb c ON f.funder_id = c.funder_id
+),
+
+uiuc_rb_awards AS (
+    SELECT
+        g.*,
+        upper(trim(g.log_id)) AS award_number,
+        TRY_CAST(g.fiscal_year AS INT) AS fy,
+        nullif(trim(substring_index(g.pi, ',', 1)), '') AS pi_family_name,
+        CASE WHEN g.pi LIKE '%,%' THEN nullif(trim(substr(g.pi, instr(g.pi, ',') + 1)), '') END AS pi_given_name
+    FROM uiuc_research_board_input g
+    WHERE g.log_id RLIKE '^ *RB[0-9]{5} *$'
+),
+
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_number)))) % 9000000000 as id,
+
+        -- (?U): line breaks, tabs and no-break spaces in 16 titles become one space, as on the Board's page
+        trim(regexp_replace(g.title, '(?U)\\s+', ' ')) as display_name,
+
+        nullif(trim(g.abstract), '') as description,
+
+        f.funder_id,
+        g.award_number as funder_award_id,
+
+        CAST(NULL AS DOUBLE) as amount,
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        'grant' as funding_type,
+
+        CASE WHEN g.awarded_beckman = 'True' THEN 'Campus Research Board, Arnold O. Beckman Award'
+             ELSE 'Campus Research Board' END as funder_scheme,
+
+        'uiuc_research_board' as provenance,
+
+        CAST(NULL AS DATE) as start_date,
+        CAST(NULL AS DATE) as end_date,
+        CASE WHEN g.fy BETWEEN 2000 AND 2100 THEN g.fy - f.fy_offset END as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        CASE
+            WHEN g.pi_family_name IS NOT NULL THEN struct(
+                g.pi_given_name as given_name,
+                g.pi_family_name as family_name,
+                CAST(NULL AS STRING) as orcid,
+                CAST(NULL AS DATE) as role_start,
+                struct(
+                    'University of Illinois Urbana-Champaign' as name,
+                    'United States' as country,
+                    array(named_struct('id', 'https://ror.org/047426m28', 'type', 'ror', 'asserted_by', 'funder')) as ids
+                ) as affiliation
+            )
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        CAST(NULL AS STRING) as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_number)))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp as created_date,
+        session.awards_timestamp as updated_date
+
+    FROM uiuc_rb_awards g
+    CROSS JOIN uiuc_rb_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        589 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
 ),
 baseline AS (
     SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 4
@@ -43975,4 +44125,4 @@ VALUES (c.id, c.display_name, c.description, c.funder_id, c.funder_award_id, c.a
 
 SELECT CASE WHEN exists(session.awards_results, r -> r.state = 'skipped')
  THEN raise_error('Skipped sources: ' || concat_ws(', ', transform(filter(session.awards_results, r -> r.state = 'skipped'), r -> r.source || ' (' || r.reason || ')')))
- ELSE 'All 375 sources written' END AS result;
+ ELSE 'All 376 sources written' END AS result;

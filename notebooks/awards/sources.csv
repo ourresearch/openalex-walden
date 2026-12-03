@@ -374,3 +374,4 @@ foerderkatalog,36,F4320321114,s3://openalex-ingest/awards/foekat/bmftr_projects.
 nhmrc,12,F4320334705,s3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet,frozen,98
 forskningsportal_dk,30,F4320322928,s3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl,frozen,98
 gateway_to_research,30,F4320334627|F4320334626|F4320334632|F4320334629|F4320334631|F4320334630|F4320334609|F4320335087,s3://openalex-ingest/awards/gateway_to_research/,monthly,85
+uiuc_research_board,589,F4320332222,s3://openalex-ingest/awards/uiuc_research_board/,monthly,98
