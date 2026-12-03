@@ -138,7 +138,7 @@ for r in rows:
 
 def read(r):
     cls = oe.work_class(r["type"])
-    if oe.language_group(r["det"], r["prob"]) is None or (cls == "other" and (r["det"] != "fr" or r["language"] != "fr")):
+    if oe.language_group(r["det"], r["prob"]) is None or r["language"] not in oe.COVERED or (cls == "other" and (r["det"] != "fr" or r["language"] != "fr")):
         return r, None  # kept without a Jev call: not one of the languages the bar covers
     if client.usd >= MAX_USD:
         return None

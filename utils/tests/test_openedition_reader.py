@@ -21,6 +21,8 @@ def test_kept_when_the_read_failed_or_the_language_is_uncovered_or_unsure():
     assert oe.decide("article", "fr", "ru", 0.99, BODY)[1] is False  # labelled French, text in Russian
     assert oe.decide("article", "fr", "fr", 0.5, BODY)[1] is False  # unsure language
     assert oe.decide("article", None, None, None, BODY)[1] is False
+    assert oe.decide("article", "pl", "fr", 0.99, BODY)[1] is False  # the work is labelled Polish: outside the bar's population, whatever the text reads as
+    assert oe.decide("article", None, "fr", 0.99, BODY)[1] is False
 
 
 def test_other_texts_are_only_judged_in_french():

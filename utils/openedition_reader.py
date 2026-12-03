@@ -82,11 +82,12 @@ def language_group(detected: str | None, prob: float | None) -> str | None:
 
 def decide(kind: str | None, declared: str | None, detected: str | None, prob: float | None, a: dict) -> tuple[float | None, bool]:
     """(P(describes the work), remove). `declared` is the work's language, `detected` and `prob` are py3langid's on the text (norm_probs=True).
-    A failed read, an uncovered or unsure language, or a non-French 'other' text (declared or detected) keeps the text."""
+    A failed read, an uncovered or unsure language, a work whose own language is not one of the six (the bar drew only from works labelled with
+    one of them), or a non-French 'other' text (declared or detected) keeps the text."""
     if not a.get("ok"):
         return None, False
     cls, grp = work_class(kind), language_group(detected, prob)
     p = p_describes(cls, a)
-    if grp is None or (cls == "other" and (grp != "fr" or declared != "fr")):
+    if grp is None or declared not in COVERED or (cls == "other" and (grp != "fr" or declared != "fr")):
         return p, False
     return p, p < THRESHOLDS[grp][cls]
