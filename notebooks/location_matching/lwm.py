@@ -25,6 +25,16 @@ def client():
     return _w
 
 
+def set_pool_ready(pool_id, n):
+    """How many idle machines an instance pool keeps ready (oxjob #2198: the knn GPU pools, warmed before the search)."""
+    w = client()
+    p = w.instance_pools.get(pool_id)
+    w.instance_pools.edit(instance_pool_id=pool_id, instance_pool_name=p.instance_pool_name, node_type_id=p.node_type_id,
+                          custom_tags=p.custom_tags, idle_instance_autotermination_minutes=p.idle_instance_autotermination_minutes,
+                          max_capacity=p.max_capacity, min_idle_instances=n)
+    log(f"{p.instance_pool_name}: ready machines {p.min_idle_instances or 0} -> {n}")
+
+
 def run_statement(stmt, warehouse=PROD_WH, max_rows=60, max_minutes=30):
     """Run one statement, poll until done, raise on failure; return up to max_rows result rows as dicts. A statement past
     max_minutes, or one whose task is cancelled, is cancelled on the warehouse too (a cancelled run left one running 2.5 h
