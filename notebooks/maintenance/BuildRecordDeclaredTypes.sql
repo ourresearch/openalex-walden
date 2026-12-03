@@ -11,6 +11,7 @@
 --   platform 'cinii' (oxjob #1160): MAG crawls of CiNii Books catalogue pages whose CiNii note says the item is a thesis
 --   platforms 'gallica', 'hispana' (oxjob #2611): digitized old print the holder itself calls a book (Gallica's own type set
 --   gallica:typedoc:monographies; Hispana records whose raw type is 'Impresos')
+--   platform 'uatezy' (oxjob #2824): Ukrainian and Belarusian repository records typed "Thesis" that are conference items
 -- Revert one platform: DELETE FROM openalex.works.record_declared_types WHERE platform = '<platform>' (the next night types
 -- its works back). Revert the mechanism: drop the rdt join and its WHEN in CreateWorksBase first (its LEFT JOIN fails on a
 -- missing table), then this table.
@@ -314,6 +315,37 @@ FROM one o
 -- one row per record across every platform: the End 2 End's LEFT JOIN would otherwise repeat the work
 LEFT ANTI JOIN openalex.works.record_declared_types t ON t.provenance = o.provenance AND t.native_id = o.native_id
 WHERE o.n_thesis >= 1 AND o.n_thesis = o.n_ncid
+
+-- COMMAND ----------
+
+-- platform 'uatezy' (oxjob #2824). Ukrainian and Belarusian repositories (.ua, .by) file conference 'тези' and degree theses under one
+-- record type, "Thesis" or "Theses", which CreateLocationsWithTypes maps to dissertation. The record's own citation ("Author. Title //
+-- Матеріали ... конференції ... С. 75-77") names the larger publication; the item's own text says whether it is an abstract or a paper
+-- (conference-abstract only when it is just an abstract; no page count rule). Where the record names neither, a
+-- second read decides degree work, conference item, journal article or chapter. Items in regular journals that name a conference are
+-- held (no row) until #1647's question 3 is answered. Classes, prompts, bars: oxjobs #2824 EXPLORE.md, ACCEPTANCE.md, work/.
+-- Bar 3 Dec 2026: draw 1 failed Test 2 (193/200; the journal hold read reference lists), draw 2 after the fix: 399/400 moved and
+-- 197/200 of what stays right. A one-off list: records harvested later have no row.
+-- CSV: /Volumes/openalex/works/data/record_declared_types/2026_12/uatezy.csv (provenance, native_id, type, declared_code).
+-- CreateWorksBase reads the rows through its own 'uatezy' line (dissertation only; never over a type curation, ctc, or a work #2209 hands
+-- to its journal copy, jcp). Revert: DELETE ... WHERE platform = 'uatezy' (the next night types the works back).
+DELETE FROM openalex.works.record_declared_types WHERE platform = 'uatezy';
+
+-- COMMAND ----------
+
+INSERT INTO openalex.works.record_declared_types
+WITH r AS (
+  SELECT provenance, native_id, min(type) AS type, min(declared_code) AS declared_code, count(*) AS n
+  FROM read_files('/Volumes/openalex/works/data/record_declared_types/2026_12/uatezy.csv', format => 'csv', header => true,
+                  schema => 'provenance STRING, native_id STRING, type STRING, declared_code STRING')
+  WHERE provenance IS NOT NULL AND native_id IS NOT NULL AND type IN ('conference-abstract', 'conference-paper', 'article', 'book-chapter')
+  GROUP BY provenance, native_id HAVING count(DISTINCT type) = 1
+)
+SELECT r.provenance, r.native_id, r.type, 'uatezy' AS platform, r.native_id AS record_key, r.declared_code, 2824 AS oxjob,
+       TIMESTAMP '2026-12-03 15:00:00' AS harvested_at  -- UTC: the reads finished 09:00 CT
+FROM r
+-- one row per record across every platform: the End 2 End's LEFT JOIN would otherwise repeat the work
+LEFT ANTI JOIN openalex.works.record_declared_types t ON t.provenance = r.provenance AND t.native_id = r.native_id
 
 -- COMMAND ----------
 
