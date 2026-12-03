@@ -173,6 +173,23 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           retry_on_timeout: true
+        # oxjob #2198, 3-night trial: ~20 min before the knn search, ask the knn GPU pools (us-east-1f, made by hand: see the
+        # Knn Pools Reset job) for 18 + 1 machines, time their arrival (the run output), release them. Nothing waits on it and
+        # nothing uses the machines yet.
+        - task_key: Warm_Knn_Pools
+          timeout_seconds: 1800
+          depends_on:
+            - task_key: Locations_with_Sources
+          notebook_task:
+            notebook_path: notebooks/location_matching/SetKnnPools
+            source: GIT
+            base_parameters:
+              workers_pool: 1203-183607-dregs43-pool-joldlaog
+              driver_pool: 1203-183607-fuzed55-pool-q4wr82z4
+              workers: "18"
+              driver: "1"
+              observe_minutes: "20"
+              never_fail: "1"
         # oxjob #764 / #1668: every location that needs a work tonight gets one, matched by identifier, by the location matcher
         # (first-sight records nothing else matched, Casey 2026-11-01) or minted. A run of the Map Work Ids workflow; when any of
         # its steps cannot run in full this task fails and the run stops here, and a repair reruns the whole workflow (nothing is
@@ -204,6 +221,20 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkVolumesInputs
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        - task_key: Cool_Knn_Pools
+          timeout_seconds: 600
+          depends_on:
+            - task_key: Map_Work_Ids
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/location_matching/SetKnnPools
+            source: GIT
+            base_parameters:
+              workers_pool: 1203-183607-dregs43-pool-joldlaog
+              driver_pool: 1203-183607-fuzed55-pool-q4wr82z4
+              workers: "0"
+              driver: "0"
+              never_fail: "1"
         - task_key: Locations_Mapped
           timeout_seconds: 1500
           depends_on:
