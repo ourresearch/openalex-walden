@@ -8,7 +8,8 @@
 # MAGIC
 # MAGIC The 2 Dec write put ~0.4M text keys into `not_abstract_texts` (reason `openedition_excerpt`). New records arrive every day, so this
 # MAGIC notebook reads the texts no run has read yet (works that show an excerpt of one of the three feeds, after the night publishes),
-# MAGIC with the same reader (`utils/openedition_reader.py`, oeopen-v1), and **adds** the keys it removes. `CreateSuperLocations` NULLs them the next
+# MAGIC with the same reader (`utils/openedition_reader.py`, oeopen-v1), and **adds** the keys it removes. Texts in a language other than the six covered ones, or where
+# MAGIC py3langid is unsure, are read only to be recorded as kept. `CreateSuperLocations` NULLs them the next
 # MAGIC night. Every verdict, kept or removed, goes to `READS`, so a text is read once. It never updates or deletes a key.
 # MAGIC
 # MAGIC - **Signature:** the text's record has exactly one description, right-trimmed to 499 characters ending in "...". A record with a real résumé has two or more.
@@ -28,6 +29,7 @@ REPO_ROOT = os.path.abspath(os.path.join(os.getcwd(), "..", ".."))
 sys.path.insert(0, REPO_ROOT)
 from utils import openedition_reader as oe  # noqa: E402
 from utils import study_design as sd  # noqa: E402  (JevClient: paces on the shared broker, retries, fails fast when Jev is out of credit)
+from py3langid import langid  # noqa: E402  (job environment dependency; the text's own language decides, not the work's)
 
 dbutils.widgets.text("dry_run", "false")
 dbutils.widgets.text("max_new_keys", "30000")
@@ -44,6 +46,9 @@ HELD = "openalex.abstracts.not_abstract_held_texts"
 RUN_TS = spark.sql("SELECT date_format(current_timestamp(), 'yyyy-MM-dd HH:mm') AS t").first()["t"]
 COMMIT = f"oeopen-v1: OpenEdition excerpt that does not describe the work, refresh {RUN_TS} UTC (oxjob #2817)"
 REASON = "openedition_excerpt"
+spark.sql(f"""CREATE TABLE IF NOT EXISTS {READS} (
+  abstract_hash BIGINT, text_len INT, work_id BIGINT, cls STRING, language STRING, p_describes DOUBLE, remove BOOLEAN, reader_version STRING, read_at TIMESTAMP
+) COMMENT 'oxjob #2817: one verdict per OpenEdition excerpt text (2 Dec 2026 read + daily refresh). remove = its key went to not_abstract_texts. A text listed here is never read again.'""")
 ep = ", ".join(f"'{e}'" for e in ENDPOINTS)
 
 # COMMAND ----------
@@ -72,13 +77,19 @@ if DRY_RUN or not rows:
 
 # COMMAND ----------
 
+ident = langid._load_identifier(norm_probs=True)  # ~10K texts/s in one process; the detected language decides, so texts it can't cover never go to Jev
 client = sd.JevClient(dbutils.secrets.get(scope="typesafe", key="api_key"), concurrency=32, rps=100,
                       broker_token=dbutils.secrets.get(scope="typesafe", key="broker_token"), cls="nightly", job="openedition_excerpts")
 QS = oe.questions()
 out = []
+for r in rows:
+    r["det"], r["prob"] = ident.classify(r["abstract"])
 
 
 def read(r):
+    cls = oe.work_class(r["type"])
+    if oe.language_group(r["det"], r["prob"]) is None or (cls == "other" and (r["det"] != "fr" or r["language"] != "fr")):
+        return r, None  # kept without a Jev call: not one of the languages the bar covers
     if client.usd >= MAX_USD:
         return None
     return r, oe.answers(client.decide(oe.state(r["title"], r["type"], r["abstract"]), QS))
@@ -89,9 +100,9 @@ with ThreadPoolExecutor(32) as ex:
         if res is None:
             continue
         r, a = res
-        if not a["ok"]:
+        if a is not None and not a["ok"]:
             continue  # unread: tried again at the next run
-        p, rm = oe.decide(r["type"], r["language"], a)
+        p, rm = oe.decide(r["type"], r["language"], r["det"], float(r["prob"]), a) if a is not None else (None, False)
         out.append((r["abstract_hash"], r["text_len"], r["work_id"], oe.work_class(r["type"]), r["language"], p, rm, oe.READER_VERSION))
 n_rm = sum(x[6] for x in out)
 print(f"read {len(out):,} of {len(rows):,}, remove {n_rm:,}, ${client.usd:.2f}; not read (failed or over max_usd) {len(rows) - len(out):,}")
