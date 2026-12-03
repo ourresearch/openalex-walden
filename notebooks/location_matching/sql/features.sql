@@ -38,9 +38,13 @@ QUALIFY row_number() OVER (PARTITION BY s.seed_id ORDER BY l.openalex_updated_dt
 ;
 -- Work side, at v17025.
 CREATE OR REPLACE TABLE openalex.works.location_work_match_fw AS
-WITH w AS (
-  SELECT * FROM openalex.works.openalex_works VERSION AS OF __V__
-  WHERE id IN (SELECT DISTINCT cid FROM openalex.works.location_work_match_fp)
+WITH c AS (SELECT DISTINCT cid FROM openalex.works.location_work_match_fp),
+-- the few million candidate ids are broadcast, so the 448M works and the keys table are filtered where they are read (oxjob #2198)
+w AS (
+  SELECT /*+ BROADCAST(c) */ o.* FROM openalex.works.openalex_works VERSION AS OF __V__ o LEFT SEMI JOIN c ON c.cid = o.id
+),
+f AS (
+  SELECT /*+ BROADCAST(c) */ k.* FROM openalex.works.location_work_match_keys k LEFT SEMI JOIN c ON c.cid = k.id
 )
 SELECT w.id AS cid, f.nt, f.akey, f.keys,
   w.publication_year AS yr, w.type, w.language, lower(w.publisher) AS publisher,
@@ -58,7 +62,7 @@ SELECT w.id AS cid, f.nt, f.akey, f.keys,
   CAST(exists(w.locations, l -> l.version = 'acceptedVersion') AS INT) AS w_accepted,
   w.primary_location.provenance AS w_prov, w.primary_location.version AS w_version,
   w.abstract, slice(w.authorships, 1, 100) AS authorships, w.locations
-FROM w LEFT JOIN openalex.works.location_work_match_keys f ON f.id = w.id
+FROM w LEFT JOIN f ON f.id = w.id
 ;
 -- Tokens, one row per (side, id, kind, token). Kinds: ti title tokens, ab abstract tokens (>= 4 chars, first 2,000 chars),
 -- su author surnames (last token of family / name), oc ORCIDs, ky identity keys (#1577 keys: DOI / PMID / URL / native id),
@@ -137,7 +141,7 @@ wd AS (SELECT DISTINCT id AS cid, t AS doi FROM openalex.works.location_work_mat
 alld AS (SELECT doi FROM rd UNION SELECT doi FROM wd),
 -- every declaration (self DOI, class, target DOI) touching a DOI of the pairs
 dlx AS (
-  SELECT DISTINCT lower(s.id) AS doi,
+  SELECT lower(s.id) AS doi,
     CASE WHEN r.relationship IS NULL OR r.relationship IN ('None', '') THEN 'mention'
       ELSE CASE lower(regexp_replace(r.relationship, '[-_ ]', ''))
         WHEN 'isversionof' THEN 'version' WHEN 'hasversion' THEN 'version' WHEN 'isnewversionof' THEN 'version'
@@ -153,9 +157,9 @@ dlx AS (
   LATERAL VIEW explode(filter(l.ids, x -> x.namespace = 'doi' AND coalesce(x.relationship, 'None') <> 'self')) b AS r
   WHERE exists(l.ids, x -> x.namespace = 'doi' AND coalesce(x.relationship, 'None') <> 'self')
 ),
+-- one pass over the locations' declarations, kept to the pairs' DOIs before the DISTINCT (oxjob #2198)
 dl AS (
-  SELECT * FROM dlx WHERE doi IN (SELECT doi FROM alld)
-  UNION SELECT * FROM dlx WHERE target IN (SELECT doi FROM alld)
+  SELECT DISTINCT * FROM dlx WHERE doi IN (SELECT doi FROM alld) OR target IN (SELECT doi FROM alld)
 ),
 p AS (SELECT DISTINCT seed_id, cid FROM openalex.works.location_work_match_fp),
 x AS (
