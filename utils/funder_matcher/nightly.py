@@ -47,6 +47,7 @@ class Tables:
     registry: str = "openalex.funders.funder_registry_keys"
     name_key_fn: str = "openalex.funders.funder_name_key"
     funders_api: str = "openalex.funders.funders_api"
+    authorships: str = "openalex.works.work_authorships"            # the abroad rule: how many authors a paper has
     ror: str = "openalex.institutions.ror"
     embeddings: str = "openalex.funders.funder_name_embeddings"
     answers: str = "openalex.funders.funder_name_answers"
@@ -69,12 +70,37 @@ CHUNK_SCHEMA = ("name_key STRING, context_key STRING, name STRING, countries ARR
                 "funder_ids ARRAY<BIGINT>, status STRING, decider STRING, candidates ARRAY<BIGINT>, why STRING, mentions BIGINT, "
                 "tier STRING, matcher_version STRING, llm_ids ARRAY<BIGINT>")
 
-def ctx_match(a, cc):
+def ctx_match(a, cc, abroad=False, cca=None):
     """Does answer row `a` apply to a mention whose authors' countries are the sorted array `cc`? The one formula for readers,
     the final step and the queue (decide.context_key writes it). A sentence answer's key ('s:...', sentence.py) never equals '*'
-    or a list of country codes, so this formula never reads one: only final.py's join on the mention's own signature does."""
-    return (f"({a}.context_key = '*' OR {a}.context_key = CASE WHEN array_contains({a}.owner_countries, 'ALL') THEN array_join({cc}, ',') "
-            f"ELSE array_join(array_sort(array_intersect({cc}, {a}.owner_countries)), ',') END)")
+    or a list of country codes, so this formula never reads one: only final.py's join on the mention's own signature does.
+    abroad (switch abroad_single_owner; `a` from answers_home()): a '*' answer the single-owner rule gave does not apply when
+    no author is from its funder's country, and an ABROAD answer applies to exactly the authors' countries it was asked for."""
+    if not abroad:
+        return (f"({a}.context_key = '*' OR {a}.context_key = CASE WHEN array_contains({a}.owner_countries, 'ALL') THEN array_join({cc}, ',') "
+                f"ELSE array_join(array_sort(array_intersect({cc}, {a}.owner_countries)), ',') END)")
+    ab, cca = D.ABROAD, cca or cc   # cca: the authors' countries as evidence for 'abroad' (final.py: empty on a paper too big to judge)
+    return (f"(({a}.context_key = '*' AND NOT ({a}.home IS NOT NULL AND try_element_at({cca}, 1) IS NOT NULL AND NOT array_contains({cca}, {a}.home)))"
+            f" OR {a}.context_key = CASE WHEN array_contains({a}.owner_countries, 'ALL') THEN array_join({cc}, ',')"
+            f" WHEN array_contains({a}.owner_countries, '{ab}') THEN CASE WHEN try_element_at({cca}, 1) IS NOT NULL"
+            f" AND try_element_at(array_intersect({cca}, {a}.owner_countries), 1) IS NULL THEN concat('{ab}', array_join({cca}, ',')) END"
+            f" ELSE array_join(array_sort(array_intersect({cc}, {a}.owner_countries)), ',') END)")
+
+
+def companies(catalogue, ror):
+    """Catalogue funders whose ROR record is a company: never 'abroad' (decide.abroad, final.py)."""
+    return (f"(SELECT DISTINCT c.funder_id FROM {catalogue} c JOIN {ror} r ON lower(regexp_extract(r.id, '([0-9a-z]{{9}})$', 1)) = c.ror_key "
+            f"WHERE array_contains(r.types, 'company'))")
+
+
+def answers_home(answers, catalogue, ror):
+    """The answers with `home`, which ctx_match(abroad=True) reads: for a '*' answer the single-owner rule gave ('exact'), its
+    funder's country in tonight's catalogue (else null; null for a company). Computed at read time, so the insert-only answers
+    keep every row."""
+    return (f"(SELECT a.*, CASE WHEN a.decider = 'exact' AND a.context_key = '*' AND try_element_at(a.funder_ids, 2) IS NULL "
+            f"AND co.funder_id IS NULL THEN h.cc END home "
+            f"FROM {answers} a LEFT JOIN (SELECT funder_id, max(nullif(country_code, '')) cc FROM {catalogue} GROUP BY funder_id) h "
+            f"ON h.funder_id = try_element_at(a.funder_ids, 1) LEFT JOIN {companies(catalogue, ror)} co ON co.funder_id = try_element_at(a.funder_ids, 1))")
 
 
 # How a reader maps a mention to its stored answer: the mention's staged name_key and its work's authors' countries; the latest
@@ -125,8 +151,10 @@ def load_index(env, T, S):
     names = [(r["name_key"], r["raw_key"], r["funder_id"]) for r in env.sql(f"SELECT name_key, raw_key, funder_id FROM {T.names}")]
     funders = env.sql(f"""
 WITH rr AS (SELECT lower(regexp_extract(id, '([0-9a-z]{{9}})$', 1)) rk,
-                   max(try_element_at(filter(names, n -> array_contains(n.types, 'ror_display')), 1).value) ror_name FROM {T.ror} GROUP BY 1)
-SELECT c.funder_id, f.display_name, f.alternate_titles other_names, c.country_code, c.ror_key, rr.ror_name, f.works_count
+                   max(try_element_at(filter(names, n -> array_contains(n.types, 'ror_display')), 1).value) ror_name,
+                   bool_or(array_contains(types, 'company')) company FROM {T.ror} GROUP BY 1)
+SELECT c.funder_id, f.display_name, f.alternate_titles other_names, c.country_code, c.ror_key, rr.ror_name, f.works_count,
+  coalesce(rr.company, false) company
 FROM {T.catalogue} c LEFT JOIN {T.funders_api} f ON f.id = c.funder_id LEFT JOIN rr ON rr.rk = c.ror_key""")
     lineage = [(r["funder_id"], r["ancestor_id"], r["depth"]) for r in env.sql(f"SELECT funder_id, ancestor_id, depth FROM {T.lineage}")]
     return Index(names, funders, lineage)
@@ -221,8 +249,10 @@ def _drop_done(env, target, items):
     # a sentence answer ('s:' key) answers only the mentions carrying that signature: it never counts as a name-level answer
     done = {(r["name_key"], r["context_key"], tuple(r["owner_countries"] or ())) for r in rows if not SP.is_sentence_key(r["context_key"])}
     star = {nk for nk, ctx, _ in done if ctx == "*"}
-    by_country = {nk for nk, ctx, _ in done if ctx != "*"}
-    return [i for i in items if (i["name_key"], i["context_key"], tuple(i["owner_countries"])) not in done and i["name_key"] not in star
+    # an ABROAD item (a single owner's name for authors elsewhere) is asked beside the name's '*' answer, never blocked by it
+    by_country = {nk for nk, ctx, _ in done if ctx != "*" and not ctx.startswith(D.ABROAD)}
+    return [i for i in items if (i["name_key"], i["context_key"], tuple(i["owner_countries"])) not in done
+            and (i["name_key"] not in star or i["context_key"].startswith(D.ABROAD))
             and not (i["context_key"] == "*" and i["name_key"] in by_country)]
 
 
@@ -235,7 +265,9 @@ def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None)
     # call 2 off: the weak rule's answer is in funder_id and starts_funder_id (funder_resolver.sql, acronym = 1)
     rule = ", ".join(f"CASE WHEN {weak} THEN NULL ELSE res.{c} END" if c in ("funder_id", "starts_funder_id") else f"res.{c}"
                      for c in RULE_COLS if c in cols) or "CAST(NULL AS BIGINT)"
-    anti = f"LEFT ANTI JOIN {target} a ON a.name_key = g.nk AND {ctx_match('a', 'g.cc')}" if env.exists(target) else ""
+    ab = S.abroad_single_owner
+    anti = (f"LEFT ANTI JOIN {answers_home(target, T.catalogue, T.ror) if ab else target} a ON a.name_key = g.nk AND {ctx_match('a', 'g.cc', ab)}"
+            if env.exists(target) else "")
     has_ls = S.list_string and env.exists(T.context) and "list_string" in {
         r["col_name"] for r in env.sql(f"DESCRIBE {T.context}") if r.get("col_name")}
     ls, ls_join = (("nullif(trim(x.list_string), '')", f"LEFT JOIN {T.context} x ON x.mention_id = f.mention_id") if has_ls
@@ -618,7 +650,7 @@ ON t.name_key = s.name_key AND t.context_key = s.context_key AND t.owner_countri
 
 
 def write_final(env, T, dry_run=False, number_owner=True, sentence_picker=False, list_string=True, claim_verdicts=True, since=None,
-                log=print):
+                log=print, abroad_single_owner=False):
     """Each mention's final answer for the readers (final.py): the rules, the matcher's stored answers, the precedence. Runs
     even when the matcher's run failed (the notebook calls it in a finally), so a failure means the rules' answers for names
     not yet answered, never last night's table. Checks: one row per mention, the same mentions as the rules. list_string: the
@@ -642,7 +674,8 @@ def write_final(env, T, dry_run=False, number_owner=True, sentence_picker=False,
                   since=since or SINCE, keep_list=T.keep_list if env.exists(T.keep_list) else None)
     env.execute(final_sql(T.rules, T.mentions, T.author_countries, answers, target, T.catalogue, T.numbers, T.names, T.registry,
                           number_owner=number_owner, signature=sig, sentence_picker=sentence_picker, context=ctx,
-                          name_key_fn=T.name_key_fn, lineage=T.lineage, **cv))
+                          name_key_fn=T.name_key_fn, lineage=T.lineage, abroad_single_owner=abroad_single_owner, ror=T.ror,
+                          authorships=T.authorships, **cv))
     c = env.sql(f"""SELECT (SELECT count(*) FROM {target}) n, (SELECT count(DISTINCT mention_id) FROM {target}) u,
   (SELECT count(*) FROM {T.rules}) r""")[0]
     assert c["n"] == c["u"] == c["r"], f"final answers: {c} (one row per mention, as many as the rules)"

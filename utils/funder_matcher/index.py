@@ -64,6 +64,10 @@ class Index:
     def country(self, fid):
         return (self.f.get(fid) or {}).get("country_code") or None
 
+    def company(self, fid):
+        """Its ROR record is a company (types 'company'): a firm's name means the same firm wherever its authors work."""
+        return bool((self.f.get(fid) or {}).get("company"))
+
     def idf(self, w):
         return math.log(self.n_funders / (1 + self.df.get(w, 0)))
 

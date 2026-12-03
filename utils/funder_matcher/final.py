@@ -45,7 +45,7 @@ import re
 
 from . import decide as D
 from . import sentence as SP
-from .nightly import ctx_match
+from .nightly import answers_home, companies, ctx_match
 
 KEEP_PATHS = ("ROR", "grant DOI", "name table", "agency code")
 REVIEWED_HOLDS = ("predecessor_programme_scope", "country_ambiguous_alias")
@@ -189,7 +189,8 @@ cs AS (SELECT mention_id, work_id, name_key, arm, owners, acc, cc, found_at,
 
 def final_sql(rules, mentions, author_countries, answers, target, catalogue, numbers=None, names=None, registry=None,
               number_owner=True, signature=None, sentence_picker=False, context=None, name_key_fn=None, lineage=None,
-              claim_verdicts=False, verdicts=None, claims=None, since=None, keep_list=None):
+              claim_verdicts=False, verdicts=None, claims=None, since=None, keep_list=None, abroad_single_owner=False, ror=None,
+              authorships=None):
     """number_owner (step 1b) needs numbers, names (funder_resolver_names) and registry (funder_registry_keys), and lineage
     (funder_resolver_lineage) for the owners' descendants' records (number_owner_sql). The number
     owner decides only when the mention has no served answer without it (no funder, or a funder that would carry a hold: a
@@ -215,6 +216,24 @@ def final_sql(rules, mentions, author_countries, answers, target, catalogue, num
     why = (f"CASE WHEN a.decider IS NULL THEN 'not asked yet' WHEN a.status = 'unsure' THEN 'matcher unsure'"
            f" WHEN a.decider IN {NO_ANSWER_DECIDERS} THEN concat('matcher ', a.decider) ELSE 'matcher funder not served' END")
     strong = strong_sql()
+    # abroad_single_owner: a '*' single-owner answer stops at the owner's border (ctx_match), and a rules fallback whose funder is
+    # abroad (no author from its country, the authors' countries known) waits for the matcher instead of serving: the rules' exact
+    # name match would give the same owner. Off, these pieces are empty: the statement is the one before the switch existed.
+    # Not for a company (ROR type), nor on a paper with more than BIG_AUTHORS authors: its few known countries (cca empty) are
+    # no evidence of 'abroad' (a CMS paper's national agencies).
+    ab = bool(abroad_single_owner)
+    if ab and not (ror and authorships):
+        raise ValueError("final answers: abroad_single_owner needs ror and authorships")
+    ans = answers_home(answers, catalogue, ror) if ab else answers
+    if ab:
+        strong = (f"({strong} AND NOT (nullif(rc.country_code, '') IS NOT NULL AND try_element_at(mm.cca, 1) IS NOT NULL"
+                  f" AND NOT array_contains(mm.cca, rc.country_code) AND rco.funder_id IS NULL))")
+    abj = (f" LEFT JOIN m mm ON mm.mention_id = r.mention_id LEFT JOIN {catalogue} rc ON rc.funder_id = r.funder_id"
+           f" LEFT JOIN {companies(catalogue, ror)} rco ON rco.funder_id = r.funder_id") if ab else ""
+    nw = (f"\nnw AS (SELECT a.work_id FROM {authorships} a JOIN (SELECT DISTINCT work_id FROM {mentions}) w ON w.work_id = a.work_id"
+          f" WHERE size(a.authorships) > {D.BIG_AUTHORS}),") if ab else ""
+    cca_col, nw_join = ((", CASE WHEN nw.work_id IS NOT NULL THEN array() ELSE coalesce(wc.cc, array()) END cca",
+                         " LEFT JOIN nw ON nw.work_id = m.work_id") if ab else ("", ""))
     # step 1c's pieces; empty strings when it is off, so the statement is the base's byte for byte
     sig_col, sig_join = ((", sg.context_key sig", f" LEFT JOIN (SELECT mention_id, max(context_key) context_key FROM {signature} "
                           f"WHERE source = 'fulltext' GROUP BY mention_id) sg ON sg.mention_id = m.mention_id") if sent else ("", ""))
@@ -263,15 +282,15 @@ a AS (SELECT na.* FROM na LEFT JOIN pick p ON p.mention_id = na.mention_id WHERE
              else "g AS (SELECT k.*, false num_ok FROM k)")
     return f"""CREATE OR REPLACE TABLE {target} AS
 WITH {number_owner_sql(mentions, numbers, names, registry, context, name_key_fn, lineage) if num else ''}
-{scope}wc AS (SELECT work_id, array_sort(collect_set(country_code)) cc FROM {author_countries} GROUP BY work_id),
-m AS (SELECT m.mention_id, m.name_key, coalesce(wc.cc, array()) cc{sig_col} FROM {mentions} m LEFT JOIN wc ON wc.work_id = m.work_id{sig_join}),
+{scope}wc AS (SELECT work_id, array_sort(collect_set(country_code)) cc FROM {author_countries} GROUP BY work_id),{nw}
+m AS (SELECT m.mention_id, m.name_key, coalesce(wc.cc, array()) cc{sig_col}{cca_col} FROM {mentions} m LEFT JOIN wc ON wc.work_id = m.work_id{sig_join}{nw_join}),
 {'na' if sent or cv else 'a'} AS (SELECT r.mention_id, a.funder_ids, try_element_at(a.funder_ids, 1) fid, a.status, a.decider
       FROM {rules} r JOIN m ON m.mention_id = r.mention_id
-      JOIN {answers} a ON a.name_key = m.name_key AND {ctx_match('a', 'm.cc')}
+      JOIN {ans} a ON a.name_key = m.name_key AND {ctx_match('a', 'm.cc', ab, 'm.cca' if ab else None)}
       QUALIFY row_number() OVER (PARTITION BY r.mention_id ORDER BY a.run_at DESC, a.context_key) = 1),{sent_ctes}
 j AS (SELECT r.*, a.funder_ids a_ids, a.fid a_fid, a.status a_status, a.decider a_decider, {rules_decide} rules_decide,
         {fallback} fallback, {why} fallback_why, {strong} strong, {'nc.funder_id' if num else 'CAST(NULL AS BIGINT)'} num_fid{sw}
-      FROM {rules} r LEFT JOIN a ON a.mention_id = r.mention_id LEFT JOIN {catalogue} c ON c.funder_id = a.fid{swj}
+      FROM {rules} r LEFT JOIN a ON a.mention_id = r.mention_id LEFT JOIN {catalogue} c ON c.funder_id = a.fid{swj}{abj}
       {f'LEFT JOIN num ON num.mention_id = r.mention_id LEFT JOIN {catalogue} nc ON nc.funder_id = num.fid' if num else ''}),
 k AS (SELECT j.*, CASE {kw}WHEN fallback THEN CASE WHEN strong THEN funder_id END ELSE a_fid END base_fid,
         CASE {h_w}WHEN fallback THEN CASE WHEN strong OR funder_id IS NULL THEN hold_reason ELSE 'awaiting_matcher' END

@@ -65,6 +65,10 @@ class Settings:
     shared_prior: bool = False
     list_string: bool = True
     sentence_picker: bool = False   # off until paper text passes a fresh blind (cos, 30 Nov)
+    # not Kyle's (#2821's head audit, 2 Dec): a name one funder owns decides alone only at home: an author from the owner's
+    # country, or the owner or the authors with no country known. Abroad the LLM decides with the authors' countries, keyed
+    # ABROAD + their countries. The UK's SERC (1965-94) went to Singapore's, South Africa's FRD to a Brazilian foundation.
+    abroad_single_owner: bool = True
     max_cards: int = 15
 
     def __post_init__(self):
@@ -80,6 +84,21 @@ class Settings:
 
 
 GENERIC = "reviewed_generic_ambiguity"
+ABROAD = "^"   # a single owner's name asked for authors none of whom is from its country: context key prefix, and a marker
+               # in owner_countries beside the owner's country (ctx_match: abroad when no author's country is among them)
+
+
+BIG_AUTHORS = 100   # a paper with more authors names too few of their countries to judge 'abroad' (a CMS paper: 2,359 authors, 3 countries)
+
+
+def abroad(ix, own, countries):
+    """The name's one owner has a country, the authors' countries are known, and none of them is the owner's; never for a
+    company (Baxter, Merz, Fresenius are the same firms to authors anywhere)."""
+    if len(own) != 1:
+        return False
+    f = next(iter(own))
+    c = ix.country(f)
+    return bool(c and countries and c not in set(countries) and not ix.company(f))
 
 
 def by_country(name, holds, settings):
@@ -121,7 +140,9 @@ def context_key(ix, name, countries, holds=None, settings=None, table=None):
         return "*", []
     if holds and settings and by_country(name, holds, settings):
         return ",".join(sorted(set(countries or ()))), ["ALL"]
-    _, own = ix.owners(name)
+    kind, own = ix.owners(name)
+    if getattr(settings, "abroad_single_owner", False) and kind == "name" and abroad(ix, own, countries):
+        return ABROAD + ",".join(sorted(set(countries))), sorted([ix.country(next(iter(own))), ABROAD])
     oc = {ix.country(f) for f in own} - {None}
     if len(oc) <= 1:
         return "*", []
@@ -165,7 +186,7 @@ def route(ix, name, countries, holds, settings, table=None):
     if reason == GENERIC:
         return ("llm", None, None) if by_country(name, holds, settings) else ("hold", [], "held_reviewed")
     ids, st, conf, own = ix.exact(name, countries)
-    if conf == "high":
+    if conf == "high" and not (settings.abroad_single_owner and abroad(ix, own, countries)):
         return "answer", ids, "exact"
     if len(own) >= 2 and len({ix.country(f) for f in own} - {None}) >= 2:
         if not settings.shared_by_country:

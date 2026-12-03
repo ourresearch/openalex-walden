@@ -59,13 +59,15 @@ dbutils.widgets.text("sentence_reserve_min", "10", "with the sentence picker on:
 dbutils.widgets.text("claim_verdicts", "true", "final answers: paper-text claims on a shared name read their claim verdict (Funder Claim Verdicts, after this job); none yet = pending")
 dbutils.widgets.text("claim_verdicts_since", "", "with claim_verdicts: claims first found on or after this date (default claims.SINCE); older claims keep the name-level answer")
 dbutils.widgets.text("number_owner", "true", "final answers: a grant number under a name 2+ funders own, in exactly one owner's own records, decides that mention")
+dbutils.widgets.text("abroad_single_owner", "true", "a name one funder owns decides alone only at home (an author from its country); abroad the LLM decides with the authors' countries")
 dbutils.widgets.text("llm_needs_support", "true", "an LLM pick is served only when the rules back it (an owner of the name, or v0.5's answer); else held_unsupported, pick kept")
 
 flag = lambda k: dbutils.widgets.get(k).strip().lower() == "true"
 S = D.Settings(parent_counts=flag("parent_counts"), acronym_and_country=flag("acronym_and_country"),
                shared_by_country=flag("shared_by_country"), ror_crossref_hints=flag("ror_crossref_hints"),
                reviewed_holds=flag("reviewed_holds"), llm_needs_support=flag("llm_needs_support"), shared_prior=flag("shared_prior"),
-               list_string=flag("list_string"), sentence_picker=flag("sentence_picker"))
+               list_string=flag("list_string"), sentence_picker=flag("sentence_picker"),
+               abroad_single_owner=flag("abroad_single_owner"))
 T = fm.Tables(answers=dbutils.widgets.get("answers_table").strip())
 
 # COMMAND ----------
@@ -91,7 +93,8 @@ if not QUEUE_TABLE:
     from utils.funder_matcher import claims as CV
     print(fm.write_final(env, T, dry_run=flag("dry_run"), number_owner=flag("number_owner"), sentence_picker=flag("sentence_picker"),
                          list_string=flag("list_string"), claim_verdicts=flag("claim_verdicts"),
-                         since=dbutils.widgets.get("claim_verdicts_since").strip() or CV.SINCE))
+                         since=dbutils.widgets.get("claim_verdicts_since").strip() or CV.SINCE,
+                         abroad_single_owner=flag("abroad_single_owner")))
 # the job's last task (FunderMatcherCheck) fails the job when the matcher failed, after the readers have run on the rules'
 # answers: loud, not a lost night
 try:
