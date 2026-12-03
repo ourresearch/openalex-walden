@@ -297,17 +297,28 @@ def allocate(c):
 
 def plan(c):
     p,r=c.p,c.r
-    c.artifact('ownership_plan',f"""SELECT b.stable_id,min(f.canonical_funder_id) funder_id,
+    # A grant with a record of its own (a direct binding whose funder resolves) takes its funder from its direct bindings only: a
+    # paper's mention bound to it through a key it already owned is never a second funder. A staging key carries its funder, so a
+    # mention reaches an award of another funder only after a proven funder correction (a native hit), e.g. GtR's UKRI-wide
+    # programmes (oxjob #2014, 2 Dec 2026; pipeline-cleanup). Otherwise every binding counts, as before.
+    own_record = "bool_or(b.is_direct AND f.canonical_funder_id IS NOT NULL)"
+    c.artifact('ownership_plan',f"""SELECT b.stable_id,
+      CASE WHEN {own_record} THEN min(CASE WHEN b.is_direct THEN f.canonical_funder_id END) ELSE min(f.canonical_funder_id) END funder_id,
       CASE WHEN bool_or(b.is_direct) THEN 'DIRECT' ELSE max(e.entity_kind) END entity_kind
       FROM {r}bindings b JOIN {r}entities_allocated e USING(stable_id)
       LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id GROUP BY b.stable_id""")
     nih_fold.pin_ownership(c)
     c.zero('ENTITY_FUNDER_AMBIGUOUS',f"""SELECT b.stable_id FROM {r}bindings b LEFT JOIN {r}funder_canon f
-      ON f.funder_id=b.source_funder_id{nih_fold.exempt_survivors(c,'b')} GROUP BY b.stable_id HAVING count(DISTINCT to_json(named_struct('f',f.canonical_funder_id),map('ignoreNullFields','false')))>1""")
-    # A native hit proves the current observation's continuity. Other direct changes need row proof.
+      ON f.funder_id=b.source_funder_id{nih_fold.exempt_survivors(c,'b')} GROUP BY b.stable_id
+      HAVING CASE WHEN {own_record}
+        THEN count(DISTINCT CASE WHEN b.is_direct THEN to_json(named_struct('f',f.canonical_funder_id),map('ignoreNullFields','false')) END)
+        ELSE count(DISTINCT to_json(named_struct('f',f.canonical_funder_id),map('ignoreNullFields','false'))) END>1""")
+    # A native hit proves the current observation's continuity. Other direct changes need row proof. A mention on a direct award
+    # doesn't decide its funder while the award's own record is bound (ownership_plan above); with no direct binding tonight it does.
     c.artifact('ownership_changes',f"""SELECT b.observation_key,b.stable_id,e.funder_id old_funder_id,f.canonical_funder_id new_funder_id,
-      b.namespace,b.source_record_id,(b.is_direct OR e.entity_kind='DIRECT') is_direct,l.native_hit
-      FROM {r}bindings b JOIN {r}entities_before e USING(stable_id) JOIN {r}lookup l USING(observation_key)
+      b.namespace,b.source_record_id,(b.is_direct OR (e.entity_kind='DIRECT' AND NOT d.has_direct)) is_direct,l.native_hit
+      FROM {r}bindings b JOIN (SELECT stable_id,bool_or(is_direct) has_direct FROM {r}bindings GROUP BY stable_id) d USING(stable_id)
+      JOIN {r}entities_before e USING(stable_id) JOIN {r}lookup l USING(observation_key)
       LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id WHERE NOT (e.funder_id <=> f.canonical_funder_id)""")
     c.zero('DIRECT_CORRECTION_UNPROVEN',f"""SELECT o.* FROM {r}ownership_changes o
       LEFT JOIN {r}funder_canon fc ON fc.funder_id=o.old_funder_id
@@ -321,8 +332,12 @@ def plan(c):
         lookup += ' UNION SELECT funder_id,award_key,is_direct,sharp_key,sharp_eligible,is_weak FROM normalization_work_v'
     c.artifact('normalization_lookup',lookup)
     c.zero('NORMALIZATION_UNIQUE',f'SELECT funder_id,award_key,is_direct FROM {r}normalization_lookup GROUP BY ALL HAVING count(*)<>1')
-    c.zero('NORMALIZATION_COVERAGE',f"""SELECT b.observation_key FROM {r}bindings b JOIN {r}ownership_plan e USING(stable_id){nih_fold.lookup_join(c,'b')}
-      LEFT ANTI JOIN {r}normalization_lookup n ON n.funder_id <=> {nih_fold.norm_funder(c,'e')} AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
+    # A paper's mention is normalized under its own funder, as work_awards normalizes the paper's side. It differs from the award's
+    # only when the award's own record moved funder (ownership_plan); a survivor-bound record uses its own funder too (nih_fold).
+    lookup_funder = f"coalesce(CASE WHEN NOT b.is_direct THEN fo.canonical_funder_id END,{nih_fold.norm_funder(c,'e')})"
+    own_funder = f" LEFT JOIN {r}funder_canon fo ON fo.funder_id=b.source_funder_id"
+    c.zero('NORMALIZATION_COVERAGE',f"""SELECT b.observation_key FROM {r}bindings b JOIN {r}ownership_plan e USING(stable_id){nih_fold.lookup_join(c,'b')}{own_funder}
+      LEFT ANTI JOIN {r}normalization_lookup n ON n.funder_id <=> {lookup_funder} AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
     # op16: NARROW. The wide raw `payload` struct must not travel through these joins (17.8M rows x 24 nested columns hung d01/d01m
     # and exceeded 10 min even on the SQL warehouse). Payload is fetched once, by observation_key, only for elected metadata rows.
     # op21 (F21): TWO STEPS. When one statement joined bindings, ownership_plan and normalization_lookup, the optimizer paired
@@ -331,15 +346,15 @@ def plan(c):
     # lookup join a single two-table equi-join on the full (funder_id, award_key, is_direct) key. Rule: a join predicate must never
     # reference two different earlier relations; materialize the pair instead.
     c.artifact('bound_observations',f"""SELECT b.observation_key,b.stable_id,b.staging_id,b.source_funder_id,b.award_key,b.namespace,
-      b.source_record_id,b.is_direct,b.priority,b.source_rank,b.family,e.funder_id{(','+nih_fold.norm_funder(c,'e')+' lookup_funder_id') if nih_fold.on(c) else ''}
+      b.source_record_id,b.is_direct,b.priority,b.source_rank,b.family,e.funder_id,{lookup_funder} lookup_funder_id
       FROM (SELECT observation_key,stable_id,staging_id,source_funder_id,award_key,namespace,source_record_id,is_direct,priority,source_rank,family
-              FROM {r}bindings) b JOIN {r}ownership_plan e USING(stable_id){nih_fold.lookup_join(c,'b')}""")
+              FROM {r}bindings) b JOIN {r}ownership_plan e USING(stable_id){nih_fold.lookup_join(c,'b')}{own_funder}""")
     c.zero('BOUND_OBSERVATIONS_COMPLETE',f'SELECT b.observation_key FROM {r}bindings b LEFT ANTI JOIN {r}bound_observations o USING(observation_key)')
     c.artifact('resolved_observations',f"""SELECT b.observation_key,b.stable_id,b.staging_id,b.source_funder_id,b.award_key,b.namespace,
       b.source_record_id,b.is_direct,b.priority,b.source_rank,b.family,b.funder_id,{generic_sql('b.award_key')} nk,
       CASE WHEN n.sharp_eligible AND (b.is_direct OR NOT n.is_weak) THEN n.sharp_key END sk
       FROM {r}bound_observations b
-      JOIN {r}normalization_lookup n ON n.funder_id <=> b.{'lookup_funder_id' if nih_fold.on(c) else 'funder_id'} AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
+      JOIN {r}normalization_lookup n ON n.funder_id <=> b.lookup_funder_id AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
     c.artifact('shell_targets',f"""WITH direct AS (SELECT DISTINCT stable_id,funder_id,nk,sk FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE is_direct),
       shells AS (SELECT * FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE NOT is_direct),
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
