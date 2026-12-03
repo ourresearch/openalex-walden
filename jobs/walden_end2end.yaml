@@ -413,7 +413,7 @@ resources:
           run_if: ALL_DONE
           # Fails only when Affiliation_Matcher_Nightly never ran (upstream failed), so a repair re-runs this gate after it.
           sql_task:
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
             file:
               path: notebooks/end2end/gate_guarded_task_ran.sql
               source: GIT
@@ -461,7 +461,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/UpdateWorkAuthors
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         # oxjob #2437: author type per byline seat (openalex.works.work_author_types), which Authorships lays onto
         # authorships[].author.type. The name rules propose software-agent seats (Type_Author_Seats, ~5 min on an X-Large),
         # a model confirms them and the confirmed seats are written (Confirm_Author_Types, a few minutes on a normal night).
@@ -525,7 +525,7 @@ resources:
           run_if: ALL_DONE
           # Fails only when Vector_Matcher never ran (upstream failed), so a repair re-runs this gate after it.
           sql_task:
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
             file:
               path: notebooks/end2end/gate_guarded_task_ran.sql
               source: GIT
@@ -545,7 +545,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Apply_Work_Author_Curations
           timeout_seconds: 3600  # never over 2.2 min so far, but 14 Oct doubled the curations (28.7M); generous until it has history
           depends_on:
@@ -555,7 +555,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/ApplyWorkAuthorCurations
             source: GIT
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Authorships
           # oxjob #1642: on 8 and 9 Nov the main CREATE OR REPLACE TABLE work_authorships read all its input (4.43B rows,
           # 3.71 GB spill, 21 of its usual 24 task-hours) and then stalled until cancelled; a re-run took ~4 min. 25 min
@@ -586,7 +586,7 @@ resources:
             # jobs-4xl again (oxjob #2342, 3 Dec 2026; Casey's call 30 Nov): the hang's cause, step 5b-D's regexes inlined into
             # per-seat lambdas, was fixed in walden f3ed3ef9 (7 clean nights, 21-27 Nov), so the dedicated cold warehouse
             # jobs-4xl-authorships (206883a966070d92) is retired. Revert: 206883a966070d92, while that warehouse still exists.
-            warehouse_id: 4d37bf76372a2901
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Works_Enriched
           timeout_seconds: 5700
           depends_on:
