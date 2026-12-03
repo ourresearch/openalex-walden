@@ -12,6 +12,9 @@
 # MAGIC py3langid is unsure, are read only to be recorded as kept. `CreateSuperLocations` NULLs them the next
 # MAGIC night. Every verdict, kept or removed, goes to `READS`, so a text is read once. It never updates or deletes a key.
 # MAGIC
+# MAGIC - **Page copies (3 Dec 2026):** `CreateSuperLocations` falls back repository record -> landing page -> PDF, so a removed excerpt uncovered the landing-page
+# MAGIC   parse of the same OAI id, the same opening a little shorter (77K of the 248K works of the 2 Dec write). The page-copy step keys such a text when every
+# MAGIC   parsed row carrying it is a copy of a keyed excerpt (letters only, at most 10% apart over the shorter length, at most 1.2x as long; bar 1 of 150).
 # MAGIC - **Signature:** the text's record has exactly one description, right-trimmed to 499 characters ending in "...". A record with a real résumé has two or more.
 # MAGIC - **Guard:** stops before writing when a run would add more than `max_new_keys` keys (a normal day is a few hundred), and stops asking Jev at `max_usd`.
 # MAGIC - **Dry run:** job parameter `dry_run` = `true` counts the unread texts and calls nothing.
@@ -45,11 +48,57 @@ JUDGED = "openalex.abstracts.not_abstract_judged_keys"
 HELD = "openalex.abstracts.not_abstract_held_texts"
 RUN_TS = spark.sql("SELECT date_format(current_timestamp(), 'yyyy-MM-dd HH:mm') AS t").first()["t"]
 COMMIT = f"oeopen-v1: OpenEdition excerpt that does not describe the work, refresh {RUN_TS} UTC (oxjob #2817)"
+PAGE_COMMIT = f"oeopen-v1: landing-page copy of a keyed OpenEdition excerpt, refresh {RUN_TS} UTC (oxjob #2817)"
 REASON = "openedition_excerpt"
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {READS} (
   abstract_hash BIGINT, text_len INT, work_id BIGINT, cls STRING, language STRING, p_describes DOUBLE, remove BOOLEAN, reader_version STRING, read_at TIMESTAMP
 ) COMMENT 'oxjob #2817: one verdict per OpenEdition excerpt text (2 Dec 2026 read + daily refresh). remove = its key went to not_abstract_texts. A text listed here is never read again.'""")
 ep = ", ".join(f"'{e}'" for e in ENDPOINTS)
+
+# COMMAND ----------
+
+
+# The landing-page copies of keyed excerpts (see the first cell). Needs no Jev call and runs on every run, also when no excerpt is new:
+# the page may be fetched after its record's excerpt was keyed.
+FOLD = ("regexp_replace(translate(replace(replace(lower({c}), 'œ', 'oe'), 'æ', 'ae'), 'àâäáãåçéèêëíìîïñóòôöõúùûüýÿ', "
+        "'aaaaaaceeeeiiiinooooouuuuyy'), '[^a-z]', '')")
+
+
+def page_copies(write):
+    spark.sql(f"""
+    CREATE OR REPLACE TEMP VIEW page_cand AS
+    WITH ex AS (
+      SELECT p.native_id AS oai, max_by(p.abstract, length(p.abstract)) AS excerpt
+      FROM openalex.works.locations_parsed p JOIN {KEYS} k ON k.abstract_hash = xxhash64(p.abstract) AND k.text_len = length(p.abstract)
+      WHERE k.reason = '{REASON}' AND p.provenance IN ('repo', 'repo_backfill') AND p.endpoint_id IN ({ep}) GROUP BY 1),
+    page AS (
+      SELECT xxhash64(abstract) AS abstract_hash, length(abstract) AS text_len, abstract, get(filter(ids, x -> x.namespace = 'pmh').id, 0) AS oai
+      FROM openalex.works.locations_parsed WHERE provenance = 'landing_page' AND abstract IS NOT NULL AND length(abstract) BETWEEN 60 AND 1000),
+    f AS (
+      SELECT page.abstract_hash, page.text_len, page.abstract, {FOLD.format(c="ex.excerpt")} AS a, {FOLD.format(c="page.abstract")} AS b
+      FROM page JOIN ex USING (oai)),
+    c AS (
+      SELECT abstract_hash, text_len, max(abstract) AS abstract, count(*) AS n_copy FROM f
+      WHERE length(a) >= 60 AND length(b) >= 60 AND length(b) <= 1.2 * length(a)
+        AND levenshtein(left(a, least(length(a), length(b))), left(b, least(length(a), length(b)))) <= 0.1 * least(length(a), length(b))
+      GROUP BY 1, 2)
+    SELECT c.abstract_hash, c.text_len, max(c.abstract) AS abstract, count(*) AS n_rows, collect_set(p.provenance) AS provenances
+    FROM c JOIN openalex.works.locations_parsed p ON xxhash64(p.abstract) = c.abstract_hash AND length(p.abstract) = c.text_len
+    LEFT ANTI JOIN {HELD} h ON h.abstract_hash = c.abstract_hash AND h.text_len = c.text_len
+    LEFT ANTI JOIN {KEYS} k ON k.abstract_hash = c.abstract_hash AND k.text_len = c.text_len
+    GROUP BY 1, 2, c.n_copy HAVING count(*) = c.n_copy""")
+    n = spark.table("page_cand").count()
+    print(f"{n:,} page copies to key; write={write}")
+    if n > MAX_NEW_KEYS:
+        raise RuntimeError(f"{n:,} page copies is over max_new_keys {MAX_NEW_KEYS:,}: read a sample, then raise the job parameter for one run")
+    if write and n:
+        # KEYS goes last: page_cand reads it, so a run that fails between the two inserts is safe to repeat
+        spark.sql(f"""INSERT INTO {JUDGED} SELECT c.abstract_hash, c.text_len, '{REASON}', c.n_rows, c.provenances, left(c.abstract, 500), '{PAGE_COMMIT}', current_timestamp()
+                      FROM page_cand c LEFT ANTI JOIN {JUDGED} k ON k.abstract_hash = c.abstract_hash AND k.text_len = c.text_len""")
+        spark.sql(f"""INSERT INTO {KEYS} SELECT c.abstract_hash, c.text_len, FALSE, '{REASON}', c.n_rows, c.provenances, left(c.abstract, 500), '{PAGE_COMMIT}', current_timestamp()
+                      FROM page_cand c""")
+    return n
+
 
 # COMMAND ----------
 
@@ -73,7 +122,8 @@ GROUP BY 1, 2, 3""").select("key", "abstract_hash", "text_len", "w.work_id", "w.
 rows = [r.asDict() for r in new.limit(200_000).collect()]
 print(f"{len(rows):,} unread texts; dry_run={DRY_RUN}, max_usd={MAX_USD}, max_new_keys={MAX_NEW_KEYS:,}")
 if DRY_RUN or not rows:
-    dbutils.notebook.exit(f"{len(rows)} unread, nothing read")
+    n_pages = page_copies(write=not DRY_RUN)
+    dbutils.notebook.exit(f"{len(rows)} unread, nothing read; {n_pages} page copies {'found' if DRY_RUN else 'keyed'}")
 
 # COMMAND ----------
 
@@ -136,3 +186,4 @@ SELECT r.abstract_hash, r.text_len, r.work_id, r.cls, r.language, r.p_describes,
 FROM reads_now r LEFT ANTI JOIN {READS} x ON x.abstract_hash = r.abstract_hash AND x.text_len = r.text_len""")
 print(spark.sql(f"SELECT count(*) AS keys_written FROM {KEYS} WHERE filter_commit = '{COMMIT}'").first())
 client.lease and client.lease.close()
+page_copies(write=True)  # after the excerpts of this run are keyed
