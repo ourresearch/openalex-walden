@@ -3,9 +3,10 @@ resources:
     Reparse_Campaign_Stager:
       name: Reparse Campaign Stager
       # oxjob #984: stateless 20-min tick that chains a re-parse campaign (stage →
-      # launch Parse PDFs in reparse mode → next tick). PAUSED 2026-09-08: the
-      # legacy-backfill population is exhausted. To run another campaign, point
-      # REMAINDER_SELECT at the new population and unpause.
+      # launch Parse PDFs in reparse mode → next tick). Paused between campaigns.
+      # To run one, point POPULATION in the notebook at its table and unpause here.
+      # UNPAUSED 2026-12-04 for oxjob #2883 (TEIs that lost tables); pause when its
+      # run logs "remainder exhausted".
       email_notifications:
         on_failure:
           - casey@ourresearch.org
@@ -13,7 +14,7 @@ resources:
       schedule:
         quartz_cron_expression: 0 5/20 * * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       queue:
         enabled: true
