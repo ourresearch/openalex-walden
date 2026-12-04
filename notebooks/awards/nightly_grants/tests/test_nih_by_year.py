@@ -27,7 +27,8 @@ def fold(**settings):
 
 def test_prod_config_lists_the_years_from_the_nih_feed_the_awards_job_reads():
     # the code ships first with the switch off; the one-line switch (kit step `switch`) follows the mapping PUT
-    assert CONFIG["nih_fold"] in ({"amount": "sum"}, {"amount": "sum", "by_year": PREFIX})
+    by_year = {k: v for k, v in CONFIG["nih_fold"].items() if k != "alternate_ids"}   # the old numbers' own switch (IAMHRF ask 3)
+    assert by_year in ({"amount": "sum"}, {"amount": "sum", "by_year": PREFIX})
     sources = (ROOT.parents[1] / "awards" / "sources.csv").read_text()
     assert f"nih_exporter,3," in sources and f",{PREFIX}," in sources     # same prefix as the Awards job's nih_exporter row
 
@@ -95,7 +96,8 @@ def test_sync_refuses_until_the_list_is_mapped_once_the_switch_is_on():
     on, off = {"nih_fold": {"amount": "sum", "by_year": PREFIX}}, {"nih_fold": {"amount": "sum"}}
     assert {f: m["type"] for f, m in sync_awards.required_mappings(on).items() if f.startswith("amounts_by_year")} == want
     assert sync_awards.required_mappings(off) == sync_awards.AWARD_FIELD_MAPPINGS == sync_awards.required_mappings({})
-    assert sync_awards.required_mappings(CONFIG) == sync_awards.required_mappings(on if "by_year" in CONFIG["nih_fold"] else off)
+    by_year = {"nih_fold": {k: v for k, v in CONFIG["nih_fold"].items() if k != "alternate_ids"}}   # IAMHRF ask 3's own switch
+    assert sync_awards.required_mappings(by_year) == sync_awards.required_mappings(on if "by_year" in CONFIG["nih_fold"] else off)
     live = _field_mapping()                                                   # today's index: no amounts_by_year yet
     assert sync_awards.mapping_mismatches(live, "awards-v4", sync_awards.required_mappings(off)) == []   # the code lands first
     assert sync_awards.mapping_mismatches(live, "awards-v4", sync_awards.required_mappings(on)) == sorted(want)   # the switch waits

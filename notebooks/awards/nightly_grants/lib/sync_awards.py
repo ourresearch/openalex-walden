@@ -13,6 +13,7 @@ import json
 
 from stable_award_ids import literal
 import number_years
+from nih_fold import ALTERNATE_IDS
 
 PARTITIONS = 96
 
@@ -88,11 +89,18 @@ BY_YEAR_FIELD_MAPPINGS = {"amounts_by_year.year": {"type": "integer"}, "amounts_
 # start_year_basis (number_years.py with "mark"; notebooks/elastic/PatchAwardStartYearBasisMapping.py): a keyword, required only
 # while the mark is on, so the code can land before the PUT and an unmarked night needs nothing new
 BASIS_MAPPING = {"start_year_basis": {"type": "keyword"}}
+# an NIH project's old numbers (oxjob #2326, IAMHRF ask 3; notebooks/elastic/PatchAwardAlternateNumbersMapping.py maps the list as
+# funder_award_id is mapped): the API's funder_award_id filter reads the `.lower` copy, so the `lower` normalizer is required too.
+# Dynamic mapping would make the numbers text with no `.lower`. Required only once config nih_fold.alternate_ids is on.
+ALTERNATE_IDS_FIELD_MAPPINGS = {ALTERNATE_IDS: {"type": "keyword"}, ALTERNATE_IDS + ".lower": {"type": "keyword", "normalizer": "lower"}}
 
 
 def required_mappings(config):
-    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields when the list is on."""
-    return {**AWARD_FIELD_MAPPINGS, **(BY_YEAR_FIELD_MAPPINGS if (config.get("nih_fold") or {}).get("by_year") else {})}
+    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields and the old-number fields when
+    each list is on."""
+    nih = config.get("nih_fold") or {}
+    return {**AWARD_FIELD_MAPPINGS, **(BY_YEAR_FIELD_MAPPINGS if nih.get("by_year") else {}),
+            **(ALTERNATE_IDS_FIELD_MAPPINGS if nih.get("alternate_ids") else {})}
 
 
 def mapping_mismatches(field_mapping_response, index, required=None):
@@ -101,7 +109,8 @@ def mapping_mismatches(field_mapping_response, index, required=None):
     live = {}
     for f, m in field_mapping_response.get(index, {}).get("mappings", {}).items():
         leaf = list(m["mapping"].values())[0]
-        live[f] = {k: v for k, v in leaf.items() if k in ("type", "index", "doc_values")}
+        # a normalizer is compared only where the required mapping names one (no other field's comparison changes)
+        live[f] = {k: v for k, v in leaf.items() if k in ("type", "index", "doc_values") or (k == "normalizer" and k in required.get(f, {}))}
     return sorted(f for f, want in required.items() if live.get(f) != want)
 
 
