@@ -2,7 +2,7 @@ resources:
   jobs:
     PubMed_Work_Funders:
       name: PubMed Work Funders
-      tags: {area: funding, stage: claims, source: "pubmed"}
+      tags: {area: funding, stage: claims}
       schedule:
         # 23:00 UTC, after the Funder Names job (19:30 UTC); before Funder Reported Work Funders (23:30 UTC), whose additive
         # union still reads this leg until the funding links table serves End 2 End (oxjob #2014), and Nightly Grants (00:00 UTC)

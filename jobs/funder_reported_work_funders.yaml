@@ -2,7 +2,7 @@ resources:
   jobs:
     Funder_Reported_Work_Funders:
       name: Funder Reported Work Funders
-      tags: {area: funding, stage: claims, source: "funder-lists"}
+      tags: {area: funding, stage: claims}
       description: |
         Three tasks, daily: funders' own lists only (Casey, 1 Dec: one reader job per source; PubMed's leg
         is its own job, PubMed Work Funders). create_funder_reported_links: funders' own output lists (NWO,

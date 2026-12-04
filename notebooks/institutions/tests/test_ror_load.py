@@ -46,7 +46,7 @@ def test_the_job_runs_as_the_bundle_and_is_tagged():
     assert JOB["name"] == "ROR" and "run_as" not in JOB   # the bundle's service principal, not a person
     assert JOB["schedule"]["quartz_cron_expression"] == "0 35 18 * * ?" and JOB["schedule"]["pause_status"] == "UNPAUSED"
     assert JOB["email_notifications"]["on_failure"] == ["rohan@openalex.org"]
-    assert JOB["tags"] == {"area": "funding", "stage": "ingest", "source": "ror"}
+    assert JOB["tags"] == {"area": "funding", "stage": "ingest"}
 
 
 def _newest_dump(tree):

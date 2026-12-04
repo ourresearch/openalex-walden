@@ -21,7 +21,6 @@ resources:
       tags:
         area: funding
         stage: ingest
-        source: "datacite"
         environment: prod
   jobs:
     # Runs the pipeline above once a day, then adds its awards to openalex_awards_raw. Moved into the bundle from the hand-made
@@ -29,7 +28,7 @@ resources:
     # tags and daily slot: the hand-made job ran at 08:33 UTC every day.
     DataCite_Awards:
       name: DataCite Awards
-      tags: {area: funding, stage: grants, source: "datacite"}
+      tags: {area: funding, stage: grants}
       schedule:
         quartz_cron_expression: "0 33 8 * * ?"
         timezone_id: UTC

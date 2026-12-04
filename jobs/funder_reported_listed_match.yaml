@@ -2,7 +2,7 @@ resources:
   jobs:
     Funder_Reported_Listed_Match:
       name: Funder Reported Listed Match
-      tags: {area: funding, stage: match, source: "funder-lists"}
+      tags: {area: funding, stage: match}
       description: |
         The whole reference matcher on funders' listed outputs that the exact-title step leaves unmatched (oxjob #1765). No
         schedule: started by hand with test_texts = openalex.transient.listmatch_<batch>_texts and, to fill it, texts_from. One

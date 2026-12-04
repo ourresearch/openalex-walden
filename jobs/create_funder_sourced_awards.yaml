@@ -2,7 +2,7 @@ resources:
   jobs:
     Create_Funder_Sourced_Awards:
       name: CreateFunderSourcedAwards
-      tags: {area: funding, stage: ingest, source: "funder-lists"}
+      tags: {area: funding, stage: ingest}
       tasks:
         - task_key: ANID_Awards
           email_notifications: {}

@@ -12,7 +12,6 @@ resources:
       tags:
         area: funding
         stage: ingest
-        source: ror
       schedule:
         # 18:35 UTC: the day's dump lands ~01:30 UTC; Funders starts within minutes, near its old 18:45 slot, before Funder
         # Names (19:30) and Awards (21:30)

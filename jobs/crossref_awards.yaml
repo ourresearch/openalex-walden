@@ -2,7 +2,7 @@ resources:
   pipelines:
     crossref_awards:
       name: Crossref Awards
-      tags: {area: funding, stage: ingest, source: "crossref"}
+      tags: {area: funding, stage: ingest}
       configuration:
         "spark.sql.execution.arrow.maxRecordsPerBatch": "100"
       libraries:
@@ -22,7 +22,7 @@ resources:
     # tags and daily slot: the hand-made job ran at 04:53 UTC every day.
     Crossref_Awards:
       name: Crossref Awards
-      tags: {area: funding, stage: grants, source: "crossref"}
+      tags: {area: funding, stage: grants}
       schedule:
         quartz_cron_expression: "0 53 4 * * ?"
         timezone_id: UTC

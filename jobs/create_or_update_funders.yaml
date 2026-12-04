@@ -8,7 +8,7 @@ resources:
     Create_Or_Update_Funders:
       name: Funders
       description: Production funder registry; existing fields and DOIs preserved.
-      tags: {area: funding, stage: funders, source: "ror"}
+      tags: {area: funding, stage: funders}
       # No clock of its own: the job ROR (jobs/ror_load.yaml, 18:35 UTC) starts it once the day's ROR is loaded, so it reads
       # today's ROR (Casey's review, 3 Dec: at 18:45 it ran before the old pipeline's ~20:09 update and read yesterday's)
       email_notifications:

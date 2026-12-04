@@ -2,7 +2,7 @@ resources:
   jobs:
     Funder_Claim_Verdicts:
       name: Funder Claim Verdicts
-      tags: {area: funding, stage: match, source: "paper-text"}
+      tags: {area: funding, stage: match}
       description: >-
         oxjob #2373. Judges each paper-text funder claim on a shared name on its own sentence (Haiku 5.5) and appends a verdict
         to openalex.funders.funder_claim_verdicts; the next Funder Names run's final answers read it. Lag: a paper-text work with

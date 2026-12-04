@@ -1,13 +1,13 @@
 """Every funding job says what is inside it (Casey and Rohan, 1 Dec 2026; oxjob #2014).
 
-Tags: area=funding; stage = where it sits in the pipeline; source = which feed it reads (joined with + when several, "all"
-when it reads every one). Databricks refuses a tag key or value outside TAG_CHARS at deploy time (commas included), and
+Tags: area=funding; stage = where it sits in the pipeline. No `source` tag (Rohan, 4 Dec: jobs carry area + stage only).
+Databricks refuses a tag key or value outside TAG_CHARS at deploy time (commas included), and
 `bundle validate` does not check it.
 
 Which jobs are funding jobs is read from the repo, not kept in a list (Casey's review, 3 Dec: a list of 20 let Tag Pdf Awards
 Incremental and the IATI refresh through untagged): a job or pipeline is a funding job when any of its tasks or libraries runs
 code under notebooks/awards/ or notebooks/funders/, or it is already tagged area=funding. Every funding job file must be in the
-bundle (databricks.yml include), or it never deploys, and must carry the three tags from these lists.
+bundle (databricks.yml include), or it never deploys, and must carry the two tags.
 """
 import pathlib
 import re
@@ -17,7 +17,6 @@ import yaml
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 TAG_CHARS = re.compile(r'^[\d \w\+\-=\.:/@]*$')   # Databricks' rule for job tag keys and values (deploy of 1 Dec 2026 failed on a comma)
 STAGES = {'ingest', 'funders', 'match', 'claims', 'grants', 'detail', 'serve'}
-SOURCES = {'crossref', 'datacite', 'pubmed', 'europepmc', 'ror', 'funder-lists', 'paper-text', 'all'}
 FUNDING_CODE = re.compile(r'(^|/)notebooks/(awards|funders)/')
 CODE_KEYS = {'notebook_path', 'python_file', 'path', 'file'}   # notebook and python tasks, pipeline libraries
 
@@ -70,12 +69,12 @@ def test_every_funding_job_file_is_in_the_bundle():
     assert not missing, missing
 
 
-def test_every_funding_job_carries_its_three_tags():
+def test_every_funding_job_carries_area_and_stage_only():
     for p, kind, key, r in funding():
         t = r.get('tags') or {}
         assert t.get('area') == 'funding', (p.name, key, t)
         assert t.get('stage') in STAGES, (p.name, key, t)
-        assert t.get('source') and set(t['source'].split('+')) <= SOURCES, (p.name, key, t)
+        assert 'source' not in t, (p.name, key, t)   # dropped 4 Dec (Rohan): area + stage only
         assert 'lane' not in t, (p.name, key, t)   # the old lane / stage: prod tags gave way to this scheme
 
 

@@ -124,7 +124,7 @@ steps 0–1. Its later steps name `CreateAwards.ipynb`, which no longer exists: 
    A paper source read from its own table loses a link when its source drops it. The notebook's header still says to add
    sources there, which changes on 5 Dec: follow this page.
 
-**Every new funding job** goes in `databricks.yml`'s include list, with the tags `area: funding`, `stage` and `source`.
+**Every new funding job** goes in `databricks.yml`'s include list, with the tags `area: funding` and `stage`.
 `notebooks/awards/tests/test_funding_job_tags.py` checks them.
 
 ## Status, 4 Dec 2026 (changing this week)

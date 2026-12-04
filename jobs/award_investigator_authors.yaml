@@ -2,7 +2,7 @@ resources:
   jobs:
     Award_Investigator_Authors:
       name: Award Investigator Authors
-      tags: {area: funding, stage: detail, source: "all"}
+      tags: {area: funding, stage: detail}
       description: |
         Grants on author profiles (oxjob #1847): links every person named on a grant (awards_api lead_investigator,
         co_lead_investigator, investigators[]) to their OpenAlex author and serves the links in

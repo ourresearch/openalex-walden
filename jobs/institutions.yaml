@@ -39,4 +39,3 @@ resources:
       tags:
         area: institutions
         stage: ingest
-        source: ror
