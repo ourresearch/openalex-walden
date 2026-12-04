@@ -39,6 +39,14 @@ NOTICE_TITLE_ELEMENTS = ["correction", "retraction", "expression of concern"]
 TITLE_BLANK_ORIGINAL_TITLE_SET_SQL = (
     "NOT coalesce(exists(title, x -> trim(x) <> ''), false) AND exists(`original-title`, x -> trim(x) <> '')")
 ORIGINAL_TITLE_SQL = "get(filter(`original-title`, x -> trim(x) <> ''), 0)"
+# oxjob #2684 (ZD 28479): some deposits put a placeholder before the real title: a year or a review number ("2019", "47"),
+# a dash, dot or blank, or one lowercase word (a keyword or test text: "child", "tes", "sadfsafa"). title[0] made that
+# the work's title. The title is the first element with a letter that isn't one all-lowercase ASCII word; a record with
+# no such element keeps title[0], so a one-element array never changes. Dry run over crossref_deduplicated 4 Dec 2026:
+# 544 records change (252 Data Trace years, 139 JSTOR review numbers, 49 dashes, 22 blanks, 33 lowercase words), all
+# read: 541 to the real title, 3 junk to junk. Translated titles (["<Chinese>", "<English>"]) are unchanged.
+TITLE_SKIP_PLACEHOLDER_SQL = (
+    "coalesce(get(filter(title, x -> x RLIKE '\\\\p{L}' AND NOT trim(x) RLIKE '^[a-z]+$'), 0), get(title, 0))")
 # oxjob #2187: an entry with no DOI, no text and no article-title gets its raw text from its fields; bare keys are dropped.
 # Entries with an article-title keep raw NULL: #2054 carries their title matches by coalesce(raw, title).
 # oxjob #2188 B / #2723: no text from whitespace alone (no-break and other Unicode spaces too: 1.63M entries) or from fields
@@ -708,7 +716,7 @@ def crossref_parsed():
             F.when((F.size("title") > 1) & F.lower(F.trim(F.get(F.col("title"), F.size("title") - 1))).isin(*NOTICE_TITLE_ELEMENTS),
                    F.concat_ws(": ", F.trim(F.get(F.col("title"), F.size("title") - 1)), F.get(F.col("title"), 0)))
              .when(F.expr(TITLE_BLANK_ORIGINAL_TITLE_SET_SQL), F.expr(ORIGINAL_TITLE_SQL))  # oxjob #2160
-             .otherwise(F.get(F.col("title"), 0)), 0, MAX_TITLE_LENGTH))
+             .otherwise(F.expr(TITLE_SKIP_PLACEHOLDER_SQL)), 0, MAX_TITLE_LENGTH))  # oxjob #2684
         .withColumn("normalized_title", normalize_title_udf(F.col("title")))
         .withColumn(
             "authors",
