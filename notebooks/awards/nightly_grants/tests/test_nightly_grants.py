@@ -32,12 +32,15 @@ class Result:
 
 class FakeSpark:
     """Records statements; answers lock/run-row reads from a tiny in-memory state."""
-    def __init__(self, holder=None, holder_status=None, holder_dbr=None):
+    def __init__(self, holder=None, holder_status=None, holder_dbr=None, counts=None):
         self.statements, self.holder, self.holder_status, self.holder_dbr = [], holder, holder_status, holder_dbr
+        self.counts = counts or {}   # c.count(...) answers: relation -> n (0 when not listed)
 
     def sql(self, statement, args=None):
         self.statements.append((statement, dict(args or {})))
         s = " ".join(statement.split())
+        if s.startswith("SELECT count(*) n FROM ") and " " not in s[len("SELECT count(*) n FROM "):]:
+            return Result([types.SimpleNamespace(n=self.counts.get(s[len("SELECT count(*) n FROM "):], 0))])
         if s.startswith("SELECT holder,databricks_run_id FROM"):
             return Result([types.SimpleNamespace(holder=self.holder, databricks_run_id=self.holder_dbr)])
         if s.startswith("SELECT status FROM") and "award_nightly_runs" in s:
@@ -238,6 +241,60 @@ def test_publish_order_documents_redirects_deletes():
     assert events.index(("write", "redirects")) > events.index(("observe", "awards"))
     assert events.index(("write", "delete")) > events.index(("observe", "redirects"))
     assert {"ACTIVE_AWARD_DOC_MISSING", "REDIRECT_MAPPING_MISMATCH", "DELETIONS_VERIFIED", "EXPECTED_AWARDS_VERIFIED"} <= set(c.checks)
+    assert c.counts["redirects_unmerged"] == 0 and "UNMERGE_FUSE" not in c.checks   # a normal night: nothing more is written
+
+
+class UnmergeSearch:
+    """publish() against a merge index that still holds documents of ids ACTIVE again tonight (an un-merge)."""
+    awards, redirects = "awards-v4", "merge-awards"
+
+    def __init__(self):
+        self.events = []
+
+    def write(self, query, index, mode, deleting=False):
+        self.events.append(("write", index, mode, deleting, " ".join(query.split())))
+
+    def refresh(self, kind):
+        self.events.append(("refresh", kind))
+
+    def observed(self, kind):
+        self.events.append(("observe", kind))
+        return "dev.lab.ngr_s_observed_" + kind
+
+
+def test_unmerged_redirect_documents_are_deleted_then_verified():
+    c = Nightly(FakeSpark(counts={"dev.lab.ngr_s_redirects_unmerged": 10877}), config())
+    s = UnmergeSearch()
+    sync_awards.publish(c, s)
+    writes = [e for e in s.events if e[0] == "write"]
+    assert [w[2] for w in writes] == ["awards", "redirects", "delete", "delete"]
+    assert writes[2][1:] == ("merge-awards", "delete", True, "SELECT id FROM dev.lab.ngr_s_redirects_unmerged")
+    assert writes[3][1] == "awards-v4"                       # the stale-award deletes are unchanged
+    q =" ".join(next(st for st, _ in c.spark.statements if "ngr_s_redirects_unmerged USING DELTA" in st).split())
+    assert "FROM dev.lab.ngr_s_observed_redirects o JOIN dev.lab.ngr_s_state_candidate e" in q and "WHERE e.status='ACTIVE'" in q
+    # the index is observed again after the delete, and the exact mapping check reads that observation
+    i = s.events.index(("write", "merge-awards", "delete", True, "SELECT id FROM dev.lab.ngr_s_redirects_unmerged"))
+    assert s.events[i + 1:i + 3] == [("refresh", "redirects"), ("observe", "redirects")]
+    assert c.checks["UNMERGE_FUSE"] and c.checks["REDIRECT_MAPPING_MISMATCH"]
+    assert c.counts["redirects_unmerged"] == 10877
+
+
+def test_unmerge_fuse_stops_before_any_redirect_delete():
+    class Over(FakeSpark):
+        def sql(self, statement, args=None):
+            if "HAVING n>50000" in statement:
+                self.statements.append((statement, {}))
+                return Result([types.SimpleNamespace(n=60000)])
+            return super().sql(statement, args)
+    c = Nightly(Over(counts={"dev.lab.ngr_s_redirects_unmerged": 60000}), config())
+    s = UnmergeSearch()
+    with pytest.raises(RuntimeError, match="UNMERGE_FUSE"):
+        sync_awards.publish(c, s)
+    assert [e[2] for e in s.events if e[0] == "write"] == ["awards", "redirects"]
+    # config unmerge_fuse raises the line for one night (the fake answers only the default line's query with a row)
+    c = Nightly(Over(counts={"dev.lab.ngr_s_redirects_unmerged": 60000}), config(unmerge_fuse=70000))
+    sync_awards.publish(c, UnmergeSearch())
+    assert c.checks["UNMERGE_FUSE"]
 
 
 def test_no_release_wrapper_left():

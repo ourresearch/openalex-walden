@@ -199,6 +199,9 @@ def stage(c, search):
     c.count("redirects", r + "redirects_candidate")
 
 
+UNMERGE_FUSE = 50_000   # redirect documents one night may delete for ids ACTIVE again (config unmerge_fuse); above it the run stops
+
+
 def publish(c, search):
     """After the swap: documents, then redirects (verified exactly), then deletes (verified)."""
     r = c.r
@@ -211,6 +214,15 @@ def publish(c, search):
     search.write(f"SELECT old_id,canonical_id FROM {r}redirects_candidate", search.redirects, "redirects")
     search.refresh("redirects")
     redirects = search.observed("redirects")
+    # An un-merge (a manifest batch taken back, or a RESTORE) makes a merged id ACTIVE again; the upsert above never removes its
+    # redirect document, so delete exactly those (an ACTIVE id's own document is already written) and verify below.
+    unmerged = c.artifact("redirects_unmerged", f"""SELECT o.id FROM {redirects} o
+      JOIN {r}state_candidate e ON o.id=concat('https://openalex.org/G',e.stable_id) WHERE e.status='ACTIVE'""")
+    if c.count("redirects_unmerged", unmerged):
+        c.zero("UNMERGE_FUSE", f"SELECT count(*) n FROM {unmerged} HAVING n>{int(c.config.get('unmerge_fuse', UNMERGE_FUSE))}")
+        search.write(f"SELECT id FROM {unmerged}", search.redirects, "delete", deleting=True)
+        search.refresh("redirects")
+        redirects = search.observed("redirects")
     c.zero("REDIRECT_MAPPING_MISMATCH", f"""(SELECT concat('https://openalex.org/G',old_id) id,concat('https://openalex.org/G',canonical_id) merge_into_id
         FROM {r}redirects_candidate EXCEPT SELECT id,merge_into_id FROM {redirects}) UNION ALL
       (SELECT id,merge_into_id FROM {redirects} EXCEPT SELECT concat('https://openalex.org/G',old_id),concat('https://openalex.org/G',canonical_id) FROM {r}redirects_candidate)""")
