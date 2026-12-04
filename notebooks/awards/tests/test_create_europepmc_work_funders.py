@@ -42,7 +42,7 @@ def test_writes_only_its_leg_and_its_own_shells():
         assert squash(code(cell(f'DELETE FROM openalex.funders.{t} '))).endswith(f"DELETE FROM openalex.funders.{t} WHERE source = 'europepmc'")
     raw = squash(code(cell(f'MERGE INTO {RAW}')))
     assert f"ON t.provenance = '{PROVENANCE}' AND t.id = s.id" in raw
-    assert raw.rstrip().endswith(f"WHEN NOT MATCHED BY SOURCE AND t.provenance = '{PROVENANCE}' THEN DELETE")   # never another source's rows
+    assert raw.rstrip().endswith(f"WHEN NOT MATCHED BY SOURCE AND t.provenance = '{PROVENANCE}' AND :old_shells = 'drop' THEN DELETE")   # never another source's rows
     assert 's.updated_date, 0)' in raw   # priority 0: a paper-side shell, never a registry record
 
 
@@ -83,13 +83,25 @@ def test_re_match_only_moves_served_claims():
     assert 'EPMC_NEW_CLAIM' in cell('EPMC_STAGE_SHORT')
     assert ':max_moved' in CELLS[1] and ':max_dropped' in CELLS[1]
     assert "'numbers must be resolved or as_served'" in CELLS[1]
+    assert "'old_shells must be drop or keep'" in CELLS[1]
 
 
-def test_numbers_as_served_keeps_grant_arrays_and_moves_listed_numbers():
+def test_numbers_as_served_keeps_grant_arrays_and_moves_only_served_numbers():
     cand = squash(code(cell('CREATE OR REPLACE TEMPORARY VIEW epmc_candidate')))
     assert "WHERE kept OR :numbers = 'as_served' GROUP BY mention_id" in cand   # default: only the numbers the resolver keeps
-    assert "CASE WHEN :numbers = 'as_served' AND a.keeps THEN j.award_ids ELSE coalesce(n.ids, array()) END" in cand
-    assert 'j.work_id = a.work_id AND j.funder_id = a.served_funder_id' in cand   # a kept pair's own served array
+    assert "CASE WHEN :numbers = 'resolved' THEN coalesce(n.ids, array()) WHEN a.keeps THEN j.award_ids" in cand
+    # a moved pair: the served array's numbers that the matcher lists for the moving strings, compared on letters and digits
+    assert ("ELSE filter(coalesce(j.award_ids, array()), x -> array_contains( transform(coalesce(n.ids, array()), "
+            "y -> regexp_replace(upper(y), '[^A-Z0-9]', '')), regexp_replace(upper(x), '[^A-Z0-9]', ''))) END") in cand
+    assert 'j.work_id = a.work_id AND j.funder_id = a.served_funder_id' in cand   # the pair's own served array
+    gates = squash(code(cell('EPMC_STAGE_SHORT')))
+    assert "assert_true(:numbers = 'resolved' OR (SELECT count(*) FROM" in gates and 'EPMC_NEW_NUMBER' in gates
+
+
+def test_old_shells_keep_deletes_no_shell():
+    merge = squash(code(cell(f'MERGE INTO {RAW}')))
+    assert "WHEN NOT MATCHED BY SOURCE AND t.provenance = 'europepmc_work_funders' AND :old_shells = 'drop' THEN DELETE" in merge
+    assert merge.count('DELETE') == 1
 
 
 def test_gates_run_before_any_write_and_counts_are_fixed_before_the_merge():
@@ -98,7 +110,8 @@ def test_gates_run_before_any_write_and_counts_are_fixed_before_the_merge():
                                                           'DELETE FROM openalex.funders.funder_mentions ') if needle in c]
     assert order == sorted(order) and len(order) == 7, order
     gates = squash(code(cell('EPMC_STAGE_SHORT')))
-    for g in ('EPMC_NULL_KEY', 'EPMC_FUNDER_NOT_LIVE', 'EPMC_NEW_CLAIM', 'EPMC_STAGE_SHORT', 'EPMC_MOVED_CEILING', 'EPMC_DROPPED_CEILING'):
+    for g in ('EPMC_NULL_KEY', 'EPMC_FUNDER_NOT_LIVE', 'EPMC_NEW_CLAIM', 'EPMC_NEW_NUMBER', 'EPMC_STAGE_SHORT', 'EPMC_MOVED_CEILING',
+              'EPMC_DROPPED_CEILING'):
         assert g in gates, g
     assert 'epmc_counts.moved_in pairs_moved_in' in cell('pairs_moved_in')
 
@@ -127,8 +140,9 @@ def test_one_off_job_runs_stage_then_funder_names_then_reader_and_never_by_itsel
     assert t['stage_europepmc_funder_mentions']['notebook_task']['base_parameters'] == {
         'files': 's3://openalex-ingest/awards/europepmc/europepmc_funding_*.jsonl.gz'}
     p = t['create_europepmc_work_funders']['notebook_task']['base_parameters']
-    assert set(p) == {'max_moved', 'max_dropped', 'numbers'}
+    assert set(p) == {'max_moved', 'max_dropped', 'numbers', 'old_shells'}
     assert p['numbers'] == 'resolved'   # as_served only by run-now notebook_params (RUN.md fallback)
+    assert p['old_shells'] == 'drop'    # keep only by run-now, the night a retirement list's targets are minted
     for k in ('max_moved', 'max_dropped'):
         assert p[k].isdigit() and 0 < int(p[k]) <= 20000000, f'set {k} from the dev re-match before the push'
     assert 'jobs/europepmc_work_funders.yaml' in (ROOT / 'databricks.yml').read_text()

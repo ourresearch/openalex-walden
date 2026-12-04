@@ -39,14 +39,17 @@
 # MAGIC
 # MAGIC Parameters: `max_moved` and `max_dropped` (pairs this run may move to another funder, or drop; set from the dev before/after);
 # MAGIC `numbers`: `resolved` (default: grant numbers from the resolver's numbers step) or `as_served` (funders re-matched, grant
-# MAGIC numbers left as served: a kept pair keeps its array, a moved pair takes the numbers Europe PMC lists for its strings).
+# MAGIC numbers left as served: a kept pair keeps its array, a moved pair takes the served numbers the matcher names for its strings,
+# MAGIC so no paper gains a number). `old_shells`: `drop` (default: a shell no pair carries any more is deleted) or `keep` (none is
+# MAGIC deleted: the night new shells are minted as the targets of a retirement list, before the old ids retire into them).
 
 # COMMAND ----------
 
 # MAGIC %sql
 # MAGIC SELECT assert_true(try_cast(:max_moved AS BIGINT) BETWEEN 0 AND 20000000, 'max_moved must be in 0..20,000,000'),
 # MAGIC   assert_true(try_cast(:max_dropped AS BIGINT) BETWEEN 0 AND 20000000, 'max_dropped must be in 0..20,000,000'),
-# MAGIC   assert_true(:numbers IN ('resolved', 'as_served'), 'numbers must be resolved or as_served')
+# MAGIC   assert_true(:numbers IN ('resolved', 'as_served'), 'numbers must be resolved or as_served'),
+# MAGIC   assert_true(:old_shells IN ('drop', 'keep'), 'old_shells must be drop or keep')
 
 # COMMAND ----------
 
@@ -136,8 +139,9 @@
 # MAGIC -- found moves right 99% of the time but bare-acronym moves 91.5%, and the served funder right on 71% of the pairs a
 # MAGIC -- decision-only rule would drop; so only a named move takes a pair away, and nothing is dropped. Kept and moved pairs
 # MAGIC -- take the numbers the resolver keeps; pairs that stay as served keep their arrays; so do pairs no staged string backs.
-# MAGIC -- With numbers = 'as_served' a kept pair keeps its served array and a moved pair takes every number Europe PMC lists for
-# MAGIC -- the strings that moved it: funders change, grant numbers don't (the fallback if the numbers step isn't approved).
+# MAGIC -- With numbers = 'as_served' a kept pair keeps its served array and a moved pair takes the numbers of its served array that
+# MAGIC -- the matcher lists for the strings that moved it (same letters and digits, served spelling): funders change, grant numbers
+# MAGIC -- don't, and no paper gains a number (Kyle: no new Europe PMC claims; EPMC_NEW_NUMBER below).
 # MAGIC CREATE OR REPLACE TEMPORARY VIEW epmc_candidate AS
 # MAGIC WITH res AS (
 # MAGIC   SELECT DISTINCT b.work_id, b.served_funder_id, b.mention_id, r.funder_id,
@@ -150,7 +154,10 @@
 # MAGIC   WHERE kept OR :numbers = 'as_served' GROUP BY mention_id),
 # MAGIC rematched AS (
 # MAGIC   SELECT a.work_id, a.funder_id,
-# MAGIC     flatten(collect_list(CASE WHEN :numbers = 'as_served' AND a.keeps THEN j.award_ids ELSE coalesce(n.ids, array()) END)) ids
+# MAGIC     flatten(collect_list(CASE WHEN :numbers = 'resolved' THEN coalesce(n.ids, array()) WHEN a.keeps THEN j.award_ids
+# MAGIC       ELSE filter(coalesce(j.award_ids, array()), x -> array_contains(
+# MAGIC         transform(coalesce(n.ids, array()), y -> regexp_replace(upper(y), '[^A-Z0-9]', '')), regexp_replace(upper(x), '[^A-Z0-9]', '')))
+# MAGIC       END)) ids
 # MAGIC   FROM (SELECT * FROM res WHERE keeps OR moves) a
 # MAGIC   LEFT JOIN numbers n ON n.mention_id = a.mention_id
 # MAGIC   LEFT JOIN openalex.awards.europepmc_work_funders j ON j.work_id = a.work_id AND j.funder_id = a.served_funder_id
@@ -203,6 +210,12 @@
 # MAGIC                   ON r.mention_id = b.mention_id WHERE r.hold_reason IS NULL) x
 # MAGIC                  ON x.work_id = c.work_id AND x.funder_id = c.funder_id WHERE c.change = 'moved_in') = 0,
 # MAGIC     'EPMC_NEW_CLAIM: a pair would appear that no served claim backs'),
+# MAGIC   -- with numbers = 'as_served' no paper gains a grant number (the same number under another funder is not a new claim)
+# MAGIC   assert_true(:numbers = 'resolved' OR (SELECT count(*) FROM
+# MAGIC                  (SELECT DISTINCT work_id, aid FROM epmc_candidate LATERAL VIEW explode(award_ids) t AS aid) c
+# MAGIC                  LEFT ANTI JOIN (SELECT DISTINCT work_id, aid FROM openalex.awards.europepmc_work_funders LATERAL VIEW explode(award_ids) t AS aid) j
+# MAGIC                  ON j.work_id = c.work_id AND j.aid = c.aid) = 0,
+# MAGIC     'EPMC_NEW_NUMBER: a paper would gain a grant number Europe PMC does not serve on it'),
 # MAGIC   -- a stage that read nothing (unreadable files, a broken join) backs no pair: most served pairs must have a backing string
 # MAGIC   assert_true((SELECT count(DISTINCT work_id, served_funder_id) FROM epmc_backing)
 # MAGIC               >= 0.5 * (SELECT count(*) FROM openalex.awards.europepmc_work_funders),
@@ -310,7 +323,7 @@
 # MAGIC   VALUES (s.id, s.display_name, s.description, s.funder_id, s.funder_award_id, s.amount, s.currency, s.funder, s.funding_type,
 # MAGIC     s.funder_scheme, s.provenance, s.start_date, s.end_date, s.start_year, s.end_year, s.lead_investigator, s.co_lead_investigator,
 # MAGIC     s.investigators, s.landing_page_url, s.doi, s.works_api_url, s.created_date, s.updated_date, 0)
-# MAGIC WHEN NOT MATCHED BY SOURCE AND t.provenance = 'europepmc_work_funders' THEN DELETE
+# MAGIC WHEN NOT MATCHED BY SOURCE AND t.provenance = 'europepmc_work_funders' AND :old_shells = 'drop' THEN DELETE
 
 # COMMAND ----------
 

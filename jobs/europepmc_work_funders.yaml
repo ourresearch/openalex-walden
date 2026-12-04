@@ -40,6 +40,7 @@ resources:
               max_moved: "210000"     # dev re-match, 30 Nov: 152,691 pairs moved to another funder; plus a third
               max_dropped: "1000"     # the reader drops nothing by design (blind check, 30 Nov); this ceiling catches a bug
               numbers: "resolved"     # or as_served (run-now notebook_params): funders re-matched, grant numbers left as served
+              old_shells: "drop"      # or keep (run-now): no shell deleted, the night a retirement list's targets are minted
           timeout_seconds: 3600
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
