@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks for oxjob #1803: CreateWorkAuthorships drops a same-name pair's institution that a seat gets only from
+"""Offline checks for oxjob #1803: CreateWorkAuthorshipsPrep (the rule) and CreateWorkAuthorships (its use) drop a same-name pair's institution that a seat gets only from
 bare-name pieces ("Northeastern University") when another string on the seat gives the other school of that name
 (step 4b), and, for Northeastern University only, Boston where the seat or the work places the author in Shenyang and
 nothing on the work places Boston (step 4c). No warehouse, no network.
@@ -11,6 +11,7 @@ import re
 from pathlib import Path
 
 NB = Path(__file__).resolve().parents[1] / 'CreateWorkAuthorships.ipynb'
+PREP = Path(__file__).resolve().parents[1] / 'CreateWorkAuthorshipsPrep.ipynb'  # the MV refresh + the rule (oxjob #2198)
 DROPS = 'openalex.works.seat_namesake_bare_drops'
 
 # Listed pairs (both directions): Northeastern Shenyang / Boston, Korea Kodaira / Seoul, Western Phnom Penh and
@@ -32,8 +33,8 @@ NOT_BARE = ['School of Metallurgy, Northeastern University, Shenyang, China', 'N
             'Western University, Cambodia', 'Northeastern Universe', 'Northeastern University CHINA']
 
 
-def cells():
-    return [''.join(c['source']) for c in json.loads(NB.read_text())['cells']]
+def cells(nb=NB):
+    return [''.join(c['source']) for c in json.loads(nb.read_text())['cells']]
 
 
 def test_examples():
@@ -45,12 +46,13 @@ def test_examples():
 
 
 def test_notebook_carries_the_rule():
-    cs = cells()
-    i = next(k for k, c in enumerate(cs) if c.startswith('-- oxjob #1803') and f'CREATE OR REPLACE TABLE {DROPS} AS' in c)
-    refresh = next(k for k, c in enumerate(cs) if 'REFRESH MATERIALIZED VIEW openalex.works.work_author_affiliations_mv' in c)
+    cs, ps = cells(), cells(PREP)
+    i = next(k for k, c in enumerate(ps) if c.startswith('-- oxjob #1803') and f'CREATE OR REPLACE TABLE {DROPS} AS' in c)
+    refresh = next(k for k, c in enumerate(ps) if 'REFRESH MATERIALIZED VIEW openalex.works.work_author_affiliations_mv' in c)
     main = next(k for k, c in enumerate(cs) if c.startswith('CREATE OR REPLACE TABLE openalex.works.work_authorships'))
-    assert refresh < i < main  # reads the refreshed MV, written before the main statement reads it
-    rule = cs[i]
+    assert refresh < i  # reads the refreshed MV; Authorships_Prep runs before Authorships (jobs/walden_end2end.yaml)
+    assert not any(f'CREATE OR REPLACE TABLE {DROPS}' in c for c in cs)  # built once, in the prep only
+    rule = ps[i]
     pairs = {tuple(int(x) for x in m) for m in re.findall(r'\((\d+), (\d+)\)', rule)}
     assert pairs == PAIRS | {(b, a) for a, b in PAIRS}  # every pair, both directions
     assert "'\\\\buniv\\\\b\\\\.?', 'university'" in rule and "'[^a-z]+', ' '" in rule
@@ -65,7 +67,7 @@ SHENYANG, BOSTON = 9224756, 12912129
 
 
 def rule_cell():
-    return next(c for c in cells() if c.startswith('-- oxjob #1803') and f'CREATE OR REPLACE TABLE {DROPS} AS' in c)
+    return next(c for c in cells(PREP) if c.startswith('-- oxjob #1803') and f'CREATE OR REPLACE TABLE {DROPS} AS' in c)
 
 
 def sql_regex(name):

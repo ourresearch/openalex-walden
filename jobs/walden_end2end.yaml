@@ -482,9 +482,11 @@ resources:
           min_retry_interval_millis: 600000
         - task_key: Author_Affiliations
           timeout_seconds: 1200
+          # oxjob #2198: no longer waits for Institutions_Frontfill (or the affiliation matcher before it): it reads none of
+          # their tables, nor do the author steps after it up to Author_Matching, which waits for Frontfill itself. The
+          # wait was left here when UpdateWorkAuthors was split into UpdateWorkAuthors + MatchAuthors (17 Mar, 04cdb642).
           depends_on:
             - task_key: Parsed_Author_Names
-            - task_key: Institutions_Frontfill
             # oxjob #608: guard's curated flag reads work_author_claim_curations —
             # must not race the sync's full MERGE
             - task_key: Sync_Work_Author_Curations
@@ -587,6 +589,9 @@ resources:
             - task_key: Author_Rematch
             - task_key: Topics
             - task_key: Vector_Matcher_Gate
+            # oxjob #2198: its seat institutions come from Frontfill's raw_affiliation_strings_institutions_mv (cell 4); the
+            # first author step that reads Frontfill's output, so it waits for it directly
+            - task_key: Institutions_Frontfill
           notebook_task:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
@@ -601,6 +606,22 @@ resources:
             notebook_path: notebooks/end2end/ApplyWorkAuthorCurations
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+        # oxjob #2198: Authorships' affiliation prep (the work_author_affiliations_mv refresh, 4-6 min, and #1803's
+        # seat_namesake_bare_drops), moved verbatim out of CreateWorkAuthorships so it runs beside Vector_Matcher. It needs
+        # tonight's work_authors affiliation strings (final after Author_Rematch; Author_Matching changes only author ids and
+        # names) and Frontfill's string -> institution view. Revert: the two cells back into CreateWorkAuthorships, drop this
+        # task and Authorships' depends_on line naming it.
+        - task_key: Authorships_Prep
+          timeout_seconds: 1800
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          depends_on:
+            - task_key: Author_Rematch
+            - task_key: Institutions_Frontfill
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkAuthorshipsPrep
+            source: GIT
+            warehouse_id: 4d37bf76372a2901  # jobs-4xl, as Authorships
         - task_key: Authorships
           # oxjob #1642: on 8 and 9 Nov the main CREATE OR REPLACE TABLE work_authorships read all its input (4.43B rows,
           # 3.71 GB spill, 21 of its usual 24 task-hours) and then stalled until cancelled; a re-run took ~4 min. 25 min
@@ -625,6 +646,7 @@ resources:
             - task_key: Apply_Work_Author_Curations
             - task_key: Language_Copies  # oxjob #2186 step 5b-F
             - task_key: Author_Types_Gate  # oxjob #2437: author type per seat (passes even when the typing failed)
+            - task_key: Authorships_Prep  # oxjob #2198: the affiliation MV refresh + #1803 table, built earlier
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkAuthorships
             source: GIT
