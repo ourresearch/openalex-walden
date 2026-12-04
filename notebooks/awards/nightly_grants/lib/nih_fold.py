@@ -128,8 +128,8 @@ def year_record(expr):
 
 
 def settings(c):
-    s = {"amount": "null", "title": "chosen_year", "by_year": None, "alternate_ids": False, **(c.config.get("nih_fold") or {})}
-    c.require(s["amount"] in AMOUNT_POLICIES and s["title"] in TITLE_POLICIES and isinstance(s["alternate_ids"], bool),
+    s = {"amount": "null", "title": "chosen_year", "by_year": None, **(c.config.get("nih_fold") or {})}
+    c.require(s["amount"] in AMOUNT_POLICIES and s["title"] in TITLE_POLICIES and "alternate_ids" not in s,   # now top-level
               "NIH_FOLD_SETTINGS: " + json.dumps(s))
     # by_year: the NIH feed's prefix (its newest object, as the Awards job's nih_exporter row), or one object (pinned, as a frozen
     # Awards row: point it at the last good object if a bad one lands); a list needs the summed amount it adds up to
@@ -158,11 +158,25 @@ ALTERNATE_IDS = "alternate_funder_award_ids"
 EMPTY_ALTERNATE_IDS = f"(SELECT CAST(NULL AS BIGINT) id,CAST(NULL AS ARRAY<STRING>) {ALTERNATE_IDS} WHERE false)"
 
 
+def alternate_ids_on(c):
+    """config alternate_ids, top-level: one switch for the field, every list that fills it and the sync's mapping requirement."""
+    v = c.config.get("alternate_ids", False)
+    c.require(isinstance(v, bool), "ALTERNATE_IDS_SETTING: " + json.dumps(v))
+    return v
+
+
 def alternate_ids_relation(c):
-    """(id, alternate_funder_award_ids) for create_api: tonight's NIH project lists, else an empty relation (the field is [])."""
-    if getattr(c, "nih", False) and settings(c)["alternate_ids"]:
-        return c.r + "nih_alternate_ids"
-    return EMPTY_ALTERNATE_IDS
+    """(id, alternate_funder_award_ids) for create_api: tonight's lists, else an empty relation (the field is []). The NIH projects'
+    (built in project()) and the records funder_twin copies retired into (built here: funder_twin.alternate_ids). An award on two
+    lists would be served twice, so ALTERNATE_IDS_ONE_LIST stops the run instead."""
+    import funder_twin
+    lists = [c.r + "nih_alternate_ids"] if getattr(c, "nih", False) and alternate_ids_on(c) else []
+    lists += funder_twin.alternate_ids(c)
+    if len(lists) < 2:
+        return lists[0] if lists else EMPTY_ALTERNATE_IDS
+    union = " UNION ALL ".join(f"SELECT id,{ALTERNATE_IDS} FROM {x}" for x in lists)
+    c.zero("ALTERNATE_IDS_ONE_LIST", f"SELECT id FROM ({union}) l GROUP BY id HAVING count(*)>1")
+    return f"({union})"
 
 
 def _listed(c, cls):
@@ -636,7 +650,7 @@ def _nih_project(c):
     c.count("nih_projects_published", f"(SELECT a.id FROM {r}awards_candidate a JOIN {r}nih_choice n ON n.stable_id=a.id) x")
     if s["by_year"]:
         _nih_by_year(c, s["by_year"])
-    if s["alternate_ids"]:
+    if alternate_ids_on(c):
         _nih_alternate_ids(c)
     # ExPORTER records of a folded project still served as their own award (not on the reviewed list, held tonight, or arrived after
     # it): their money is on their own record, not in the project's sum
@@ -688,6 +702,16 @@ def _nih_by_year(c, source):
     c.count("nih_fiscal_year_twice", f"(SELECT number FROM {r}nih_fiscal_year WHERE fiscal_years>1) x")
 
 
+def _nih_alternate_ids(c):
+    """alternate_funder_award_ids for each NIH project record (oxjob #2326, IAMHRF ask 3). Every observation bound to the project
+    tonight (its own year records, the retired years', and the paper-side spellings bound to it) gives its number as it was served,
+    trimmed; the list keeps one spelling per number up to case (the smallest), leaves out the number the project shows, and is
+    sorted. No judgement: the bindings already decide which project a number belongs to. A spelling that is a list or a sentence
+    (ONE_NUMBER) stays in the bindings and off the list: it names other awards' numbers too. A number bound to two projects is on
+    both lists, and an old number that is another award's shown number finds both (nih_alternate_ids_shared counts them)."""
+    alternate_ids_list(c, "nih_alternate_ids", c.r + "nih_choice", "projects")
+
+
 # A spelling holds one number: after trailing punctuation, at most 40 characters, no semicolon, and no comma once thousands groups
 # ("CER-1511-32,910") are read out. 3 Dec: drops 8,338 of NIH's 3,017,344 (lists such as "R01HL114805, R01HL136431"), none of
 # PCORI's 520 or HRB's 371 copies. RE2-safe (no lookahead), so the DuckDB tests run the same expression.
@@ -696,29 +720,26 @@ def one_number(x):
     return f"(length({s})<=40 AND NOT {s} RLIKE ';' AND NOT regexp_replace({s},'[0-9],[0-9]{{3}}([^0-9]|$)','') RLIKE ',')"
 
 
-def _nih_alternate_ids(c):
-    """alternate_funder_award_ids for each NIH project record (oxjob #2326, IAMHRF ask 3). Every observation bound to the project
-    tonight (its own year records, the retired years', and the paper-side spellings bound to it) gives its number as it was served,
-    trimmed; the list keeps one spelling per number up to case (the smallest), leaves out the number the project shows, and is
-    sorted. No judgement: the bindings already decide which project a number belongs to. A spelling that is a list or a sentence
-    (one_number) stays in the bindings and off the list: it names other awards' numbers too. A number bound to two projects is on
-    both lists, and an old number that is another award's shown number finds both (nih_alternate_ids_shared counts them)."""
+def alternate_ids_list(c, name, targets, unit):
+    """One alternate_funder_award_ids list, for the awards in `targets` (a relation with stable_id): every spelling bound to the
+    award tonight, as _nih_alternate_ids says. Shared by the NIH projects and funder_twin's targets (funder_twin.alternate_ids).
+    Gate <NAME>_SHAPE; counts <name>_<unit>, <name>_numbers, <name>_shared."""
     r = c.r; col = ALTERNATE_IDS
-    c.artifact("nih_alternate_ids", f"""SELECT a.id,sort_array(collect_list(x.spelling)) {col}
+    c.artifact(name, f"""SELECT a.id,sort_array(collect_list(x.spelling)) {col}
       FROM {r}awards_candidate a JOIN (SELECT b.stable_id,lower(trim(b.payload.funder_award_id)) k,min(trim(b.payload.funder_award_id)) spelling
-            FROM {r}bindings_final b JOIN {r}nih_choice n USING(stable_id)
+            FROM {r}bindings_final b JOIN {targets} n USING(stable_id)
             WHERE trim(coalesce(b.payload.funder_award_id,''))<>'' AND {one_number('trim(b.payload.funder_award_id)')}
             GROUP BY 1,2) x ON x.stable_id=a.id
       WHERE NOT (x.k <=> lower(trim(a.funder_award_id)))
       GROUP BY a.id""")
-    # by construction today; stops a later edit that lists a non-project, the shown number, or one number twice
-    c.zero("NIH_ALTERNATE_IDS_SHAPE", f"""SELECT l.id FROM {r}nih_alternate_ids l LEFT JOIN {r}awards_candidate a ON a.id=l.id
-      LEFT JOIN {r}nih_choice n ON n.stable_id=l.id
+    # by construction today; stops a later edit that lists a non-target, the shown number, or one number twice
+    c.zero(name.upper() + "_SHAPE", f"""SELECT l.id FROM {r}{name} l LEFT JOIN {r}awards_candidate a ON a.id=l.id
+      LEFT JOIN {targets} n ON n.stable_id=l.id
       WHERE n.stable_id IS NULL OR size(l.{col})=0 OR size(l.{col})<>size(array_distinct(transform(l.{col},x -> lower(x))))
         OR array_contains(transform(l.{col},x -> lower(x)),lower(trim(a.funder_award_id)))""")
-    c.count("nih_alternate_ids_projects", r + "nih_alternate_ids")
-    c.count("nih_alternate_ids_numbers", f"(SELECT explode({col}) FROM {r}nih_alternate_ids) x")
-    c.count("nih_alternate_ids_shared", f"""(SELECT DISTINCT lower(e) k FROM {r}nih_alternate_ids LATERAL VIEW explode({col}) t AS e
+    c.count(f"{name}_{unit}", r + name)
+    c.count(f"{name}_numbers", f"(SELECT explode({col}) FROM {r}{name}) x")
+    c.count(f"{name}_shared", f"""(SELECT DISTINCT lower(e) k FROM {r}{name} LATERAL VIEW explode({col}) t AS e
       INTERSECT SELECT lower(trim(funder_award_id)) FROM {r}awards_candidate) x""")
 
 

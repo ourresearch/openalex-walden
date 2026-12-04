@@ -152,3 +152,16 @@ def link_conservation(c):
     c.artifact('ft_edges_all', f"""SELECT DISTINCT w.work_id,w.award.id award_id FROM {r}work_awards_candidate w
       JOIN {r}ft_award_ids i ON i.award_id=w.award.id""")
     registry_twin._conserve(c, 'ft', 'FUNDER_TWIN', strict=True, before='ft_links_all_before', edges='ft_edges_all')
+
+
+def alternate_ids(c):
+    """alternate_funder_award_ids for each record the class's copies retire into: the numbers its copies served ("251112",
+    "NFR 251112/F20") and any other spelling bound to it, so the API's funder_award_id filter still finds the funder's record by
+    them (IAMHRF). The NIH projects' rule and SQL; built when create_api asks nih_fold.alternate_ids_relation for the lists.
+    Returns [the list] when config alternate_ids is on and the class is listed, else []."""
+    import nih_fold
+    if not (nih_fold.alternate_ids_on(c) and on(c)):
+        return []
+    targets = f"(SELECT DISTINCT target_id stable_id FROM migration_manifest_v WHERE evidence_class={literal(FUNDER_TWIN_CLASS)})"
+    nih_fold.alternate_ids_list(c, "ft_alternate_ids", targets, "records")
+    return [c.r + "ft_alternate_ids"]

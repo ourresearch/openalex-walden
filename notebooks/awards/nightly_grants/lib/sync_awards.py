@@ -91,7 +91,7 @@ BY_YEAR_FIELD_MAPPINGS = {"amounts_by_year.year": {"type": "integer"}, "amounts_
 BASIS_MAPPING = {"start_year_basis": {"type": "keyword"}}
 # an NIH project's old numbers (oxjob #2326, IAMHRF ask 3; notebooks/elastic/PatchAwardAlternateNumbersMapping.py maps the list as
 # funder_award_id is mapped): the API's funder_award_id filter reads the `.lower` copy, so the `lower` normalizer is required too.
-# Dynamic mapping would make the numbers text with no `.lower`. Required only once config nih_fold.alternate_ids is on.
+# Dynamic mapping would make the numbers text with no `.lower`. Required only once config alternate_ids (top-level) is on.
 ALTERNATE_IDS_FIELD_MAPPINGS = {ALTERNATE_IDS: {"type": "keyword"}, ALTERNATE_IDS + ".lower": {"type": "keyword", "normalizer": "lower"}}
 
 
@@ -100,7 +100,7 @@ def required_mappings(config):
     each list is on."""
     nih = config.get("nih_fold") or {}
     return {**AWARD_FIELD_MAPPINGS, **(BY_YEAR_FIELD_MAPPINGS if nih.get("by_year") else {}),
-            **(ALTERNATE_IDS_FIELD_MAPPINGS if nih.get("alternate_ids") else {})}
+            **(ALTERNATE_IDS_FIELD_MAPPINGS if config.get("alternate_ids") else {})}
 
 
 def mapping_mismatches(field_mapping_response, index, required=None):

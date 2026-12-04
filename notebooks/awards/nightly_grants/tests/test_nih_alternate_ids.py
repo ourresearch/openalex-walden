@@ -18,8 +18,11 @@ ALT = nih_fold.ALTERNATE_IDS
 NOTEBOOK = ROOT.parents[1] / "elastic" / "PatchAwardAlternateNumbersMapping.py"
 
 
-def fold(**settings):
-    c = RecordingC(extra=("migration_manifest",), nih=True, config={"nih_fold": {"amount": "sum", **settings}})
+def fold(alternate_ids=None, **settings):
+    config = {"nih_fold": {"amount": "sum", **settings}}
+    if alternate_ids is not None:
+        config["alternate_ids"] = alternate_ids          # top-level: one switch for every list (funder_twin's too)
+    c = RecordingC(extra=("migration_manifest",), nih=True, config=config)
     c.nih = True
     nih_fold.project(c)
     return c
@@ -35,20 +38,22 @@ def test_the_name_is_one_constant():
 
 def test_prod_config_switch():
     # the code ships first with the switch off; the one-line switch (kit step `switch`) follows the mapping run
-    assert CONFIG["nih_fold"].get("alternate_ids", False) in (False, True)
+    assert CONFIG.get("alternate_ids", False) in (False, True) and "alternate_ids" not in CONFIG["nih_fold"]
 
 
 def test_off_by_default_and_a_switch_is_a_boolean():
     c = fold()
     assert "nih_alternate_ids" not in dict(c.statements) and "NIH_ALTERNATE_IDS_SHAPE" not in c.checks
     assert nih_fold.alternate_ids_relation(c) == nih_fold.EMPTY_ALTERNATE_IDS
-    for bad in ("yes", 1, None):
-        with pytest.raises(RuntimeError, match="NIH_FOLD_SETTINGS"):
+    for bad in ("yes", 1):
+        with pytest.raises(RuntimeError, match="ALTERNATE_IDS_SETTING"):
             fold(alternate_ids=bad)
+    with pytest.raises(RuntimeError, match="NIH_FOLD_SETTINGS"):       # the old place is refused, not ignored
+        nih_fold.settings(RecordingC(config={"nih_fold": {"amount": "sum", "alternate_ids": True}}))
 
 
 def test_without_nih_pairs_the_field_is_empty_for_every_award():
-    c = RecordingC(config={"nih_fold": {"amount": "sum", "alternate_ids": True}})
+    c = RecordingC(config={"nih_fold": {"amount": "sum"}, "alternate_ids": True})
     c.nih = False                       # no NIH pair in the list tonight: the fold does not run
     assert nih_fold.alternate_ids_relation(c) == nih_fold.EMPTY_ALTERNATE_IDS
 
@@ -141,7 +146,7 @@ def test_counts_include_old_numbers_another_award_shows():
     import sqlglot
     con, run, sql = duck()
     con.execute("CREATE TABLE nih_alternate_ids AS " + sql("nih_alternate_ids"))
-    c = CountingC(extra=("migration_manifest",), nih=True, config={"nih_fold": {"amount": "sum", "alternate_ids": True}})
+    c = CountingC(extra=("migration_manifest",), nih=True, config={"nih_fold": {"amount": "sum"}, "alternate_ids": True})
     c.nih = True
     nih_fold.project(c)
     n = lambda name: con.execute("SELECT count(*) FROM " + sqlglot.transpile(
@@ -169,9 +174,9 @@ def test_payload_serves_the_list_for_its_project_and_empty_for_every_other_award
 
 def test_create_api_joins_tonights_lists_and_hashes_them_only_when_present():
     assert "c.artifact('api_payload',with_alternate_ids(template,nih_fold.alternate_ids_relation(c)))" in (ROOT / "lib/create_api.py").read_text()
-    c = FakeC(prev_cols=["id", "display_name"], config={"nih_fold": {"amount": "sum", "alternate_ids": True}})
+    c = FakeC(prev_cols=["id", "display_name"], config={"nih_fold": {"amount": "sum"}, "alternate_ids": True})
     c.sql = lambda st, params=None: Frame(cols=c.prev_cols) if "LIMIT 0" in st else Frame()
-    create_api.run(c)                   # no NIH pair tonight (c.nih unset): the empty relation, so [] on every award
+    create_api.run(c)                   # no NIH pair, no funder_twin row tonight: the empty relation, so [] on every award
     a = dict(c.artifacts)
     payload = next(q for n, q in c.artifacts if n == "api_payload")   # the first; the research flag rebuilds it with a.*
     assert payload.endswith(f"LEFT JOIN {nih_fold.EMPTY_ALTERNATE_IDS} alt ON alt.id=a.id")
@@ -196,7 +201,7 @@ def test_an_empty_list_keeps_the_hash_and_a_list_changes_it():
 
 def test_sync_refuses_until_the_list_is_mapped_with_its_lower_copy():
     from test_nightly_grants import _field_mapping
-    on, off = {"nih_fold": {"amount": "sum", "alternate_ids": True}}, {"nih_fold": {"amount": "sum"}}
+    on, off = {"nih_fold": {"amount": "sum"}, "alternate_ids": True}, {"nih_fold": {"amount": "sum"}}
     assert sync_awards.required_mappings(on)[ALT] == {"type": "keyword"}
     assert sync_awards.required_mappings(on)[ALT + ".lower"] == {"type": "keyword", "normalizer": "lower"}
     assert sync_awards.required_mappings(off) == sync_awards.AWARD_FIELD_MAPPINGS
