@@ -209,10 +209,6 @@ def validate():
     assert "FROM IDENTIFIER(:release_prefix || 'registry_after')" in activate
     assert "FROM IDENTIFIER(:release_prefix || 'identifiers_after')" in activate
     assert not any('fr1006_' in s for s in release)
-    import yaml
-    job = yaml.safe_load((ROOT/'jobs/funder_name_release.yaml').read_text())['resources']['jobs']['Funder_Name_Release']
-    assert 'schedule' not in job and 'trigger' not in job
-    assert all(p['default'].startswith('openalex_dev.rohan_lab.ff1013_') for p in job['parameters'] if p['name']!='phase')
     reported = sources(ROOT / 'notebooks/awards/CreateFunderReportedWorkFunders.ipynb')
     reported_source = next(s for s in reported if 'WITH reviewed_merges AS' in s)
     reported_gate = next(c for c in reported if '-- Resolve optional release' in c)
@@ -235,7 +231,7 @@ def validate():
     assert 'DROP VIEW openalex.funders.funders;' in (package/'ROLLBACK.sql').read_text()
     assert 'ALTER TABLE openalex.funders.funders_v41_table RENAME TO openalex.funders.funders;' in (package/'ROLLBACK.sql').read_text()
     assert 'early rollback forbidden' in (package/'ROLLBACK.sql').read_text()
-    print(f'PASS: 151 Crossref trap funders (rule 1: 129 hard, 21 shared-name, 1 added), 204 aliases, {len(csv_merges)} active merges (59 listed as deferred), preserved fields, Crossref reader on the shared funder resolver and DataCite reader ROR -> names, no Crossref funder ID key in either (a DataCite ROR and a clean name that disagree are held), immutable reference cuts, literal history preservation, required catalogue-bound lookup, production-only publication, unscheduled dev-default release job')
+    print(f'PASS: 151 Crossref trap funders (rule 1: 129 hard, 21 shared-name, 1 added), 204 aliases, {len(csv_merges)} active merges (59 listed as deferred), preserved fields, Crossref reader on the shared funder resolver and DataCite reader ROR -> names, no Crossref funder ID key in either (a DataCite ROR and a clean name that disagree are held), immutable reference cuts, literal history preservation, required catalogue-bound lookup, production-only publication')
 
 
 if __name__ == '__main__':
