@@ -475,5 +475,36 @@ print(f"ES {ES_INDEX}: {es_n:,} docs; map {new_n:,} rows")
 if es_n != new_n:
     raise Exception(f"ES {ES_INDEX} holds {es_n:,} docs but the map has {new_n:,}; re-run with full_resync=true")
 
+# COMMAND ----------
+
+# MAGIC %md #### Institutions: drop each merged-away institution's own doc from the entity index (oxjob #2890)
+# MAGIC
+# MAGIC The institution GET serves the entity index's doc first and redirects only when there is none (openalex-elastic-api
+# MAGIC `ids/views.py`), and Sync Institutions to Elasticsearch only indexes, never deletes. So an institution merged after
+# MAGIC the index was last rebuilt (a withdrawn ROR record merged into its successor by the Institutions job) kept serving
+# MAGIC its stale doc. Every loser in the map is off `institutions_api`, so its doc, if any, is stale; its redirect was
+# MAGIC written and refreshed above, before the delete. Most ids have no doc: a 404 is the normal answer (on 4 Dec 2026
+# MAGIC the index held exactly the 151,035 institutions_api rows, so none of the 1,382 losers then had one). It runs every
+# MAGIC time, before the checkpoint below, so a failed run retries it.
+
+# COMMAND ----------
+
+if ENTITY == "institutions":
+    ENTITY_INDEX = "institutions"  # alias of the live institutions index (notebooks/elastic/sync_institutions.py)
+    loser_ids = [f"{URL}{r.id}" for r in spark.table(CFG["map"]).select("id").collect()]  # ~1.5K ids
+    n_gone = 0
+    for ok, info in helpers.streaming_bulk(
+            client, ({"_op_type": "delete", "_index": ENTITY_INDEX, "_id": i} for i in loser_ids),
+            chunk_size=2000, raise_on_error=False, raise_on_exception=False):
+        if ok:
+            n_gone += 1
+        elif info.get("delete", {}).get("status") != 404:
+            raise Exception(f"ES delete failure on {ENTITY_INDEX}: {info}")
+    if n_gone:
+        client.indices.refresh(index=ENTITY_INDEX)
+    print(f"ES {ENTITY_INDEX}: {n_gone:,} stale docs of merged-away institutions deleted ({len(loser_ids):,} losers checked)")
+
+# COMMAND ----------
+
 spark.table(CFG["map"]).write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(CFG["synced"])
 print(f"{CFG['synced']} updated")
