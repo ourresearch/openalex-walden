@@ -36,7 +36,9 @@ POPULATION = "openalex.pdf.reparse_campaign_2883_population"
 PATCHED_SINCE = "2026-12-04T06:00:00Z"  # a good parse after this already has the fix
 BATCH_SIZE = 500_000            # drains of 700K+ died of driver OOM (oxjobs #789, #2192)
 FIRST_BATCH = 2_883_001         # 2883000 = the #2883 pilot; earlier campaigns used 1-90
-MAX_WORKERS = 400
+MAX_WORKERS = 600               # = 60 GROBID tasks x 10 engines. At 400, wave 1 ran ~2,600 parses/min with GROBID CPU
+                                # at ~37% (each request ~9 s, so the client sets the pace); #1646's drains ran 600
+                                # (oxjob #2883, 4 Dec)
 
 def in_quiet_window(now):
     # A 500K drain takes 3-4 h (oxjob #2883 wave 1: ~18 min of candidate resolution, then 2,000-3,000 parses a
