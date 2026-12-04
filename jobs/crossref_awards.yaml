@@ -16,3 +16,38 @@ resources:
       permissions:
         - user_name: casey@ourresearch.org
           level: IS_OWNER
+  jobs:
+    # Runs the pipeline above once a day, then adds its awards to openalex_awards_raw. Moved into the bundle from the hand-made
+    # job 74465604218497 (Casey's name), so it runs as the bundle's service principal (Casey's review, Dec 2026). Same tasks,
+    # tags and daily slot: the hand-made job ran at 04:53 UTC every day.
+    Crossref_Awards:
+      name: Crossref Awards
+      tags: {area: funding, stage: grants, source: "crossref"}
+      schedule:
+        quartz_cron_expression: "0 53 4 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: Crossref_Awards
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.crossref_awards.id}
+            full_refresh: false
+        - task_key: Crossref_Awards_Insert
+          depends_on:
+            - task_key: Crossref_Awards
+          notebook_task:
+            notebook_path: notebooks/awards/InsertCrossrefAwardsToRaw
+            source: GIT
+          environment_key: Default
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
