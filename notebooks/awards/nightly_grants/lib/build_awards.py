@@ -13,6 +13,7 @@ import registry_twin   # 11-10: funder-feed records twinned by the funder's Cros
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
 import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
+import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
     return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
@@ -356,7 +357,7 @@ def plan(c):
         # SHELL_TO_SERVED_SHELL_SAME_NUMBER: shell loser -> target that is served today (pinned awards) but has no direct observation.
         DOI_CLASS,SHELL_CLASS='DOI_EQUALS_TARGET_DOI','SHELL_TO_SERVED_SHELL_SAME_NUMBER'
         doi_classes=f"({literal(DOI_CLASS)},{literal(PUBLIC_DOI_CLASS)})"
-        c.zero('MIGRATION_EVIDENCE_CLASS',f"SELECT * FROM {mm} WHERE NOT COALESCE(evidence_class IN ('EXACT_FUNDER_NUMBER_SINGLE_TARGET_AGREEING',{literal(DOI_CLASS)},{literal(SHELL_CLASS)}) OR evidence_class IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES)))},false)")
+        c.zero('MIGRATION_EVIDENCE_CLASS',f"SELECT * FROM {mm} WHERE NOT COALESCE(evidence_class IN ('EXACT_FUNDER_NUMBER_SINGLE_TARGET_AGREEING',{literal(DOI_CLASS)},{literal(SHELL_CLASS)}) OR evidence_class IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES))+funder_moved.classes(c))},false)")
         # op23: the manifest is idempotent. A pair whose loser is ALREADY REDIRECTED (by an earlier release, accepted or dev-abandoned after
         # APPLYING) is 'applied': it must already resolve to the manifest target (else MIGRATION_APPLIED_MISMATCH) and is excluded from the
         # loser/target gates and from this release's retirements. Only 'pending' pairs are retired here.
@@ -369,9 +370,10 @@ def plan(c):
         mm=uk_lineage.filter(c,mm)
         mm=registry_twin.filter(c,mm)   # registry-twin pairs failing their proof are held (registry_twin.py)
         mm=funder_twin.filter(c,mm)   # paper-side copies into the funder's record: held pairs never reach the gates (funder_twin.py)
+        mm=funder_moved.filter(c,mm)   # funder-moved pairs failing their proof are held (funder_moved.py)
         # loser: allocated by a registry release (origin NEW, id >= 9e9), never published, an ACTIVE entity, bound in this release, no NATIVE key
         c.zero('MIGRATION_LOSER_NEVER_PUBLIC',f"""SELECT m.* FROM {mm} m LEFT JOIN {r}entities_allocated e ON e.stable_id=m.loser_id
-          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES)))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
+          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES))+funder_moved.classes(c))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
         c.zero('MIGRATION_LOSER_ACTIVE_ENTITY',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}entities_allocated e ON e.stable_id=m.loser_id AND e.status='ACTIVE'")
         c.zero('MIGRATION_LOSER_BOUND',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}bindings b ON b.stable_id=m.loser_id")
         c.zero('MIGRATION_LOSER_NO_NATIVE',f"SELECT m.* FROM {mm} m JOIN {p}award_keys k ON k.stable_id=m.loser_id AND k.key_type='NATIVE' WHERE m.evidence_class NOT IN ({literal(DOI_CLASS)},{literal(PUBLIC_DOI_CLASS)},{literal(uk_lineage.LINEAGE_TWIN_CLASS)}){nih_fold.native_loser_exempt(c,'m')}")
@@ -389,13 +391,13 @@ def plan(c):
         # target: independently ACTIVE, bound, with a direct observation, same canonical funder (both sides must be present in the plan)
         c.zero('MIGRATION_TARGET_ACTIVE',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}entities_allocated e ON e.stable_id=m.target_id AND e.status='ACTIVE'")
         c.zero('MIGRATION_TARGET_BOUND',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}bindings b ON b.stable_id=m.target_id")
-        c.zero('MIGRATION_TARGET_DIRECT',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}resolved_observations b ON b.stable_id=m.target_id AND b.is_direct WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,(SHELL_CLASS,PUBLIC_SHELL_CLASS),shell_target=True))}")
+        c.zero('MIGRATION_TARGET_DIRECT',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}resolved_observations b ON b.stable_id=m.target_id AND b.is_direct WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,(SHELL_CLASS,PUBLIC_SHELL_CLASS),shell_target=True)+funder_moved.classes(c))}")
         # shell-class proof: loser is a SHELL, target is served today (pinned awards relation) and is not retired by the rule in this release.
         c.zero('MIGRATION_SHELL_TARGET_SERVED',f"""SELECT m.* FROM {mm} m LEFT JOIN awards_v a ON a.id=m.target_id LEFT JOIN {r}ownership_plan o ON o.stable_id=m.loser_id
           WHERE m.evidence_class={literal(SHELL_CLASS)} AND NOT COALESCE(a.id IS NOT NULL AND o.entity_kind='SHELL',false)""")
         c.zero('MIGRATION_SHELL_TARGET_RETIRED',f"SELECT m.* FROM {mm} m JOIN {r}retirements_rule t ON t.old_id=m.target_id WHERE m.evidence_class={literal(SHELL_CLASS)}")
         c.zero('MIGRATION_SAME_FUNDER',f"""SELECT m.* FROM {mm} m LEFT JOIN {r}ownership_plan a ON a.stable_id=m.loser_id LEFT JOIN {r}ownership_plan b ON b.stable_id=m.target_id
-          WHERE {nih_fold.exempt_where(c,'a.stable_id IS NULL OR b.stable_id IS NULL OR a.funder_id IS NULL OR NOT (a.funder_id <=> b.funder_id)',nih_fold.pair_same_funder_exempt(c,'m'))}""")
+          WHERE {funder_moved.exempt_pairs(c,nih_fold.exempt_where(c,'a.stable_id IS NULL OR b.stable_id IS NULL OR a.funder_id IS NULL OR NOT (a.funder_id <=> b.funder_id)',nih_fold.pair_same_funder_exempt(c,'m')),'m')}""")
         c.zero('MIGRATION_CONFLICT_WITH_RULE',f"SELECT m.* FROM {mm} m JOIN {r}retirements_rule_proposed t ON t.old_id=m.loser_id WHERE t.canonical_id<>m.target_id")   # proposals: a held shell still conflicts
         c.artifact('retirements_manifest',f"SELECT DISTINCT loser_id old_id,target_id canonical_id,evidence_class FROM {mm}")
     # 11-23: a grant-DOI grant that is a funder's own grant under another number (same funder, same DOI) retires into it (registry_twin.py)
@@ -409,11 +411,13 @@ def plan(c):
     c.zero('RETIREMENT_CHAIN',f'SELECT r.* FROM {r}retirements r JOIN {r}retirements t ON t.old_id=r.canonical_id')
     c.zero('RETIREMENT_UNIQUE',f'SELECT old_id FROM {r}retirements GROUP BY old_id HAVING count(DISTINCT canonical_id)<>1')
     same_funder=nih_fold.exempt_where(c,"a.funder_id IS NULL OR a.funder_id<>b.funder_id",nih_fold.same_funder_exempt(c,"t"))
+    if funder_moved.enabled(c):   # a funder-moved pair retires into another funder's grant by definition (funder_moved.py)
+        same_funder=f"({same_funder}){funder_moved.retirement_exempt(c,'t')}"
     if registry_twin.number_twin_exempt(c,"t"):   # shape 1b: a funderless grant DOI into its prefix owner's grant (registry_twin.py)
         same_funder=f"({same_funder}){registry_twin.number_twin_exempt(c,'t')}"
     c.zero('RETIREMENT_SAME_FUNDER',f'SELECT t.* FROM {r}retirements t JOIN {r}ownership_plan a ON a.stable_id=t.old_id JOIN {r}ownership_plan b ON b.stable_id=t.canonical_id WHERE {same_funder}')
     # op24: a manifest pair of the shell class is the one sanctioned retirement into a non-direct (served) target.
-    shell_exempt=(f" LEFT ANTI JOIN {r}retirements_manifest s ON s.old_id=t.old_id AND s.canonical_id=t.canonical_id AND s.evidence_class IN {tuple_sql(nih_fold.with_class(c,('SHELL_TO_SERVED_SHELL_SAME_NUMBER',PUBLIC_SHELL_CLASS),shell_target=True))}"
+    shell_exempt=(f" LEFT ANTI JOIN {r}retirements_manifest s ON s.old_id=t.old_id AND s.canonical_id=t.canonical_id AND s.evidence_class IN {tuple_sql(nih_fold.with_class(c,('SHELL_TO_SERVED_SHELL_SAME_NUMBER',PUBLIC_SHELL_CLASS),shell_target=True)+funder_moved.classes(c))}"
                   if c.has_extra('migration_manifest') else '')
     c.zero('RETIREMENT_DIRECT_TARGET',f"SELECT t.* FROM {r}retirements t LEFT ANTI JOIN {r}resolved_observations b ON b.stable_id=t.canonical_id AND b.is_direct"+shell_exempt)
     c.artifact('bindings_final',f"SELECT b.* EXCEPT(stable_id),b.stable_id original_terminal_id,coalesce(t.canonical_id,b.stable_id) stable_id FROM {r}bindings b LEFT JOIN {r}retirements t ON t.old_id=b.stable_id")

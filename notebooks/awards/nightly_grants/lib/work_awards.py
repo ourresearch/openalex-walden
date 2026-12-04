@@ -8,6 +8,7 @@ its own entity) last — so papers keep linking to the family's newest-year reco
 DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders')"   # legacy is_registry = provenance NOT IN
 import list_legs
 import nih_fold
+import funder_moved
 from stable_award_ids import generic_sql
 
 # Crossref's own test and demo members (oxjob #2827): 7822 "Test accounts" (10.18810, 10.9876, 10.5555, 10.88888) and 17333
@@ -181,6 +182,7 @@ def run(c):
     import funder_twin
     funder_twin.link_conservation(c)
     nih_fold.link_conservation(c)
+    funder_moved.link_conservation(c)
     funded_outputs(c)
 
 

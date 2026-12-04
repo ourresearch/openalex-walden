@@ -132,8 +132,9 @@ def test_without_nih_pairs_build_is_byte_identical(extra):
     old = render(BASE / "build_awards.py", extra=extra)
     new = render(ROOT / "lib" / "build_awards.py", extra=extra)
     # the probe is the only statement the fold adds without NIH pairs; drop it on both sides (once the fold is on main, HEAD has it too)
-    # funder_twin.py's probe likewise
-    def strip(c): return [no_lineage(s) for s in c.statements if "NIH_PROJECT_YEAR_FOLD' LIMIT 1" not in s[1] and "PUBLIC_SHELL_FUNDER_TWIN' LIMIT 1" not in s[1]]
+    # funder_twin.py's and funder_moved.py's probes likewise (without their pairs they add nothing else: test_funder_moved.py)
+    def strip(c): return [no_lineage(s) for s in c.statements if "NIH_PROJECT_YEAR_FOLD' LIMIT 1" not in s[1]
+                          and "PUBLIC_SHELL_FUNDER_TWIN' LIMIT 1" not in s[1] and "FUNDER_MOVED_SAME_NUMBER' LIMIT 1" not in s[1]]
     assert four_tier_free(created_date_free(strip(new))) == four_tier_free(created_date_free(strip(old)))
 
 
