@@ -87,63 +87,83 @@ def launch_drain(reason):
 
 # COMMAND ----------
 
+# Destructive-change guard (oxjob #2883): a campaign parse that drops a PDF's authors, affiliations, funders or abstract
+# to nothing gets its old parse row re-appended, so the PDF keeps its old metadata and gives up the re-parse. (In the
+# pilot every such case was a #2367 thesis TEI, now left out of the population; the guard is the net for the rest.)
+# Once a day, 00:00-02:30 UTC, before the 03:00 UTC End 2 End: it checks parses from earlier UTC days only, because
+# pdf_works ties rows of one url written the same UTC day, so a re-append holds only on a later day than the parse.
+# It runs even while a drain is active (blind appends don't conflict), and a failure is logged, not raised: the
+# campaign goes on and the job's daily check reads this table.
+GUARD = "openalex.pdf.reparse_campaign_2883_guard"
+OLD_HEADER = "openalex.pdf.reparse_campaign_2883_old_header"
+CAMPAIGN_START = "2026-12-04T05:00:00Z"
+
+def run_guard(now):
+    today = now.strftime("%Y-%m-%dT00:00:00Z")
+    lower = max(CAMPAIGN_START, (now - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z"))
+    spark.sql(f"CREATE TABLE IF NOT EXISTS {GUARD} (source_pdf_id STRING, new_s3_key STRING, reason STRING, guarded_at TIMESTAMP)")
+    if scalar(f"SELECT COUNT(*) FROM {GUARD} WHERE guarded_at >= '{today}'"):
+        print("guard: already ran today")
+        return
+    spark.sql(f"""
+    CREATE OR REPLACE TEMP VIEW guard_new AS
+    WITH new AS (
+        SELECT g.source_pdf_id, g.s3_key, g.xml_content AS x
+        FROM openalex.pdf.grobid_processing_results g
+        JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key != p.old_s3_key
+        LEFT ANTI JOIN {GUARD} d ON d.source_pdf_id = g.source_pdf_id
+        WHERE g.created_date >= '{lower}' AND g.created_date < '{today}' AND g.status = 'success'
+        QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id ORDER BY g.created_date DESC) = 1
+    ),
+    counts AS (
+        SELECT source_pdf_id, s3_key,
+          regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<author[ >]') AS authors,
+          regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<affiliation[ >]') AS affs,
+          regexp_count(x, '<funder[ >]') AS funders,
+          length(trim(regexp_replace(regexp_extract(x, '(?s)<abstract[^>]*>(.*?)</abstract>', 1), '<[^>]+>', ''))) > 0 AS abstract
+        FROM new
+    )
+    SELECT c.source_pdf_id, c.s3_key AS new_s3_key,
+           concat_ws(',', CASE WHEN o.old_authors > 0 AND c.authors = 0 THEN 'authors' END,
+                          CASE WHEN o.old_affs > 0 AND c.affs = 0 THEN 'affiliations' END,
+                          CASE WHEN o.old_funders > 0 AND c.funders = 0 THEN 'funders' END,
+                          CASE WHEN o.old_abstract AND NOT c.abstract THEN 'abstract' END) AS reason
+    FROM counts c JOIN {OLD_HEADER} o USING (source_pdf_id)
+    """)
+    spark.sql("CREATE OR REPLACE TABLE openalex.transient.reparse_campaign_2883_guard_run AS SELECT * FROM guard_new")
+    run = "openalex.transient.reparse_campaign_2883_guard_run"
+    n_checked = scalar(f"SELECT COUNT(*) FROM {run}")
+    n_hits = scalar(f"SELECT COUNT(*) FROM {run} WHERE reason != ''")
+    if n_hits:
+        spark.sql(f"""
+        INSERT INTO openalex.pdf.grobid_processing_results
+        SELECT g.id, g.status, g.source_pdf_id, g.url, g.native_id, g.native_id_namespace, g.s3_key, g.s3_path,
+               g.xml_content, g.error_message, current_timestamp()
+        FROM openalex.pdf.grobid_processing_results g
+        JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key = p.old_s3_key
+        JOIN (SELECT source_pdf_id FROM {run} WHERE reason != '') h ON h.source_pdf_id = g.source_pdf_id
+        WHERE g.status IN ('success', 'success - cached response')
+          AND g.created_date >= '2026-08-01' AND g.created_date < '{PATCHED_SINCE}'
+        QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id ORDER BY g.created_date DESC) = 1
+        """)
+    # Every checked PDF is logged (reason '' = kept), so a later run skips it.
+    spark.sql(f"INSERT INTO {GUARD} SELECT source_pdf_id, new_s3_key, reason, current_timestamp() FROM {run}")
+    print(f"guard: checked {n_checked:,} campaign parses from {lower} to {today}; {n_hits:,} dropped "
+          "authors/affiliations/funders/abstract and got their old row re-appended")
+
+now = datetime.now(timezone.utc)
+if now.hour < 2 or (now.hour == 2 and now.minute < 30):
+    try:
+        run_guard(now)
+    except Exception as e:  # logged, not raised: see above
+        print(f"guard FAILED (campaign continues): {e!r}")
+
+# COMMAND ----------
+
 active = list(w.jobs.list_runs(job_id=PARSE_PDFS_JOB_ID, active_only=True))
 if active:
     print(f"Parse PDFs run {active[0].run_id} active — nothing to do")
     dbutils.notebook.exit("active")
-
-# COMMAND ----------
-
-# Destructive-change guard (oxjob #2883): GROBID's header output flips all-or-nothing on ~3% of re-parses each way.
-# A campaign parse that drops a PDF's authors, affiliations, funders or abstract to nothing gets its old parse row
-# re-appended (fresh created_date, so it wins downstream again); the PDF keeps its old metadata and gives up the
-# re-parse. Runs every tick, quiet window too, so a drain that ends before the 03:00 UTC End 2 End is guarded first.
-GUARD = "openalex.pdf.reparse_campaign_2883_guard"
-OLD_HEADER = "openalex.pdf.reparse_campaign_2883_old_header"
-CAMPAIGN_START = "2026-12-04T05:00:00Z"
-spark.sql(f"CREATE TABLE IF NOT EXISTS {GUARD} (source_pdf_id STRING, new_s3_key STRING, reason STRING, guarded_at TIMESTAMP)")
-spark.sql(f"""
-CREATE OR REPLACE TEMP VIEW guard_new AS
-WITH new AS (
-    SELECT g.source_pdf_id, g.s3_key, g.xml_content AS x
-    FROM openalex.pdf.grobid_processing_results g
-    JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key != p.old_s3_key
-    LEFT ANTI JOIN {GUARD} d ON d.source_pdf_id = g.source_pdf_id
-    WHERE g.created_date >= '{CAMPAIGN_START}' AND g.status = 'success'
-    QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id ORDER BY g.created_date DESC) = 1
-),
-counts AS (
-    SELECT source_pdf_id, s3_key,
-      regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<author[ >]') AS authors,
-      regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<affiliation[ >]') AS affs,
-      regexp_count(x, '<funder[ >]') AS funders,
-      length(trim(regexp_replace(regexp_extract(x, '(?s)<abstract[^>]*>(.*?)</abstract>', 1), '<[^>]+>', ''))) > 0 AS abstract
-    FROM new
-)
-SELECT c.source_pdf_id, c.s3_key AS new_s3_key,
-       concat_ws(',', CASE WHEN o.old_authors > 0 AND c.authors = 0 THEN 'authors' END,
-                      CASE WHEN o.old_affs > 0 AND c.affs = 0 THEN 'affiliations' END,
-                      CASE WHEN o.old_funders > 0 AND c.funders = 0 THEN 'funders' END,
-                      CASE WHEN o.old_abstract AND NOT c.abstract THEN 'abstract' END) AS reason
-FROM counts c JOIN {OLD_HEADER} o USING (source_pdf_id)
-""")
-spark.sql("CREATE OR REPLACE TEMP VIEW guard_hits AS SELECT * FROM guard_new WHERE reason != ''").cache()
-n_hits = scalar("SELECT COUNT(*) FROM guard_hits")
-if n_hits:
-    spark.sql(f"""
-    INSERT INTO openalex.pdf.grobid_processing_results
-    SELECT g.id, g.status, g.source_pdf_id, g.url, g.native_id, g.native_id_namespace, g.s3_key, g.s3_path,
-           g.xml_content, g.error_message, current_timestamp()
-    FROM openalex.pdf.grobid_processing_results g
-    JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key = p.old_s3_key
-    JOIN guard_hits h ON h.source_pdf_id = g.source_pdf_id
-    WHERE g.status IN ('success', 'success - cached response')
-      AND g.created_date >= '2026-08-01' AND g.created_date < '{PATCHED_SINCE}'
-    QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id, g.url ORDER BY g.created_date DESC) = 1
-    """)
-# Every checked PDF is logged (reason '' = kept), so the next tick skips it.
-spark.sql(f"INSERT INTO {GUARD} SELECT source_pdf_id, new_s3_key, reason, current_timestamp() FROM guard_new")
-print(f"guard: {n_hits:,} campaign parses dropped authors/affiliations/funders/abstract; old rows re-appended")
 
 # COMMAND ----------
 
@@ -172,6 +192,7 @@ if queue_n > 0:
         SELECT 1 FROM {LEDGER} c
         JOIN openalex.pdf.grobid_processing_results g ON g.source_pdf_id = c.source_pdf_id
         WHERE c.source_pdf_id = q.source_pdf_id AND c.batch >= {FIRST_BATCH} AND g.created_date >= c.queued_at
+          AND g.created_date >= '{CAMPAIGN_START}'
           AND (g.status LIKE 'success%' OR coalesce(g.error_message, '') RLIKE '^HTTP error:? ?(400|404|413|422)')
     )
     """)
