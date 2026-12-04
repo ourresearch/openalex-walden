@@ -33,6 +33,8 @@
 # MAGIC class) is held, `pinned_by_another_job`; so is a repository copy of the article that carries a notice's DOI
 # MAGIC (`repo_copy_of_article`: not PMC or Europe PMC; its title does not read as a notice while the notice's Crossref title
 # MAGIC does, or it is dated over a month before the notice). On the 4 Dec stage these were 8 + 4 of 115 records to move.
+# MAGIC A record sharing a DOI / PMID with a `doi_stays_on_work` record on the same work is held `shares_key_with_held` too
+# MAGIC (4 more on the 4 Dec stage: a notice's PMC / Europe PMC / DataCite copies whose PubMed record stays).
 # MAGIC
 # MAGIC - `stage`    build `target_table` (one row per record) and print the plan; refuses a target with executed rows.
 # MAGIC - `execute`  dry run; `confirm = yes`, outside 02:00-09:00 UTC: freeze `<target>_audit` and `<target>_map_audit`, then
@@ -192,10 +194,35 @@ if MODE == "stage":
                AND r.native_id NOT LIKE 'oai:europepmc.org:%' AND NOT COALESCE(l.title RLIKE {NOTICE_TITLE}, FALSE)
                AND (c.titled_notice OR l.published_date < date_sub(c.published_date, 31)))
       ),
+      -- (2026-12-01) DOIs carried by records that stay on the work (not candidates to move): execute deletes the work's map
+      -- rows keyed by a moving record's DOI, so a moving record carrying one of these would take the article's DOI rows with
+      -- it (on 1 Dec, 166 PubMed comments in the plan carried the DOI of the work's own Crossref record).
+      staying_dois AS (
+        SELECT DISTINCT p.work_id, l.doi_clean
+        FROM {REGISTRY} p
+        JOIN live l ON l.provenance = p.provenance AND l.native_id_namespace = p.native_id_namespace
+                   AND l.native_id = p.native_id
+        LEFT ANTI JOIN rec r ON r.provenance = p.provenance AND r.native_id_namespace = p.native_id_namespace
+                            AND r.native_id = p.native_id AND r.old_work_id = p.work_id
+        WHERE p.work_id IN (SELECT old_work_id FROM rec) AND l.doi_clean IS NOT NULL
+      ),
+      -- (2026-12-04) records held because their DOI stays on the work (`doi_stays_on_work`, below); their keys hold the
+      -- records that share them (a notice's PMC / Europe PMC / DataCite copies carrying its PMID), as for the other holds:
+      -- moving those alone splits the notice, and on the 4 Dec stage 3 of the 4 would have re-filed on a dead work id.
+      dsw AS (
+        SELECT DISTINCT r.provenance, r.native_id_namespace, r.native_id
+        FROM rec r
+        JOIN live l ON l.provenance = r.provenance AND l.native_id_namespace = r.native_id_namespace
+                   AND l.native_id = r.native_id
+        JOIN staying_dois sd ON sd.work_id = r.old_work_id AND sd.doi_clean = l.doi_clean
+        LEFT ANTI JOIN pm_doi_notice q ON q.provenance = r.provenance AND q.native_id_namespace = r.native_id_namespace
+                                      AND q.native_id = r.native_id
+      ),
       held_keys AS (
         SELECT DISTINCT ak.work_id, ak.ns, ak.id
         FROM ak LEFT SEMI JOIN (SELECT provenance, native_id_namespace, native_id FROM held1
-                                UNION SELECT provenance, native_id_namespace, native_id FROM held3) h
+                                UNION SELECT provenance, native_id_namespace, native_id FROM held3
+                                UNION SELECT provenance, native_id_namespace, native_id FROM dsw) h
           ON h.provenance = ak.provenance AND h.native_id_namespace = ak.native_id_namespace AND h.native_id = ak.native_id
       ),
       held2 AS (
@@ -225,18 +252,6 @@ if MODE == "stage":
         WHERE a.work_id IN (SELECT id FROM notice_primary)
           AND (a.other_first IS NULL OR NOT a.other_first < a.notice_first)
       ),
-      -- (2026-12-01) DOIs carried by records that stay on the work (not candidates to move): execute deletes the work's map
-      -- rows keyed by a moving record's DOI, so a moving record carrying one of these would take the article's DOI rows with
-      -- it (on 1 Dec, 166 PubMed comments in the plan carried the DOI of the work's own Crossref record).
-      staying_dois AS (
-        SELECT DISTINCT p.work_id, l.doi_clean
-        FROM {REGISTRY} p
-        JOIN live l ON l.provenance = p.provenance AND l.native_id_namespace = p.native_id_namespace
-                   AND l.native_id = p.native_id
-        LEFT ANTI JOIN rec r ON r.provenance = p.provenance AND r.native_id_namespace = p.native_id_namespace
-                            AND r.native_id = p.native_id AND r.old_work_id = p.work_id
-        WHERE p.work_id IN (SELECT old_work_id FROM rec) AND l.doi_clean IS NOT NULL
-      ),
       t AS (
         SELECT r.provenance, r.native_id_namespace, r.native_id, IF(q.native_id IS NULL, l.doi_clean, NULL) AS doi_clean,
                (q.native_id IS NOT NULL) AS by_pmid_only, l.pmid, l.title, r.old_work_id,
@@ -248,15 +263,15 @@ if MODE == "stage":
                                    AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
                     THEN 'carries_target_id'
                     WHEN h3.native_id IS NOT NULL THEN h3.reason
-                    WHEN EXISTS (SELECT 1 FROM held2 h WHERE h.provenance = r.provenance
-                                   AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
-                    THEN 'shares_key_with_held'
                     -- its DOI belongs to a record that stays (the article's, on a PubMed comment): moving it would delete
                     -- the article's DOI rows, and the nightly would bind it back by that DOI. A by_pmid_only record keeps
                     -- the DOI rows (its doi_clean is staged NULL) and MapWorkIds matches it without the DOI.
-                    WHEN q.native_id IS NULL AND EXISTS (SELECT 1 FROM staying_dois sd WHERE sd.work_id = r.old_work_id
-                                                           AND sd.doi_clean = l.doi_clean)
-                    THEN 'doi_stays_on_work' END AS hold_reason
+                    WHEN EXISTS (SELECT 1 FROM dsw h WHERE h.provenance = r.provenance
+                                   AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
+                    THEN 'doi_stays_on_work'
+                    WHEN EXISTS (SELECT 1 FROM held2 h WHERE h.provenance = r.provenance
+                                   AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
+                    THEN 'shares_key_with_held' END AS hold_reason
         FROM rec r
         JOIN live l ON l.provenance = r.provenance AND l.native_id_namespace = r.native_id_namespace
                    AND l.native_id = r.native_id
