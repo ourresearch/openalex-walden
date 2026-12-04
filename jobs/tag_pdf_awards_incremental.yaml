@@ -2,6 +2,7 @@ resources:
   jobs:
     Tag_Pdf_Awards_Incremental:
       name: Tag Pdf Awards Incremental
+      tags: {area: funding, stage: claims, source: "paper-text"}
       # oxjob #1358: runs take 0.5-4 h (one 7.5 h, one 19 h in the 25 runs to 20 Nov 2026). It starts 06:00 UTC daily; a run that
       # outlives 23 h is stopped before the next start, a failure emails, and a run past 6 h sends one duration warning.
       email_notifications:

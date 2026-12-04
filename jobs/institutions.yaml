@@ -40,3 +40,7 @@ resources:
       queue:
         enabled: true
       performance_target: PERFORMANCE_OPTIMIZED
+      tags:
+        area: institutions
+        stage: ingest
+        source: ror
