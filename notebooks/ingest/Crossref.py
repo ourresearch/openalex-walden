@@ -31,6 +31,16 @@ PDB_COMPONENT_SQL = ("coalesce(type = 'component' AND lower(native_id) RLIKE '^1
 # "Correction"]). Keeping only title[0] gave the notice its article's exact title, so the type cascade
 # typed it article and title keys joined it to the article. Lowercase, exact match on the trimmed element.
 NOTICE_TITLE_ELEMENTS = ["correction", "retraction", "expression of concern"]
+# oxjob #2800: Crossref keeps a generation mark in the author's own `suffix` field (given "Thomas E.", family
+# "Van Metre", suffix "Jr."), and the printed name was built from given + family alone, so a father and son on one paper
+# both read "Thomas E. Van Metre" and could be neither matched nor curated apart (W4240169136). A suffix that is a
+# generation mark now ends the name. The field also carries degrees, titles, initials and junk ("PhD", "Dr.", "M.",
+# "join(' '"): those stay out. So do Senior, 2nd/3rd/4th, Jun., Filho and Neto: nameparser 2.1.0 (author_key, in the
+# dlt_utils wheel) reads them as the surname, while every mark below keeps author_key unchanged (upper case too:
+# "JÚNIOR"; `u` makes Java's case folding Unicode-aware). Size (4 Dec 2026): 901,986 marked author entries, 851,444
+# DOIs with a mark kept. Existing records change only when re-fed (oxjob #2800 PLAN.md). Revert: in
+# create_author_struct use author["name"] again, then re-feed the same DOIs with a later `indexed` date.
+GENERATIONAL_SUFFIX_RE = r"(?iu)^(jr|jnr|junior|júnior|sr|snr|ii|iii|iv)[.]?$"
 # oxjob #2160: J-STAGE registrants (JSME, JSRT, Japanese Urological Association, ...) deposit the only title in
 # original-title and leave title empty or [""]: 506,419 records, 503,329 visible works served no title (11 Nov 2026).
 # When no title element has text, the first original-title element with text is the title. A record with any
@@ -245,12 +255,35 @@ def affiliation_string(aff):
         F.concat_ws(", ", F.regexp_replace(name, r"[\s,;]+$", ""), F.array_join(new_places, ", "))
     ).otherwise(name)
 
+def generation_mark_key(col):
+    """A generation mark's spelling-free form, so "Junior" and "Jr." read as one mark (oxjob #2800)."""
+    k = F.regexp_replace(F.lower(col), r"\.$", "")
+    return F.regexp_replace(F.regexp_replace(k, r"^(jnr|junior|júnior)$", "jr"), r"^snr$", "sr")
+
+def author_name(author):
+    """Crossref's own `name` (organisations, consortia), else NULL as before, except for a person whose `suffix` is a
+    generation mark: then given, family and the mark ("Thomas E. Van Metre Jr."; oxjob #2800, GENERATIONAL_SUFFIX_RE).
+    A family that already ends with that mark, in any spelling ("Smith Jr," or "Smith Junior" + "Jr."), keeps its name.
+    Downstream, a NULL name is read as given + family (dlt_utils _enrich_author, CreateWorksBase), so only the marked
+    authors change; `base` is built the same way, so the name without its mark is exactly the name served before (the
+    claims fallback in ApplyWorkAuthorCurations relies on it)."""
+    suffix = F.regexp_replace(author["suffix"], r"^[\s,]+|[\s,]+$", "")
+    base = F.trim(F.concat_ws(" ", author["given"], author["family"]))
+    last_word = F.element_at(F.split(F.regexp_replace(base, r"[\s,]+$", ""), r"[\s,]+"), -1)
+    return F.when(
+        (F.coalesce(F.trim(author["name"]), F.lit("")) == "")
+        & (F.coalesce(F.trim(author["family"]), F.lit("")) != "")
+        & F.coalesce(suffix.rlike(GENERATIONAL_SUFFIX_RE), F.lit(False))
+        & (generation_mark_key(last_word) != generation_mark_key(suffix)),
+        F.concat_ws(" ", base, suffix),
+    ).otherwise(author["name"])
+
 def create_author_struct(author):
     """Transform raw Crossref author to normalized author struct."""
     return F.struct(
         F.substring(author["given"], 0, MAX_AUTHOR_NAME_LENGTH).alias("given"),
         F.substring(author["family"], 0, MAX_AUTHOR_NAME_LENGTH).alias("family"),
-        F.substring(author["name"], 0, MAX_AUTHOR_NAME_LENGTH).alias("name"),
+        F.substring(author_name(author), 0, MAX_AUTHOR_NAME_LENGTH).alias("name"),  # oxjob #2800
         F.regexp_extract(
             author["ORCID"], r"(\d{4}-\d{4}-\d{4}-\d{3}[\dXx])", 1
         ).alias("orcid"),
