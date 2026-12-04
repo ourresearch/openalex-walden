@@ -977,7 +977,7 @@ WHERE ka.award_key = '';
 -- American Heart Association files NIH's numbers under AHA too. A number leaves a funder only when a judge reading the text
 -- says another organisation issued it. It is asked only about the numbers this rule flags: nothing backs this funder (its own
 -- grant records, its number format, or its name the nearest before the number), and another funder the same text names holds
--- the number in its own records or fits its format, the two not ancestor and descendant in the funder lineage. Rules alone
+-- the number in its own records or fits its format (a parent or child of this funder only by format). Rules alone
 -- stalled at ~90% right on four blind checks (#2205 ACCEPTANCE test 1b); the judge is step 3c's pattern.
 CREATE OR REPLACE TABLE openalex.pdf.award_number_candidates_run AS
 WITH c AS (
@@ -1006,19 +1006,26 @@ unbacked AS (
     AND x.all_sections = c.all_sections AND x.named_id = c.funder_id
 ),
 others AS (
-  SELECT DISTINCT u.work_id, u.funder_id, u.funder_award_id, u.all_sections, u.p, n.funder_id_numeric AS claimant
+  SELECT DISTINCT u.work_id, u.funder_id, u.funder_award_id, u.all_sections, u.p, n.funder_id_numeric AS claimant,
+    (l1.funder_id IS NOT NULL OR l2.funder_id IS NOT NULL) AS in_lineage
   FROM unbacked u
   JOIN (SELECT DISTINCT work_id, all_sections, funder_id_numeric FROM named) n
     ON n.work_id = u.work_id AND n.all_sections = u.all_sections AND n.funder_id_numeric <> u.funder_id
-  LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l1 ON l1.funder_id = u.funder_id AND l1.ancestor_id = n.funder_id_numeric
-  LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l2 ON l2.funder_id = n.funder_id_numeric AND l2.ancestor_id = u.funder_id
+  LEFT JOIN openalex.funders.funder_resolver_lineage l1 ON l1.funder_id = u.funder_id AND l1.ancestor_id = n.funder_id_numeric
+  LEFT JOIN openalex.funders.funder_resolver_lineage l2 ON l2.funder_id = n.funder_id_numeric AND l2.ancestor_id = u.funder_id
+),
+held AS (
+  SELECT o.*, EXISTS (SELECT 1 FROM openalex.awards.openalex_awards oa
+               WHERE oa.funder_id = o.claimant AND oa.funder_award_id = o.funder_award_id
+                 AND NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false)) AS own_record
+  FROM others o
 ),
 claims AS (
-  SELECT o.* FROM others o
-  WHERE coalesce(openalex.awards.award_fits_format(o.claimant, o.funder_award_id), false)
-    OR EXISTS (SELECT 1 FROM openalex.awards.openalex_awards oa
-               WHERE oa.funder_id = o.claimant AND oa.funder_award_id = o.funder_award_id
-                 AND NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false))
+  -- a claimant in the funder's lineage (its parent or child) backs the number when its own records hold it, so it is no claim
+  -- against it; by format alone it still is (oxjob #2205, 3 Dec: national co-funders' numbers under ECSEL)
+  SELECT h.work_id, h.funder_id, h.funder_award_id, h.all_sections, h.p, h.claimant FROM held h
+  WHERE (coalesce(openalex.awards.award_fits_format(h.claimant, h.funder_award_id), false) OR h.own_record)
+    AND NOT (h.in_lineage AND h.own_record)
 )
 SELECT work_id, funder_id, funder_award_id, all_sections, sha2(all_sections, 256) AS text_sha, first(p) AS p,
   array_sort(collect_set(claimant)) AS claimants
@@ -1035,8 +1042,8 @@ CREATE TABLE IF NOT EXISTS openalex.pdf.award_number_checks (
 -- COMMAND ----------
 
 -- The judge, once per flagged (paper, funder, number, text): a flag judged before keeps its stored verdict. Organisation 1 is
--- the funder the number is filed under; 2, 3, ... are the claimants. A pick of a claimant or "other" removes the number from
--- this funder; "1" and "unclear" keep it.
+-- the funder the number is filed under; 2, 3, ... are the claimants. A pick of a claimant outside this funder's lineage, or
+-- "other", removes the number from this funder; "1", "unclear" and a pick of its parent or child keep it.
 CREATE OR REPLACE TABLE openalex.pdf.award_number_checks_run AS
 WITH todo AS (
   SELECT c.* FROM openalex.pdf.award_number_candidates_run c
@@ -1088,12 +1095,22 @@ picked AS (
   SELECT *, coalesce(nullif(lower(regexp_extract(out.result, '(?i)^\\W*([0-9]+|other|unclear)\\b', 1)), ''),
                      nullif(lower(regexp_extract(out.result, '(?is)(?:^|\\n)\\W*([0-9]+|other|unclear)\\W*$', 1)), '')) AS pick
   FROM answered
+),
+issued AS (
+  SELECT *, CASE WHEN pick RLIKE '^[0-9]+$' AND pick <> '1' THEN filter(lst, y -> y.k = CAST(pick AS INT))[0].b END AS issuer
+  FROM picked
+),
+lineage AS (
+  SELECT funder_id AS a, ancestor_id AS b FROM openalex.funders.funder_resolver_lineage
+  UNION SELECT ancestor_id, funder_id FROM openalex.funders.funder_resolver_lineage
 )
-SELECT work_id, funder_id, funder_award_id, text_sha, claimants, out.result AS answer, out.errorMessage AS error, pick,
-  CASE WHEN pick RLIKE '^[0-9]+$' AND pick <> '1' THEN filter(lst, y -> y.k = CAST(pick AS INT))[0].b END AS issuer,
-  coalesce(pick = 'other' OR (pick RLIKE '^[0-9]+$' AND pick <> '1'), false) AS removed,
+SELECT i.work_id, i.funder_id, i.funder_award_id, i.text_sha, i.claimants, i.out.result AS answer, i.out.errorMessage AS error, i.pick,
+  i.issuer,
+  -- a claimant that is this funder's parent or child issued it as this funder (the rubric's THIS_FUNDER): the number stays
+  coalesce(i.pick = 'other' OR (i.issuer IS NOT NULL AND l.a IS NULL), false) AS removed,
   now() AS checked_at
-FROM picked;
+FROM issued i
+LEFT JOIN lineage l ON l.a = i.funder_id AND l.b = i.issuer;
 
 -- COMMAND ----------
 
@@ -1111,18 +1128,21 @@ FROM openalex.pdf.award_number_checks_run;
 
 -- COMMAND ----------
 
--- A number leaves a funder when the judge's verdict for this paper, funder, number and text names another organisation.
+-- A number leaves a funder when the judge's verdict names another organisation for every text of the paper it was asked
+-- about. It then leaves every text of the paper: another text where the funder's name stands nearest the number is not
+-- flagged by rule 3, and would otherwise file it (oxjob #2205, 3 Dec: FAPESP's 2021/06029-7 under CNPq on W7241987221).
 MERGE INTO openalex.pdf.award_matches_staging t
 USING (
-  SELECT DISTINCT c.work_id, c.funder_id, c.funder_award_id, c.all_sections
+  SELECT c.work_id, c.funder_id, c.funder_award_id
   FROM openalex.pdf.award_number_candidates_run c
   JOIN (SELECT work_id, funder_id, funder_award_id, text_sha, max_by(removed, checked_at) AS removed
         FROM openalex.pdf.award_number_checks WHERE pick IS NOT NULL
         GROUP BY work_id, funder_id, funder_award_id, text_sha) k
     ON k.work_id = c.work_id AND k.funder_id = c.funder_id AND k.funder_award_id = c.funder_award_id AND k.text_sha = c.text_sha
-  WHERE k.removed
+  GROUP BY c.work_id, c.funder_id, c.funder_award_id
+  HAVING bool_and(k.removed)
 ) r
-ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.funder_award_id = r.funder_award_id AND t.all_sections = r.all_sections
+ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.funder_award_id = r.funder_award_id
 WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------

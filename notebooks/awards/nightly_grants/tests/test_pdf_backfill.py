@@ -91,6 +91,23 @@ def test_matching_is_the_manual_notebook_verbatim():
     assert tokens(k3b) == tokens(mine)                          # the insert that reads it
 
 
+def test_numbers_only_where_the_text_names_the_funder():
+    """A work-funder pair the text doesn't name (another writer's row in fulltext_work_funders, such as a thesis's own
+    funder tag, oxjob #2821) gets no numbers: the sections must hold the funder's own alias, not one inside a longer name,
+    which is what TagPdfAwardsIncremental's step 5 requires (it matches only pairs its step 2 found in the text)."""
+    made = {}
+    c = types.SimpleNamespace(r="R.", artifact=lambda name, query: made.setdefault(name, query))
+    pdf_backfill.match_sql(c, "backfill_funders", TABLES)
+    staged = " ".join(made["pdfbf_matches"].split())
+    pairs = staged[staged.index("paper_funder_sections AS ("):]
+    assert ("LEFT SEMI JOIN surviving_funder_windows k ON s.work_id=k.work_id AND s.all_sections=k.all_sections"
+            " AND tw.funder_id_numeric=k.funder_id_numeric") in pairs
+    assert "suppressed_funder_windows" not in staged          # no path for a pair whose name was never matched
+    tagger = " ".join((ROOT.parent / "TagPdfAwardsIncremental.sql").read_text().split())
+    step5 = tagger[tagger.index("CREATE OR REPLACE TABLE openalex.pdf.award_matches_staging AS"):]
+    assert "FROM openalex.pdf.funder_matches_staging fm" in step5[:step5.index("-- COMMAND")]
+
+
 def test_dormant_without_config():
     spark = FakeSpark()
     c = Nightly(spark, config())

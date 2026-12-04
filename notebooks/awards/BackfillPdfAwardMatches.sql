@@ -266,15 +266,6 @@ surviving_funder_windows AS (
     AND s.funder_id_numeric = x.funder_id_numeric
     AND s.span_start = x.span_start AND s.span_end = x.span_end
 ),
-suppressed_funder_windows AS (
-  -- Drop only if ALL occurrences of ALL aliases are covered in this window.
-  -- Overlapping/nested longer aliases cannot double-count away a standalone span.
-  SELECT DISTINCT m.work_id, m.all_sections, m.funder_id_numeric
-  FROM matched_aliases m
-  LEFT ANTI JOIN surviving_funder_windows k
-    ON m.work_id = k.work_id AND m.all_sections = k.all_sections
-    AND m.funder_id_numeric = k.funder_id_numeric
-),
 funder_alt_names AS (
   SELECT fa.id AS funder_id, fa.display_name AS alt_name
   FROM openalex.funders.funders_api fa
@@ -318,10 +309,11 @@ paper_funder_sections AS (
     s.work_id, tw.funder_id_numeric, s.all_sections
   FROM openalex.pdf.backfill_funder_sections s
   JOIN backfill_target_works tw ON tw.work_id = s.work_id
-  -- No currently matched alias => no containment verdict; preserve old behavior.
-  LEFT ANTI JOIN suppressed_funder_windows x
-    ON s.work_id = x.work_id AND s.all_sections = x.all_sections
-    AND tw.funder_id_numeric = x.funder_id_numeric
+  -- Only where this text names the funder itself (an alias not inside a longer one), as the tagger's step 5 requires:
+  -- a pair another writer added to fulltext_work_funders (a thesis's own funder tag, oxjob #2821) gets no numbers here.
+  LEFT SEMI JOIN surviving_funder_windows k
+    ON s.work_id = k.work_id AND s.all_sections = k.all_sections
+    AND tw.funder_id_numeric = k.funder_id_numeric
 )
 SELECT
   /*+ BROADCAST(ua) */

@@ -140,8 +140,6 @@ def match_sql(c, funders_view, t):
       surviving_funder_windows AS (SELECT DISTINCT s.work_id,s.all_sections,s.funder_id_numeric FROM alias_spans s
         LEFT ANTI JOIN suppressed_spans x ON s.work_id=x.work_id AND s.all_sections=x.all_sections AND s.funder_id_numeric=x.funder_id_numeric
           AND s.span_start=x.span_start AND s.span_end=x.span_end),
-      suppressed_funder_windows AS (SELECT DISTINCT m.work_id,m.all_sections,m.funder_id_numeric FROM matched_aliases m
-        LEFT ANTI JOIN surviving_funder_windows k ON m.work_id=k.work_id AND m.all_sections=k.all_sections AND m.funder_id_numeric=k.funder_id_numeric),
       funder_alt_names AS (SELECT fa.id AS funder_id,fa.display_name AS alt_name FROM {t['funders_api']} fa JOIN {funders_view} bf ON fa.id=bf.funder_id_numeric
         UNION ALL SELECT fa.id AS funder_id,alt_name FROM {t['funders_api']} fa JOIN {funders_view} bf ON fa.id=bf.funder_id_numeric
         LATERAL VIEW explode(fa.alternate_titles) alt AS alt_name),
@@ -157,7 +155,7 @@ def match_sql(c, funders_view, t):
         LEFT ANTI JOIN funder_alt_names fan ON ca.funder_award_id=fan.alt_name),
       paper_funder_sections AS (SELECT /*+ REPARTITION(512, work_id) */ s.work_id,tw.funder_id_numeric,s.all_sections
         FROM {r}pdfbf_sections s JOIN {r}pdfbf_target_works tw ON tw.work_id=s.work_id
-        LEFT ANTI JOIN suppressed_funder_windows x ON s.work_id=x.work_id AND s.all_sections=x.all_sections AND tw.funder_id_numeric=x.funder_id_numeric)
+        LEFT SEMI JOIN surviving_funder_windows k ON s.work_id=k.work_id AND s.all_sections=k.all_sections AND tw.funder_id_numeric=k.funder_id_numeric)
     SELECT /*+ BROADCAST(ua) */ DISTINCT pfs.work_id,ua.funder_id,ua.funder_award_id,ua.from_funder_feed,ua.award_match_pattern,pfs.all_sections
         FROM usable_awards ua JOIN paper_funder_sections pfs ON pfs.funder_id_numeric=ua.funder_id AND pfs.all_sections RLIKE ua.award_match_pattern""")
     return f"""WITH nested_awards AS (SELECT s.work_id,s.funder_id,s.funder_award_id,s.all_sections,s.award_match_pattern FROM {r}pdfbf_matches s

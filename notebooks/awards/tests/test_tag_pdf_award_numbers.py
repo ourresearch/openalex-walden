@@ -40,10 +40,21 @@ def test_it_flags_only_numbers_another_named_funder_claims():
     assert ('LEFT ANTI JOIN openalex.pdf.grobid_award_matches g ON m.work_id = g.paper_id AND m.funder_id = g.funder_id '
             'AND m.funder_award_id = g.funder_award_id') in flags
     assert 'AND x.all_sections = c.all_sections AND x.named_id = c.funder_id' in flags          # A's name the nearest before it
-    assert 'LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l1 ON l1.funder_id = u.funder_id AND l1.ancestor_id = n.funder_id_numeric' in flags
-    assert 'LEFT ANTI JOIN openalex.funders.funder_resolver_lineage l2 ON l2.funder_id = n.funder_id_numeric AND l2.ancestor_id = u.funder_id' in flags
-    assert 'coalesce(openalex.awards.award_fits_format(o.claimant, o.funder_award_id), false)' in flags
+    assert 'LEFT JOIN openalex.funders.funder_resolver_lineage l1 ON l1.funder_id = u.funder_id AND l1.ancestor_id = n.funder_id_numeric' in flags
+    assert 'LEFT JOIN openalex.funders.funder_resolver_lineage l2 ON l2.funder_id = n.funder_id_numeric AND l2.ancestor_id = u.funder_id' in flags
+    assert 'coalesce(openalex.awards.award_fits_format(h.claimant, h.funder_award_id), false)' in flags
     assert not re.search(r'\b43\d{8}\b|F\d{6,}', flags)   # one general rule: no funder ids in it
+
+
+def test_a_parent_or_child_is_no_claim_only_when_its_own_records_hold_the_number():
+    # 3 Dec (ECSEL under the European Commission): papers print a national co-funder's number beside the ECSEL agreement; the
+    # Commission "claims" it only because it fits the Commission's six-digit format. A lineage claimant drops out only on its
+    # own records; by format alone it still flags the number for the judge.
+    flags = squash(code([c for c in CELLS if FLAGS in code(c)][0]))
+    assert '(l1.funder_id IS NOT NULL OR l2.funder_id IS NOT NULL) AS in_lineage' in flags
+    assert 'LEFT ANTI JOIN openalex.funders.funder_resolver_lineage' not in flags
+    claims = flags[flags.index('claims AS ('):]
+    assert "WHERE (coalesce(openalex.awards.award_fits_format(h.claimant, h.funder_award_id), false) OR h.own_record) AND NOT (h.in_lineage AND h.own_record)" in claims
 
 
 def test_the_judge_is_step_3cs_pattern_and_asks_each_flag_once():
@@ -52,8 +63,18 @@ def test_the_judge_is_step_3cs_pattern_and_asks_each_flag_once():
     model = re.search(r"ai_query\('([^']+)'", checks3c).group(1)
     assert f"ai_query('{model}', prompt, failOnError => false)" in judge                       # the same model as step 3c
     assert 'LEFT ANTI JOIN openalex.pdf.award_number_checks k' in judge and 'AND k.pick IS NOT NULL' in judge
-    # removed only when the pick names another organisation: a claimant (2, 3, ...) or "other"
-    assert "coalesce(pick = 'other' OR (pick RLIKE '^[0-9]+$' AND pick <> '1'), false) AS removed" in judge
+    # removed only when the pick names another organisation: a claimant outside this funder's lineage, or "other"
+    assert "coalesce(i.pick = 'other' OR (i.issuer IS NOT NULL AND l.a IS NULL), false) AS removed" in judge
+
+
+def test_a_pick_of_this_funders_parent_or_child_keeps_the_number():
+    # a parent or child that claims a number by format alone is asked about (national numbers under ECSEL); when the judge
+    # names it, the number is this funder's (a DOE contract under DOE's Office of Science), so only another organisation or a
+    # claimant outside the lineage removes it
+    judge = squash(code([c for c in CELLS if JUDGE in code(c)][0]))
+    assert ('lineage AS ( SELECT funder_id AS a, ancestor_id AS b FROM openalex.funders.funder_resolver_lineage '
+            'UNION SELECT ancestor_id, funder_id FROM openalex.funders.funder_resolver_lineage )') in judge
+    assert judge.rstrip(';').endswith('FROM issued i LEFT JOIN lineage l ON l.a = i.funder_id AND l.b = i.issuer')
 
 
 def test_a_run_with_many_unanswered_checks_stops_before_the_insert():
@@ -64,7 +85,7 @@ def test_a_run_with_many_unanswered_checks_stops_before_the_insert():
 def test_it_runs_between_the_match_and_the_insert():
     order = [SQL.index(n) for n in ('CREATE OR REPLACE TABLE openalex.pdf.award_matches_staging AS', FLAGS, JUDGE,
                                     'INSERT INTO openalex.pdf.award_number_checks SELECT', 'AS number_check',
-                                    'USING (\n  SELECT DISTINCT c.work_id, c.funder_id, c.funder_award_id, c.all_sections',
+                                    'HAVING bool_and(k.removed)',
                                     'INSERT INTO openalex.pdf.grobid_award_matches')]
     assert order == sorted(order), order
 
@@ -74,4 +95,14 @@ def test_it_removes_only_on_the_stored_verdict():
     assert len(remove) == 1
     r = squash(code(remove[0]))
     assert 'max_by(removed, checked_at) AS removed FROM openalex.pdf.award_number_checks WHERE pick IS NOT NULL' in r
-    assert 'WHERE k.removed' in r and r.rstrip(';').endswith('WHEN MATCHED THEN DELETE')
+    assert 'HAVING bool_and(k.removed)' in r and r.rstrip(';').endswith('WHEN MATCHED THEN DELETE')
+
+
+def test_a_removed_number_leaves_every_text_of_the_paper():
+    # 3 Dec: the judge removed a number for one text; the paper's second text (the funder's name nearest the number, so not
+    # flagged) still filed it. The delete is keyed on the pair, not the text, and needs every judged text to say remove.
+    remove = [c for c in CELLS if 'FROM openalex.pdf.award_number_candidates_run c' in code(c) and REMOVE in code(c)]
+    r = squash(code(remove[0]))
+    on = r[r.index(') r ON '):]
+    assert 'GROUP BY c.work_id, c.funder_id, c.funder_award_id HAVING bool_and(k.removed)' in r
+    assert 't.funder_award_id = r.funder_award_id WHEN MATCHED THEN DELETE' in on and 'all_sections' not in on
