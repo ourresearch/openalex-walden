@@ -17,13 +17,19 @@ is_loader_sql, is_direct_sql, namespace_sql). test_award_source_rank.py fails if
 Legacy Gateway to Research publication records (`gtr_awards`, not in raw) are given rank 3 with old number -1 in
 build_awards.py. That keeps them exactly where they were: below every loader, grant DOI and aggregator, above mention-only.
 
-Own-funder rule: rank 1 is "the funder's own data for that funder". With a `source_owners` relation (provenance, funder_id;
-the Awards job's sources.csv) a loader row for a funder the source is not registered for is rank 3, not rank 1. The input is not
-configured yet: on 19 Nov no registered source wrote a row for another funder (0 of 4,350,829 rows), and 63 loader sources
-(5.4M rows) have no registered funder list, so for them the rule can't be checked.
+Own-funder rule (on from 4 Dec 2026; Kyle 19 Nov, cos-1203): rank 1 is "the funder's own data for that funder". Every source in
+the Awards job's sources.csv is registered, with the funders it OWNS: its one funder when sources.csv lists one, else what
+owners/source_owners.csv declares for it ('all', 'none', or a list): a portal that only gathers other funders' grants owns none
+(GrantConnect, SweCRIS). A registered source's row for a funder it doesn't own is rank 3, an aggregator's. A multi-funder source
+missing from the declarations owns all its funders (as before) and is counted (source_owners_undeclared); a test fails on it.
+Sources outside sources.csv (36 hand-run loaders, 691,608 rows on 4 Dec) and the UNDECIDED ones stay unregistered: rank 1, as
+before. A run's extra input `source_owners` (provenance, funder_id) replaces the files' relation, for a dev run.
 
 What a higher rank wins, and what the merged grant keeps (the funder's own record against its own grant DOIs): registry_twin.py.
 """
+import csv
+from pathlib import Path
+
 NAMES = {1: "funder's own data", 2: "grant DOI", 3: "aggregator", 4: "mention-only grant"}
 HIGHEST, LOWEST = 1, 4
 
@@ -154,6 +160,48 @@ def owner_join_sql(x="x", owners="source_owners_v"):
              f" LEFT JOIN (SELECT DISTINCT provenance own_source,funder_id own_funder FROM {owners}) sf"
              f" ON sf.own_source={x}.provenance AND sf.own_funder={x}.funder_id")
     return joins, "so.own_source IS NOT NULL AND sf.own_funder IS NULL"
+
+
+PACKAGE = Path(__file__).resolve().parents[1]          # nightly_grants/, beside the Awards job's sources.csv
+SOURCES_CSV = PACKAGE.parent / "sources.csv"
+OWNERS_CSV = PACKAGE / "owners" / "source_owners.csv"
+
+
+def _funder_ids(cell):
+    return [int(f.strip().lstrip("F")) for f in (cell or "").split("|") if f.strip()]
+
+
+def owner_declarations(path=OWNERS_CSV):
+    """{source: 'all' | 'none' | [funder_id, ...]} from owners/source_owners.csv."""
+    out = {}
+    for row in csv.DictReader(open(path, newline="", encoding="utf-8")):
+        v = row["owners"].strip()
+        out[row["source"].strip()] = v if v in ("all", "none") else _funder_ids(v)
+    return out
+
+
+def source_owners(package_root=None):
+    """({provenance: set(owned funder_id)}, [undeclared multi-funder sources]) for every registered source (see the docstring).
+    package_root: the run's nightly_grants folder (config["package_root"]); default this file's package."""
+    root = Path(package_root) if package_root else PACKAGE
+    declared, owners, undeclared = owner_declarations(root / "owners" / "source_owners.csv"), {}, []
+    for row in csv.DictReader(open(root.parent / "sources.csv", newline="", encoding="utf-8")):
+        source, listed = row["source"].strip(), _funder_ids(row["funder_ids"])
+        if any(_is(source, kind, text) for kind, text, _ in UNDECIDED):
+            continue
+        d = declared.get(source, "all")
+        if source not in declared and len(listed) > 1:
+            undeclared.append(source)
+        owners[source] = set(listed) if d == "all" else set() if d == "none" else set(d) & set(listed)
+    return owners, undeclared
+
+
+def owners_relation_sql(owners):
+    """An inline relation (provenance, funder_id) for owner_join_sql: one row per owned funder, and (source, NULL) for a
+    registered source that owns none."""
+    rows = [f"('{s}',CAST({f} AS BIGINT))" for s, fs in sorted(owners.items()) for f in sorted(fs)]
+    rows += [f"('{s}',CAST(NULL AS BIGINT))" for s, fs in sorted(owners.items()) if not fs]
+    return f"(SELECT * FROM VALUES {','.join(rows)} AS t(provenance,funder_id)) source_owners"
 
 
 def order_sql(a=""):

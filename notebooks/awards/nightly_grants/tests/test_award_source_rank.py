@@ -332,3 +332,46 @@ def test_builder_uses_the_rank_and_the_one_rule():
     assert (ROOT / "lib" / "registry_twin.py").read_text().count("award_source_rank.order_sql('b')") == 2
     assert "award_source_rank.is_direct_sql('x')" in (ROOT / "lib" / "nightly_runtime.py").read_text()
     assert "award_source_rank.is_loader_sql('x')" in (ROOT / "lib" / "pdf_backfill.py").read_text()
+
+
+# ---- the own-funder rule from sources.csv + owners/source_owners.csv (4 Dec 2026, Kyle's 19 Nov rule) ----
+import csv as _csv
+
+GRANTCONNECT_HEALTH, NIH, CDC, FCT, EC, SWECRIS_SPACE = 4320322220, 4320332161, 4320332162, 4320334779, 4320320300, 4320321031
+
+
+def test_every_multi_funder_source_declares_its_owners():
+    rows = list(_csv.DictReader(R.SOURCES_CSV.open(newline="")))
+    listed = {r["source"]: set(R._funder_ids(r["funder_ids"])) for r in rows}
+    multi = {s for s, f in listed.items() if len(f) > 1 and not any(R._is(s, k, t) for k, t, _ in R.UNDECIDED)}
+    declared = R.owner_declarations()      # may name a source sources.csv doesn't list yet (a loader moving in): ignored till then
+    assert multi <= set(declared), ("declare owners in owners/source_owners.csv for", sorted(multi - set(declared)))
+    for s, d in declared.items():
+        assert d in ("all", "none") or (d and set(d) <= listed.get(s, set(d))), (s, d)
+    for s, d in declared.items():          # a source the rank table already calls an aggregator owns nothing
+        if any(R._is(s, k, t) for k, t, _ in R.AGGREGATORS):
+            assert d == "none", s
+    assert R.source_owners()[1] == [] and R.source_owners(str(ROOT)) == R.source_owners()
+
+
+def test_portals_own_none_and_a_source_owns_only_its_own_funders():
+    owners, _ = R.source_owners()
+    assert owners["grantconnect"] == set() and owners["swecris"] == set() and owners["fct"] == {FCT}
+    assert CDC in owners["nih_exporter"] and NIH in owners["nih_exporter"]
+    assert all(len(f) == 1 for s, f in owners.items() if s == "nsf_award_search")
+    cases = [("grantconnect", 415, GRANTCONNECT_HEALTH, 3), ("swecris", 437, SWECRIS_SPACE, 3), ("fct", 385, FCT, 1),
+             ("fct", 385, EC, 3), ("nih_exporter", 3, CDC, 1), ("nih_exporter", 3, NIH, 1),
+             ("nsf_award_search", 3, 4320306076, 1), ("nsf_award_search", 3, NIH, 3),          # a funder's list, another funder's grant
+             ("bhf_europepmc_grist", 575, 50, 1), ("templeton_wp", 39, 1, 1)]                    # parked; not in sources.csv
+    for p, n, f, want in cases:
+        assert R.rank(p, n, f, owners) == want, (p, f)
+    c = con([(i, p, n, f, "x", None, None) for i, (p, n, f, _) in enumerate(cases)])
+    joins, not_own = R.owner_join_sql("x", R.owners_relation_sql(owners))
+    got = dict(c.execute(f"SELECT x.id,{R.rank_sql('x', not_own)} FROM raw x{joins}").fetchall())
+    assert [got[i] for i in range(len(cases))] == [w for *_, w in cases]
+
+
+def test_the_build_reads_the_owner_files_unless_a_run_gives_the_input():
+    text = (ROOT / "lib" / "build_awards.py").read_text()
+    assert "award_source_rank.source_owners(c.config.get('package_root'))" in text and "award_source_rank.owners_relation_sql(owned)" in text
+    assert "if c.has_extra('source_owners'):" in text

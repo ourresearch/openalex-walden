@@ -112,7 +112,14 @@ def prepare(c):
         c.zero(ns+'_PRODUCER_LINEAGE',f"SELECT x.* FROM {producer}_v x LEFT ANTI JOIN {r}{record}_records s ON {ndoi}=s.record_doi")
         c.zero(ns+'_RAW_LINEAGE',f"SELECT x.* FROM raw_v x LEFT ANTI JOIN {producer}_v y ON x.id=y.id AND x.funder_id <=> y.funder_id AND lower(x.funder_award_id) <=> lower(y.funder_award_id) AND {ndoi}={norm_doi_sql('y.doi')} WHERE x.provenance='{prov}' AND {award_source_rank.is_grant_doi_sql('x')}")
     rawdoi=norm_doi_sql('x.doi')
-    owner_joins,not_own=award_source_rank.owner_join_sql('x') if c.has_extra('source_owners') else ('',None)
+    # the own-funder rule (award_source_rank.py): sources.csv + owners/source_owners.csv, or a dev run's `source_owners` input
+    if c.has_extra('source_owners'):
+        owner_joins,not_own=award_source_rank.owner_join_sql('x')
+    else:
+        owned,undeclared=award_source_rank.source_owners(c.config.get('package_root'))
+        c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
+        c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
+        owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
