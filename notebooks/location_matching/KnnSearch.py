@@ -16,10 +16,15 @@
 import datetime as dt
 import json
 import os
+import sys
+import threading
 import time
 
 import numpy as np
 import pyarrow as pa
+
+sys.path.insert(0, os.getcwd())
+import lwm  # noqa: E402
 
 dbutils.widgets.text("night", "")
 dbutils.widgets.text("parts", "80")
@@ -140,6 +145,22 @@ def current_export():
     return json.load(open(f"{VEC_ROOT}/{cur['build']}/manifest.json")), "ok"
 
 
+def pools_back_to_zero(grown=18, wait_s=300):
+    """Once the cluster has taken the pools' ready machines (or after wait_s), the pools stop keeping any ready (oxjob #2198)."""
+    try:
+        w = lwm.client()
+        cid = spark.conf.get("spark.databricks.clusterUsageTags.clusterId")
+        c = w.clusters.get(cid)
+        t0 = time.time()
+        while time.time() - t0 < wait_s and len(w.clusters.get(cid).executors or []) < grown:
+            time.sleep(15)
+        for p in {c.instance_pool_id, c.driver_instance_pool_id} - {None}:
+            lwm.set_pool_ready(p, 0)
+    except Exception as e:  # Cool_Knn_Pools and the daily reset still set 0; the search never waits on this
+        log(f"pools not reset here: {e!r}"[:300])
+
+
+threading.Thread(target=pools_back_to_zero, daemon=True).start()
 t = time.time()
 manifest, why = current_export()
 if manifest:

@@ -2,10 +2,11 @@
 # MAGIC %md
 # MAGIC # Set the knn GPU pools' ready machines (oxjob #2198)
 # MAGIC
-# MAGIC Two pools (g5.2xlarge workers, a g5.4xlarge driver, zone us-east-1f) for Map Work Ids' knn search. Trial (Casey, 3 Dec):
-# MAGIC End 2 End's `Warm_Knn_Pools` asks them for ready machines ~20 min before the search, records how fast they arrive
-# MAGIC (`observe_minutes` > 0: the run's output), then sets them back to 0; `Cool_Knn_Pools` (after Map_Work_Ids) and the daily
-# MAGIC `Knn Pools Reset` set 0 too. Released machines stop after the pools' idle timeout.
+# MAGIC Two pools (g5.2xlarge workers, a g5.4xlarge driver, zone us-east-1f) that Map Work Ids' knn cluster takes its machines
+# MAGIC from (Casey, 4 Dec, after one trial night: 18 + 1 ready in 7 min). End 2 End's `Warm_Knn_Pools` asks them for ready
+# MAGIC machines ~20 min before the search; KnnSearch sets them back to 0 once its cluster has grown; `Cool_Knn_Pools` (after
+# MAGIC Map_Work_Ids) and the daily `Knn Pools Reset` set 0 too. Released machines stop after the pools' 2-minute idle timeout.
+# MAGIC `observe_minutes` > 0 times the arrival, then releases them (the 3 Dec trial).
 
 # COMMAND ----------
 

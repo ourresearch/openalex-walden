@@ -173,9 +173,9 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           retry_on_timeout: true
-        # oxjob #2198, 3-night trial: ~20 min before the knn search, ask the knn GPU pools (us-east-1f, made by hand: see the
-        # Knn Pools Reset job) for 18 + 1 machines, time their arrival (the run output), release them. Nothing waits on it and
-        # nothing uses the machines yet.
+        # oxjob #2198: ~20 min before the knn search, its GPU pools (us-east-1f, made by hand: see the Knn Pools Reset job) keep
+        # 18 workers + 1 driver ready; KnnSearch sets them back to 0 once its cluster has grown (Cool_Knn_Pools and the daily
+        # reset too). Nothing waits on it; if it fails, the cluster buys its machines through the pools as they're needed.
         - task_key: Warm_Knn_Pools
           timeout_seconds: 1800
           depends_on:
@@ -188,7 +188,6 @@ resources:
               driver_pool: 1203-183607-fuzed55-pool-q4wr82z4
               workers: "18"
               driver: "1"
-              observe_minutes: "20"
               never_fail: "1"
         # oxjob #764 / #1668: every location that needs a work tonight gets one, matched by identifier, by the location matcher
         # (first-sight records nothing else matched, Casey 2026-11-01) or minted. A run of the Map Work Ids workflow; when any of

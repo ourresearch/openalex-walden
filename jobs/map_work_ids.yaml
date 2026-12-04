@@ -220,21 +220,20 @@ resources:
         - job_cluster_key: knn_gpu
           new_cluster:
             spark_version: 16.4.x-gpu-ml-scala2.13
-            node_type_id: g5.2xlarge         # 1 x A10G: deep pools (GPU stockout playbook); 3.4e9 query-vector pairs / s per GPU
-            driver_node_type_id: g5.4xlarge
+            # workers g5.2xlarge (1 x A10G; 3.4e9 query-vector pairs / s per GPU) and a g5.4xlarge driver from the knn GPU pools in
+            # us-east-1f (see Knn Pools Reset), which End 2 End's Warm_Knn_Pools fills ~20 min before the search (oxjob #2198,
+            # Casey 4 Dec): the cluster starts and grows in seconds instead of 8-12 min per step. The zone is fixed with the pools.
+            instance_pool_id: 1203-183607-dregs43-pool-joldlaog
+            driver_instance_pool_id: 1203-183607-fuzed55-pool-q4wr82z4
             autoscale:
               # start small and grow: a 16-node ask got no g5 on 13 Nov; the ramp costs ~5-10 min (new GPU nodes take ~7).
               # max 40 = the 80 parts (2 per GPU) in one wave instead of two (oxjob #2198, Casey 1 Dec); a short upsize runs slower
               min_workers: 4
               max_workers: 40
-            aws_attributes:
-              zone_id: auto
-              availability: ON_DEMAND
             spark_conf:
               spark.task.resource.gpu.amount: "0.5"
               spark.sql.execution.arrow.maxRecordsPerBatch: "8192"
-            custom_tags:
-              oxjob: "1668"
+            # no custom_tags: the pools carry oxjob 2198, and a cluster may not repeat a pool's tag key (it fails to start)
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
       git_source:
