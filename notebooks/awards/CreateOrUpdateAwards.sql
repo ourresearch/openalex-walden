@@ -431,7 +431,8 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (388, 'usaspending_dod', 26, 98, array(4320306078L), 'frozen', 4, 'usaspending', false),
  (389, 'iati_fcdo', 600, 98, array(4320330760L), 'weekly', 4, 'iati_fcdo', false),
  (390, 'iati_sida', 600, 98, array(4320307875L), 'weekly', 4, 'iati_sida', false),
- (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'weekly', 4, 'iati_norad', false)
+ (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'weekly', 4, 'iati_norad', false),
+ (392, 'movember_report_cards', 611, 98, array(4320310747L), 'frozen', 4, 'movember_report_cards', false)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk, provenance, award_keyed);
 
 -- COMMAND ----------
@@ -814,7 +815,8 @@ SELECT * FROM VALUES
  ('heilongjiang_nsf', 's3://openalex-ingest/awards/heilongjiang_nsf/heilongjiang_nsf_projects.parquet'),
  ('usaspending_nasa', 's3://openalex-ingest/awards/nasa/nasa_awards.parquet'),
  ('usaspending_doe', 's3://openalex-ingest/awards/doe/doe_awards.parquet'),
- ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet')
+ ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet'),
+ ('movember_report_cards', 's3://openalex-ingest/awards/movember/movember_report_cards.parquet')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -34683,7 +34685,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 4: sources 301 to 391 in sources.csv order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 4: sources 301 to 392 in sources.csv order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
@@ -46133,6 +46135,124 @@ incoming AS (
     FROM awards_transformed
 )
 SELECT * FROM incoming)
+UNION ALL
+-- Movember (F4320310747): one award per funded program on Movember's report cards (us.movember.com/report-cards), fetched by
+-- scripts/local/movember_to_s3.py (IAMHRF ask 6, 3 Dec 2026). funder_award_id is Movember's own report card id (the number in
+-- the card's URL). Those ids are 1-4 digits, so openalex.common.is_usable_award_id (under 5 characters) keeps the PDF award tagger
+-- from searching papers for them: a replay on 3 Dec found 108 hits in 58 Movember papers, nearly all page numbers, dates or other
+-- funders' numbers. Fields are Movember's own; nothing is estimated:
+--   amount/currency: "Movember Funding to Date" only when it reads "<currency> <number>" with a currency Movember funds in (two
+--     cards write GDP and CAN, which are no currency, and get none); a card that shows a global program total ("Global funding
+--     AUD equivalent ...", shared by every country card of that program) gets no amount.
+--   start_year: the year of "Project start date" (month and year on the card, so start_date stays empty).
+--   end_year: the year of a status that reads "(Project) Completed <month> <year>" (no card gives an end date).
+--   lead_investigator: no person is published; the affiliation is "Implemented by" (Movember itself for programs it runs),
+--     with no country (the card's Country is where the program runs, not where the partner is).
+--   description: none. Movember's terms bar copying its materials without permission, so its program text is neither
+--     fetched into the file nor served; the card's link (landing_page_url) leads to it.
+-- movember_report_cards: priority 611, frozen fetch cadence (descriptive).
+SELECT 'movember_report_cards' AS _source, 'movember_report_cards' AS _prov, false AS _ak, * FROM (
+WITH movember_report_cards_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/movember/movember_report_cards.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'movember_report_cards')
+),
+movember_funder AS (
+    SELECT CAST(funder_id AS BIGINT) AS funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders WHERE funder_id = 4320310747
+),
+movember_cards AS (
+    SELECT
+        TRIM(g.report_card_id) AS funder_award_id,
+        NULLIF(TRIM(g.title), '') AS title,
+        CASE WHEN TRY_CAST(g.amount AS DECIMAL(18,2)) > 0
+              AND g.currency IN ('AUD', 'CAD', 'CHF', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'NOK', 'NZD', 'SEK', 'SGD', 'USD', 'ZAR')
+             THEN TRY_CAST(g.amount AS DECIMAL(18,2)) END AS amount,
+        NULLIF(TRIM(g.category), '') AS category,
+        CAST(NULLIF(regexp_extract(coalesce(g.start_text, ''), '((19|20)[0-9]{2})$', 1), '') AS INT) AS start_year_raw,
+        CAST(NULLIF(regexp_extract(coalesce(g.status, ''), '^(Project )?Completed( [A-Za-z]+)? ((19|20)[0-9]{2})$', 3), '') AS INT)
+            AS end_year_raw,
+        NULLIF(TRIM(g.implemented_by), '') AS implemented_by,
+        g.currency,
+        g.url
+    FROM movember_report_cards_input g
+    WHERE g.report_card_id RLIKE '^[0-9]+$'
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(c.funder_award_id)))) % 9000000000 AS id,
+        c.title AS display_name,
+        CAST(NULL AS STRING) AS description,
+        f.funder_id,
+        c.funder_award_id,
+        c.amount,
+        CASE WHEN c.amount IS NOT NULL THEN c.currency END AS currency,
+        struct(CONCAT('https://openalex.org/F', f.funder_id) AS id, f.display_name, f.ror_id, f.doi) AS funder,
+        'grant' AS funding_type,
+        c.category AS funder_scheme,
+        'movember_report_cards' AS provenance,
+        CAST(NULL AS DATE) AS start_date,
+        CAST(NULL AS DATE) AS end_date,
+        CASE WHEN c.start_year_raw BETWEEN 2003 AND YEAR(current_date()) + 1 THEN c.start_year_raw END AS start_year,
+        CASE WHEN c.end_year_raw BETWEEN 2003 AND YEAR(current_date()) + 10
+              AND (c.start_year_raw IS NULL OR c.end_year_raw >= c.start_year_raw) THEN c.end_year_raw END AS end_year,
+        CASE WHEN c.implemented_by IS NOT NULL THEN
+            struct(
+                CAST(NULL AS STRING) AS given_name,
+                CAST(NULL AS STRING) AS family_name,
+                CAST(NULL AS STRING) AS orcid,
+                CAST(NULL AS DATE) AS role_start,
+                struct(
+                    c.implemented_by AS name,
+                    CAST(NULL AS STRING) AS country,
+                    CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+                ) AS affiliation
+            )
+        END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        c.url AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        CONCAT('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(c.funder_award_id)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM movember_cards c
+    CROSS JOIN movember_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        611 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
 ),
 baseline_slice AS (
     SELECT b.*, s.award_keyed AS _ak
@@ -46425,4 +46545,4 @@ VALUES (c.id, c.display_name, c.description, c.funder_id, c.funder_award_id, c.a
 
 SELECT CASE WHEN exists(session.awards_results, r -> r.state = 'skipped')
  THEN raise_error('Skipped sources: ' || concat_ws(', ', transform(filter(session.awards_results, r -> r.state = 'skipped'), r -> r.source || ' (' || r.reason || ')')))
- ELSE 'All 391 sources written' END AS result;
+ ELSE 'All 392 sources written' END AS result;
