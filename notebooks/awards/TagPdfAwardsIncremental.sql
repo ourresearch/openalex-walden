@@ -503,7 +503,7 @@ LEFT ANTI JOIN suppressed_funder_windows x
 -- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
 -- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
 -- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
--- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 3 days), so it holds about a day's finds.
+-- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 5 days), so it holds about a day's finds.
 CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
   mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
   all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
@@ -1247,7 +1247,7 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- Step 6c (oxjob #2373): the pairs of works whose strings were all decided leave the queue (linked by step 4 or dropped),
 -- and so do strings still unanswered after 14 days (the matcher answers a string the night after it is found; step 6d
--- fails the run when strings wait past 3 days). It runs before step 6, so a run that fails earlier leaves the queue as it
+-- fails the run when strings wait past 5 days). It runs before step 6, so a run that fails earlier leaves the queue as it
 -- was and the next run takes the same pairs again.
 SELECT count_if(w.decision = 'link' AND u.work_id IS NULL) AS linked, count_if(w.decision = 'keep' AND u.work_id IS NULL) AS kept_the_lists,
   count_if(w.decision = 'drop' AND u.work_id IS NULL) AS dropped,
@@ -1284,13 +1284,14 @@ SET done_through_ts = run_through_ts, done_through_id = run_through_id;
 
 -- COMMAND ----------
 
--- Step 6d (oxjob #2373): the matcher answers a found string the night after it is found. More than 1,000 strings unanswered
--- for over 3 days means the Funder Names job is failing or a name is stuck, and step 6c drops them unanswered at 14 days: the
--- run fails here, after its writes, so the failure email says so.
+-- Step 6d (oxjob #2373): the matcher answers a found string the night after it is found, or a night later when its cap is
+-- reached, and a claim the Funder Claim Verdicts job judges is decided a day after that (4 Dec: 3,363 claims of 2 Dec waited
+-- 3 days on that path). More than 1,000 claims unanswered for over 5 days means the Funder Names job is failing or a name is
+-- stuck, and step 6c drops them unanswered at 14 days: the run fails here, after its writes, so the failure email says so.
 SELECT CASE WHEN count(*) > 1000
   THEN raise_error(concat('oxjob #2373: ', count(*), ' found funder strings (', count(DISTINCT w.funder_name),
-    ' distinct) unanswered by the funder name matcher for more than 3 days; check the Funder Names job'))
+    ' distinct) unanswered by the funder name matcher for more than 5 days; check the Funder Names job'))
   END AS queue_check
 FROM openalex.pdf.funder_claims w
 CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
-WHERE w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 3 DAYS;
+WHERE w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 5 DAYS;

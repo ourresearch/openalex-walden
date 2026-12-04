@@ -153,8 +153,8 @@ def test_queue_leaves_only_when_decided_or_stale_and_before_the_window_closes():
     leave = squash(cell(f'MERGE INTO {QUEUE} w\nUSING (\n  SELECT q.work_id'))
     assert ('ON w.work_id = d.work_id AND (d.decided OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS)) '
             'WHEN MATCHED THEN DELETE') in leave
-    alarm = squash(cell('AS queue_check'))   # strings waiting past 3 days fail the run after its writes: never a silent expiry
-    assert 'raise_error' in alarm and "w.found_at < cp.run_cutoff - INTERVAL 3 DAYS" in alarm and 'count(*) > 1000' in alarm
+    alarm = squash(cell('AS queue_check'))   # claims waiting past 5 days fail the run after its writes: never a silent expiry
+    assert 'raise_error' in alarm and "w.found_at < cp.run_cutoff - INTERVAL 5 DAYS" in alarm and 'count(*) > 1000' in alarm
     assert 'raise_error' in cell('AS found_strings_check') and 'count(*) > 2000000' in squash(cell('AS found_strings_check'))
     # a failed run's finds come back from the same window and are not queued twice
     queued = squash(cell(f'MERGE INTO {QUEUE} w\nUSING (\n  WITH s AS'))
