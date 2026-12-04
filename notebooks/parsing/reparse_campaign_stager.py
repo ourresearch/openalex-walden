@@ -5,9 +5,10 @@
 # MAGIC Stateless tick, scheduled every 20 min. Replaces the laptop-hosted campaign
 # MAGIC runner so batch chaining does not depend on a workstation staying awake.
 # MAGIC Each tick does exactly one of:
-# MAGIC 1. a reparse-mode **Parse PDFs** run is active → nothing;
-# MAGIC 2. inside the quiet window (00:00-03:00 UTC: the daily Parse PDFs run feeds the
-# MAGIC    End 2 End then and gets GROBID to itself) → nothing;
+# MAGIC 1. any **Parse PDFs** run is active (a drain, or the daily run) → nothing;
+# MAGIC 2. inside the quiet window (22:00-04:10 UTC: a drain launched before it ends
+# MAGIC    before the daily run starts at 00:30, which then has GROBID to itself until the
+# MAGIC    03:00 UTC End 2 End; GROBID's ECS schedule drops to 1 task at 04:00) → nothing;
 # MAGIC 3. the queue still holds rows (a run died mid-batch) → trim the ids that
 # MAGIC    already have an outcome, relaunch the drain;
 # MAGIC 4. queue empty → stage the next batch of the population onto the ledger
@@ -36,7 +37,11 @@ PATCHED_SINCE = "2026-12-04T06:00:00Z"  # a good parse after this already has th
 BATCH_SIZE = 500_000            # drains of 700K+ died of driver OOM (oxjobs #789, #2192)
 FIRST_BATCH = 2_883_001         # 2883000 = the #2883 pilot; earlier campaigns used 1-90
 MAX_WORKERS = 400
-QUIET_UTC_HOURS = range(0, 3)   # the daily run (00:30 UTC) must finish before the 03:00 UTC End 2 End
+
+def in_quiet_window(now):
+    # A 500K drain takes ~2.5 h, so the last launch is 22:00 UTC; the daily run (00:30 UTC) feeds the 03:00 UTC
+    # End 2 End, and GROBID's ECS schedule forces 1 task at 04:00-04:05 UTC.
+    return now.hour >= 22 or now.hour < 4 or (now.hour == 4 and now.minute < 10)
 
 w = WorkspaceClient()
 
@@ -54,7 +59,7 @@ WITH post AS (
     WHERE created_date >= '{PATCHED_SINCE}' AND status LIKE 'success%'
 ),
 remainder AS (
-    SELECT p.source_pdf_id
+    SELECT DISTINCT p.source_pdf_id
     FROM {POPULATION} p
     LEFT ANTI JOIN (SELECT source_pdf_id FROM {LEDGER} WHERE batch >= {FIRST_BATCH}) c USING (source_pdf_id)
     LEFT ANTI JOIN post USING (source_pdf_id)
@@ -82,13 +87,68 @@ def launch_drain(reason):
 
 # COMMAND ----------
 
-active = reparse_runs(active_only=True)
+active = list(w.jobs.list_runs(job_id=PARSE_PDFS_JOB_ID, active_only=True))
 if active:
-    print(f"reparse run {active[0].run_id} active — nothing to do")
+    print(f"Parse PDFs run {active[0].run_id} active — nothing to do")
     dbutils.notebook.exit("active")
 
-if datetime.now(timezone.utc).hour in QUIET_UTC_HOURS:
-    print("quiet window: the daily Parse PDFs run has GROBID to itself — nothing to do")
+# COMMAND ----------
+
+# Destructive-change guard (oxjob #2883): GROBID's header output flips all-or-nothing on ~3% of re-parses each way.
+# A campaign parse that drops a PDF's authors, affiliations, funders or abstract to nothing gets its old parse row
+# re-appended (fresh created_date, so it wins downstream again); the PDF keeps its old metadata and gives up the
+# re-parse. Runs every tick, quiet window too, so a drain that ends before the 03:00 UTC End 2 End is guarded first.
+GUARD = "openalex.pdf.reparse_campaign_2883_guard"
+OLD_HEADER = "openalex.pdf.reparse_campaign_2883_old_header"
+CAMPAIGN_START = "2026-12-04T05:00:00Z"
+spark.sql(f"CREATE TABLE IF NOT EXISTS {GUARD} (source_pdf_id STRING, new_s3_key STRING, reason STRING, guarded_at TIMESTAMP)")
+spark.sql(f"""
+CREATE OR REPLACE TEMP VIEW guard_new AS
+WITH new AS (
+    SELECT g.source_pdf_id, g.s3_key, g.xml_content AS x
+    FROM openalex.pdf.grobid_processing_results g
+    JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key != p.old_s3_key
+    LEFT ANTI JOIN {GUARD} d ON d.source_pdf_id = g.source_pdf_id
+    WHERE g.created_date >= '{CAMPAIGN_START}' AND g.status = 'success'
+    QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id ORDER BY g.created_date DESC) = 1
+),
+counts AS (
+    SELECT source_pdf_id, s3_key,
+      regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<author[ >]') AS authors,
+      regexp_count(substring_index(substring_index(x, '</analytic>', 1), '<sourceDesc', -1), '<affiliation[ >]') AS affs,
+      regexp_count(x, '<funder[ >]') AS funders,
+      length(trim(regexp_replace(regexp_extract(x, '(?s)<abstract[^>]*>(.*?)</abstract>', 1), '<[^>]+>', ''))) > 0 AS abstract
+    FROM new
+)
+SELECT c.source_pdf_id, c.s3_key AS new_s3_key,
+       concat_ws(',', CASE WHEN o.old_authors > 0 AND c.authors = 0 THEN 'authors' END,
+                      CASE WHEN o.old_affs > 0 AND c.affs = 0 THEN 'affiliations' END,
+                      CASE WHEN o.old_funders > 0 AND c.funders = 0 THEN 'funders' END,
+                      CASE WHEN o.old_abstract AND NOT c.abstract THEN 'abstract' END) AS reason
+FROM counts c JOIN {OLD_HEADER} o USING (source_pdf_id)
+""")
+spark.sql("CREATE OR REPLACE TEMP VIEW guard_hits AS SELECT * FROM guard_new WHERE reason != ''").cache()
+n_hits = scalar("SELECT COUNT(*) FROM guard_hits")
+if n_hits:
+    spark.sql(f"""
+    INSERT INTO openalex.pdf.grobid_processing_results
+    SELECT g.id, g.status, g.source_pdf_id, g.url, g.native_id, g.native_id_namespace, g.s3_key, g.s3_path,
+           g.xml_content, g.error_message, current_timestamp()
+    FROM openalex.pdf.grobid_processing_results g
+    JOIN {POPULATION} p ON g.source_pdf_id = p.source_pdf_id AND g.s3_key = p.old_s3_key
+    JOIN guard_hits h ON h.source_pdf_id = g.source_pdf_id
+    WHERE g.status IN ('success', 'success - cached response')
+      AND g.created_date >= '2026-08-01' AND g.created_date < '{PATCHED_SINCE}'
+    QUALIFY row_number() OVER (PARTITION BY g.source_pdf_id, g.url ORDER BY g.created_date DESC) = 1
+    """)
+# Every checked PDF is logged (reason '' = kept), so the next tick skips it.
+spark.sql(f"INSERT INTO {GUARD} SELECT source_pdf_id, new_s3_key, reason, current_timestamp() FROM guard_new")
+print(f"guard: {n_hits:,} campaign parses dropped authors/affiliations/funders/abstract; old rows re-appended")
+
+# COMMAND ----------
+
+if in_quiet_window(datetime.now(timezone.utc)):
+    print("quiet window: the daily Parse PDFs run gets GROBID to itself — nothing to do")
     dbutils.notebook.exit("quiet")
 
 recent_failed = [r for r in reparse_runs(since=datetime.now(timezone.utc) - timedelta(hours=6))
@@ -101,8 +161,9 @@ if len(recent_failed) >= 3:
 
 queue_n = scalar(f"SELECT COUNT(*) FROM {QUEUE}")
 if queue_n > 0:
-    # A run died mid-batch: ids that already got an outcome row after this campaign
-    # queued them are done — drop them so the relaunch only redoes the remainder.
+    # A run died mid-batch: ids that already got a final outcome row (a good parse or a
+    # permanent failure) after this campaign queued them are done — drop them so the
+    # relaunch only redoes the remainder. Transient failures the drain re-queued stay.
     # (Only this campaign's ledger rows: an earlier campaign's queued_at would count
     # its own old parse as an outcome.)
     spark.sql(f"""
@@ -111,6 +172,7 @@ if queue_n > 0:
         SELECT 1 FROM {LEDGER} c
         JOIN openalex.pdf.grobid_processing_results g ON g.source_pdf_id = c.source_pdf_id
         WHERE c.source_pdf_id = q.source_pdf_id AND c.batch >= {FIRST_BATCH} AND g.created_date >= c.queued_at
+          AND (g.status LIKE 'success%' OR coalesce(g.error_message, '') RLIKE '^HTTP error:? ?(400|404|413|422)')
     )
     """)
     left = scalar(f"SELECT COUNT(*) FROM {QUEUE}")
