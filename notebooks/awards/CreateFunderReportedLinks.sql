@@ -35,7 +35,7 @@
 -- MAGIC its links are at least 95% and (when it holds any) at most 125% of the links it holds now. A source that fails keeps its
 -- MAGIC links, the others are written by one MERGE (deletions mirrored; a source dropped from `link_sources` loses its links),
 -- MAGIC and the run then fails naming it. A source whose object cannot be read stops the run before anything is written.
--- MAGIC A task of Funder Reported Work Funders (02:30 UTC, before Nightly Grants).
+-- MAGIC A task of Funder Reported Work Funders (23:30 UTC, before Nightly Grants at 00:00 UTC).
 -- MAGIC Undo: `RESTORE TABLE openalex.awards.funder_reported_links TO VERSION AS OF <the version before the run>`.
 
 -- COMMAND ----------

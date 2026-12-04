@@ -1,6 +1,7 @@
 # Funders registry: SQL cells, ROR-only creation, existing fields/DOIs preserved.
 # Production daily registry after accepted cutover; activation is shipped in YAML.
-# Production daily publishes compat and re-signs the name lookup for it; existing 04:00 CreateFundersAPI job owns API/ES.
+# Production daily publishes compat and re-signs the name lookup for it; the funders API table and Elasticsearch belong to the
+# job Sync Funders to Elasticsearch (CreateFundersAPI, 02:00 UTC). This job is started by the job ROR (below).
 # Daily loop only (no mode parameter); the one-time registry seed is notebooks/funders/SeedFunders, run by hand, no job.
 resources:
   jobs:

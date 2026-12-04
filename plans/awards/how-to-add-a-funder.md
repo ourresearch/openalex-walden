@@ -1,3 +1,5 @@
+> **Superseded:** see [docs/funding/PIPELINE.md](../../docs/funding/PIPELINE.md).
+
 # How to Add a Funder
 
 **Location:** `plans/awards/how-to-add-a-funder.md`

@@ -1,3 +1,5 @@
+> **Superseded:** see [docs/funding/PIPELINE.md](../../docs/funding/PIPELINE.md).
+
 # How to Add a Funder (v2 — DRAFT, pending validation)
 
 > ⚠️ **This is the v2 draft of Steps 4.5–9** (oxjobs #245). The authoritative doc is
