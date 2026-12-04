@@ -1,0 +1,59 @@
+resources:
+  jobs:
+    PMC_JATS_Sync:
+      name: PMC JATS Sync
+      # oxjob #2876: copies new and updated open-access PMC articles' JATS XML from PMC's public bucket
+      # (s3://pmc-oa-opendata) into R2 openalex-jats-xml, then writes the work -> file index the content worker reads
+      # (D1 openalex-jats-index) for content.openalex.org/works/<id>.jats-xml. Daily at 18:00 UTC: after PMC's nightly
+      # read (#1793, ~02:00 UTC) and after most End 2 End nights have published, so new PMCIDs on works are seen.
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+      schedule:
+        quartz_cron_expression: "0 0 18 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      tasks:
+        - task_key: pmc_jats_sync
+          notebook_task:
+            notebook_path: notebooks/scraping/pmc_jats_sync
+            source: GIT
+          job_cluster_key: pmc_jats_sync_cluster
+          timeout_seconds: 14400
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      job_clusters:
+        - job_cluster_key: pmc_jats_sync_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            aws_attributes:
+              first_on_demand: 1
+              availability: SPOT_WITH_FALLBACK
+              zone_id: us-east-1f
+              spot_bid_price_percent: 100
+            # workers for the joins (openalex_works x stored files); the copy and the D1 writes run on the driver
+            node_type_id: m5d.2xlarge
+            driver_node_type_id: m5d.2xlarge
+            num_workers: 4
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            custom_tags:
+              oxjob: "2876"
+      parameters:
+        - name: max_records
+          default: "200000"
+        - name: retry_days
+          default: "7"
+        - name: served_licence_groups
+          default: "comm"
+        - name: write_workers
+          default: "4"
+        - name: steps
+          default: "copy,index"
+        - name: dry_run
+          default: "false"
