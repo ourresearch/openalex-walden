@@ -426,10 +426,24 @@ def test_a_run_stopped_by_its_time_cap_leaves_the_rest_for_the_next_run_oldest_f
     monkeypatch.setattr(CV, "ask", slow)
     t = run(env, llm_batch=1, max_minutes=1.5)
     assert t["asked"] == 2 and t["left_inputs"] == 2 and t["stopped_by"].startswith("max_minutes")
+    # the run's last word: what it left, said only after the two verdicts it judged are in the table
+    said = CV.unreached(t)
+    assert "2 in-scope claims (2 inputs) were not reached" in said and "max_minutes" in said
+    assert c.execute("SELECT count(*) FROM verdicts").fetchone()[0] == 2
     assert job == ["Funded by NIH, sentence 0.", "Funded by NIH, sentence 1."]
     add(c, "t9", "NIH", "Funded by NIH, sentence 9.", work=9, found="2026-12-08")      # a newer claim arrives
     t = run(env, llm_batch=1, max_minutes=1.5)
     assert job[2:] == ["Funded by NIH, sentence 2.", "Funded by NIH, sentence 3."] and t["left_inputs"] == 1
+
+
+def test_a_run_that_reached_every_claim_ends_clean_and_the_notebook_raises_only_after_the_verdicts_are_written(job):
+    c = db()
+    env = DuckEnv(c)
+    add(c, "a", "NIH", "Funded by NIH, Bethesda.", work=1, found="2026-12-04")
+    t = run(env)
+    assert t["left_claims"] == 0 and CV.unreached(t) is None
+    src = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FunderClaimVerdicts.py")).read()
+    assert src.index("CV.run_verdicts(") < src.index("CV.unreached(tot)") < src.index("raise RuntimeError(left") < src.index("dbutils.notebook.exit(str(tot))")
 
 
 def test_the_jobs_budget_is_240_minutes_and_it_times_out_at_300():

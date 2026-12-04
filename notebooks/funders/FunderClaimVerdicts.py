@@ -45,4 +45,9 @@ T = fm.Tables(verdicts=dbutils.widgets.get("verdicts_table").strip())
 tot = CV.run_verdicts(fm.SparkEnv(spark), T, S=D.Settings(), since=SINCE, max_minutes=float(dbutils.widgets.get("max_minutes")),
                       max_usd=float(dbutils.widgets.get("max_usd")), max_claims=int(dbutils.widgets.get("max_claims")),
                       llm_batch=int(dbutils.widgets.get("llm_batch")), llm_parallel=int(dbutils.widgets.get("llm_parallel")))
+print(tot)
+left = CV.unreached(tot)
+if left:
+    # the verdicts judged are written; ending the run as failed is the alert (the job's failure email), nothing waits on this run
+    raise RuntimeError(left + "; totals: " + str(tot))
 dbutils.notebook.exit(str(tot))

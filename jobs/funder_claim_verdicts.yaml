@@ -8,7 +8,9 @@ resources:
         to openalex.funders.funder_claim_verdicts; the next Funder Names run's final answers read it. Lag: a paper-text work with
         an in-scope claim is linked one day later than one without (tagger day 0, Funder Names night 0 writes the claim
         pending, this job, Funder Names night 1, tagger day 2), because the tagger links a work only when all its strings are
-        decided. A failed night leaves claims pending; pdf-leg's queue alarms when over 1,000 claims wait more than 3 days.
+        decided. A run that leaves claims unasked (a cap stopped it) writes what it judged, then ends as failed so the failure
+        email goes out; the claims stay pending and are asked first the next night. pdf-leg's queue alarms when over 1,000
+        claims wait more than 3 days. The model endpoint is shared: keep rehearsals and backfills that ask it off 21:30-00:00 UTC.
       max_concurrent_runs: 1
       timeout_seconds: 18000
       schedule:

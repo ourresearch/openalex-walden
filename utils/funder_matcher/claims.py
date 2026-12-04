@@ -66,6 +66,18 @@ def _verdict(status, reply, err):
     return "unsure" if status == "several" else status
 
 
+def unreached(tot):
+    """The line a run ends on when it left in-scope claims unasked (a cap stopped it), else None. The notebook raises it AFTER
+    run_verdicts has returned, so every verdict judged is already written and the next run asks the rest oldest first; the
+    failed run is how anyone hears that a night did not finish (nothing chains from this job, and Funder Names reads the
+    verdicts table, never this run's state)."""
+    n = int(tot.get("left_claims") or 0)
+    if not n:
+        return None
+    return (f"claim verdicts: {n:,} in-scope claims ({int(tot.get('left_inputs') or 0):,} inputs) were not reached, stopped by "
+            f"{tot.get('stopped_by')}; the {int(tot.get('asked') or 0):,} inputs asked are written, and the next run asks these first")
+
+
 def run_verdicts(env, T, S=None, since=None, max_minutes=240.0, max_usd=10.0, max_claims=200000, llm_batch=1000, llm_parallel=64,
                  log=print):
     """One night's verdicts: fn(env, T, log=log, **options). since: claims first found on or after it (default SINCE, the deploy
