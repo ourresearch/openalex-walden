@@ -429,9 +429,9 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (386, 'usaspending_nasa', 23, 98, array(4320306101L), 'frozen', 4, 'usaspending', false),
  (387, 'usaspending_doe', 25, 98, array(4320306084L), 'frozen', 4, 'usaspending', false),
  (388, 'usaspending_dod', 26, 98, array(4320306078L), 'frozen', 4, 'usaspending', false),
- (389, 'iati_fcdo', 600, 98, array(4320330760L), 'frozen', 4, 'iati_fcdo', false),
- (390, 'iati_sida', 600, 98, array(4320307875L), 'frozen', 4, 'iati_sida', false),
- (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'frozen', 4, 'iati_norad', false)
+ (389, 'iati_fcdo', 600, 98, array(4320330760L), 'weekly', 4, 'iati_fcdo', false),
+ (390, 'iati_sida', 600, 98, array(4320307875L), 'weekly', 4, 'iati_sida', false),
+ (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'weekly', 4, 'iati_norad', false)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk, provenance, award_keyed);
 
 -- COMMAND ----------
@@ -814,10 +814,7 @@ SELECT * FROM VALUES
  ('heilongjiang_nsf', 's3://openalex-ingest/awards/heilongjiang_nsf/heilongjiang_nsf_projects.parquet'),
  ('usaspending_nasa', 's3://openalex-ingest/awards/nasa/nasa_awards.parquet'),
  ('usaspending_doe', 's3://openalex-ingest/awards/doe/doe_awards.parquet'),
- ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet'),
- ('iati_fcdo', 's3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet'),
- ('iati_sida', 's3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet'),
- ('iati_norad', 's3://openalex-ingest/awards/iati_norad/iati_norad_projects.parquet')
+ ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -858,6 +855,15 @@ SELECT 'gateway_to_research' AS source, max_by(_metadata.file_path, struct(_meta
 UNION ALL
 SELECT 'uiuc_research_board' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/uiuc_research_board/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'iati_fcdo' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/iati_fcdo/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'iati_sida' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/iati_sida/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'iati_norad' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/iati_norad/*.parquet', format => 'parquet')
 ));
 
 -- COMMAND ----------
@@ -45773,10 +45779,10 @@ UNION ALL
 -- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
 -- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
 -- this mapping. The run timestamp for created and updated dates.
--- iati_fcdo: priority 600, frozen fetch cadence (descriptive).
+-- iati_fcdo: priority 600, weekly fetch cadence (descriptive).
 SELECT 'iati_fcdo' AS _source, 'iati_fcdo' AS _prov, false AS _ak, * FROM (
 WITH iati_fcdo_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_fcdo/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'iati_fcdo')
 ),
 src AS (
@@ -45894,10 +45900,10 @@ UNION ALL
 -- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
 -- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
 -- this mapping. The run timestamp for created and updated dates.
--- iati_sida: priority 600, frozen fetch cadence (descriptive).
+-- iati_sida: priority 600, weekly fetch cadence (descriptive).
 SELECT 'iati_sida' AS _source, 'iati_sida' AS _prov, false AS _ak, * FROM (
 WITH iati_sida_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_sida/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'iati_sida')
 ),
 src AS (
@@ -46015,10 +46021,10 @@ UNION ALL
 -- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
 -- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
 -- this mapping. The run timestamp for created and updated dates.
--- iati_norad: priority 600, frozen fetch cadence (descriptive).
+-- iati_norad: priority 600, weekly fetch cadence (descriptive).
 SELECT 'iati_norad' AS _source, 'iati_norad' AS _prov, false AS _ak, * FROM (
 WITH iati_norad_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_norad/iati_norad_projects.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_norad/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'iati_norad')
 ),
 src AS (

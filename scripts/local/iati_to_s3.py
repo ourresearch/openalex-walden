@@ -57,7 +57,7 @@ Outputs per publisher (slug = short name with non-alphanumerics -> "_"):
   <output-dir>/iati_<slug>_activities.parquet   every activity (local only)
   <output-dir>/iati_<slug>_projects.parquet     rows with ship = true only
   <output-dir>/iati_<slug>_summary.json         counts
-  s3://openalex-ingest/awards/iati_<slug>/iati_<slug>_projects.parquet
+  s3://openalex-ingest/awards/iati_<slug>/<YYYY-MM-DD>.parquet   (dated, UTC; walden's Awards job reads the newest, through its gate)
 
 Usage:
     python iati_to_s3.py --publisher sida norad fcdo        # parse + upload
@@ -1608,24 +1608,29 @@ def process_publisher(ref: str, cfg_by_ref: dict, rules: list, args) -> dict:
         log("No research-admitted activities; nothing to upload.")
         return summary
 
-    s3_key = f"awards/iati_{slug}/iati_{slug}_projects.parquet"
+    s3_key = f"awards/iati_{slug}/{datetime.now(timezone.utc):%Y-%m-%d}.parquet"
     upload_to_s3(research_path, len(research_df), s3_key, args.allow_shrink)
     summary["s3_path"] = f"s3://{S3_BUCKET}/{s3_key}"
     return summary
 
 
 def upload_to_s3(parquet_path: Path, new_count: int, s3_key: str, allow_shrink: bool) -> None:
-    """Upload, failing closed if the new corpus is smaller (runbook §1.4)."""
+    """Upload a dated object, failing closed if the new corpus is smaller than the newest one already in the folder (runbook
+    §1.4). The Awards job reads the folder's newest object, so an older one is never replaced."""
     import boto3  # imported here so parsing and smoke-tests don't require boto3
     import pyarrow.parquet as pq
     from botocore.exceptions import ClientError
 
     s3 = boto3.client("s3")
     prev_count = None
+    prefix = s3_key.rsplit("/", 1)[0] + "/"
+    listed = s3.list_objects_v2(Bucket=S3_BUCKET, Prefix=prefix).get("Contents", [])
+    newest = max((o for o in listed if o["Key"].endswith(".parquet")), key=lambda o: (o["LastModified"], o["Key"]), default=None)
     try:
-        s3.head_object(Bucket=S3_BUCKET, Key=s3_key)
+        if newest is None:
+            raise ClientError({"Error": {"Code": "404"}}, "ListObjectsV2")
         tmp = parquet_path.with_suffix(".previous.parquet")
-        s3.download_file(S3_BUCKET, s3_key, str(tmp))
+        s3.download_file(S3_BUCKET, newest["Key"], str(tmp))
         prev_count = pq.ParquetFile(str(tmp)).metadata.num_rows
         tmp.unlink()
     except ClientError as e:
@@ -1637,8 +1642,8 @@ def upload_to_s3(parquet_path: Path, new_count: int, s3_key: str, allow_shrink: 
         log(f"  existing S3 parquet has {prev_count:,} rows; new has {new_count:,}")
         if new_count < prev_count and not allow_shrink:
             raise RuntimeError(
-                f"Refusing to overwrite s3://{S3_BUCKET}/{s3_key}: new corpus ({new_count:,}) is smaller "
-                f"than the existing one ({prev_count:,}). Investigate, or pass --allow-shrink.")
+                f"Refusing to upload s3://{S3_BUCKET}/{s3_key}: new corpus ({new_count:,}) is smaller "
+                f"than the newest one in {prefix} ({prev_count:,}). Investigate, or pass --allow-shrink.")
     log(f"Uploading to s3://{S3_BUCKET}/{s3_key}")
     s3.upload_file(str(parquet_path), S3_BUCKET, s3_key)
     log("Upload complete.")

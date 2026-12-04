@@ -1,20 +1,20 @@
 """IATI awards freshness check (oxjob #1570). Read-only.
 
 Fails (non-zero exit, so the job's on_failure email fires) when:
-  1. openalex.awards.iati_raw has had no data commit for MAX_AGE_DAYS (the weekly refresh stopped), or
+  1. a publisher's folder s3://openalex-ingest/awards/iati_<slug>/ has no object newer than MAX_AGE_DAYS (the weekly fetch
+     stopped; since 2 Dec the fetcher writes dated objects there and the Awards job reads the newest), or
   2. an enabled IATI provenance has no rows in openalex_awards_raw at the IATI priority, or
   3. an IATI provenance in openalex_awards_raw is short in the served awards table (awards_api) by more than
      MAX_SERVED_GAP (the nightly dropped it), ignoring rows the nightly folded into another award.
-Runs as the last task of the job "IATI awards weekly refresh" (jobs/iati_awards_refresh.yaml) or locally:
+Run it locally after the hand-run fetch (scripts/local/iati_to_s3.py); the never-deployed weekly job file was removed 4 Dec 2026:
   DATABRICKS_CONFIG_PROFILE=dbc-ce570f73-0362 python monitoring/checks/iati_freshness_check.py
 """
-import os, sys, json
+import os, sys, json, time
 
 MAX_AGE_DAYS = float(os.getenv("MAX_AGE_DAYS", "8"))
 MAX_SERVED_GAP = float(os.getenv("MAX_SERVED_GAP", "0.02"))
 PRIORITY = int(os.getenv("IATI_PRIORITY", "600"))
 PROVENANCES = [p.strip() for p in os.getenv("IATI_PROVENANCES", "iati_fcdo,iati_sida,iati_norad").split(",") if p.strip()]
-# Which Delta operations change no rows is written once, in openalex.works.is_maintenance_op (oxjob #1997).
 
 if os.getenv("DATABRICKS_RUNTIME_VERSION"):            # job task on Databricks
     from pyspark.sql import SparkSession
@@ -24,15 +24,14 @@ else:                                                   # laptop, Databricks Con
     spark = DatabricksSession.builder.profile(os.getenv("DATABRICKS_CONFIG_PROFILE", "dbc-ce570f73-0362")).serverless(True).getOrCreate()
 
 problems, report = [], {}
-hist = spark.sql("SELECT version, operation, (unix_timestamp(current_timestamp()) - unix_timestamp(timestamp)) / 86400.0 AS age_d, "
-                 "openalex.works.is_maintenance_op(operation) AS maintenance "
-                 "FROM (DESCRIBE HISTORY openalex.awards.iati_raw) ORDER BY version DESC LIMIT 100").collect()
-data = [h for h in hist if not h["maintenance"]]
-age = float(data[0]["age_d"]) if data else None
-report["iati_raw_newest_data_version"] = data[0]["version"] if data else None
-report["iati_raw_age_days"] = round(age, 2) if age is not None else None
-if age is None or age > MAX_AGE_DAYS:
-    problems.append(f"openalex.awards.iati_raw: no data commit for {age if age is None else round(age, 1)} days (> {MAX_AGE_DAYS})")
+for p in PROVENANCES:
+    folder = f"s3://openalex-ingest/awards/{p}/"
+    files = [r for r in spark.sql(f"LIST '{folder}'").collect() if r["name"].endswith(".parquet")]
+    newest = max(files, key=lambda r: r["modification_time"], default=None)
+    age = None if newest is None else (time.time() * 1000 - newest["modification_time"]) / 86400000.0
+    report[f"{p}_newest"] = None if newest is None else {"file": newest["name"], "age_days": round(age, 2)}
+    if age is None or age > MAX_AGE_DAYS:
+        problems.append(f"{folder}: no object newer than {MAX_AGE_DAYS} days (newest: {report[f'{p}_newest']})")
 
 raw = {r["provenance"]: r["n"] for r in spark.sql(
     f"SELECT provenance, count(*) n FROM openalex.awards.openalex_awards_raw "
@@ -51,4 +50,4 @@ if problems:
     msg = "IATI AWARDS STALE OR SHORT:\n- " + "\n- ".join(problems)
     print(msg)
     sys.exit(msg)
-print("OK: iati_raw refreshed within", MAX_AGE_DAYS, "days; every IATI provenance published and served")
+print("OK: every IATI folder has an object within", MAX_AGE_DAYS, "days; every IATI provenance published and served")

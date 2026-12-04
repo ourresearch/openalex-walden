@@ -387,6 +387,6 @@ heilongjiang_nsf,409,F4320323085,s3://openalex-ingest/awards/heilongjiang_nsf/he
 usaspending_nasa,23,F4320306101,s3://openalex-ingest/awards/nasa/nasa_awards.parquet,frozen,98
 usaspending_doe,25,F4320306084,s3://openalex-ingest/awards/doe/doe_awards.parquet,frozen,98
 usaspending_dod,26,F4320306078,s3://openalex-ingest/awards/dod/dod_awards.parquet,frozen,98
-iati_fcdo,600,F4320330760,s3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet,frozen,98
-iati_sida,600,F4320307875,s3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet,frozen,98
-iati_norad,600,F4320332589|F4320310117,s3://openalex-ingest/awards/iati_norad/iati_norad_projects.parquet,frozen,98
+iati_fcdo,600,F4320330760,s3://openalex-ingest/awards/iati_fcdo/,weekly,98
+iati_sida,600,F4320307875,s3://openalex-ingest/awards/iati_sida/,weekly,98
+iati_norad,600,F4320332589|F4320310117,s3://openalex-ingest/awards/iati_norad/,weekly,98
