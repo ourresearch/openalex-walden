@@ -181,27 +181,30 @@ if len(recent_failed) >= 3:
 
 queue_n = scalar(f"SELECT COUNT(*) FROM {QUEUE}")
 if queue_n > 0:
-    # A run died mid-batch: ids that already got a final outcome row (a good parse or a
-    # permanent failure) after this campaign queued them are done — drop them so the
-    # relaunch only redoes the remainder. Transient failures the drain re-queued stay.
-    # (Only this campaign's ledger rows: an earlier campaign's queued_at would count
-    # its own old parse as an outcome.)
+    # A run died mid-batch, or left ids the drain keeps for a retry. Drop ids that already got a final outcome row (a
+    # good parse or a permanent failure) after this campaign queued them, and ids that failed twice since (a retry
+    # is bounded: their old parse keeps serving). Only this campaign's ledger rows: an earlier campaign's queued_at
+    # would count its own old parse as an outcome.
     spark.sql(f"""
-    DELETE FROM {QUEUE} q
-    WHERE EXISTS (
-        SELECT 1 FROM {LEDGER} c
+    DELETE FROM {QUEUE}
+    WHERE source_pdf_id IN (
+        SELECT c.source_pdf_id
+        FROM {LEDGER} c
+        JOIN {QUEUE} q ON q.source_pdf_id = c.source_pdf_id
         JOIN openalex.pdf.grobid_processing_results g ON g.source_pdf_id = c.source_pdf_id
-        WHERE c.source_pdf_id = q.source_pdf_id AND c.batch >= {FIRST_BATCH} AND g.created_date >= c.queued_at
-          AND g.created_date >= '{CAMPAIGN_START}'
-          AND (g.status LIKE 'success%' OR coalesce(g.error_message, '') RLIKE '^HTTP error:? ?(400|404|413|422)')
+        WHERE c.batch >= {FIRST_BATCH} AND g.created_date >= c.queued_at AND g.created_date >= '{CAMPAIGN_START}'
+        GROUP BY c.source_pdf_id
+        HAVING count_if(g.status LIKE 'success%'
+                        OR coalesce(g.error_message, '') RLIKE '^HTTP error:? ?(400|404|413|422)') > 0
+            OR count_if(g.status NOT LIKE 'success%') >= 2
     )
     """)
     left = scalar(f"SELECT COUNT(*) FROM {QUEUE}")
     print(f"queue had {queue_n:,} undrained rows, {left:,} after trimming finished ids")
-    if left > 0:
+    if left >= 1_000:
         launch_drain("resume undrained queue")
         dbutils.notebook.exit("resumed")
-    # everything in the queue was already done — fall through and stage the next batch
+    # A few left (retries): they ride with the next batch (the queue insert below keeps them), never a drain of their own.
 
 # COMMAND ----------
 
@@ -215,6 +218,9 @@ FROM remainder LIMIT {BATCH_SIZE}
 """)
 staged = scalar(f"SELECT COUNT(*) FROM {LEDGER} WHERE batch = {batch}")
 if staged == 0:
+    if scalar(f"SELECT COUNT(*) FROM {QUEUE}"):
+        launch_drain("population done: last retries")  # bounded: an id is trimmed after two failures
+        dbutils.notebook.exit("retries")
     print("remainder exhausted — campaign complete; pause this job")
     dbutils.notebook.exit("complete")
 
