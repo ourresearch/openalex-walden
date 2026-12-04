@@ -87,7 +87,8 @@ def test_main_statement_fills_only_an_empty_page():
     # step 4 (walden 6dd6491c) put the repository citation's pages after the article number; the number still comes first
     assert ('      COALESCE(s.first_page, IF(s.last_page IS NULL, COALESCE(crn.article_number, s.repo_cited_pages.first_page), NULL))'
             ' AS first_page, -- oxjob #1098') in src
-    assert ('      COALESCE(s.last_page, IF(s.first_page IS NULL AND crn.article_number IS NULL, s.repo_cited_pages.last_page, NULL))'
+    # oxjob #2859 wraps the last page in its lone-start-page fill (lpe); the article number's guard inside is unchanged
+    assert ('        COALESCE(s.last_page, IF(s.first_page IS NULL AND crn.article_number IS NULL, s.repo_cited_pages.last_page, NULL)))'
             ' AS last_page) AS biblio,') in src
     assert f'    LEFT JOIN {TABLE} crn ON crn.work_id = s.id' in src
     code = '\n'.join(l for l in src.split('\n') if not l.lstrip().startswith('--'))
