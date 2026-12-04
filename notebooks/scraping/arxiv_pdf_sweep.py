@@ -24,9 +24,10 @@
 # MAGIC arXiv's OAI-PMH (asking again every 2 minutes until the day is listed, then again whenever it runs out of papers or
 # MAGIC every 10 minutes, because arXiv lists a day's records over a few hours), skips the mirror (it lags 1-2 weeks), stops
 # MAGIC fetching at `stop_at_utc`, and with `parse=true` sends each stored PDF to GROBID at once (`utils/grobid_client.py`),
-# MAGIC so the 03:00 UTC End 2 End files the reference list the day the paper is announced. Its misses are written as
-# MAGIC `arxiv_fast_lane: ...`, which the 20:00 UTC sweep does not count as its own recent miss, so it retries them the
-# MAGIC same day; anything it stored but could not parse is parsed by the next Parse PDFs run as before.
+# MAGIC so the 03:00 UTC End 2 End files the reference list the day the paper is announced. arXiv lists some papers a few
+# MAGIC minutes before arxiv.org serves their PDF, and arxiv.org's CDN then keeps serving the 404, so a 404 is asked again
+# MAGIC at export.arxiv.org (which doesn't cache 404s) 2, 6, 14 and 30 minutes later. Its misses are written as `arxiv_fast_lane: ...`, which the 20:00 UTC sweep does not count as its own recent miss, so it
+# MAGIC retries them the same day; anything it stored but could not parse is parsed by the next Parse PDFs run as before.
 # MAGIC
 # MAGIC Revert: pause the job. Rows it wrote carry `resolved_url` from the mirror or `error LIKE 'arxiv_sweep%'`
 # MAGIC (fast lane: `error LIKE 'arxiv_fast_lane%'`).
@@ -36,6 +37,7 @@
 import base64
 import datetime
 import hashlib
+import heapq
 import itertools
 import json
 import os
@@ -143,6 +145,14 @@ OAI = "https://oaipmh.arxiv.org/oai"
 # whenever it runs out of papers (at most every 2 min) or every OAI_TOPUP_SECONDS.
 OAI_MIN_RECORDS = 1
 OAI_TOPUP_SECONDS = 600
+# arXiv lists some papers on OAI-PMH before arxiv.org serves their PDF: on 4 Dec 2026 the lane's first ask got a 404 for
+# 118 of 983 papers, spread over the whole run, and every one sampled later was served (oxjob #2747). arxiv.org's CDN
+# keeps serving a 404 it has seen (one was still served from cache 12+ minutes later), while export.arxiv.org doesn't
+# cache 404s: one of those papers' PDF was in export's cache from ~01:31 UTC, two minutes after the lane's 404. So in
+# fast-lane mode a 404 is asked again at export.arxiv.org after each wait in RETRY_404_WAITS (2, 6, 14 and 30 min after
+# the first) before it is written as a miss. Retries join the back of the queue, behind papers already listed.
+RETRY_404_WAITS = (120, 240, 480, 960)
+EXPORT_PDF = "https://export.arxiv.org/pdf/"
 # OAI-PMH answers pass through a CDN that keeps an answer for hours: on 2 Dec 2026 an ask at 00:40 UTC got
 # noRecordsMatch and the same URL still returned that answer at 03:30, so the lane, asking one URL from 01:05 to 02:15,
 # found nothing while the harvester's own URL listed the day. OAI-PMH takes its arguments in any order and each order is
@@ -365,7 +375,13 @@ else:
 
 # arxiv.org, paced, newest first (the mirror lags; these are mostly the last couple of weeks)
 queue, tried = deque(mirror_misses), 0
+# fast lane, papers that got a 404: `pending` holds each one not yet stored or written as a miss (arxiv_id -> native_id,
+# time of its first 404, tries so far), `later` the ones waiting to be asked again, a heap of (due time, arxiv_id)
+later, pending, recovered, gave_up = [], {}, [], 0
 while True:
+    while later and later[0][0] <= time.time():  # a 404 whose wait is over joins the back of the queue
+        arxiv_id = heapq.heappop(later)[1]
+        queue.append((pending[arxiv_id][0], arxiv_id))
     if time.time() > FETCH_DEADLINE:
         print(f"stopping at the fetch deadline ({MAX_FETCH_MINUTES}-minute limit or stop_at_utc {STOP_AT or '-'})")
         break
@@ -374,9 +390,12 @@ while True:
     # fast lane: arXiv is still listing the day, so ask again when out of papers (at most every 2 min) or every 10 min
     if IDS_FROM == "oai" and (not queue or time.time() - oai_last_ask > OAI_TOPUP_SECONDS):
         if not queue:
-            time.sleep(max(0.0, min(oai_last_ask + 120, FETCH_DEADLINE) - time.time()))
+            time.sleep(max(0.0, min(oai_last_ask + 120, FETCH_DEADLINE, later[0][0] if later else FETCH_DEADLINE)
+                           - time.time()))
             if time.time() > FETCH_DEADLINE:
                 continue
+            if later and later[0][0] <= time.time() < oai_last_ask + 120:
+                continue  # a 404's wait ended before the next OAI ask is due: the loop's top queues it
         oai_last_ask = time.time()
         try:
             listed = oai_list(OAI_DAY)
@@ -396,20 +415,39 @@ while True:
     native_id, arxiv_id = queue.popleft()
     tried += 1
     started = time.time()
+    retry = pending.get(arxiv_id)  # (native_id, first 404 at, tries so far) for a paper being asked again
+    host = "export.arxiv.org" if retry else "arxiv.org"
     try:
-        r = session.get(f"https://arxiv.org/pdf/{arxiv_id}", timeout=120)
+        r = session.get((EXPORT_PDF if retry else "https://arxiv.org/pdf/") + arxiv_id, timeout=120)
         if r.status_code == 200 and is_pdf(r.content):
             rows.append(store(native_id, arxiv_id, r.content, r.url))
+            if retry:
+                recovered.append(time.time() - pending.pop(arxiv_id)[1])
+        elif IDS_FROM == "oai" and r.status_code == 404 and (retry[2] if retry else 0) < len(RETRY_404_WAITS):
+            tries = retry[2] if retry else 0
+            pending[arxiv_id] = (native_id, retry[1] if retry else time.time(), tries + 1)
+            heapq.heappush(later, (time.time() + RETRY_404_WAITS[tries], arxiv_id))
         else:
-            rows.append(miss(native_id, arxiv_id, f"arxiv.org {r.status_code} {r.headers.get('content-type', '')}",
-                             r.status_code))
+            gave_up += pending.pop(arxiv_id, None) is not None
+            rows.append(miss(native_id, arxiv_id, f"{host} {r.status_code} {r.headers.get('content-type', '')}"
+                             + (f" ({retry[2] + 1} tries)" if retry else ""), r.status_code))
     except Exception as e:
-        rows.append(miss(native_id, arxiv_id, f"arxiv.org {type(e).__name__}: {e}"))
+        gave_up += pending.pop(arxiv_id, None) is not None
+        rows.append(miss(native_id, arxiv_id,
+                         f"{host} {type(e).__name__}: {e}" + (f" ({retry[2] + 1} tries)" if retry else "")))
     if len(rows) >= FLUSH_EVERY:
         flush(rows)
         write_parses()  # a crash keeps the parses written so far
     time.sleep(max(0.0, ARXIV_PACE - (time.time() - started)))
+for arxiv_id, (native_id, _, tries) in pending.items():  # no PDF yet when the run stopped: a miss, as without retries
+    rows.append(miss(native_id, arxiv_id, f"404, no PDF when the run stopped ({tries} {'try' if tries == 1 else 'tries'})",
+                     404))
 print(f"arxiv.org: tried {tried:,} (cap {ARXIV_LIMIT:,}); {len(queue):,} left for the next run")
+if IDS_FROM == "oai":
+    w = sorted(round(s / 60, 1) for s in recovered)
+    print(f"404s: {len(recovered) + gave_up + len(pending):,} papers; stored on a later try {len(recovered):,}"
+          + (f" (minutes after the first 404: min {w[0]}, median {w[len(w) // 2]}, max {w[-1]})" if w else "")
+          + f"; gave up {gave_up:,}; no PDF yet when the run stopped {len(pending):,}")
 
 # COMMAND ----------
 

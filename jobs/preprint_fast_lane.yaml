@@ -7,7 +7,9 @@ resources:
       # reach S3 from a separate openalex-ingest harvest of the arXiv endpoint shortly after; this task takes the day's
       # identifiers from arXiv's OAI-PMH, fetches each new PDF from arxiv.org at the sweep's pace (one request every
       # 3 s, one connection: the 20:00 UTC sweep has ended by then) and parses it with GROBID at once (warm 00:10-04:00
-      # UTC), stopping at 02:40 so its rows are in before the 03:00 UTC End 2 End reads them. A paper it misses is
+      # UTC), stopping at 02:50 so its rows are in before the 03:00 UTC End 2 End reads them. The arXiv harvest runs at
+      # 02:45 UTC: a paper listed by then can still be fetched and parsed until 02:50 (papers that got a 404 are asked
+      # again then); one listed later gets its list the next night, as before. A paper it misses is
       # fetched by the 20:00 UTC arXiv PDF Sweep and parsed by Parse PDFs, as before. Revert: pause this job.
       max_concurrent_runs: 1
       email_notifications:
@@ -24,7 +26,7 @@ resources:
             source: GIT
             base_parameters:
               ids_from: oai
-              stop_at_utc: "02:40"
+              stop_at_utc: "02:50"
               parse: "true"
           job_cluster_key: fast_lane_cluster
           timeout_seconds: 7200
