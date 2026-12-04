@@ -259,6 +259,81 @@ def create_author_struct(author):
         ).alias("affiliations")
     )
 
+# oxjob #1963: the filter below dropped real people whose name holds an organisation word: Frédéric Hospital, Lawrence
+# A. Corp, Jaume Company, Carolina Duarte-Hospital, Mary Centrella (Centre), Estelle Lhospital, Mustafa İnç ("Inc").
+# INRAE found 13 such works (2 Nov 2026). A given/family entry the filter would drop is KEPT when it is shaped like a
+# person and no organisation word in it is a whole word, except the surname-words Hospital/Company/Corp/Council/Center/
+# Inc, and nothing in it reads as an organisation. "Kazan University", "Mayo Clinic", "Royal Free Hospital",
+# "ResearchCenter", "Abbott Ltd" still drop. Only ever keeps more (an entry the filter keeps stays kept).
+# Dry run on crossref_deduplicated, 4 Dec 2026: of the 51,833 given/family entries the filter drops, 7,595 on 7,567
+# records are kept again; 192 of 200 random ones judged by hand are people (the rest organisations deposited as
+# authors, e.g. "Abnova | Corp"). Tests: notebooks/ingest/tests/test_crossref_org_word_surnames.py. Revert: drop the
+# `| is_person_with_org_word_name(author)` from is_valid_author, then re-feed the same DOIs (#1963 work/refeed_dois.txt).
+PERSON_ORG_STRONG = (
+    r"(?i:University|Institute|Department|Laboratory|Faculty|"
+    r"Universiteit|Universidade|Università|Uniwersytet|Üniversitesi|Universite|"
+    r"Hochschule|Fakultät|Klinikum|Krankenhaus|Politecnico|Politechnika|"
+    r"Consortium|Association|Collaboration|Committee|Organization|Organisation|Polytechnic)"
+    r"|(?i:\b(LLC|Ltd|Corporation|GmbH)\b)"
+)
+# Organisation words that are also (parts of) surnames: an organisation only as a whole word, or joined CamelCase
+# ("RoyalHospital") or to "of" ("Schoolof"); "Centrella", "Lhospital", "Councilman", "Hospitaleche" are surnames.
+_PERSON_AMBIGUOUS = (
+    "Hospital|College|School|Center|Centre|Academy|Council|Clinic|Museum|Library|Foundation|Company|Corp|Inc|Medical|"
+    "Research"
+)
+PERSON_ORG_JOINED = r"\p{Ll}(" + _PERSON_AMBIGUOUS + r")|(?i:(" + _PERSON_AMBIGUOUS + r")of)"
+PERSON_ORG_WORD_ANY = r"(?i:\b(" + _PERSON_AMBIGUOUS + r")\b)"
+# whole words that mark an organisation in a family field even next to a person-shaped given name; the rest of
+# _PERSON_AMBIGUOUS (Hospital, Company, Corp, Council, Center, Inc) are real surnames and may stand in a family field
+PERSON_ORG_WORD_FAMILY = r"(?i:\b(College|School|Centre|Academy|Clinic|Museum|Library|Foundation|Medical|Research)\b)"
+PERSON_FAMILY_SHAPE = (
+    r"^\p{Lu}[\p{L}\p{M}'’\-‐]*(\s+((i|y|e|de|del|da|do|dos|das|di|van|von|der|den|le|la)\s+)?\p{Lu}[\p{L}\p{M}'’\-‐]*){0,2}$"
+)
+_PERSON_GIVEN_TOKEN = (
+    r"(\p{Lu}[\p{Ll}\p{M}'’]+([\-‐]\p{Lu}?[\p{Ll}\p{M}'’]+)*|(\p{Lu}\.[\-‐]?){1,3}|\p{Lu}{1,2}|"
+    r"i|y|de|del|da|do|dos|das|di|van|von|der|den|le|la|Jr\.?)"
+)
+PERSON_GIVEN_SHAPE = r"^\s*" + _PERSON_GIVEN_TOKEN + r"((\s+|(?<=\.))" + _PERSON_GIVEN_TOKEN + r"){0,3}\s*$"
+# words that make an otherwise person-shaped entry an organisation ("Royal Free | Hospital", "Campbell Soup | Company")
+PERSON_ORG_CONTEXT = (
+    r"(?i:\b(The|Editors?|Director|General|Regional|Royal|National|International|Federal|State|County|City|Area|Park|"
+    r"Community|Village|Island|District|Central|Memorial|Military|Mental|Cancer|Eye|Children|Childrens|Children’s|Women|"
+    r"Psychiatric|Psychopathic|Teaching|Space|Systems|Publishing|Instruments?|Electric|Films?|Aircraft|Broadcasting|"
+    r"Opera|Theatre|Theater|Scientific|Manufacturing|Technology|Technologies|Associates|Health|Healthcare|Care|"
+    r"Education|Educational|Advisory|Executive|Staff|Members|Safety|Planning|Welfare|Population|Judicial|Affairs|"
+    r"Economic|Consumer|Cultural|Humanities|American|British|Canadian|European|Asian|African|Australian|Data|"
+    r"Processing|Tool|Machine|Optical|Lens|Slide|Radio|Products|Software|Wireless|Solutions|Biological|Sciences?|"
+    r"Genetics|Development|Transportation|Resources?|Wellness|Typing|Flight|Aerospace|Engineering|Engineers|Industrial|"
+    r"Industries|Pharmaceuticals?|Pharmacy|Chemicals?|Energy|Power|Motors?|Steel|Mining|Insurance|Trust|Bank|Group|"
+    r"Services?|Study|Project|Network|Programme|Program|Society|Unit|Agency|Board|Office|Ministry|Clinical|"
+    r"Clinicians?|Clinics|Clinico|Policlinico|Hospitals|Hospitales|Hospitalar|Hospitalaria|Councils|Trials?|Coalition|"
+    r"Bulletin|Information|Fondazione|Stroke|Pain|Adult|Simulation|Covid|Anesthesia|Perioperative|Burn|Endoscopy|"
+    r"Relief|Renal|Janitorial|Call|Air|Force|Baptist|Annual|Social|Soup)\b)"
+    r"|(?i:\p{L}{4,}(museum|center|centre)\b)|\p{L}{13,}"  # a 13+ letter word: "Cardiovascular", "Rigshospitalet"
+)
+
+
+def is_person_with_org_word_name(author):
+    """oxjob #1963: True for a given/family entry that is a person although its name holds an organisation word."""
+    family = F.coalesce(author["family"], F.lit(""))
+    given = F.coalesce(author["given"], F.lit(""))
+    has_orcid = F.coalesce(author["ORCID"], F.lit("")) != ""
+    org_in_family = (
+        family.rlike(PERSON_ORG_STRONG) | family.rlike(PERSON_ORG_WORD_FAMILY) | family.rlike(PERSON_ORG_JOINED)
+    )
+    org_in_given = given.rlike(PERSON_ORG_STRONG) | given.rlike(PERSON_ORG_WORD_ANY) | given.rlike(PERSON_ORG_JOINED)
+    return (
+        (F.trim(given) != "")
+        & family.rlike(PERSON_FAMILY_SHAPE)
+        & (has_orcid | given.rlike(PERSON_GIVEN_SHAPE))
+        & ~org_in_family
+        & ~org_in_given
+        & ~family.rlike(PERSON_ORG_CONTEXT)
+        & ~given.rlike(PERSON_ORG_CONTEXT)
+    )
+
+
 def is_valid_author(author):
     """
     Returns True if the author is NOT an affiliation-as-author entry.
@@ -313,7 +388,7 @@ def is_valid_author(author):
         name.rlike(INSTITUTION_KEYWORDS_PATTERN)
     )
 
-    return ~(has_institution_in_given_family | has_institution_in_name_only)
+    return ~(has_institution_in_given_family | has_institution_in_name_only) | is_person_with_org_word_name(author)  # oxjob #1963
 
 # oxjob #2183: name-only contributors (no given/family) that are affiliation or address lines, in any language.
 # Publishers deposit affiliations as Crossref organisation contributors ("name" only); the English keyword list above
