@@ -41818,12 +41818,25 @@ nih_reporter_costs AS (
     WHERE award_amount > 0
 ),
 
+-- NIH's full project summary: ExPORTER's yearly abstract files FY1985-2025, one text per application id (2,435,244 ids, 25 Nov
+-- 2026), written once by scripts/local/nih_abstracts_to_s3.py. The description is the abstract; a record without one keeps its
+-- public health relevance statement (IAMHRF ask 2, oxjob #2427). Sub-project rows have their own application ids (0 shared with
+-- a project row), so each gets its own text. A repeated id would repeat a row, and the guard would hold the source on its keys.
+-- The file holds real summaries only (no placeholders such as "ABSTRACT NOT PROVIDED", nothing under 40 characters). Records
+-- from the RePORTER API (FY2026 on) are not in it and keep their PHR.
+nih_abstracts AS (
+    SELECT CAST(application_id AS STRING) AS application_id, abstract_text
+    FROM read_files('s3://openalex-ingest/awards/nih/nih_abstracts.parquet', format => 'parquet')
+    WHERE abstract_text IS NOT NULL AND TRIM(abstract_text) <> ''
+),
+
 -- Parse PI names (format: "LASTNAME, FIRSTNAME (contact); LASTNAME2, FIRSTNAME2")
 -- and resolve the true funder from administering_ic (defaulting to NIH).
 parsed_all AS (
     SELECT
         r.*,
         rc.award_amount as reporter_cost,
+        ab.abstract_text as nih_abstract,
         -- Resolve true funder: non-NIH agency if mapped, else NIH
         COALESCE(m.funder_id, 4320332161) as resolved_funder_id,
         -- Award key: the full project number for an award (and for a center); a center's sub-projects carry the center's
@@ -41840,6 +41853,8 @@ parsed_all AS (
     FROM nih_exporter_input r
     LEFT JOIN ic_funder_map m
         ON UPPER(TRIM(r.administering_ic)) = m.ic
+    LEFT JOIN nih_abstracts ab
+        ON ab.application_id = CAST(r.application_id AS STRING)
     -- never for a sub-project (its yearly cost is not its total)
     LEFT JOIN nih_reporter_costs rc
         ON rc.application_id = CAST(r.application_id AS STRING) AND (r.subproject_id IS NULL OR TRIM(r.subproject_id) = '')
@@ -41922,7 +41937,8 @@ sub_one AS (
 ),
 parsed_grants AS (
     SELECT project_title, phr, total_cost, total_cost_sub_project, subproject_id, activity, project_start, project_end, first_pi_name,
-        org_name, org_country, application_id, full_project_num, award_key, resolved_funder_id, true AS key_ok, pi_names, reporter_cost
+        org_name, org_country, application_id, full_project_num, award_key, resolved_funder_id, true AS key_ok, pi_names, reporter_cost,
+        nih_abstract
     FROM parsed_all
     WHERE subproject_id IS NULL OR TRIM(subproject_id) = ''
     UNION ALL
@@ -41930,7 +41946,7 @@ parsed_grants AS (
         date_format(sp_min_start, 'yyyy-MM-dd') AS project_start, date_format(sp_max_end, 'yyyy-MM-dd') AS project_end, first_pi_name,
         org_name, org_country, application_id, full_project_num,
         CONCAT(LOWER(sp_core), sp_grp, ':', sp_id) AS award_key,
-        resolved_funder_id, sp_ok AND sp_ok2 AS key_ok, pi_names, CAST(NULL AS DOUBLE) AS reporter_cost
+        resolved_funder_id, sp_ok AND sp_ok2 AS key_ok, pi_names, CAST(NULL AS DOUBLE) AS reporter_cost, nih_abstract
     FROM sub_one
     WHERE sp_rn = 1 AND NOT sp_hold
 ),
@@ -41943,8 +41959,8 @@ awards_transformed AS (
         -- Display name = project title
         g.project_title as display_name,
 
-        -- Description = PHR (Public Health Relevance statement)
-        g.phr as description,
+        -- Description = NIH's full project summary (the abstract), else the PHR (public health relevance statement)
+        COALESCE(g.nih_abstract, g.phr) as description,
 
         -- Funder info (resolved from administering_ic)
         f.funder_id,
