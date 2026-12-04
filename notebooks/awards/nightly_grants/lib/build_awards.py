@@ -557,6 +557,7 @@ def project(c):
       JOIN {r}awards_candidate a ON a.id=x.stable_id
       WHERE k.key_type='STAGING' AND (k.stable_id<>x.stable_id OR k.kind='ALIAS')""")
     uk_lineage.winner_metadata(c)
+    keep_created_date(c)
     c.zero('CANDIDATE_UNIQUE',f'SELECT id FROM {r}awards_candidate GROUP BY id HAVING count(*)<>1 OR id IS NULL')
     c.zero('CANDIDATE_NONEMPTY',f'SELECT count(*) n FROM {r}awards_candidate HAVING n=0')
     c.zero('PROJECTED_SET_EQUAL',f'(SELECT id FROM {r}awards_candidate EXCEPT SELECT stable_id FROM {r}projected_ids) UNION ALL (SELECT stable_id FROM {r}projected_ids EXCEPT SELECT id FROM {r}awards_candidate)')
@@ -568,6 +569,25 @@ def project(c):
       JOIN {r}bindings_final n USING(observation_key) JOIN {r}resolve_candidate x ON x.owner_id=b.stable_id
       WHERE n.stable_id<>x.stable_id""")
 
+
+def keep_created_date(c):
+    """A grant's created_date is the night it was first served, so it never moves later. The elected row's created_date is its
+    source row's, and the Crossref mention reader stamps every row on each run: until 3 Dec 2026 6.8M grants took that day's
+    date every night (from_created_date is the daily-sync filter). Kept: the earliest of last night's served date (awards_v)
+    and the source row's; the optional input created_date_restore (id, created_date) puts back the dates served before that churn."""
+    r=c.r
+    c.artifact('awards_candidate_before_created',f'SELECT * FROM {r}awards_candidate')
+    cols=c.sql(f'SELECT * FROM {r}awards_candidate_before_created LIMIT 0').columns
+    restore=c.has_extra('created_date_restore')
+    earliest='least(a.created_date,p.created_date'+(',x.created_date)' if restore else ')')
+    pick=','.join(f'{earliest} created_date' if k=='created_date' else f'a.{k}' for k in cols)
+    c.artifact('awards_candidate',f"""SELECT {pick} FROM {r}awards_candidate_before_created a
+      LEFT JOIN (SELECT id,created_date FROM awards_v) p ON p.id=a.id"""+(' LEFT JOIN created_date_restore_v x ON x.id=a.id' if restore else ''))
+    c.zero('CREATED_DATE_SAME_ROWS',f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_created)
+      UNION ALL (SELECT id FROM {r}awards_candidate_before_created EXCEPT ALL SELECT id FROM {r}awards_candidate)""")
+    c.zero('CREATED_DATE_KEPT',f'SELECT a.id FROM {r}awards_candidate a JOIN awards_v p ON p.id=a.id WHERE a.created_date>p.created_date')
+    c.count('created_date_kept_earlier',f"""(SELECT a.id FROM {r}awards_candidate a JOIN {r}awards_candidate_before_created b ON b.id=a.id
+      WHERE a.created_date<b.created_date) x""")
 
 def apply(c):
     """Registry state transitions; called only after every candidate gate (awards, links, API, search staging) passed."""

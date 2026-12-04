@@ -106,6 +106,14 @@ FOUR_TIER_STATEMENTS = {"raw_observations", "gtr_observations", "observations", 
                         "DOI_TWIN_FUSE", "doi_keep_donors", "doi_keep_wanted", "doi_keep", "award_metadata_doi_kept"}
 
 
+# keep_created_date (3 Dec 2026) rebuilds awards_candidate with created_date kept, and adds its two gates and one count.
+CREATED_DATE_STATEMENTS = {"awards_candidate_before_created", "CREATED_DATE_SAME_ROWS", "CREATED_DATE_KEPT", "created_date_kept_earlier"}
+
+
+def created_date_free(statements):
+    return [(n, s) for n, s in statements if n not in CREATED_DATE_STATEMENTS and "awards_candidate_before_created" not in s]
+
+
 def four_tier_free(statements):
     return [(n, s.replace("award_metadata_doi_kept", "award_metadata_filled")) for n, s in statements
             if n not in FOUR_TIER_STATEMENTS and not (n == "sql" and re.search(r"_(dt_held|doi_keep)\b", s))]
@@ -125,7 +133,7 @@ def test_without_nih_pairs_build_is_byte_identical(extra):
     new = render(ROOT / "lib" / "build_awards.py", extra=extra)
     # the probe is the only statement the fold adds without NIH pairs; drop it on both sides (once the fold is on main, HEAD has it too)
     def strip(c): return [no_lineage(s) for s in c.statements if "NIH_PROJECT_YEAR_FOLD' LIMIT 1" not in s[1]]
-    assert four_tier_free(strip(new)) == four_tier_free(strip(old))
+    assert four_tier_free(created_date_free(strip(new))) == four_tier_free(created_date_free(strip(old)))
 
 
 def no_lineage(statement):

@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "lib"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 import nih_fold
-from test_nih_fold import RecordingC, Frame, load, four_tier_free, no_lineage
+from test_nih_fold import RecordingC, Frame, load, four_tier_free, no_lineage, created_date_free, CREATED_DATE_STATEMENTS
 
 EU = "EU_GRANT_FAMILY_FOLD"
 NIH = "NIH_PROJECT_YEAR_FOLD"
@@ -92,7 +92,8 @@ def _probe_free(c):
 
 
 def _four_tier_free(c):
-    return four_tier_free(_probe_free(c))   # four tiers' own statements: test_nih_fold.FOUR_TIER_STATEMENTS
+    # four tiers' own statements (test_nih_fold.FOUR_TIER_STATEMENTS) and keep_created_date's (test_created_date pins them)
+    return four_tier_free(created_date_free(_probe_free(c)))
 
 
 def _head_fold():
@@ -111,7 +112,7 @@ def test_without_eu_pairs_build_renders_as_head(listed, extra):
     # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
     own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
     assert own(new) == own(old)
-    assert new.checks.keys() - {"DOI_TWIN_FUSE"} == old.checks.keys() - {"DOI_TWIN_FUSE"}   # four tiers' one new check
+    assert new.checks.keys() - {"DOI_TWIN_FUSE"} - CREATED_DATE_STATEMENTS == old.checks.keys() - {"DOI_TWIN_FUSE"}   # four tiers' one new check
 
 
 @needs_head
@@ -275,7 +276,7 @@ def test_without_b_rows_build_renders_as_head(listed):
     # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
     own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
     assert own(new) == own(old)
-    assert new.checks.keys() == old.checks.keys() and new.eu_b is False
+    assert new.checks.keys() - CREATED_DATE_STATEMENTS == old.checks.keys() and new.eu_b is False
 
 
 def test_b_probe_runs_only_with_eu_rows():

@@ -311,10 +311,12 @@ class Nightly:
         # "investigator_authors" + "investigator_profiles" (award_investigators.py): the author on each investigator, oxjob #1847
         # "source_owners" (provenance, funder_id): the own-funder rule of award_source_rank.py (a loader row for another funder is rank 3)
         # "link_curations" (list_legs.py): a person's add / remove of a grant-paper link, oxjob #2144
+        # "created_date_restore" (id, created_date; build_awards.keep_created_date): grant dates served before the 2026 churn
         for view, relation in self.config.get("extra_inputs", {}).items():
             self.require(view in ("migration_manifest", "award_relations_raw", "award_recipients_raw", "award_classifications_raw",
                                   "exchange_rates", "exchange_rates_annual", "funding_flows_baseline", "affiliation_answers",
-                                  "investigator_authors", "investigator_profiles", "source_owners", "link_curations"),
+                                  "investigator_authors", "investigator_profiles", "source_owners", "link_curations",
+                                  "created_date_restore"),
                          "UNKNOWN_EXTRA_INPUT: " + view)
             self.bind(view, relation)
         # yesterday's public state: ids in the live awards table are ACTIVE; everything else as the registry says
