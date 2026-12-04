@@ -178,6 +178,8 @@ def run(c):
     uk_lineage.link_conservation(c)
     import registry_twin
     registry_twin.link_conservation(c)
+    import funder_twin
+    funder_twin.link_conservation(c)
     nih_fold.link_conservation(c)
     funded_outputs(c)
 

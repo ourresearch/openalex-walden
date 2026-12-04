@@ -240,15 +240,15 @@ def link_conservation(c):
     _conserve(c, 'dt', 'DOI_TWIN', strict=False)
 
 
-def _conserve(c, x, gate, strict):
+def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candidate_edges'):
     """strict (shape 3, a one-off manifest night): every link a loser had moves to its target. Not strict (shape 2, a rule
     that runs every night): like nih_fold, only a link tonight's producers still make must survive; a paper whose
     acknowledgement vanished upstream tonight is an explained removal (counted), so one such paper can't stop every night."""
     r = c.r
     G = "concat('https://openalex.org/G',{})"
-    c.artifact(x + '_links_before', f"""SELECT b.* FROM {r}twin_links_before b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
+    c.artifact(x + '_links_before', f"""SELECT b.* FROM {r}{before} b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
       UNION SELECT {G.format('target_id')} FROM {r}{x}_applied) m ON m.a=b.award_id""")
-    c.artifact(x + '_candidate_edges', f"""SELECT b.* FROM {r}twin_candidate_edges b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
+    c.artifact(x + '_candidate_edges', f"""SELECT b.* FROM {r}{edges} b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
       UNION SELECT {G.format('target_id')} FROM {r}{x}_applied) m ON m.a=b.award_id""")
     c.artifact(x + '_loser_edges', f"""SELECT b.* FROM {r}{x}_candidate_edges b JOIN {r}{x}_applied m ON b.award_id={G.format('m.loser_id')}""")
     c.artifact(x + '_mapped_expected', f"""SELECT DISTINCT b.work_id,{G.format('m.target_id')} award_id

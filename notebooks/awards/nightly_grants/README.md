@@ -67,8 +67,8 @@ No volume fuse here: users-api caps a researcher at 1,000 edits a day, and the S
 more than 10 rows plus deleted accounts' rows) protect the mirror. A row reaches the API two nights after it is written: the Sync
 copies it at 03:00 UTC, this job applies it at 00:00 UTC the next day, End 2 End serves it at 03:00 UTC.
 Nightly keeps no state between nights for curations and needs no first-night override. Rollback: remove the config line.
-On a night an award retires through the migration manifest, `UK_LINEAGE_MAPPED_LINKS_PRESERVED` (`uk_lineage`) and
-`REGISTRY_TWIN_MAPPED_LINKS_PRESERVED` (`registry_twin`) keep last night's link to the retired award only as a link to its target
+On a night an award retires through the migration manifest, `UK_LINEAGE_MAPPED_LINKS_PRESERVED` (`uk_lineage`),
+`REGISTRY_TWIN_MAPPED_LINKS_PRESERVED` (`registry_twin`) and `FUNDER_TWIN_MAPPED_LINKS_PRESERVED` (`funder_twin`) keep last night's link to the retired award only as a link to its target
 that is still a candidate or was removed by a SUPPRESS row. A curated add passes them: one that still applies moves to the target;
 an undo is a newer remove row (users-api never deletes a grant curation), so a SUPPRESS row; and a link last night's audit says
 only a person's add made (`ADDED`), whose curation no longer applies (its row went with a deleted account, or its work left the
