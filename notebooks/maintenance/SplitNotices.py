@@ -29,6 +29,11 @@
 # MAGIC record whose DOI is also carried by a record that stays on the work (a PubMed comment carrying the commented article's
 # MAGIC DOI) is held, `doi_stays_on_work`: moving it would delete the article's DOI rows.
 # MAGIC
+# MAGIC Since 2026-12-04 (S5 prep): a record another job pinned on purpose (`work_id_source` 'oxjob...', e.g. #1161's split, #2167's
+# MAGIC class) is held, `pinned_by_another_job`; so is a repository copy of the article that carries a notice's DOI
+# MAGIC (`repo_copy_of_article`: not PMC or Europe PMC; its title does not read as a notice while the notice's Crossref title
+# MAGIC does, or it is dated over a month before the notice). On the 4 Dec stage these were 8 + 4 of 115 records to move.
+# MAGIC
 # MAGIC - `stage`    build `target_table` (one row per record) and print the plan; refuses a target with executed rows.
 # MAGIC - `execute`  dry run; `confirm = yes`, outside 02:00-09:00 UTC: freeze `<target>_audit` and `<target>_map_audit`, then
 # MAGIC              delete the pins, delete the article work's map rows keyed by a moving DOI (or by a moving PMID on a row with
@@ -62,6 +67,11 @@ PAIRS = "openalex.works.notice_link_pairs"
 REFS = "openalex.works.work_references"
 WORKS = "openalex.works.openalex_works"
 CLEAN = "NULLIF(regexp_replace(lower({}), '[^a-zA-Z0-9\\\\./-]', ''), '')"   # MapWorkIds' doi_clean, lowercased like the pairs
+# a title that reads as a help-page notice ('Correction:', 'Erratum to', 'Retraction Note', "Author's correction"...); not
+# 'RETRACTED ARTICLE: ...' or 'RETRACTED: ...', which is the article's own title once retracted
+NOTICE_TITLE = ("'(?i)^[^a-z0-9]*((author|publisher)[^ ]{0,3} +)?"
+                "(correction|corrigendum|erratum|errata|retraction|notice of retraction|expression of concern|comment|reply|rebuttal)"
+                "([^a-z]|$)'")
 
 import datetime
 import json
@@ -95,7 +105,7 @@ if MODE == "stage":
       ),
       live AS (
         SELECT provenance, native_id_namespace, native_id, {CLEAN.format('merge_key.doi')} AS doi_clean,
-               NULLIF(trim(merge_key.pmid), '') AS pmid, substr(title, 1, 120) AS title
+               NULLIF(trim(merge_key.pmid), '') AS pmid, substr(title, 1, 120) AS title, published_date
         FROM {LWT}
         QUALIFY ROW_NUMBER() OVER (PARTITION BY provenance, native_id_namespace, native_id ORDER BY updated_date DESC) = 1
       ),
@@ -155,9 +165,37 @@ if MODE == "stage":
         LEFT ANTI JOIN pm_doi_notice q ON q.provenance = k.provenance AND q.native_id_namespace = k.native_id_namespace
                                       AND q.native_id = k.native_id AND k.ns = 'doi' AND k.id = q.doi_clean
       ),
+      -- (2026-12-04, oxjob #2169 S5 prep) records that stay where they are:
+      -- `pinned_by_another_job`: a pin another job wrote on purpose (work_id_source 'oxjob<id>_...': #1161's repository
+      -- records whose DOI field names another item, #2167's PubMed-copy class). That job judged the record's work; an unpin
+      -- undoes it, and a re-filed record is not first_sight, so #1161's DOI withhold can mint a duplicate (3 Dec: 2 did).
+      -- `repo_copy_of_article`: a repository record (not PMC or Europe PMC, which host notices) moving on a notice's DOI whose
+      -- own title does not read as a notice, while the notice's Crossref title does or the record is dated more than a month
+      -- before the notice (MIT DSpace 1721.1/88069, 2013, carries a 2021 corrigendum's DOI): a copy of the article.
+      notice_cr AS (
+        SELECT doi_clean, MIN(published_date) AS published_date, MAX(title RLIKE {NOTICE_TITLE}) AS titled_notice
+        FROM live
+        WHERE provenance = 'crossref' AND doi_clean IN (SELECT notice_id FROM pairs WHERE notice_ns = 'doi')
+        GROUP BY doi_clean
+      ),
+      held3 AS (
+        SELECT DISTINCT r.provenance, r.native_id_namespace, r.native_id,
+               IF(g.work_id_source LIKE 'oxjob%', 'pinned_by_another_job', 'repo_copy_of_article') AS reason
+        FROM rec r
+        JOIN live l ON l.provenance = r.provenance AND l.native_id_namespace = r.native_id_namespace
+                   AND l.native_id = r.native_id
+        JOIN {REGISTRY} g ON g.provenance = r.provenance AND g.native_id_namespace = r.native_id_namespace
+                         AND g.native_id = r.native_id AND g.work_id = r.old_work_id
+        LEFT JOIN notice_cr c ON c.doi_clean = l.doi_clean
+        WHERE g.work_id_source LIKE 'oxjob%'
+           OR (r.provenance = 'repo' AND r.native_id NOT LIKE 'oai:pubmedcentral.nih.gov:%'
+               AND r.native_id NOT LIKE 'oai:europepmc.org:%' AND NOT COALESCE(l.title RLIKE {NOTICE_TITLE}, FALSE)
+               AND (c.titled_notice OR l.published_date < date_sub(c.published_date, 31)))
+      ),
       held_keys AS (
         SELECT DISTINCT ak.work_id, ak.ns, ak.id
-        FROM ak LEFT SEMI JOIN held1 h
+        FROM ak LEFT SEMI JOIN (SELECT provenance, native_id_namespace, native_id FROM held1
+                                UNION SELECT provenance, native_id_namespace, native_id FROM held3) h
           ON h.provenance = ak.provenance AND h.native_id_namespace = ak.native_id_namespace AND h.native_id = ak.native_id
       ),
       held2 AS (
@@ -209,6 +247,7 @@ if MODE == "stage":
                     WHEN EXISTS (SELECT 1 FROM held1 h WHERE h.provenance = r.provenance
                                    AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
                     THEN 'carries_target_id'
+                    WHEN h3.native_id IS NOT NULL THEN h3.reason
                     WHEN EXISTS (SELECT 1 FROM held2 h WHERE h.provenance = r.provenance
                                    AND h.native_id_namespace = r.native_id_namespace AND h.native_id = r.native_id)
                     THEN 'shares_key_with_held'
@@ -223,6 +262,8 @@ if MODE == "stage":
                    AND l.native_id = r.native_id
         LEFT JOIN pm_doi_notice q ON q.provenance = r.provenance AND q.native_id_namespace = r.native_id_namespace
                                  AND q.native_id = r.native_id
+        LEFT JOIN held3 h3 ON h3.provenance = r.provenance AND h3.native_id_namespace = r.native_id_namespace
+                          AND h3.native_id = r.native_id
       ),
       -- where the nightly will file each record: the map's work for its DOI, else its PMID, once the article's rows are gone
       d AS (
