@@ -35,6 +35,9 @@ QUEUE = "openalex.pdf.grobid_reparse_queue"
 POPULATION = "openalex.pdf.reparse_campaign_2883_population"
 PATCHED_SINCE = "2026-12-04T06:00:00Z"  # a good parse after this already has the fix
 BATCH_SIZE = 500_000            # drains of 700K+ died of driver OOM (oxjobs #789, #2192)
+TAIL_FOLD = 90_000              # a remainder up to BATCH_SIZE + this goes whole into the last batch (under the drain's
+                                # BATCH_SIZE + 100K cap), so a small tail lands with it, not a day later after the quiet
+                                # window (oxjob #2883: 581K left for the last 5 Dec UTC launch, 4 Dec)
 FIRST_BATCH = 2_883_001         # 2883000 = the #2883 pilot; earlier campaigns used 1-90
 MAX_WORKERS = 600               # = 60 GROBID tasks x 10 engines. At 400, wave 1 ran ~2,600 parses/min with GROBID CPU
                                 # at ~37% (each request ~9 s, so the client sets the pace); #1646's drains ran 600
@@ -213,11 +216,14 @@ if queue_n > 0:
 
 last = scalar(f"SELECT COALESCE(MAX(batch), {FIRST_BATCH - 1}) FROM {LEDGER}")
 batch = max(int(last) + 1, FIRST_BATCH)
+left_n = scalar(f"{REMAINDER_SELECT} SELECT COUNT(*) FROM remainder")
+take = left_n if left_n <= BATCH_SIZE + TAIL_FOLD else BATCH_SIZE
+print(f"remainder {left_n:,}; staging {take:,}")
 spark.sql(f"""
 INSERT INTO {LEDGER} (source_pdf_id, batch, queued_at)
 {REMAINDER_SELECT}
 SELECT source_pdf_id, {batch} AS batch, current_timestamp() AS queued_at
-FROM remainder LIMIT {BATCH_SIZE}
+FROM remainder LIMIT {take}
 """)
 staged = scalar(f"SELECT COUNT(*) FROM {LEDGER} WHERE batch = {batch}")
 if staged == 0:
