@@ -15,11 +15,17 @@ resources:
         # state as of run start). This job keeps the table fresh for ad-hoc viewers the
         # rest of the day — intra-day slots chosen to never overlap the ~03:00 in-DAG
         # refresh (concurrent CREATE OR REPLACE on the same table conflicts).
-        quartz_cron_expression: 0 0 13,17,23 * * ?
+        # 02:05 (oxjob #1776, 4 Dec 2026): after openalex-sources' apply_source_curations (02:00 UTC, done by
+        # 02:01 every day 28 Nov-4 Dec) and before Sync Sources to Elasticsearch (02:10), so a journal's OA
+        # curation reaches /sources the same night as its works, not a day later. Ends ~02:06, well before 03:00.
+        quartz_cron_expression: 0 5 2,13,17,23 * * ?
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
         - task_key: create_sources
+          # 20 min cap (runs take 30-90 s; 2 of ~200 since Oct ran 8 and 66 min): the 02:05 run can't write
+          # openalex.sources.sources after ~02:25, so it never meets the End 2 End's own 03:00 snapshot.
+          timeout_seconds: 1200
           notebook_task:
             notebook_path: notebooks/sources/CreateSources
             source: GIT

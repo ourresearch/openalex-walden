@@ -3,7 +3,10 @@ resources:
     Sync_Sources_to_Elasticsearch:
       name: Sync Sources to Elasticsearch
       schedule:
-        quartz_cron_expression: 0 0 2 ? * *
+        # 02:10, after the Sources job's 02:05 snapshot (jobs/sources.yaml), which follows
+        # apply_source_curations at 02:00 (oxjob #1776). If that snapshot is late, this builds from the 23:05 one,
+        # as before. Ends ~02:30, before the End 2 End's 03:00 start (#2473).
+        quartz_cron_expression: 0 10 2 ? * *
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
