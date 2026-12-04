@@ -653,6 +653,69 @@ def test_emphasis_rule_idempotent():
         assert tc.clean_title(once) == once
 
 
+
+# --- oxjob #2879: Wiley's small-caps tag `scp` closes up inside a word, and is a space between two words -------- #
+
+def test_small_caps_closes_up_inside_a_word():
+    for raw, want in [
+        ("Deciphering lung adenocarcinoma evolution: Integrative s<scp>ingle‐cell</scp> genomics identifies the "
+         "prognostic lung progression associated signature",                                       # ZD 28986, W4399330698
+         "Deciphering lung adenocarcinoma evolution: Integrative single‐cell genomics identifies the "
+         "prognostic lung progression associated signature"),
+        ("sister species of <i><scp>R</scp>hizopogon</i> fungi in an interior <scp>D</scp>ouglas‐fir forest",
+         "sister species of Rhizopogon fungi in an interior Douglas‐fir forest"),                   # a capital in small caps
+        ("C<scp>ase</scp> R<scp>eport</scp>", "Case Report"),                                      # drop capitals
+        ("<scp>I</scp>nnovations in <scp>R</scp>esearch‐<scp>B</scp>ased <scp>P</scp>ractice",
+         "Innovations in Research‐Based Practice"),
+        ("adolescents living in<scp>S</scp>audi<scp>A</scp>rabia", "adolescents living in Saudi Arabia"),
+        ("c<scp>DNA</scp>, <scp>DN</scp>ase and micro<scp>RNA</scp>s", "cDNA, DNase and microRNAs"),
+        ("transcription factor<scp>PPAR</scp>γ", "transcription factor PPARγ"),
+        ("the <scp>COVID</scp>‐19 crisis (<scp>NET</scp>), <scp>FoxO1</scp>‐<scp>AMPK</scp>",
+         "the COVID‐19 crisis (NET), FoxO1‐AMPK"),                                                  # no space at punctuation
+        ("<scp>OP</scp>27.06: syndrome", "OP27.06: syndrome"),
+        ("&lt;scp&gt;D&lt;/scp&gt;oppler", "Doppler"),
+    ]:
+        assert tc.clean_title(raw) == want, raw
+
+
+def test_small_caps_between_two_words_becomes_space():
+    for raw, want in [
+        ("involved in the<scp>UVB</scp>‐induced formation", "involved in the UVB‐induced formation"),
+        ("<scp>DNA</scp>damage and its association with<scp>PON1</scp>(<scp>Q192R</scp>and<scp>L55M</scp>)",
+         "DNA damage and its association with PON1(Q192R and L55M)"),
+        ("Systemic corticosteroid for<scp>COPD</scp>exacerbations", "Systemic corticosteroid for COPD exacerbations"),
+        ("A case with<scp>H3 K27M</scp>mutation", "A case with H3 K27M mutation"),
+        ("Cellular<scp>RNA</scp>and <scp>DNA</scp>Synthesis", "Cellular RNA and DNA Synthesis"),
+        ("a<scp>five‐level multipoint</scp>clamped inverter", "a five‐level multipoint clamped inverter"),
+        ("density and<scp>VEGFR2</scp>expression", "density and VEGFR2 expression"),
+        ("Study of 43<scp>SLE</scp>patients", "Study of 43 SLE patients"),
+        ("high‐resolution<scp>3T</scp>whole‐brain relaxometry using<scp>3D‐QALAS</scp>with",
+         "high‐resolution 3T whole‐brain relaxometry using 3D‐QALAS with"),
+        ("Vitamin<scp>D</scp>and its role", "Vitamin D and its role"),
+        # Known miss: a one-letter small-caps word before a word ('and<scp>E</scp>supplementation' reads
+        # 'Esupplementation'), shaped like a drop capital ('for<scp>A</scp>ustralians'); 188 of 29,386 such tags.
+        ("diagnosis?<scp>NO</scp>", "diagnosis? NO"),
+        ("<scp>M</scp>ulticentre <scp>GHOST</scp>‐<scp>EU</scp><scp>R</scp>egistry", "Multicentre GHOST‐EU Registry"),
+    ]:
+        assert tc.clean_title(raw) == want, raw
+
+
+def test_small_caps_leaves_other_tags_alone():
+    for raw, want in [
+        ("CO<sub>2</sub>uptake", "CO2uptake"),
+        ("the<i>Nocardia</i>spp.", "the Nocardia spp."),
+        ("a<sc>b</sc>c and <span>x</span>y", "abc and xy"),
+        ("日本<scp>日本語</scp>テキスト", "日本日本語テキスト"),
+    ]:
+        assert tc.clean_title(raw) == want, raw
+
+
+def test_small_caps_rule_idempotent():
+    for raw in ["Integrative s<scp>ingle‐cell</scp>", "in<scp>S</scp>audi<scp>A</scp>rabia", "for<scp>COPD</scp>exacerbations",
+                "<scp>x</scp>", "<scp></scp>", "a<scp/>b", "<scp>A</scp>", "s<scp>"]:
+        once = tc.clean_title(raw)
+        assert tc.clean_title(once) == once, raw
+
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

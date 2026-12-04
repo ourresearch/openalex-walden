@@ -293,7 +293,7 @@ _REVERSED_TAG_RE = re.compile(r">(/?)(" + _TAG_NAME_PATTERN + r")<")
 # Character-level: text formatting, and the math LEAF/GROUPING elements. Removing these must
 # close up — `<mi>x</mi><mo>+</mo>` is the single expression `x+`, not `x +`.
 _INLINE_TAGS = frozenset("""
-    b i em strong u s strike small big span a code tt sub sup inf sc
+    b i em strong u s strike small big span a code tt sub sup inf sc scp smallcaps sc-caps
     italic bold underline overline monospace roman sans-serif serif styled-content fixed-case
     mi mo mn ms mtext mspace mrow mfrac msqrt mroot msub msup msubsup munder mover
     munderover mmultiscripts mfenced mstyle mpadded mphantom menclose mprescripts none
@@ -404,6 +404,116 @@ def _emphasis_spaces(s, spans, removed):
                     and not (i > 0 and (s[i - 1].isalpha() or s[i - 1] in "'\u2019"))):
                 continue
             spaced.add(k)
+    return spaced
+
+
+# oxjob #2879: Wiley's small-caps tag `scp` (and the `smallcaps` / `sc-caps` spellings) closes up like any character-level
+# tag, since it most often marks part of a word: a drop capital ('B<scp>odies</scp>', '<scp>D</scp>ouglas‐fir'), a word
+# set in small caps after its first letter ('Integrative s<scp>ingle‐cell</scp> genomics', ZD 28986), a prefix
+# ('c<scp>DNA</scp>', 'micro<scp>RNA</scp>s', '<scp>DN</scp>ase'). Before this it became a space ('s ingle‐cell').
+# But Wiley also deposits it with no space between two words ('the<scp>UVB</scp>‐induced', '<scp>DNA</scp>damage'), so a
+# small-caps tag with a letter on both sides becomes a space when the letters around it read as two words. Opening tag:
+# the word to its left is a function word ('of', 'the', 'two') or 'a', or lower case, title case or a known word of 4+
+# letters, or the small-caps text starts lower case after a 2+ letter word ('novel<scp>multi‐objective</scp>'); it
+# closes up after a single letter (a drop capital or a one-letter prefix), a capitalised fragment ('At<scp>MYB</scp>',
+# 'Glc<scp>NAc</scp>') and 'micro'. Closing tag: a space before a capital ('<scp>DNA</scp>Synthesis') or after lower
+# case small-caps text ('multipoint</scp>clamped'), and after capitals before a lower-case word of 4+ letters or a
+# function word ('<scp>COPD</scp>exacerbations'); it closes up before a plural 's', a single letter, and after a
+# single small-caps letter ('<scp>A</scp>ustralians') unless a function word follows ('vitamin<scp>D</scp>and'). A
+# closing tag that meets an opening one ('<scp>EU</scp><scp>R</scp>egistry') is a space. Checked against PubMed's
+# title for the same DOI on 28,158 Crossref titles with such a tag: 97% of the tags and 95% of the titles spaced as
+# PubMed spaces them (today 6% of the titles; closing every tag up, 79%).
+_SMALL_CAPS_TAGS = frozenset("scp smallcaps sc-caps".split())
+_SC_FUNCTION_WORDS = frozenset("""
+    a an the of in on at to by for from with and or nor but as via into onto upon over under than versus vs among amongst
+    between during after before against without within through throughout using its their our his her this that these
+    those is are was were be been has have had does do did can may will how what not no toward towards across along
+    around about above below beyond near per plus following including one two three four five six seven eight nine ten
+    both each all some many several new
+""".split())
+_SC_CLOSING_FUNCTION_WORDS = frozenset("and of in or the is to for with as by at".split())
+_SC_SHORT_WORDS = frozenset("type part time wide like free form gene cell case high vivo vitro situ".split())
+_SC_FRAGMENTS = frozenset(["micro"])
+
+
+def _small_caps_spaces(text, marks):
+    """Positions in `text` (the tag-free output) where a removed small-caps tag becomes a space (#2879). `marks` lists
+    (position, kinds) in order, one per place a small-caps tag was removed, kinds holding 'o' (opening) and 'c'
+    (closing) for the tags removed there."""
+    positions = {p for p, _ in marks}
+    spaced = set()
+
+    def run_right(i):          # letters from i, up to a non-letter or the next tag site
+        j = i
+        while j < len(text) and text[j].isalpha() and (j == i or j not in positions):
+            j += 1
+        return text[i:j]
+
+    def run_left(j, stops):    # letters ending at j, back to a non-letter or a tag site in `stops`
+        i = j
+        while i > 0 and text[i - 1].isalpha() and (i == j or i not in stops):
+            i -= 1
+        return text[i:j], i
+
+    for p, kinds in marks:
+        if not 0 < p < len(text):
+            continue
+        a, b = text[p - 1], text[p]
+        if not (_spaced_letter(b) or b.isdigit()):
+            continue
+        if a in ",;:?!" or (a == "." and b.isalpha()):
+            spaced.add(p)                       # 'diagnosis?<scp>A</scp>comparison': the deposit's missing space
+            continue
+        if not (_spaced_letter(a) or a.isdigit()):
+            continue
+        right = run_right(p)
+        if "o" in kinds and "c" in kinds:
+            sp = bool(right)                    # '<scp>EU</scp><scp>R</scp>egistry'
+        elif kinds[0] == "o":
+            # The word on the left runs back through earlier tag sites that closed up ('<scp>S</scp>outh' + '<scp>A').
+            word, start = run_left(p, spaced)
+            before = text[start - 1] if start > 0 else ""
+            inner = right                       # the small-caps text's first letters
+            low = word.lower()
+            if not word or before.isdigit():
+                sp = len(inner) >= 2            # after a number or code: '43<scp>SLE</scp>', 'T1ρ<scp>MRI</scp>', '3<scp>D</scp>'
+            elif word == "a" or (word == "s" and before in "'’"):
+                sp = True                       # 'a<scp>UK</scp>', "Almutairi's<scp>C</scp>ritical"
+            elif len(word) == 1:
+                sp = False                      # drop capital or one-letter prefix: 'B<scp>odies', 'c<scp>DNA'
+            elif low in _SC_FUNCTION_WORDS:
+                sp = True
+            elif inner[:1].islower():
+                sp = True                       # 'novel<scp>multi‐objective'
+            elif low in _SC_FRAGMENTS:
+                sp = False                      # 'micro<scp>RNA</scp>s'
+            elif low in _SC_SHORT_WORDS:
+                sp = True                       # 'Type<scp>II</scp>'
+            elif word.isupper():
+                sp = False                      # 'ATP<scp>ase' style acronym runs
+            else:
+                sp = len(word) >= 5             # 'Cellular<scp>RNA' vs 'si<scp>RNA', 'At<scp>MYB'
+        else:
+            inner, start = run_left(p, positions)   # the small-caps text's last letters
+            coded = not inner or (start > 0 and text[start - 1].isdigit())
+            if not right:
+                sp = False                      # a digit follows: '<scp>CD</scp>4'
+            elif right == "s" or len(right) == 1 and not right.isupper():
+                sp = False                      # plural '<scp>RNA</scp>s', '<scp>PPAR</scp>γ'
+            elif coded:
+                sp = True                       # after a number or code: '<scp>VEGFR2</scp>expression', '<scp>3D</scp>electron'
+            elif len(inner) == 1:
+                sp = len(right) >= 2 and right in _SC_CLOSING_FUNCTION_WORDS   # '<scp>A</scp>ustralians' vs 'D</scp>and'
+            elif right[:1].isupper():
+                sp = True                       # '<scp>DNA</scp>Synthesis'
+            elif len(right) == 1:
+                sp = False
+            elif inner.isupper():
+                sp = len(right) >= 4 or right.lower() in _SC_FUNCTION_WORDS  # '<scp>COPD</scp>exacerbations', '<scp>DN</scp>ase'
+            else:
+                sp = True                       # 'multipoint</scp>clamped'
+        if sp:
+            spaced.add(p)
     return spaced
 
 
@@ -555,14 +665,28 @@ def _strip_tags_once(s):
     spaced = _emphasis_spaces(s, spans, removed) if removed else set()
     out = []
     last = 0
+    length = 0
+    sc_marks = []   # (output position, kinds) where small-caps tags were removed (#2879)
     for k in removed:
         m = spans[k]
         out.append(s[last:m.start()])
-        out.append(" " if k in spaced else _tag_replacement(m.group(2)))
+        length += m.start() - last
+        if _local_name(m.group(2)) in _SMALL_CAPS_TAGS and k not in spaced and m.group(3).strip() != "/":
+            kind = "c" if m.group(1) else "o"
+            if sc_marks and sc_marks[-1][0] == length:
+                sc_marks[-1] = (length, sc_marks[-1][1] + kind)
+            else:
+                sc_marks.append((length, kind))
+        rep = " " if k in spaced else _tag_replacement(m.group(2))
+        out.append(rep)
+        length += len(rep)
         last = m.end()
     if out:
         out.append(s[last:])
         s = "".join(out)
+        if sc_marks:
+            for p in sorted(_small_caps_spaces(s, sc_marks), reverse=True):
+                s = s[:p] + " " + s[p:]
     # Swapped tags only after the real ones are gone: in "n<sup>+</sup>/p<sup>+</sup>" the stretch
     # ">/p<" is the end of one real tag and the start of the next, not a swapped </p>.
     if ">/" in s:
