@@ -33,7 +33,7 @@ resources:
           default: "true"
         - name: dry_run
           default: "false"
-        # oxjob #1393: live = cards rebuilt nightly from institutions_api + ror_parsed, so an institution minted from a
+        # oxjob #1393: live = cards rebuilt nightly from institutions_api + ror, so an institution minted from a
         # new ROR dump is a candidate the next night (re-scored on test v2 against the frozen snapshot before the switch).
         # frozen = #1363's snapshot of 27 Sep (ROR records to 21 Sep): the revert.
         - name: cards

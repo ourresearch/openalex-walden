@@ -1,7 +1,8 @@
-"""Offline checks for the plain ROR load (LoadRor.py) and its shadow job (no warehouse access).
+"""Offline checks for the plain ROR load (LoadRor.py) and the job ROR (no warehouse access).
 
-LoadRor replaces the declarative pipeline ROR.py; until the switch both run, so these pin that they parse ROR the same way,
-that the shadow job never writes the live table, and how the newest daily dump is found.
+LoadRor replaced the declarative pipeline ROR (ROR.py, gone with it; its 11 columns and two date parsings are pinned below, the
+shadow matched them for days before the switch). The job writes the live table and then starts Funders; how the newest daily
+dump is found.
 Run: uv run --with pytest --with pyyaml python -m pytest -q notebooks/institutions/tests/test_ror_load.py
 """
 import ast
@@ -13,34 +14,38 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
 LOAD = (ROOT / "notebooks/institutions/LoadRor.py").read_text(encoding="utf-8")
-DLT = (ROOT / "notebooks/institutions/ROR.py").read_text(encoding="utf-8")
-JOB = yaml.safe_load((ROOT / "jobs/ror_load_shadow.yaml").read_text(encoding="utf-8"))["resources"]["jobs"]["ROR_Load_Shadow"]
+JOB = yaml.safe_load((ROOT / "jobs/ror_load.yaml").read_text(encoding="utf-8"))["resources"]["jobs"]["ROR_Load"]
+FUNDERS = yaml.safe_load((ROOT / "jobs/create_or_update_funders.yaml").read_text(encoding="utf-8"))["resources"]["jobs"]["Create_Or_Update_Funders"]
+INSTITUTIONS = yaml.safe_load((ROOT / "jobs/institutions.yaml").read_text(encoding="utf-8"))["resources"]["jobs"]["Institutions"]
 
 
 def test_same_columns_as_the_pipeline():
-    dlt_select = re.search(r'\.select\(\s*(.*?)\s*\)\s*\)', DLT.split("def ror_parsed")[1], re.S).group(1)
-    dlt_cols = re.findall(r'"(\w+)"', dlt_select)
     load_cols = ast.literal_eval(re.search(r"COLUMNS = (\[.*?\])", LOAD, re.S).group(1))
-    assert load_cols == dlt_cols
+    assert load_cols == ["id", "names", "locations", "links", "external_ids", "relationships", "types", "status", "established",
+                         "created_date", "updated_date"]
 
 
 def test_same_date_parsing_as_the_pipeline():
     for col, src in (("created_date", "admin.created.date"), ("updated_date", "admin.last_modified.date")):
-        expr = f'.withColumn("{col}", F.to_date(F.col("{src}"), "yyyy-MM-dd"))'
-        assert expr in DLT and expr in LOAD, col
+        assert f'.withColumn("{col}", F.to_date(F.col("{src}"), "yyyy-MM-dd"))' in LOAD, col
 
 
-def test_the_shadow_job_never_writes_the_live_table():
-    (task,) = JOB["tasks"]
-    assert task["notebook_task"]["notebook_path"] == "notebooks/institutions/LoadRor"
-    assert task["notebook_task"]["base_parameters"]["table"] == "openalex.institutions.ror_shadow"
-    # and a hand run of the notebook can't either: until the switch its default is the shadow too
-    assert 'dbutils.widgets.text("table", "openalex.institutions.ror_shadow")' in LOAD
-    assert 'dbutils.widgets.text("table", "openalex.institutions.ror")' not in LOAD
+def test_the_job_loads_the_live_table_then_starts_funders_and_institutions():
+    load, funders, institutions = JOB["tasks"]
+    assert load["notebook_task"]["notebook_path"] == "notebooks/institutions/LoadRor"
+    assert "base_parameters" not in load["notebook_task"] and 'dbutils.widgets.text("table", "openalex.institutions.ror")' in LOAD
+    assert funders["run_job_task"]["job_id"] == "${resources.jobs.Create_Or_Update_Funders.id}"
+    assert funders["depends_on"] == [{"task_key": "load"}] and funders["run_if"] == "ALL_DONE"   # a failed load: Funders still runs
+    assert "schedule" not in FUNDERS and "trigger" not in FUNDERS   # Funders has no clock of its own: it reads today's ROR
+    assert institutions["run_job_task"]["job_id"] == "${resources.jobs.Institutions.id}"
+    assert institutions["depends_on"] == [{"task_key": "load"}] and institutions["run_if"] == "ALL_DONE"
+    assert "schedule" not in INSTITUTIONS and "trigger" not in INSTITUTIONS   # Institutions too (Casey, 1 Dec)
 
 
-def test_the_shadow_runs_after_the_pipeline_and_is_tagged():
-    assert JOB["schedule"]["quartz_cron_expression"] == "0 30 20 * * ?"   # the pipeline's daily update starts ~20:09 UTC
+def test_the_job_runs_as_the_bundle_and_is_tagged():
+    assert JOB["name"] == "ROR" and "run_as" not in JOB   # the bundle's service principal, not a person
+    assert JOB["schedule"]["quartz_cron_expression"] == "0 35 18 * * ?" and JOB["schedule"]["pause_status"] == "UNPAUSED"
+    assert JOB["email_notifications"]["on_failure"] == ["rohan@openalex.org"]
     assert JOB["tags"] == {"area": "funding", "stage": "ingest", "source": "ror"}
 
 

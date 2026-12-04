@@ -10,14 +10,13 @@
 # MAGIC file since January 2025 (81M rows of repeats in `ror_raw` and `ror_parsed`). On 1 Dec 2026 the newest file loaded this
 # MAGIC way gave the same 152,297 records as that `ror`, all 11 columns identical (`pipeline-cleanup-1129/kit4/ror`).
 # MAGIC
-# MAGIC Until the switch, the default target and the job `ROR Load (shadow)` are `openalex.institutions.ror_shadow`, which nothing
-# MAGIC reads, so the two can be compared day by day and a hand run can't overwrite the live table. The switch changes both. A failed
-# MAGIC run leaves the table as it was.
+# MAGIC The job `ROR` (`jobs/ror_load.yaml`) runs it daily and then starts Funders. Before the switch it wrote
+# MAGIC `openalex.institutions.ror_shadow` and matched the pipeline's `ror` day by day. A failed run leaves the table as it was.
 
 # COMMAND ----------
 
 dbutils.widgets.text("source", "s3://openalex-ingest/ror/json")
-dbutils.widgets.text("table", "openalex.institutions.ror_shadow")   # the live table only after the switch (ROR Load's RUN.md)
+dbutils.widgets.text("table", "openalex.institutions.ror")
 SOURCE = dbutils.widgets.get("source").rstrip("/")
 TABLE = dbutils.widgets.get("table")
 

@@ -8,10 +8,8 @@ resources:
       name: Funders
       description: Production funder registry; existing fields and DOIs preserved.
       tags: {area: funding, stage: funders, source: "ror"}
-      schedule:
-        quartz_cron_expression: "0 45 18 * * ?"
-        timezone_id: UTC
-        pause_status: UNPAUSED   # accepted forward state; YAML owns activation across later deploys
+      # No clock of its own: the job ROR (jobs/ror_load.yaml, 18:35 UTC) starts it once the day's ROR is loaded, so it reads
+      # today's ROR (Casey's review, 3 Dec: at 18:45 it ran before the old pipeline's ~20:09 update and read yesterday's)
       email_notifications:
         on_failure:
           - rohan@openalex.org

@@ -2,11 +2,7 @@ resources:
   jobs:
     Institutions:
       name: Institutions
-      trigger:
-        pause_status: UNPAUSED
-        periodic:
-          interval: 1
-          unit: DAYS
+      # no clock of its own: the job ROR (jobs/ror_load.yaml) starts it once the day's ROR is loaded (Casey, 1 Dec)
       email_notifications:
         on_failure:
           - casey@ourresearch.org

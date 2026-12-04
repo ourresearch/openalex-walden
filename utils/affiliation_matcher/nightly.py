@@ -35,8 +35,7 @@ SELECT i.id, i.ror, i.display_name, i.type, i.status, i.works_count,
        to_json(i.display_name_alternatives) AS display_name_alternatives, to_json(i.geo) AS geo,
        to_json(transform(r.names, n -> named_struct('v', n.value, 'lang', n.lang, 't', n.types))) AS ror_names
 FROM openalex.institutions.institutions_api i
-LEFT JOIN (SELECT * FROM openalex.institutions.ror_parsed
-           QUALIFY row_number() OVER (PARTITION BY id ORDER BY updated_date DESC) = 1) r ON r.id = i.ror
+LEFT JOIN openalex.institutions.ror r ON r.id = i.ror
 """
 
 
@@ -77,8 +76,7 @@ def write_lineage(spark, path):
 
 
 ROR_REL_SQL = """
-WITH r AS (SELECT id, relationships FROM openalex.institutions.ror_parsed
-           QUALIFY row_number() OVER (PARTITION BY id ORDER BY updated_date DESC) = 1),
+WITH r AS (SELECT id, relationships FROM openalex.institutions.ror),
      m AS (SELECT ror, id AS oa FROM openalex.institutions.institutions_api WHERE ror IS NOT NULL),
      e AS (SELECT r.id AS ror, lower(rel.type) AS type, rel.id AS other FROM r LATERAL VIEW explode(relationships) x AS rel)
 SELECT a.oa AS id, e.type, collect_set(b.oa) AS ids
@@ -89,7 +87,7 @@ GROUP BY a.oa, e.type
 
 
 def write_ror_rel(spark, path):
-    """{id, parent, child, related} between OpenAlex ids from the latest ror_parsed row per record, like #1363
+    """{id, parent, child, related} between OpenAlex ids from each record's row in ror (one per record), like #1363
     data/ror_rel.jsonl.gz (decider v1.1's ROR features; 31,927 ids, 69,745 edges on 27 Sep). oxjob #1393: live cards
     need live relationships, or a new record gets none."""
     rel = {}

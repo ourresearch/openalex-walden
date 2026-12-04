@@ -1,0 +1,53 @@
+resources:
+  jobs:
+    ROR_Load:
+      name: ROR
+      description: "ROR in the bundle (Casey's 1 Dec step 6; oxjob #2014): loads the newest ROR dump from s3://openalex-ingest/ror/json into openalex.institutions.ror with one plain notebook (notebooks/institutions/LoadRor, the Retraction Watch pattern), then starts Funders and Institutions, so both read today's ROR. Replaces Casey's job ROR and the declarative pipeline ROR. A failed load leaves the table as it was, and both still run on it."
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 18000   # >= the load with its retries (6,600 s) + Funders' own timeout (11,400 s): it waits for Funders
+      tags:
+        area: funding
+        stage: ingest
+        source: ror
+      schedule:
+        # 18:35 UTC: the day's dump lands ~01:30 UTC; Funders starts within minutes, near its old 18:45 slot, before Funder
+        # Names (19:30) and Awards (21:30)
+        quartz_cron_expression: "0 35 18 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      tasks:
+        - task_key: load
+          notebook_task:
+            notebook_path: notebooks/institutions/LoadRor
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 2
+          min_retry_interval_millis: 600000
+        # Funders runs on the ROR it reads, whether or not today's load succeeded (a failed load leaves yesterday's table)
+        - task_key: run_funders
+          depends_on:
+            - task_key: load
+          run_if: ALL_DONE
+          run_job_task:
+            job_id: ${resources.jobs.Create_Or_Update_Funders.id}
+        # Institutions too (Casey, 1 Dec: it "neither waits nor follows the ROR job")
+        - task_key: run_institutions
+          depends_on:
+            - task_key: load
+          run_if: ALL_DONE
+          run_job_task:
+            job_id: ${resources.jobs.Institutions.id}
+      environments:
+        - environment_key: Default
+          spec:
+            client: "3"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main

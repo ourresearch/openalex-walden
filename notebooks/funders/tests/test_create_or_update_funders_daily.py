@@ -87,7 +87,10 @@ def test_cell0_guard_unchanged():
 
 def test_daily_yaml_is_production_unpaused():
     job = yaml.safe_load((ROOT / 'jobs/create_or_update_funders.yaml').read_text())['resources']['jobs']['Create_Or_Update_Funders']
-    assert job['schedule'] == {'quartz_cron_expression': '0 45 18 * * ?', 'timezone_id': 'UTC', 'pause_status': 'UNPAUSED'}
+    ror = yaml.safe_load((ROOT / 'jobs/ror_load.yaml').read_text())['resources']['jobs']['ROR_Load']
+    assert 'schedule' not in job   # daily, started by the job ROR once the day's ROR is loaded (Casey's review, 3 Dec)
+    assert ror['schedule'] == {'quartz_cron_expression': '0 35 18 * * ?', 'timezone_id': 'UTC', 'pause_status': 'UNPAUSED'}
+    assert [t['run_job_task']['job_id'] for t in ror['tasks'] if 'run_job_task' in t] == ['${resources.jobs.Create_Or_Update_Funders.id}', '${resources.jobs.Institutions.id}']
     task = job['tasks'][0]['notebook_task']
     assert task['notebook_path'] == 'notebooks/funders/CreateOrUpdateFunders'
     p = task['base_parameters']
