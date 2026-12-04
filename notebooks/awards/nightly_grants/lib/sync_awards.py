@@ -12,6 +12,7 @@ Modes: 'none' (skip search entirely), 'observe' (scan the live indexes, stage an
 import json
 
 from stable_award_ids import literal
+import number_years
 
 PARTITIONS = 96
 
@@ -80,14 +81,20 @@ AWARD_FIELD_MAPPINGS = {"sub_awards_count": {"type": "long"},
                         "keywords.id": {"type": "keyword"}, "sustainable_development_goals.id": {"type": "keyword"},
                         "sustainable_development_goals.id.lower": {"type": "keyword"}}
 
+# start_year_basis (number_years.py with "mark"; notebooks/elastic/PatchAwardStartYearBasisMapping.py): a keyword, required only
+# while the mark is on, so the code can land before the PUT and an unmarked night needs nothing new
+BASIS_MAPPING = {"start_year_basis": {"type": "keyword"}}
 
-def mapping_mismatches(field_mapping_response, index):
-    """Fields whose live mapping differs from AWARD_FIELD_MAPPINGS (missing counts as different)."""
+
+
+def mapping_mismatches(field_mapping_response, index, required=None):
+    """Fields whose live mapping differs from `required` (default AWARD_FIELD_MAPPINGS; missing counts as different)."""
+    required = AWARD_FIELD_MAPPINGS if required is None else required
     live = {}
     for f, m in field_mapping_response.get(index, {}).get("mappings", {}).items():
         leaf = list(m["mapping"].values())[0]
         live[f] = {k: v for k, v in leaf.items() if k in ("type", "index", "doc_values")}
-    return sorted(f for f, want in AWARD_FIELD_MAPPINGS.items() if live.get(f) != want)
+    return sorted(f for f, want in required.items() if live.get(f) != want)
 
 
 class Search:
@@ -101,7 +108,8 @@ class Search:
         self.client = Elasticsearch(hosts=[self.host], request_timeout=180, max_retries=3)
         props = self.client.indices.get_mapping(index=self.redirects)[self.redirects]["mappings"]["properties"]
         c.require(all(props.get(k, {}).get("type") == "keyword" for k in ("id", "merge_into_id")), "REDIRECT_MAPPING_NOT_PROVISIONED")
-        bad = mapping_mismatches(self.client.indices.get_field_mapping(index=self.awards, fields=list(AWARD_FIELD_MAPPINGS)), self.awards)
+        required = {**AWARD_FIELD_MAPPINGS, **(BASIS_MAPPING if number_years.marked(c) else {})}
+        bad = mapping_mismatches(self.client.indices.get_field_mapping(index=self.awards, fields=list(required)), self.awards, required)
         c.require(not bad, "AWARD_MAPPING_NOT_PROVISIONED: " + ",".join(bad))
 
     def observed(self, kind, batch=200_000):

@@ -59,6 +59,7 @@
   "family_min_ratio": 0.98,
   "move_merged_work_links": true,
   "stop_before_apply": false,
+  "number_years": {"mark": false},
   "sync": {
     "mode": "elasticsearch",
     "awards_index": "awards-v4",

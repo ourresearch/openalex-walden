@@ -11,6 +11,7 @@ import award_source_rank   # 11-19: the one rank table for grant sources (rank 1
 import registry_twin   # 11-10: funder-feed records twinned by the funder's Crossref deposits (registry_twin.py)
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
 import uk_lineage
+import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
     return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
@@ -556,6 +557,7 @@ def project(c):
       LEFT JOIN topics_v t ON t.award_id=m.stable_id LEFT JOIN keywords_v k ON k.award_id=m.stable_id
       LEFT JOIN sdgs_v s ON s.award_id=m.stable_id WHERE e.status='ACTIVE'""")
     nih_fold.project(c)                           # NIH project record: number, title/people, dates, amount (no-op without NIH pairs)
+    number_years.project(c)                       # start year from the number (years/number_years.csv) where no source gave a year or date
     c.artifact('aliases_candidate',f"""SELECT k.staging_id old_id,k.funder_id,k.award_key old_funder_award_id,
       k.stable_id old_stable_id,x.stable_id canonical_stable_id,x.stable_id canonical_id,
       a.funder_id canonical_funder_id,lower(a.funder_award_id) canonical_funder_award_id,

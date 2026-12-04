@@ -4,6 +4,7 @@ from stable_award_ids import ident
 import award_country
 import award_investigators
 import award_research_scope
+import number_years
 import org_id_rors
 
 EMPTY_ANSWERS='SELECT CAST(NULL AS STRING) raw_affiliation_string,CAST(NULL AS ARRAY<BIGINT>) institution_ids WHERE false'
@@ -32,6 +33,8 @@ def legacy_flow_hash_expression(base,cols):
 
 
 ENRICH_COLUMNS=('keywords','sustainable_development_goals')   # AwardTopics (oxjob #2125)
+BASIS_COLUMN='start_year_basis'   # number_years.py with "mark": 'grant_number' where the start year was read from the number
+YEAR_ANCHOR='oa.start_year, oa.end_year,'
 
 
 def hash_expression(base, cols):
@@ -40,10 +43,13 @@ def hash_expression(base, cols):
     if 'recipients_full' in cols:
         old = (f"CASE WHEN coalesce(size(recipients_full),0)=0 THEN {old} "
                f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json(recipients_full))) END")
-    if not set(ENRICH_COLUMNS) <= cols:
+    if set(ENRICH_COLUMNS) <= cols:
+        old = (f"CASE WHEN coalesce(size(keywords),0)=0 AND coalesce(size(sustainable_development_goals),0)=0 THEN {old} "
+               f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json(keywords),to_json(sustainable_development_goals))) END")
+    if BASIS_COLUMN not in cols:
         return old
-    return (f"CASE WHEN coalesce(size(keywords),0)=0 AND coalesce(size(sustainable_development_goals),0)=0 THEN {old} "
-            f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json(keywords),to_json(sustainable_development_goals))) END")
+    # an award with no basis hashes as before, so turning the mark on or off re-sends only the awards it marks
+    return f"CASE WHEN {BASIS_COLUMN} IS NULL THEN {old} ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),{BASIS_COLUMN})) END"
 
 
 SORTED_ON_READ=('institution_awarded','institution_awarded_full')
@@ -78,6 +84,10 @@ def run(c):
     template=template.replace('{COUNTRY_LOOKUP}',award_country.lookup_relation_sql(c.config['package_root']))   # country/award_country_lookup.csv, validated
     template=template.replace('{INVESTIGATOR_LINKS}',award_investigators.links_relation(c))   # oxjob #1847: author on each investigator (optional input)
     template=template.replace('{ORG_ID_RORS}',org_id_rors.relation(c))   # oxjob #123.5: RNSR lab code -> ROR (optional config key)
+    basis=number_years.marked(c)
+    if basis:   # the mark (number_years.py) rides next to the year it explains
+        c.require(template.count(YEAR_ANCHOR)==1,'API_PAYLOAD_YEAR_ANCHOR')
+        template=template.replace(YEAR_ANCHOR,YEAR_ANCHOR+' oa.'+BASIS_COLUMN+',')
     c.artifact('api_payload',f'SELECT a.*,:rid release_id FROM ({template}) a')
     award_research_scope.run(c,'api_payload')          # research flag reads the matched institutions (Kyle's 10-08 rule): after the payload
     prev='previous_api_v'   # yesterday's published awards_api, bound at run start (was the release's api_final pin)
@@ -89,7 +99,8 @@ def run(c):
     prev_cols=set(c.sql(f'SELECT * FROM {prev} LIMIT 0').columns)
     c.artifact('previous_api_hash',f'SELECT id,updated_date,{hash_expression(base,prev_cols)} content_hash FROM {previous_sorted(prev,prev_cols)}')
     c.zero('PREVIOUS_API_HASH_UNIQUE',f'SELECT id FROM {r}previous_api_hash GROUP BY id HAVING count(*)<>1')
-    expression=hash_expression(base,prev_cols|set(LINK_COLUMNS)|set(FLOW_COLUMNS)|{'recipients_full'}|set(ENRICH_COLUMNS))
+    cols=prev_cols-{BASIS_COLUMN}|({BASIS_COLUMN} if basis else set())   # tonight's payload has the basis only while marked
+    expression=hash_expression(base,cols|set(LINK_COLUMNS)|set(FLOW_COLUMNS)|{'recipients_full'}|set(ENRICH_COLUMNS))
     c.artifact('new_api_hash',f'SELECT id,{expression} content_hash FROM {r}api_payload')
     c.artifact('api_candidate',f"""SELECT a.* EXCEPT(updated_date),
       CASE WHEN p.id IS NULL OR NOT(n.content_hash <=> p.content_hash) THEN date_trunc('SECOND',CAST(:ts AS TIMESTAMP)) ELSE p.updated_date END updated_date
