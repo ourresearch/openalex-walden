@@ -115,6 +115,9 @@ def fixture():
     table(db, "openalex.awards.crossref_work_funders", "work_id BIGINT, funder_id BIGINT, award_ids VARCHAR[]", [(16, 2, ["a"]), (10, 1, [])])
     table(db, "openalex.awards.funder_reported_work_funders", "work_id BIGINT, funder_id BIGINT, provenance VARCHAR", [
         (17, 6, "kaken_work_funders"), (17, 6, "europepmc_work_funders"), (18, 7, "anr_work_funders"), (18, 3, "datacite_work_funders")])
+    # the paper-side readers' own tables, as the night binds them (read only for a reader in funding_links.direct_claims)
+    for leg, rows in (("europepmc", [(17, 6, [])]), ("datacite", [(18, 3, [])]), ("pubmed", [])):
+        table(db, f"openalex.awards.{leg}_work_funders", "work_id BIGINT, funder_id BIGINT, award_ids VARCHAR[]", rows)
     table(db, "openalex.works.funder_work_survivors", "loser_work_id BIGINT, survivor_work_id BIGINT", [])
     table(db, "openalex.works.openalex_works_build", "id BIGINT, funders STRUCT(id VARCHAR, display_name VARCHAR, ror VARCHAR)[]",
           [(w, []) for w in range(10, 25)])
@@ -143,7 +146,10 @@ def fixture():
     table(db, "openalex.awards.work_award_list_audit", "action VARCHAR, status VARCHAR, served_work_id BIGINT, award STRUCT(id VARCHAR, display_name VARCHAR, funder_award_id VARCHAR, funder_id VARCHAR, funder_display_name VARCHAR)",
           [("SUPPRESS", "REMOVED", 19, award(501, 2, "NSF"))])
     for view, rel in (("work_funder", "openalex.mid.work_funder"), ("gtr", "openalex.awards.gtr_awards"),
-                      ("crossref_work_funders", "openalex.awards.crossref_work_funders"), ("live_funders", "openalex.funders.funders")):
+                      ("crossref_work_funders", "openalex.awards.crossref_work_funders"), ("live_funders", "openalex.funders.funders"),
+                      ("europepmc_work_funders", "openalex.awards.europepmc_work_funders"),
+                      ("datacite_work_funders", "openalex.awards.datacite_work_funders"),
+                      ("pubmed_work_funders", "openalex.awards.pubmed_work_funders")):
         db.execute(f"CREATE VIEW {view}_v AS SELECT * FROM {rel}")
     return db
 
@@ -230,6 +236,58 @@ def test_an_unreadable_or_unknown_funder_id_is_kept_not_served_and_never_stops_t
     assert db.execute(f"SELECT count(*) FROM {links} WHERE work_id = 16 AND funder_id = 999").fetchone()[0] == 1
     db.execute(f"CREATE TABLE work_funding_links AS SELECT * FROM {links}")
     assert sorted(db.execute(view_sql()).fetchall(), key=repr) == sorted(EXPECTED, key=repr)
+
+
+def served_with(db, direct):
+    c = DuckC(db)
+    c.config["funding_links"]["direct_claims"] = direct
+    links = funding_links.run(c)
+    db.execute(f"CREATE OR REPLACE TABLE work_funding_links AS SELECT * FROM {links}")
+    return sorted(db.execute(view_sql()).fetchall(), key=repr), c
+
+
+def test_a_direct_reader_follows_its_own_table_not_the_add_only_union():
+    """Casey's review, 3 Dec: the union never drops a pair, so a link its own source dropped stayed served. A reader listed in
+    direct_claims is read from its own table: a pair only the union still holds leaves the paper, a pair only the reader has
+    arrives, and a reader not listed (DataCite here) is still read from the union, unchanged."""
+    db = fixture()
+    db.execute("INSERT INTO openalex.awards.funder_reported_work_funders VALUES (24, 7, 'europepmc_work_funders'), "
+               "(23, 6, 'datacite_work_funders')")                                                 # union only
+    db.execute("INSERT INTO openalex.awards.europepmc_work_funders VALUES (23, 2, [])")            # Europe PMC's table only
+    served, c = served_with(db, ["europepmc_work_funders"])
+    assert (23, F + "2", "NSF", None) in served and not [p for p in served if p[0] == 24]
+    assert (23, F + "6", "JSPS", "r6") in served                                                   # DataCite: still the union
+    assert sorted(set(served) - {(23, F + "2", "NSF", None), (23, F + "6", "JSPS", "r6")}, key=repr) == sorted(EXPECTED, key=repr)
+    rows = db.execute("SELECT work_id, funder_id, source FROM work_funding_links WHERE target = 'funder' AND source = 'europepmc' "
+                      "ORDER BY 1").fetchall()
+    assert rows == [(17, 6, "europepmc"), (23, 2, "europepmc")]                                    # the same source label as before
+
+
+def test_all_three_readers_direct_and_the_funders_own_lists_still_from_the_union():
+    db = fixture()
+    db.execute("DELETE FROM openalex.awards.datacite_work_funders")                                # DataCite dropped (18, 3)
+    db.execute("INSERT INTO openalex.awards.funder_reported_work_funders VALUES (24, 1, 'pubmed_work_funders')")   # union only
+    db.execute("INSERT INTO openalex.awards.pubmed_work_funders VALUES (11, 1, ['R01'])")          # PubMed's table only
+    served, c = served_with(db, list(funding_links.PAPER_READERS))
+    gone, new = {(18, F + "4", "Wellcome", "r4"), (24, F + "1", "NIH", "r1")}, {(11, F + "1", "NIH", "r1")}
+    assert set(served) == (set(EXPECTED) - gone) | new
+    assert (17, F + "6", "JSPS", "r6") in served and (18, F + "7", "ANR", "r7") in served       # KAKEN and ANR: funders' own lists
+
+
+def test_a_direct_claim_that_is_not_a_paper_reader_stops_the_night():
+    for bad in (["crossref_work_funders"], ["kaken_work_funders"], ["europepmc_work_funders", "europepmc_work_funders"]):
+        c = DuckC(fixture())
+        c.config["funding_links"]["direct_claims"] = bad
+        with pytest.raises(RuntimeError, match="FUNDING_LINKS_DIRECT_CLAIMS"):
+            funding_links.run(c)
+
+
+def test_the_prod_configs_direct_claims_are_readers_the_night_binds():
+    import nightly_runtime
+    cfg = json.loads((ROOT / "config.prod.json").read_text())
+    direct = cfg["funding_links"].get("direct_claims", [])
+    assert set(direct) <= set(funding_links.PAPER_READERS) <= nightly_runtime.REQUIRED_INPUTS <= set(cfg["inputs"])
+    assert {p for p in funding_links.PAPER_READERS} <= set(funding_links.SOURCE)
 
 
 def test_served_grant_rows_must_equal_work_awards():

@@ -95,6 +95,7 @@
   "funding_links": {
     "output": "openalex.awards.work_funding_links",
     "min_ratio": 0.98,
+    "direct_claims": [],
     "inputs": {
       "fulltext_work_funders": "openalex.works.fulltext_work_funders",
       "funder_names_keep": "openalex.common.funder_names_keep",
