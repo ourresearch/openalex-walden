@@ -74,7 +74,8 @@
   "gone_fuse": 5000,
   "nih_fold": {
     "amount": "sum",
-    "by_year": "s3://openalex-ingest/awards/nih_reporter/"
+    "by_year": "s3://openalex-ingest/awards/nih_reporter/",
+    "alternate_ids": true
   },
   "extra_inputs": {
     "award_relations_raw": "openalex.awards.award_relations_raw",
