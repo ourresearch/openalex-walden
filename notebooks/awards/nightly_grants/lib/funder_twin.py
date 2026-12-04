@@ -11,14 +11,18 @@ What the number is, per funder, lives in FUNDER_RULES; a row names its rule: {"r
 A rule gives the funder, the feed that serves its records, the shape of a number, and two SQL extractors over a lower-cased award
 key: the number a copy writes (one number, else NULL: a list of numbers is not a copy of one grant) and the number in the funder's
 record key. Another funder's copies (PCORI, oxjob #1501) are one more rule; the proof, holds and link gates below are shared.
+A funder whose record key carries no number (PCORI: `pcori-<page slug>`) names a row field in 'target_evidence' (default
+'number'): the target's key must read that field instead. Its number comes from the list's evidence, proved when the list was
+built (PCORI: the funder's own report DOI carries the number and resolves to the record's page).
 
 Each pending pair is re-proved every night on yesterday's served rows (awards_v) and tonight's identity build. A pair that fails
 is HELD (not retired tonight, counted by reason, re-proved next night); FUNDER_TWIN_HELD_FUSE stops the run above max(100, 1% of
 the listed pairs):
-  NUMBER            every observation of the copy writes the listed number, and so does the target's served number;
+  NUMBER            every observation of the copy writes the listed number, and the target's served key reads the listed
+                    number (or the rule's target_evidence field);
   FUNDER            both ends are served under the rule's funder, and both are planned under it tonight;
   TARGET_NOT_FEED   the target serves the rule's feed record;
-  TARGET_NOT_UNIQUE the target is the one entity whose direct observations of that funder carry the number;
+  TARGET_NOT_UNIQUE the target is the one entity whose direct observations of that funder carry the number (or that field);
   LOSER_DIRECT, LOSER_NATIVE   the copy is paper-side (no direct observation, no NATIVE key), so the funder's row still wins
                     the election once the copy's observations bind to the target;
   LOSER_IS_TARGET, LOSER_RULE_RETIRING, LOSER_RULE_TARGET, TARGET_RETIRING   no chain with tonight's other retirements, and a
@@ -45,7 +49,29 @@ FUNDER_RULES = {
         'loser': f"CASE WHEN size(array_distinct({_RUNS5}))=1 THEN array_min({_RUNS5}) END",
         'target': "nullif(regexp_extract({k},'^rcn-foriss-([0-9]{{5,6}})$',1),'')",
     },
+    # Patient-Centered Outcomes Research Institute (F4320308927). Project numbers are a funding cycle (YYMM, or YYYY + C1-C3
+    # from 2016) and a serial: 'AD-1304-6218', 'CDRN-1501-26692', 'ME-2018C1-10942'. Papers vary the letters ('PCORI R-',
+    # 'HIS-' for 'IHS-'), the dashes (Unicode, none, spaces) and the serial's leading zeros, so the number is cycle-serial with
+    # the letters dropped. Its feed (pcori, 'Download Results' export) is keyed by page slug, so a pair names the target key.
+    'pcori_report_doi': {
+        'funder_id': 4320308927,
+        'feed': 'pcori',
+        'number': '^(1[1-9](0[1-9]|1[0-2])|20(1[6-9]|2[0-5])C[1-3])-[1-9][0-9]*$',
+        'loser': ("CASE WHEN {P} RLIKE {R} THEN concat(regexp_extract({P},{R},1),'-',"
+                  "CAST(CAST(regexp_extract({P},{R},3) AS INT) AS STRING)) END").format(
+                      P="upper(regexp_replace({k},'[^A-Za-z0-9]',''))", R="'^[A-Z]*([0-9]{{4}}(C[0-9])?)([0-9]{{3,6}})$'"),
+        'target': "nullif(regexp_extract({k},'^(pcori-[a-z0-9-]+)$',1),'')",
+        'target_evidence': 'target_key',
+    },
 }
+
+
+def expect_sql(evidence, rule_col='rule'):
+    """CASE over a row's rule: the evidence field the target's key must read ('number' unless the rule names another)."""
+    whens = " ".join(f"WHEN {literal(name)} THEN get_json_object({evidence},{literal('$.' + rule['target_evidence'])})"
+                     for name, rule in FUNDER_RULES.items() if rule.get('target_evidence', 'number') != 'number')
+    plain = f"get_json_object({evidence},'$.number')"
+    return f"CASE {rule_col} {whens} ELSE {plain} END" if whens else plain
 
 
 def on(c):
@@ -81,13 +107,16 @@ def filter(c, mm):
         f"({literal(name)},{int(rule['funder_id'])},{literal(rule['feed'])},{literal(rule['number'])})"
         for name, rule in FUNDER_RULES.items()) + " AS t(rule,funder_id,feed,number_shape)")
     c.artifact('ft_listed', f"""SELECT loser_id,target_id,get_json_object(evidence_json,'$.rule') rule,
-        get_json_object(evidence_json,'$.number') number FROM migration_manifest_v WHERE evidence_class={cls}""")
+        get_json_object(evidence_json,'$.number') number,{expect_sql('evidence_json', "get_json_object(evidence_json,'$.rule')")} target_expect
+        FROM migration_manifest_v WHERE evidence_class={cls}""")
     c.zero('FUNDER_TWIN_LISTED_SHAPE', f"""SELECT l.* FROM {r}ft_listed l LEFT JOIN {r}ft_rules u ON u.rule=l.rule
-      WHERE NOT COALESCE(l.number RLIKE u.number_shape,false)""")
+      WHERE NOT COALESCE(l.number RLIKE u.number_shape AND l.target_expect IS NOT NULL,false)""")
     c.zero('FUNDER_TWIN_ONE_NUMBER_PER_TARGET', f"""SELECT target_id FROM {r}ft_listed GROUP BY target_id
       HAVING count(DISTINCT number)<>1 OR count(DISTINCT rule)<>1""")
     c.artifact('ft_pairs', f"""SELECT m.loser_id,m.target_id,get_json_object(m.evidence_json,'$.rule') rule,
-        get_json_object(m.evidence_json,'$.number') number FROM {mm} m WHERE m.evidence_class={cls}""")
+        get_json_object(m.evidence_json,'$.number') number,
+        {expect_sql('m.evidence_json', "get_json_object(m.evidence_json,'$.rule')")} target_expect
+        FROM {mm} m WHERE m.evidence_class={cls}""")
     # every observation of the copy, read through its pair's rule: the one number it writes, or NULL
     c.artifact('ft_loser_numbers', f"""SELECT p.loser_id,{rule_sql('loser', 'o.award_key', 'p.rule')} wrote
       FROM {r}ft_pairs p JOIN {r}resolved_observations o ON o.stable_id=p.loser_id""")
@@ -98,13 +127,13 @@ def filter(c, mm):
       LEFT JOIN awards_v lo ON lo.id=p.loser_id LEFT JOIN awards_v ta ON ta.id=p.target_id
       LEFT JOIN {r}ownership_plan pl ON pl.stable_id=p.loser_id LEFT JOIN {r}ownership_plan pt ON pt.stable_id=p.target_id""")
     # tonight's entities with a direct observation of the rule's funder whose key carries a listed number (read by that rule)
-    c.artifact('ft_number_owners', f"""WITH q AS (SELECT DISTINCT p.rule,p.number,u.funder_id FROM {r}ft_pairs p JOIN {r}ft_rules u ON u.rule=p.rule),
-        d AS (SELECT DISTINCT q.rule,q.number,o.stable_id FROM q JOIN {r}resolved_observations o ON o.is_direct AND o.funder_id=q.funder_id
-          WHERE {rule_sql('target', 'o.award_key', 'q.rule')}=q.number)
+    c.artifact('ft_number_owners', f"""WITH q AS (SELECT DISTINCT p.rule,p.target_expect,u.funder_id FROM {r}ft_pairs p JOIN {r}ft_rules u ON u.rule=p.rule),
+        d AS (SELECT DISTINCT q.rule,q.target_expect,o.stable_id FROM q JOIN {r}resolved_observations o ON o.is_direct AND o.funder_id=q.funder_id
+          WHERE {rule_sql('target', 'o.award_key', 'q.rule')}=q.target_expect)
       SELECT p.loser_id,count(DISTINCT d.stable_id) owners,min(d.stable_id) owner_id FROM {r}ft_pairs p
-        JOIN d ON d.rule=p.rule AND d.number=p.number GROUP BY p.loser_id""")
+        JOIN d ON d.rule=p.rule AND d.target_expect=p.target_expect GROUP BY p.loser_id""")
     c.artifact('ft_held', f"""SELECT DISTINCT loser_id,reason FROM (
-        SELECT s.loser_id,'NUMBER' reason FROM {r}ft_served s WHERE NOT COALESCE(s.target_number=s.number,false)
+        SELECT s.loser_id,'NUMBER' reason FROM {r}ft_served s WHERE NOT COALESCE(s.target_number=s.target_expect,false)
         UNION ALL SELECT p.loser_id,'NUMBER' FROM {r}ft_pairs p JOIN {r}ft_loser_numbers n ON n.loser_id=p.loser_id
           WHERE NOT COALESCE(n.wrote=p.number,false)
         UNION ALL SELECT loser_id,'FUNDER' FROM {r}ft_served WHERE NOT COALESCE(loser_funder_id=rule_funder_id
