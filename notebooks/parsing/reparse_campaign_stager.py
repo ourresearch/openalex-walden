@@ -6,8 +6,8 @@
 # MAGIC runner so batch chaining does not depend on a workstation staying awake.
 # MAGIC Each tick does exactly one of:
 # MAGIC 1. any **Parse PDFs** run is active (a drain, or the daily run) → nothing;
-# MAGIC 2. inside the quiet window (22:00-04:10 UTC: a drain launched before it ends
-# MAGIC    before the daily run starts at 00:30, which then has GROBID to itself until the
+# MAGIC 2. inside the quiet window (20:30-04:10 UTC: a drain launched before it ends
+# MAGIC    by the daily run's start at 00:30, which then has GROBID to itself until the
 # MAGIC    03:00 UTC End 2 End; GROBID's ECS schedule drops to 1 task at 04:00) → nothing;
 # MAGIC 3. the queue still holds rows (a run died mid-batch) → trim the ids that
 # MAGIC    already have an outcome, relaunch the drain;
@@ -39,9 +39,10 @@ FIRST_BATCH = 2_883_001         # 2883000 = the #2883 pilot; earlier campaigns u
 MAX_WORKERS = 400
 
 def in_quiet_window(now):
-    # A 500K drain takes ~2.5 h, so the last launch is 22:00 UTC; the daily run (00:30 UTC) feeds the 03:00 UTC
-    # End 2 End, and GROBID's ECS schedule forces 1 task at 04:00-04:05 UTC.
-    return now.hour >= 22 or now.hour < 4 or (now.hour == 4 and now.minute < 10)
+    # A 500K drain takes 3-4 h (oxjob #2883 wave 1: ~18 min of candidate resolution, then 2,000-3,000 parses a
+    # minute), so the last launch is 20:30 UTC; the daily run (00:30 UTC) feeds the 03:00 UTC End 2 End, and GROBID's
+    # ECS schedule forces 1 task at 04:00-04:05 UTC.
+    return (now.hour, now.minute) >= (20, 30) or (now.hour, now.minute) < (4, 10)
 
 w = WorkspaceClient()
 
