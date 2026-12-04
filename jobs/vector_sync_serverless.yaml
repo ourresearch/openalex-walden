@@ -14,8 +14,9 @@
 # Independent of the old cluster's jobs (Vector_Filter_Sync_Qwen3, Embed_Qwen3_Nightly's sync), which keep their own
 # mirror until that cluster is retired. No pacing guard: Serverless runs ingest and search on separate tiers.
 #
-# Schedule PAUSED until the first full build has seeded the mirror (the stage refuses to run before that anyway).
-# Pause and unpause by committing this file: a UI change is undone by the next bundle deploy.
+# Schedule PAUSED since 3 Dec 2026 20:35 CT: the Serverless move is stopped (pending oxjob #2866's
+# retire-or-shrink call on semantic search) and the project is deleted. Re-create and reload: oxjob #2746 EXPLORE
+# § Stopped. Pause and unpause by committing this file: a UI change is undone by the next bundle deploy.
 resources:
   jobs:
     Vector_Sync_Serverless:
@@ -29,7 +30,7 @@ resources:
       schedule:
         quartz_cron_expression: "0 0 12 * * ?"   # 12:00 Central, after the 09:00 CT embed nightly
         timezone_id: America/Chicago
-        pause_status: UNPAUSED
+        pause_status: PAUSED
       parameters:
         - name: mode
           default: "daily"
