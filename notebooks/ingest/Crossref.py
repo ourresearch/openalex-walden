@@ -448,12 +448,85 @@ def is_not_affiliation_line(author):
     return ~(name_only & (strong | address | ambiguous))
 
 
-def filter_valid_authors(authors):
+# oxjob #2894: name-only contributors that end in a country ("ENSFEA, INRA AGIR, France", "CIRAD, France",
+# "Embrapa Forestry, Brazil"), on a record that also lists people. The #2183 patterns need an
+# institution word, so acronym lines (Burleigh Dodds 10.19103: W2791594447 served 5 of its 7 deposited affiliation lines
+# as seats, 4 Dec 2026) and company or agency lines got through. A comma or semicolon
+# must come before the country (bare "Geological Survey (U.S.)" corporate headings stay); "Surname, Jordan" (a country
+# that is also a given name, after one or two capitalised words) stays. Only next to people: an all-organisation byline
+# is a corporate creator, not affiliation lines. Measured read-only on crossref_parsed 4 Dec 2026: 55,311 drops on
+# 37,542 records (publishers the filter covers, OSTI left out), 0 people in 280 read by hand (oxjob #2894 work/). Revert: return
+# `both` again in filter_valid_authors (then re-feed the same DOIs).
+AFF_COUNTRIES = [
+    "Afghanistan", "Albania", "Algeria", "Andorra", "Angola", "Argentina", "Armenia", "Australia", "Austria", "Azerbaijan",
+    "Bahamas", "Bahrain", "Bangladesh", "Barbados", "Belarus", "Belgium", "Belize", "Benin", "Bhutan", "Bolivia",
+    "Bosnia and Herzegovina", "Bosnia", "Herzegovina", "Botswana", "Brazil", "Brunei", "Brunei Darussalam", "Bulgaria",
+    "Burkina Faso", "Burundi", "Cambodia", "Cameroon", "Canada", "Cape Verde", "Cabo Verde", "Central African Republic",
+    "Chile", "China", r"P\.? ?R\.? China", r"People'?s Republic of China", "Colombia", "Comoros", "Congo", "DR Congo", "DRC",
+    "Democratic Republic of (the )?Congo", "Costa Rica", "Côte d.Ivoire", "Cote d.Ivoire", "Ivory Coast", "Croatia",
+    "Cuba", "Cyprus", "Czech Republic", "Czechia", "Denmark", "Djibouti", "Dominican Republic", "Ecuador", "Egypt",
+    "El Salvador", "Eritrea", "Estonia", "Eswatini", "Swaziland", "Ethiopia", "Fiji", "Finland", "France", "Gabon",
+    "Gambia", "The Gambia", "Germany", "Ghana", "Greece", "Grenada", "Guatemala", "Guinea", "Guinea-Bissau", "Guyana",
+    "Haiti", "Honduras", "Hong Kong", "Hungary", "Iceland", "Indonesia", "Iran", "Islamic Republic of Iran", "Iraq",
+    "Ireland", "Italy", "Jamaica", "Japan", "Kazakhstan", "Kosovo", "Kuwait", "Kyrgyzstan", "Kyrgyz Republic", "Laos",
+    "Lao PDR", "Latvia", "Lebanon", "Lesotho", "Liberia", "Libya", "Liechtenstein", "Lithuania", "Luxembourg", "Macau",
+    "Macao", "Madagascar", "Malawi", "Malaysia", "Maldives", "Mali", "Malta", "Mauritania", "Mauritius", "Mexico",
+    "Moldova", "Monaco", "Mongolia", "Montenegro", "Morocco", "Mozambique", "Myanmar", "Namibia", "Nepal", "Netherlands",
+    "The Netherlands", "New Zealand", "Nicaragua", "Niger", "Nigeria", "North Korea", "North Macedonia", "Macedonia",
+    "Norway", "Oman", "Pakistan", "Palestine", "Panama", "Papua New Guinea", "Paraguay", "Peru", "Philippines", "Poland",
+    "Portugal", "Puerto Rico", "Qatar", "Romania", "Russia", "Russian Federation", "Rwanda", "Saudi Arabia",
+    "Kingdom of Saudi Arabia", "KSA", "Senegal", "Serbia", "Seychelles", "Sierra Leone", "Singapore", "Slovakia",
+    "Slovak Republic", "Slovenia", "Somalia", "South Africa", "South Korea", "Korea", "Republic of Korea",
+    "Korea, Republic of", "South Sudan", "Spain", "Sri Lanka", "Sudan", "Suriname", "Sweden", "Switzerland", "Syria",
+    "Taiwan", "Taiwan, ROC", "ROC", "Tajikistan", "Tanzania", "Thailand", "Togo", "Trinidad and Tobago", "Tunisia",
+    "Turkey", "Türkiye", "Turkiye", "Turkmenistan", "Uganda", "Ukraine", "United Arab Emirates", "UAE",
+    "United Kingdom", "UK", r"U\.K\.", "England", "Scotland", "Wales", "Northern Ireland", "Great Britain",
+    "United States", "United States of America", "USA", r"U\.S\.A\.", "US", r"U\.S\.", "Uruguay", "Uzbekistan",
+    "Venezuela", "Vietnam", "Viet Nam", "Yemen", "Zambia", "Zimbabwe",
+    # local-language forms seen on these lines
+    "Brasil", "México", "España", "Deutschland", "Italia", "Polska", "România", "Srbija", "Hrvatska", "Maroc", "Algérie",
+    "Tunisie", "Suisse", "Schweiz", "Svizzera", "Österreich", "Nederland", "Belgique", "België", "Sverige", "Norge",
+    "Danmark", "Suomi", "Česká republika", "Slovensko", "Magyarország", "Perú", "Türkiye Cumhuriyeti",
+    "Россия", "Российская Федерация", "Україна", "Беларусь", "Казахстан", "Узбекистан", "Кыргызстан",
+    "Республика Беларусь", "Bénin", "The Philippines", "Republic of the Philippines",
+    # also given names: guarded by AFF_PERSON_COMMA_COUNTRY
+    "Jordan", "Chad", "Georgia", "India", "Israel", "Kenya",
+]
+AFF_GIVEN_NAME_COUNTRIES = ["Jordan", "Chad", "Georgia", "India", "Israel", "Kenya"]
+# the last segment (after the last , or ;) is a country, bare or in brackets after a city/state: ", NM (United States)"
+AFF_PLACE_LINE = r"(?i)[,;，；]\s*([^,;，；()]*\(\s*)?(" + "|".join(AFF_COUNTRIES) + r")\s*[).;,]*\s*$"
+AFF_PERSON_COMMA_COUNTRY = (r"^\s*\p{Lu}[\p{Ll}'\-]+(\s+\p{Lu}[\p{Ll}'\-]+)?\s*,\s*("
+                            + "|".join(AFF_GIVEN_NAME_COUNTRIES) + r")\s*$")
+# OSTI (10.2172) deposits its research organisations and sponsors as Crossref authors; oxjob #2651 (Nick) owns those
+# seats and holds the drop for OSTI's own record (typed organisation authors, sponsors to funders), so they stay here.
+PLACE_LINE_EXCLUDED_PUBLISHERS = ["Office of Scientific and Technical Information (OSTI)"]
+
+
+def is_not_place_line(author):
+    """oxjob #2894: False for a name-only contributor whose last segment is a country (see the patterns above)."""
+    given = F.coalesce(author["given"], F.lit(""))
+    family = F.coalesce(author["family"], F.lit(""))
+    name = F.coalesce(author["name"], F.lit(""))
+    name_only = (F.trim(given) == "") & (F.trim(family) == "")
+    return ~(name_only & name.rlike(AFF_PLACE_LINE) & ~name.rlike(AFF_PERSON_COMMA_COUNTRY))
+
+
+def is_person_entry(author):
+    """A contributor with a given or family name."""
+    return ((F.trim(F.coalesce(author["given"], F.lit(""))) != "")
+            | (F.trim(F.coalesce(author["family"], F.lit(""))) != ""))
+
+
+def filter_valid_authors(authors, place_lines=None):
     """Contributors both filters keep; a work whose every contributor the #2183 rule drops keeps is_valid_author's
     result instead (an organisation as sole creator: IMF departments, court decisions, institutes issuing reports;
-    16,333 works would otherwise lose all authors)."""
+    16,333 works would otherwise lose all authors). oxjob #2894: when the kept list has a person, name-only lines
+    ending in a country go too (never empties the list: the people stay), unless `place_lines` is false."""
     both = F.filter(authors, lambda a: is_valid_author(a) & is_not_affiliation_line(a))
-    return F.when(F.size(both) > 0, both).otherwise(F.filter(authors, is_valid_author))
+    place_lines = F.lit(True) if place_lines is None else place_lines
+    return (F.when(place_lines & F.exists(both, is_person_entry), F.filter(both, is_not_place_line))
+            .when(F.size(both) > 0, both)
+            .otherwise(F.filter(authors, is_valid_author)))
 
 # COMMAND ----------
 
@@ -646,7 +719,8 @@ def crossref_parsed():
             ).otherwise(
                 # Other publishers: filter out affiliation-as-author entries, then transform
                 F.transform(
-                    filter_valid_authors(F.col("author")),  # oxjob #2183
+                    filter_valid_authors(F.col("author"),  # oxjob #2183
+                                         ~F.col("publisher").isin(PLACE_LINE_EXCLUDED_PUBLISHERS)),  # oxjob #2894
                     create_author_struct
                 )
             )
