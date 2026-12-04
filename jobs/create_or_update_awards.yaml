@@ -14,7 +14,7 @@ resources:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
       max_concurrent_runs: 1
-      timeout_seconds: 3600
+      timeout_seconds: 7500
       tasks:
         - task_key: create_or_update_awards
           notebook_task:
@@ -24,7 +24,7 @@ resources:
               raw_table: openalex.awards.openalex_awards_raw
               stage: prod
           environment_key: Default
-          timeout_seconds: 3000
+          timeout_seconds: 7200
           max_retries: 0
       environments:
         - environment_key: Default
