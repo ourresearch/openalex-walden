@@ -39,6 +39,68 @@ SELECT CASE WHEN nihp_map = 'openalex.awards.award_relink_map' AND NOT (hour(cur
 
 -- COMMAND ----------
 
+-- Last night's election is read as the run whose links are served wrote it (3 Dec 2026): the served run is the one SUCCEEDED run named
+-- by every work_awards row's release_id, and each Nightly scratch table is read (Delta time travel, views nihp_ngr_*) at that run's
+-- last data commit on it (DESCRIBE HISTORY job.jobRunId = the run's databricks_run_id, inside its start..finish window). A later failed
+-- run that rewrote the scratch no longer stops this job (Wed 2 Dec). A served run that did not write all seven tables fails here,
+-- before any read or write. A data commit is any commit but table maintenance (OPTIMIZE, VACUUM, statistics, table properties, REORG,
+-- protocol upgrades, row-tracking backfills: files or metadata, not rows); the list is the same in CreateDataCiteWorkFunders.
+DECLARE OR REPLACE VARIABLE nihp_served_run STRING
+
+-- COMMAND ----------
+
+SET VAR nihp_served_run = (SELECT CASE WHEN count(*) = 1 THEN max(release_id) END FROM (SELECT DISTINCT release_id FROM openalex.awards.work_awards))
+
+-- COMMAND ----------
+
+DECLARE OR REPLACE VARIABLE nihp_pins MAP<STRING, BIGINT>
+
+-- COMMAND ----------
+
+SET VAR nihp_pins = (
+  WITH run AS (SELECT databricks_run_id, started_at, finished_at FROM openalex.awards.award_nightly_runs
+               WHERE run_id = nihp_served_run AND status LIKE 'SUCCEEDED%' AND finished_at IS NOT NULL),
+  h AS (
+    SELECT 'ngr_work_key_map' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_work_key_map) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_normalization_lookup' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_normalization_lookup) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_funder_canon' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_funder_canon) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_resolve_candidate' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_resolve_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_awards_candidate' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_awards_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_work_survivors' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_work_survivors) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
+    UNION ALL SELECT 'ngr_nih_held' t, version, timestamp ts, job.jobRunId owner FROM (DESCRIBE HISTORY openalex.awards.ngr_nih_held) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL'))
+  SELECT map_from_entries(collect_list(struct(t, v))) FROM (
+    SELECT h.t, max(h.version) v FROM h JOIN run ON h.owner = run.databricks_run_id AND h.ts BETWEEN run.started_at AND run.finished_at
+    GROUP BY h.t))
+
+-- COMMAND ----------
+
+SELECT CASE WHEN size(nihp_pins) = 7 THEN 'scratch pinned to served run ' || nihp_served_run || ': ' || to_json(nihp_pins)
+  ELSE raise_error('SCRATCH_NOT_FROM_SERVED_RUN: served run ' || coalesce(nihp_served_run, '(work_awards has not exactly one release_id)')
+    || ' wrote ' || coalesce(to_json(nihp_pins), '{}') || ', expected all 7 tables') END scratch_pins
+
+-- COMMAND ----------
+
+-- IDENTIFIER + VERSION AS OF is unsupported in Unity Catalog; each pinned relation is a literal in its temporary view.
+BEGIN
+  DECLARE statement_text STRING;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_work_key_map AS SELECT * FROM openalex.awards.ngr_work_key_map VERSION AS OF ' || nihp_pins['ngr_work_key_map'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_normalization_lookup AS SELECT * FROM openalex.awards.ngr_normalization_lookup VERSION AS OF ' || nihp_pins['ngr_normalization_lookup'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_funder_canon AS SELECT * FROM openalex.awards.ngr_funder_canon VERSION AS OF ' || nihp_pins['ngr_funder_canon'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_resolve_candidate AS SELECT * FROM openalex.awards.ngr_resolve_candidate VERSION AS OF ' || nihp_pins['ngr_resolve_candidate'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_awards_candidate AS SELECT * FROM openalex.awards.ngr_awards_candidate VERSION AS OF ' || nihp_pins['ngr_awards_candidate'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_work_survivors AS SELECT * FROM openalex.awards.ngr_work_survivors VERSION AS OF ' || nihp_pins['ngr_work_survivors'];
+  EXECUTE IMMEDIATE statement_text;
+  SET statement_text = 'CREATE OR REPLACE TEMP VIEW nihp_ngr_nih_held AS SELECT * FROM openalex.awards.ngr_nih_held VERSION AS OF ' || nihp_pins['ngr_nih_held'];
+  EXECUTE IMMEDIATE statement_text;
+END
+
+-- COMMAND ----------
+
 -- Readiness (not a breach): until every condition holds the run writes nothing and ends as a SUCCESS with one line naming the unmet
 -- condition (cell `readiness`); every later guard, the row build and the MERGE are gated on nihp_ready = 'READY'. A production run that
 -- is still not ready on or after 2026-10-21 01:00 UTC FAILS, so a dormant job is noticed. Conditions, in order:
@@ -83,9 +145,9 @@ SET VAR nihp_ready = (
       OR (x.status = 'ACTIVE' AND x.stable_id = m.loser_id AND h.loser_id IS NOT NULL), false)) not_valid,
     count_if(x.status = 'GONE') gone
   FROM openalex.awards.award_migration_manifest m
-  LEFT JOIN openalex.awards.ngr_resolve_candidate x ON x.owner_id = m.loser_id
-  LEFT JOIN openalex.awards.ngr_resolve_candidate tx ON tx.owner_id = m.target_id AND tx.status = 'ACTIVE'
-  LEFT JOIN (SELECT DISTINCT loser_id FROM openalex.awards.ngr_nih_held) h ON h.loser_id = m.loser_id
+  LEFT JOIN nihp_ngr_resolve_candidate x ON x.owner_id = m.loser_id
+  LEFT JOIN nihp_ngr_resolve_candidate tx ON tx.owner_id = m.target_id AND tx.status = 'ACTIVE'
+  LEFT JOIN (SELECT DISTINCT loser_id FROM nihp_ngr_nih_held) h ON h.loser_id = m.loser_id
   WHERE m.evidence_class = 'NIH_PROJECT_YEAR_FOLD' AND m.batch_id IN ('nih-all-00','nih-all-01','nih-all-02')) f ON true
   LEFT JOIN (SELECT count(*) n_ok FROM VALUES ('nih_pubmed_nightly', true, 50000, TIMESTAMP'2026-10-19 01:00:00 UTC')
       AS standing(election, insert_only, max_works_per_night, active_from)
@@ -107,35 +169,20 @@ SELECT CASE WHEN nihp_ready <=> 'READY' THEN 'READY: writing allowed if every gu
 
 -- COMMAND ----------
 
--- Last night's election must be complete and consistent: no Nightly run in progress, the served links and the scratch election tables
--- all come from the latest SUCCEEDED run (each table's last data commit inside that run's window). Otherwise skip tonight (fail closed).
--- A data commit is any commit but table maintenance (OPTIMIZE, VACUUM, statistics, table properties, REORG, protocol upgrades,
--- row-tracking backfills: files or metadata, not rows); the list is the same in CreateDataCiteWorkFunders.
+-- Last night's election must be complete and consistent: no Nightly run in progress, and the served links still come from the run
+-- whose scratch writes are pinned above (cell `scratch_pins`; a publish since then fails here). Otherwise skip tonight (fail closed).
 SELECT CASE WHEN NOT (nihp_ready <=> 'READY') THEN 'skipped: not ready'
   WHEN n.run_id IS NULL OR n.finished_at IS NULL THEN raise_error('NO_SUCCEEDED_NIGHTLY_RUN')
   WHEN coalesce(n.open_runs, 1) <> 0 THEN raise_error('NIGHTLY_RUN_IN_PROGRESS: Nightly Grants has a run without finished_at')
-  WHEN coalesce(n.good_tables, 0) <> 8 THEN raise_error('SCRATCH_NOT_FROM_LATEST_SUCCEEDED_RUN: ' || coalesce(n.bad_list, '?'))
-  WHEN NOT coalesce(n.served_ok, false) THEN raise_error('SERVED_LINKS_NOT_FROM_LATEST_SUCCEEDED_RUN')
+  WHEN NOT coalesce(n.served_ok, false) THEN raise_error('SERVED_LINKS_NOT_FROM_PINNED_RUN')
   WHEN NOT coalesce(n.parent_canon, false) THEN raise_error('NIH_PARENT_NOT_CANONICAL')
   ELSE 'nightly state ok: ' || n.run_id END nightly_state
 FROM (SELECT 1 one) base LEFT JOIN (
-  WITH run AS (SELECT run_id, started_at, finished_at FROM openalex.awards.award_nightly_runs WHERE status LIKE 'SUCCEEDED%' ORDER BY started_at DESC LIMIT 1),
-  h AS (
-    SELECT 'ngr_work_key_map' t, max(timestamp) ts FROM (DESCRIBE HISTORY openalex.awards.ngr_work_key_map) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_normalization_lookup', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_normalization_lookup) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_funder_canon', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_funder_canon) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_resolve_candidate', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_resolve_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_awards_candidate', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_awards_candidate) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_work_survivors', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_work_survivors) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'ngr_nih_held', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.ngr_nih_held) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL')
-    UNION ALL SELECT 'work_awards', max(timestamp) FROM (DESCRIBE HISTORY openalex.awards.work_awards) WHERE operation NOT IN ('OPTIMIZE','VACUUM START','VACUUM END','ANALYZE','COMPUTE STATISTICS','COMPUTE STATS','SET TBLPROPERTIES','UNSET TBLPROPERTIES','REORG','UPGRADE PROTOCOL','ROW TRACKING BACKFILL'))
   SELECT run.run_id, run.finished_at,
     (SELECT count(*) FROM openalex.awards.award_nightly_runs WHERE finished_at IS NULL) open_runs,
-    count(DISTINCT CASE WHEN coalesce(h.ts BETWEEN run.started_at AND run.finished_at, false) THEN h.t END) good_tables,
-    concat_ws(',', collect_list(CASE WHEN NOT coalesce(h.ts BETWEEN run.started_at AND run.finished_at, false) THEN h.t END)) bad_list,
     (SELECT collect_set(release_id) FROM openalex.awards.work_awards) = array(run.run_id) served_ok,
-    (SELECT count(*) = 1 AND min(canonical_funder_id) = 4320332161 FROM openalex.awards.ngr_funder_canon WHERE funder_id = 4320332161) parent_canon
-  FROM run CROSS JOIN h GROUP BY run.run_id, run.finished_at) n ON true
+    (SELECT count(*) = 1 AND min(canonical_funder_id) = 4320332161 FROM nihp_ngr_funder_canon WHERE funder_id = 4320332161) parent_canon
+  FROM openalex.awards.award_nightly_runs run WHERE run.run_id = nihp_served_run AND run.status LIKE 'SUCCEEDED%') n ON true
 
 -- COMMAND ----------
 
@@ -228,7 +275,7 @@ tgt AS (
 pm AS (
   SELECT p.*, coalesce(s.survivor_work_id, p.work_id) wid
   FROM nihp_pubmed_keys p
-  LEFT JOIN openalex.awards.ngr_work_survivors s ON s.loser_work_id = p.work_id
+  LEFT JOIN nihp_ngr_work_survivors s ON s.loser_work_id = p.work_id
   WHERE p.key IS NOT NULL),
 pairs AS (
   SELECT p.wid work_id, p.gid, p.publication_year, t.core, 'core' route
@@ -272,23 +319,23 @@ w AS (
     CASE WHEN length(regexp_replace(lower(lower(r.target_award_id)), '[^a-z0-9]', '')) >= 4 THEN regexp_replace(lower(lower(r.target_award_id)), '[^a-z0-9]', '') ELSE lower(trim(lower(r.target_award_id))) END nk,
     CASE WHEN n.award_key IS NOT NULL THEN CASE WHEN n.sharp_eligible THEN n.sharp_key END
       ELSE openalex.awards.award_norm_key(f.canonical_funder_id, lower(r.target_award_id), 'registry') END sk
-  FROM r LEFT JOIN openalex.awards.ngr_funder_canon f ON f.funder_id = r.target_funder_id
-  LEFT JOIN openalex.awards.ngr_normalization_lookup n
+  FROM r LEFT JOIN nihp_ngr_funder_canon f ON f.funder_id = r.target_funder_id
+  LEFT JOIN nihp_ngr_normalization_lookup n
     ON n.funder_id <=> f.canonical_funder_id AND n.award_key <=> lower(r.target_award_id) AND n.is_direct = true),
 m AS (
   SELECT w.*, coalesce(g.stable_id, s.stable_id) elected_id
-  FROM w LEFT JOIN openalex.awards.ngr_work_key_map g ON g.regime = 'g' AND g.funder_id = w.funder_id AND g.nk = w.nk
-  LEFT JOIN openalex.awards.ngr_work_key_map s ON s.regime = 's' AND s.funder_id = w.funder_id AND s.nk = w.sk),
+  FROM w LEFT JOIN nihp_ngr_work_key_map g ON g.regime = 'g' AND g.funder_id = w.funder_id AND g.nk = w.nk
+  LEFT JOIN nihp_ngr_work_key_map s ON s.regime = 's' AND s.funder_id = w.funder_id AND s.nk = w.sk),
 fold_target AS (SELECT loser_id, max(target_id) target_id FROM nihp_fold_map GROUP BY 1 HAVING count(DISTINCT target_id) = 1)
 SELECT m.*, coalesce(sv.survivor_work_id, m.work_id) served_work_id,
-  coalesce(ft.target_id, (SELECT max(x.stable_id) FROM openalex.awards.ngr_resolve_candidate x WHERE x.owner_id = m.intended_id AND x.status = 'ACTIVE')) intended_terminal,
-  EXISTS (SELECT 1 FROM openalex.awards.ngr_awards_candidate d WHERE d.id = m.elected_id) has_document,
-  EXISTS (SELECT 1 FROM openalex.awards.ngr_resolve_candidate x WHERE x.owner_id = m.elected_id AND x.stable_id = m.elected_id AND x.status = 'ACTIVE') active,
+  coalesce(ft.target_id, (SELECT max(x.stable_id) FROM nihp_ngr_resolve_candidate x WHERE x.owner_id = m.intended_id AND x.status = 'ACTIVE')) intended_terminal,
+  EXISTS (SELECT 1 FROM nihp_ngr_awards_candidate d WHERE d.id = m.elected_id) has_document,
+  EXISTS (SELECT 1 FROM nihp_ngr_resolve_candidate x WHERE x.owner_id = m.elected_id AND x.stable_id = m.elected_id AND x.status = 'ACTIVE') active,
   EXISTS (SELECT 1 FROM openalex.awards.award_migration_manifest l WHERE l.loser_id = m.elected_id) is_loser,
   EXISTS (SELECT 1 FROM openalex.awards.work_awards s WHERE s.work_id = coalesce(sv.survivor_work_id, m.work_id)
     AND s.award.id = concat('https://openalex.org/G', m.elected_id)) already_served,
   EXISTS (SELECT 1 FROM openalex.works.openalex_works v WHERE v.id = coalesce(sv.survivor_work_id, m.work_id)) work_served
-FROM m LEFT JOIN openalex.awards.ngr_work_survivors sv ON sv.loser_work_id = m.work_id
+FROM m LEFT JOIN nihp_ngr_work_survivors sv ON sv.loser_work_id = m.work_id
 LEFT JOIN fold_target ft ON ft.loser_id = m.intended_id
 
 -- COMMAND ----------
@@ -355,7 +402,7 @@ FROM (
   SELECT
     (SELECT count(*) - count(DISTINCT work_id, target_funder_id, target_award_id) FROM f) dup_keys,
     (SELECT count_if(NOT (src_funder_id <=> 4320332161 AND target_funder_id <=> 4320332161) OR work_id IS NULL OR target_award_id IS NULL) FROM f) bad_funder,
-    (SELECT count(*) FROM f LEFT ANTI JOIN openalex.awards.ngr_resolve_candidate x ON x.owner_id = f.elected_id AND x.stable_id = f.elected_id AND x.status = 'ACTIVE') not_active,
+    (SELECT count(*) FROM f LEFT ANTI JOIN nihp_ngr_resolve_candidate x ON x.owner_id = f.elected_id AND x.stable_id = f.elected_id AND x.status = 'ACTIVE') not_active,
     (SELECT count(*) FROM (SELECT elected_id id FROM f UNION ALL SELECT intended_terminal FROM f) z
        LEFT SEMI JOIN openalex.awards.award_migration_manifest l ON l.loser_id = z.id) fold_losers,
     (SELECT count_if(NOT (elected_id <=> intended_terminal) OR elected_id IS NULL) FROM f) not_intended,

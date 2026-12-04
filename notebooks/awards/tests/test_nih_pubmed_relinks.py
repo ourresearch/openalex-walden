@@ -69,7 +69,7 @@ def candidates(awards, papers):
     con = duckdb.connect()
     con.execute("ATTACH ':memory:' AS openalex")
     con.execute('CREATE SCHEMA openalex.awards')
-    con.execute('CREATE TABLE openalex.awards.ngr_work_survivors (loser_work_id BIGINT, survivor_work_id BIGINT)')
+    con.execute('CREATE TABLE nihp_ngr_work_survivors (loser_work_id BIGINT, survivor_work_id BIGINT)')   # the pinned scratch view
     con.execute('CREATE TABLE openalex.awards.work_awards (work_id BIGINT, award STRUCT(id VARCHAR))')
     con.execute(f'CREATE TABLE nihp_award_keys ({AWARD_KEYS})')
     con.execute(f'CREATE TABLE nihp_pubmed_keys ({PUBMED_KEYS})')
