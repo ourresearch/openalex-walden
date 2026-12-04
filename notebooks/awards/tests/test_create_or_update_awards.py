@@ -11,8 +11,6 @@ ROOT = Path(__file__).resolve().parents[3]
 AWARDS = ROOT / 'notebooks/awards'
 SQL = (AWARDS / 'CreateOrUpdateAwards.sql').read_text()
 CELLS = SQL.split('-- COMMAND ----------')
-ROWS = list(csv.DictReader((AWARDS / 'sources.csv').open(newline='')))
-SOURCES = [(r['source'], int(r['priority'])) for r in ROWS]
 COLUMNS = ('id display_name description funder_id funder_award_id amount currency funder '
            'funding_type funder_scheme provenance start_date end_date start_year end_year '
            'lead_investigator co_lead_investigator investigators landing_page_url doi '
@@ -21,6 +19,8 @@ COLUMNS = ('id display_name description funder_id funder_award_id amount currenc
 _spec = importlib.util.spec_from_file_location('gen_awards_sql', ROOT / 'scripts/gen_awards_sql.py')
 gen = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(gen)
+ROWS = gen.load()   # the csv rows, each with its provenance (default: its name) and mapping
+SOURCES = [(r['source'], int(r['priority'])) for r in ROWS]
 
 
 def cell(start):
@@ -43,7 +43,8 @@ MERGE = cell('MERGE INTO ')
 
 
 def branch_of(source):
-    start = CANDIDATE.index(f"SELECT '{source}' AS _source, * FROM (")
+    r = next(r for r in ROWS if r['source'] == source)
+    start = CANDIDATE.index(f"SELECT '{source}' AS _source, '{r['provenance']}' AS _prov, {str(r['keying'] == 'award').lower()} AS _ak, * FROM (")
     return CANDIDATE[start:CANDIDATE.index('SELECT * FROM incoming)', start)]
 
 
@@ -53,10 +54,10 @@ def test_chunks():
     for c, view in enumerate(VIEWS, start=1):
         assert view.count('CREATE OR REPLACE TEMP VIEW awards_candidate_') == 1 and f'awards_candidate_{c} AS' in view
         assert f's.chunk = {c}' in view and f'WHERE chunk = {c})' in GUARDS[c - 1]
-        assert f'FROM awards_candidate_{c} JOIN s' in GUARDS[c - 1]
-        assert GUARDS[c - 1].count('FROM awards_candidate_') == 1   # one scan of its candidate, grouped once by key
+        assert f'FROM awards_candidate_{c} c JOIN s' in GUARDS[c - 1]
+        assert GUARDS[c - 1].count('FROM awards_candidate_') == 2   # its one pass, and rule A's shared-number flag (award-keyed rows only)
         mine = [r['source'] for r in ROWS[(c - 1) * gen.CHUNK:c * gen.CHUNK]]
-        assert [m for m in re.findall(r"SELECT '([a-z0-9_]+)' AS _source, \* FROM \(", view)] == mine
+        assert [m for m in re.findall(r"SELECT '([a-z0-9_]+)' AS _source, '[a-z0-9_]+' AS _prov, (?:true|false) AS _ak, \* FROM \(", view)] == mine
         assert SQL.index(view) < SQL.index(GUARDS[c - 1])
     assert 'concat(session.awards_results, (' in GUARD and 'DEFAULT array();' in SQL
     union = ' UNION ALL '.join(f'SELECT * FROM awards_candidate_{c}' for c in range(1, NCHUNK + 1))
@@ -105,12 +106,13 @@ def test_closed_parameter_guard():
 
 
 def test_sources_view_is_the_csv():
-    values = re.findall(r"^ \((\d+), '([a-z0-9_]+)', (\d+), (\d+), array\(([0-9L, ]+)\), '([a-z]+)', (\d+)\)", SQL, re.M)
-    assert [(int(o), s, int(p), f, ids, c, int(k)) for o, s, p, f, ids, c, k in values] == [
+    values = re.findall(r"^ \((\d+), '([a-z0-9_]+)', (\d+), (\d+), array\(([0-9L, ]+)\), '([a-z]+)', (\d+), '([a-z0-9_]+)', (true|false)\)", SQL, re.M)
+    assert [(int(o), s, int(p), f, ids, c, int(k), v, a) for o, s, p, f, ids, c, k, v, a in values] == [
         (n, r['source'], int(r['priority']), r['row_floor_pct'],
-         ', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|')), r['fetch_cadence'], (n - 1) // gen.CHUNK + 1)
+         ', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|')), r['fetch_cadence'], (n - 1) // gen.CHUNK + 1, r['provenance'],
+         str(r['keying'] == 'award').lower())
         for n, r in enumerate(ROWS, start=1)]
-    assert "b LEFT SEMI JOIN awards_sources s ON b.provenance = s.source AND b.priority = s.source_priority" in SQL
+    assert "b LEFT SEMI JOIN awards_sources s ON b.provenance = s.provenance AND b.priority = s.source_priority" in SQL
     objects = cell('SET VAR awards_objects =')
     prefix = [r for r in ROWS if r['fetch_cadence'] != 'frozen']
     assert objects.count('max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path))') == len(prefix)
@@ -130,15 +132,15 @@ def test_source_branch(row):
     assert f"format => '{fmt}'" in group and '_metadata.file_path AS _file_path' in group
     assert fmt == 'parquet' or row['fetch_cadence'] == 'frozen'
     assert f"WHERE _file_path = try_element_at(session.awards_objects, '{source}')" in group
-    mapping = (AWARDS / f'sources/{source}.sql').read_text().rstrip('\n')
+    mapping = row['mapping']   # the loaded mapping: its file, or the shared mapping it names over its own input
     code = mapping[mapping.index('WITH'):] if mapping.startswith('--') else mapping
     assert re.sub(r'^WITH\s+', '', code, count=1) + ',\nincoming AS (' in group
     assert f'        {priority} AS priority\n    FROM awards_transformed\n)' in group
-    assert CANDIDATE.count(f"SELECT '{source}' AS _source, * FROM (") == 1
+    assert CANDIDATE.count(f"SELECT '{source}' AS _source, '{row['provenance']}' AS _prov, {str(row['keying'] == 'award').lower()} AS _ak, * FROM (") == 1
 
 
 def test_compare_and_merge_contract():
-    assert 'ON b.provenance = i._source AND b.priority = i.priority' in CANDIDATE
+    assert 'ON b.provenance = i._prov AND b.priority = i.priority' in CANDIDATE
     for name in ['display_name', 'description', 'funder_award_id', 'currency']:
         assert f'rtrim(i.{name}) <=> rtrim(b.{name})' in CANDIDATE
     assert 'rtrim(x3.asserted_by)' in CANDIDATE
@@ -147,16 +149,42 @@ def test_compare_and_merge_contract():
     assert 'CASE WHEN _exists THEN baseline_row.created_date ELSE created_date END AS created_date' in CANDIDATE
     assert 'CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date' in CANDIDATE
     assert "WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c" in MERGE
-    assert 'ON t.provenance = c._source AND t.priority = c.priority' in MERGE
-    assert 'lower(t.funder_award_id) = lower(c.funder_award_id)' in MERGE
+    assert 'ON t.provenance = c._prov AND t.priority = c.priority' in MERGE
+    assert ('ON t.provenance = c._prov AND t.priority = c.priority\n AND t.funder_id <=> c._match_funder AND lower(t.funder_award_id) '
+            '<=> c._match_key AND (c._match_id IS NULL OR t.id = c._match_id)') in MERGE   # the raw row the guard matched
+    assert 'CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id' in CANDIDATE
     assert "WHEN MATCHED AND c._change = 'changed'" in MERGE
     assert 'created_date = t.created_date' in MERGE and 'funder = t.funder' in MERGE
     updates = re.search(r'THEN UPDATE SET\s+(.*?)\s+WHEN NOT MATCHED', MERGE, re.S).group(1)
     assert [assignment.split('=')[0].strip() for assignment in updates.split(',')] == COLUMNS
     insert = re.search(r'WHEN NOT MATCHED THEN INSERT \(([^)]+)\)', MERGE).group(1)
     assert [c.strip() for c in insert.split(',')] == COLUMNS
-    assert ("OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) "
+    assert ("count_if(funder_id IS NULL\n OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))\n "
+            "OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))\n OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) "
             "OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows") in GUARD
+
+
+def test_keying_rule_a():
+    """Rohan, 30 Nov (keying card A), as opt-in per source after the independent review: only a mapping that says
+    '-- keying: award' gets rule A; every other source keeps the number key and its guards exactly as before."""
+    award = [r['source'] for r in ROWS if r['keying'] == 'award']
+    assert len(award) == 9 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    # a number-keyed source: a row with no number is still invalid; its repeated numbers are still duplicate keys
+    assert "OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))\n OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))" in GUARD
+    assert 'SELECT i.* FROM awards_incoming i WHERE NOT i._ak\n    UNION ALL' in CANDIDATE   # no dedupe for them
+    # one shared-number flag from both sides, used by the file, raw's slice and the guard alike
+    assert gen.shared_sql('awards_incoming', 'baseline_slice', '') in CANDIDATE
+    assert 'WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1' in GUARD
+    assert "b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id" in CANDIDATE
+    assert "d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id" in CANDIDATE
+    # an id-keyed row is its id, funder and number; file and raw meet on one equality
+    assert "concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, '')))" in CANDIDATE
+    assert 'ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk\n)' in CANDIDATE
+    assert 'QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)' in CANDIDATE
+    assert 'to_json(i.funder), i.created_date, i.updated_date) = 1' in CANDIDATE   # copies never tie arbitrarily
+    # the MERGE: a number-keyed row on funder and number as before; an id-keyed row also on the matched id
+    assert 'CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id' in CANDIDATE
+    assert 'GROUP BY provenance, id HAVING' not in GUARD   # two awards sharing an id are not a duplicate
 
 
 def test_mapping_must_start_with_with(tmp_path):
@@ -187,7 +215,8 @@ def test_prod_job():
 SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet': 1,
                 's3://openalex-ingest/awards/nih/nih_reporter_costs.parquet': 1,    # nih_exporter: RePORTER's FY1985-1999 costs (#2326)
                 's3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet': 3,   # Foerderkatalog BMBF, BMWE, BMV
-                's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1}   # NHMRC's 1993-2016 file
+                's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1,   # NHMRC's 1993-2016 file
+                's3://openalex-ingest/awards/dod/dod_fy_extension_2017_2019_2025.parquet': 1}   # DOD's FY extension
 # a side object (read besides a row's own object) -> how many mappings read it
 
 
@@ -246,3 +275,84 @@ def test_tubitak_monthly_fetcher():
     group = branch_of('trdizin_tubitak_projects')
     assert "read_files('s3://openalex-ingest/awards/tubitak_trdizin/" in group
     assert not (ROOT / 'scripts/local/tubitak_to_s3.py').exists()
+
+
+def _one_source_dir(tmp_path, rows, mappings):
+    (tmp_path / 'sources').mkdir()
+    (tmp_path / 'sources.csv').write_text(','.join(gen.COLUMNS) + '\n' + '\n'.join(rows) + '\n')
+    for name, text in mappings.items():
+        (tmp_path / 'sources' / f'{name}.sql').write_text(text)
+    return tmp_path
+
+
+MAP = "-- c\nWITH awards_transformed AS (SELECT * FROM {s}_input)"
+
+
+def test_a_row_may_name_its_provenance(tmp_path):
+    """USAspending's agencies: three rows, one provenance, three priorities; each row is still its own slice."""
+    d = _one_source_dir(tmp_path, [
+        'usaspending_nasa,23,F1,s3://openalex-ingest/awards/nasa/nasa.parquet,frozen,98',
+        'usaspending_doe,25,F2,s3://openalex-ingest/awards/doe/doe.parquet,frozen,98'],
+        {'usaspending_nasa': '-- provenance: usaspending\n' + MAP.format(s='usaspending_nasa'),
+         'usaspending_doe': '-- provenance: usaspending\n' + MAP.format(s='usaspending_doe')})
+    rows = gen.load(d)
+    assert [(r['source'], r['provenance'], r['priority']) for r in rows] == [
+        ('usaspending_nasa', 'usaspending', '23'), ('usaspending_doe', 'usaspending', '25')]
+    sql = gen.render(rows)
+    assert "SELECT 'usaspending_nasa' AS _source, 'usaspending' AS _prov, false AS _ak, * FROM (" in sql
+    assert "(1, 'usaspending_nasa', 23, 98, array(1L), 'frozen', 1, 'usaspending', false)" in sql
+
+
+def test_two_rows_may_not_write_one_slice(tmp_path):
+    d = _one_source_dir(tmp_path, [
+        'a_one,23,F1,s3://openalex-ingest/awards/a/a.parquet,frozen,98',
+        'a_two,23,F1,s3://openalex-ingest/awards/b/b.parquet,frozen,98'],
+        {'a_one': '-- provenance: same\n' + MAP.format(s='a_one'), 'a_two': '-- provenance: same\n' + MAP.format(s='a_two')})
+    with pytest.raises(SystemExit, match='two rows write one raw slice'):
+        gen.load(d)
+
+
+def test_a_row_may_share_another_rows_mapping(tmp_path):
+    """IATI's publishers: one mapping, read by each publisher's row over its own file."""
+    d = _one_source_dir(tmp_path, [
+        'iati_sida,600,F1,s3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet,frozen,98',
+        'iati_fcdo,600,F2,s3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet,frozen,98'],
+        {'iati_sida': MAP.format(s='iati_sida'), 'iati_fcdo': '-- FCDO publishes the same file shape\n-- same mapping as: iati_sida\n'})
+    rows = gen.load(d)
+    fcdo = next(r for r in rows if r['source'] == 'iati_fcdo')
+    assert 'FROM iati_fcdo_input' in fcdo['mapping'] and 'iati_sida_input' not in fcdo['mapping']
+    (d / 'sources' / 'iati_fcdo.sql').write_text('-- same mapping as: iati_sida\nWITH x AS (SELECT 1)')
+    with pytest.raises(SystemExit, match='comment lines only'):
+        gen.load(d)
+
+
+def test_directives_are_read_from_the_header_whole(tmp_path):
+    """A directive is one lower_snake word on a header comment line; a malformed or repeated one fails rather than being cut short,
+    and one below the first SQL line is not a directive (re-review, 1 Dec)."""
+    d = _one_source_dir(tmp_path, ['a_one,23,F1,s3://openalex-ingest/awards/a/a.parquet,frozen,98'],
+                        {'a_one': '-- provenance: crossref_work.grants\n' + MAP.format(s='a_one')})
+    with pytest.raises(SystemExit, match="'-- provenance:' must appear once"):
+        gen.load(d)
+    for bad in ('-- keying: award-ish\n', '-- keying: award\n-- keying: award\n'):
+        (d / 'sources' / 'a_one.sql').write_text(bad + MAP.format(s='a_one'))
+        with pytest.raises(SystemExit, match="'-- keying:' must appear once"):
+            gen.load(d)
+    (d / 'sources' / 'a_one.sql').write_text('-- keying: award (rows repeat per paper)\n' + MAP.format(s='a_one'))
+    assert gen.load(d)[0]['keying'] == 'award'
+    (d / 'sources' / 'a_one.sql').write_text('-- c\nWITH awards_transformed AS (\n-- keying: award\nSELECT * FROM a_one_input)')
+    assert gen.load(d)[0]['keying'] == 'number'
+
+
+def test_a_shared_mapping_keeps_its_keying(tmp_path):
+    d = _one_source_dir(tmp_path, [
+        'iati_sida,600,F1,s3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet,frozen,98',
+        'iati_fcdo,600,F2,s3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet,frozen,98'],
+        {'iati_sida': '-- keying: award\n' + MAP.format(s='iati_sida'), 'iati_fcdo': '-- same mapping as: iati_sida\n'})
+    assert {r['source']: r['keying'] for r in gen.load(d)} == {'iati_sida': 'award', 'iati_fcdo': 'award'}
+
+
+def test_number_keys_meet_null_safely():
+    """A number-keyed row with no number meets raw's row with no number, as the earlier '<=>' join did (its source is held for
+    the blank number either way; this keeps its counts the same)."""
+    k = gen.join_key('k', '_by_id')
+    assert "CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END" in k

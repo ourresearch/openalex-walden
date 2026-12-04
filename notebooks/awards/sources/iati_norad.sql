@@ -1,0 +1,2 @@
+-- IATI, Norad's published activities (iati_norad, priority 600): the same file shape as FCDO's.
+-- same mapping as: iati_fcdo

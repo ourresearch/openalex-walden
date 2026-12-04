@@ -41,383 +41,398 @@ DECLARE OR REPLACE VARIABLE awards_to_merge ARRAY<STRING>;
 
 -- The sources, from sources.csv (ord is run order; chunk is ord's block of CHUNK sources).
 CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
- (1, 'nsf_award_search', 3, 98, array(4320306076L), 'weekly', 1),
- (2, 'wellcome_trust', 22, 98, array(4320311904L), 'monthly', 1),
- (3, 'cordis', 27, 98, array(4320320300L, 4320338438L, 4320338448L), 'manual', 1),
- (4, 'gates_foundation', 4, 98, array(4320306137L), 'manual', 1),
- (5, 'kaken', 10, 98, array(4320334764L), 'monthly', 1),
- (6, 'aacr_funded_research', 560, 98, array(4320306091L), 'frozen', 1),
- (7, 'aar_rome_prize_fellows', 172, 98, array(4320320895L), 'frozen', 1),
- (8, 'aas_arise_grantees', 134, 98, array(4320327323L), 'frozen', 1),
- (9, 'researchfi', 24, 98, array(4320321108L), 'frozen', 1),
- (10, 'acmedsci', 323, 98, array(4320320241L), 'frozen', 1),
- (11, 'ada_research_database', 496, 98, array(4320306089L), 'frozen', 1),
- (12, 'bdns_aei', 31, 98, array(4320335598L), 'frozen', 1),
- (13, 'aes', 325, 98, array(4320306597L), 'frozen', 1),
- (14, 'agaur_raisc_socrata', 195, 98, array(4320334830L), 'frozen', 1),
- (15, 'aha_report_builder', 397, 98, array(4320306230L), 'frozen', 1),
- (16, 'ahmanson_grants_archive', 166, 98, array(4320314405L), 'frozen', 1),
- (17, 'usaspending_ahrq', 54, 98, array(4320332177L), 'frozen', 1),
- (18, 'alberta_innovates_projects', 483, 98, array(4320325651L), 'frozen', 1),
- (19, 'alcohol_change_uk', 317, 98, array(4320319998L), 'frozen', 1),
- (20, 'alliancecan_funding_programmes', 548, 98, array(4320331257L), 'frozen', 1),
- (21, 'alliancecan_rac', 553, 98, array(4320314000L, 4320331257L), 'frozen', 1),
- (22, 'alz_association', 269, 98, array(4320306219L), 'frozen', 1),
- (23, 'alzheimer_nl', 263, 98, array(4320326729L), 'frozen', 1),
- (24, 'amed_amedfind', 207, 98, array(4320311405L), 'frozen', 1),
- (25, 'andalucia', 421, 98, array(4320326754L), 'frozen', 1),
- (26, 'anii_projects_portal', 82, 98, array(4320310753L), 'frozen', 1),
- (27, 'aos_kessel_laccr_research', 180, 98, array(4320313553L), 'frozen', 1),
- (28, 'apvv', 367, 98, array(4320323251L), 'frozen', 1),
- (29, 'aragon_boa_research_groups', 522, 98, array(4320326208L), 'frozen', 1),
- (30, 'aramis_seri', 533, 98, array(4320335238L), 'frozen', 1),
- (31, 'arcadia_360giving', 148, 98, array(4320313262L), 'frozen', 1),
- (32, 'arc', 20, 98, array(4320334704L), 'monthly', 1),
- (33, 'aris_ecris', 423, 98, array(4320322554L), 'frozen', 1),
- (34, 'arnold_ventures_algolia', 41, 98, array(4320315359L), 'frozen', 1),
- (35, 'arthritis_foundation_announcements', 538, 98, array(4320306237L), 'frozen', 1),
- (36, 'autism_science_foundation', 283, 98, array(4320310295L), 'frozen', 1),
- (37, 'autistica', 343, 98, array(4320312945L), 'frozen', 1),
- (38, 'axa_research_fund_projects', 544, 98, array(4320321048L), 'frozen', 1),
- (39, 'bacp', 346, 98, array(4320312936L), 'frozen', 1),
- (40, 'balzan_prize', 76, 98, array(4320310930L), 'frozen', 1),
- (41, 'bbrf_narsad', 137, 98, array(4320306147L), 'frozen', 1),
- (42, 'bbva_frontiers', 66, 98, array(4320309764L), 'frozen', 1),
- (43, 'bcrf_researchers', 539, 98, array(4320306260L), 'frozen', 1),
- (44, 'bd2', 309, 98, array(8901078393L), 'frozen', 1),
- (45, 'bdsra', 345, 98, array(4320308508L), 'frozen', 1),
- (46, 'beckman_awarded_scientists', 561, 98, array(4320306253L), 'frozen', 1),
- (47, 'beijing_bmstc', 510, 98, array(4320325902L), 'frozen', 1),
- (48, 'beijing_nsf', 523, 98, array(4320334977L), 'frozen', 1),
- (49, 'belspo_fris', 181, 98, array(4320321454L), 'frozen', 1),
- (50, 'bhf_annual_reports', 395, 98, array(4320319992L), 'frozen', 1),
- (51, 'blavatnikawards_org', 64, 98, array(4320312914L), 'frozen', 1),
- (52, 'blood_cancer_uk', 259, 98, array(4320329013L), 'frozen', 1),
- (53, 'blue_planet_prize', 91, 98, array(4320309996L), 'frozen', 1),
- (54, 'foerderkatalog_bmel', 532, 98, array(4320323499L), 'frozen', 1),
- (55, 'brace', 337, 98, array(4320312938L), 'frozen', 1),
- (56, 'brain_aneurysm', 307, 98, array(4320314312L), 'frozen', 1),
- (57, 'brain_canada', 387, 98, array(4320311238L), 'frozen', 1),
- (58, 'brain_prize', 84, 98, array(4320321999L), 'frozen', 1),
- (59, 'brain_research_uk', 281, 98, array(4320314536L), 'frozen', 1),
- (60, 'brain_tumour_charity', 277, 98, array(4320321000L), 'frozen', 1),
- (61, 'breakthrough_prize', 63, 98, array(4320315036L), 'frozen', 1),
- (62, 'breast_cancer_now', 297, 98, array(4320311542L), 'frozen', 1),
- (63, 'btfc', 311, 98, array(4320319978L), 'frozen', 1),
- (64, 'business_finland', 433, 98, array(4320321855L, 4320328501L), 'frozen', 1),
- (65, 'canada_council_prizes', 74, 98, array(4320319951L), 'frozen', 1),
- (66, 'crs_operating_grant_results', 565, 98, array(4320311169L), 'frozen', 1),
- (67, 'capes_cooperacao_internacional', 144, 98, array(4320321091L), 'frozen', 1),
- (68, 'cariplo', 361, 98, array(4320321499L), 'frozen', 1),
- (69, 'carlsberg_fondet', 121, 98, array(4320321504L), 'frozen', 1),
- (70, 'carl_zeiss_stiftung', 38, 98, array(4320309895L), 'frozen', 1),
- (71, 'carnegie_corporation', 141, 98, array(4320306125L), 'frozen', 1),
- (72, 'ccs_funding_results', 564, 98, array(4320334576L), 'frozen', 1),
- (73, 'dimensions_cdmrp', 237, 98, array(4320338273L), 'frozen', 1),
- (74, 'cdti_open_data', 572, 98, array(4320321043L), 'frozen', 1),
- (75, 'cec_business_meeting_agendas', 573, 98, array(4320308020L), 'frozen', 1),
- (76, 'cerc_chairholders', 504, 98, array(4320321481L), 'frozen', 1),
- (77, 'cfref_competition_results', 482, 98, array(4320326644L), 'frozen', 1),
- (78, 'chss', 295, 98, array(4320324771L), 'frozen', 1),
- (79, 'cifar_wp_rest', 79, 98, array(4320309949L), 'frozen', 1),
- (80, 'cihr_opendata', 7, 98, array(4320334506L), 'frozen', 1),
- (81, 'cirm', 253, 98, array(4320306171L), 'frozen', 1),
- (82, 'compagnia_san_paolo_beneficiari', 512, 98, array(4320309746L), 'frozen', 1),
- (83, 'conahcyt_snii_ckan', 83, 98, array(4320321739L), 'frozen', 1),
- (84, 'costech_nfast_projects', 152, 98, array(4320323478L), 'frozen', 1),
- (85, 'cottrell_scholars', 135, 98, array(4320306487L), 'frozen', 1),
- (86, 'cprit', 377, 98, array(4320308129L), 'frozen', 1),
- (87, 'crafoord_prize', 69, 98, array(4320320936L), 'frozen', 1),
- (88, 'crc_chairholders', 480, 98, array(4320320994L), 'frozen', 1),
- (89, 'crohns_colitis_uk', 285, 98, array(4320321982L), 'frozen', 1),
- (90, 'croucher_fellows_and_scholars', 542, 98, array(4320320904L), 'frozen', 1),
- (91, 'cruk', 342, 98, array(4320319985L), 'frozen', 1),
- (92, 'csa_canada_proactive', 201, 98, array(4320334436L), 'frozen', 1),
- (93, 'cure_epilepsy', 273, 98, array(4320307214L), 'frozen', 1),
- (94, 'cure_parkinsons', 303, 98, array(4320315983L), 'frozen', 1),
- (95, 'cyprus_rif_funded_projects', 212, 98, array(4320330084L), 'frozen', 1),
- (96, 'czi_grants', 120, 98, array(4320315474L), 'frozen', 1),
- (97, 'damon_runyon_drupal', 73, 98, array(4320306271L), 'frozen', 1),
- (98, 'dan_david_prize', 68, 98, array(4320320949L), 'frozen', 1),
- (99, 'dbu_projektdatenbank', 528, 98, array(4320309954L), 'frozen', 1),
- (100, 'defra_science_search', 500, 98, array(4320319995L), 'frozen', 1),
- (101, 'deutsche_krebshilfe', 222, 98, array(4320323556L), 'frozen', 2),
- (102, 'gepris', 18, 98, array(4320320879L), 'frozen', 2),
- (103, 'nihr_ods_dhsc', 425, 98, array(4320319994L), 'frozen', 2),
- (104, 'diabetes_uk_europepmc_grist', 518, 98, array(4320320065L), 'frozen', 2),
- (105, 'dnrf_dg_dk', 484, 98, array(4320320943L), 'frozen', 2),
- (106, 'doe_sc', 381, 98, array(4320332359L), 'frozen', 2),
- (107, 'doris_duke', 143, 98, array(4320306134L), 'frozen', 2),
- (108, 'dreyfus_foundation', 131, 98, array(4320306315L), 'frozen', 2),
- (109, 'edctp_grants_portal', 205, 98, array(4320338462L), 'frozen', 2),
- (110, 'efsd_recipients', 545, 98, array(4320320870L), 'frozen', 2),
- (111, 'ekfs', 224, 98, array(4320321672L), 'frozen', 2),
- (112, 'embo', 241, 98, array(4320307844L), 'frozen', 2),
- (113, 'energimyndigheten', 435, 98, array(4320322711L), 'frozen', 2),
- (114, 'usaspending_epa', 53, 98, array(4320306107L), 'frozen', 2),
- (115, 'erasmus_plus', 427, 98, array(4320335551L), 'frozen', 2),
- (116, 'erc', 21, 98, array(4320338335L, 4320338352L, 4320338453L), 'frozen', 2),
- (117, 'eruk', 335, 98, array(4320320012L), 'frozen', 2),
- (118, 'etis_etag', 363, 98, array(4320321090L), 'frozen', 2),
- (119, 'etis_etf', 365, 98, array(4320321018L), 'frozen', 2),
- (120, 'fapemig_projetos_contratados', 142, 98, array(4320322980L), 'frozen', 2),
- (121, 'fapesp_bv', 19, 98, array(4320320997L), 'frozen', 2),
- (122, 'ffg_projektdatenbank', 489, 98, array(4320323031L), 'frozen', 2),
- (123, 'imu_fields_medal', 50, 98, array(4320320877L), 'frozen', 2),
- (124, 'finep_funttel', 154, 98, array(4320322904L), 'frozen', 2),
- (125, 'fmfc', 329, 98, array(4320323274L), 'frozen', 2),
- (126, 'fnp_laureates', 511, 98, array(4320321042L), 'frozen', 2),
- (127, 'fnr_luxembourg', 305, 98, array(4320321038L), 'frozen', 2),
- (128, 'fondation_arc', 332, 98, array(4320322361L), 'frozen', 2),
- (129, 'formas', 16, 98, array(4320321033L), 'frozen', 2),
- (130, 'forte', 17, 98, array(4320324004L), 'frozen', 2),
- (131, 'fritz_thyssen_fundings', 117, 98, array(4320321876L), 'frozen', 2),
- (132, 'frqnt', 391, 98, array(4320334841L), 'frozen', 2),
- (133, 'frqs', 389, 98, array(4320334618L), 'frozen', 2),
- (134, 'frqsc', 393, 98, array(4320332645L), 'frozen', 2),
- (135, 'fwo_fris', 167, 98, array(4320321730L), 'frozen', 2),
- (136, 'isvavai_cep', 34, 98, array(4320321006L), 'frozen', 2),
- (137, 'gairdner_sitefinity', 62, 98, array(4320313415L), 'frozen', 2),
- (138, 'garfield_weston_foundation', 159, 98, array(4320314718L), 'frozen', 2),
- (139, 'gauss_centre_large_scale', 555, 98, array(4320331625L), 'frozen', 2),
- (140, 'georgia_ctsa_pilot_grants', 515, 98, array(4320316438L), 'frozen', 2),
- (141, 'gerber', 289, 98, array(4320306353L), 'frozen', 2),
- (142, 'gla', 344, 98, array(4320315262L), 'frozen', 2),
- (143, 'indam_gnampa_progetti', 557, 98, array(4320333369L), 'frozen', 2),
- (144, 'indam_gncs_progetti', 558, 98, array(4320334079L), 'frozen', 2),
- (145, 'gomri', 331, 98, array(4320309630L), 'frozen', 2),
- (146, 'gruber_prizes', 85, 98, array(4320312392L), 'frozen', 2),
- (147, 'guggenheim_fellowship', 163, 98, array(4320308774L), 'frozen', 2),
- (148, 'gulbenkian_projects', 114, 98, array(4320323335L), 'frozen', 2),
- (149, 'guys_st_thomas_360giving', 196, 98, array(4320320083L), 'frozen', 2),
- (150, 'gva', 419, 98, array(4320321864L), 'frozen', 2),
- (151, 'health_foundation', 353, 98, array(4320320265L), 'frozen', 2),
- (152, 'hec_pakistan_nrpu', 140, 98, array(4320322799L), 'frozen', 2),
- (153, 'heineken_prizes_wp', 128, 98, array(4320320934L), 'frozen', 2),
- (154, 'helmsley_grants', 112, 98, array(4320309446L), 'frozen', 2),
- (155, 'helse_sor_ost_tildelinger', 527, 98, array(4320335102L), 'frozen', 2),
- (156, 'hertz_facetwp', 90, 98, array(4320308782L), 'frozen', 2),
- (157, 'hewlett_facetwp', 86, 98, array(4320307873L), 'frozen', 2),
- (158, 'hfri_funding_lists', 492, 98, array(4320327859L), 'frozen', 2),
- (159, 'hfsp_awards_listing', 124, 98, array(4320320338L), 'frozen', 2),
- (160, 'hhmi_scientist_pages', 44, 98, array(4320306082L), 'frozen', 2),
- (161, 'hilton_foundation', 153, 98, array(4320306180L), 'frozen', 2),
- (162, 'hk_itc_itf', 197, 98, array(4320321920L), 'frozen', 2),
- (163, 'hmrf', 322, 98, array(4320335055L), 'frozen', 2),
- (164, 'holberg_wp_rest', 78, 98, array(4320323078L), 'frozen', 2),
- (165, 'hrb_ireland', 373, 98, array(4320312041L), 'frozen', 2),
- (166, 'hrc_research_repository', 204, 98, array(4320334749L), 'frozen', 2),
- (167, 'hrsa_data_warehouse', 57, 98, array(4320332175L), 'frozen', 2),
- (168, 'hrzz', 355, 98, array(4320322674L), 'frozen', 2),
- (169, 'hscni_rd_portfolio', 501, 98, array(4320320853L), 'frozen', 2),
- (170, 'humboldt', 383, 98, array(4320308269L), 'frozen', 2),
- (171, 'hunan_nsf', 453, 98, array(4320322843L), 'frozen', 2),
- (172, 'iadb_project_search_scitech', 156, 98, array(4320307862L), 'frozen', 2),
- (173, 'icmr_approved_projects', 206, 98, array(4320320720L), 'frozen', 2),
- (174, 'ies_official', 61, 98, array(4320332210L), 'frozen', 2),
- (175, 'ifau', 338, 98, array(4320327653L), 'frozen', 2),
- (176, 'iketani_grants_search', 571, 98, array(4320325276L), 'frozen', 2),
- (177, 'imls_awarded_grants', 536, 98, array(4320306122L), 'frozen', 2),
- (178, 'inca', 228, 98, array(4320323807L), 'frozen', 2),
- (179, 'indam_cofund_fellows', 556, 98, array(4320311030L), 'frozen', 2),
- (180, 'india_alliance_europepmc_grist', 543, 98, array(4320325580L), 'frozen', 2),
- (181, 'innovate_uk', 28, 98, array(4320335087L), 'frozen', 2),
- (182, 'international_biology_prize', 127, 98, array(4320334764L), 'frozen', 2),
- (183, 'irish_cancer_society', 319, 98, array(4320320839L), 'frozen', 2),
- (184, 'irc_awardees_database', 490, 98, array(4320321056L), 'frozen', 2),
- (185, 'portal_fis_isciii', 33, 98, array(4320334923L), 'frozen', 2),
- (186, 'isf_grant_search', 146, 98, array(4320322252L), 'frozen', 2),
- (187, 'itf_hk', 371, 98, array(4320326427L), 'frozen', 2),
- (188, 'jaes_donations_granted', 525, 98, array(4320322282L), 'frozen', 2),
- (189, 'japan_prize', 65, 98, array(4320322286L), 'frozen', 2),
- (190, 'jsmf', 245, 98, array(4320306183L), 'frozen', 2),
- (191, 'kauffman_foundation', 139, 98, array(4320306140L), 'frozen', 2),
- (192, 'kavli_nextdata', 49, 98, array(4320306399L), 'frozen', 2),
- (193, 'keck', 349, 98, array(4320306159L), 'frozen', 2),
- (194, 'keio_medical_science_prize', 125, 98, array(4320320909L), 'frozen', 2),
- (195, 'kidneycure_recipients', 567, 98, array(4320306605L), 'frozen', 2),
- (196, 'king_faisal_prize', 87, 98, array(4320323301L), 'frozen', 2),
- (197, 'kirby_recent_grants', 164, 98, array(4320314616L), 'frozen', 2),
- (198, 'klingenstein_simons', 147, 98, array(4320306403L), 'frozen', 2),
- (199, 'kwf', 359, 98, array(4320322777L), 'frozen', 2),
- (200, 'kyoto_prize', 70, 98, array(4320322210L), 'frozen', 2),
- (201, 'lasker_wp', 48, 98, array(4320311370L), 'frozen', 3),
- (202, 'lcrf', 334, 98, array(4320309412L), 'frozen', 3),
- (203, 'leducq_website', 491, 98, array(4320320890L), 'frozen', 3),
- (204, 'lemelson_mit', 103, 98, array(4320314845L), 'frozen', 3),
- (205, 'letten_prize', 176, 98, array(4320328141L), 'frozen', 3),
- (206, 'lister', 255, 98, array(4320320615L), 'frozen', 3),
- (207, 'lloyds_register_foundation', 157, 98, array(4320310833L), 'frozen', 3),
- (208, 'lmt_spektras', 486, 98, array(4320322689L), 'frozen', 3),
- (209, 'la_borsf_rcs', 547, 98, array(4320309392L), 'frozen', 3),
- (210, 'lpdp_rispro_grantees', 136, 98, array(4320328515L), 'frozen', 3),
- (211, 'lumina_grant_database', 150, 98, array(4320306409L), 'frozen', 3),
- (212, 'lzp_projects', 535, 98, array(4320323269L), 'frozen', 3),
- (213, 'macarthur_fellows', 104, 98, array(4320306142L), 'frozen', 3),
- (214, 'magnus_ehrnrooth_awarded_grants', 569, 98, array(4320322400L), 'frozen', 3),
- (215, 'marato_tv3_funded_projects', 559, 98, array(4320310701L), 'frozen', 3),
- (216, 'marie_curie', 261, 98, array(4320320217L), 'frozen', 3),
- (217, 'marsden', 357, 98, array(4320335369L), 'frozen', 3),
- (218, 'maudsley_360giving', 184, 98, array(4320313345L), 'frozen', 3),
- (219, 'mbie_who_got_funded', 216, 98, array(4320321983L), 'frozen', 3),
- (220, 'mcknight_ccrp_grants', 497, 98, array(4320308324L), 'frozen', 3),
- (221, 'mda_grants_at_a_glance', 498, 98, array(4320308306L), 'frozen', 3),
- (222, 'medical_research_scotland', 279, 98, array(4320320011L), 'frozen', 3),
- (223, 'mercator_fellows', 116, 98, array(4320327917L), 'frozen', 3),
- (224, 'mhlw_grants_niph', 505, 98, array(4320321945L), 'frozen', 3),
- (225, 'mhrc', 301, 98, array(4320314547L), 'frozen', 3),
- (226, 'millennium_prize', 67, 98, array(4320324443L), 'frozen', 3),
- (227, 'min_sante_fr', 333, 98, array(4320322734L), 'frozen', 3),
- (228, 'mitacs_projects', 481, 98, array(4320322675L), 'frozen', 3),
- (229, 'mjff_funded_studies', 129, 98, array(4320306136L), 'frozen', 3),
- (230, 'mmw_wallenberg_grants', 123, 98, array(4320327344L), 'frozen', 3),
- (231, 'mnisw', 243, 98, array(4320322733L), 'frozen', 3),
- (232, 'mochida_recipient_lists', 570, 98, array(4320323467L), 'frozen', 3),
- (233, 'moore_foundation', 161, 98, array(4320306202L), 'frozen', 3),
- (234, 'mott_grants', 113, 98, array(4320307861L), 'frozen', 3),
- (235, 'isvavai_cep_mpo', 229, 98, array(4320322741L), 'frozen', 3),
- (236, 'mq_mental_health', 271, 98, array(4320312944L), 'frozen', 3),
- (237, 'mrff', 351, 98, array(4906014721L), 'frozen', 3),
- (238, 'ms_society_grants', 517, 98, array(4320320084L), 'frozen', 3),
- (239, 'isvavai_cep_mvcr', 231, 98, array(4320311333L), 'frozen', 3),
- (240, 'isvavai_cep_mze', 227, 98, array(4320323938L), 'frozen', 3),
- (241, 'nafosted', 220, 98, array(4320309617L), 'frozen', 3),
- (242, 'naito_foundation_grants', 506, 98, array(4320309785L), 'frozen', 3),
- (243, 'nbcf_research_projects', 566, 98, array(4320320438L), 'frozen', 3),
- (244, 'neh_open_data', 81, 98, array(4320306100L), 'frozen', 3),
- (245, 'nhf_australia_grant_recipients', 519, 98, array(4320320442L), 'frozen', 3),
- (246, 'nihr', 13, 98, array(4320319990L), 'frozen', 3),
- (247, 'nij_awards_list', 537, 98, array(4320337430L), 'frozen', 3),
- (248, 'usaspending_nist', 60, 98, array(4320332178L), 'frozen', 3),
- (249, 'usaspending_noaa', 88, 98, array(4320332181L), 'frozen', 3),
- (250, 'nobelprize_api', 42, 98, array(4320320936L, 4320322315L), 'frozen', 3),
- (251, 'nomis_projects', 109, 98, array(4320325162L), 'frozen', 3),
- (252, 'nordforsk_projects', 513, 98, array(4320322885L), 'frozen', 3),
- (253, 'novo_nordisk_fonden_prizes', 119, 98, array(4320325957L), 'frozen', 3),
- (254, 'novo_nordisk_fonden_grants', 208, 98, array(4320325957L), 'frozen', 3),
- (255, 'npf', 293, 98, array(4320307379L), 'frozen', 3),
- (256, 'nsf_sri_lanka_gmis', 138, 98, array(4320335353L), 'frozen', 3),
- (257, 'ntap', 330, 98, array(4320333709L), 'frozen', 3),
- (258, 'nuffield_wp_rest', 80, 98, array(4320319997L), 'frozen', 3),
- (259, 'nwopen', 11, 98, array(4320321800L), 'weekly', 3),
- (260, 'oenb_jubilaeumsfonds_projektabfrage', 529, 98, array(4320322325L), 'frozen', 3),
- (261, 'ons_foundation', 347, 98, array(4320308531L), 'frozen', 3),
- (262, 'ontario_mcu', 369, 98, array(4320331473L), 'frozen', 3),
- (263, 'ontario_research_funding_summary', 520, 98, array(4320314607L), 'frozen', 3),
- (264, 'ostersjostiftelsen', 327, 98, array(4320310975L), 'frozen', 3),
- (265, 'packard_fellows_directory', 95, 98, array(4320306079L), 'frozen', 3),
- (266, 'parkinsons_uk', 249, 98, array(4320320021L), 'frozen', 3),
- (267, 'pbtf', 324, 98, array(4320306797L), 'frozen', 3),
- (268, 'pcaarrd_gia_projects', 160, 98, array(4320336119L), 'frozen', 3),
- (269, 'pcf_work_we_fund', 516, 98, array(4320306163L), 'frozen', 3),
- (270, 'pchrd_ongoing_projects', 162, 98, array(4320335609L), 'frozen', 3),
- (271, 'pcori', 345, 98, array(4320308927L), 'frozen', 3),
- (272, 'anr_opendata', 6, 98, array(4320320883L), 'frozen', 3),
- (273, 'usaspending_cdc', 55, 98, array(4320332162L), 'frozen', 3),
- (274, 'grantconnect', 415, 98, array(4216318126L, 4320314560L, 4320315885L, 4320315995L, 4320320374L, 4320320376L, 4320320432L, 4320320441L, 4320320501L, 4320321981L, 4320322220L, 4320323600L, 4320325649L, 4320328828L, 4320328982L, 4320337300L), 'frozen', 3),
- (275, 'idrc_iati', 37, 98, array(4320319949L), 'frozen', 3),
- (276, 'pew_biomed', 328, 98, array(4320306148L), 'frozen', 3),
- (277, 'pew_biomedical_scholars_directory', 97, 98, array(4320306148L), 'frozen', 3),
- (278, 'pogo', 341, 98, array(4320319937L), 'frozen', 3),
- (279, 'potter_foundation_grants', 168, 98, array(4320314720L), 'frozen', 3),
- (280, 'mur_prin_portal', 494, 98, array(4320321873L, 4320331528L), 'frozen', 3),
- (281, 'princess_asturias', 77, 98, array(4320323780L), 'frozen', 3),
- (282, 'prostate_cancer_uk', 275, 98, array(4320320292L), 'frozen', 3),
- (283, 'radcliffe_fellowship', 165, 98, array(4320332388L), 'frozen', 3),
- (284, 'ragnar_soderberg', 326, 98, array(4320309816L), 'frozen', 3),
- (285, 'research_council_norway_project_bank', 130, 98, array(4320323299L), 'frozen', 3),
- (286, 'research_manitoba', 251, 98, array(4320310810L), 'frozen', 3),
- (287, 'researchnb', 340, 98, array(4320314075L), 'frozen', 3),
- (288, 'rgc_hk_project_enquiry', 198, 98, array(4320321592L), 'frozen', 3),
- (289, 'rita_allen_scholars', 107, 98, array(4320306590L), 'frozen', 3),
- (290, 'rj_jubileumsfond_grants', 118, 98, array(4320322659L), 'frozen', 3),
- (291, 'rnid', 315, 98, array(4320320250L), 'frozen', 3),
- (292, 'rockefeller_wp', 40, 98, array(4320306149L), 'frozen', 3),
- (293, 'royal_society_grants', 339, 98, array(4320320006L), 'frozen', 3),
- (294, 'royal_society_medals', 71, 98, array(4320320006L), 'frozen', 3),
- (295, 'rpb', 375, 98, array(4320306811L), 'frozen', 3),
- (296, 'rufford_project_directory', 574, 98, array(4320309818L), 'frozen', 3),
- (297, 'rzsnsw_research_grants', 182, 98, array(4320331891L), 'frozen', 3),
- (298, 'scas_former_fellows', 174, 98, array(4320319588L), 'frozen', 3),
- (299, 'schmidt_sciences_awardees', 108, 98, array(4026159580L), 'frozen', 3),
- (300, 'searle_scholars', 133, 98, array(4320314849L), 'frozen', 3),
- (301, 'sepm_science_awards', 170, 98, array(4320312534L), 'frozen', 4),
- (302, 'sfi_open_data', 169, 98, array(4320320847L), 'frozen', 4),
- (303, 'shriners', 287, 98, array(4320313002L), 'frozen', 4),
- (304, 'sigrid_juselius_grant_lists', 524, 98, array(4320323760L), 'frozen', 4),
- (305, 'sir_jules_thorn_360giving', 186, 98, array(4320320000L), 'frozen', 4),
- (306, 'sloan_foundation', 149, 98, array(4320306151L), 'frozen', 4),
- (307, 'smithsonian_sarf', 132, 98, array(7230414656L), 'frozen', 4),
- (308, 'srf_former_studies', 541, 98, array(4320322555L), 'frozen', 4),
- (309, 'smri_treatment_trials', 214, 98, array(4320309530L), 'frozen', 4),
- (310, 'snsf', 14, 98, array(4320320924L), 'frozen', 4),
- (311, 'sparks', 291, 98, array(4320320345L), 'frozen', 4),
- (312, 'ssf', 267, 98, array(4320320940L), 'frozen', 4),
- (313, 'sshrc_opendata', 5, 98, array(4320334617L), 'frozen', 4),
- (314, 'stockholm_water_prize', 100, 98, array(4320320937L), 'frozen', 4),
- (315, 'sumitomo_foundation_grant_lists', 540, 98, array(4320310657L), 'frozen', 4),
- (316, 'swecris', 437, 98, array(4320316858L, 4320321031L, 4320321759L, 4320322579L, 4320325984L), 'frozen', 4),
- (317, 'sweden_america_foundation', 145, 98, array(4320320938L), 'frozen', 4),
- (318, 'swedish_research_council', 15, 98, array(4320322581L), 'frozen', 4),
- (319, 'sydantutkimussaatio_grant_lists', 568, 98, array(4320323333L), 'frozen', 4),
- (320, 'starfos_tacr', 534, 98, array(4320315323L), 'frozen', 4),
- (321, 'takeda_bopdb', 502, 98, array(4320309807L), 'frozen', 4),
- (322, 'telethon', 218, 98, array(4320321179L), 'frozen', 4),
- (323, 'templeton_prize', 93, 98, array(4320306193L), 'frozen', 4),
- (324, 'tenovus', 265, 98, array(4320320264L), 'frozen', 4),
- (325, 'tourettes', 336, 98, array(4320312907L), 'frozen', 4),
- (326, 'treilles_prix_jeune_chercheur', 178, 98, array(4320327761L), 'frozen', 4),
- (327, 'trygfonden_donations_api', 122, 98, array(4320324424L), 'frozen', 4),
- (328, 'tsc_alliance', 321, 98, array(4320306781L), 'frozen', 4),
- (329, 'trdizin_tubitak_projects', 200, 98, array(4320322626L), 'monthly', 4),
- (330, 'twas_awards', 72, 98, array(4320321078L), 'frozen', 4),
- (331, 'twcf_project_database', 477, 98, array(4320327239L), 'frozen', 4),
- (332, 'ucop_grants', 106, 98, array(4320333677L), 'frozen', 4),
- (333, 'uehara_report_search', 507, 98, array(4320310760L), 'frozen', 4),
- (334, 'ugc_bd_icsetep_rdg', 158, 98, array(4320316035L), 'frozen', 4),
- (335, 'usaspending_usaid', 75, 98, array(4320306115L), 'frozen', 4),
- (336, 'usaspending_usda', 58, 98, array(4320306114L), 'frozen', 4),
- (337, 'vaincre_alzheimer', 299, 98, array(4320315322L), 'frozen', 4),
- (338, 'vega_sk', 379, 98, array(4320323641L), 'frozen', 4),
- (339, 'velux_stiftung_projects', 115, 98, array(4320309607L), 'frozen', 4),
- (340, 'versus_arthritis', 313, 98, array(4320327444L), 'frozen', 4),
- (341, 'vilcek_foundation', 105, 98, array(4320307087L), 'frozen', 4),
- (342, 'villum_veluxfonden', 191, 98, array(4320310490L), 'frozen', 4),
- (343, 'swecris_vinnova', 9, 98, array(4320321030L), 'frozen', 4),
- (344, 'vivensa', 247, 98, array(4320320080L), 'frozen', 4),
- (345, 'volkswagen_foundation_projektdatenbank', 488, 98, array(4320320882L), 'frozen', 4),
- (346, 'kaw_wallenberg_projects', 111, 98, array(4320322327L), 'frozen', 4),
- (347, 'warren_alpert_prize', 126, 98, array(4320307125L), 'frozen', 4),
- (348, 'welch_foundation', 102, 98, array(4320306196L), 'frozen', 4),
- (349, 'wenner_gren_grantees', 110, 98, array(4320306550L), 'frozen', 4),
- (350, 'wihuri_myonnot', 526, 98, array(4320334901L), 'frozen', 4),
- (351, 'wolf_prize_wp', 47, 98, array(4320320951L), 'frozen', 4),
- (352, 'wolfson_foundation', 155, 98, array(4320320670L), 'frozen', 4),
- (353, 'world_food_prize', 101, 98, array(4320308859L), 'frozen', 4),
- (354, 'wt_grant_foundation', 151, 98, array(4320306360L), 'frozen', 4),
- (355, 'wwtf_project_database', 530, 98, array(4320321003L), 'frozen', 4),
- (356, 'zhejiang_nsf', 403, 98, array(4320338464L), 'frozen', 4),
- (357, 'zonmw_projects_jsonapi', 92, 98, array(4320321007L), 'frozen', 4),
- (358, 'fct', 385, 98, array(4320334779L, 4320324421L, 4320320300L, 4320335322L), 'frozen', 4),
- (359, 'fwf_open_api', 51, 98, array(4320321181L), 'weekly', 4),
- (360, 'bhf_europepmc_grist', 575, 98, array(4320319992L), 'frozen', 4),
- (361, 'grb_nstc_projects', 202, 98, array(2461203286L), 'monthly', 4),
- (362, 'grb_most_projects', 210, 98, array(4320322795L), 'frozen', 4),
- (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'weekly', 4),
- (364, 'osf_grants_past', 45, 98, array(4320306189L), 'frozen', 4),
- (365, 'brightfocus_grant_search', 562, 98, array(4320308990L), 'frozen', 4),
- (366, 'isvavai_msm', 226, 98, array(4320321005L), 'frozen', 4),
- (367, 'hhs_taggs', 417, 98, array(1724715131L, 4320306085L, 4320332164L, 4320332205L, 4320332207L), 'frozen', 4),
- (368, 'rwjf_grants_explorer', 46, 98, array(4320306139L), 'frozen', 4),
- (369, 'nsfc_kd', 209, 98, array(4320321001L), 'frozen', 4),
- (370, 'foerderkatalog_bmwe', 550, 98, array(4320323803L), 'frozen', 4),
- (371, 'foerderkatalog_bmv', 551, 98, array(4320310476L), 'frozen', 4),
- (372, 'foerderkatalog', 36, 98, array(4320321114L), 'frozen', 4),
- (373, 'nhmrc', 12, 98, array(4320334705L), 'frozen', 4),
- (374, 'forskningsportal_dk', 30, 98, array(4320322928L), 'frozen', 4),
- (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 4),
- (376, 'uiuc_research_board', 589, 98, array(4320332222L), 'monthly', 4)
-AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk);
+ (1, 'nsf_award_search', 3, 98, array(4320306076L), 'weekly', 1, 'nsf_award_search', false),
+ (2, 'wellcome_trust', 22, 98, array(4320311904L), 'monthly', 1, 'wellcome_trust', false),
+ (3, 'cordis', 27, 98, array(4320320300L, 4320338438L, 4320338448L), 'manual', 1, 'cordis', false),
+ (4, 'gates_foundation', 4, 98, array(4320306137L), 'manual', 1, 'gates_foundation', false),
+ (5, 'kaken', 10, 98, array(4320334764L), 'monthly', 1, 'kaken', false),
+ (6, 'aacr_funded_research', 560, 98, array(4320306091L), 'frozen', 1, 'aacr_funded_research', false),
+ (7, 'aar_rome_prize_fellows', 172, 98, array(4320320895L), 'frozen', 1, 'aar_rome_prize_fellows', false),
+ (8, 'aas_arise_grantees', 134, 98, array(4320327323L), 'frozen', 1, 'aas_arise_grantees', false),
+ (9, 'researchfi', 24, 98, array(4320321108L), 'frozen', 1, 'researchfi', false),
+ (10, 'acmedsci', 323, 98, array(4320320241L), 'frozen', 1, 'acmedsci', false),
+ (11, 'ada_research_database', 496, 98, array(4320306089L), 'frozen', 1, 'ada_research_database', false),
+ (12, 'bdns_aei', 31, 98, array(4320335598L), 'frozen', 1, 'bdns_aei', false),
+ (13, 'aes', 325, 98, array(4320306597L), 'frozen', 1, 'aes', false),
+ (14, 'agaur_raisc_socrata', 195, 98, array(4320334830L), 'frozen', 1, 'agaur_raisc_socrata', false),
+ (15, 'aha_report_builder', 397, 98, array(4320306230L), 'frozen', 1, 'aha_report_builder', false),
+ (16, 'ahmanson_grants_archive', 166, 98, array(4320314405L), 'frozen', 1, 'ahmanson_grants_archive', false),
+ (17, 'usaspending_ahrq', 54, 98, array(4320332177L), 'frozen', 1, 'usaspending_ahrq', false),
+ (18, 'alberta_innovates_projects', 483, 98, array(4320325651L), 'frozen', 1, 'alberta_innovates_projects', false),
+ (19, 'alcohol_change_uk', 317, 98, array(4320319998L), 'frozen', 1, 'alcohol_change_uk', false),
+ (20, 'alliancecan_funding_programmes', 548, 98, array(4320331257L), 'frozen', 1, 'alliancecan_funding_programmes', false),
+ (21, 'alliancecan_rac', 553, 98, array(4320314000L, 4320331257L), 'frozen', 1, 'alliancecan_rac', false),
+ (22, 'alz_association', 269, 98, array(4320306219L), 'frozen', 1, 'alz_association', false),
+ (23, 'alzheimer_nl', 263, 98, array(4320326729L), 'frozen', 1, 'alzheimer_nl', false),
+ (24, 'amed_amedfind', 207, 98, array(4320311405L), 'frozen', 1, 'amed_amedfind', false),
+ (25, 'andalucia', 421, 98, array(4320326754L), 'frozen', 1, 'andalucia', false),
+ (26, 'anii_projects_portal', 82, 98, array(4320310753L), 'frozen', 1, 'anii_projects_portal', false),
+ (27, 'aos_kessel_laccr_research', 180, 98, array(4320313553L), 'frozen', 1, 'aos_kessel_laccr_research', false),
+ (28, 'apvv', 367, 98, array(4320323251L), 'frozen', 1, 'apvv', false),
+ (29, 'aragon_boa_research_groups', 522, 98, array(4320326208L), 'frozen', 1, 'aragon_boa_research_groups', false),
+ (30, 'aramis_seri', 533, 98, array(4320335238L), 'frozen', 1, 'aramis_seri', false),
+ (31, 'arcadia_360giving', 148, 98, array(4320313262L), 'frozen', 1, 'arcadia_360giving', false),
+ (32, 'arc', 20, 98, array(4320334704L), 'monthly', 1, 'arc', false),
+ (33, 'aris_ecris', 423, 98, array(4320322554L), 'frozen', 1, 'aris_ecris', false),
+ (34, 'arnold_ventures_algolia', 41, 98, array(4320315359L), 'frozen', 1, 'arnold_ventures_algolia', false),
+ (35, 'arthritis_foundation_announcements', 538, 98, array(4320306237L), 'frozen', 1, 'arthritis_foundation_announcements', false),
+ (36, 'autism_science_foundation', 283, 98, array(4320310295L), 'frozen', 1, 'autism_science_foundation', false),
+ (37, 'autistica', 343, 98, array(4320312945L), 'frozen', 1, 'autistica', false),
+ (38, 'axa_research_fund_projects', 544, 98, array(4320321048L), 'frozen', 1, 'axa_research_fund_projects', false),
+ (39, 'bacp', 346, 98, array(4320312936L), 'frozen', 1, 'bacp', false),
+ (40, 'balzan_prize', 76, 98, array(4320310930L), 'frozen', 1, 'balzan_prize', false),
+ (41, 'bbrf_narsad', 137, 98, array(4320306147L), 'frozen', 1, 'bbrf_narsad', false),
+ (42, 'bbva_frontiers', 66, 98, array(4320309764L), 'frozen', 1, 'bbva_frontiers', false),
+ (43, 'bcrf_researchers', 539, 98, array(4320306260L), 'frozen', 1, 'bcrf_researchers', false),
+ (44, 'bd2', 309, 98, array(8901078393L), 'frozen', 1, 'bd2', false),
+ (45, 'bdsra', 345, 98, array(4320308508L), 'frozen', 1, 'bdsra', false),
+ (46, 'beckman_awarded_scientists', 561, 98, array(4320306253L), 'frozen', 1, 'beckman_awarded_scientists', false),
+ (47, 'beijing_bmstc', 510, 98, array(4320325902L), 'frozen', 1, 'beijing_bmstc', false),
+ (48, 'beijing_nsf', 523, 98, array(4320334977L), 'frozen', 1, 'beijing_nsf', false),
+ (49, 'belspo_fris', 181, 98, array(4320321454L), 'frozen', 1, 'belspo_fris', false),
+ (50, 'bhf_annual_reports', 395, 98, array(4320319992L), 'frozen', 1, 'bhf_annual_reports', false),
+ (51, 'blavatnikawards_org', 64, 98, array(4320312914L), 'frozen', 1, 'blavatnikawards_org', false),
+ (52, 'blood_cancer_uk', 259, 98, array(4320329013L), 'frozen', 1, 'blood_cancer_uk', false),
+ (53, 'blue_planet_prize', 91, 98, array(4320309996L), 'frozen', 1, 'blue_planet_prize', false),
+ (54, 'foerderkatalog_bmel', 532, 98, array(4320323499L), 'frozen', 1, 'foerderkatalog_bmel', false),
+ (55, 'brace', 337, 98, array(4320312938L), 'frozen', 1, 'brace', false),
+ (56, 'brain_aneurysm', 307, 98, array(4320314312L), 'frozen', 1, 'brain_aneurysm', false),
+ (57, 'brain_canada', 387, 98, array(4320311238L), 'frozen', 1, 'brain_canada', false),
+ (58, 'brain_prize', 84, 98, array(4320321999L), 'frozen', 1, 'brain_prize', false),
+ (59, 'brain_research_uk', 281, 98, array(4320314536L), 'frozen', 1, 'brain_research_uk', false),
+ (60, 'brain_tumour_charity', 277, 98, array(4320321000L), 'frozen', 1, 'brain_tumour_charity', false),
+ (61, 'breakthrough_prize', 63, 98, array(4320315036L), 'frozen', 1, 'breakthrough_prize', false),
+ (62, 'breast_cancer_now', 297, 98, array(4320311542L), 'frozen', 1, 'breast_cancer_now', false),
+ (63, 'btfc', 311, 98, array(4320319978L), 'frozen', 1, 'btfc', false),
+ (64, 'business_finland', 433, 98, array(4320321855L, 4320328501L), 'frozen', 1, 'business_finland', false),
+ (65, 'canada_council_prizes', 74, 98, array(4320319951L), 'frozen', 1, 'canada_council_prizes', false),
+ (66, 'crs_operating_grant_results', 565, 98, array(4320311169L), 'frozen', 1, 'crs_operating_grant_results', false),
+ (67, 'capes_cooperacao_internacional', 144, 98, array(4320321091L), 'frozen', 1, 'capes_cooperacao_internacional', false),
+ (68, 'cariplo', 361, 98, array(4320321499L), 'frozen', 1, 'cariplo', false),
+ (69, 'carlsberg_fondet', 121, 98, array(4320321504L), 'frozen', 1, 'carlsberg_fondet', false),
+ (70, 'carl_zeiss_stiftung', 38, 98, array(4320309895L), 'frozen', 1, 'carl_zeiss_stiftung', false),
+ (71, 'carnegie_corporation', 141, 98, array(4320306125L), 'frozen', 1, 'carnegie_corporation', false),
+ (72, 'ccs_funding_results', 564, 98, array(4320334576L), 'frozen', 1, 'ccs_funding_results', false),
+ (73, 'dimensions_cdmrp', 237, 98, array(4320338273L), 'frozen', 1, 'dimensions_cdmrp', false),
+ (74, 'cdti_open_data', 572, 98, array(4320321043L), 'frozen', 1, 'cdti_open_data', false),
+ (75, 'cec_business_meeting_agendas', 573, 98, array(4320308020L), 'frozen', 1, 'cec_business_meeting_agendas', false),
+ (76, 'cerc_chairholders', 504, 98, array(4320321481L), 'frozen', 1, 'cerc_chairholders', false),
+ (77, 'cfref_competition_results', 482, 98, array(4320326644L), 'frozen', 1, 'cfref_competition_results', false),
+ (78, 'chss', 295, 98, array(4320324771L), 'frozen', 1, 'chss', false),
+ (79, 'cifar_wp_rest', 79, 98, array(4320309949L), 'frozen', 1, 'cifar_wp_rest', false),
+ (80, 'cihr_opendata', 7, 98, array(4320334506L), 'frozen', 1, 'cihr_opendata', false),
+ (81, 'cirm', 253, 98, array(4320306171L), 'frozen', 1, 'cirm', false),
+ (82, 'compagnia_san_paolo_beneficiari', 512, 98, array(4320309746L), 'frozen', 1, 'compagnia_san_paolo_beneficiari', false),
+ (83, 'conahcyt_snii_ckan', 83, 98, array(4320321739L), 'frozen', 1, 'conahcyt_snii_ckan', false),
+ (84, 'costech_nfast_projects', 152, 98, array(4320323478L), 'frozen', 1, 'costech_nfast_projects', false),
+ (85, 'cottrell_scholars', 135, 98, array(4320306487L), 'frozen', 1, 'cottrell_scholars', false),
+ (86, 'cprit', 377, 98, array(4320308129L), 'frozen', 1, 'cprit', false),
+ (87, 'crafoord_prize', 69, 98, array(4320320936L), 'frozen', 1, 'crafoord_prize', false),
+ (88, 'crc_chairholders', 480, 98, array(4320320994L), 'frozen', 1, 'crc_chairholders', false),
+ (89, 'crohns_colitis_uk', 285, 98, array(4320321982L), 'frozen', 1, 'crohns_colitis_uk', false),
+ (90, 'croucher_fellows_and_scholars', 542, 98, array(4320320904L), 'frozen', 1, 'croucher_fellows_and_scholars', false),
+ (91, 'cruk', 342, 98, array(4320319985L), 'frozen', 1, 'cruk', false),
+ (92, 'csa_canada_proactive', 201, 98, array(4320334436L), 'frozen', 1, 'csa_canada_proactive', false),
+ (93, 'cure_epilepsy', 273, 98, array(4320307214L), 'frozen', 1, 'cure_epilepsy', false),
+ (94, 'cure_parkinsons', 303, 98, array(4320315983L), 'frozen', 1, 'cure_parkinsons', false),
+ (95, 'cyprus_rif_funded_projects', 212, 98, array(4320330084L), 'frozen', 1, 'cyprus_rif_funded_projects', false),
+ (96, 'czi_grants', 120, 98, array(4320315474L), 'frozen', 1, 'czi_grants', false),
+ (97, 'damon_runyon_drupal', 73, 98, array(4320306271L), 'frozen', 1, 'damon_runyon_drupal', false),
+ (98, 'dan_david_prize', 68, 98, array(4320320949L), 'frozen', 1, 'dan_david_prize', false),
+ (99, 'dbu_projektdatenbank', 528, 98, array(4320309954L), 'frozen', 1, 'dbu_projektdatenbank', false),
+ (100, 'defra_science_search', 500, 98, array(4320319995L), 'frozen', 1, 'defra_science_search', false),
+ (101, 'deutsche_krebshilfe', 222, 98, array(4320323556L), 'frozen', 2, 'deutsche_krebshilfe', false),
+ (102, 'gepris', 18, 98, array(4320320879L), 'frozen', 2, 'gepris', false),
+ (103, 'nihr_ods_dhsc', 425, 98, array(4320319994L), 'frozen', 2, 'nihr_ods_dhsc', false),
+ (104, 'diabetes_uk_europepmc_grist', 518, 98, array(4320320065L), 'frozen', 2, 'diabetes_uk_europepmc_grist', false),
+ (105, 'dnrf_dg_dk', 484, 98, array(4320320943L), 'frozen', 2, 'dnrf_dg_dk', false),
+ (106, 'doe_sc', 381, 98, array(4320332359L), 'frozen', 2, 'doe_sc', false),
+ (107, 'doris_duke', 143, 98, array(4320306134L), 'frozen', 2, 'doris_duke', false),
+ (108, 'dreyfus_foundation', 131, 98, array(4320306315L), 'frozen', 2, 'dreyfus_foundation', false),
+ (109, 'edctp_grants_portal', 205, 98, array(4320338462L), 'frozen', 2, 'edctp_grants_portal', false),
+ (110, 'efsd_recipients', 545, 98, array(4320320870L), 'frozen', 2, 'efsd_recipients', false),
+ (111, 'ekfs', 224, 98, array(4320321672L), 'frozen', 2, 'ekfs', false),
+ (112, 'embo', 241, 98, array(4320307844L), 'frozen', 2, 'embo', false),
+ (113, 'energimyndigheten', 435, 98, array(4320322711L), 'frozen', 2, 'energimyndigheten', false),
+ (114, 'usaspending_epa', 53, 98, array(4320306107L), 'frozen', 2, 'usaspending_epa', false),
+ (115, 'erasmus_plus', 427, 98, array(4320335551L), 'frozen', 2, 'erasmus_plus', false),
+ (116, 'erc', 21, 98, array(4320338335L, 4320338352L, 4320338453L), 'frozen', 2, 'erc', false),
+ (117, 'eruk', 335, 98, array(4320320012L), 'frozen', 2, 'eruk', false),
+ (118, 'etis_etag', 363, 98, array(4320321090L), 'frozen', 2, 'etis_etag', false),
+ (119, 'etis_etf', 365, 98, array(4320321018L), 'frozen', 2, 'etis_etf', false),
+ (120, 'fapemig_projetos_contratados', 142, 98, array(4320322980L), 'frozen', 2, 'fapemig_projetos_contratados', false),
+ (121, 'fapesp_bv', 19, 98, array(4320320997L), 'frozen', 2, 'fapesp_bv', false),
+ (122, 'ffg_projektdatenbank', 489, 98, array(4320323031L), 'frozen', 2, 'ffg_projektdatenbank', false),
+ (123, 'imu_fields_medal', 50, 98, array(4320320877L), 'frozen', 2, 'imu_fields_medal', false),
+ (124, 'finep_funttel', 154, 98, array(4320322904L), 'frozen', 2, 'finep_funttel', false),
+ (125, 'fmfc', 329, 98, array(4320323274L), 'frozen', 2, 'fmfc', false),
+ (126, 'fnp_laureates', 511, 98, array(4320321042L), 'frozen', 2, 'fnp_laureates', false),
+ (127, 'fnr_luxembourg', 305, 98, array(4320321038L), 'frozen', 2, 'fnr_luxembourg', false),
+ (128, 'fondation_arc', 332, 98, array(4320322361L), 'frozen', 2, 'fondation_arc', false),
+ (129, 'formas', 16, 98, array(4320321033L), 'frozen', 2, 'formas', false),
+ (130, 'forte', 17, 98, array(4320324004L), 'frozen', 2, 'forte', false),
+ (131, 'fritz_thyssen_fundings', 117, 98, array(4320321876L), 'frozen', 2, 'fritz_thyssen_fundings', false),
+ (132, 'frqnt', 391, 98, array(4320334841L), 'frozen', 2, 'frqnt', false),
+ (133, 'frqs', 389, 98, array(4320334618L), 'frozen', 2, 'frqs', false),
+ (134, 'frqsc', 393, 98, array(4320332645L), 'frozen', 2, 'frqsc', false),
+ (135, 'fwo_fris', 167, 98, array(4320321730L), 'frozen', 2, 'fwo_fris', false),
+ (136, 'isvavai_cep', 34, 98, array(4320321006L), 'frozen', 2, 'isvavai_cep', false),
+ (137, 'gairdner_sitefinity', 62, 98, array(4320313415L), 'frozen', 2, 'gairdner_sitefinity', false),
+ (138, 'garfield_weston_foundation', 159, 98, array(4320314718L), 'frozen', 2, 'garfield_weston_foundation', false),
+ (139, 'gauss_centre_large_scale', 555, 98, array(4320331625L), 'frozen', 2, 'gauss_centre_large_scale', false),
+ (140, 'georgia_ctsa_pilot_grants', 515, 98, array(4320316438L), 'frozen', 2, 'georgia_ctsa_pilot_grants', false),
+ (141, 'gerber', 289, 98, array(4320306353L), 'frozen', 2, 'gerber', false),
+ (142, 'gla', 344, 98, array(4320315262L), 'frozen', 2, 'gla', false),
+ (143, 'indam_gnampa_progetti', 557, 98, array(4320333369L), 'frozen', 2, 'indam_gnampa_progetti', false),
+ (144, 'indam_gncs_progetti', 558, 98, array(4320334079L), 'frozen', 2, 'indam_gncs_progetti', false),
+ (145, 'gomri', 331, 98, array(4320309630L), 'frozen', 2, 'gomri', false),
+ (146, 'gruber_prizes', 85, 98, array(4320312392L), 'frozen', 2, 'gruber_prizes', false),
+ (147, 'guggenheim_fellowship', 163, 98, array(4320308774L), 'frozen', 2, 'guggenheim_fellowship', false),
+ (148, 'gulbenkian_projects', 114, 98, array(4320323335L), 'frozen', 2, 'gulbenkian_projects', false),
+ (149, 'guys_st_thomas_360giving', 196, 98, array(4320320083L), 'frozen', 2, 'guys_st_thomas_360giving', false),
+ (150, 'gva', 419, 98, array(4320321864L), 'frozen', 2, 'gva', false),
+ (151, 'health_foundation', 353, 98, array(4320320265L), 'frozen', 2, 'health_foundation', false),
+ (152, 'hec_pakistan_nrpu', 140, 98, array(4320322799L), 'frozen', 2, 'hec_pakistan_nrpu', false),
+ (153, 'heineken_prizes_wp', 128, 98, array(4320320934L), 'frozen', 2, 'heineken_prizes_wp', false),
+ (154, 'helmsley_grants', 112, 98, array(4320309446L), 'frozen', 2, 'helmsley_grants', false),
+ (155, 'helse_sor_ost_tildelinger', 527, 98, array(4320335102L), 'frozen', 2, 'helse_sor_ost_tildelinger', false),
+ (156, 'hertz_facetwp', 90, 98, array(4320308782L), 'frozen', 2, 'hertz_facetwp', false),
+ (157, 'hewlett_facetwp', 86, 98, array(4320307873L), 'frozen', 2, 'hewlett_facetwp', false),
+ (158, 'hfri_funding_lists', 492, 98, array(4320327859L), 'frozen', 2, 'hfri_funding_lists', false),
+ (159, 'hfsp_awards_listing', 124, 98, array(4320320338L), 'frozen', 2, 'hfsp_awards_listing', false),
+ (160, 'hhmi_scientist_pages', 44, 98, array(4320306082L), 'frozen', 2, 'hhmi_scientist_pages', false),
+ (161, 'hilton_foundation', 153, 98, array(4320306180L), 'frozen', 2, 'hilton_foundation', false),
+ (162, 'hk_itc_itf', 197, 98, array(4320321920L), 'frozen', 2, 'hk_itc_itf', false),
+ (163, 'hmrf', 322, 98, array(4320335055L), 'frozen', 2, 'hmrf', false),
+ (164, 'holberg_wp_rest', 78, 98, array(4320323078L), 'frozen', 2, 'holberg_wp_rest', false),
+ (165, 'hrb_ireland', 373, 98, array(4320312041L), 'frozen', 2, 'hrb_ireland', false),
+ (166, 'hrc_research_repository', 204, 98, array(4320334749L), 'frozen', 2, 'hrc_research_repository', false),
+ (167, 'hrsa_data_warehouse', 57, 98, array(4320332175L), 'frozen', 2, 'hrsa_data_warehouse', false),
+ (168, 'hrzz', 355, 98, array(4320322674L), 'frozen', 2, 'hrzz', false),
+ (169, 'hscni_rd_portfolio', 501, 98, array(4320320853L), 'frozen', 2, 'hscni_rd_portfolio', false),
+ (170, 'humboldt', 383, 98, array(4320308269L), 'frozen', 2, 'humboldt', false),
+ (171, 'hunan_nsf', 453, 98, array(4320322843L), 'frozen', 2, 'hunan_nsf', false),
+ (172, 'iadb_project_search_scitech', 156, 98, array(4320307862L), 'frozen', 2, 'iadb_project_search_scitech', false),
+ (173, 'icmr_approved_projects', 206, 98, array(4320320720L), 'frozen', 2, 'icmr_approved_projects', false),
+ (174, 'ies_official', 61, 98, array(4320332210L), 'frozen', 2, 'ies_official', false),
+ (175, 'ifau', 338, 98, array(4320327653L), 'frozen', 2, 'ifau', false),
+ (176, 'iketani_grants_search', 571, 98, array(4320325276L), 'frozen', 2, 'iketani_grants_search', false),
+ (177, 'imls_awarded_grants', 536, 98, array(4320306122L), 'frozen', 2, 'imls_awarded_grants', false),
+ (178, 'inca', 228, 98, array(4320323807L), 'frozen', 2, 'inca', false),
+ (179, 'indam_cofund_fellows', 556, 98, array(4320311030L), 'frozen', 2, 'indam_cofund_fellows', false),
+ (180, 'india_alliance_europepmc_grist', 543, 98, array(4320325580L), 'frozen', 2, 'india_alliance_europepmc_grist', false),
+ (181, 'innovate_uk', 28, 98, array(4320335087L), 'frozen', 2, 'innovate_uk', false),
+ (182, 'international_biology_prize', 127, 98, array(4320334764L), 'frozen', 2, 'international_biology_prize', false),
+ (183, 'irish_cancer_society', 319, 98, array(4320320839L), 'frozen', 2, 'irish_cancer_society', false),
+ (184, 'irc_awardees_database', 490, 98, array(4320321056L), 'frozen', 2, 'irc_awardees_database', false),
+ (185, 'portal_fis_isciii', 33, 98, array(4320334923L), 'frozen', 2, 'portal_fis_isciii', false),
+ (186, 'isf_grant_search', 146, 98, array(4320322252L), 'frozen', 2, 'isf_grant_search', false),
+ (187, 'itf_hk', 371, 98, array(4320326427L), 'frozen', 2, 'itf_hk', false),
+ (188, 'jaes_donations_granted', 525, 98, array(4320322282L), 'frozen', 2, 'jaes_donations_granted', false),
+ (189, 'japan_prize', 65, 98, array(4320322286L), 'frozen', 2, 'japan_prize', false),
+ (190, 'jsmf', 245, 98, array(4320306183L), 'frozen', 2, 'jsmf', false),
+ (191, 'kauffman_foundation', 139, 98, array(4320306140L), 'frozen', 2, 'kauffman_foundation', false),
+ (192, 'kavli_nextdata', 49, 98, array(4320306399L), 'frozen', 2, 'kavli_nextdata', false),
+ (193, 'keck', 349, 98, array(4320306159L), 'frozen', 2, 'keck', false),
+ (194, 'keio_medical_science_prize', 125, 98, array(4320320909L), 'frozen', 2, 'keio_medical_science_prize', false),
+ (195, 'kidneycure_recipients', 567, 98, array(4320306605L), 'frozen', 2, 'kidneycure_recipients', false),
+ (196, 'king_faisal_prize', 87, 98, array(4320323301L), 'frozen', 2, 'king_faisal_prize', false),
+ (197, 'kirby_recent_grants', 164, 98, array(4320314616L), 'frozen', 2, 'kirby_recent_grants', false),
+ (198, 'klingenstein_simons', 147, 98, array(4320306403L), 'frozen', 2, 'klingenstein_simons', false),
+ (199, 'kwf', 359, 98, array(4320322777L), 'frozen', 2, 'kwf', false),
+ (200, 'kyoto_prize', 70, 98, array(4320322210L), 'frozen', 2, 'kyoto_prize', false),
+ (201, 'lasker_wp', 48, 98, array(4320311370L), 'frozen', 3, 'lasker_wp', false),
+ (202, 'lcrf', 334, 98, array(4320309412L), 'frozen', 3, 'lcrf', false),
+ (203, 'leducq_website', 491, 98, array(4320320890L), 'frozen', 3, 'leducq_website', false),
+ (204, 'lemelson_mit', 103, 98, array(4320314845L), 'frozen', 3, 'lemelson_mit', false),
+ (205, 'letten_prize', 176, 98, array(4320328141L), 'frozen', 3, 'letten_prize', false),
+ (206, 'lister', 255, 98, array(4320320615L), 'frozen', 3, 'lister', false),
+ (207, 'lloyds_register_foundation', 157, 98, array(4320310833L), 'frozen', 3, 'lloyds_register_foundation', false),
+ (208, 'lmt_spektras', 486, 98, array(4320322689L), 'frozen', 3, 'lmt_spektras', false),
+ (209, 'la_borsf_rcs', 547, 98, array(4320309392L), 'frozen', 3, 'la_borsf_rcs', false),
+ (210, 'lpdp_rispro_grantees', 136, 98, array(4320328515L), 'frozen', 3, 'lpdp_rispro_grantees', false),
+ (211, 'lumina_grant_database', 150, 98, array(4320306409L), 'frozen', 3, 'lumina_grant_database', false),
+ (212, 'lzp_projects', 535, 98, array(4320323269L), 'frozen', 3, 'lzp_projects', false),
+ (213, 'macarthur_fellows', 104, 98, array(4320306142L), 'frozen', 3, 'macarthur_fellows', false),
+ (214, 'magnus_ehrnrooth_awarded_grants', 569, 98, array(4320322400L), 'frozen', 3, 'magnus_ehrnrooth_awarded_grants', false),
+ (215, 'marato_tv3_funded_projects', 559, 98, array(4320310701L), 'frozen', 3, 'marato_tv3_funded_projects', false),
+ (216, 'marie_curie', 261, 98, array(4320320217L), 'frozen', 3, 'marie_curie', false),
+ (217, 'marsden', 357, 98, array(4320335369L), 'frozen', 3, 'marsden', false),
+ (218, 'maudsley_360giving', 184, 98, array(4320313345L), 'frozen', 3, 'maudsley_360giving', false),
+ (219, 'mbie_who_got_funded', 216, 98, array(4320321983L), 'frozen', 3, 'mbie_who_got_funded', false),
+ (220, 'mcknight_ccrp_grants', 497, 98, array(4320308324L), 'frozen', 3, 'mcknight_ccrp_grants', false),
+ (221, 'mda_grants_at_a_glance', 498, 98, array(4320308306L), 'frozen', 3, 'mda_grants_at_a_glance', false),
+ (222, 'medical_research_scotland', 279, 98, array(4320320011L), 'frozen', 3, 'medical_research_scotland', false),
+ (223, 'mercator_fellows', 116, 98, array(4320327917L), 'frozen', 3, 'mercator_fellows', false),
+ (224, 'mhlw_grants_niph', 505, 98, array(4320321945L), 'frozen', 3, 'mhlw_grants_niph', false),
+ (225, 'mhrc', 301, 98, array(4320314547L), 'frozen', 3, 'mhrc', false),
+ (226, 'millennium_prize', 67, 98, array(4320324443L), 'frozen', 3, 'millennium_prize', false),
+ (227, 'min_sante_fr', 333, 98, array(4320322734L), 'frozen', 3, 'min_sante_fr', false),
+ (228, 'mitacs_projects', 481, 98, array(4320322675L), 'frozen', 3, 'mitacs_projects', false),
+ (229, 'mjff_funded_studies', 129, 98, array(4320306136L), 'frozen', 3, 'mjff_funded_studies', false),
+ (230, 'mmw_wallenberg_grants', 123, 98, array(4320327344L), 'frozen', 3, 'mmw_wallenberg_grants', false),
+ (231, 'mnisw', 243, 98, array(4320322733L), 'frozen', 3, 'mnisw', false),
+ (232, 'mochida_recipient_lists', 570, 98, array(4320323467L), 'frozen', 3, 'mochida_recipient_lists', false),
+ (233, 'moore_foundation', 161, 98, array(4320306202L), 'frozen', 3, 'moore_foundation', false),
+ (234, 'mott_grants', 113, 98, array(4320307861L), 'frozen', 3, 'mott_grants', false),
+ (235, 'isvavai_cep_mpo', 229, 98, array(4320322741L), 'frozen', 3, 'isvavai_cep_mpo', false),
+ (236, 'mq_mental_health', 271, 98, array(4320312944L), 'frozen', 3, 'mq_mental_health', false),
+ (237, 'mrff', 351, 98, array(4906014721L), 'frozen', 3, 'mrff', false),
+ (238, 'ms_society_grants', 517, 98, array(4320320084L), 'frozen', 3, 'ms_society_grants', false),
+ (239, 'isvavai_cep_mvcr', 231, 98, array(4320311333L), 'frozen', 3, 'isvavai_cep_mvcr', false),
+ (240, 'isvavai_cep_mze', 227, 98, array(4320323938L), 'frozen', 3, 'isvavai_cep_mze', false),
+ (241, 'nafosted', 220, 98, array(4320309617L), 'frozen', 3, 'nafosted', false),
+ (242, 'naito_foundation_grants', 506, 98, array(4320309785L), 'frozen', 3, 'naito_foundation_grants', false),
+ (243, 'nbcf_research_projects', 566, 98, array(4320320438L), 'frozen', 3, 'nbcf_research_projects', false),
+ (244, 'neh_open_data', 81, 98, array(4320306100L), 'frozen', 3, 'neh_open_data', false),
+ (245, 'nhf_australia_grant_recipients', 519, 98, array(4320320442L), 'frozen', 3, 'nhf_australia_grant_recipients', false),
+ (246, 'nihr', 13, 98, array(4320319990L), 'frozen', 3, 'nihr', false),
+ (247, 'nij_awards_list', 537, 98, array(4320337430L), 'frozen', 3, 'nij_awards_list', false),
+ (248, 'usaspending_nist', 60, 98, array(4320332178L), 'frozen', 3, 'usaspending_nist', false),
+ (249, 'usaspending_noaa', 88, 98, array(4320332181L), 'frozen', 3, 'usaspending_noaa', false),
+ (250, 'nobelprize_api', 42, 98, array(4320320936L, 4320322315L), 'frozen', 3, 'nobelprize_api', false),
+ (251, 'nomis_projects', 109, 98, array(4320325162L), 'frozen', 3, 'nomis_projects', false),
+ (252, 'nordforsk_projects', 513, 98, array(4320322885L), 'frozen', 3, 'nordforsk_projects', false),
+ (253, 'novo_nordisk_fonden_prizes', 119, 98, array(4320325957L), 'frozen', 3, 'novo_nordisk_fonden_prizes', false),
+ (254, 'novo_nordisk_fonden_grants', 208, 98, array(4320325957L), 'frozen', 3, 'novo_nordisk_fonden_grants', false),
+ (255, 'npf', 293, 98, array(4320307379L), 'frozen', 3, 'npf', false),
+ (256, 'nsf_sri_lanka_gmis', 138, 98, array(4320335353L), 'frozen', 3, 'nsf_sri_lanka_gmis', false),
+ (257, 'ntap', 330, 98, array(4320333709L), 'frozen', 3, 'ntap', false),
+ (258, 'nuffield_wp_rest', 80, 98, array(4320319997L), 'frozen', 3, 'nuffield_wp_rest', false),
+ (259, 'nwopen', 11, 98, array(4320321800L), 'weekly', 3, 'nwopen', false),
+ (260, 'oenb_jubilaeumsfonds_projektabfrage', 529, 98, array(4320322325L), 'frozen', 3, 'oenb_jubilaeumsfonds_projektabfrage', false),
+ (261, 'ons_foundation', 347, 98, array(4320308531L), 'frozen', 3, 'ons_foundation', false),
+ (262, 'ontario_mcu', 369, 98, array(4320331473L), 'frozen', 3, 'ontario_mcu', false),
+ (263, 'ontario_research_funding_summary', 520, 98, array(4320314607L), 'frozen', 3, 'ontario_research_funding_summary', false),
+ (264, 'ostersjostiftelsen', 327, 98, array(4320310975L), 'frozen', 3, 'ostersjostiftelsen', false),
+ (265, 'packard_fellows_directory', 95, 98, array(4320306079L), 'frozen', 3, 'packard_fellows_directory', false),
+ (266, 'parkinsons_uk', 249, 98, array(4320320021L), 'frozen', 3, 'parkinsons_uk', false),
+ (267, 'pbtf', 324, 98, array(4320306797L), 'frozen', 3, 'pbtf', false),
+ (268, 'pcaarrd_gia_projects', 160, 98, array(4320336119L), 'frozen', 3, 'pcaarrd_gia_projects', false),
+ (269, 'pcf_work_we_fund', 516, 98, array(4320306163L), 'frozen', 3, 'pcf_work_we_fund', false),
+ (270, 'pchrd_ongoing_projects', 162, 98, array(4320335609L), 'frozen', 3, 'pchrd_ongoing_projects', false),
+ (271, 'pcori', 345, 98, array(4320308927L), 'frozen', 3, 'pcori', false),
+ (272, 'anr_opendata', 6, 98, array(4320320883L), 'frozen', 3, 'anr_opendata', false),
+ (273, 'usaspending_cdc', 55, 98, array(4320332162L), 'frozen', 3, 'usaspending_cdc', false),
+ (274, 'grantconnect', 415, 98, array(4216318126L, 4320314560L, 4320315885L, 4320315995L, 4320320374L, 4320320376L, 4320320432L, 4320320441L, 4320320501L, 4320321981L, 4320322220L, 4320323600L, 4320325649L, 4320328828L, 4320328982L, 4320337300L), 'frozen', 3, 'grantconnect', false),
+ (275, 'idrc_iati', 37, 98, array(4320319949L), 'frozen', 3, 'idrc_iati', false),
+ (276, 'pew_biomed', 328, 98, array(4320306148L), 'frozen', 3, 'pew_biomed', false),
+ (277, 'pew_biomedical_scholars_directory', 97, 98, array(4320306148L), 'frozen', 3, 'pew_biomedical_scholars_directory', false),
+ (278, 'pogo', 341, 98, array(4320319937L), 'frozen', 3, 'pogo', false),
+ (279, 'potter_foundation_grants', 168, 98, array(4320314720L), 'frozen', 3, 'potter_foundation_grants', false),
+ (280, 'mur_prin_portal', 494, 98, array(4320321873L, 4320331528L), 'frozen', 3, 'mur_prin_portal', false),
+ (281, 'princess_asturias', 77, 98, array(4320323780L), 'frozen', 3, 'princess_asturias', false),
+ (282, 'prostate_cancer_uk', 275, 98, array(4320320292L), 'frozen', 3, 'prostate_cancer_uk', false),
+ (283, 'radcliffe_fellowship', 165, 98, array(4320332388L), 'frozen', 3, 'radcliffe_fellowship', false),
+ (284, 'ragnar_soderberg', 326, 98, array(4320309816L), 'frozen', 3, 'ragnar_soderberg', false),
+ (285, 'research_council_norway_project_bank', 130, 98, array(4320323299L), 'frozen', 3, 'research_council_norway_project_bank', false),
+ (286, 'research_manitoba', 251, 98, array(4320310810L), 'frozen', 3, 'research_manitoba', false),
+ (287, 'researchnb', 340, 98, array(4320314075L), 'frozen', 3, 'researchnb', false),
+ (288, 'rgc_hk_project_enquiry', 198, 98, array(4320321592L), 'frozen', 3, 'rgc_hk_project_enquiry', false),
+ (289, 'rita_allen_scholars', 107, 98, array(4320306590L), 'frozen', 3, 'rita_allen_scholars', false),
+ (290, 'rj_jubileumsfond_grants', 118, 98, array(4320322659L), 'frozen', 3, 'rj_jubileumsfond_grants', false),
+ (291, 'rnid', 315, 98, array(4320320250L), 'frozen', 3, 'rnid', false),
+ (292, 'rockefeller_wp', 40, 98, array(4320306149L), 'frozen', 3, 'rockefeller_wp', false),
+ (293, 'royal_society_grants', 339, 98, array(4320320006L), 'frozen', 3, 'royal_society_grants', false),
+ (294, 'royal_society_medals', 71, 98, array(4320320006L), 'frozen', 3, 'royal_society_medals', false),
+ (295, 'rpb', 375, 98, array(4320306811L), 'frozen', 3, 'rpb', false),
+ (296, 'rufford_project_directory', 574, 98, array(4320309818L), 'frozen', 3, 'rufford_project_directory', false),
+ (297, 'rzsnsw_research_grants', 182, 98, array(4320331891L), 'frozen', 3, 'rzsnsw_research_grants', false),
+ (298, 'scas_former_fellows', 174, 98, array(4320319588L), 'frozen', 3, 'scas_former_fellows', false),
+ (299, 'schmidt_sciences_awardees', 108, 98, array(4026159580L), 'frozen', 3, 'schmidt_sciences_awardees', false),
+ (300, 'searle_scholars', 133, 98, array(4320314849L), 'frozen', 3, 'searle_scholars', false),
+ (301, 'sepm_science_awards', 170, 98, array(4320312534L), 'frozen', 4, 'sepm_science_awards', false),
+ (302, 'sfi_open_data', 169, 98, array(4320320847L), 'frozen', 4, 'sfi_open_data', false),
+ (303, 'shriners', 287, 98, array(4320313002L), 'frozen', 4, 'shriners', false),
+ (304, 'sigrid_juselius_grant_lists', 524, 98, array(4320323760L), 'frozen', 4, 'sigrid_juselius_grant_lists', false),
+ (305, 'sir_jules_thorn_360giving', 186, 98, array(4320320000L), 'frozen', 4, 'sir_jules_thorn_360giving', false),
+ (306, 'sloan_foundation', 149, 98, array(4320306151L), 'frozen', 4, 'sloan_foundation', false),
+ (307, 'smithsonian_sarf', 132, 98, array(7230414656L), 'frozen', 4, 'smithsonian_sarf', false),
+ (308, 'srf_former_studies', 541, 98, array(4320322555L), 'frozen', 4, 'srf_former_studies', false),
+ (309, 'smri_treatment_trials', 214, 98, array(4320309530L), 'frozen', 4, 'smri_treatment_trials', false),
+ (310, 'snsf', 14, 98, array(4320320924L), 'frozen', 4, 'snsf', false),
+ (311, 'sparks', 291, 98, array(4320320345L), 'frozen', 4, 'sparks', false),
+ (312, 'ssf', 267, 98, array(4320320940L), 'frozen', 4, 'ssf', false),
+ (313, 'sshrc_opendata', 5, 98, array(4320334617L), 'frozen', 4, 'sshrc_opendata', false),
+ (314, 'stockholm_water_prize', 100, 98, array(4320320937L), 'frozen', 4, 'stockholm_water_prize', false),
+ (315, 'sumitomo_foundation_grant_lists', 540, 98, array(4320310657L), 'frozen', 4, 'sumitomo_foundation_grant_lists', false),
+ (316, 'swecris', 437, 98, array(4320316858L, 4320321031L, 4320321759L, 4320322579L, 4320325984L), 'frozen', 4, 'swecris', false),
+ (317, 'sweden_america_foundation', 145, 98, array(4320320938L), 'frozen', 4, 'sweden_america_foundation', false),
+ (318, 'swedish_research_council', 15, 98, array(4320322581L), 'frozen', 4, 'swedish_research_council', false),
+ (319, 'sydantutkimussaatio_grant_lists', 568, 98, array(4320323333L), 'frozen', 4, 'sydantutkimussaatio_grant_lists', false),
+ (320, 'starfos_tacr', 534, 98, array(4320315323L), 'frozen', 4, 'starfos_tacr', false),
+ (321, 'takeda_bopdb', 502, 98, array(4320309807L), 'frozen', 4, 'takeda_bopdb', false),
+ (322, 'telethon', 218, 98, array(4320321179L), 'frozen', 4, 'telethon', false),
+ (323, 'templeton_prize', 93, 98, array(4320306193L), 'frozen', 4, 'templeton_prize', false),
+ (324, 'tenovus', 265, 98, array(4320320264L), 'frozen', 4, 'tenovus', false),
+ (325, 'tourettes', 336, 98, array(4320312907L), 'frozen', 4, 'tourettes', false),
+ (326, 'treilles_prix_jeune_chercheur', 178, 98, array(4320327761L), 'frozen', 4, 'treilles_prix_jeune_chercheur', false),
+ (327, 'trygfonden_donations_api', 122, 98, array(4320324424L), 'frozen', 4, 'trygfonden_donations_api', false),
+ (328, 'tsc_alliance', 321, 98, array(4320306781L), 'frozen', 4, 'tsc_alliance', false),
+ (329, 'trdizin_tubitak_projects', 200, 98, array(4320322626L), 'monthly', 4, 'trdizin_tubitak_projects', false),
+ (330, 'twas_awards', 72, 98, array(4320321078L), 'frozen', 4, 'twas_awards', false),
+ (331, 'twcf_project_database', 477, 98, array(4320327239L), 'frozen', 4, 'twcf_project_database', false),
+ (332, 'ucop_grants', 106, 98, array(4320333677L), 'frozen', 4, 'ucop_grants', false),
+ (333, 'uehara_report_search', 507, 98, array(4320310760L), 'frozen', 4, 'uehara_report_search', false),
+ (334, 'ugc_bd_icsetep_rdg', 158, 98, array(4320316035L), 'frozen', 4, 'ugc_bd_icsetep_rdg', false),
+ (335, 'usaspending_usaid', 75, 98, array(4320306115L), 'frozen', 4, 'usaspending_usaid', false),
+ (336, 'usaspending_usda', 58, 98, array(4320306114L), 'frozen', 4, 'usaspending_usda', false),
+ (337, 'vaincre_alzheimer', 299, 98, array(4320315322L), 'frozen', 4, 'vaincre_alzheimer', false),
+ (338, 'vega_sk', 379, 98, array(4320323641L), 'frozen', 4, 'vega_sk', false),
+ (339, 'velux_stiftung_projects', 115, 98, array(4320309607L), 'frozen', 4, 'velux_stiftung_projects', false),
+ (340, 'versus_arthritis', 313, 98, array(4320327444L), 'frozen', 4, 'versus_arthritis', false),
+ (341, 'vilcek_foundation', 105, 98, array(4320307087L), 'frozen', 4, 'vilcek_foundation', false),
+ (342, 'villum_veluxfonden', 191, 98, array(4320310490L), 'frozen', 4, 'villum_veluxfonden', false),
+ (343, 'swecris_vinnova', 9, 98, array(4320321030L), 'frozen', 4, 'swecris_vinnova', false),
+ (344, 'vivensa', 247, 98, array(4320320080L), 'frozen', 4, 'vivensa', false),
+ (345, 'volkswagen_foundation_projektdatenbank', 488, 98, array(4320320882L), 'frozen', 4, 'volkswagen_foundation_projektdatenbank', false),
+ (346, 'kaw_wallenberg_projects', 111, 98, array(4320322327L), 'frozen', 4, 'kaw_wallenberg_projects', false),
+ (347, 'warren_alpert_prize', 126, 98, array(4320307125L), 'frozen', 4, 'warren_alpert_prize', false),
+ (348, 'welch_foundation', 102, 98, array(4320306196L), 'frozen', 4, 'welch_foundation', false),
+ (349, 'wenner_gren_grantees', 110, 98, array(4320306550L), 'frozen', 4, 'wenner_gren_grantees', false),
+ (350, 'wihuri_myonnot', 526, 98, array(4320334901L), 'frozen', 4, 'wihuri_myonnot', false),
+ (351, 'wolf_prize_wp', 47, 98, array(4320320951L), 'frozen', 4, 'wolf_prize_wp', false),
+ (352, 'wolfson_foundation', 155, 98, array(4320320670L), 'frozen', 4, 'wolfson_foundation', false),
+ (353, 'world_food_prize', 101, 98, array(4320308859L), 'frozen', 4, 'world_food_prize', false),
+ (354, 'wt_grant_foundation', 151, 98, array(4320306360L), 'frozen', 4, 'wt_grant_foundation', false),
+ (355, 'wwtf_project_database', 530, 98, array(4320321003L), 'frozen', 4, 'wwtf_project_database', false),
+ (356, 'zhejiang_nsf', 403, 98, array(4320338464L), 'frozen', 4, 'zhejiang_nsf', false),
+ (357, 'zonmw_projects_jsonapi', 92, 98, array(4320321007L), 'frozen', 4, 'zonmw_projects_jsonapi', false),
+ (358, 'fct', 385, 98, array(4320334779L, 4320324421L, 4320320300L, 4320335322L), 'frozen', 4, 'fct', false),
+ (359, 'fwf_open_api', 51, 98, array(4320321181L), 'weekly', 4, 'fwf_open_api', false),
+ (360, 'bhf_europepmc_grist', 575, 98, array(4320319992L), 'frozen', 4, 'bhf_europepmc_grist', false),
+ (361, 'grb_nstc_projects', 202, 98, array(2461203286L), 'monthly', 4, 'grb_nstc_projects', false),
+ (362, 'grb_most_projects', 210, 98, array(4320322795L), 'frozen', 4, 'grb_most_projects', false),
+ (363, 'nih_exporter', 3, 98, array(4320332161L, 4320332162L, 4320332163L, 4320332164L, 4320332175L, 4320332177L, 4320306127L, 4320337382L, 4320337419L, 4320332207L, 4320332208L, 4320332334L), 'weekly', 4, 'nih_exporter', false),
+ (364, 'osf_grants_past', 45, 98, array(4320306189L), 'frozen', 4, 'osf_grants_past', false),
+ (365, 'brightfocus_grant_search', 562, 98, array(4320308990L), 'frozen', 4, 'brightfocus_grant_search', false),
+ (366, 'isvavai_msm', 226, 98, array(4320321005L), 'frozen', 4, 'isvavai_msm', false),
+ (367, 'hhs_taggs', 417, 98, array(1724715131L, 4320306085L, 4320332164L, 4320332205L, 4320332207L), 'frozen', 4, 'hhs_taggs', false),
+ (368, 'rwjf_grants_explorer', 46, 98, array(4320306139L), 'frozen', 4, 'rwjf_grants_explorer', false),
+ (369, 'nsfc_kd', 209, 98, array(4320321001L), 'frozen', 4, 'nsfc_kd', false),
+ (370, 'foerderkatalog_bmwe', 550, 98, array(4320323803L), 'frozen', 4, 'foerderkatalog_bmwe', false),
+ (371, 'foerderkatalog_bmv', 551, 98, array(4320310476L), 'frozen', 4, 'foerderkatalog_bmv', false),
+ (372, 'foerderkatalog', 36, 98, array(4320321114L), 'frozen', 4, 'foerderkatalog', false),
+ (373, 'nhmrc', 12, 98, array(4320334705L), 'frozen', 4, 'nhmrc', false),
+ (374, 'forskningsportal_dk', 30, 98, array(4320322928L), 'frozen', 4, 'forskningsportal_dk', false),
+ (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 4, 'gateway_to_research', false),
+ (376, 'uiuc_research_board', 589, 98, array(4320332222L), 'monthly', 4, 'uiuc_research_board', false),
+ (377, 'argentina_mincyt', 43, 98, array(4320321594L, 4320326565L, 4320334832L), 'frozen', 4, 'argentina_mincyt', true),
+ (378, 'guangdong_nsf', 445, 98, array(4320321921L), 'frozen', 4, 'guangdong_nsf', true),
+ (379, 'osti_facility', 455, 98, array(4320306084L), 'frozen', 4, 'osti_facility', true),
+ (380, 'shandong_nsf', 439, 98, array(4320324174L), 'frozen', 4, 'shandong_nsf', true),
+ (381, 'shanghai_nsf', 451, 98, array(4320309612L), 'frozen', 4, 'shanghai_nsf', true),
+ (382, 'shanghai_stcsm', 449, 98, array(4320321885L), 'frozen', 4, 'shanghai_stcsm', true),
+ (383, 'chongqing_nsf', 407, 98, array(4320323172L), 'frozen', 4, 'chongqing_nsf', true),
+ (384, 'hainan_nsf', 413, 98, array(4320322866L), 'frozen', 4, 'hainan_nsf', true),
+ (385, 'heilongjiang_nsf', 409, 98, array(4320323085L), 'frozen', 4, 'heilongjiang_nsf', true),
+ (386, 'usaspending_nasa', 23, 98, array(4320306101L), 'frozen', 4, 'usaspending', false),
+ (387, 'usaspending_doe', 25, 98, array(4320306084L), 'frozen', 4, 'usaspending', false),
+ (388, 'usaspending_dod', 26, 98, array(4320306078L), 'frozen', 4, 'usaspending', false),
+ (389, 'iati_fcdo', 600, 98, array(4320330760L), 'frozen', 4, 'iati_fcdo', false),
+ (390, 'iati_sida', 600, 98, array(4320307875L), 'frozen', 4, 'iati_sida', false),
+ (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'frozen', 4, 'iati_norad', false)
+AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk, provenance, award_keyed);
 
 -- COMMAND ----------
 
@@ -787,7 +802,22 @@ SELECT * FROM VALUES
  ('foerderkatalog_bmv', 's3://openalex-ingest/awards/foekat/bmv_projects.parquet'),
  ('foerderkatalog', 's3://openalex-ingest/awards/foekat/bmftr_projects.parquet'),
  ('nhmrc', 's3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet'),
- ('forskningsportal_dk', 's3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl')
+ ('forskningsportal_dk', 's3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl'),
+ ('argentina_mincyt', 's3://openalex-ingest/awards/argentina_mincyt/argentina_mincyt_projects.parquet'),
+ ('guangdong_nsf', 's3://openalex-ingest/awards/guangdong_nsf/guangdong_nsf_projects.parquet'),
+ ('osti_facility', 's3://openalex-ingest/awards/osti_facility/osti_facility_grants.parquet'),
+ ('shandong_nsf', 's3://openalex-ingest/awards/shandong_nsf/shandong_nsf_projects.parquet'),
+ ('shanghai_nsf', 's3://openalex-ingest/awards/shanghai_nsf/shanghai_nsf_projects.parquet'),
+ ('shanghai_stcsm', 's3://openalex-ingest/awards/shanghai_stcsm/shanghai_stcsm_projects.parquet'),
+ ('chongqing_nsf', 's3://openalex-ingest/awards/chongqing_nsf/chongqing_nsf_projects.parquet'),
+ ('hainan_nsf', 's3://openalex-ingest/awards/hainan_nsf/hainan_nsf_projects.parquet'),
+ ('heilongjiang_nsf', 's3://openalex-ingest/awards/heilongjiang_nsf/heilongjiang_nsf_projects.parquet'),
+ ('usaspending_nasa', 's3://openalex-ingest/awards/nasa/nasa_awards.parquet'),
+ ('usaspending_doe', 's3://openalex-ingest/awards/doe/doe_awards.parquet'),
+ ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet'),
+ ('iati_fcdo', 's3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet'),
+ ('iati_sida', 's3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet'),
+ ('iati_norad', 's3://openalex-ingest/awards/iati_norad/iati_norad_projects.parquet')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -837,7 +867,7 @@ SET VAR awards_version = (SELECT max(version) FROM (DESCRIBE HISTORY IDENTIFIER(
 
 -- COMMAND ----------
 
-SET VAR awards_sql = 'CREATE OR REPLACE TEMP VIEW awards_baseline AS SELECT b.* FROM ' || session.awards_target || ' VERSION AS OF ' || CAST(session.awards_version AS STRING) || ' b LEFT SEMI JOIN awards_sources s ON b.provenance = s.source AND b.priority = s.source_priority';
+SET VAR awards_sql = 'CREATE OR REPLACE TEMP VIEW awards_baseline AS SELECT b.* FROM ' || session.awards_target || ' VERSION AS OF ' || CAST(session.awards_version AS STRING) || ' b LEFT SEMI JOIN awards_sources s ON b.provenance = s.provenance AND b.priority = s.source_priority';
 
 -- COMMAND ----------
 
@@ -852,7 +882,7 @@ WITH awards_incoming AS (
 -- Legacy mapping from CreateNSFAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
 -- nsf_award_search: priority 3, weekly fetch cadence (descriptive).
-SELECT 'nsf_award_search' AS _source, * FROM (
+SELECT 'nsf_award_search' AS _source, 'nsf_award_search' AS _prov, false AS _ak, * FROM (
 WITH nsf_award_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nsf/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nsf_award_search')
@@ -1020,7 +1050,7 @@ UNION ALL
 -- Legacy mapping from CreateWellcomeAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
 -- wellcome_trust: priority 22, monthly fetch cadence (descriptive).
-SELECT 'wellcome_trust' AS _source, * FROM (
+SELECT 'wellcome_trust' AS _source, 'wellcome_trust' AS _prov, false AS _ak, * FROM (
 WITH wellcome_trust_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wellcome/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wellcome_trust')
@@ -1209,7 +1239,7 @@ UNION ALL
 -- Legacy mapping from CreateEuropeanCommissionAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
 -- cordis: priority 27, manual fetch cadence (descriptive).
-SELECT 'cordis' AS _source, * FROM (
+SELECT 'cordis' AS _source, 'cordis' AS _prov, false AS _ak, * FROM (
 WITH cordis_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/european_commission/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cordis')
@@ -1404,7 +1434,7 @@ UNION ALL
 -- Legacy mapping from CreateGatesAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
 -- gates_foundation: priority 4, manual fetch cadence (descriptive).
-SELECT 'gates_foundation' AS _source, * FROM (
+SELECT 'gates_foundation' AS _source, 'gates_foundation' AS _prov, false AS _ak, * FROM (
 WITH gates_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gates/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gates_foundation')
@@ -1568,7 +1598,7 @@ UNION ALL
 -- from s3://openalex-ingest/awards/kaken_api/ since 2026-11; the 2026-07-08 page scrape stays at awards/kaken/, unread.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
 -- kaken: priority 10, monthly fetch cadence (descriptive).
-SELECT 'kaken' AS _source, * FROM (
+SELECT 'kaken' AS _source, 'kaken' AS _prov, false AS _ak, * FROM (
 WITH kaken_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kaken_api/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kaken')
@@ -1810,7 +1840,7 @@ UNION ALL
 -- Mapping from CreateAACRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aacr_funded_research_input (was the
 -- staging table read from s3://openalex-ingest/awards/aacr/aacr_projects.parquet); created_date and updated_date are the run timestamp.
 -- aacr_funded_research: priority 560, frozen fetch cadence (descriptive).
-SELECT 'aacr_funded_research' AS _source, * FROM (
+SELECT 'aacr_funded_research' AS _source, 'aacr_funded_research' AS _prov, false AS _ak, * FROM (
 WITH aacr_funded_research_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aacr/aacr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aacr_funded_research')
@@ -1919,7 +1949,7 @@ UNION ALL
 -- Mapping from CreateAARRomePrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aar_rome_prize_fellows_input (was the
 -- staging table read from s3://openalex-ingest/awards/aar_rome_prize/aar_rome_prize_fellows.parquet); created_date and updated_date are the run timestamp.
 -- aar_rome_prize_fellows: priority 172, frozen fetch cadence (descriptive).
-SELECT 'aar_rome_prize_fellows' AS _source, * FROM (
+SELECT 'aar_rome_prize_fellows' AS _source, 'aar_rome_prize_fellows' AS _prov, false AS _ak, * FROM (
 WITH aar_rome_prize_fellows_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aar_rome_prize/aar_rome_prize_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aar_rome_prize_fellows')
@@ -2078,7 +2108,7 @@ UNION ALL
 -- Mapping from CreateAASARISEAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aas_arise_grantees_input (was the
 -- staging table read from s3://openalex-ingest/awards/aas_arise/aas_arise_grantees.parquet); created_date and updated_date are the run timestamp.
 -- aas_arise_grantees: priority 134, frozen fetch cadence (descriptive).
-SELECT 'aas_arise_grantees' AS _source, * FROM (
+SELECT 'aas_arise_grantees' AS _source, 'aas_arise_grantees' AS _prov, false AS _ak, * FROM (
 WITH aas_arise_grantees_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aas_arise/aas_arise_grantees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aas_arise_grantees')
@@ -2212,7 +2242,7 @@ UNION ALL
 -- Mapping from CreateAcademyOfFinlandAwards.ipynb (origin e22fdf7f): its awards-table SELECT over researchfi_input (was the
 -- staging table read from s3://openalex-ingest/awards/academy_of_finland/academy_of_finland_projects.parquet); created_date and updated_date are the run timestamp.
 -- researchfi: priority 24, frozen fetch cadence (descriptive).
-SELECT 'researchfi' AS _source, * FROM (
+SELECT 'researchfi' AS _source, 'researchfi' AS _prov, false AS _ak, * FROM (
 WITH researchfi_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/academy_of_finland/academy_of_finland_projects_v2.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'researchfi')
@@ -2374,7 +2404,7 @@ UNION ALL
 -- Mapping from CreateAcMedSciAwards.ipynb (origin e22fdf7f): its awards-table SELECT over acmedsci_input (was the
 -- staging table read from s3://openalex-ingest/awards/acmedsci/acmedsci_awards.parquet); created_date and updated_date are the run timestamp.
 -- acmedsci: priority 323, frozen fetch cadence (descriptive).
-SELECT 'acmedsci' AS _source, * FROM (
+SELECT 'acmedsci' AS _source, 'acmedsci' AS _prov, false AS _ak, * FROM (
 WITH acmedsci_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/acmedsci/acmedsci_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'acmedsci')
@@ -2467,7 +2497,7 @@ UNION ALL
 -- Mapping from CreateADAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ada_research_database_input (was the
 -- staging table read from s3://openalex-ingest/awards/ada/ada_projects.parquet); created_date and updated_date are the run timestamp.
 -- ada_research_database: priority 496, frozen fetch cadence (descriptive).
-SELECT 'ada_research_database' AS _source, * FROM (
+SELECT 'ada_research_database' AS _source, 'ada_research_database' AS _prov, false AS _ak, * FROM (
 WITH ada_research_database_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ada/ada_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ada_research_database')
@@ -2563,7 +2593,7 @@ UNION ALL
 -- Mapping from CreateAEIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bdns_aei_input (was the
 -- staging table read from s3://openalex-ingest/awards/aei/aei_grants.parquet); created_date and updated_date are the run timestamp.
 -- bdns_aei: priority 31, frozen fetch cadence (descriptive).
-SELECT 'bdns_aei' AS _source, * FROM (
+SELECT 'bdns_aei' AS _source, 'bdns_aei' AS _prov, false AS _ak, * FROM (
 WITH bdns_aei_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aei/aei_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bdns_aei')
@@ -2695,7 +2725,7 @@ UNION ALL
 -- Mapping from CreateAESAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aes_input (was the
 -- staging table read from s3://openalex-ingest/awards/aes/aes_awards.parquet); created_date and updated_date are the run timestamp.
 -- aes: priority 325, frozen fetch cadence (descriptive).
-SELECT 'aes' AS _source, * FROM (
+SELECT 'aes' AS _source, 'aes' AS _prov, false AS _ak, * FROM (
 WITH aes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aes/aes_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aes')
@@ -2788,7 +2818,7 @@ UNION ALL
 -- Mapping from CreateAGAURAwards.ipynb (origin e22fdf7f): its awards-table SELECT over agaur_raisc_socrata_input (was the
 -- staging table read from s3://openalex-ingest/awards/agaur/agaur_projects.parquet); created_date and updated_date are the run timestamp.
 -- agaur_raisc_socrata: priority 195, frozen fetch cadence (descriptive).
-SELECT 'agaur_raisc_socrata' AS _source, * FROM (
+SELECT 'agaur_raisc_socrata' AS _source, 'agaur_raisc_socrata' AS _prov, false AS _ak, * FROM (
 WITH agaur_raisc_socrata_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/agaur/agaur_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'agaur_raisc_socrata')
@@ -2890,7 +2920,7 @@ UNION ALL
 -- Mapping from CreateAHAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aha_report_builder_input (was the
 -- staging table read from s3://openalex-ingest/awards/aha/aha_projects.parquet); created_date and updated_date are the run timestamp.
 -- aha_report_builder: priority 397, frozen fetch cadence (descriptive).
-SELECT 'aha_report_builder' AS _source, * FROM (
+SELECT 'aha_report_builder' AS _source, 'aha_report_builder' AS _prov, false AS _ak, * FROM (
 WITH aha_report_builder_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aha/aha_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aha_report_builder')
@@ -2982,7 +3012,7 @@ UNION ALL
 -- Mapping from CreateAhmansonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ahmanson_grants_archive_input (was the
 -- staging table read from s3://openalex-ingest/awards/ahmanson/ahmanson_grants.parquet); created_date and updated_date are the run timestamp.
 -- ahmanson_grants_archive: priority 166, frozen fetch cadence (descriptive).
-SELECT 'ahmanson_grants_archive' AS _source, * FROM (
+SELECT 'ahmanson_grants_archive' AS _source, 'ahmanson_grants_archive' AS _prov, false AS _ak, * FROM (
 WITH ahmanson_grants_archive_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ahmanson/ahmanson_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ahmanson_grants_archive')
@@ -3122,7 +3152,7 @@ UNION ALL
 -- Mapping from CreateAHRQAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_ahrq_input (was the
 -- staging table read from s3://openalex-ingest/awards/ahrq/ahrq_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_ahrq: priority 54, frozen fetch cadence (descriptive).
-SELECT 'usaspending_ahrq' AS _source, * FROM (
+SELECT 'usaspending_ahrq' AS _source, 'usaspending_ahrq' AS _prov, false AS _ak, * FROM (
 WITH usaspending_ahrq_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ahrq/ahrq_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_ahrq')
@@ -3249,7 +3279,7 @@ UNION ALL
 -- Mapping from CreateAlbertaInnovatesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alberta_innovates_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/alberta_innovates/alberta_innovates_projects.parquet); created_date and updated_date are the run timestamp.
 -- alberta_innovates_projects: priority 483, frozen fetch cadence (descriptive).
-SELECT 'alberta_innovates_projects' AS _source, * FROM (
+SELECT 'alberta_innovates_projects' AS _source, 'alberta_innovates_projects' AS _prov, false AS _ak, * FROM (
 WITH alberta_innovates_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alberta_innovates/alberta_innovates_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alberta_innovates_projects')
@@ -3347,7 +3377,7 @@ UNION ALL
 -- Mapping from CreateAlcoholChangeUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alcohol_change_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/alcohol_change_uk/alcohol_change_uk_grants.parquet); created_date and updated_date are the run timestamp.
 -- alcohol_change_uk: priority 317, frozen fetch cadence (descriptive).
-SELECT 'alcohol_change_uk' AS _source, * FROM (
+SELECT 'alcohol_change_uk' AS _source, 'alcohol_change_uk' AS _prov, false AS _ak, * FROM (
 WITH alcohol_change_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alcohol_change_uk/alcohol_change_uk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alcohol_change_uk')
@@ -3440,7 +3470,7 @@ UNION ALL
 -- Mapping from CreateAllianceCanAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alliancecan_funding_programmes_input (was the
 -- staging table read from s3://openalex-ingest/awards/alliancecan/alliancecan_projects.parquet); created_date and updated_date are the run timestamp.
 -- alliancecan_funding_programmes: priority 548, frozen fetch cadence (descriptive).
-SELECT 'alliancecan_funding_programmes' AS _source, * FROM (
+SELECT 'alliancecan_funding_programmes' AS _source, 'alliancecan_funding_programmes' AS _prov, false AS _ak, * FROM (
 WITH alliancecan_funding_programmes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alliancecan/alliancecan_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alliancecan_funding_programmes')
@@ -3537,7 +3567,7 @@ UNION ALL
 -- Mapping from CreateAllianceCanRACAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alliancecan_rac_input (was the
 -- staging table read from s3://openalex-ingest/awards/alliancecan_rac/alliancecan_rac_projects.parquet); created_date and updated_date are the run timestamp.
 -- alliancecan_rac: priority 553, frozen fetch cadence (descriptive).
-SELECT 'alliancecan_rac' AS _source, * FROM (
+SELECT 'alliancecan_rac' AS _source, 'alliancecan_rac' AS _prov, false AS _ak, * FROM (
 WITH alliancecan_rac_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alliancecan_rac/alliancecan_rac_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alliancecan_rac')
@@ -3648,7 +3678,7 @@ UNION ALL
 -- Mapping from CreateAlzAssociationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alz_association_input (was the
 -- staging table read from s3://openalex-ingest/awards/alz_association/alz_association_studies.parquet); created_date and updated_date are the run timestamp.
 -- alz_association: priority 269, frozen fetch cadence (descriptive).
-SELECT 'alz_association' AS _source, * FROM (
+SELECT 'alz_association' AS _source, 'alz_association' AS _prov, false AS _ak, * FROM (
 WITH alz_association_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alz_association/alz_association_studies.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alz_association')
@@ -3735,7 +3765,7 @@ UNION ALL
 -- Mapping from CreateAlzheimerNLAwards.ipynb (origin e22fdf7f): its awards-table SELECT over alzheimer_nl_input (was the
 -- staging table read from s3://openalex-ingest/awards/alzheimer_nl/alzheimer_nl_grants.parquet); created_date and updated_date are the run timestamp.
 -- alzheimer_nl: priority 263, frozen fetch cadence (descriptive).
-SELECT 'alzheimer_nl' AS _source, * FROM (
+SELECT 'alzheimer_nl' AS _source, 'alzheimer_nl' AS _prov, false AS _ak, * FROM (
 WITH alzheimer_nl_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/alzheimer_nl/alzheimer_nl_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'alzheimer_nl')
@@ -3828,7 +3858,7 @@ UNION ALL
 -- Mapping from CreateAMEDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over amed_amedfind_input (was the
 -- staging table read from s3://openalex-ingest/awards/amed/amed_projects.parquet); created_date and updated_date are the run timestamp.
 -- amed_amedfind: priority 207, frozen fetch cadence (descriptive).
-SELECT 'amed_amedfind' AS _source, * FROM (
+SELECT 'amed_amedfind' AS _source, 'amed_amedfind' AS _prov, false AS _ak, * FROM (
 WITH amed_amedfind_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/amed/amed_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'amed_amedfind')
@@ -3942,7 +3972,7 @@ UNION ALL
 -- Mapping from CreateAndaluciaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over andalucia_input (was the
 -- staging table read from s3://openalex-ingest/awards/andalucia/andalucia_projects.parquet); created_date and updated_date are the run timestamp.
 -- andalucia: priority 421, frozen fetch cadence (descriptive).
-SELECT 'andalucia' AS _source, * FROM (
+SELECT 'andalucia' AS _source, 'andalucia' AS _prov, false AS _ak, * FROM (
 WITH andalucia_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/andalucia/andalucia_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'andalucia')
@@ -4043,7 +4073,7 @@ UNION ALL
 -- Mapping from CreateANIIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over anii_projects_portal_input (was the
 -- staging table read from s3://openalex-ingest/awards/anii/anii_projects.parquet); created_date and updated_date are the run timestamp.
 -- anii_projects_portal: priority 82, frozen fetch cadence (descriptive).
-SELECT 'anii_projects_portal' AS _source, * FROM (
+SELECT 'anii_projects_portal' AS _source, 'anii_projects_portal' AS _prov, false AS _ak, * FROM (
 WITH anii_projects_portal_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/anii/anii_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'anii_projects_portal')
@@ -4163,7 +4193,7 @@ UNION ALL
 -- Mapping from CreateAOSResearchAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aos_kessel_laccr_research_input (was the
 -- staging table read from s3://openalex-ingest/awards/aos/aos_research_awards.parquet); created_date and updated_date are the run timestamp.
 -- aos_kessel_laccr_research: priority 180, frozen fetch cadence (descriptive).
-SELECT 'aos_kessel_laccr_research' AS _source, * FROM (
+SELECT 'aos_kessel_laccr_research' AS _source, 'aos_kessel_laccr_research' AS _prov, false AS _ak, * FROM (
 WITH aos_kessel_laccr_research_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aos/aos_research_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aos_kessel_laccr_research')
@@ -4301,7 +4331,7 @@ UNION ALL
 -- Mapping from CreateAPVVAwards.ipynb (origin e22fdf7f): its awards-table SELECT over apvv_input (was the
 -- staging table read from s3://openalex-ingest/awards/apvv/apvv_grants.parquet); created_date and updated_date are the run timestamp.
 -- apvv: priority 367, frozen fetch cadence (descriptive).
-SELECT 'apvv' AS _source, * FROM (
+SELECT 'apvv' AS _source, 'apvv' AS _prov, false AS _ak, * FROM (
 WITH apvv_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/apvv/apvv_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'apvv')
@@ -4373,7 +4403,7 @@ UNION ALL
 -- Mapping from CreateAragonResearchGroupsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aragon_boa_research_groups_input (was the
 -- staging table read from s3://openalex-ingest/awards/aragon_research_groups/aragon_research_groups_projects.parquet); created_date and updated_date are the run timestamp.
 -- aragon_boa_research_groups: priority 522, frozen fetch cadence (descriptive).
-SELECT 'aragon_boa_research_groups' AS _source, * FROM (
+SELECT 'aragon_boa_research_groups' AS _source, 'aragon_boa_research_groups' AS _prov, false AS _ak, * FROM (
 WITH aragon_boa_research_groups_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aragon_research_groups/aragon_research_groups_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aragon_boa_research_groups')
@@ -4479,7 +4509,7 @@ UNION ALL
 -- Mapping from CreateARAMISSERIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aramis_seri_input (was the
 -- staging table read from s3://openalex-ingest/awards/aramis_seri/aramis_seri_projects.parquet); created_date and updated_date are the run timestamp.
 -- aramis_seri: priority 533, frozen fetch cadence (descriptive).
-SELECT 'aramis_seri' AS _source, * FROM (
+SELECT 'aramis_seri' AS _source, 'aramis_seri' AS _prov, false AS _ak, * FROM (
 WITH aramis_seri_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aramis_seri/aramis_seri_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aramis_seri')
@@ -4580,7 +4610,7 @@ UNION ALL
 -- Mapping from CreateArcadiaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over arcadia_360giving_input (was the
 -- staging table read from s3://openalex-ingest/awards/arcadia/arcadia_grants.parquet); created_date and updated_date are the run timestamp.
 -- arcadia_360giving: priority 148, frozen fetch cadence (descriptive).
-SELECT 'arcadia_360giving' AS _source, * FROM (
+SELECT 'arcadia_360giving' AS _source, 'arcadia_360giving' AS _prov, false AS _ak, * FROM (
 WITH arcadia_360giving_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arcadia/arcadia_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'arcadia_360giving')
@@ -4716,7 +4746,7 @@ UNION ALL
 -- A grant whose detail record is missing falls back to the list string, parsed as main + arc-coinv + names-c do.
 -- created_date and updated_date are the run timestamp.
 -- arc: priority 20, monthly fetch cadence (descriptive).
-SELECT 'arc' AS _source, * FROM (
+SELECT 'arc' AS _source, 'arc' AS _prov, false AS _ak, * FROM (
 WITH arc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arc_rgs/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'arc')
@@ -4940,7 +4970,7 @@ UNION ALL
 -- Mapping from CreateARISAwards.ipynb (origin e22fdf7f): its awards-table SELECT over aris_ecris_input (was the
 -- staging table read from s3://openalex-ingest/awards/aris_ecris/aris_ecris_projects.parquet); created_date and updated_date are the run timestamp.
 -- aris_ecris: priority 423, frozen fetch cadence (descriptive).
-SELECT 'aris_ecris' AS _source, * FROM (
+SELECT 'aris_ecris' AS _source, 'aris_ecris' AS _prov, false AS _ak, * FROM (
 WITH aris_ecris_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/aris_ecris/aris_ecris_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'aris_ecris')
@@ -5068,7 +5098,7 @@ UNION ALL
 -- Mapping from CreateArnoldVenturesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over arnold_ventures_algolia_input (was the
 -- staging table read from s3://openalex-ingest/awards/arnold_ventures/arnold_ventures_projects.parquet); created_date and updated_date are the run timestamp.
 -- arnold_ventures_algolia: priority 41, frozen fetch cadence (descriptive).
-SELECT 'arnold_ventures_algolia' AS _source, * FROM (
+SELECT 'arnold_ventures_algolia' AS _source, 'arnold_ventures_algolia' AS _prov, false AS _ak, * FROM (
 WITH arnold_ventures_algolia_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arnold_ventures/arnold_ventures_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'arnold_ventures_algolia')
@@ -5164,7 +5194,7 @@ UNION ALL
 -- Mapping from CreateArthritisFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over arthritis_foundation_announcements_input (was the
 -- staging table read from s3://openalex-ingest/awards/arthritis_foundation/arthritis_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- arthritis_foundation_announcements: priority 538, frozen fetch cadence (descriptive).
-SELECT 'arthritis_foundation_announcements' AS _source, * FROM (
+SELECT 'arthritis_foundation_announcements' AS _source, 'arthritis_foundation_announcements' AS _prov, false AS _ak, * FROM (
 WITH arthritis_foundation_announcements_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/arthritis_foundation/arthritis_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'arthritis_foundation_announcements')
@@ -5265,7 +5295,7 @@ UNION ALL
 -- Mapping from CreateAutismScienceFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over autism_science_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/autism_science_foundation/asf_grants.parquet); created_date and updated_date are the run timestamp.
 -- autism_science_foundation: priority 283, frozen fetch cadence (descriptive).
-SELECT 'autism_science_foundation' AS _source, * FROM (
+SELECT 'autism_science_foundation' AS _source, 'autism_science_foundation' AS _prov, false AS _ak, * FROM (
 WITH autism_science_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/autism_science_foundation/asf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'autism_science_foundation')
@@ -5327,7 +5357,7 @@ UNION ALL
 -- Mapping from CreateAutisticaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over autistica_input (was the
 -- staging table read from s3://openalex-ingest/awards/autistica/autistica_projects.parquet); created_date and updated_date are the run timestamp.
 -- autistica: priority 343, frozen fetch cadence (descriptive).
-SELECT 'autistica' AS _source, * FROM (
+SELECT 'autistica' AS _source, 'autistica' AS _prov, false AS _ak, * FROM (
 WITH autistica_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/autistica/autistica_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'autistica')
@@ -5420,7 +5450,7 @@ UNION ALL
 -- Mapping from CreateAXAResearchFundAwards.ipynb (origin e22fdf7f): its awards-table SELECT over axa_research_fund_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/axa_research_fund/axa_research_fund_projects.parquet); created_date and updated_date are the run timestamp.
 -- axa_research_fund_projects: priority 544, frozen fetch cadence (descriptive).
-SELECT 'axa_research_fund_projects' AS _source, * FROM (
+SELECT 'axa_research_fund_projects' AS _source, 'axa_research_fund_projects' AS _prov, false AS _ak, * FROM (
 WITH axa_research_fund_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/axa_research_fund/axa_research_fund_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'axa_research_fund_projects')
@@ -5528,7 +5558,7 @@ UNION ALL
 -- Mapping from CreateBACPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bacp_input (was the
 -- staging table read from s3://openalex-ingest/awards/bacp/bacp_grants.parquet); created_date and updated_date are the run timestamp.
 -- bacp: priority 346, frozen fetch cadence (descriptive).
-SELECT 'bacp' AS _source, * FROM (
+SELECT 'bacp' AS _source, 'bacp' AS _prov, false AS _ak, * FROM (
 WITH bacp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bacp/bacp_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bacp')
@@ -5621,7 +5651,7 @@ UNION ALL
 -- Mapping from CreateBalzanPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over balzan_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/balzan_prize/balzan_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- balzan_prize: priority 76, frozen fetch cadence (descriptive).
-SELECT 'balzan_prize' AS _source, * FROM (
+SELECT 'balzan_prize' AS _source, 'balzan_prize' AS _prov, false AS _ak, * FROM (
 WITH balzan_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/balzan_prize/balzan_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'balzan_prize')
@@ -5747,7 +5777,7 @@ UNION ALL
 -- Mapping from CreateBBRFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bbrf_narsad_input (was the
 -- staging table read from s3://openalex-ingest/awards/bbrf/bbrf_grantees.parquet); created_date and updated_date are the run timestamp.
 -- bbrf_narsad: priority 137, frozen fetch cadence (descriptive).
-SELECT 'bbrf_narsad' AS _source, * FROM (
+SELECT 'bbrf_narsad' AS _source, 'bbrf_narsad' AS _prov, false AS _ak, * FROM (
 WITH bbrf_narsad_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bbrf/bbrf_grantees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bbrf_narsad')
@@ -5870,7 +5900,7 @@ UNION ALL
 -- Mapping from CreateBBVAFrontiersAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bbva_frontiers_input (was the
 -- staging table read from s3://openalex-ingest/awards/bbva_frontiers/bbva_frontiers_laureates.parquet); created_date and updated_date are the run timestamp.
 -- bbva_frontiers: priority 66, frozen fetch cadence (descriptive).
-SELECT 'bbva_frontiers' AS _source, * FROM (
+SELECT 'bbva_frontiers' AS _source, 'bbva_frontiers' AS _prov, false AS _ak, * FROM (
 WITH bbva_frontiers_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bbva_frontiers/bbva_frontiers_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bbva_frontiers')
@@ -5996,7 +6026,7 @@ UNION ALL
 -- Mapping from CreateBCRFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bcrf_researchers_input (was the
 -- staging table read from s3://openalex-ingest/awards/bcrf/bcrf_projects.parquet); created_date and updated_date are the run timestamp.
 -- bcrf_researchers: priority 539, frozen fetch cadence (descriptive).
-SELECT 'bcrf_researchers' AS _source, * FROM (
+SELECT 'bcrf_researchers' AS _source, 'bcrf_researchers' AS _prov, false AS _ak, * FROM (
 WITH bcrf_researchers_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bcrf/bcrf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bcrf_researchers')
@@ -6086,7 +6116,7 @@ UNION ALL
 -- Mapping from CreateBD2Awards.ipynb (origin e22fdf7f): its awards-table SELECT over bd2_input (was the
 -- staging table read from s3://openalex-ingest/awards/bd2/bd2_grants.parquet); created_date and updated_date are the run timestamp.
 -- bd2: priority 309, frozen fetch cadence (descriptive).
-SELECT 'bd2' AS _source, * FROM (
+SELECT 'bd2' AS _source, 'bd2' AS _prov, false AS _ak, * FROM (
 WITH bd2_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bd2/bd2_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bd2')
@@ -6179,7 +6209,7 @@ UNION ALL
 -- Mapping from CreateBDSRAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bdsra_input (was the
 -- staging table read from s3://openalex-ingest/awards/bdsra/bdsra_grants.parquet); created_date and updated_date are the run timestamp.
 -- bdsra: priority 345, frozen fetch cadence (descriptive).
-SELECT 'bdsra' AS _source, * FROM (
+SELECT 'bdsra' AS _source, 'bdsra' AS _prov, false AS _ak, * FROM (
 WITH bdsra_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bdsra/bdsra_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bdsra')
@@ -6272,7 +6302,7 @@ UNION ALL
 -- Mapping from CreateBeckmanFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over beckman_awarded_scientists_input (was the
 -- staging table read from s3://openalex-ingest/awards/beckman_foundation/beckman_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- beckman_awarded_scientists: priority 561, frozen fetch cadence (descriptive).
-SELECT 'beckman_awarded_scientists' AS _source, * FROM (
+SELECT 'beckman_awarded_scientists' AS _source, 'beckman_awarded_scientists' AS _prov, false AS _ak, * FROM (
 WITH beckman_awarded_scientists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/beckman_foundation/beckman_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'beckman_awarded_scientists')
@@ -6377,7 +6407,7 @@ UNION ALL
 -- Mapping from CreateBeijingBMSTCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over beijing_bmstc_input (was the
 -- staging table read from s3://openalex-ingest/awards/beijing_bmstc/beijing_bmstc_projects.parquet); created_date and updated_date are the run timestamp.
 -- beijing_bmstc: priority 510, frozen fetch cadence (descriptive).
-SELECT 'beijing_bmstc' AS _source, * FROM (
+SELECT 'beijing_bmstc' AS _source, 'beijing_bmstc' AS _prov, false AS _ak, * FROM (
 WITH beijing_bmstc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/beijing_bmstc/beijing_bmstc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'beijing_bmstc')
@@ -6493,7 +6523,7 @@ UNION ALL
 -- Mapping from CreateBeijingNSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over beijing_nsf_input (was the
 -- staging table read from s3://openalex-ingest/awards/beijing_nsf/beijing_nsf_projects.parquet); created_date and updated_date are the run timestamp.
 -- beijing_nsf: priority 523, frozen fetch cadence (descriptive).
-SELECT 'beijing_nsf' AS _source, * FROM (
+SELECT 'beijing_nsf' AS _source, 'beijing_nsf' AS _prov, false AS _ak, * FROM (
 WITH beijing_nsf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/beijing_nsf/beijing_nsf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'beijing_nsf')
@@ -6616,7 +6646,7 @@ UNION ALL
 -- Mapping from CreateBELSPOAwards.ipynb (origin e22fdf7f): its awards-table SELECT over belspo_fris_input (was the
 -- staging table read from s3://openalex-ingest/awards/belspo/belspo_projects.parquet); created_date and updated_date are the run timestamp.
 -- belspo_fris: priority 181, frozen fetch cadence (descriptive).
-SELECT 'belspo_fris' AS _source, * FROM (
+SELECT 'belspo_fris' AS _source, 'belspo_fris' AS _prov, false AS _ak, * FROM (
 WITH belspo_fris_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/belspo/belspo_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'belspo_fris')
@@ -6717,7 +6747,7 @@ UNION ALL
 -- Mapping from CreateBHFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over bhf_annual_reports_input (was the
 -- staging table read from s3://openalex-ingest/awards/bhf/bhf_projects.parquet); created_date and updated_date are the run timestamp.
 -- bhf_annual_reports: priority 395, frozen fetch cadence (descriptive).
-SELECT 'bhf_annual_reports' AS _source, * FROM (
+SELECT 'bhf_annual_reports' AS _source, 'bhf_annual_reports' AS _prov, false AS _ak, * FROM (
 WITH bhf_annual_reports_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bhf/bhf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bhf_annual_reports')
@@ -6824,7 +6854,7 @@ UNION ALL
 -- Mapping from CreateBlavatnikAwards.ipynb (origin e22fdf7f): its awards-table SELECT over blavatnikawards_org_input (was the
 -- staging table read from s3://openalex-ingest/awards/blavatnik/blavatnik_awards.parquet); created_date and updated_date are the run timestamp.
 -- blavatnikawards_org: priority 64, frozen fetch cadence (descriptive).
-SELECT 'blavatnikawards_org' AS _source, * FROM (
+SELECT 'blavatnikawards_org' AS _source, 'blavatnikawards_org' AS _prov, false AS _ak, * FROM (
 WITH blavatnikawards_org_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/blavatnik/blavatnik_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'blavatnikawards_org')
@@ -6953,7 +6983,7 @@ UNION ALL
 -- Mapping from CreateBloodCancerUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over blood_cancer_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/blood_cancer_uk/blood_cancer_uk_projects.parquet); created_date and updated_date are the run timestamp.
 -- blood_cancer_uk: priority 259, frozen fetch cadence (descriptive).
-SELECT 'blood_cancer_uk' AS _source, * FROM (
+SELECT 'blood_cancer_uk' AS _source, 'blood_cancer_uk' AS _prov, false AS _ak, * FROM (
 WITH blood_cancer_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/blood_cancer_uk/blood_cancer_uk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'blood_cancer_uk')
@@ -7046,7 +7076,7 @@ UNION ALL
 -- Mapping from CreateBluePlanetPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over blue_planet_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/blue_planet_prize/blue_planet_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- blue_planet_prize: priority 91, frozen fetch cadence (descriptive).
-SELECT 'blue_planet_prize' AS _source, * FROM (
+SELECT 'blue_planet_prize' AS _source, 'blue_planet_prize' AS _prov, false AS _ak, * FROM (
 WITH blue_planet_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/blue_planet_prize/blue_planet_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'blue_planet_prize')
@@ -7160,7 +7190,7 @@ UNION ALL
 -- Mapping from CreateBMELAwards.ipynb (origin e22fdf7f): its awards-table SELECT over foerderkatalog_bmel_input (was the
 -- staging table read from s3://openalex-ingest/awards/bmel/bmel_projects.parquet); created_date and updated_date are the run timestamp.
 -- foerderkatalog_bmel: priority 532, frozen fetch cadence (descriptive).
-SELECT 'foerderkatalog_bmel' AS _source, * FROM (
+SELECT 'foerderkatalog_bmel' AS _source, 'foerderkatalog_bmel' AS _prov, false AS _ak, * FROM (
 WITH foerderkatalog_bmel_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bmel/bmel_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog_bmel')
@@ -7263,7 +7293,7 @@ UNION ALL
 -- Mapping from CreateBRACEAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brace_input (was the
 -- staging table read from s3://openalex-ingest/awards/brace/brace_projects.parquet); created_date and updated_date are the run timestamp.
 -- brace: priority 337, frozen fetch cadence (descriptive).
-SELECT 'brace' AS _source, * FROM (
+SELECT 'brace' AS _source, 'brace' AS _prov, false AS _ak, * FROM (
 WITH brace_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brace/brace_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brace')
@@ -7356,7 +7386,7 @@ UNION ALL
 -- Mapping from CreateBrainAneurysmAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brain_aneurysm_input (was the
 -- staging table read from s3://openalex-ingest/awards/brain_aneurysm/brain_aneurysm_grants.parquet); created_date and updated_date are the run timestamp.
 -- brain_aneurysm: priority 307, frozen fetch cadence (descriptive).
-SELECT 'brain_aneurysm' AS _source, * FROM (
+SELECT 'brain_aneurysm' AS _source, 'brain_aneurysm' AS _prov, false AS _ak, * FROM (
 WITH brain_aneurysm_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brain_aneurysm/brain_aneurysm_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brain_aneurysm')
@@ -7449,7 +7479,7 @@ UNION ALL
 -- Mapping from CreateBrainCanadaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brain_canada_input (was the
 -- staging table read from s3://openalex-ingest/awards/brain_canada/brain_canada_grants.parquet); created_date and updated_date are the run timestamp.
 -- brain_canada: priority 387, frozen fetch cadence (descriptive).
-SELECT 'brain_canada' AS _source, * FROM (
+SELECT 'brain_canada' AS _source, 'brain_canada' AS _prov, false AS _ak, * FROM (
 WITH brain_canada_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brain_canada/brain_canada_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brain_canada')
@@ -7527,7 +7557,7 @@ UNION ALL
 -- Mapping from CreateBrainPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brain_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/brain_prize/brain_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- brain_prize: priority 84, frozen fetch cadence (descriptive).
-SELECT 'brain_prize' AS _source, * FROM (
+SELECT 'brain_prize' AS _source, 'brain_prize' AS _prov, false AS _ak, * FROM (
 WITH brain_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brain_prize/brain_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brain_prize')
@@ -7662,7 +7692,7 @@ UNION ALL
 -- Mapping from CreateBrainResearchUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brain_research_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/brain_research_uk/brain_research_uk_grants.parquet); created_date and updated_date are the run timestamp.
 -- brain_research_uk: priority 281, frozen fetch cadence (descriptive).
-SELECT 'brain_research_uk' AS _source, * FROM (
+SELECT 'brain_research_uk' AS _source, 'brain_research_uk' AS _prov, false AS _ak, * FROM (
 WITH brain_research_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brain_research_uk/brain_research_uk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brain_research_uk')
@@ -7749,7 +7779,7 @@ UNION ALL
 -- Mapping from CreateBrainTumourCharityAwards.ipynb (origin e22fdf7f): its awards-table SELECT over brain_tumour_charity_input (was the
 -- staging table read from s3://openalex-ingest/awards/brain_tumour_charity/brain_tumour_charity_grants.parquet); created_date and updated_date are the run timestamp.
 -- brain_tumour_charity: priority 277, frozen fetch cadence (descriptive).
-SELECT 'brain_tumour_charity' AS _source, * FROM (
+SELECT 'brain_tumour_charity' AS _source, 'brain_tumour_charity' AS _prov, false AS _ak, * FROM (
 WITH brain_tumour_charity_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brain_tumour_charity/brain_tumour_charity_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brain_tumour_charity')
@@ -7836,7 +7866,7 @@ UNION ALL
 -- Mapping from CreateBreakthroughPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over breakthrough_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/breakthrough_prize/breakthrough_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- breakthrough_prize: priority 63, frozen fetch cadence (descriptive).
-SELECT 'breakthrough_prize' AS _source, * FROM (
+SELECT 'breakthrough_prize' AS _source, 'breakthrough_prize' AS _prov, false AS _ak, * FROM (
 WITH breakthrough_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/breakthrough_prize/breakthrough_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'breakthrough_prize')
@@ -7950,7 +7980,7 @@ UNION ALL
 -- Mapping from CreateBreastCancerNowAwards.ipynb (origin e22fdf7f): its awards-table SELECT over breast_cancer_now_input (was the
 -- staging table read from s3://openalex-ingest/awards/breast_cancer_now/breast_cancer_now_grants.parquet); created_date and updated_date are the run timestamp.
 -- breast_cancer_now: priority 297, frozen fetch cadence (descriptive).
-SELECT 'breast_cancer_now' AS _source, * FROM (
+SELECT 'breast_cancer_now' AS _source, 'breast_cancer_now' AS _prov, false AS _ak, * FROM (
 WITH breast_cancer_now_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/breast_cancer_now/breast_cancer_now_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'breast_cancer_now')
@@ -8043,7 +8073,7 @@ UNION ALL
 -- Mapping from CreateBTFCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over btfc_input (was the
 -- staging table read from s3://openalex-ingest/awards/btfc/btfc_grants.parquet); created_date and updated_date are the run timestamp.
 -- btfc: priority 311, frozen fetch cadence (descriptive).
-SELECT 'btfc' AS _source, * FROM (
+SELECT 'btfc' AS _source, 'btfc' AS _prov, false AS _ak, * FROM (
 WITH btfc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/btfc/btfc_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'btfc')
@@ -8136,7 +8166,7 @@ UNION ALL
 -- Mapping from CreateBusinessFinlandAwards.ipynb (origin e22fdf7f): its awards-table SELECT over business_finland_input (was the
 -- staging table read from s3://openalex-ingest/awards/business_finland/business_finland_projects.parquet); created_date and updated_date are the run timestamp.
 -- business_finland: priority 433, frozen fetch cadence (descriptive).
-SELECT 'business_finland' AS _source, * FROM (
+SELECT 'business_finland' AS _source, 'business_finland' AS _prov, false AS _ak, * FROM (
 WITH business_finland_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/business_finland/business_finland_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'business_finland')
@@ -8222,7 +8252,7 @@ UNION ALL
 -- Mapping from CreateCanadaCouncilPrizesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over canada_council_prizes_input (was the
 -- staging table read from s3://openalex-ingest/awards/canada_council_prizes/canada_council_prizes.parquet); created_date and updated_date are the run timestamp.
 -- canada_council_prizes: priority 74, frozen fetch cadence (descriptive).
-SELECT 'canada_council_prizes' AS _source, * FROM (
+SELECT 'canada_council_prizes' AS _source, 'canada_council_prizes' AS _prov, false AS _ak, * FROM (
 WITH canada_council_prizes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/canada_council_prizes/canada_council_prizes.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'canada_council_prizes')
@@ -8359,7 +8389,7 @@ UNION ALL
 -- Mapping from CreateCancerResearchSocietyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over crs_operating_grant_results_input (was the
 -- staging table read from s3://openalex-ingest/awards/cancer_research_society/cancer_research_society_projects.parquet); created_date and updated_date are the run timestamp.
 -- crs_operating_grant_results: priority 565, frozen fetch cadence (descriptive).
-SELECT 'crs_operating_grant_results' AS _source, * FROM (
+SELECT 'crs_operating_grant_results' AS _source, 'crs_operating_grant_results' AS _prov, false AS _ak, * FROM (
 WITH crs_operating_grant_results_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cancer_research_society/cancer_research_society_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'crs_operating_grant_results')
@@ -8459,7 +8489,7 @@ UNION ALL
 -- Mapping from CreateCAPESCooperationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over capes_cooperacao_internacional_input (was the
 -- staging table read from s3://openalex-ingest/awards/capes_cooperation/capes_cooperation_projects.parquet); created_date and updated_date are the run timestamp.
 -- capes_cooperacao_internacional: priority 144, frozen fetch cadence (descriptive).
-SELECT 'capes_cooperacao_internacional' AS _source, * FROM (
+SELECT 'capes_cooperacao_internacional' AS _source, 'capes_cooperacao_internacional' AS _prov, false AS _ak, * FROM (
 WITH capes_cooperacao_internacional_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/capes_cooperation/capes_cooperation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'capes_cooperacao_internacional')
@@ -8601,7 +8631,7 @@ UNION ALL
 -- Mapping from CreateCariploAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cariplo_input (was the
 -- staging table read from s3://openalex-ingest/awards/cariplo/cariplo_grants.parquet); created_date and updated_date are the run timestamp.
 -- cariplo: priority 361, frozen fetch cadence (descriptive).
-SELECT 'cariplo' AS _source, * FROM (
+SELECT 'cariplo' AS _source, 'cariplo' AS _prov, false AS _ak, * FROM (
 WITH cariplo_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cariplo/cariplo_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cariplo')
@@ -8673,7 +8703,7 @@ UNION ALL
 -- Mapping from CreateCarlsbergFondetAwards.ipynb (origin e22fdf7f): its awards-table SELECT over carlsberg_fondet_input (was the
 -- staging table read from s3://openalex-ingest/awards/carlsberg_fondet/carlsberg_fondet_grants.parquet); created_date and updated_date are the run timestamp.
 -- carlsberg_fondet: priority 121, frozen fetch cadence (descriptive).
-SELECT 'carlsberg_fondet' AS _source, * FROM (
+SELECT 'carlsberg_fondet' AS _source, 'carlsberg_fondet' AS _prov, false AS _ak, * FROM (
 WITH carlsberg_fondet_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/carlsberg_fondet/carlsberg_fondet_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'carlsberg_fondet')
@@ -8776,7 +8806,7 @@ UNION ALL
 -- Mapping from CreateCarlZeissAwards.ipynb (origin e22fdf7f): its awards-table SELECT over carl_zeiss_stiftung_input (was the
 -- staging table read from s3://openalex-ingest/awards/carl_zeiss/carl_zeiss_projects.parquet); created_date and updated_date are the run timestamp.
 -- carl_zeiss_stiftung: priority 38, frozen fetch cadence (descriptive).
-SELECT 'carl_zeiss_stiftung' AS _source, * FROM (
+SELECT 'carl_zeiss_stiftung' AS _source, 'carl_zeiss_stiftung' AS _prov, false AS _ak, * FROM (
 WITH carl_zeiss_stiftung_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/carl_zeiss/carl_zeiss_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'carl_zeiss_stiftung')
@@ -8875,7 +8905,7 @@ UNION ALL
 -- Mapping from CreateCarnegieAwards.ipynb (origin e22fdf7f): its awards-table SELECT over carnegie_corporation_input (was the
 -- staging table read from s3://openalex-ingest/awards/carnegie/carnegie_grants.parquet); created_date and updated_date are the run timestamp.
 -- carnegie_corporation: priority 141, frozen fetch cadence (descriptive).
-SELECT 'carnegie_corporation' AS _source, * FROM (
+SELECT 'carnegie_corporation' AS _source, 'carnegie_corporation' AS _prov, false AS _ak, * FROM (
 WITH carnegie_corporation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/carnegie/carnegie_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'carnegie_corporation')
@@ -8978,7 +9008,7 @@ UNION ALL
 -- Mapping from CreateCCSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ccs_funding_results_input (was the
 -- staging table read from s3://openalex-ingest/awards/ccs/ccs_projects.parquet); created_date and updated_date are the run timestamp.
 -- ccs_funding_results: priority 564, frozen fetch cadence (descriptive).
-SELECT 'ccs_funding_results' AS _source, * FROM (
+SELECT 'ccs_funding_results' AS _source, 'ccs_funding_results' AS _prov, false AS _ak, * FROM (
 WITH ccs_funding_results_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ccs/ccs_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ccs_funding_results')
@@ -9087,7 +9117,7 @@ UNION ALL
 -- Mapping from CreateCDMRPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over dimensions_cdmrp_input (was the
 -- staging table read from s3://openalex-ingest/awards/cdmrp/cdmrp_grants.parquet); created_date and updated_date are the run timestamp.
 -- dimensions_cdmrp: priority 237, frozen fetch cadence (descriptive).
-SELECT 'dimensions_cdmrp' AS _source, * FROM (
+SELECT 'dimensions_cdmrp' AS _source, 'dimensions_cdmrp' AS _prov, false AS _ak, * FROM (
 WITH dimensions_cdmrp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cdmrp/cdmrp_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'dimensions_cdmrp')
@@ -9182,7 +9212,7 @@ UNION ALL
 -- Mapping from CreateCDTIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cdti_open_data_input (was the
 -- staging table read from s3://openalex-ingest/awards/cdti/cdti_projects.parquet); created_date and updated_date are the run timestamp.
 -- cdti_open_data: priority 572, frozen fetch cadence (descriptive).
-SELECT 'cdti_open_data' AS _source, * FROM (
+SELECT 'cdti_open_data' AS _source, 'cdti_open_data' AS _prov, false AS _ak, * FROM (
 WITH cdti_open_data_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cdti/cdti_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cdti_open_data')
@@ -9277,7 +9307,7 @@ UNION ALL
 -- Mapping from CreateCECAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cec_business_meeting_agendas_input (was the
 -- staging table read from s3://openalex-ingest/awards/cec/cec_projects.parquet); created_date and updated_date are the run timestamp.
 -- cec_business_meeting_agendas: priority 573, frozen fetch cadence (descriptive).
-SELECT 'cec_business_meeting_agendas' AS _source, * FROM (
+SELECT 'cec_business_meeting_agendas' AS _source, 'cec_business_meeting_agendas' AS _prov, false AS _ak, * FROM (
 WITH cec_business_meeting_agendas_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cec/cec_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cec_business_meeting_agendas')
@@ -9368,7 +9398,7 @@ UNION ALL
 -- Mapping from CreateCERCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cerc_chairholders_input (was the
 -- staging table read from s3://openalex-ingest/awards/cerc/cerc_chairs.parquet); created_date and updated_date are the run timestamp.
 -- cerc_chairholders: priority 504, frozen fetch cadence (descriptive).
-SELECT 'cerc_chairholders' AS _source, * FROM (
+SELECT 'cerc_chairholders' AS _source, 'cerc_chairholders' AS _prov, false AS _ak, * FROM (
 WITH cerc_chairholders_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cerc/cerc_chairs.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cerc_chairholders')
@@ -9465,7 +9495,7 @@ UNION ALL
 -- Mapping from CreateCFREFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cfref_competition_results_input (was the
 -- staging table read from s3://openalex-ingest/awards/cfref/cfref_projects.parquet); created_date and updated_date are the run timestamp.
 -- cfref_competition_results: priority 482, frozen fetch cadence (descriptive).
-SELECT 'cfref_competition_results' AS _source, * FROM (
+SELECT 'cfref_competition_results' AS _source, 'cfref_competition_results' AS _prov, false AS _ak, * FROM (
 WITH cfref_competition_results_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cfref/cfref_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cfref_competition_results')
@@ -9563,7 +9593,7 @@ UNION ALL
 -- Mapping from CreateCHSSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over chss_input (was the
 -- staging table read from s3://openalex-ingest/awards/chss/chss_grants.parquet); created_date and updated_date are the run timestamp.
 -- chss: priority 295, frozen fetch cadence (descriptive).
-SELECT 'chss' AS _source, * FROM (
+SELECT 'chss' AS _source, 'chss' AS _prov, false AS _ak, * FROM (
 WITH chss_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/chss/chss_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'chss')
@@ -9656,7 +9686,7 @@ UNION ALL
 -- Mapping from CreateCIFARAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cifar_wp_rest_input (was the
 -- staging table read from s3://openalex-ingest/awards/cifar/cifar_appointments.parquet); created_date and updated_date are the run timestamp.
 -- cifar_wp_rest: priority 79, frozen fetch cadence (descriptive).
-SELECT 'cifar_wp_rest' AS _source, * FROM (
+SELECT 'cifar_wp_rest' AS _source, 'cifar_wp_rest' AS _prov, false AS _ak, * FROM (
 WITH cifar_wp_rest_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cifar/cifar_appointments.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cifar_wp_rest')
@@ -9769,7 +9799,7 @@ UNION ALL
 -- Mapping from CreateCIHRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cihr_opendata_input (was the
 -- staging table read from s3://openalex-ingest/awards/cihr/cihr_projects.parquet); created_date and updated_date are the run timestamp.
 -- cihr_opendata: priority 7, frozen fetch cadence (descriptive).
-SELECT 'cihr_opendata' AS _source, * FROM (
+SELECT 'cihr_opendata' AS _source, 'cihr_opendata' AS _prov, false AS _ak, * FROM (
 WITH cihr_opendata_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cihr/cihr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cihr_opendata')
@@ -9921,7 +9951,7 @@ UNION ALL
 -- Mapping from CreateCIRMAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cirm_input (was the
 -- staging table read from s3://openalex-ingest/awards/cirm/cirm_grants.parquet); created_date and updated_date are the run timestamp.
 -- cirm: priority 253, frozen fetch cadence (descriptive).
-SELECT 'cirm' AS _source, * FROM (
+SELECT 'cirm' AS _source, 'cirm' AS _prov, false AS _ak, * FROM (
 WITH cirm_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cirm/cirm_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cirm')
@@ -10014,7 +10044,7 @@ UNION ALL
 -- Mapping from CreateCompagniaSanPaoloAwards.ipynb (origin e22fdf7f): its awards-table SELECT over compagnia_san_paolo_beneficiari_input (was the
 -- staging table read from s3://openalex-ingest/awards/compagnia_san_paolo/compagnia_san_paolo_projects.parquet); created_date and updated_date are the run timestamp.
 -- compagnia_san_paolo_beneficiari: priority 512, frozen fetch cadence (descriptive).
-SELECT 'compagnia_san_paolo_beneficiari' AS _source, * FROM (
+SELECT 'compagnia_san_paolo_beneficiari' AS _source, 'compagnia_san_paolo_beneficiari' AS _prov, false AS _ak, * FROM (
 WITH compagnia_san_paolo_beneficiari_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/compagnia_san_paolo/compagnia_san_paolo_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'compagnia_san_paolo_beneficiari')
@@ -10106,7 +10136,7 @@ UNION ALL
 -- Mapping from CreateCONAHCYTAwards.ipynb (origin e22fdf7f): its awards-table SELECT over conahcyt_snii_ckan_input (was the
 -- staging table read from s3://openalex-ingest/awards/conahcyt/conahcyt_snii.parquet); created_date and updated_date are the run timestamp.
 -- conahcyt_snii_ckan: priority 83, frozen fetch cadence (descriptive).
-SELECT 'conahcyt_snii_ckan' AS _source, * FROM (
+SELECT 'conahcyt_snii_ckan' AS _source, 'conahcyt_snii_ckan' AS _prov, false AS _ak, * FROM (
 WITH conahcyt_snii_ckan_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/conahcyt/conahcyt_snii.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'conahcyt_snii_ckan')
@@ -10217,7 +10247,7 @@ UNION ALL
 -- Mapping from CreateCOSTECHAwards.ipynb (origin e22fdf7f): its awards-table SELECT over costech_nfast_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/costech/costech_nfast_projects.parquet); created_date and updated_date are the run timestamp.
 -- costech_nfast_projects: priority 152, frozen fetch cadence (descriptive).
-SELECT 'costech_nfast_projects' AS _source, * FROM (
+SELECT 'costech_nfast_projects' AS _source, 'costech_nfast_projects' AS _prov, false AS _ak, * FROM (
 WITH costech_nfast_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/costech/costech_nfast_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'costech_nfast_projects')
@@ -10354,7 +10384,7 @@ UNION ALL
 -- Mapping from CreateCottrellScholarsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cottrell_scholars_input (was the
 -- staging table read from s3://openalex-ingest/awards/cottrell_scholars/cottrell_scholars.parquet); created_date and updated_date are the run timestamp.
 -- cottrell_scholars: priority 135, frozen fetch cadence (descriptive).
-SELECT 'cottrell_scholars' AS _source, * FROM (
+SELECT 'cottrell_scholars' AS _source, 'cottrell_scholars' AS _prov, false AS _ak, * FROM (
 WITH cottrell_scholars_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cottrell_scholars/cottrell_scholars.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cottrell_scholars')
@@ -10460,7 +10490,7 @@ UNION ALL
 -- Mapping from CreateCPRITAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cprit_input (was the
 -- staging table read from s3://openalex-ingest/awards/cprit/cprit_grants.parquet); created_date and updated_date are the run timestamp.
 -- cprit: priority 377, frozen fetch cadence (descriptive).
-SELECT 'cprit' AS _source, * FROM (
+SELECT 'cprit' AS _source, 'cprit' AS _prov, false AS _ak, * FROM (
 WITH cprit_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cprit/cprit_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cprit')
@@ -10554,7 +10584,7 @@ UNION ALL
 -- Mapping from CreateCrafoordPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over crafoord_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/crafoord_prize/crafoord_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- crafoord_prize: priority 69, frozen fetch cadence (descriptive).
-SELECT 'crafoord_prize' AS _source, * FROM (
+SELECT 'crafoord_prize' AS _source, 'crafoord_prize' AS _prov, false AS _ak, * FROM (
 WITH crafoord_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/crafoord_prize/crafoord_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'crafoord_prize')
@@ -10684,7 +10714,7 @@ UNION ALL
 -- Mapping from CreateCRCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over crc_chairholders_input (was the
 -- staging table read from s3://openalex-ingest/awards/crc/crc_chairs.parquet); created_date and updated_date are the run timestamp.
 -- crc_chairholders: priority 480, frozen fetch cadence (descriptive).
-SELECT 'crc_chairholders' AS _source, * FROM (
+SELECT 'crc_chairholders' AS _source, 'crc_chairholders' AS _prov, false AS _ak, * FROM (
 WITH crc_chairholders_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/crc/crc_chairs.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'crc_chairholders')
@@ -10787,7 +10817,7 @@ UNION ALL
 -- Mapping from CreateCrohnsColitisUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over crohns_colitis_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/crohns_colitis_uk/crohns_colitis_uk_grants.parquet); created_date and updated_date are the run timestamp.
 -- crohns_colitis_uk: priority 285, frozen fetch cadence (descriptive).
-SELECT 'crohns_colitis_uk' AS _source, * FROM (
+SELECT 'crohns_colitis_uk' AS _source, 'crohns_colitis_uk' AS _prov, false AS _ak, * FROM (
 WITH crohns_colitis_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/crohns_colitis_uk/crohns_colitis_uk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'crohns_colitis_uk')
@@ -10838,7 +10868,7 @@ UNION ALL
 -- Mapping from CreateCroucherFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over croucher_fellows_and_scholars_input (was the
 -- staging table read from s3://openalex-ingest/awards/croucher_foundation/croucher_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- croucher_fellows_and_scholars: priority 542, frozen fetch cadence (descriptive).
-SELECT 'croucher_fellows_and_scholars' AS _source, * FROM (
+SELECT 'croucher_fellows_and_scholars' AS _source, 'croucher_fellows_and_scholars' AS _prov, false AS _ak, * FROM (
 WITH croucher_fellows_and_scholars_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/croucher_foundation/croucher_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'croucher_fellows_and_scholars')
@@ -10940,7 +10970,7 @@ UNION ALL
 -- Mapping from CreateCRUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cruk_input (was the
 -- staging table read from s3://openalex-ingest/awards/cruk/cruk_awards.parquet); created_date and updated_date are the run timestamp.
 -- cruk: priority 342, frozen fetch cadence (descriptive).
-SELECT 'cruk' AS _source, * FROM (
+SELECT 'cruk' AS _source, 'cruk' AS _prov, false AS _ak, * FROM (
 WITH cruk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cruk/cruk_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cruk')
@@ -11033,7 +11063,7 @@ UNION ALL
 -- Mapping from CreateCSACanadaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over csa_canada_proactive_input (was the
 -- staging table read from s3://openalex-ingest/awards/csa_canada/csa_canada_projects.parquet); created_date and updated_date are the run timestamp.
 -- csa_canada_proactive: priority 201, frozen fetch cadence (descriptive).
-SELECT 'csa_canada_proactive' AS _source, * FROM (
+SELECT 'csa_canada_proactive' AS _source, 'csa_canada_proactive' AS _prov, false AS _ak, * FROM (
 WITH csa_canada_proactive_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/csa_canada/csa_canada_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'csa_canada_proactive')
@@ -11135,7 +11165,7 @@ UNION ALL
 -- Mapping from CreateCUREEpilepsyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cure_epilepsy_input (was the
 -- staging table read from s3://openalex-ingest/awards/cure_epilepsy/cure_epilepsy_grants.parquet); created_date and updated_date are the run timestamp.
 -- cure_epilepsy: priority 273, frozen fetch cadence (descriptive).
-SELECT 'cure_epilepsy' AS _source, * FROM (
+SELECT 'cure_epilepsy' AS _source, 'cure_epilepsy' AS _prov, false AS _ak, * FROM (
 WITH cure_epilepsy_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cure_epilepsy/cure_epilepsy_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cure_epilepsy')
@@ -11222,7 +11252,7 @@ UNION ALL
 -- Mapping from CreateCureParkinsonsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cure_parkinsons_input (was the
 -- staging table read from s3://openalex-ingest/awards/cure_parkinsons/cure_parkinsons_grants.parquet); created_date and updated_date are the run timestamp.
 -- cure_parkinsons: priority 303, frozen fetch cadence (descriptive).
-SELECT 'cure_parkinsons' AS _source, * FROM (
+SELECT 'cure_parkinsons' AS _source, 'cure_parkinsons' AS _prov, false AS _ak, * FROM (
 WITH cure_parkinsons_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cure_parkinsons/cure_parkinsons_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cure_parkinsons')
@@ -11315,7 +11345,7 @@ UNION ALL
 -- Mapping from CreateCyprusRIFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over cyprus_rif_funded_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/cyprus_rif/cyprus_rif_funded_projects.parquet); created_date and updated_date are the run timestamp.
 -- cyprus_rif_funded_projects: priority 212, frozen fetch cadence (descriptive).
-SELECT 'cyprus_rif_funded_projects' AS _source, * FROM (
+SELECT 'cyprus_rif_funded_projects' AS _source, 'cyprus_rif_funded_projects' AS _prov, false AS _ak, * FROM (
 WITH cyprus_rif_funded_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cyprus_rif/cyprus_rif_funded_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'cyprus_rif_funded_projects')
@@ -11439,7 +11469,7 @@ UNION ALL
 -- Mapping from CreateCZIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over czi_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/czi/czi_grants.parquet); created_date and updated_date are the run timestamp.
 -- czi_grants: priority 120, frozen fetch cadence (descriptive).
-SELECT 'czi_grants' AS _source, * FROM (
+SELECT 'czi_grants' AS _source, 'czi_grants' AS _prov, false AS _ak, * FROM (
 WITH czi_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/czi/czi_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'czi_grants')
@@ -11560,7 +11590,7 @@ UNION ALL
 -- Mapping from CreateDamonRunyonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over damon_runyon_drupal_input (was the
 -- staging table read from s3://openalex-ingest/awards/damon_runyon/damon_runyon_fellows.parquet); created_date and updated_date are the run timestamp.
 -- damon_runyon_drupal: priority 73, frozen fetch cadence (descriptive).
-SELECT 'damon_runyon_drupal' AS _source, * FROM (
+SELECT 'damon_runyon_drupal' AS _source, 'damon_runyon_drupal' AS _prov, false AS _ak, * FROM (
 WITH damon_runyon_drupal_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/damon_runyon/damon_runyon_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'damon_runyon_drupal')
@@ -11677,7 +11707,7 @@ UNION ALL
 -- Mapping from CreateDanDavidPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over dan_david_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/dan_david_prize/dan_david_prize_winners.parquet); created_date and updated_date are the run timestamp.
 -- dan_david_prize: priority 68, frozen fetch cadence (descriptive).
-SELECT 'dan_david_prize' AS _source, * FROM (
+SELECT 'dan_david_prize' AS _source, 'dan_david_prize' AS _prov, false AS _ak, * FROM (
 WITH dan_david_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dan_david_prize/dan_david_prize_winners.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'dan_david_prize')
@@ -11807,7 +11837,7 @@ UNION ALL
 -- Mapping from CreateDBUAwards.ipynb (origin e22fdf7f): its awards-table SELECT over dbu_projektdatenbank_input (was the
 -- staging table read from s3://openalex-ingest/awards/dbu/dbu_projects.parquet); created_date and updated_date are the run timestamp.
 -- dbu_projektdatenbank: priority 528, frozen fetch cadence (descriptive).
-SELECT 'dbu_projektdatenbank' AS _source, * FROM (
+SELECT 'dbu_projektdatenbank' AS _source, 'dbu_projektdatenbank' AS _prov, false AS _ak, * FROM (
 WITH dbu_projektdatenbank_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dbu/dbu_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'dbu_projektdatenbank')
@@ -11908,7 +11938,7 @@ UNION ALL
 -- Mapping from CreateDefraAwards.ipynb (origin e22fdf7f): its awards-table SELECT over defra_science_search_input (was the
 -- staging table read from s3://openalex-ingest/awards/defra/defra_projects.parquet); created_date and updated_date are the run timestamp.
 -- defra_science_search: priority 500, frozen fetch cadence (descriptive).
-SELECT 'defra_science_search' AS _source, * FROM (
+SELECT 'defra_science_search' AS _source, 'defra_science_search' AS _prov, false AS _ak, * FROM (
 WITH defra_science_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/defra/defra_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'defra_science_search')
@@ -12004,8 +12034,51 @@ incoming AS (
 )
 SELECT * FROM incoming)
 ),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = 1
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_incoming WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM baseline_slice WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
 baseline AS (
-    SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 1
+    SELECT k.*, CASE WHEN k._b_by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64(to_json(named_struct('display_name', rtrim(b.display_name), 'description', rtrim(b.description), 'funder_award_id', rtrim(b.funder_award_id), 'currency', rtrim(b.currency), 'funding_type', rtrim(b.funding_type), 'funder_scheme', rtrim(b.funder_scheme), 'provenance', rtrim(b.provenance), 'landing_page_url', rtrim(b.landing_page_url), 'doi', rtrim(b.doi), 'works_api_url', rtrim(b.works_api_url), 'funder_id', b.funder_id, 'amount', b.amount, 'start_date', b.start_date, 'end_date', b.end_date, 'start_year', b.start_year, 'end_year', b.end_year, 'lead_investigator', b.lead_investigator, 'co_lead_investigator', b.co_lead_investigator, 'investigators', b.investigators)))) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))) = bi._h, false) DESC, xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))), to_json(i.funder), i.created_date, i.updated_date) = 1)
+),
+keyed AS (
+    SELECT k.*, CASE WHEN k._by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
 -- Existing funder structs are frozen independently of other payload changes.
@@ -12058,13 +12131,13 @@ compared AS (
          CAST(coalesce(size(b.investigators) > 0, false) AS INT) - CAST(coalesce(size(i.investigators) > 0, false) AS INT),
          CAST(nullif(trim(b.landing_page_url), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.landing_page_url), '') IS NOT NULL AS INT),
          CAST(nullif(trim(b.doi), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.doi), '') IS NOT NULL AS INT)) END AS _gate
-    FROM awards_incoming i LEFT JOIN baseline b
-      ON b.provenance = i._source AND b.priority = i.priority
-     AND i.funder_id <=> b.funder_id
-     AND lower(i.funder_award_id) <=> lower(b.funder_award_id)
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
 )
 SELECT
     _source,
+    _prov,
+    _ak,
     CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
     CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
@@ -12090,6 +12163,11 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
     CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
     CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
     _gate
 FROM compared;
 
@@ -12099,35 +12177,51 @@ FROM compared;
 -- frozen before MERGE (views themselves are lazy).
 SET VAR awards_results = concat(session.awards_results, (
 WITH s AS (SELECT * FROM awards_sources WHERE chunk = 1),
-bl AS (SELECT b.* FROM awards_baseline b LEFT SEMI JOIN s ON s.source = b.provenance),
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_candidate_1 WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM (SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority) WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, lower(funder_award_id) award_key, count(*) n,
+ SELECT _source, funder_id, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
- count_if(funder_id IS NULL OR funder_award_id IS NULL OR trim(funder_award_id) = ''
- OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  sum(_gate[0]) lead_changed, sum(_gate[1]) institution_changed, sum(_gate[2]) lost_title, sum(_gate[3]) lost_description, sum(_gate[4]) lost_amount, sum(_gate[5]) lost_currency, sum(_gate[6]) lost_funding_type, sum(_gate[7]) lost_scheme, sum(_gate[8]) lost_start_date, sum(_gate[9]) lost_end_date, sum(_gate[10]) lost_start_year, sum(_gate[11]) lost_end_year, sum(_gate[12]) lost_lead, sum(_gate[13]) lost_lead_given_name, sum(_gate[14]) lost_lead_orcid, sum(_gate[15]) lost_institution, sum(_gate[16]) lost_institution_country, sum(_gate[17]) lost_institution_ids, sum(_gate[18]) lost_co_lead, sum(_gate[19]) lost_investigators, sum(_gate[20]) lost_landing_page_url, sum(_gate[21]) lost_doi
- FROM awards_candidate_1 JOIN s ON s.source = _source GROUP BY _source, funder_id, lower(funder_award_id)
+ FROM awards_candidate_1 c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  sum(lead_changed) lead_changed, sum(institution_changed) institution_changed, sum(lost_title) lost_title, sum(lost_description) lost_description, sum(lost_amount) lost_amount, sum(lost_currency) lost_currency, sum(lost_funding_type) lost_funding_type, sum(lost_scheme) lost_scheme, sum(lost_start_date) lost_start_date, sum(lost_end_date) lost_end_date, sum(lost_start_year) lost_start_year, sum(lost_end_year) lost_end_year, sum(lost_lead) lost_lead, sum(lost_lead_given_name) lost_lead_given_name, sum(lost_lead_orcid) lost_lead_orcid, sum(lost_institution) lost_institution, sum(lost_institution_country) lost_institution_country, sum(lost_institution_ids) lost_institution_ids, sum(lost_co_lead) lost_co_lead, sum(lost_investigators) lost_investigators, sum(lost_landing_page_url) lost_landing_page_url, sum(lost_doi) lost_doi FROM k GROUP BY _source),
-prev AS (SELECT provenance, count(*) rows_prev FROM bl GROUP BY provenance),
-gone AS (SELECT b.provenance, b.funder_id, lower(b.funder_award_id) award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b.provenance AND b.funder_id = k.funder_id AND lower(b.funder_award_id) = k.award_key),
-retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
 -- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g.provenance, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0 GROUP BY g.provenance),
-dup_prev AS (SELECT provenance, count(*) n FROM (SELECT provenance, funder_id, lower(funder_award_id) FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY provenance),
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
  coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
  coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
  coalesce(c.lead_changed, 0) lead_changed, coalesce(c.institution_changed, 0) institution_changed, coalesce(c.lost_title, 0) lost_title, coalesce(c.lost_description, 0) lost_description, coalesce(c.lost_amount, 0) lost_amount, coalesce(c.lost_currency, 0) lost_currency, coalesce(c.lost_funding_type, 0) lost_funding_type, coalesce(c.lost_scheme, 0) lost_scheme, coalesce(c.lost_start_date, 0) lost_start_date, coalesce(c.lost_end_date, 0) lost_end_date, coalesce(c.lost_start_year, 0) lost_start_year, coalesce(c.lost_end_year, 0) lost_end_year, coalesce(c.lost_lead, 0) lost_lead, coalesce(c.lost_lead_given_name, 0) lost_lead_given_name, coalesce(c.lost_lead_orcid, 0) lost_lead_orcid, coalesce(c.lost_institution, 0) lost_institution, coalesce(c.lost_institution_country, 0) lost_institution_country, coalesce(c.lost_institution_ids, 0) lost_institution_ids, coalesce(c.lost_co_lead, 0) lost_co_lead, coalesce(c.lost_investigators, 0) lost_investigators, coalesce(c.lost_landing_page_url, 0) lost_landing_page_url, coalesce(c.lost_doi, 0) lost_doi
- FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p.provenance = s.source
- LEFT JOIN retained r ON r.provenance = s.source LEFT JOIN dup_prev dp ON dp.provenance = s.source
- LEFT JOIN moved mv ON mv.provenance = s.source
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
 ),
 -- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
 -- held when a field's fill on the rows it shares with raw drops more than 5 points, or when leads or institutions
@@ -12185,7 +12279,7 @@ WITH awards_incoming AS (
 -- Mapping from CreateDeutscheKrebshilfeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over deutsche_krebshilfe_input (was the
 -- staging table read from s3://openalex-ingest/awards/deutsche_krebshilfe/deutsche_krebshilfe_grants.parquet); created_date and updated_date are the run timestamp.
 -- deutsche_krebshilfe: priority 222, frozen fetch cadence (descriptive).
-SELECT 'deutsche_krebshilfe' AS _source, * FROM (
+SELECT 'deutsche_krebshilfe' AS _source, 'deutsche_krebshilfe' AS _prov, false AS _ak, * FROM (
 WITH deutsche_krebshilfe_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/deutsche_krebshilfe/deutsche_krebshilfe_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'deutsche_krebshilfe')
@@ -12263,7 +12357,7 @@ UNION ALL
 -- Mapping from CreateDFGAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gepris_input (was the
 -- staging table read from s3://openalex-ingest/awards/dfg/dfg_projects.parquet); created_date and updated_date are the run timestamp.
 -- gepris: priority 18, frozen fetch cadence (descriptive).
-SELECT 'gepris' AS _source, * FROM (
+SELECT 'gepris' AS _source, 'gepris' AS _prov, false AS _ak, * FROM (
 WITH gepris_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dfg/dfg_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gepris')
@@ -12428,7 +12522,7 @@ UNION ALL
 -- Mapping from CreateDHSCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nihr_ods_dhsc_input (was the
 -- staging table read from s3://openalex-ingest/awards/nihr_ods_dhsc/nihr_ods_dhsc_projects.parquet); created_date and updated_date are the run timestamp.
 -- nihr_ods_dhsc: priority 425, frozen fetch cadence (descriptive).
-SELECT 'nihr_ods_dhsc' AS _source, * FROM (
+SELECT 'nihr_ods_dhsc' AS _source, 'nihr_ods_dhsc' AS _prov, false AS _ak, * FROM (
 WITH nihr_ods_dhsc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nihr_ods_dhsc/nihr_ods_dhsc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nihr_ods_dhsc')
@@ -12573,7 +12667,7 @@ UNION ALL
 -- Mapping from CreateDiabetesUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over diabetes_uk_europepmc_grist_input (was the
 -- staging table read from s3://openalex-ingest/awards/diabetes_uk/diabetes_uk_projects.parquet); created_date and updated_date are the run timestamp.
 -- diabetes_uk_europepmc_grist: priority 518, frozen fetch cadence (descriptive).
-SELECT 'diabetes_uk_europepmc_grist' AS _source, * FROM (
+SELECT 'diabetes_uk_europepmc_grist' AS _source, 'diabetes_uk_europepmc_grist' AS _prov, false AS _ak, * FROM (
 WITH diabetes_uk_europepmc_grist_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/diabetes_uk/diabetes_uk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'diabetes_uk_europepmc_grist')
@@ -12677,7 +12771,7 @@ UNION ALL
 -- Mapping from CreateDNRFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over dnrf_dg_dk_input (was the
 -- staging table read from s3://openalex-ingest/awards/dnrf/dnrf_projects.parquet); created_date and updated_date are the run timestamp.
 -- dnrf_dg_dk: priority 484, frozen fetch cadence (descriptive).
-SELECT 'dnrf_dg_dk' AS _source, * FROM (
+SELECT 'dnrf_dg_dk' AS _source, 'dnrf_dg_dk' AS _prov, false AS _ak, * FROM (
 WITH dnrf_dg_dk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dnrf/dnrf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'dnrf_dg_dk')
@@ -12787,7 +12881,7 @@ UNION ALL
 -- Mapping from CreateDOEOffSciAwards.ipynb (origin e22fdf7f): its awards-table SELECT over doe_sc_input (was the
 -- staging table read from s3://openalex-ingest/awards/doe_sc/doe_sc_grants.parquet); created_date and updated_date are the run timestamp.
 -- doe_sc: priority 381, frozen fetch cadence (descriptive).
-SELECT 'doe_sc' AS _source, * FROM (
+SELECT 'doe_sc' AS _source, 'doe_sc' AS _prov, false AS _ak, * FROM (
 WITH doe_sc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/doe_sc/doe_sc_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'doe_sc')
@@ -12865,7 +12959,7 @@ UNION ALL
 -- Mapping from CreateDorisDukeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over doris_duke_input (was the
 -- staging table read from s3://openalex-ingest/awards/doris_duke/doris_duke.parquet); created_date and updated_date are the run timestamp.
 -- doris_duke: priority 143, frozen fetch cadence (descriptive).
-SELECT 'doris_duke' AS _source, * FROM (
+SELECT 'doris_duke' AS _source, 'doris_duke' AS _prov, false AS _ak, * FROM (
 WITH doris_duke_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/doris_duke/doris_duke.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'doris_duke')
@@ -12984,7 +13078,7 @@ UNION ALL
 -- Mapping from CreateDreyfusAwards.ipynb (origin e22fdf7f): its awards-table SELECT over dreyfus_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/dreyfus/dreyfus_awardees.parquet); created_date and updated_date are the run timestamp.
 -- dreyfus_foundation: priority 131, frozen fetch cadence (descriptive).
-SELECT 'dreyfus_foundation' AS _source, * FROM (
+SELECT 'dreyfus_foundation' AS _source, 'dreyfus_foundation' AS _prov, false AS _ak, * FROM (
 WITH dreyfus_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dreyfus/dreyfus_awardees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'dreyfus_foundation')
@@ -13086,7 +13180,7 @@ UNION ALL
 -- Mapping from CreateEDCTPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over edctp_grants_portal_input (was the
 -- staging table read from s3://openalex-ingest/awards/edctp/edctp_projects.parquet); created_date and updated_date are the run timestamp.
 -- edctp_grants_portal: priority 205, frozen fetch cadence (descriptive).
-SELECT 'edctp_grants_portal' AS _source, * FROM (
+SELECT 'edctp_grants_portal' AS _source, 'edctp_grants_portal' AS _prov, false AS _ak, * FROM (
 WITH edctp_grants_portal_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/edctp/edctp_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'edctp_grants_portal')
@@ -13199,7 +13293,7 @@ UNION ALL
 -- Mapping from CreateEFSDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over efsd_recipients_input (was the
 -- staging table read from s3://openalex-ingest/awards/efsd/efsd_projects.parquet); created_date and updated_date are the run timestamp.
 -- efsd_recipients: priority 545, frozen fetch cadence (descriptive).
-SELECT 'efsd_recipients' AS _source, * FROM (
+SELECT 'efsd_recipients' AS _source, 'efsd_recipients' AS _prov, false AS _ak, * FROM (
 WITH efsd_recipients_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/efsd/efsd_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'efsd_recipients')
@@ -13297,7 +13391,7 @@ UNION ALL
 -- Mapping from CreateEKFSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ekfs_input (was the
 -- staging table read from s3://openalex-ingest/awards/ekfs/ekfs_grants.parquet); created_date and updated_date are the run timestamp.
 -- ekfs: priority 224, frozen fetch cadence (descriptive).
-SELECT 'ekfs' AS _source, * FROM (
+SELECT 'ekfs' AS _source, 'ekfs' AS _prov, false AS _ak, * FROM (
 WITH ekfs_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ekfs/ekfs_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ekfs')
@@ -13375,7 +13469,7 @@ UNION ALL
 -- Mapping from CreateEMBOAwards.ipynb (origin e22fdf7f): its awards-table SELECT over embo_input (was the
 -- staging table read from s3://openalex-ingest/awards/embo/embo_awards.parquet); created_date and updated_date are the run timestamp.
 -- embo: priority 241, frozen fetch cadence (descriptive).
-SELECT 'embo' AS _source, * FROM (
+SELECT 'embo' AS _source, 'embo' AS _prov, false AS _ak, * FROM (
 WITH embo_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/embo/embo_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'embo')
@@ -13470,7 +13564,7 @@ UNION ALL
 -- Mapping from CreateEnergimyndighetenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over energimyndigheten_input (was the
 -- staging table read from s3://openalex-ingest/awards/energimyndigheten/energimyndigheten_projects.parquet); created_date and updated_date are the run timestamp.
 -- energimyndigheten: priority 435, frozen fetch cadence (descriptive).
-SELECT 'energimyndigheten' AS _source, * FROM (
+SELECT 'energimyndigheten' AS _source, 'energimyndigheten' AS _prov, false AS _ak, * FROM (
 WITH energimyndigheten_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/energimyndigheten/energimyndigheten_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'energimyndigheten')
@@ -13553,7 +13647,7 @@ UNION ALL
 -- Mapping from CreateEPAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_epa_input (was the
 -- staging table read from s3://openalex-ingest/awards/epa/epa_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_epa: priority 53, frozen fetch cadence (descriptive).
-SELECT 'usaspending_epa' AS _source, * FROM (
+SELECT 'usaspending_epa' AS _source, 'usaspending_epa' AS _prov, false AS _ak, * FROM (
 WITH usaspending_epa_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/epa/epa_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_epa')
@@ -13680,7 +13774,7 @@ UNION ALL
 -- Mapping from CreateErasmusPlusAwards.ipynb (origin e22fdf7f): its awards-table SELECT over erasmus_plus_input (was the
 -- staging table read from s3://openalex-ingest/awards/erasmus_plus/erasmus_plus_projects.parquet); created_date and updated_date are the run timestamp.
 -- erasmus_plus: priority 427, frozen fetch cadence (descriptive).
-SELECT 'erasmus_plus' AS _source, * FROM (
+SELECT 'erasmus_plus' AS _source, 'erasmus_plus' AS _prov, false AS _ak, * FROM (
 WITH erasmus_plus_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/erasmus_plus/erasmus_plus_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'erasmus_plus')
@@ -13805,7 +13899,7 @@ UNION ALL
 -- Mapping from CreateERCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over erc_input (was the
 -- staging table read from s3://openalex-ingest/awards/erc/erc_projects.parquet); created_date and updated_date are the run timestamp.
 -- erc: priority 21, frozen fetch cadence (descriptive).
-SELECT 'erc' AS _source, * FROM (
+SELECT 'erc' AS _source, 'erc' AS _prov, false AS _ak, * FROM (
 WITH erc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/erc/erc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'erc')
@@ -13941,7 +14035,7 @@ UNION ALL
 -- Mapping from CreateERUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over eruk_input (was the
 -- staging table read from s3://openalex-ingest/awards/eruk/eruk_projects.parquet); created_date and updated_date are the run timestamp.
 -- eruk: priority 335, frozen fetch cadence (descriptive).
-SELECT 'eruk' AS _source, * FROM (
+SELECT 'eruk' AS _source, 'eruk' AS _prov, false AS _ak, * FROM (
 WITH eruk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/eruk/eruk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'eruk')
@@ -14034,7 +14128,7 @@ UNION ALL
 -- Mapping from CreateETISETAgAwards.ipynb (origin e22fdf7f): its awards-table SELECT over etis_etag_input (was the
 -- staging table read from s3://openalex-ingest/awards/etis_etag/etis_etag_grants.parquet); created_date and updated_date are the run timestamp.
 -- etis_etag: priority 363, frozen fetch cadence (descriptive).
-SELECT 'etis_etag' AS _source, * FROM (
+SELECT 'etis_etag' AS _source, 'etis_etag' AS _prov, false AS _ak, * FROM (
 WITH etis_etag_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/etis_etag/etis_etag_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'etis_etag')
@@ -14106,7 +14200,7 @@ UNION ALL
 -- Mapping from CreateETISETFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over etis_etf_input (was the
 -- staging table read from s3://openalex-ingest/awards/etis_etf/etis_etf_grants.parquet); created_date and updated_date are the run timestamp.
 -- etis_etf: priority 365, frozen fetch cadence (descriptive).
-SELECT 'etis_etf' AS _source, * FROM (
+SELECT 'etis_etf' AS _source, 'etis_etf' AS _prov, false AS _ak, * FROM (
 WITH etis_etf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/etis_etf/etis_etf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'etis_etf')
@@ -14178,7 +14272,7 @@ UNION ALL
 -- Mapping from CreateFAPEMIGAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fapemig_projetos_contratados_input (was the
 -- staging table read from s3://openalex-ingest/awards/fapemig/fapemig_projetos_contratados.parquet); created_date and updated_date are the run timestamp.
 -- fapemig_projetos_contratados: priority 142, frozen fetch cadence (descriptive).
-SELECT 'fapemig_projetos_contratados' AS _source, * FROM (
+SELECT 'fapemig_projetos_contratados' AS _source, 'fapemig_projetos_contratados' AS _prov, false AS _ak, * FROM (
 WITH fapemig_projetos_contratados_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fapemig/fapemig_projetos_contratados.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fapemig_projetos_contratados')
@@ -14299,7 +14393,7 @@ UNION ALL
 -- Mapping from CreateFAPESPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fapesp_bv_input (was the
 -- staging table read from s3://openalex-ingest/awards/fapesp/fapesp_projects.parquet); created_date and updated_date are the run timestamp.
 -- fapesp_bv: priority 19, frozen fetch cadence (descriptive).
-SELECT 'fapesp_bv' AS _source, * FROM (
+SELECT 'fapesp_bv' AS _source, 'fapesp_bv' AS _prov, false AS _ak, * FROM (
 WITH fapesp_bv_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fapesp/fapesp_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fapesp_bv')
@@ -14441,7 +14535,7 @@ UNION ALL
 -- Mapping from CreateFFGAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ffg_projektdatenbank_input (was the
 -- staging table read from s3://openalex-ingest/awards/ffg/ffg_projects.parquet); created_date and updated_date are the run timestamp.
 -- ffg_projektdatenbank: priority 489, frozen fetch cadence (descriptive).
-SELECT 'ffg_projektdatenbank' AS _source, * FROM (
+SELECT 'ffg_projektdatenbank' AS _source, 'ffg_projektdatenbank' AS _prov, false AS _ak, * FROM (
 WITH ffg_projektdatenbank_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ffg/ffg_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ffg_projektdatenbank')
@@ -14540,7 +14634,7 @@ UNION ALL
 -- Mapping from CreateFieldsMedalAwards.ipynb (origin e22fdf7f): its awards-table SELECT over imu_fields_medal_input (was the
 -- staging table read from s3://openalex-ingest/awards/fields_medal/fields_medal_laureates.parquet); created_date and updated_date are the run timestamp.
 -- imu_fields_medal: priority 50, frozen fetch cadence (descriptive).
-SELECT 'imu_fields_medal' AS _source, * FROM (
+SELECT 'imu_fields_medal' AS _source, 'imu_fields_medal' AS _prov, false AS _ak, * FROM (
 WITH imu_fields_medal_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fields_medal/fields_medal_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'imu_fields_medal')
@@ -14642,7 +14736,7 @@ UNION ALL
 -- Mapping from CreateFINEPFUNTTELAwards.ipynb (origin e22fdf7f): its awards-table SELECT over finep_funttel_input (was the
 -- staging table read from s3://openalex-ingest/awards/finep_funttel/finep_funttel_projects.parquet); created_date and updated_date are the run timestamp.
 -- finep_funttel: priority 154, frozen fetch cadence (descriptive).
-SELECT 'finep_funttel' AS _source, * FROM (
+SELECT 'finep_funttel' AS _source, 'finep_funttel' AS _prov, false AS _ak, * FROM (
 WITH finep_funttel_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/finep_funttel/finep_funttel_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'finep_funttel')
@@ -14770,7 +14864,7 @@ UNION ALL
 -- Mapping from CreateFMFCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fmfc_input (was the
 -- staging table read from s3://openalex-ingest/awards/fmfc/fmfc_projects.parquet); created_date and updated_date are the run timestamp.
 -- fmfc: priority 329, frozen fetch cadence (descriptive).
-SELECT 'fmfc' AS _source, * FROM (
+SELECT 'fmfc' AS _source, 'fmfc' AS _prov, false AS _ak, * FROM (
 WITH fmfc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fmfc/fmfc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fmfc')
@@ -14863,7 +14957,7 @@ UNION ALL
 -- Mapping from CreateFNPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fnp_laureates_input (was the
 -- staging table read from s3://openalex-ingest/awards/fnp/fnp_projects.parquet); created_date and updated_date are the run timestamp.
 -- fnp_laureates: priority 511, frozen fetch cadence (descriptive).
-SELECT 'fnp_laureates' AS _source, * FROM (
+SELECT 'fnp_laureates' AS _source, 'fnp_laureates' AS _prov, false AS _ak, * FROM (
 WITH fnp_laureates_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fnp/fnp_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fnp_laureates')
@@ -14972,7 +15066,7 @@ UNION ALL
 -- Mapping from CreateFNRLuxembourgAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fnr_luxembourg_input (was the
 -- staging table read from s3://openalex-ingest/awards/fnr_luxembourg/fnr_luxembourg_grants.parquet); created_date and updated_date are the run timestamp.
 -- fnr_luxembourg: priority 305, frozen fetch cadence (descriptive).
-SELECT 'fnr_luxembourg' AS _source, * FROM (
+SELECT 'fnr_luxembourg' AS _source, 'fnr_luxembourg' AS _prov, false AS _ak, * FROM (
 WITH fnr_luxembourg_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fnr_luxembourg/fnr_luxembourg_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fnr_luxembourg')
@@ -15065,7 +15159,7 @@ UNION ALL
 -- Mapping from CreateFondationArcAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fondation_arc_input (was the
 -- staging table read from s3://openalex-ingest/awards/fondation_arc/fondation_arc_grants.parquet); created_date and updated_date are the run timestamp.
 -- fondation_arc: priority 332, frozen fetch cadence (descriptive).
-SELECT 'fondation_arc' AS _source, * FROM (
+SELECT 'fondation_arc' AS _source, 'fondation_arc' AS _prov, false AS _ak, * FROM (
 WITH fondation_arc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fondation_arc/fondation_arc_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fondation_arc')
@@ -15158,7 +15252,7 @@ UNION ALL
 -- Mapping from CreateFormasAwards.ipynb (origin e22fdf7f): its awards-table SELECT over formas_input (was the
 -- staging table read from s3://openalex-ingest/awards/formas/formas_projects.parquet); created_date and updated_date are the run timestamp.
 -- formas: priority 16, frozen fetch cadence (descriptive).
-SELECT 'formas' AS _source, * FROM (
+SELECT 'formas' AS _source, 'formas' AS _prov, false AS _ak, * FROM (
 WITH formas_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/formas/formas_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'formas')
@@ -15291,7 +15385,7 @@ UNION ALL
 -- Mapping from CreateForteAwards.ipynb (origin e22fdf7f): its awards-table SELECT over forte_input (was the
 -- staging table read from s3://openalex-ingest/awards/forte/forte_projects.parquet); created_date and updated_date are the run timestamp.
 -- forte: priority 17, frozen fetch cadence (descriptive).
-SELECT 'forte' AS _source, * FROM (
+SELECT 'forte' AS _source, 'forte' AS _prov, false AS _ak, * FROM (
 WITH forte_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/forte/forte_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'forte')
@@ -15388,7 +15482,7 @@ UNION ALL
 -- Mapping from CreateFritzThyssenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fritz_thyssen_fundings_input (was the
 -- staging table read from s3://openalex-ingest/awards/fritz_thyssen/fritz_thyssen_fundings.parquet); created_date and updated_date are the run timestamp.
 -- fritz_thyssen_fundings: priority 117, frozen fetch cadence (descriptive).
-SELECT 'fritz_thyssen_fundings' AS _source, * FROM (
+SELECT 'fritz_thyssen_fundings' AS _source, 'fritz_thyssen_fundings' AS _prov, false AS _ak, * FROM (
 WITH fritz_thyssen_fundings_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fritz_thyssen/fritz_thyssen_fundings.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fritz_thyssen_fundings')
@@ -15519,7 +15613,7 @@ UNION ALL
 -- Mapping from CreateFRQNTAwards.ipynb (origin e22fdf7f): its awards-table SELECT over frqnt_input (was the
 -- staging table read from s3://openalex-ingest/awards/frqnt/frqnt_grants.parquet); created_date and updated_date are the run timestamp.
 -- frqnt: priority 391, frozen fetch cadence (descriptive).
-SELECT 'frqnt' AS _source, * FROM (
+SELECT 'frqnt' AS _source, 'frqnt' AS _prov, false AS _ak, * FROM (
 WITH frqnt_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/frqnt/frqnt_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'frqnt')
@@ -15597,7 +15691,7 @@ UNION ALL
 -- Mapping from CreateFRQSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over frqs_input (was the
 -- staging table read from s3://openalex-ingest/awards/frqs/frqs_grants.parquet); created_date and updated_date are the run timestamp.
 -- frqs: priority 389, frozen fetch cadence (descriptive).
-SELECT 'frqs' AS _source, * FROM (
+SELECT 'frqs' AS _source, 'frqs' AS _prov, false AS _ak, * FROM (
 WITH frqs_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/frqs/frqs_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'frqs')
@@ -15675,7 +15769,7 @@ UNION ALL
 -- Mapping from CreateFRQSCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over frqsc_input (was the
 -- staging table read from s3://openalex-ingest/awards/frqsc/frqsc_grants.parquet); created_date and updated_date are the run timestamp.
 -- frqsc: priority 393, frozen fetch cadence (descriptive).
-SELECT 'frqsc' AS _source, * FROM (
+SELECT 'frqsc' AS _source, 'frqsc' AS _prov, false AS _ak, * FROM (
 WITH frqsc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/frqsc/frqsc_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'frqsc')
@@ -15753,7 +15847,7 @@ UNION ALL
 -- Mapping from CreateFWOAwards.ipynb (origin e22fdf7f): its awards-table SELECT over fwo_fris_input (was the
 -- staging table read from s3://openalex-ingest/awards/fwo/fwo_projects.parquet); created_date and updated_date are the run timestamp.
 -- fwo_fris: priority 167, frozen fetch cadence (descriptive).
-SELECT 'fwo_fris' AS _source, * FROM (
+SELECT 'fwo_fris' AS _source, 'fwo_fris' AS _prov, false AS _ak, * FROM (
 WITH fwo_fris_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fwo/fwo_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fwo_fris')
@@ -15854,7 +15948,7 @@ UNION ALL
 -- Mapping from CreateGACRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over isvavai_cep_input (was the
 -- staging table read from s3://openalex-ingest/awards/gacr/gacr_projects.parquet); created_date and updated_date are the run timestamp.
 -- isvavai_cep: priority 34, frozen fetch cadence (descriptive).
-SELECT 'isvavai_cep' AS _source, * FROM (
+SELECT 'isvavai_cep' AS _source, 'isvavai_cep' AS _prov, false AS _ak, * FROM (
 WITH isvavai_cep_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gacr/gacr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_cep')
@@ -16014,7 +16108,7 @@ UNION ALL
 -- Mapping from CreateGairdnerAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gairdner_sitefinity_input (was the
 -- staging table read from s3://openalex-ingest/awards/gairdner/gairdner_awards.parquet); created_date and updated_date are the run timestamp.
 -- gairdner_sitefinity: priority 62, frozen fetch cadence (descriptive).
-SELECT 'gairdner_sitefinity' AS _source, * FROM (
+SELECT 'gairdner_sitefinity' AS _source, 'gairdner_sitefinity' AS _prov, false AS _ak, * FROM (
 WITH gairdner_sitefinity_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gairdner/gairdner_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gairdner_sitefinity')
@@ -16121,7 +16215,7 @@ UNION ALL
 -- Mapping from CreateGarfieldWestonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over garfield_weston_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/garfield_weston/garfield_weston_grants.parquet); created_date and updated_date are the run timestamp.
 -- garfield_weston_foundation: priority 159, frozen fetch cadence (descriptive).
-SELECT 'garfield_weston_foundation' AS _source, * FROM (
+SELECT 'garfield_weston_foundation' AS _source, 'garfield_weston_foundation' AS _prov, false AS _ak, * FROM (
 WITH garfield_weston_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/garfield_weston/garfield_weston_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'garfield_weston_foundation')
@@ -16222,7 +16316,7 @@ UNION ALL
 -- Mapping from CreateGaussCentreAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gauss_centre_large_scale_input (was the
 -- staging table read from s3://openalex-ingest/awards/gauss_centre/gauss_centre_projects.parquet); created_date and updated_date are the run timestamp.
 -- gauss_centre_large_scale: priority 555, frozen fetch cadence (descriptive).
-SELECT 'gauss_centre_large_scale' AS _source, * FROM (
+SELECT 'gauss_centre_large_scale' AS _source, 'gauss_centre_large_scale' AS _prov, false AS _ak, * FROM (
 WITH gauss_centre_large_scale_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gauss_centre/gauss_centre_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gauss_centre_large_scale')
@@ -16329,7 +16423,7 @@ UNION ALL
 -- Mapping from CreateGeorgiaCTSAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over georgia_ctsa_pilot_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/georgia_ctsa/georgia_ctsa_projects.parquet); created_date and updated_date are the run timestamp.
 -- georgia_ctsa_pilot_grants: priority 515, frozen fetch cadence (descriptive).
-SELECT 'georgia_ctsa_pilot_grants' AS _source, * FROM (
+SELECT 'georgia_ctsa_pilot_grants' AS _source, 'georgia_ctsa_pilot_grants' AS _prov, false AS _ak, * FROM (
 WITH georgia_ctsa_pilot_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/georgia_ctsa/georgia_ctsa_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'georgia_ctsa_pilot_grants')
@@ -16447,7 +16541,7 @@ UNION ALL
 -- Mapping from CreateGerberAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gerber_input (was the
 -- staging table read from s3://openalex-ingest/awards/gerber/gerber_grants.parquet); created_date and updated_date are the run timestamp.
 -- gerber: priority 289, frozen fetch cadence (descriptive).
-SELECT 'gerber' AS _source, * FROM (
+SELECT 'gerber' AS _source, 'gerber' AS _prov, false AS _ak, * FROM (
 WITH gerber_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gerber/gerber_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gerber')
@@ -16540,7 +16634,7 @@ UNION ALL
 -- Mapping from CreateGLAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gla_input (was the
 -- staging table read from s3://openalex-ingest/awards/gla/gla_grants.parquet); created_date and updated_date are the run timestamp.
 -- gla: priority 344, frozen fetch cadence (descriptive).
-SELECT 'gla' AS _source, * FROM (
+SELECT 'gla' AS _source, 'gla' AS _prov, false AS _ak, * FROM (
 WITH gla_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gla/gla_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gla')
@@ -16633,7 +16727,7 @@ UNION ALL
 -- Mapping from CreateGNAMPAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over indam_gnampa_progetti_input (was the
 -- staging table read from s3://openalex-ingest/awards/gnampa/gnampa_projects.parquet); created_date and updated_date are the run timestamp.
 -- indam_gnampa_progetti: priority 557, frozen fetch cadence (descriptive).
-SELECT 'indam_gnampa_progetti' AS _source, * FROM (
+SELECT 'indam_gnampa_progetti' AS _source, 'indam_gnampa_progetti' AS _prov, false AS _ak, * FROM (
 WITH indam_gnampa_progetti_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gnampa/gnampa_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'indam_gnampa_progetti')
@@ -16728,7 +16822,7 @@ UNION ALL
 -- Mapping from CreateGNCSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over indam_gncs_progetti_input (was the
 -- staging table read from s3://openalex-ingest/awards/gncs/gncs_projects.parquet); created_date and updated_date are the run timestamp.
 -- indam_gncs_progetti: priority 558, frozen fetch cadence (descriptive).
-SELECT 'indam_gncs_progetti' AS _source, * FROM (
+SELECT 'indam_gncs_progetti' AS _source, 'indam_gncs_progetti' AS _prov, false AS _ak, * FROM (
 WITH indam_gncs_progetti_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gncs/gncs_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'indam_gncs_progetti')
@@ -16823,7 +16917,7 @@ UNION ALL
 -- Mapping from CreateGoMRIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gomri_input (was the
 -- staging table read from s3://openalex-ingest/awards/gomri/gomri_projects.parquet); created_date and updated_date are the run timestamp.
 -- gomri: priority 331, frozen fetch cadence (descriptive).
-SELECT 'gomri' AS _source, * FROM (
+SELECT 'gomri' AS _source, 'gomri' AS _prov, false AS _ak, * FROM (
 WITH gomri_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gomri/gomri_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gomri')
@@ -16916,7 +17010,7 @@ UNION ALL
 -- Mapping from CreateGruberPrizesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gruber_prizes_input (was the
 -- staging table read from s3://openalex-ingest/awards/gruber_prizes/gruber_prizes_awards.parquet); created_date and updated_date are the run timestamp.
 -- gruber_prizes: priority 85, frozen fetch cadence (descriptive).
-SELECT 'gruber_prizes' AS _source, * FROM (
+SELECT 'gruber_prizes' AS _source, 'gruber_prizes' AS _prov, false AS _ak, * FROM (
 WITH gruber_prizes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gruber_prizes/gruber_prizes_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gruber_prizes')
@@ -17023,7 +17117,7 @@ UNION ALL
 -- Mapping from CreateGuggenheimAwards.ipynb (origin e22fdf7f): its awards-table SELECT over guggenheim_fellowship_input (was the
 -- staging table read from s3://openalex-ingest/awards/guggenheim/guggenheim_fellows.parquet); created_date and updated_date are the run timestamp.
 -- guggenheim_fellowship: priority 163, frozen fetch cadence (descriptive).
-SELECT 'guggenheim_fellowship' AS _source, * FROM (
+SELECT 'guggenheim_fellowship' AS _source, 'guggenheim_fellowship' AS _prov, false AS _ak, * FROM (
 WITH guggenheim_fellowship_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/guggenheim/guggenheim_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'guggenheim_fellowship')
@@ -17125,7 +17219,7 @@ UNION ALL
 -- Mapping from CreateGulbenkianAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gulbenkian_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/gulbenkian/gulbenkian_projects.parquet); created_date and updated_date are the run timestamp.
 -- gulbenkian_projects: priority 114, frozen fetch cadence (descriptive).
-SELECT 'gulbenkian_projects' AS _source, * FROM (
+SELECT 'gulbenkian_projects' AS _source, 'gulbenkian_projects' AS _prov, false AS _ak, * FROM (
 WITH gulbenkian_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gulbenkian/gulbenkian_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gulbenkian_projects')
@@ -17262,7 +17356,7 @@ UNION ALL
 -- Mapping from CreateGuysStThomasAwards.ipynb (origin e22fdf7f): its awards-table SELECT over guys_st_thomas_360giving_input (was the
 -- staging table read from s3://openalex-ingest/awards/guys_st_thomas/guys_st_thomas_grants.parquet); created_date and updated_date are the run timestamp.
 -- guys_st_thomas_360giving: priority 196, frozen fetch cadence (descriptive).
-SELECT 'guys_st_thomas_360giving' AS _source, * FROM (
+SELECT 'guys_st_thomas_360giving' AS _source, 'guys_st_thomas_360giving' AS _prov, false AS _ak, * FROM (
 WITH guys_st_thomas_360giving_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/guys_st_thomas/guys_st_thomas_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'guys_st_thomas_360giving')
@@ -17376,7 +17470,7 @@ UNION ALL
 -- Mapping from CreateGVAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over gva_input (was the
 -- staging table read from s3://openalex-ingest/awards/gva/gva_projects.parquet); created_date and updated_date are the run timestamp.
 -- gva: priority 419, frozen fetch cadence (descriptive).
-SELECT 'gva' AS _source, * FROM (
+SELECT 'gva' AS _source, 'gva' AS _prov, false AS _ak, * FROM (
 WITH gva_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gva/gva_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gva')
@@ -17477,7 +17571,7 @@ UNION ALL
 -- Mapping from CreateHealthFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over health_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/health_foundation/health_foundation_grants.parquet); created_date and updated_date are the run timestamp.
 -- health_foundation: priority 353, frozen fetch cadence (descriptive).
-SELECT 'health_foundation' AS _source, * FROM (
+SELECT 'health_foundation' AS _source, 'health_foundation' AS _prov, false AS _ak, * FROM (
 WITH health_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/health_foundation/health_foundation_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'health_foundation')
@@ -17546,7 +17640,7 @@ UNION ALL
 -- Mapping from CreateHECPakistanAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hec_pakistan_nrpu_input (was the
 -- staging table read from s3://openalex-ingest/awards/hec_pakistan/hec_pakistan_nrpu.parquet); created_date and updated_date are the run timestamp.
 -- hec_pakistan_nrpu: priority 140, frozen fetch cadence (descriptive).
-SELECT 'hec_pakistan_nrpu' AS _source, * FROM (
+SELECT 'hec_pakistan_nrpu' AS _source, 'hec_pakistan_nrpu' AS _prov, false AS _ak, * FROM (
 WITH hec_pakistan_nrpu_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hec_pakistan/hec_pakistan_nrpu.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hec_pakistan_nrpu')
@@ -17692,7 +17786,7 @@ UNION ALL
 -- Mapping from CreateHeinekenPrizesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over heineken_prizes_wp_input (was the
 -- staging table read from s3://openalex-ingest/awards/heineken_prizes/heineken_prizes_laureates.parquet); created_date and updated_date are the run timestamp.
 -- heineken_prizes_wp: priority 128, frozen fetch cadence (descriptive).
-SELECT 'heineken_prizes_wp' AS _source, * FROM (
+SELECT 'heineken_prizes_wp' AS _source, 'heineken_prizes_wp' AS _prov, false AS _ak, * FROM (
 WITH heineken_prizes_wp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/heineken_prizes/heineken_prizes_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'heineken_prizes_wp')
@@ -17803,7 +17897,7 @@ UNION ALL
 -- Mapping from CreateHelmsleyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over helmsley_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/helmsley/helmsley_grants.parquet); created_date and updated_date are the run timestamp.
 -- helmsley_grants: priority 112, frozen fetch cadence (descriptive).
-SELECT 'helmsley_grants' AS _source, * FROM (
+SELECT 'helmsley_grants' AS _source, 'helmsley_grants' AS _prov, false AS _ak, * FROM (
 WITH helmsley_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/helmsley/helmsley_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'helmsley_grants')
@@ -17930,7 +18024,7 @@ UNION ALL
 -- Mapping from CreateHelseSorOstAwards.ipynb (origin e22fdf7f): its awards-table SELECT over helse_sor_ost_tildelinger_input (was the
 -- staging table read from s3://openalex-ingest/awards/helse_sor_ost/helse_sor_ost_projects.parquet); created_date and updated_date are the run timestamp.
 -- helse_sor_ost_tildelinger: priority 527, frozen fetch cadence (descriptive).
-SELECT 'helse_sor_ost_tildelinger' AS _source, * FROM (
+SELECT 'helse_sor_ost_tildelinger' AS _source, 'helse_sor_ost_tildelinger' AS _prov, false AS _ak, * FROM (
 WITH helse_sor_ost_tildelinger_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/helse_sor_ost/helse_sor_ost_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'helse_sor_ost_tildelinger')
@@ -18029,7 +18123,7 @@ UNION ALL
 -- Mapping from CreateHertzAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hertz_facetwp_input (was the
 -- staging table read from s3://openalex-ingest/awards/hertz/hertz_fellows.parquet); created_date and updated_date are the run timestamp.
 -- hertz_facetwp: priority 90, frozen fetch cadence (descriptive).
-SELECT 'hertz_facetwp' AS _source, * FROM (
+SELECT 'hertz_facetwp' AS _source, 'hertz_facetwp' AS _prov, false AS _ak, * FROM (
 WITH hertz_facetwp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hertz/hertz_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hertz_facetwp')
@@ -18132,7 +18226,7 @@ UNION ALL
 -- Mapping from CreateHewlettAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hewlett_facetwp_input (was the
 -- staging table read from s3://openalex-ingest/awards/hewlett/hewlett_grants.parquet); created_date and updated_date are the run timestamp.
 -- hewlett_facetwp: priority 86, frozen fetch cadence (descriptive).
-SELECT 'hewlett_facetwp' AS _source, * FROM (
+SELECT 'hewlett_facetwp' AS _source, 'hewlett_facetwp' AS _prov, false AS _ak, * FROM (
 WITH hewlett_facetwp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hewlett/hewlett_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hewlett_facetwp')
@@ -18242,7 +18336,7 @@ UNION ALL
 -- Mapping from CreateHFRIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hfri_funding_lists_input (was the
 -- staging table read from s3://openalex-ingest/awards/hfri/hfri_projects.parquet); created_date and updated_date are the run timestamp.
 -- hfri_funding_lists: priority 492, frozen fetch cadence (descriptive).
-SELECT 'hfri_funding_lists' AS _source, * FROM (
+SELECT 'hfri_funding_lists' AS _source, 'hfri_funding_lists' AS _prov, false AS _ak, * FROM (
 WITH hfri_funding_lists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hfri/hfri_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hfri_funding_lists')
@@ -18341,7 +18435,7 @@ UNION ALL
 -- Mapping from CreateHFSPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hfsp_awards_listing_input (was the
 -- staging table read from s3://openalex-ingest/awards/hfsp/hfsp_awards.parquet); created_date and updated_date are the run timestamp.
 -- hfsp_awards_listing: priority 124, frozen fetch cadence (descriptive).
-SELECT 'hfsp_awards_listing' AS _source, * FROM (
+SELECT 'hfsp_awards_listing' AS _source, 'hfsp_awards_listing' AS _prov, false AS _ak, * FROM (
 WITH hfsp_awards_listing_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hfsp/hfsp_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hfsp_awards_listing')
@@ -18521,7 +18615,7 @@ UNION ALL
 -- Mapping from CreateHHMIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hhmi_scientist_pages_input (was the
 -- staging table read from s3://openalex-ingest/awards/hhmi/hhmi_investigators.parquet); created_date and updated_date are the run timestamp.
 -- hhmi_scientist_pages: priority 44, frozen fetch cadence (descriptive).
-SELECT 'hhmi_scientist_pages' AS _source, * FROM (
+SELECT 'hhmi_scientist_pages' AS _source, 'hhmi_scientist_pages' AS _prov, false AS _ak, * FROM (
 WITH hhmi_scientist_pages_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hhmi/hhmi_investigators.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hhmi_scientist_pages')
@@ -18658,7 +18752,7 @@ UNION ALL
 -- Mapping from CreateHiltonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hilton_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/hilton/hilton_grants.parquet); created_date and updated_date are the run timestamp.
 -- hilton_foundation: priority 153, frozen fetch cadence (descriptive).
-SELECT 'hilton_foundation' AS _source, * FROM (
+SELECT 'hilton_foundation' AS _source, 'hilton_foundation' AS _prov, false AS _ak, * FROM (
 WITH hilton_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hilton/hilton_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hilton_foundation')
@@ -18761,7 +18855,7 @@ UNION ALL
 -- Mapping from CreateHKITCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hk_itc_itf_input (was the
 -- staging table read from s3://openalex-ingest/awards/hk_itc/hk_itc_projects.parquet); created_date and updated_date are the run timestamp.
 -- hk_itc_itf: priority 197, frozen fetch cadence (descriptive).
-SELECT 'hk_itc_itf' AS _source, * FROM (
+SELECT 'hk_itc_itf' AS _source, 'hk_itc_itf' AS _prov, false AS _ak, * FROM (
 WITH hk_itc_itf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hk_itc/hk_itc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hk_itc_itf')
@@ -18863,7 +18957,7 @@ UNION ALL
 -- Mapping from CreateHMRFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hmrf_input (was the
 -- staging table read from s3://openalex-ingest/awards/hmrf/hmrf_projects.parquet); created_date and updated_date are the run timestamp.
 -- hmrf: priority 322, frozen fetch cadence (descriptive).
-SELECT 'hmrf' AS _source, * FROM (
+SELECT 'hmrf' AS _source, 'hmrf' AS _prov, false AS _ak, * FROM (
 WITH hmrf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hmrf/hmrf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hmrf')
@@ -18957,7 +19051,7 @@ UNION ALL
 -- Mapping from CreateHolbergAwards.ipynb (origin e22fdf7f): its awards-table SELECT over holberg_wp_rest_input (was the
 -- staging table read from s3://openalex-ingest/awards/holberg/holberg_laureates.parquet); created_date and updated_date are the run timestamp.
 -- holberg_wp_rest: priority 78, frozen fetch cadence (descriptive).
-SELECT 'holberg_wp_rest' AS _source, * FROM (
+SELECT 'holberg_wp_rest' AS _source, 'holberg_wp_rest' AS _prov, false AS _ak, * FROM (
 WITH holberg_wp_rest_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/holberg/holberg_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'holberg_wp_rest')
@@ -19063,7 +19157,7 @@ UNION ALL
 -- Mapping from CreateHRBIrelandAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hrb_ireland_input (was the
 -- staging table read from s3://openalex-ingest/awards/hrb_ireland/hrb_ireland_grants.parquet); created_date and updated_date are the run timestamp.
 -- hrb_ireland: priority 373, frozen fetch cadence (descriptive).
-SELECT 'hrb_ireland' AS _source, * FROM (
+SELECT 'hrb_ireland' AS _source, 'hrb_ireland' AS _prov, false AS _ak, * FROM (
 WITH hrb_ireland_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hrb_ireland/hrb_ireland_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hrb_ireland')
@@ -19155,7 +19249,7 @@ UNION ALL
 -- Mapping from CreateHRCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hrc_research_repository_input (was the
 -- staging table read from s3://openalex-ingest/awards/hrc_nz/hrc_nz_projects.parquet); created_date and updated_date are the run timestamp.
 -- hrc_research_repository: priority 204, frozen fetch cadence (descriptive).
-SELECT 'hrc_research_repository' AS _source, * FROM (
+SELECT 'hrc_research_repository' AS _source, 'hrc_research_repository' AS _prov, false AS _ak, * FROM (
 WITH hrc_research_repository_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hrc_nz/hrc_nz_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hrc_research_repository')
@@ -19286,7 +19380,7 @@ UNION ALL
 -- Mapping from CreateHRSAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hrsa_data_warehouse_input (was the
 -- staging table read from s3://openalex-ingest/awards/hrsa/hrsa_projects.parquet); created_date and updated_date are the run timestamp.
 -- hrsa_data_warehouse: priority 57, frozen fetch cadence (descriptive).
-SELECT 'hrsa_data_warehouse' AS _source, * FROM (
+SELECT 'hrsa_data_warehouse' AS _source, 'hrsa_data_warehouse' AS _prov, false AS _ak, * FROM (
 WITH hrsa_data_warehouse_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hrsa/hrsa_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hrsa_data_warehouse')
@@ -19423,7 +19517,7 @@ UNION ALL
 -- Mapping from CreateHRZZAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hrzz_input (was the
 -- staging table read from s3://openalex-ingest/awards/hrzz/hrzz_grants.parquet); created_date and updated_date are the run timestamp.
 -- hrzz: priority 355, frozen fetch cadence (descriptive).
-SELECT 'hrzz' AS _source, * FROM (
+SELECT 'hrzz' AS _source, 'hrzz' AS _prov, false AS _ak, * FROM (
 WITH hrzz_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hrzz/hrzz_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hrzz')
@@ -19515,7 +19609,7 @@ UNION ALL
 -- Mapping from CreateHSCNIPHAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hscni_rd_portfolio_input (was the
 -- staging table read from s3://openalex-ingest/awards/hscni_pha/hscni_pha_projects.parquet); created_date and updated_date are the run timestamp.
 -- hscni_rd_portfolio: priority 501, frozen fetch cadence (descriptive).
-SELECT 'hscni_rd_portfolio' AS _source, * FROM (
+SELECT 'hscni_rd_portfolio' AS _source, 'hscni_rd_portfolio' AS _prov, false AS _ak, * FROM (
 WITH hscni_rd_portfolio_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hscni_pha/hscni_pha_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hscni_rd_portfolio')
@@ -19618,7 +19712,7 @@ UNION ALL
 -- Mapping from CreateHumboldtAwards.ipynb (origin e22fdf7f): its awards-table SELECT over humboldt_input (was the
 -- staging table read from s3://openalex-ingest/awards/humboldt/humboldt_grants.parquet); created_date and updated_date are the run timestamp.
 -- humboldt: priority 383, frozen fetch cadence (descriptive).
-SELECT 'humboldt' AS _source, * FROM (
+SELECT 'humboldt' AS _source, 'humboldt' AS _prov, false AS _ak, * FROM (
 WITH humboldt_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/humboldt/humboldt_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'humboldt')
@@ -19696,7 +19790,7 @@ UNION ALL
 -- Mapping from CreateHunanNSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over hunan_nsf_input (was the
 -- staging table read from s3://openalex-ingest/awards/hunan_nsf/hunan_nsf_projects.parquet); created_date and updated_date are the run timestamp.
 -- hunan_nsf: priority 453, frozen fetch cadence (descriptive).
-SELECT 'hunan_nsf' AS _source, * FROM (
+SELECT 'hunan_nsf' AS _source, 'hunan_nsf' AS _prov, false AS _ak, * FROM (
 WITH hunan_nsf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hunan_nsf/hunan_nsf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hunan_nsf')
@@ -19836,7 +19930,7 @@ UNION ALL
 -- Mapping from CreateIADBScitechAwards.ipynb (origin e22fdf7f): its awards-table SELECT over iadb_project_search_scitech_input (was the
 -- staging table read from s3://openalex-ingest/awards/iadb_scitech/iadb_scitech_projects.parquet); created_date and updated_date are the run timestamp.
 -- iadb_project_search_scitech: priority 156, frozen fetch cadence (descriptive).
-SELECT 'iadb_project_search_scitech' AS _source, * FROM (
+SELECT 'iadb_project_search_scitech' AS _source, 'iadb_project_search_scitech' AS _prov, false AS _ak, * FROM (
 WITH iadb_project_search_scitech_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iadb_scitech/iadb_scitech_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'iadb_project_search_scitech')
@@ -19958,7 +20052,7 @@ UNION ALL
 -- Mapping from CreateICMRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over icmr_approved_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/icmr/icmr_projects.parquet); created_date and updated_date are the run timestamp.
 -- icmr_approved_projects: priority 206, frozen fetch cadence (descriptive).
-SELECT 'icmr_approved_projects' AS _source, * FROM (
+SELECT 'icmr_approved_projects' AS _source, 'icmr_approved_projects' AS _prov, false AS _ak, * FROM (
 WITH icmr_approved_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/icmr/icmr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'icmr_approved_projects')
@@ -20067,7 +20161,7 @@ UNION ALL
 -- Mapping from CreateIESAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ies_official_input (was the
 -- staging table read from s3://openalex-ingest/awards/ies/ies_awards.parquet); created_date and updated_date are the run timestamp.
 -- ies_official: priority 61, frozen fetch cadence (descriptive).
-SELECT 'ies_official' AS _source, * FROM (
+SELECT 'ies_official' AS _source, 'ies_official' AS _prov, false AS _ak, * FROM (
 WITH ies_official_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ies/ies_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ies_official')
@@ -20193,7 +20287,7 @@ UNION ALL
 -- Mapping from CreateIFAUAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ifau_input (was the
 -- staging table read from s3://openalex-ingest/awards/ifau/ifau_grants.parquet); created_date and updated_date are the run timestamp.
 -- ifau: priority 338, frozen fetch cadence (descriptive).
-SELECT 'ifau' AS _source, * FROM (
+SELECT 'ifau' AS _source, 'ifau' AS _prov, false AS _ak, * FROM (
 WITH ifau_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ifau/ifau_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ifau')
@@ -20291,7 +20385,7 @@ UNION ALL
 -- Mapping from CreateIketaniAwards.ipynb (origin e22fdf7f): its awards-table SELECT over iketani_grants_search_input (was the
 -- staging table read from s3://openalex-ingest/awards/iketani/iketani_projects.parquet); created_date and updated_date are the run timestamp.
 -- iketani_grants_search: priority 571, frozen fetch cadence (descriptive).
-SELECT 'iketani_grants_search' AS _source, * FROM (
+SELECT 'iketani_grants_search' AS _source, 'iketani_grants_search' AS _prov, false AS _ak, * FROM (
 WITH iketani_grants_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iketani/iketani_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'iketani_grants_search')
@@ -20382,7 +20476,7 @@ UNION ALL
 -- Mapping from CreateIMLSAwards.ipynb (origin e22fdf7f): its awards-table SELECT over imls_awarded_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/imls/imls_projects.parquet); created_date and updated_date are the run timestamp.
 -- imls_awarded_grants: priority 536, frozen fetch cadence (descriptive).
-SELECT 'imls_awarded_grants' AS _source, * FROM (
+SELECT 'imls_awarded_grants' AS _source, 'imls_awarded_grants' AS _prov, false AS _ak, * FROM (
 WITH imls_awarded_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/imls/imls_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'imls_awarded_grants')
@@ -20471,7 +20565,7 @@ UNION ALL
 -- Mapping from CreateINCaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over inca_input (was the
 -- staging table read from s3://openalex-ingest/awards/inca/inca_grants.parquet); created_date and updated_date are the run timestamp.
 -- inca: priority 228, frozen fetch cadence (descriptive).
-SELECT 'inca' AS _source, * FROM (
+SELECT 'inca' AS _source, 'inca' AS _prov, false AS _ak, * FROM (
 WITH inca_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/inca/inca_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'inca')
@@ -20549,7 +20643,7 @@ UNION ALL
 -- Mapping from CreateINdAMAwards.ipynb (origin e22fdf7f): its awards-table SELECT over indam_cofund_fellows_input (was the
 -- staging table read from s3://openalex-ingest/awards/indam/indam_projects.parquet); created_date and updated_date are the run timestamp.
 -- indam_cofund_fellows: priority 556, frozen fetch cadence (descriptive).
-SELECT 'indam_cofund_fellows' AS _source, * FROM (
+SELECT 'indam_cofund_fellows' AS _source, 'indam_cofund_fellows' AS _prov, false AS _ak, * FROM (
 WITH indam_cofund_fellows_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/indam/indam_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'indam_cofund_fellows')
@@ -20645,7 +20739,7 @@ UNION ALL
 -- Mapping from CreateIndiaAllianceAwards.ipynb (origin e22fdf7f): its awards-table SELECT over india_alliance_europepmc_grist_input (was the
 -- staging table read from s3://openalex-ingest/awards/india_alliance/india_alliance_projects.parquet); created_date and updated_date are the run timestamp.
 -- india_alliance_europepmc_grist: priority 543, frozen fetch cadence (descriptive).
-SELECT 'india_alliance_europepmc_grist' AS _source, * FROM (
+SELECT 'india_alliance_europepmc_grist' AS _source, 'india_alliance_europepmc_grist' AS _prov, false AS _ak, * FROM (
 WITH india_alliance_europepmc_grist_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/india_alliance/india_alliance_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'india_alliance_europepmc_grist')
@@ -20749,7 +20843,7 @@ UNION ALL
 -- Mapping from CreateInnovateUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over innovate_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/innovateuk/innovateuk_projects.parquet); created_date and updated_date are the run timestamp.
 -- innovate_uk: priority 28, frozen fetch cadence (descriptive).
-SELECT 'innovate_uk' AS _source, * FROM (
+SELECT 'innovate_uk' AS _source, 'innovate_uk' AS _prov, false AS _ak, * FROM (
 WITH innovate_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/innovateuk/innovateuk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'innovate_uk')
@@ -20890,7 +20984,7 @@ UNION ALL
 -- Mapping from CreateInternationalBiologyPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over international_biology_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/international_biology_prize/international_biology_prize_recipients.parquet); created_date and updated_date are the run timestamp.
 -- international_biology_prize: priority 127, frozen fetch cadence (descriptive).
-SELECT 'international_biology_prize' AS _source, * FROM (
+SELECT 'international_biology_prize' AS _source, 'international_biology_prize' AS _prov, false AS _ak, * FROM (
 WITH international_biology_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/international_biology_prize/international_biology_prize_recipients.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'international_biology_prize')
@@ -21001,7 +21095,7 @@ UNION ALL
 -- Mapping from CreateIrishCancerSocietyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over irish_cancer_society_input (was the
 -- staging table read from s3://openalex-ingest/awards/irish_cancer_society/irish_cancer_society_grants.parquet); created_date and updated_date are the run timestamp.
 -- irish_cancer_society: priority 319, frozen fetch cadence (descriptive).
-SELECT 'irish_cancer_society' AS _source, * FROM (
+SELECT 'irish_cancer_society' AS _source, 'irish_cancer_society' AS _prov, false AS _ak, * FROM (
 WITH irish_cancer_society_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/irish_cancer_society/irish_cancer_society_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'irish_cancer_society')
@@ -21094,7 +21188,7 @@ UNION ALL
 -- Mapping from CreateIrishResearchCouncilAwards.ipynb (origin e22fdf7f): its awards-table SELECT over irc_awardees_database_input (was the
 -- staging table read from s3://openalex-ingest/awards/irish_research_council/irish_research_council_projects.parquet); created_date and updated_date are the run timestamp.
 -- irc_awardees_database: priority 490, frozen fetch cadence (descriptive).
-SELECT 'irc_awardees_database' AS _source, * FROM (
+SELECT 'irc_awardees_database' AS _source, 'irc_awardees_database' AS _prov, false AS _ak, * FROM (
 WITH irc_awardees_database_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/irish_research_council/irish_research_council_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'irc_awardees_database')
@@ -21195,7 +21289,7 @@ UNION ALL
 -- Mapping from CreateISCIIIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over portal_fis_isciii_input (was the
 -- staging table read from s3://openalex-ingest/awards/isciii/isciii_projects.parquet); created_date and updated_date are the run timestamp.
 -- portal_fis_isciii: priority 33, frozen fetch cadence (descriptive).
-SELECT 'portal_fis_isciii' AS _source, * FROM (
+SELECT 'portal_fis_isciii' AS _source, 'portal_fis_isciii' AS _prov, false AS _ak, * FROM (
 WITH portal_fis_isciii_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/isciii/isciii_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'portal_fis_isciii')
@@ -21327,7 +21421,7 @@ UNION ALL
 -- Mapping from CreateISFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over isf_grant_search_input (was the
 -- staging table read from s3://openalex-ingest/awards/isf/isf_grants.parquet); created_date and updated_date are the run timestamp.
 -- isf_grant_search: priority 146, frozen fetch cadence (descriptive).
-SELECT 'isf_grant_search' AS _source, * FROM (
+SELECT 'isf_grant_search' AS _source, 'isf_grant_search' AS _prov, false AS _ak, * FROM (
 WITH isf_grant_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/isf/isf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isf_grant_search')
@@ -21475,7 +21569,7 @@ UNION ALL
 -- Mapping from CreateITFHongKongAwards.ipynb (origin e22fdf7f): its awards-table SELECT over itf_hk_input (was the
 -- staging table read from s3://openalex-ingest/awards/itf_hk/itf_hk_grants.parquet); created_date and updated_date are the run timestamp.
 -- itf_hk: priority 371, frozen fetch cadence (descriptive).
-SELECT 'itf_hk' AS _source, * FROM (
+SELECT 'itf_hk' AS _source, 'itf_hk' AS _prov, false AS _ak, * FROM (
 WITH itf_hk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/itf_hk/itf_hk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'itf_hk')
@@ -21547,7 +21641,7 @@ UNION ALL
 -- Mapping from CreateJaneAatosErkkoAwards.ipynb (origin e22fdf7f): its awards-table SELECT over jaes_donations_granted_input (was the
 -- staging table read from s3://openalex-ingest/awards/jaes/jaes_projects.parquet); created_date and updated_date are the run timestamp.
 -- jaes_donations_granted: priority 525, frozen fetch cadence (descriptive).
-SELECT 'jaes_donations_granted' AS _source, * FROM (
+SELECT 'jaes_donations_granted' AS _source, 'jaes_donations_granted' AS _prov, false AS _ak, * FROM (
 WITH jaes_donations_granted_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/jaes/jaes_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'jaes_donations_granted')
@@ -21653,7 +21747,7 @@ UNION ALL
 -- Mapping from CreateJapanPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over japan_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/japan_prize/japan_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- japan_prize: priority 65, frozen fetch cadence (descriptive).
-SELECT 'japan_prize' AS _source, * FROM (
+SELECT 'japan_prize' AS _source, 'japan_prize' AS _prov, false AS _ak, * FROM (
 WITH japan_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/japan_prize/japan_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'japan_prize')
@@ -21783,7 +21877,7 @@ UNION ALL
 -- Mapping from CreateJSMFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over jsmf_input (was the
 -- staging table read from s3://openalex-ingest/awards/jsmf/jsmf_grants.parquet); created_date and updated_date are the run timestamp.
 -- jsmf: priority 245, frozen fetch cadence (descriptive).
-SELECT 'jsmf' AS _source, * FROM (
+SELECT 'jsmf' AS _source, 'jsmf' AS _prov, false AS _ak, * FROM (
 WITH jsmf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/jsmf/jsmf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'jsmf')
@@ -21876,7 +21970,7 @@ UNION ALL
 -- Mapping from CreateKauffmanAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kauffman_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/kauffman/kauffman_grants.parquet); created_date and updated_date are the run timestamp.
 -- kauffman_foundation: priority 139, frozen fetch cadence (descriptive).
-SELECT 'kauffman_foundation' AS _source, * FROM (
+SELECT 'kauffman_foundation' AS _source, 'kauffman_foundation' AS _prov, false AS _ak, * FROM (
 WITH kauffman_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kauffman/kauffman_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kauffman_foundation')
@@ -21983,7 +22077,7 @@ UNION ALL
 -- Mapping from CreateKavliPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kavli_nextdata_input (was the
 -- staging table read from s3://openalex-ingest/awards/kavli/kavli_laureates.parquet); created_date and updated_date are the run timestamp.
 -- kavli_nextdata: priority 49, frozen fetch cadence (descriptive).
-SELECT 'kavli_nextdata' AS _source, * FROM (
+SELECT 'kavli_nextdata' AS _source, 'kavli_nextdata' AS _prov, false AS _ak, * FROM (
 WITH kavli_nextdata_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kavli/kavli_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kavli_nextdata')
@@ -22076,7 +22170,7 @@ UNION ALL
 -- Mapping from CreateKeckAwards.ipynb (origin e22fdf7f): its awards-table SELECT over keck_input (was the
 -- staging table read from s3://openalex-ingest/awards/keck/keck_grants.parquet); created_date and updated_date are the run timestamp.
 -- keck: priority 349, frozen fetch cadence (descriptive).
-SELECT 'keck' AS _source, * FROM (
+SELECT 'keck' AS _source, 'keck' AS _prov, false AS _ak, * FROM (
 WITH keck_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/keck/keck_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'keck')
@@ -22169,7 +22263,7 @@ UNION ALL
 -- Mapping from CreateKeioMedicalSciencePrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over keio_medical_science_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/keio_medical_science_prize/keio_medical_science_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- keio_medical_science_prize: priority 125, frozen fetch cadence (descriptive).
-SELECT 'keio_medical_science_prize' AS _source, * FROM (
+SELECT 'keio_medical_science_prize' AS _source, 'keio_medical_science_prize' AS _prov, false AS _ak, * FROM (
 WITH keio_medical_science_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/keio_medical_science_prize/keio_medical_science_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'keio_medical_science_prize')
@@ -22305,7 +22399,7 @@ UNION ALL
 -- Mapping from CreateKidneyCureAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kidneycure_recipients_input (was the
 -- staging table read from s3://openalex-ingest/awards/kidneycure/kidneycure_projects.parquet); created_date and updated_date are the run timestamp.
 -- kidneycure_recipients: priority 567, frozen fetch cadence (descriptive).
-SELECT 'kidneycure_recipients' AS _source, * FROM (
+SELECT 'kidneycure_recipients' AS _source, 'kidneycure_recipients' AS _prov, false AS _ak, * FROM (
 WITH kidneycure_recipients_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kidneycure/kidneycure_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kidneycure_recipients')
@@ -22406,7 +22500,7 @@ UNION ALL
 -- Mapping from CreateKingFaisalPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over king_faisal_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/king_faisal_prize/king_faisal_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- king_faisal_prize: priority 87, frozen fetch cadence (descriptive).
-SELECT 'king_faisal_prize' AS _source, * FROM (
+SELECT 'king_faisal_prize' AS _source, 'king_faisal_prize' AS _prov, false AS _ak, * FROM (
 WITH king_faisal_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/king_faisal_prize/king_faisal_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'king_faisal_prize')
@@ -22531,7 +22625,7 @@ UNION ALL
 -- Mapping from CreateKirbyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kirby_recent_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/kirby/kirby_recent_grants.parquet); created_date and updated_date are the run timestamp.
 -- kirby_recent_grants: priority 164, frozen fetch cadence (descriptive).
-SELECT 'kirby_recent_grants' AS _source, * FROM (
+SELECT 'kirby_recent_grants' AS _source, 'kirby_recent_grants' AS _prov, false AS _ak, * FROM (
 WITH kirby_recent_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kirby/kirby_recent_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kirby_recent_grants')
@@ -22674,7 +22768,7 @@ UNION ALL
 -- Mapping from CreateKlingensteinSimonsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over klingenstein_simons_input (was the
 -- staging table read from s3://openalex-ingest/awards/klingenstein_simons/klingenstein_simons_fellows.parquet); created_date and updated_date are the run timestamp.
 -- klingenstein_simons: priority 147, frozen fetch cadence (descriptive).
-SELECT 'klingenstein_simons' AS _source, * FROM (
+SELECT 'klingenstein_simons' AS _source, 'klingenstein_simons' AS _prov, false AS _ak, * FROM (
 WITH klingenstein_simons_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/klingenstein_simons/klingenstein_simons_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'klingenstein_simons')
@@ -22778,7 +22872,7 @@ UNION ALL
 -- Mapping from CreateKWFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kwf_input (was the
 -- staging table read from s3://openalex-ingest/awards/kwf/kwf_grants.parquet); created_date and updated_date are the run timestamp.
 -- kwf: priority 359, frozen fetch cadence (descriptive).
-SELECT 'kwf' AS _source, * FROM (
+SELECT 'kwf' AS _source, 'kwf' AS _prov, false AS _ak, * FROM (
 WITH kwf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kwf/kwf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kwf')
@@ -22870,7 +22964,7 @@ UNION ALL
 -- Mapping from CreateKyotoPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kyoto_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/kyoto_prize/kyoto_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- kyoto_prize: priority 70, frozen fetch cadence (descriptive).
-SELECT 'kyoto_prize' AS _source, * FROM (
+SELECT 'kyoto_prize' AS _source, 'kyoto_prize' AS _prov, false AS _ak, * FROM (
 WITH kyoto_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/kyoto_prize/kyoto_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kyoto_prize')
@@ -23002,8 +23096,51 @@ incoming AS (
 )
 SELECT * FROM incoming)
 ),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = 2
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_incoming WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM baseline_slice WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
 baseline AS (
-    SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 2
+    SELECT k.*, CASE WHEN k._b_by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64(to_json(named_struct('display_name', rtrim(b.display_name), 'description', rtrim(b.description), 'funder_award_id', rtrim(b.funder_award_id), 'currency', rtrim(b.currency), 'funding_type', rtrim(b.funding_type), 'funder_scheme', rtrim(b.funder_scheme), 'provenance', rtrim(b.provenance), 'landing_page_url', rtrim(b.landing_page_url), 'doi', rtrim(b.doi), 'works_api_url', rtrim(b.works_api_url), 'funder_id', b.funder_id, 'amount', b.amount, 'start_date', b.start_date, 'end_date', b.end_date, 'start_year', b.start_year, 'end_year', b.end_year, 'lead_investigator', b.lead_investigator, 'co_lead_investigator', b.co_lead_investigator, 'investigators', b.investigators)))) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))) = bi._h, false) DESC, xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))), to_json(i.funder), i.created_date, i.updated_date) = 1)
+),
+keyed AS (
+    SELECT k.*, CASE WHEN k._by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
 -- Existing funder structs are frozen independently of other payload changes.
@@ -23056,13 +23193,13 @@ compared AS (
          CAST(coalesce(size(b.investigators) > 0, false) AS INT) - CAST(coalesce(size(i.investigators) > 0, false) AS INT),
          CAST(nullif(trim(b.landing_page_url), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.landing_page_url), '') IS NOT NULL AS INT),
          CAST(nullif(trim(b.doi), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.doi), '') IS NOT NULL AS INT)) END AS _gate
-    FROM awards_incoming i LEFT JOIN baseline b
-      ON b.provenance = i._source AND b.priority = i.priority
-     AND i.funder_id <=> b.funder_id
-     AND lower(i.funder_award_id) <=> lower(b.funder_award_id)
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
 )
 SELECT
     _source,
+    _prov,
+    _ak,
     CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
     CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
@@ -23088,6 +23225,11 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
     CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
     CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
     _gate
 FROM compared;
 
@@ -23097,35 +23239,51 @@ FROM compared;
 -- frozen before MERGE (views themselves are lazy).
 SET VAR awards_results = concat(session.awards_results, (
 WITH s AS (SELECT * FROM awards_sources WHERE chunk = 2),
-bl AS (SELECT b.* FROM awards_baseline b LEFT SEMI JOIN s ON s.source = b.provenance),
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_candidate_2 WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM (SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority) WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, lower(funder_award_id) award_key, count(*) n,
+ SELECT _source, funder_id, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
- count_if(funder_id IS NULL OR funder_award_id IS NULL OR trim(funder_award_id) = ''
- OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  sum(_gate[0]) lead_changed, sum(_gate[1]) institution_changed, sum(_gate[2]) lost_title, sum(_gate[3]) lost_description, sum(_gate[4]) lost_amount, sum(_gate[5]) lost_currency, sum(_gate[6]) lost_funding_type, sum(_gate[7]) lost_scheme, sum(_gate[8]) lost_start_date, sum(_gate[9]) lost_end_date, sum(_gate[10]) lost_start_year, sum(_gate[11]) lost_end_year, sum(_gate[12]) lost_lead, sum(_gate[13]) lost_lead_given_name, sum(_gate[14]) lost_lead_orcid, sum(_gate[15]) lost_institution, sum(_gate[16]) lost_institution_country, sum(_gate[17]) lost_institution_ids, sum(_gate[18]) lost_co_lead, sum(_gate[19]) lost_investigators, sum(_gate[20]) lost_landing_page_url, sum(_gate[21]) lost_doi
- FROM awards_candidate_2 JOIN s ON s.source = _source GROUP BY _source, funder_id, lower(funder_award_id)
+ FROM awards_candidate_2 c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  sum(lead_changed) lead_changed, sum(institution_changed) institution_changed, sum(lost_title) lost_title, sum(lost_description) lost_description, sum(lost_amount) lost_amount, sum(lost_currency) lost_currency, sum(lost_funding_type) lost_funding_type, sum(lost_scheme) lost_scheme, sum(lost_start_date) lost_start_date, sum(lost_end_date) lost_end_date, sum(lost_start_year) lost_start_year, sum(lost_end_year) lost_end_year, sum(lost_lead) lost_lead, sum(lost_lead_given_name) lost_lead_given_name, sum(lost_lead_orcid) lost_lead_orcid, sum(lost_institution) lost_institution, sum(lost_institution_country) lost_institution_country, sum(lost_institution_ids) lost_institution_ids, sum(lost_co_lead) lost_co_lead, sum(lost_investigators) lost_investigators, sum(lost_landing_page_url) lost_landing_page_url, sum(lost_doi) lost_doi FROM k GROUP BY _source),
-prev AS (SELECT provenance, count(*) rows_prev FROM bl GROUP BY provenance),
-gone AS (SELECT b.provenance, b.funder_id, lower(b.funder_award_id) award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b.provenance AND b.funder_id = k.funder_id AND lower(b.funder_award_id) = k.award_key),
-retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
 -- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g.provenance, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0 GROUP BY g.provenance),
-dup_prev AS (SELECT provenance, count(*) n FROM (SELECT provenance, funder_id, lower(funder_award_id) FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY provenance),
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
  coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
  coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
  coalesce(c.lead_changed, 0) lead_changed, coalesce(c.institution_changed, 0) institution_changed, coalesce(c.lost_title, 0) lost_title, coalesce(c.lost_description, 0) lost_description, coalesce(c.lost_amount, 0) lost_amount, coalesce(c.lost_currency, 0) lost_currency, coalesce(c.lost_funding_type, 0) lost_funding_type, coalesce(c.lost_scheme, 0) lost_scheme, coalesce(c.lost_start_date, 0) lost_start_date, coalesce(c.lost_end_date, 0) lost_end_date, coalesce(c.lost_start_year, 0) lost_start_year, coalesce(c.lost_end_year, 0) lost_end_year, coalesce(c.lost_lead, 0) lost_lead, coalesce(c.lost_lead_given_name, 0) lost_lead_given_name, coalesce(c.lost_lead_orcid, 0) lost_lead_orcid, coalesce(c.lost_institution, 0) lost_institution, coalesce(c.lost_institution_country, 0) lost_institution_country, coalesce(c.lost_institution_ids, 0) lost_institution_ids, coalesce(c.lost_co_lead, 0) lost_co_lead, coalesce(c.lost_investigators, 0) lost_investigators, coalesce(c.lost_landing_page_url, 0) lost_landing_page_url, coalesce(c.lost_doi, 0) lost_doi
- FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p.provenance = s.source
- LEFT JOIN retained r ON r.provenance = s.source LEFT JOIN dup_prev dp ON dp.provenance = s.source
- LEFT JOIN moved mv ON mv.provenance = s.source
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
 ),
 -- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
 -- held when a field's fill on the rows it shares with raw drops more than 5 points, or when leads or institutions
@@ -23183,7 +23341,7 @@ WITH awards_incoming AS (
 -- Mapping from CreateLaskerAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lasker_wp_input (was the
 -- staging table read from s3://openalex-ingest/awards/lasker/lasker_awards.parquet); created_date and updated_date are the run timestamp.
 -- lasker_wp: priority 48, frozen fetch cadence (descriptive).
-SELECT 'lasker_wp' AS _source, * FROM (
+SELECT 'lasker_wp' AS _source, 'lasker_wp' AS _prov, false AS _ak, * FROM (
 WITH lasker_wp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lasker/lasker_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lasker_wp')
@@ -23278,7 +23436,7 @@ UNION ALL
 -- Mapping from CreateLCRFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lcrf_input (was the
 -- staging table read from s3://openalex-ingest/awards/lcrf/lcrf_grants.parquet); created_date and updated_date are the run timestamp.
 -- lcrf: priority 334, frozen fetch cadence (descriptive).
-SELECT 'lcrf' AS _source, * FROM (
+SELECT 'lcrf' AS _source, 'lcrf' AS _prov, false AS _ak, * FROM (
 WITH lcrf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lcrf/lcrf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lcrf')
@@ -23371,7 +23529,7 @@ UNION ALL
 -- Mapping from CreateLeducqAwards.ipynb (origin e22fdf7f): its awards-table SELECT over leducq_website_input (was the
 -- staging table read from s3://openalex-ingest/awards/leducq/leducq_projects.parquet); created_date and updated_date are the run timestamp.
 -- leducq_website: priority 491, frozen fetch cadence (descriptive).
-SELECT 'leducq_website' AS _source, * FROM (
+SELECT 'leducq_website' AS _source, 'leducq_website' AS _prov, false AS _ak, * FROM (
 WITH leducq_website_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/leducq/leducq_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'leducq_website')
@@ -23474,7 +23632,7 @@ UNION ALL
 -- Mapping from CreateLemelsonMITAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lemelson_mit_input (was the
 -- staging table read from s3://openalex-ingest/awards/lemelson_mit/lemelson_mit_awards.parquet); created_date and updated_date are the run timestamp.
 -- lemelson_mit: priority 103, frozen fetch cadence (descriptive).
-SELECT 'lemelson_mit' AS _source, * FROM (
+SELECT 'lemelson_mit' AS _source, 'lemelson_mit' AS _prov, false AS _ak, * FROM (
 WITH lemelson_mit_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lemelson_mit/lemelson_mit_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lemelson_mit')
@@ -23577,7 +23735,7 @@ UNION ALL
 -- Mapping from CreateLettenPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over letten_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/letten_prize/letten_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- letten_prize: priority 176, frozen fetch cadence (descriptive).
-SELECT 'letten_prize' AS _source, * FROM (
+SELECT 'letten_prize' AS _source, 'letten_prize' AS _prov, false AS _ak, * FROM (
 WITH letten_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/letten_prize/letten_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'letten_prize')
@@ -23714,7 +23872,7 @@ UNION ALL
 -- Mapping from CreateListerAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lister_input (was the
 -- staging table read from s3://openalex-ingest/awards/lister/lister_fellowships.parquet); created_date and updated_date are the run timestamp.
 -- lister: priority 255, frozen fetch cadence (descriptive).
-SELECT 'lister' AS _source, * FROM (
+SELECT 'lister' AS _source, 'lister' AS _prov, false AS _ak, * FROM (
 WITH lister_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lister/lister_fellowships.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lister')
@@ -23807,7 +23965,7 @@ UNION ALL
 -- Mapping from CreateLloydsRegisterAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lloyds_register_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/lloyds_register/lloyds_register_grants.parquet); created_date and updated_date are the run timestamp.
 -- lloyds_register_foundation: priority 157, frozen fetch cadence (descriptive).
-SELECT 'lloyds_register_foundation' AS _source, * FROM (
+SELECT 'lloyds_register_foundation' AS _source, 'lloyds_register_foundation' AS _prov, false AS _ak, * FROM (
 WITH lloyds_register_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lloyds_register/lloyds_register_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lloyds_register_foundation')
@@ -23908,7 +24066,7 @@ UNION ALL
 -- Mapping from CreateLMTAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lmt_spektras_input (was the
 -- staging table read from s3://openalex-ingest/awards/lmt/lmt_projects.parquet); created_date and updated_date are the run timestamp.
 -- lmt_spektras: priority 486, frozen fetch cadence (descriptive).
-SELECT 'lmt_spektras' AS _source, * FROM (
+SELECT 'lmt_spektras' AS _source, 'lmt_spektras' AS _prov, false AS _ak, * FROM (
 WITH lmt_spektras_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lmt/lmt_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lmt_spektras')
@@ -24004,7 +24162,7 @@ UNION ALL
 -- Mapping from CreateLouisianaBoRSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over la_borsf_rcs_input (was the
 -- staging table read from s3://openalex-ingest/awards/la_borsf_rcs/la_borsf_rcs_projects.parquet); created_date and updated_date are the run timestamp.
 -- la_borsf_rcs: priority 547, frozen fetch cadence (descriptive).
-SELECT 'la_borsf_rcs' AS _source, * FROM (
+SELECT 'la_borsf_rcs' AS _source, 'la_borsf_rcs' AS _prov, false AS _ak, * FROM (
 WITH la_borsf_rcs_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/la_borsf_rcs/la_borsf_rcs_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'la_borsf_rcs')
@@ -24101,7 +24259,7 @@ UNION ALL
 -- Mapping from CreateLPDPRISPROAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lpdp_rispro_grantees_input (was the
 -- staging table read from s3://openalex-ingest/awards/lpdp_rispro/lpdp_rispro_grantees.parquet); created_date and updated_date are the run timestamp.
 -- lpdp_rispro_grantees: priority 136, frozen fetch cadence (descriptive).
-SELECT 'lpdp_rispro_grantees' AS _source, * FROM (
+SELECT 'lpdp_rispro_grantees' AS _source, 'lpdp_rispro_grantees' AS _prov, false AS _ak, * FROM (
 WITH lpdp_rispro_grantees_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lpdp_rispro/lpdp_rispro_grantees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lpdp_rispro_grantees')
@@ -24235,7 +24393,7 @@ UNION ALL
 -- Mapping from CreateLuminaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lumina_grant_database_input (was the
 -- staging table read from s3://openalex-ingest/awards/lumina/lumina_grants.parquet); created_date and updated_date are the run timestamp.
 -- lumina_grant_database: priority 150, frozen fetch cadence (descriptive).
-SELECT 'lumina_grant_database' AS _source, * FROM (
+SELECT 'lumina_grant_database' AS _source, 'lumina_grant_database' AS _prov, false AS _ak, * FROM (
 WITH lumina_grant_database_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lumina/lumina_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lumina_grant_database')
@@ -24372,7 +24530,7 @@ UNION ALL
 -- Mapping from CreateLZPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over lzp_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/lzp/lzp_projects.parquet); created_date and updated_date are the run timestamp.
 -- lzp_projects: priority 535, frozen fetch cadence (descriptive).
-SELECT 'lzp_projects' AS _source, * FROM (
+SELECT 'lzp_projects' AS _source, 'lzp_projects' AS _prov, false AS _ak, * FROM (
 WITH lzp_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/lzp/lzp_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'lzp_projects')
@@ -24475,7 +24633,7 @@ UNION ALL
 -- Mapping from CreateMacArthurFellowsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over macarthur_fellows_input (was the
 -- staging table read from s3://openalex-ingest/awards/macarthur_fellows/macarthur_fellows.parquet); created_date and updated_date are the run timestamp.
 -- macarthur_fellows: priority 104, frozen fetch cadence (descriptive).
-SELECT 'macarthur_fellows' AS _source, * FROM (
+SELECT 'macarthur_fellows' AS _source, 'macarthur_fellows' AS _prov, false AS _ak, * FROM (
 WITH macarthur_fellows_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/macarthur_fellows/macarthur_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'macarthur_fellows')
@@ -24578,7 +24736,7 @@ UNION ALL
 -- Mapping from CreateMagnusEhrnroothAwards.ipynb (origin e22fdf7f): its awards-table SELECT over magnus_ehrnrooth_awarded_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/magnus_ehrnrooth/magnus_ehrnrooth_projects.parquet); created_date and updated_date are the run timestamp.
 -- magnus_ehrnrooth_awarded_grants: priority 569, frozen fetch cadence (descriptive).
-SELECT 'magnus_ehrnrooth_awarded_grants' AS _source, * FROM (
+SELECT 'magnus_ehrnrooth_awarded_grants' AS _source, 'magnus_ehrnrooth_awarded_grants' AS _prov, false AS _ak, * FROM (
 WITH magnus_ehrnrooth_awarded_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/magnus_ehrnrooth/magnus_ehrnrooth_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'magnus_ehrnrooth_awarded_grants')
@@ -24665,7 +24823,7 @@ UNION ALL
 -- Mapping from CreateMaratoTV3Awards.ipynb (origin e22fdf7f): its awards-table SELECT over marato_tv3_funded_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/marato_tv3/marato_tv3_projects.parquet); created_date and updated_date are the run timestamp.
 -- marato_tv3_funded_projects: priority 559, frozen fetch cadence (descriptive).
-SELECT 'marato_tv3_funded_projects' AS _source, * FROM (
+SELECT 'marato_tv3_funded_projects' AS _source, 'marato_tv3_funded_projects' AS _prov, false AS _ak, * FROM (
 WITH marato_tv3_funded_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/marato_tv3/marato_tv3_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'marato_tv3_funded_projects')
@@ -24768,7 +24926,7 @@ UNION ALL
 -- Mapping from CreateMarieCurieAwards.ipynb (origin e22fdf7f): its awards-table SELECT over marie_curie_input (was the
 -- staging table read from s3://openalex-ingest/awards/marie_curie/marie_curie_projects.parquet); created_date and updated_date are the run timestamp.
 -- marie_curie: priority 261, frozen fetch cadence (descriptive).
-SELECT 'marie_curie' AS _source, * FROM (
+SELECT 'marie_curie' AS _source, 'marie_curie' AS _prov, false AS _ak, * FROM (
 WITH marie_curie_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/marie_curie/marie_curie_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'marie_curie')
@@ -24861,7 +25019,7 @@ UNION ALL
 -- Mapping from CreateMarsdenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over marsden_input (was the
 -- staging table read from s3://openalex-ingest/awards/marsden/marsden_grants.parquet); created_date and updated_date are the run timestamp.
 -- marsden: priority 357, frozen fetch cadence (descriptive).
-SELECT 'marsden' AS _source, * FROM (
+SELECT 'marsden' AS _source, 'marsden' AS _prov, false AS _ak, * FROM (
 WITH marsden_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/marsden/marsden_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'marsden')
@@ -24953,7 +25111,7 @@ UNION ALL
 -- Mapping from CreateMaudsleyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over maudsley_360giving_input (was the
 -- staging table read from s3://openalex-ingest/awards/maudsley/maudsley_grants.parquet); created_date and updated_date are the run timestamp.
 -- maudsley_360giving: priority 184, frozen fetch cadence (descriptive).
-SELECT 'maudsley_360giving' AS _source, * FROM (
+SELECT 'maudsley_360giving' AS _source, 'maudsley_360giving' AS _prov, false AS _ak, * FROM (
 WITH maudsley_360giving_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/maudsley/maudsley_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'maudsley_360giving')
@@ -25060,7 +25218,7 @@ UNION ALL
 -- Mapping from CreateMBIEAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mbie_who_got_funded_input (was the
 -- staging table read from s3://openalex-ingest/awards/mbie/mbie_projects.parquet); created_date and updated_date are the run timestamp.
 -- mbie_who_got_funded: priority 216, frozen fetch cadence (descriptive).
-SELECT 'mbie_who_got_funded' AS _source, * FROM (
+SELECT 'mbie_who_got_funded' AS _source, 'mbie_who_got_funded' AS _prov, false AS _ak, * FROM (
 WITH mbie_who_got_funded_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mbie/mbie_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mbie_who_got_funded')
@@ -25181,7 +25339,7 @@ UNION ALL
 -- Mapping from CreateMcKnightAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mcknight_ccrp_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/mcknight/mcknight_projects.parquet); created_date and updated_date are the run timestamp.
 -- mcknight_ccrp_grants: priority 497, frozen fetch cadence (descriptive).
-SELECT 'mcknight_ccrp_grants' AS _source, * FROM (
+SELECT 'mcknight_ccrp_grants' AS _source, 'mcknight_ccrp_grants' AS _prov, false AS _ak, * FROM (
 WITH mcknight_ccrp_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mcknight/mcknight_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mcknight_ccrp_grants')
@@ -25277,7 +25435,7 @@ UNION ALL
 -- Mapping from CreateMDAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mda_grants_at_a_glance_input (was the
 -- staging table read from s3://openalex-ingest/awards/mda/mda_projects.parquet); created_date and updated_date are the run timestamp.
 -- mda_grants_at_a_glance: priority 498, frozen fetch cadence (descriptive).
-SELECT 'mda_grants_at_a_glance' AS _source, * FROM (
+SELECT 'mda_grants_at_a_glance' AS _source, 'mda_grants_at_a_glance' AS _prov, false AS _ak, * FROM (
 WITH mda_grants_at_a_glance_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mda/mda_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mda_grants_at_a_glance')
@@ -25373,7 +25531,7 @@ UNION ALL
 -- Mapping from CreateMedicalResearchScotlandAwards.ipynb (origin e22fdf7f): its awards-table SELECT over medical_research_scotland_input (was the
 -- staging table read from s3://openalex-ingest/awards/medical_research_scotland/mrs_awards.parquet); created_date and updated_date are the run timestamp.
 -- medical_research_scotland: priority 279, frozen fetch cadence (descriptive).
-SELECT 'medical_research_scotland' AS _source, * FROM (
+SELECT 'medical_research_scotland' AS _source, 'medical_research_scotland' AS _prov, false AS _ak, * FROM (
 WITH medical_research_scotland_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/medical_research_scotland/mrs_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'medical_research_scotland')
@@ -25460,7 +25618,7 @@ UNION ALL
 -- Mapping from CreateMercatorFellowsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mercator_fellows_input (was the
 -- staging table read from s3://openalex-ingest/awards/mercator/mercator_fellows.parquet); created_date and updated_date are the run timestamp.
 -- mercator_fellows: priority 116, frozen fetch cadence (descriptive).
-SELECT 'mercator_fellows' AS _source, * FROM (
+SELECT 'mercator_fellows' AS _source, 'mercator_fellows' AS _prov, false AS _ak, * FROM (
 WITH mercator_fellows_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mercator/mercator_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mercator_fellows')
@@ -25579,7 +25737,7 @@ UNION ALL
 -- Mapping from CreateMHLWGrantsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mhlw_grants_niph_input (was the
 -- staging table read from s3://openalex-ingest/awards/mhlw_grants/mhlw_grants_projects.parquet); created_date and updated_date are the run timestamp.
 -- mhlw_grants_niph: priority 505, frozen fetch cadence (descriptive).
-SELECT 'mhlw_grants_niph' AS _source, * FROM (
+SELECT 'mhlw_grants_niph' AS _source, 'mhlw_grants_niph' AS _prov, false AS _ak, * FROM (
 WITH mhlw_grants_niph_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mhlw_grants/mhlw_grants_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mhlw_grants_niph')
@@ -25693,7 +25851,7 @@ UNION ALL
 -- Mapping from CreateMHRCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mhrc_input (was the
 -- staging table read from s3://openalex-ingest/awards/mhrc/mhrc_grants.parquet); created_date and updated_date are the run timestamp.
 -- mhrc: priority 301, frozen fetch cadence (descriptive).
-SELECT 'mhrc' AS _source, * FROM (
+SELECT 'mhrc' AS _source, 'mhrc' AS _prov, false AS _ak, * FROM (
 WITH mhrc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mhrc/mhrc_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mhrc')
@@ -25786,7 +25944,7 @@ UNION ALL
 -- Mapping from CreateMillenniumPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over millennium_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/millennium_prize/millennium_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- millennium_prize: priority 67, frozen fetch cadence (descriptive).
-SELECT 'millennium_prize' AS _source, * FROM (
+SELECT 'millennium_prize' AS _source, 'millennium_prize' AS _prov, false AS _ak, * FROM (
 WITH millennium_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/millennium_prize/millennium_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'millennium_prize')
@@ -25916,7 +26074,7 @@ UNION ALL
 -- Mapping from CreateMinSanteFrAwards.ipynb (origin e22fdf7f): its awards-table SELECT over min_sante_fr_input (was the
 -- staging table read from s3://openalex-ingest/awards/min_sante_fr/min_sante_fr_projects.parquet); created_date and updated_date are the run timestamp.
 -- min_sante_fr: priority 333, frozen fetch cadence (descriptive).
-SELECT 'min_sante_fr' AS _source, * FROM (
+SELECT 'min_sante_fr' AS _source, 'min_sante_fr' AS _prov, false AS _ak, * FROM (
 WITH min_sante_fr_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/min_sante_fr/min_sante_fr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'min_sante_fr')
@@ -26009,7 +26167,7 @@ UNION ALL
 -- Mapping from CreateMitacsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mitacs_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/mitacs/mitacs_projects.parquet); created_date and updated_date are the run timestamp.
 -- mitacs_projects: priority 481, frozen fetch cadence (descriptive).
-SELECT 'mitacs_projects' AS _source, * FROM (
+SELECT 'mitacs_projects' AS _source, 'mitacs_projects' AS _prov, false AS _ak, * FROM (
 WITH mitacs_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mitacs/mitacs_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mitacs_projects')
@@ -26130,7 +26288,7 @@ UNION ALL
 -- Mapping from CreateMJFFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mjff_funded_studies_input (was the
 -- staging table read from s3://openalex-ingest/awards/mjff/mjff_funded_studies.parquet); created_date and updated_date are the run timestamp.
 -- mjff_funded_studies: priority 129, frozen fetch cadence (descriptive).
-SELECT 'mjff_funded_studies' AS _source, * FROM (
+SELECT 'mjff_funded_studies' AS _source, 'mjff_funded_studies' AS _prov, false AS _ak, * FROM (
 WITH mjff_funded_studies_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mjff/mjff_funded_studies.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mjff_funded_studies')
@@ -26251,7 +26409,7 @@ UNION ALL
 -- Mapping from CreateMMWAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mmw_wallenberg_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/mmw/mmw_grants.parquet); created_date and updated_date are the run timestamp.
 -- mmw_wallenberg_grants: priority 123, frozen fetch cadence (descriptive).
-SELECT 'mmw_wallenberg_grants' AS _source, * FROM (
+SELECT 'mmw_wallenberg_grants' AS _source, 'mmw_wallenberg_grants' AS _prov, false AS _ak, * FROM (
 WITH mmw_wallenberg_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mmw/mmw_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mmw_wallenberg_grants')
@@ -26388,7 +26546,7 @@ UNION ALL
 -- Mapping from CreateMNiSWAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mnisw_input (was the
 -- staging table read from s3://openalex-ingest/awards/mnisw/mnisw_projects.parquet); created_date and updated_date are the run timestamp.
 -- mnisw: priority 243, frozen fetch cadence (descriptive).
-SELECT 'mnisw' AS _source, * FROM (
+SELECT 'mnisw' AS _source, 'mnisw' AS _prov, false AS _ak, * FROM (
 WITH mnisw_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mnisw/mnisw_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mnisw')
@@ -26482,7 +26640,7 @@ UNION ALL
 -- Mapping from CreateMochidaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mochida_recipient_lists_input (was the
 -- staging table read from s3://openalex-ingest/awards/mochida/mochida_projects.parquet); created_date and updated_date are the run timestamp.
 -- mochida_recipient_lists: priority 570, frozen fetch cadence (descriptive).
-SELECT 'mochida_recipient_lists' AS _source, * FROM (
+SELECT 'mochida_recipient_lists' AS _source, 'mochida_recipient_lists' AS _prov, false AS _ak, * FROM (
 WITH mochida_recipient_lists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mochida/mochida_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mochida_recipient_lists')
@@ -26573,7 +26731,7 @@ UNION ALL
 -- Mapping from CreateMooreAwards.ipynb (origin e22fdf7f): its awards-table SELECT over moore_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/moore/moore_grants.parquet); created_date and updated_date are the run timestamp.
 -- moore_foundation: priority 161, frozen fetch cadence (descriptive).
-SELECT 'moore_foundation' AS _source, * FROM (
+SELECT 'moore_foundation' AS _source, 'moore_foundation' AS _prov, false AS _ak, * FROM (
 WITH moore_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/moore/moore_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'moore_foundation')
@@ -26674,7 +26832,7 @@ UNION ALL
 -- Mapping from CreateMottAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mott_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/mott/mott_grants.parquet); created_date and updated_date are the run timestamp.
 -- mott_grants: priority 113, frozen fetch cadence (descriptive).
-SELECT 'mott_grants' AS _source, * FROM (
+SELECT 'mott_grants' AS _source, 'mott_grants' AS _prov, false AS _ak, * FROM (
 WITH mott_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mott/mott_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mott_grants')
@@ -26807,7 +26965,7 @@ UNION ALL
 -- Mapping from CreateMPOAwards.ipynb (origin e22fdf7f): its awards-table SELECT over isvavai_cep_mpo_input (was the
 -- staging table read from s3://openalex-ingest/awards/mpo/mpo_projects.parquet); created_date and updated_date are the run timestamp.
 -- isvavai_cep_mpo: priority 229, frozen fetch cadence (descriptive).
-SELECT 'isvavai_cep_mpo' AS _source, * FROM (
+SELECT 'isvavai_cep_mpo' AS _source, 'isvavai_cep_mpo' AS _prov, false AS _ak, * FROM (
 WITH isvavai_cep_mpo_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mpo/mpo_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_cep_mpo')
@@ -26946,7 +27104,7 @@ UNION ALL
 -- Mapping from CreateMQMentalHealthAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mq_mental_health_input (was the
 -- staging table read from s3://openalex-ingest/awards/mq_mental_health/mq_mental_health_projects.parquet); created_date and updated_date are the run timestamp.
 -- mq_mental_health: priority 271, frozen fetch cadence (descriptive).
-SELECT 'mq_mental_health' AS _source, * FROM (
+SELECT 'mq_mental_health' AS _source, 'mq_mental_health' AS _prov, false AS _ak, * FROM (
 WITH mq_mental_health_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mq_mental_health/mq_mental_health_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mq_mental_health')
@@ -27043,7 +27201,7 @@ UNION ALL
 -- Mapping from CreateMRFFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mrff_input (was the
 -- staging table read from s3://openalex-ingest/awards/mrff/mrff_grants.parquet); created_date and updated_date are the run timestamp.
 -- mrff: priority 351, frozen fetch cadence (descriptive).
-SELECT 'mrff' AS _source, * FROM (
+SELECT 'mrff' AS _source, 'mrff' AS _prov, false AS _ak, * FROM (
 WITH mrff_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mrff/mrff_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mrff')
@@ -27136,7 +27294,7 @@ UNION ALL
 -- Mapping from CreateMSSocietyAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ms_society_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/ms_society/ms_society_projects.parquet); created_date and updated_date are the run timestamp.
 -- ms_society_grants: priority 517, frozen fetch cadence (descriptive).
-SELECT 'ms_society_grants' AS _source, * FROM (
+SELECT 'ms_society_grants' AS _source, 'ms_society_grants' AS _prov, false AS _ak, * FROM (
 WITH ms_society_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ms_society/ms_society_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ms_society_grants')
@@ -27240,7 +27398,7 @@ UNION ALL
 -- Mapping from CreateMVCRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over isvavai_cep_mvcr_input (was the
 -- staging table read from s3://openalex-ingest/awards/mvcr/mvcr_projects.parquet); created_date and updated_date are the run timestamp.
 -- isvavai_cep_mvcr: priority 231, frozen fetch cadence (descriptive).
-SELECT 'isvavai_cep_mvcr' AS _source, * FROM (
+SELECT 'isvavai_cep_mvcr' AS _source, 'isvavai_cep_mvcr' AS _prov, false AS _ak, * FROM (
 WITH isvavai_cep_mvcr_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mvcr/mvcr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_cep_mvcr')
@@ -27379,7 +27537,7 @@ UNION ALL
 -- Mapping from CreateMZEAwards.ipynb (origin e22fdf7f): its awards-table SELECT over isvavai_cep_mze_input (was the
 -- staging table read from s3://openalex-ingest/awards/mze/mze_projects.parquet); created_date and updated_date are the run timestamp.
 -- isvavai_cep_mze: priority 227, frozen fetch cadence (descriptive).
-SELECT 'isvavai_cep_mze' AS _source, * FROM (
+SELECT 'isvavai_cep_mze' AS _source, 'isvavai_cep_mze' AS _prov, false AS _ak, * FROM (
 WITH isvavai_cep_mze_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/mze/mze_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_cep_mze')
@@ -27518,7 +27676,7 @@ UNION ALL
 -- Mapping from CreateNAFOSTEDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nafosted_input (was the
 -- staging table read from s3://openalex-ingest/awards/nafosted/nafosted_grants.parquet); created_date and updated_date are the run timestamp.
 -- nafosted: priority 220, frozen fetch cadence (descriptive).
-SELECT 'nafosted' AS _source, * FROM (
+SELECT 'nafosted' AS _source, 'nafosted' AS _prov, false AS _ak, * FROM (
 WITH nafosted_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nafosted/nafosted_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nafosted')
@@ -27596,7 +27754,7 @@ UNION ALL
 -- Mapping from CreateNaitoFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over naito_foundation_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/naito_foundation/naito_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- naito_foundation_grants: priority 506, frozen fetch cadence (descriptive).
-SELECT 'naito_foundation_grants' AS _source, * FROM (
+SELECT 'naito_foundation_grants' AS _source, 'naito_foundation_grants' AS _prov, false AS _ak, * FROM (
 WITH naito_foundation_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/naito_foundation/naito_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'naito_foundation_grants')
@@ -27695,7 +27853,7 @@ UNION ALL
 -- Mapping from CreateNBCFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nbcf_research_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/nbcf/nbcf_projects.parquet); created_date and updated_date are the run timestamp.
 -- nbcf_research_projects: priority 566, frozen fetch cadence (descriptive).
-SELECT 'nbcf_research_projects' AS _source, * FROM (
+SELECT 'nbcf_research_projects' AS _source, 'nbcf_research_projects' AS _prov, false AS _ak, * FROM (
 WITH nbcf_research_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nbcf/nbcf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nbcf_research_projects')
@@ -27799,7 +27957,7 @@ UNION ALL
 -- Mapping from CreateNEHAwards.ipynb (origin e22fdf7f): its awards-table SELECT over neh_open_data_input (was the
 -- staging table read from s3://openalex-ingest/awards/neh/neh_grants.parquet); created_date and updated_date are the run timestamp.
 -- neh_open_data: priority 81, frozen fetch cadence (descriptive).
-SELECT 'neh_open_data' AS _source, * FROM (
+SELECT 'neh_open_data' AS _source, 'neh_open_data' AS _prov, false AS _ak, * FROM (
 WITH neh_open_data_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/neh/neh_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'neh_open_data')
@@ -27905,7 +28063,7 @@ UNION ALL
 -- Mapping from CreateNHFAustraliaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nhf_australia_grant_recipients_input (was the
 -- staging table read from s3://openalex-ingest/awards/nhf_australia/nhf_australia_projects.parquet); created_date and updated_date are the run timestamp.
 -- nhf_australia_grant_recipients: priority 519, frozen fetch cadence (descriptive).
-SELECT 'nhf_australia_grant_recipients' AS _source, * FROM (
+SELECT 'nhf_australia_grant_recipients' AS _source, 'nhf_australia_grant_recipients' AS _prov, false AS _ak, * FROM (
 WITH nhf_australia_grant_recipients_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nhf_australia/nhf_australia_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nhf_australia_grant_recipients')
@@ -27996,7 +28154,7 @@ UNION ALL
 -- Mapping from CreateNIHRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nihr_input (was the
 -- staging table read from s3://openalex-ingest/awards/nihr/nihr_projects.parquet); created_date and updated_date are the run timestamp.
 -- nihr: priority 13, frozen fetch cadence (descriptive).
-SELECT 'nihr' AS _source, * FROM (
+SELECT 'nihr' AS _source, 'nihr' AS _prov, false AS _ak, * FROM (
 WITH nihr_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nihr/nihr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nihr')
@@ -28137,7 +28295,7 @@ UNION ALL
 -- Mapping from CreateNIJAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nij_awards_list_input (was the
 -- staging table read from s3://openalex-ingest/awards/nij/nij_projects.parquet); created_date and updated_date are the run timestamp.
 -- nij_awards_list: priority 537, frozen fetch cadence (descriptive).
-SELECT 'nij_awards_list' AS _source, * FROM (
+SELECT 'nij_awards_list' AS _source, 'nij_awards_list' AS _prov, false AS _ak, * FROM (
 WITH nij_awards_list_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nij/nij_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nij_awards_list')
@@ -28227,7 +28385,7 @@ UNION ALL
 -- Mapping from CreateNISTAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_nist_input (was the
 -- staging table read from s3://openalex-ingest/awards/nist/nist_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_nist: priority 60, frozen fetch cadence (descriptive).
-SELECT 'usaspending_nist' AS _source, * FROM (
+SELECT 'usaspending_nist' AS _source, 'usaspending_nist' AS _prov, false AS _ak, * FROM (
 WITH usaspending_nist_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nist/nist_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_nist')
@@ -28350,7 +28508,7 @@ UNION ALL
 -- Mapping from CreateNOAAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_noaa_input (was the
 -- staging table read from s3://openalex-ingest/awards/noaa/noaa_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_noaa: priority 88, frozen fetch cadence (descriptive).
-SELECT 'usaspending_noaa' AS _source, * FROM (
+SELECT 'usaspending_noaa' AS _source, 'usaspending_noaa' AS _prov, false AS _ak, * FROM (
 WITH usaspending_noaa_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/noaa/noaa_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_noaa')
@@ -28473,7 +28631,7 @@ UNION ALL
 -- Mapping from CreateNobelAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nobelprize_api_input (was the
 -- staging table read from s3://openalex-ingest/awards/nobel/nobel_prizes.parquet); created_date and updated_date are the run timestamp.
 -- nobelprize_api: priority 42, frozen fetch cadence (descriptive).
-SELECT 'nobelprize_api' AS _source, * FROM (
+SELECT 'nobelprize_api' AS _source, 'nobelprize_api' AS _prov, false AS _ak, * FROM (
 WITH nobelprize_api_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nobel/nobel_prizes.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nobelprize_api')
@@ -28594,7 +28752,7 @@ UNION ALL
 -- Mapping from CreateNomisAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nomis_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/nomis/nomis_projects.parquet); created_date and updated_date are the run timestamp.
 -- nomis_projects: priority 109, frozen fetch cadence (descriptive).
-SELECT 'nomis_projects' AS _source, * FROM (
+SELECT 'nomis_projects' AS _source, 'nomis_projects' AS _prov, false AS _ak, * FROM (
 WITH nomis_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nomis/nomis_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nomis_projects')
@@ -28714,7 +28872,7 @@ UNION ALL
 -- Mapping from CreateNordForskAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nordforsk_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/nordforsk/nordforsk_projects.parquet); created_date and updated_date are the run timestamp.
 -- nordforsk_projects: priority 513, frozen fetch cadence (descriptive).
-SELECT 'nordforsk_projects' AS _source, * FROM (
+SELECT 'nordforsk_projects' AS _source, 'nordforsk_projects' AS _prov, false AS _ak, * FROM (
 WITH nordforsk_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nordforsk/nordforsk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nordforsk_projects')
@@ -28813,7 +28971,7 @@ UNION ALL
 -- Mapping from CreateNovoNordiskFondenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over novo_nordisk_fonden_prizes_input (was the
 -- staging table read from s3://openalex-ingest/awards/novo_nordisk_fonden/novo_nordisk_fonden_recipients.parquet); created_date and updated_date are the run timestamp.
 -- novo_nordisk_fonden_prizes: priority 119, frozen fetch cadence (descriptive).
-SELECT 'novo_nordisk_fonden_prizes' AS _source, * FROM (
+SELECT 'novo_nordisk_fonden_prizes' AS _source, 'novo_nordisk_fonden_prizes' AS _prov, false AS _ak, * FROM (
 WITH novo_nordisk_fonden_prizes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/novo_nordisk_fonden/novo_nordisk_fonden_recipients.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'novo_nordisk_fonden_prizes')
@@ -28930,7 +29088,7 @@ UNION ALL
 -- Mapping from CreateNovoNordiskGrantsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over novo_nordisk_fonden_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/novo_nordisk/novo_nordisk_projects.parquet); created_date and updated_date are the run timestamp.
 -- novo_nordisk_fonden_grants: priority 208, frozen fetch cadence (descriptive).
-SELECT 'novo_nordisk_fonden_grants' AS _source, * FROM (
+SELECT 'novo_nordisk_fonden_grants' AS _source, 'novo_nordisk_fonden_grants' AS _prov, false AS _ak, * FROM (
 WITH novo_nordisk_fonden_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/novo_nordisk/novo_nordisk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'novo_nordisk_fonden_grants')
@@ -29066,7 +29224,7 @@ UNION ALL
 -- Mapping from CreateNPFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over npf_input (was the
 -- staging table read from s3://openalex-ingest/awards/npf/npf_grants.parquet); created_date and updated_date are the run timestamp.
 -- npf: priority 293, frozen fetch cadence (descriptive).
-SELECT 'npf' AS _source, * FROM (
+SELECT 'npf' AS _source, 'npf' AS _prov, false AS _ak, * FROM (
 WITH npf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/npf/npf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'npf')
@@ -29159,7 +29317,7 @@ UNION ALL
 -- Mapping from CreateNSFSriLankaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nsf_sri_lanka_gmis_input (was the
 -- staging table read from s3://openalex-ingest/awards/nsf_sri_lanka/nsf_sri_lanka_grants.parquet); created_date and updated_date are the run timestamp.
 -- nsf_sri_lanka_gmis: priority 138, frozen fetch cadence (descriptive).
-SELECT 'nsf_sri_lanka_gmis' AS _source, * FROM (
+SELECT 'nsf_sri_lanka_gmis' AS _source, 'nsf_sri_lanka_gmis' AS _prov, false AS _ak, * FROM (
 WITH nsf_sri_lanka_gmis_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nsf_sri_lanka/nsf_sri_lanka_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nsf_sri_lanka_gmis')
@@ -29303,7 +29461,7 @@ UNION ALL
 -- Mapping from CreateNTAPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ntap_input (was the
 -- staging table read from s3://openalex-ingest/awards/ntap/ntap_projects.parquet); created_date and updated_date are the run timestamp.
 -- ntap: priority 330, frozen fetch cadence (descriptive).
-SELECT 'ntap' AS _source, * FROM (
+SELECT 'ntap' AS _source, 'ntap' AS _prov, false AS _ak, * FROM (
 WITH ntap_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ntap/ntap_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ntap')
@@ -29396,7 +29554,7 @@ UNION ALL
 -- Mapping from CreateNuffieldAwards.ipynb (origin e22fdf7f): its awards-table SELECT over nuffield_wp_rest_input (was the
 -- staging table read from s3://openalex-ingest/awards/nuffield/nuffield_projects.parquet); created_date and updated_date are the run timestamp.
 -- nuffield_wp_rest: priority 80, frozen fetch cadence (descriptive).
-SELECT 'nuffield_wp_rest' AS _source, * FROM (
+SELECT 'nuffield_wp_rest' AS _source, 'nuffield_wp_rest' AS _prov, false AS _ak, * FROM (
 WITH nuffield_wp_rest_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nuffield/nuffield_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nuffield_wp_rest')
@@ -29507,7 +29665,7 @@ UNION ALL
 -- (NWO's 'Researcher' rows are staff hired on the project, not applicants: they stay in the S3 file, as GtR's do).
 -- created_date and updated_date are the run timestamp.
 -- nwopen: priority 11, weekly fetch cadence (descriptive).
-SELECT 'nwopen' AS _source, * FROM (
+SELECT 'nwopen' AS _source, 'nwopen' AS _prov, false AS _ak, * FROM (
 WITH nwopen_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nwopen/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nwopen')
@@ -29681,7 +29839,7 @@ UNION ALL
 -- Mapping from CreateOeNBJubilaeumsfondsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over oenb_jubilaeumsfonds_projektabfrage_input (was the
 -- staging table read from s3://openalex-ingest/awards/oenb_jubilaeumsfonds/oenb_jubilaeumsfonds_projects.parquet); created_date and updated_date are the run timestamp.
 -- oenb_jubilaeumsfonds_projektabfrage: priority 529, frozen fetch cadence (descriptive).
-SELECT 'oenb_jubilaeumsfonds_projektabfrage' AS _source, * FROM (
+SELECT 'oenb_jubilaeumsfonds_projektabfrage' AS _source, 'oenb_jubilaeumsfonds_projektabfrage' AS _prov, false AS _ak, * FROM (
 WITH oenb_jubilaeumsfonds_projektabfrage_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/oenb_jubilaeumsfonds/oenb_jubilaeumsfonds_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'oenb_jubilaeumsfonds_projektabfrage')
@@ -29776,7 +29934,7 @@ UNION ALL
 -- Mapping from CreateONSFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ons_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/ons_foundation/ons_foundation_grants.parquet); created_date and updated_date are the run timestamp.
 -- ons_foundation: priority 347, frozen fetch cadence (descriptive).
-SELECT 'ons_foundation' AS _source, * FROM (
+SELECT 'ons_foundation' AS _source, 'ons_foundation' AS _prov, false AS _ak, * FROM (
 WITH ons_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ons_foundation/ons_foundation_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ons_foundation')
@@ -29869,7 +30027,7 @@ UNION ALL
 -- Mapping from CreateOntarioMCUAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ontario_mcu_input (was the
 -- staging table read from s3://openalex-ingest/awards/ontario_mcu/ontario_mcu_grants.parquet); created_date and updated_date are the run timestamp.
 -- ontario_mcu: priority 369, frozen fetch cadence (descriptive).
-SELECT 'ontario_mcu' AS _source, * FROM (
+SELECT 'ontario_mcu' AS _source, 'ontario_mcu' AS _prov, false AS _ak, * FROM (
 WITH ontario_mcu_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ontario_mcu/ontario_mcu_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ontario_mcu')
@@ -29961,7 +30119,7 @@ UNION ALL
 -- Mapping from CreateOntarioResearchFundingAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ontario_research_funding_summary_input (was the
 -- staging table read from s3://openalex-ingest/awards/ontario_research_funding/ontario_research_funding_projects.parquet); created_date and updated_date are the run timestamp.
 -- ontario_research_funding_summary: priority 520, frozen fetch cadence (descriptive).
-SELECT 'ontario_research_funding_summary' AS _source, * FROM (
+SELECT 'ontario_research_funding_summary' AS _source, 'ontario_research_funding_summary' AS _prov, false AS _ak, * FROM (
 WITH ontario_research_funding_summary_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ontario_research_funding/ontario_research_funding_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ontario_research_funding_summary')
@@ -30065,7 +30223,7 @@ UNION ALL
 -- Mapping from CreateOstersjostiftelsenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ostersjostiftelsen_input (was the
 -- staging table read from s3://openalex-ingest/awards/ostersjostiftelsen/ostersjostiftelsen_projects.parquet); created_date and updated_date are the run timestamp.
 -- ostersjostiftelsen: priority 327, frozen fetch cadence (descriptive).
-SELECT 'ostersjostiftelsen' AS _source, * FROM (
+SELECT 'ostersjostiftelsen' AS _source, 'ostersjostiftelsen' AS _prov, false AS _ak, * FROM (
 WITH ostersjostiftelsen_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ostersjostiftelsen/ostersjostiftelsen_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ostersjostiftelsen')
@@ -30163,7 +30321,7 @@ UNION ALL
 -- Mapping from CreatePackardFellowsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over packard_fellows_directory_input (was the
 -- staging table read from s3://openalex-ingest/awards/packard/packard_fellows.parquet); created_date and updated_date are the run timestamp.
 -- packard_fellows_directory: priority 95, frozen fetch cadence (descriptive).
-SELECT 'packard_fellows_directory' AS _source, * FROM (
+SELECT 'packard_fellows_directory' AS _source, 'packard_fellows_directory' AS _prov, false AS _ak, * FROM (
 WITH packard_fellows_directory_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/packard/packard_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'packard_fellows_directory')
@@ -30265,7 +30423,7 @@ UNION ALL
 -- Mapping from CreateParkinsonsUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over parkinsons_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/parkinsons_uk/parkinsons_uk_grants.parquet); created_date and updated_date are the run timestamp.
 -- parkinsons_uk: priority 249, frozen fetch cadence (descriptive).
-SELECT 'parkinsons_uk' AS _source, * FROM (
+SELECT 'parkinsons_uk' AS _source, 'parkinsons_uk' AS _prov, false AS _ak, * FROM (
 WITH parkinsons_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/parkinsons_uk/parkinsons_uk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'parkinsons_uk')
@@ -30358,7 +30516,7 @@ UNION ALL
 -- Mapping from CreatePBTFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pbtf_input (was the
 -- staging table read from s3://openalex-ingest/awards/pbtf/pbtf_projects.parquet); created_date and updated_date are the run timestamp.
 -- pbtf: priority 324, frozen fetch cadence (descriptive).
-SELECT 'pbtf' AS _source, * FROM (
+SELECT 'pbtf' AS _source, 'pbtf' AS _prov, false AS _ak, * FROM (
 WITH pbtf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pbtf/pbtf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pbtf')
@@ -30451,7 +30609,7 @@ UNION ALL
 -- Mapping from CreatePCAARRDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pcaarrd_gia_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/pcaarrd/pcaarrd_gia_projects.parquet); created_date and updated_date are the run timestamp.
 -- pcaarrd_gia_projects: priority 160, frozen fetch cadence (descriptive).
-SELECT 'pcaarrd_gia_projects' AS _source, * FROM (
+SELECT 'pcaarrd_gia_projects' AS _source, 'pcaarrd_gia_projects' AS _prov, false AS _ak, * FROM (
 WITH pcaarrd_gia_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pcaarrd/pcaarrd_gia_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pcaarrd_gia_projects')
@@ -30556,7 +30714,7 @@ UNION ALL
 -- Mapping from CreatePCFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pcf_work_we_fund_input (was the
 -- staging table read from s3://openalex-ingest/awards/pcf/pcf_projects.parquet); created_date and updated_date are the run timestamp.
 -- pcf_work_we_fund: priority 516, frozen fetch cadence (descriptive).
-SELECT 'pcf_work_we_fund' AS _source, * FROM (
+SELECT 'pcf_work_we_fund' AS _source, 'pcf_work_we_fund' AS _prov, false AS _ak, * FROM (
 WITH pcf_work_we_fund_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pcf/pcf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pcf_work_we_fund')
@@ -30671,7 +30829,7 @@ UNION ALL
 -- Mapping from CreatePCHRDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pchrd_ongoing_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/pchrd/pchrd_ongoing_projects.parquet); created_date and updated_date are the run timestamp.
 -- pchrd_ongoing_projects: priority 162, frozen fetch cadence (descriptive).
-SELECT 'pchrd_ongoing_projects' AS _source, * FROM (
+SELECT 'pchrd_ongoing_projects' AS _source, 'pchrd_ongoing_projects' AS _prov, false AS _ak, * FROM (
 WITH pchrd_ongoing_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pchrd/pchrd_ongoing_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pchrd_ongoing_projects')
@@ -30775,7 +30933,7 @@ UNION ALL
 -- Mapping from CreatePCORIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pcori_input (was the
 -- staging table read from s3://openalex-ingest/awards/pcori/pcori_projects.parquet); created_date and updated_date are the run timestamp.
 -- pcori: priority 345, frozen fetch cadence (descriptive).
-SELECT 'pcori' AS _source, * FROM (
+SELECT 'pcori' AS _source, 'pcori' AS _prov, false AS _ak, * FROM (
 WITH pcori_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pcori/pcori_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pcori')
@@ -30868,7 +31026,7 @@ UNION ALL
 -- Mapping from CreateANRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over anr_opendata_input (was the
 -- staging table read from s3://openalex-ingest/awards/anr/anr_projects.parquet); created_date and updated_date are the run timestamp.
 -- anr_opendata: priority 6, frozen fetch cadence (descriptive).
-SELECT 'anr_opendata' AS _source, * FROM (
+SELECT 'anr_opendata' AS _source, 'anr_opendata' AS _prov, false AS _ak, * FROM (
 WITH anr_opendata_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/anr/anr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'anr_opendata')
@@ -31025,7 +31183,7 @@ UNION ALL
 -- Mapping from CreateCDCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_cdc_input (was the
 -- staging table read from s3://openalex-ingest/awards/cdc/cdc_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_cdc: priority 55, frozen fetch cadence (descriptive).
-SELECT 'usaspending_cdc' AS _source, * FROM (
+SELECT 'usaspending_cdc' AS _source, 'usaspending_cdc' AS _prov, false AS _ak, * FROM (
 WITH usaspending_cdc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/cdc/cdc_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_cdc')
@@ -31152,7 +31310,7 @@ UNION ALL
 -- Mapping from CreateGrantConnectAwards.ipynb (origin e22fdf7f): its awards-table SELECT over grantconnect_input (was the
 -- staging table read from s3://openalex-ingest/awards/grantconnect/grantconnect_projects.parquet); created_date and updated_date are the run timestamp.
 -- grantconnect: priority 415, frozen fetch cadence (descriptive).
-SELECT 'grantconnect' AS _source, * FROM (
+SELECT 'grantconnect' AS _source, 'grantconnect' AS _prov, false AS _ak, * FROM (
 WITH grantconnect_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/grantconnect/grantconnect_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'grantconnect')
@@ -31339,7 +31497,7 @@ UNION ALL
 -- Mapping from CreateIDRCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over idrc_iati_input (was the
 -- staging table read from s3://openalex-ingest/awards/idrc/idrc_projects.parquet); created_date and updated_date are the run timestamp.
 -- idrc_iati: priority 37, frozen fetch cadence (descriptive).
-SELECT 'idrc_iati' AS _source, * FROM (
+SELECT 'idrc_iati' AS _source, 'idrc_iati' AS _prov, false AS _ak, * FROM (
 WITH idrc_iati_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/idrc/idrc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'idrc_iati')
@@ -31471,7 +31629,7 @@ UNION ALL
 -- Mapping from CreatePewBiomedAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pew_biomed_input (was the
 -- staging table read from s3://openalex-ingest/awards/pew_biomed/pew_biomed_scholars.parquet); created_date and updated_date are the run timestamp.
 -- pew_biomed: priority 328, frozen fetch cadence (descriptive).
-SELECT 'pew_biomed' AS _source, * FROM (
+SELECT 'pew_biomed' AS _source, 'pew_biomed' AS _prov, false AS _ak, * FROM (
 WITH pew_biomed_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pew_biomed/pew_biomed_scholars.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pew_biomed')
@@ -31564,7 +31722,7 @@ UNION ALL
 -- Mapping from CreatePewBiomedicalScholarsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pew_biomedical_scholars_directory_input (was the
 -- staging table read from s3://openalex-ingest/awards/pew_biomedical_scholars/pew_biomedical_scholars.parquet); created_date and updated_date are the run timestamp.
 -- pew_biomedical_scholars_directory: priority 97, frozen fetch cadence (descriptive).
-SELECT 'pew_biomedical_scholars_directory' AS _source, * FROM (
+SELECT 'pew_biomedical_scholars_directory' AS _source, 'pew_biomedical_scholars_directory' AS _prov, false AS _ak, * FROM (
 WITH pew_biomedical_scholars_directory_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pew_biomedical_scholars/pew_biomedical_scholars.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pew_biomedical_scholars_directory')
@@ -31667,7 +31825,7 @@ UNION ALL
 -- Mapping from CreatePOGOAwards.ipynb (origin e22fdf7f): its awards-table SELECT over pogo_input (was the
 -- staging table read from s3://openalex-ingest/awards/pogo/pogo_grants.parquet); created_date and updated_date are the run timestamp.
 -- pogo: priority 341, frozen fetch cadence (descriptive).
-SELECT 'pogo' AS _source, * FROM (
+SELECT 'pogo' AS _source, 'pogo' AS _prov, false AS _ak, * FROM (
 WITH pogo_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/pogo/pogo_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'pogo')
@@ -31760,7 +31918,7 @@ UNION ALL
 -- Mapping from CreatePotterFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over potter_foundation_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/potter_foundation/potter_foundation_grants.parquet); created_date and updated_date are the run timestamp.
 -- potter_foundation_grants: priority 168, frozen fetch cadence (descriptive).
-SELECT 'potter_foundation_grants' AS _source, * FROM (
+SELECT 'potter_foundation_grants' AS _source, 'potter_foundation_grants' AS _prov, false AS _ak, * FROM (
 WITH potter_foundation_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/potter_foundation/potter_foundation_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'potter_foundation_grants')
@@ -31918,7 +32076,7 @@ UNION ALL
 -- Mapping from CreatePRINAwards.ipynb (origin e22fdf7f): its awards-table SELECT over mur_prin_portal_input (was the
 -- staging table read from s3://openalex-ingest/awards/prin/prin_projects.parquet); created_date and updated_date are the run timestamp.
 -- mur_prin_portal: priority 494, frozen fetch cadence (descriptive).
-SELECT 'mur_prin_portal' AS _source, * FROM (
+SELECT 'mur_prin_portal' AS _source, 'mur_prin_portal' AS _prov, false AS _ak, * FROM (
 WITH mur_prin_portal_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/prin/prin_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'mur_prin_portal')
@@ -32034,7 +32192,7 @@ UNION ALL
 -- Mapping from CreatePrincessAsturiasAwards.ipynb (origin e22fdf7f): its awards-table SELECT over princess_asturias_input (was the
 -- staging table read from s3://openalex-ingest/awards/princess_asturias/princess_asturias_laureates.parquet); created_date and updated_date are the run timestamp.
 -- princess_asturias: priority 77, frozen fetch cadence (descriptive).
-SELECT 'princess_asturias' AS _source, * FROM (
+SELECT 'princess_asturias' AS _source, 'princess_asturias' AS _prov, false AS _ak, * FROM (
 WITH princess_asturias_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/princess_asturias/princess_asturias_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'princess_asturias')
@@ -32143,7 +32301,7 @@ UNION ALL
 -- Mapping from CreateProstateCancerUKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over prostate_cancer_uk_input (was the
 -- staging table read from s3://openalex-ingest/awards/prostate_cancer_uk/prostate_cancer_uk_grants.parquet); created_date and updated_date are the run timestamp.
 -- prostate_cancer_uk: priority 275, frozen fetch cadence (descriptive).
-SELECT 'prostate_cancer_uk' AS _source, * FROM (
+SELECT 'prostate_cancer_uk' AS _source, 'prostate_cancer_uk' AS _prov, false AS _ak, * FROM (
 WITH prostate_cancer_uk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/prostate_cancer_uk/prostate_cancer_uk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'prostate_cancer_uk')
@@ -32230,7 +32388,7 @@ UNION ALL
 -- Mapping from CreateRadcliffeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over radcliffe_fellowship_input (was the
 -- staging table read from s3://openalex-ingest/awards/radcliffe/radcliffe_fellows.parquet); created_date and updated_date are the run timestamp.
 -- radcliffe_fellowship: priority 165, frozen fetch cadence (descriptive).
-SELECT 'radcliffe_fellowship' AS _source, * FROM (
+SELECT 'radcliffe_fellowship' AS _source, 'radcliffe_fellowship' AS _prov, false AS _ak, * FROM (
 WITH radcliffe_fellowship_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/radcliffe/radcliffe_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'radcliffe_fellowship')
@@ -32332,7 +32490,7 @@ UNION ALL
 -- Mapping from CreateRagnarSoderbergAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ragnar_soderberg_input (was the
 -- staging table read from s3://openalex-ingest/awards/ragnar_soderberg/ragnar_soderberg_grants.parquet); created_date and updated_date are the run timestamp.
 -- ragnar_soderberg: priority 326, frozen fetch cadence (descriptive).
-SELECT 'ragnar_soderberg' AS _source, * FROM (
+SELECT 'ragnar_soderberg' AS _source, 'ragnar_soderberg' AS _prov, false AS _ak, * FROM (
 WITH ragnar_soderberg_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ragnar_soderberg/ragnar_soderberg_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ragnar_soderberg')
@@ -32425,7 +32583,7 @@ UNION ALL
 -- Mapping from CreateResearchCouncilNorwayAwards.ipynb (origin e22fdf7f): its awards-table SELECT over research_council_norway_project_bank_input (was the
 -- staging table read from s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet); created_date and updated_date are the run timestamp.
 -- research_council_norway_project_bank: priority 130, frozen fetch cadence (descriptive).
-SELECT 'research_council_norway_project_bank' AS _source, * FROM (
+SELECT 'research_council_norway_project_bank' AS _source, 'research_council_norway_project_bank' AS _prov, false AS _ak, * FROM (
 WITH research_council_norway_project_bank_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'research_council_norway_project_bank')
@@ -32553,7 +32711,7 @@ UNION ALL
 -- Mapping from CreateResearchManitobaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over research_manitoba_input (was the
 -- staging table read from s3://openalex-ingest/awards/research_manitoba/research_manitoba_grants.parquet); created_date and updated_date are the run timestamp.
 -- research_manitoba: priority 251, frozen fetch cadence (descriptive).
-SELECT 'research_manitoba' AS _source, * FROM (
+SELECT 'research_manitoba' AS _source, 'research_manitoba' AS _prov, false AS _ak, * FROM (
 WITH research_manitoba_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/research_manitoba/research_manitoba_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'research_manitoba')
@@ -32646,7 +32804,7 @@ UNION ALL
 -- Mapping from CreateResearchNBAwards.ipynb (origin e22fdf7f): its awards-table SELECT over researchnb_input (was the
 -- staging table read from s3://openalex-ingest/awards/researchnb/researchnb_grants.parquet); created_date and updated_date are the run timestamp.
 -- researchnb: priority 340, frozen fetch cadence (descriptive).
-SELECT 'researchnb' AS _source, * FROM (
+SELECT 'researchnb' AS _source, 'researchnb' AS _prov, false AS _ak, * FROM (
 WITH researchnb_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/researchnb/researchnb_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'researchnb')
@@ -32739,7 +32897,7 @@ UNION ALL
 -- Mapping from CreateRGCHKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rgc_hk_project_enquiry_input (was the
 -- staging table read from s3://openalex-ingest/awards/rgc_hk/rgc_hk_projects.parquet); created_date and updated_date are the run timestamp.
 -- rgc_hk_project_enquiry: priority 198, frozen fetch cadence (descriptive).
-SELECT 'rgc_hk_project_enquiry' AS _source, * FROM (
+SELECT 'rgc_hk_project_enquiry' AS _source, 'rgc_hk_project_enquiry' AS _prov, false AS _ak, * FROM (
 WITH rgc_hk_project_enquiry_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rgc_hk/rgc_hk_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rgc_hk_project_enquiry')
@@ -32898,7 +33056,7 @@ UNION ALL
 -- Mapping from CreateRitaAllenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rita_allen_scholars_input (was the
 -- staging table read from s3://openalex-ingest/awards/rita_allen/rita_allen_scholars.parquet); created_date and updated_date are the run timestamp.
 -- rita_allen_scholars: priority 107, frozen fetch cadence (descriptive).
-SELECT 'rita_allen_scholars' AS _source, * FROM (
+SELECT 'rita_allen_scholars' AS _source, 'rita_allen_scholars' AS _prov, false AS _ak, * FROM (
 WITH rita_allen_scholars_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rita_allen/rita_allen_scholars.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rita_allen_scholars')
@@ -33027,7 +33185,7 @@ UNION ALL
 -- Mapping from CreateRJAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rj_jubileumsfond_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/rj/rj_grants.parquet); created_date and updated_date are the run timestamp.
 -- rj_jubileumsfond_grants: priority 118, frozen fetch cadence (descriptive).
-SELECT 'rj_jubileumsfond_grants' AS _source, * FROM (
+SELECT 'rj_jubileumsfond_grants' AS _source, 'rj_jubileumsfond_grants' AS _prov, false AS _ak, * FROM (
 WITH rj_jubileumsfond_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rj/rj_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rj_jubileumsfond_grants')
@@ -33159,7 +33317,7 @@ UNION ALL
 -- Mapping from CreateRNIDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rnid_input (was the
 -- staging table read from s3://openalex-ingest/awards/rnid/rnid_grants.parquet); created_date and updated_date are the run timestamp.
 -- rnid: priority 315, frozen fetch cadence (descriptive).
-SELECT 'rnid' AS _source, * FROM (
+SELECT 'rnid' AS _source, 'rnid' AS _prov, false AS _ak, * FROM (
 WITH rnid_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rnid/rnid_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rnid')
@@ -33252,7 +33410,7 @@ UNION ALL
 -- Mapping from CreateRockefellerAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rockefeller_wp_input (was the
 -- staging table read from s3://openalex-ingest/awards/rockefeller/rockefeller_projects.parquet); created_date and updated_date are the run timestamp.
 -- rockefeller_wp: priority 40, frozen fetch cadence (descriptive).
-SELECT 'rockefeller_wp' AS _source, * FROM (
+SELECT 'rockefeller_wp' AS _source, 'rockefeller_wp' AS _prov, false AS _ak, * FROM (
 WITH rockefeller_wp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rockefeller/rockefeller_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rockefeller_wp')
@@ -33346,7 +33504,7 @@ UNION ALL
 -- Mapping from CreateRoyalSocietyGrantsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over royal_society_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/royal_society_grants/royal_society_grants.parquet); created_date and updated_date are the run timestamp.
 -- royal_society_grants: priority 339, frozen fetch cadence (descriptive).
-SELECT 'royal_society_grants' AS _source, * FROM (
+SELECT 'royal_society_grants' AS _source, 'royal_society_grants' AS _prov, false AS _ak, * FROM (
 WITH royal_society_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/royal_society_grants/royal_society_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'royal_society_grants')
@@ -33439,7 +33597,7 @@ UNION ALL
 -- Mapping from CreateRoyalSocietyMedalsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over royal_society_medals_input (was the
 -- staging table read from s3://openalex-ingest/awards/royal_society_medals/royal_society_medals.parquet); created_date and updated_date are the run timestamp.
 -- royal_society_medals: priority 71, frozen fetch cadence (descriptive).
-SELECT 'royal_society_medals' AS _source, * FROM (
+SELECT 'royal_society_medals' AS _source, 'royal_society_medals' AS _prov, false AS _ak, * FROM (
 WITH royal_society_medals_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/royal_society_medals/royal_society_medals.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'royal_society_medals')
@@ -33569,7 +33727,7 @@ UNION ALL
 -- Mapping from CreateRPBAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rpb_input (was the
 -- staging table read from s3://openalex-ingest/awards/rpb/rpb_grants.parquet); created_date and updated_date are the run timestamp.
 -- rpb: priority 375, frozen fetch cadence (descriptive).
-SELECT 'rpb' AS _source, * FROM (
+SELECT 'rpb' AS _source, 'rpb' AS _prov, false AS _ak, * FROM (
 WITH rpb_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rpb/rpb_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rpb')
@@ -33663,7 +33821,7 @@ UNION ALL
 -- Mapping from CreateRuffordAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rufford_project_directory_input (was the
 -- staging table read from s3://openalex-ingest/awards/rufford/rufford_projects.parquet); created_date and updated_date are the run timestamp.
 -- rufford_project_directory: priority 574, frozen fetch cadence (descriptive).
-SELECT 'rufford_project_directory' AS _source, * FROM (
+SELECT 'rufford_project_directory' AS _source, 'rufford_project_directory' AS _prov, false AS _ak, * FROM (
 WITH rufford_project_directory_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rufford/rufford_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rufford_project_directory')
@@ -33756,7 +33914,7 @@ UNION ALL
 -- Mapping from CreateRZSNSWResearchGrantsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over rzsnsw_research_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/rzsnsw/rzsnsw_research_grants.parquet); created_date and updated_date are the run timestamp.
 -- rzsnsw_research_grants: priority 182, frozen fetch cadence (descriptive).
-SELECT 'rzsnsw_research_grants' AS _source, * FROM (
+SELECT 'rzsnsw_research_grants' AS _source, 'rzsnsw_research_grants' AS _prov, false AS _ak, * FROM (
 WITH rzsnsw_research_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rzsnsw/rzsnsw_research_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rzsnsw_research_grants')
@@ -33909,7 +34067,7 @@ UNION ALL
 -- Mapping from CreateSCASFellowsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over scas_former_fellows_input (was the
 -- staging table read from s3://openalex-ingest/awards/scas/scas_former_fellows.parquet); created_date and updated_date are the run timestamp.
 -- scas_former_fellows: priority 174, frozen fetch cadence (descriptive).
-SELECT 'scas_former_fellows' AS _source, * FROM (
+SELECT 'scas_former_fellows' AS _source, 'scas_former_fellows' AS _prov, false AS _ak, * FROM (
 WITH scas_former_fellows_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/scas/scas_former_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'scas_former_fellows')
@@ -34051,7 +34209,7 @@ UNION ALL
 -- Mapping from CreateSchmidtSciencesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over schmidt_sciences_awardees_input (was the
 -- staging table read from s3://openalex-ingest/awards/schmidt_sciences/schmidt_sciences_awardees.parquet); created_date and updated_date are the run timestamp.
 -- schmidt_sciences_awardees: priority 108, frozen fetch cadence (descriptive).
-SELECT 'schmidt_sciences_awardees' AS _source, * FROM (
+SELECT 'schmidt_sciences_awardees' AS _source, 'schmidt_sciences_awardees' AS _prov, false AS _ak, * FROM (
 WITH schmidt_sciences_awardees_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/schmidt_sciences/schmidt_sciences_awardees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'schmidt_sciences_awardees')
@@ -34182,7 +34340,7 @@ UNION ALL
 -- Mapping from CreateSearleScholarsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over searle_scholars_input (was the
 -- staging table read from s3://openalex-ingest/awards/searle_scholars/searle_scholars.parquet); created_date and updated_date are the run timestamp.
 -- searle_scholars: priority 133, frozen fetch cadence (descriptive).
-SELECT 'searle_scholars' AS _source, * FROM (
+SELECT 'searle_scholars' AS _source, 'searle_scholars' AS _prov, false AS _ak, * FROM (
 WITH searle_scholars_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/searle_scholars/searle_scholars.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'searle_scholars')
@@ -34281,8 +34439,51 @@ incoming AS (
 )
 SELECT * FROM incoming)
 ),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = 3
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_incoming WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM baseline_slice WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
 baseline AS (
-    SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 3
+    SELECT k.*, CASE WHEN k._b_by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64(to_json(named_struct('display_name', rtrim(b.display_name), 'description', rtrim(b.description), 'funder_award_id', rtrim(b.funder_award_id), 'currency', rtrim(b.currency), 'funding_type', rtrim(b.funding_type), 'funder_scheme', rtrim(b.funder_scheme), 'provenance', rtrim(b.provenance), 'landing_page_url', rtrim(b.landing_page_url), 'doi', rtrim(b.doi), 'works_api_url', rtrim(b.works_api_url), 'funder_id', b.funder_id, 'amount', b.amount, 'start_date', b.start_date, 'end_date', b.end_date, 'start_year', b.start_year, 'end_year', b.end_year, 'lead_investigator', b.lead_investigator, 'co_lead_investigator', b.co_lead_investigator, 'investigators', b.investigators)))) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))) = bi._h, false) DESC, xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))), to_json(i.funder), i.created_date, i.updated_date) = 1)
+),
+keyed AS (
+    SELECT k.*, CASE WHEN k._by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
 -- Existing funder structs are frozen independently of other payload changes.
@@ -34335,13 +34536,13 @@ compared AS (
          CAST(coalesce(size(b.investigators) > 0, false) AS INT) - CAST(coalesce(size(i.investigators) > 0, false) AS INT),
          CAST(nullif(trim(b.landing_page_url), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.landing_page_url), '') IS NOT NULL AS INT),
          CAST(nullif(trim(b.doi), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.doi), '') IS NOT NULL AS INT)) END AS _gate
-    FROM awards_incoming i LEFT JOIN baseline b
-      ON b.provenance = i._source AND b.priority = i.priority
-     AND i.funder_id <=> b.funder_id
-     AND lower(i.funder_award_id) <=> lower(b.funder_award_id)
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
 )
 SELECT
     _source,
+    _prov,
+    _ak,
     CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
     CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
@@ -34367,6 +34568,11 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
     CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
     CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
     _gate
 FROM compared;
 
@@ -34376,35 +34582,51 @@ FROM compared;
 -- frozen before MERGE (views themselves are lazy).
 SET VAR awards_results = concat(session.awards_results, (
 WITH s AS (SELECT * FROM awards_sources WHERE chunk = 3),
-bl AS (SELECT b.* FROM awards_baseline b LEFT SEMI JOIN s ON s.source = b.provenance),
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_candidate_3 WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM (SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority) WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, lower(funder_award_id) award_key, count(*) n,
+ SELECT _source, funder_id, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
- count_if(funder_id IS NULL OR funder_award_id IS NULL OR trim(funder_award_id) = ''
- OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  sum(_gate[0]) lead_changed, sum(_gate[1]) institution_changed, sum(_gate[2]) lost_title, sum(_gate[3]) lost_description, sum(_gate[4]) lost_amount, sum(_gate[5]) lost_currency, sum(_gate[6]) lost_funding_type, sum(_gate[7]) lost_scheme, sum(_gate[8]) lost_start_date, sum(_gate[9]) lost_end_date, sum(_gate[10]) lost_start_year, sum(_gate[11]) lost_end_year, sum(_gate[12]) lost_lead, sum(_gate[13]) lost_lead_given_name, sum(_gate[14]) lost_lead_orcid, sum(_gate[15]) lost_institution, sum(_gate[16]) lost_institution_country, sum(_gate[17]) lost_institution_ids, sum(_gate[18]) lost_co_lead, sum(_gate[19]) lost_investigators, sum(_gate[20]) lost_landing_page_url, sum(_gate[21]) lost_doi
- FROM awards_candidate_3 JOIN s ON s.source = _source GROUP BY _source, funder_id, lower(funder_award_id)
+ FROM awards_candidate_3 c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  sum(lead_changed) lead_changed, sum(institution_changed) institution_changed, sum(lost_title) lost_title, sum(lost_description) lost_description, sum(lost_amount) lost_amount, sum(lost_currency) lost_currency, sum(lost_funding_type) lost_funding_type, sum(lost_scheme) lost_scheme, sum(lost_start_date) lost_start_date, sum(lost_end_date) lost_end_date, sum(lost_start_year) lost_start_year, sum(lost_end_year) lost_end_year, sum(lost_lead) lost_lead, sum(lost_lead_given_name) lost_lead_given_name, sum(lost_lead_orcid) lost_lead_orcid, sum(lost_institution) lost_institution, sum(lost_institution_country) lost_institution_country, sum(lost_institution_ids) lost_institution_ids, sum(lost_co_lead) lost_co_lead, sum(lost_investigators) lost_investigators, sum(lost_landing_page_url) lost_landing_page_url, sum(lost_doi) lost_doi FROM k GROUP BY _source),
-prev AS (SELECT provenance, count(*) rows_prev FROM bl GROUP BY provenance),
-gone AS (SELECT b.provenance, b.funder_id, lower(b.funder_award_id) award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b.provenance AND b.funder_id = k.funder_id AND lower(b.funder_award_id) = k.award_key),
-retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
 -- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g.provenance, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0 GROUP BY g.provenance),
-dup_prev AS (SELECT provenance, count(*) n FROM (SELECT provenance, funder_id, lower(funder_award_id) FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY provenance),
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
  coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
  coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
  coalesce(c.lead_changed, 0) lead_changed, coalesce(c.institution_changed, 0) institution_changed, coalesce(c.lost_title, 0) lost_title, coalesce(c.lost_description, 0) lost_description, coalesce(c.lost_amount, 0) lost_amount, coalesce(c.lost_currency, 0) lost_currency, coalesce(c.lost_funding_type, 0) lost_funding_type, coalesce(c.lost_scheme, 0) lost_scheme, coalesce(c.lost_start_date, 0) lost_start_date, coalesce(c.lost_end_date, 0) lost_end_date, coalesce(c.lost_start_year, 0) lost_start_year, coalesce(c.lost_end_year, 0) lost_end_year, coalesce(c.lost_lead, 0) lost_lead, coalesce(c.lost_lead_given_name, 0) lost_lead_given_name, coalesce(c.lost_lead_orcid, 0) lost_lead_orcid, coalesce(c.lost_institution, 0) lost_institution, coalesce(c.lost_institution_country, 0) lost_institution_country, coalesce(c.lost_institution_ids, 0) lost_institution_ids, coalesce(c.lost_co_lead, 0) lost_co_lead, coalesce(c.lost_investigators, 0) lost_investigators, coalesce(c.lost_landing_page_url, 0) lost_landing_page_url, coalesce(c.lost_doi, 0) lost_doi
- FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p.provenance = s.source
- LEFT JOIN retained r ON r.provenance = s.source LEFT JOIN dup_prev dp ON dp.provenance = s.source
- LEFT JOIN moved mv ON mv.provenance = s.source
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
 ),
 -- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
 -- held when a field's fill on the rows it shares with raw drops more than 5 points, or when leads or institutions
@@ -34455,14 +34677,14 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 4: sources 301 to 376 in sources.csv order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 4: sources 301 to 391 in sources.csv order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
 -- Mapping from CreateSEPMAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sepm_science_awards_input (was the
 -- staging table read from s3://openalex-ingest/awards/sepm/sepm_science_awards.parquet); created_date and updated_date are the run timestamp.
 -- sepm_science_awards: priority 170, frozen fetch cadence (descriptive).
-SELECT 'sepm_science_awards' AS _source, * FROM (
+SELECT 'sepm_science_awards' AS _source, 'sepm_science_awards' AS _prov, false AS _ak, * FROM (
 WITH sepm_science_awards_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sepm/sepm_science_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sepm_science_awards')
@@ -34600,7 +34822,7 @@ UNION ALL
 -- Mapping from CreateSFIAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sfi_open_data_input (was the
 -- staging table read from s3://openalex-ingest/awards/sfi/sfi_projects.parquet); created_date and updated_date are the run timestamp.
 -- sfi_open_data: priority 169, frozen fetch cadence (descriptive).
-SELECT 'sfi_open_data' AS _source, * FROM (
+SELECT 'sfi_open_data' AS _source, 'sfi_open_data' AS _prov, false AS _ak, * FROM (
 WITH sfi_open_data_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sfi/sfi_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sfi_open_data')
@@ -34705,7 +34927,7 @@ UNION ALL
 -- Mapping from CreateShrinersAwards.ipynb (origin e22fdf7f): its awards-table SELECT over shriners_input (was the
 -- staging table read from s3://openalex-ingest/awards/shriners/shriners_grants.parquet); created_date and updated_date are the run timestamp.
 -- shriners: priority 287, frozen fetch cadence (descriptive).
-SELECT 'shriners' AS _source, * FROM (
+SELECT 'shriners' AS _source, 'shriners' AS _prov, false AS _ak, * FROM (
 WITH shriners_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/shriners/shriners_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'shriners')
@@ -34802,7 +35024,7 @@ UNION ALL
 -- Mapping from CreateSigridJuseliusAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sigrid_juselius_grant_lists_input (was the
 -- staging table read from s3://openalex-ingest/awards/sigrid_juselius/sigrid_juselius_projects.parquet); created_date and updated_date are the run timestamp.
 -- sigrid_juselius_grant_lists: priority 524, frozen fetch cadence (descriptive).
-SELECT 'sigrid_juselius_grant_lists' AS _source, * FROM (
+SELECT 'sigrid_juselius_grant_lists' AS _source, 'sigrid_juselius_grant_lists' AS _prov, false AS _ak, * FROM (
 WITH sigrid_juselius_grant_lists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sigrid_juselius/sigrid_juselius_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sigrid_juselius_grant_lists')
@@ -34901,7 +35123,7 @@ UNION ALL
 -- Mapping from CreateSirJulesThornAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sir_jules_thorn_360giving_input (was the
 -- staging table read from s3://openalex-ingest/awards/sir_jules_thorn/sir_jules_thorn_grants.parquet); created_date and updated_date are the run timestamp.
 -- sir_jules_thorn_360giving: priority 186, frozen fetch cadence (descriptive).
-SELECT 'sir_jules_thorn_360giving' AS _source, * FROM (
+SELECT 'sir_jules_thorn_360giving' AS _source, 'sir_jules_thorn_360giving' AS _prov, false AS _ak, * FROM (
 WITH sir_jules_thorn_360giving_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sir_jules_thorn/sir_jules_thorn_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sir_jules_thorn_360giving')
@@ -35015,7 +35237,7 @@ UNION ALL
 -- Mapping from CreateSloanAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sloan_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/sloan/sloan_grants.parquet); created_date and updated_date are the run timestamp.
 -- sloan_foundation: priority 149, frozen fetch cadence (descriptive).
-SELECT 'sloan_foundation' AS _source, * FROM (
+SELECT 'sloan_foundation' AS _source, 'sloan_foundation' AS _prov, false AS _ak, * FROM (
 WITH sloan_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sloan/sloan_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sloan_foundation')
@@ -35118,7 +35340,7 @@ UNION ALL
 -- Mapping from CreateSmithsonianSARFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over smithsonian_sarf_input (was the
 -- staging table read from s3://openalex-ingest/awards/smithsonian_sarf/smithsonian_sarf_awards.parquet); created_date and updated_date are the run timestamp.
 -- smithsonian_sarf: priority 132, frozen fetch cadence (descriptive).
-SELECT 'smithsonian_sarf' AS _source, * FROM (
+SELECT 'smithsonian_sarf' AS _source, 'smithsonian_sarf' AS _prov, false AS _ak, * FROM (
 WITH smithsonian_sarf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/smithsonian_sarf/smithsonian_sarf_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'smithsonian_sarf')
@@ -35244,7 +35466,7 @@ UNION ALL
 -- Mapping from CreateSmokingResearchFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over srf_former_studies_input (was the
 -- staging table read from s3://openalex-ingest/awards/smoking_research_foundation/smoking_research_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- srf_former_studies: priority 541, frozen fetch cadence (descriptive).
-SELECT 'srf_former_studies' AS _source, * FROM (
+SELECT 'srf_former_studies' AS _source, 'srf_former_studies' AS _prov, false AS _ak, * FROM (
 WITH srf_former_studies_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/smoking_research_foundation/smoking_research_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'srf_former_studies')
@@ -35324,7 +35546,7 @@ UNION ALL
 -- Mapping from CreateSMRITreatmentTrialsAwards.ipynb (origin e22fdf7f): its awards-table SELECT over smri_treatment_trials_input (was the
 -- staging table read from s3://openalex-ingest/awards/smri_treatment_trials/smri_treatment_trials.parquet); created_date and updated_date are the run timestamp.
 -- smri_treatment_trials: priority 214, frozen fetch cadence (descriptive).
-SELECT 'smri_treatment_trials' AS _source, * FROM (
+SELECT 'smri_treatment_trials' AS _source, 'smri_treatment_trials' AS _prov, false AS _ak, * FROM (
 WITH smri_treatment_trials_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/smri_treatment_trials/smri_treatment_trials.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'smri_treatment_trials')
@@ -35501,7 +35723,7 @@ UNION ALL
 -- Mapping from CreateSNSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over snsf_input (was the
 -- staging table read from s3://openalex-ingest/awards/snsf/snsf_projects.parquet); created_date and updated_date are the run timestamp.
 -- snsf: priority 14, frozen fetch cadence (descriptive).
-SELECT 'snsf' AS _source, * FROM (
+SELECT 'snsf' AS _source, 'snsf' AS _prov, false AS _ak, * FROM (
 WITH snsf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/snsf/snsf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'snsf')
@@ -35654,7 +35876,7 @@ UNION ALL
 -- Mapping from CreateSparksAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sparks_input (was the
 -- staging table read from s3://openalex-ingest/awards/sparks/sparks_grants.parquet); created_date and updated_date are the run timestamp.
 -- sparks: priority 291, frozen fetch cadence (descriptive).
-SELECT 'sparks' AS _source, * FROM (
+SELECT 'sparks' AS _source, 'sparks' AS _prov, false AS _ak, * FROM (
 WITH sparks_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sparks/sparks_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sparks')
@@ -35747,7 +35969,7 @@ UNION ALL
 -- Mapping from CreateSSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ssf_input (was the
 -- staging table read from s3://openalex-ingest/awards/ssf/ssf_grants.parquet); created_date and updated_date are the run timestamp.
 -- ssf: priority 267, frozen fetch cadence (descriptive).
-SELECT 'ssf' AS _source, * FROM (
+SELECT 'ssf' AS _source, 'ssf' AS _prov, false AS _ak, * FROM (
 WITH ssf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ssf/ssf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ssf')
@@ -35826,7 +36048,7 @@ UNION ALL
 -- Mapping from CreateSSHRCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sshrc_opendata_input (was the
 -- staging table read from s3://openalex-ingest/awards/sshrc/sshrc_projects.parquet); created_date and updated_date are the run timestamp.
 -- sshrc_opendata: priority 5, frozen fetch cadence (descriptive).
-SELECT 'sshrc_opendata' AS _source, * FROM (
+SELECT 'sshrc_opendata' AS _source, 'sshrc_opendata' AS _prov, false AS _ak, * FROM (
 WITH sshrc_opendata_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sshrc/sshrc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sshrc_opendata')
@@ -35976,7 +36198,7 @@ UNION ALL
 -- Mapping from CreateStockholmWaterPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over stockholm_water_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/stockholm_water_prize/stockholm_water_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- stockholm_water_prize: priority 100, frozen fetch cadence (descriptive).
-SELECT 'stockholm_water_prize' AS _source, * FROM (
+SELECT 'stockholm_water_prize' AS _source, 'stockholm_water_prize' AS _prov, false AS _ak, * FROM (
 WITH stockholm_water_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/stockholm_water_prize/stockholm_water_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'stockholm_water_prize')
@@ -36090,7 +36312,7 @@ UNION ALL
 -- Mapping from CreateSumitomoFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sumitomo_foundation_grant_lists_input (was the
 -- staging table read from s3://openalex-ingest/awards/sumitomo_foundation/sumitomo_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- sumitomo_foundation_grant_lists: priority 540, frozen fetch cadence (descriptive).
-SELECT 'sumitomo_foundation_grant_lists' AS _source, * FROM (
+SELECT 'sumitomo_foundation_grant_lists' AS _source, 'sumitomo_foundation_grant_lists' AS _prov, false AS _ak, * FROM (
 WITH sumitomo_foundation_grant_lists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sumitomo_foundation/sumitomo_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sumitomo_foundation_grant_lists')
@@ -36192,7 +36414,7 @@ UNION ALL
 -- Mapping from CreateSweCRISAwards.ipynb (origin e22fdf7f): its awards-table SELECT over swecris_input (was the
 -- staging table read from s3://openalex-ingest/awards/swecris/swecris_projects.parquet); created_date and updated_date are the run timestamp.
 -- swecris: priority 437, frozen fetch cadence (descriptive).
-SELECT 'swecris' AS _source, * FROM (
+SELECT 'swecris' AS _source, 'swecris' AS _prov, false AS _ak, * FROM (
 WITH swecris_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/swecris/swecris_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'swecris')
@@ -36291,7 +36513,7 @@ UNION ALL
 -- Mapping from CreateSwedenAmericaFdnAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sweden_america_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/sweden_america_fdn/sweden_america_fdn_fellows.parquet); created_date and updated_date are the run timestamp.
 -- sweden_america_foundation: priority 145, frozen fetch cadence (descriptive).
-SELECT 'sweden_america_foundation' AS _source, * FROM (
+SELECT 'sweden_america_foundation' AS _source, 'sweden_america_foundation' AS _prov, false AS _ak, * FROM (
 WITH sweden_america_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sweden_america_fdn/sweden_america_fdn_fellows.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sweden_america_foundation')
@@ -36394,7 +36616,7 @@ UNION ALL
 -- Mapping from CreateSwedishResearchCouncilAwards.ipynb (origin e22fdf7f): its awards-table SELECT over swedish_research_council_input (was the
 -- staging table read from s3://openalex-ingest/awards/swedish_research_council/swedish_research_council_projects.parquet); created_date and updated_date are the run timestamp.
 -- swedish_research_council: priority 15, frozen fetch cadence (descriptive).
-SELECT 'swedish_research_council' AS _source, * FROM (
+SELECT 'swedish_research_council' AS _source, 'swedish_research_council' AS _prov, false AS _ak, * FROM (
 WITH swedish_research_council_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/swedish_research_council/swedish_research_council_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'swedish_research_council')
@@ -36527,7 +36749,7 @@ UNION ALL
 -- Mapping from CreateSydantutkimussaatioAwards.ipynb (origin e22fdf7f): its awards-table SELECT over sydantutkimussaatio_grant_lists_input (was the
 -- staging table read from s3://openalex-ingest/awards/sydantutkimussaatio/sydantutkimussaatio_projects.parquet); created_date and updated_date are the run timestamp.
 -- sydantutkimussaatio_grant_lists: priority 568, frozen fetch cadence (descriptive).
-SELECT 'sydantutkimussaatio_grant_lists' AS _source, * FROM (
+SELECT 'sydantutkimussaatio_grant_lists' AS _source, 'sydantutkimussaatio_grant_lists' AS _prov, false AS _ak, * FROM (
 WITH sydantutkimussaatio_grant_lists_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/sydantutkimussaatio/sydantutkimussaatio_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'sydantutkimussaatio_grant_lists')
@@ -36618,7 +36840,7 @@ UNION ALL
 -- Mapping from CreateTACRAwards.ipynb (origin e22fdf7f): its awards-table SELECT over starfos_tacr_input (was the
 -- staging table read from s3://openalex-ingest/awards/tacr/tacr_projects.parquet); created_date and updated_date are the run timestamp.
 -- starfos_tacr: priority 534, frozen fetch cadence (descriptive).
-SELECT 'starfos_tacr' AS _source, * FROM (
+SELECT 'starfos_tacr' AS _source, 'starfos_tacr' AS _prov, false AS _ak, * FROM (
 WITH starfos_tacr_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tacr/tacr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'starfos_tacr')
@@ -36731,7 +36953,7 @@ UNION ALL
 -- Mapping from CreateTakedaScienceFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over takeda_bopdb_input (was the
 -- staging table read from s3://openalex-ingest/awards/takeda_science_foundation/takeda_science_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- takeda_bopdb: priority 502, frozen fetch cadence (descriptive).
-SELECT 'takeda_bopdb' AS _source, * FROM (
+SELECT 'takeda_bopdb' AS _source, 'takeda_bopdb' AS _prov, false AS _ak, * FROM (
 WITH takeda_bopdb_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/takeda_science_foundation/takeda_science_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'takeda_bopdb')
@@ -36830,7 +37052,7 @@ UNION ALL
 -- Mapping from CreateTelethonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over telethon_input (was the
 -- staging table read from s3://openalex-ingest/awards/telethon/telethon_grants.parquet); created_date and updated_date are the run timestamp.
 -- telethon: priority 218, frozen fetch cadence (descriptive).
-SELECT 'telethon' AS _source, * FROM (
+SELECT 'telethon' AS _source, 'telethon' AS _prov, false AS _ak, * FROM (
 WITH telethon_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/telethon/telethon_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'telethon')
@@ -36908,7 +37130,7 @@ UNION ALL
 -- Mapping from CreateTempletonPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over templeton_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/templeton_prize/templeton_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- templeton_prize: priority 93, frozen fetch cadence (descriptive).
-SELECT 'templeton_prize' AS _source, * FROM (
+SELECT 'templeton_prize' AS _source, 'templeton_prize' AS _prov, false AS _ak, * FROM (
 WITH templeton_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/templeton_prize/templeton_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'templeton_prize')
@@ -37011,7 +37233,7 @@ UNION ALL
 -- Mapping from CreateTenovusAwards.ipynb (origin e22fdf7f): its awards-table SELECT over tenovus_input (was the
 -- staging table read from s3://openalex-ingest/awards/tenovus/tenovus_grants.parquet); created_date and updated_date are the run timestamp.
 -- tenovus: priority 265, frozen fetch cadence (descriptive).
-SELECT 'tenovus' AS _source, * FROM (
+SELECT 'tenovus' AS _source, 'tenovus' AS _prov, false AS _ak, * FROM (
 WITH tenovus_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tenovus/tenovus_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'tenovus')
@@ -37098,7 +37320,7 @@ UNION ALL
 -- Mapping from CreateTourettesAwards.ipynb (origin e22fdf7f): its awards-table SELECT over tourettes_input (was the
 -- staging table read from s3://openalex-ingest/awards/tourettes/tourettes_grants.parquet); created_date and updated_date are the run timestamp.
 -- tourettes: priority 336, frozen fetch cadence (descriptive).
-SELECT 'tourettes' AS _source, * FROM (
+SELECT 'tourettes' AS _source, 'tourettes' AS _prov, false AS _ak, * FROM (
 WITH tourettes_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tourettes/tourettes_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'tourettes')
@@ -37191,7 +37413,7 @@ UNION ALL
 -- Mapping from CreateTreillesYoungResearcherAwards.ipynb (origin e22fdf7f): its awards-table SELECT over treilles_prix_jeune_chercheur_input (was the
 -- staging table read from s3://openalex-ingest/awards/treilles/treilles_young_researcher.parquet); created_date and updated_date are the run timestamp.
 -- treilles_prix_jeune_chercheur: priority 178, frozen fetch cadence (descriptive).
-SELECT 'treilles_prix_jeune_chercheur' AS _source, * FROM (
+SELECT 'treilles_prix_jeune_chercheur' AS _source, 'treilles_prix_jeune_chercheur' AS _prov, false AS _ak, * FROM (
 WITH treilles_prix_jeune_chercheur_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/treilles/treilles_young_researcher.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'treilles_prix_jeune_chercheur')
@@ -37329,7 +37551,7 @@ UNION ALL
 -- Mapping from CreateTrygFondenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over trygfonden_donations_api_input (was the
 -- staging table read from s3://openalex-ingest/awards/trygfonden/trygfonden_donations.parquet); created_date and updated_date are the run timestamp.
 -- trygfonden_donations_api: priority 122, frozen fetch cadence (descriptive).
-SELECT 'trygfonden_donations_api' AS _source, * FROM (
+SELECT 'trygfonden_donations_api' AS _source, 'trygfonden_donations_api' AS _prov, false AS _ak, * FROM (
 WITH trygfonden_donations_api_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/trygfonden/trygfonden_donations.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'trygfonden_donations_api')
@@ -37478,7 +37700,7 @@ UNION ALL
 -- Mapping from CreateTSCAllianceAwards.ipynb (origin e22fdf7f): its awards-table SELECT over tsc_alliance_input (was the
 -- staging table read from s3://openalex-ingest/awards/tsc_alliance/tsc_alliance_grants.parquet); created_date and updated_date are the run timestamp.
 -- tsc_alliance: priority 321, frozen fetch cadence (descriptive).
-SELECT 'tsc_alliance' AS _source, * FROM (
+SELECT 'tsc_alliance' AS _source, 'tsc_alliance' AS _prov, false AS _ak, * FROM (
 WITH tsc_alliance_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tsc_alliance/tsc_alliance_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'tsc_alliance')
@@ -37571,7 +37793,7 @@ UNION ALL
 -- Mapping from CreateTUBITAKAwards.ipynb (origin e22fdf7f): its awards-table SELECT over trdizin_tubitak_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/tubitak/tubitak_trdizin_projects.parquet); created_date and updated_date are the run timestamp.
 -- trdizin_tubitak_projects: priority 200, monthly fetch cadence (descriptive).
-SELECT 'trdizin_tubitak_projects' AS _source, * FROM (
+SELECT 'trdizin_tubitak_projects' AS _source, 'trdizin_tubitak_projects' AS _prov, false AS _ak, * FROM (
 WITH trdizin_tubitak_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/tubitak_trdizin/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'trdizin_tubitak_projects')
@@ -37718,7 +37940,7 @@ UNION ALL
 -- Mapping from CreateTWASAwards.ipynb (origin e22fdf7f): its awards-table SELECT over twas_awards_input (was the
 -- staging table read from s3://openalex-ingest/awards/twas_awards/twas_awards.parquet); created_date and updated_date are the run timestamp.
 -- twas_awards: priority 72, frozen fetch cadence (descriptive).
-SELECT 'twas_awards' AS _source, * FROM (
+SELECT 'twas_awards' AS _source, 'twas_awards' AS _prov, false AS _ak, * FROM (
 WITH twas_awards_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/twas_awards/twas_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'twas_awards')
@@ -37859,7 +38081,7 @@ UNION ALL
 -- Mapping from CreateTWCFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over twcf_project_database_input (was the
 -- staging table read from s3://openalex-ingest/awards/twcf/twcf_projects.parquet); created_date and updated_date are the run timestamp.
 -- twcf_project_database: priority 477, frozen fetch cadence (descriptive).
-SELECT 'twcf_project_database' AS _source, * FROM (
+SELECT 'twcf_project_database' AS _source, 'twcf_project_database' AS _prov, false AS _ak, * FROM (
 WITH twcf_project_database_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/twcf/twcf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'twcf_project_database')
@@ -37955,7 +38177,7 @@ UNION ALL
 -- Mapping from CreateUCOPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ucop_grants_input (was the
 -- staging table read from s3://openalex-ingest/awards/ucop/ucop_awards.parquet); created_date and updated_date are the run timestamp.
 -- ucop_grants: priority 106, frozen fetch cadence (descriptive).
-SELECT 'ucop_grants' AS _source, * FROM (
+SELECT 'ucop_grants' AS _source, 'ucop_grants' AS _prov, false AS _ak, * FROM (
 WITH ucop_grants_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ucop/ucop_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ucop_grants')
@@ -38122,7 +38344,7 @@ UNION ALL
 -- Mapping from CreateUeharaFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over uehara_report_search_input (was the
 -- staging table read from s3://openalex-ingest/awards/uehara_foundation/uehara_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- uehara_report_search: priority 507, frozen fetch cadence (descriptive).
-SELECT 'uehara_report_search' AS _source, * FROM (
+SELECT 'uehara_report_search' AS _source, 'uehara_report_search' AS _prov, false AS _ak, * FROM (
 WITH uehara_report_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/uehara_foundation/uehara_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'uehara_report_search')
@@ -38221,7 +38443,7 @@ UNION ALL
 -- Mapping from CreateUGCBangladeshICSETEPAwards.ipynb (origin e22fdf7f): its awards-table SELECT over ugc_bd_icsetep_rdg_input (was the
 -- staging table read from s3://openalex-ingest/awards/ugc_bd_icsetep/ugc_bd_icsetep_projects.parquet); created_date and updated_date are the run timestamp.
 -- ugc_bd_icsetep_rdg: priority 158, frozen fetch cadence (descriptive).
-SELECT 'ugc_bd_icsetep_rdg' AS _source, * FROM (
+SELECT 'ugc_bd_icsetep_rdg' AS _source, 'ugc_bd_icsetep_rdg' AS _prov, false AS _ak, * FROM (
 WITH ugc_bd_icsetep_rdg_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ugc_bd_icsetep/ugc_bd_icsetep_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'ugc_bd_icsetep_rdg')
@@ -38341,7 +38563,7 @@ UNION ALL
 -- Mapping from CreateUSAIDAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_usaid_input (was the
 -- staging table read from s3://openalex-ingest/awards/usaid/usaid_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_usaid: priority 75, frozen fetch cadence (descriptive).
-SELECT 'usaspending_usaid' AS _source, * FROM (
+SELECT 'usaspending_usaid' AS _source, 'usaspending_usaid' AS _prov, false AS _ak, * FROM (
 WITH usaspending_usaid_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/usaid/usaid_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_usaid')
@@ -38464,7 +38686,7 @@ UNION ALL
 -- Mapping from CreateUSDAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over usaspending_usda_input (was the
 -- staging table read from s3://openalex-ingest/awards/usda/usda_awards.parquet); created_date and updated_date are the run timestamp.
 -- usaspending_usda: priority 58, frozen fetch cadence (descriptive).
-SELECT 'usaspending_usda' AS _source, * FROM (
+SELECT 'usaspending_usda' AS _source, 'usaspending_usda' AS _prov, false AS _ak, * FROM (
 WITH usaspending_usda_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/usda/usda_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_usda')
@@ -38587,7 +38809,7 @@ UNION ALL
 -- Mapping from CreateVaincreAlzheimerAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vaincre_alzheimer_input (was the
 -- staging table read from s3://openalex-ingest/awards/vaincre_alzheimer/vaincre_alzheimer_grants.parquet); created_date and updated_date are the run timestamp.
 -- vaincre_alzheimer: priority 299, frozen fetch cadence (descriptive).
-SELECT 'vaincre_alzheimer' AS _source, * FROM (
+SELECT 'vaincre_alzheimer' AS _source, 'vaincre_alzheimer' AS _prov, false AS _ak, * FROM (
 WITH vaincre_alzheimer_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/vaincre_alzheimer/vaincre_alzheimer_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'vaincre_alzheimer')
@@ -38680,7 +38902,7 @@ UNION ALL
 -- Mapping from CreateVEGAAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vega_sk_input (was the
 -- staging table read from s3://openalex-ingest/awards/vega_sk/vega_sk_grants.parquet); created_date and updated_date are the run timestamp.
 -- vega_sk: priority 379, frozen fetch cadence (descriptive).
-SELECT 'vega_sk' AS _source, * FROM (
+SELECT 'vega_sk' AS _source, 'vega_sk' AS _prov, false AS _ak, * FROM (
 WITH vega_sk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/vega_sk/vega_sk_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'vega_sk')
@@ -38758,7 +38980,7 @@ UNION ALL
 -- Mapping from CreateVeluxStiftungAwards.ipynb (origin e22fdf7f): its awards-table SELECT over velux_stiftung_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/velux_stiftung/velux_stiftung_projects.parquet); created_date and updated_date are the run timestamp.
 -- velux_stiftung_projects: priority 115, frozen fetch cadence (descriptive).
-SELECT 'velux_stiftung_projects' AS _source, * FROM (
+SELECT 'velux_stiftung_projects' AS _source, 'velux_stiftung_projects' AS _prov, false AS _ak, * FROM (
 WITH velux_stiftung_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/velux_stiftung/velux_stiftung_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'velux_stiftung_projects')
@@ -38881,7 +39103,7 @@ UNION ALL
 -- Mapping from CreateVersusArthritisAwards.ipynb (origin e22fdf7f): its awards-table SELECT over versus_arthritis_input (was the
 -- staging table read from s3://openalex-ingest/awards/versus_arthritis/versus_arthritis_grants.parquet); created_date and updated_date are the run timestamp.
 -- versus_arthritis: priority 313, frozen fetch cadence (descriptive).
-SELECT 'versus_arthritis' AS _source, * FROM (
+SELECT 'versus_arthritis' AS _source, 'versus_arthritis' AS _prov, false AS _ak, * FROM (
 WITH versus_arthritis_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/versus_arthritis/versus_arthritis_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'versus_arthritis')
@@ -38974,7 +39196,7 @@ UNION ALL
 -- Mapping from CreateVilcekAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vilcek_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/vilcek/vilcek_prizes.parquet); created_date and updated_date are the run timestamp.
 -- vilcek_foundation: priority 105, frozen fetch cadence (descriptive).
-SELECT 'vilcek_foundation' AS _source, * FROM (
+SELECT 'vilcek_foundation' AS _source, 'vilcek_foundation' AS _prov, false AS _ak, * FROM (
 WITH vilcek_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/vilcek/vilcek_prizes.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'vilcek_foundation')
@@ -39077,7 +39299,7 @@ UNION ALL
 -- Mapping from CreateVillumAwards.ipynb (origin e22fdf7f): its awards-table SELECT over villum_veluxfonden_input (was the
 -- staging table read from s3://openalex-ingest/awards/villum/villum_projects.parquet); created_date and updated_date are the run timestamp.
 -- villum_veluxfonden: priority 191, frozen fetch cadence (descriptive).
-SELECT 'villum_veluxfonden' AS _source, * FROM (
+SELECT 'villum_veluxfonden' AS _source, 'villum_veluxfonden' AS _prov, false AS _ak, * FROM (
 WITH villum_veluxfonden_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/villum/villum_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'villum_veluxfonden')
@@ -39177,7 +39399,7 @@ UNION ALL
 -- Mapping from CreateVinnovaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over swecris_vinnova_input (was the
 -- staging table read from s3://openalex-ingest/awards/vinnova/vinnova_projects.parquet); created_date and updated_date are the run timestamp.
 -- swecris_vinnova: priority 9, frozen fetch cadence (descriptive).
-SELECT 'swecris_vinnova' AS _source, * FROM (
+SELECT 'swecris_vinnova' AS _source, 'swecris_vinnova' AS _prov, false AS _ak, * FROM (
 WITH swecris_vinnova_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/vinnova/vinnova_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'swecris_vinnova')
@@ -39309,7 +39531,7 @@ UNION ALL
 -- Mapping from CreateVivensaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vivensa_input (was the
 -- staging table read from s3://openalex-ingest/awards/vivensa/vivensa_grants.parquet); created_date and updated_date are the run timestamp.
 -- vivensa: priority 247, frozen fetch cadence (descriptive).
-SELECT 'vivensa' AS _source, * FROM (
+SELECT 'vivensa' AS _source, 'vivensa' AS _prov, false AS _ak, * FROM (
 WITH vivensa_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/vivensa/vivensa_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'vivensa')
@@ -39402,7 +39624,7 @@ UNION ALL
 -- Mapping from CreateVolkswagenFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over volkswagen_foundation_projektdatenbank_input (was the
 -- staging table read from s3://openalex-ingest/awards/volkswagen_foundation/volkswagen_foundation_projects.parquet); created_date and updated_date are the run timestamp.
 -- volkswagen_foundation_projektdatenbank: priority 488, frozen fetch cadence (descriptive).
-SELECT 'volkswagen_foundation_projektdatenbank' AS _source, * FROM (
+SELECT 'volkswagen_foundation_projektdatenbank' AS _source, 'volkswagen_foundation_projektdatenbank' AS _prov, false AS _ak, * FROM (
 WITH volkswagen_foundation_projektdatenbank_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/volkswagen_foundation/volkswagen_foundation_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'volkswagen_foundation_projektdatenbank')
@@ -39498,7 +39720,7 @@ UNION ALL
 -- Mapping from CreateWallenbergAwards.ipynb (origin e22fdf7f): its awards-table SELECT over kaw_wallenberg_projects_input (was the
 -- staging table read from s3://openalex-ingest/awards/wallenberg/wallenberg_projects.parquet); created_date and updated_date are the run timestamp.
 -- kaw_wallenberg_projects: priority 111, frozen fetch cadence (descriptive).
-SELECT 'kaw_wallenberg_projects' AS _source, * FROM (
+SELECT 'kaw_wallenberg_projects' AS _source, 'kaw_wallenberg_projects' AS _prov, false AS _ak, * FROM (
 WITH kaw_wallenberg_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wallenberg/wallenberg_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'kaw_wallenberg_projects')
@@ -39637,7 +39859,7 @@ UNION ALL
 -- Mapping from CreateWarrenAlpertPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over warren_alpert_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/warren_alpert_prize/warren_alpert_prize_recipients.parquet); created_date and updated_date are the run timestamp.
 -- warren_alpert_prize: priority 126, frozen fetch cadence (descriptive).
-SELECT 'warren_alpert_prize' AS _source, * FROM (
+SELECT 'warren_alpert_prize' AS _source, 'warren_alpert_prize' AS _prov, false AS _ak, * FROM (
 WITH warren_alpert_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/warren_alpert_prize/warren_alpert_prize_recipients.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'warren_alpert_prize')
@@ -39748,7 +39970,7 @@ UNION ALL
 -- Mapping from CreateWelchAwards.ipynb (origin e22fdf7f): its awards-table SELECT over welch_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/welch/welch_awards.parquet); created_date and updated_date are the run timestamp.
 -- welch_foundation: priority 102, frozen fetch cadence (descriptive).
-SELECT 'welch_foundation' AS _source, * FROM (
+SELECT 'welch_foundation' AS _source, 'welch_foundation' AS _prov, false AS _ak, * FROM (
 WITH welch_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/welch/welch_awards.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'welch_foundation')
@@ -39851,7 +40073,7 @@ UNION ALL
 -- Mapping from CreateWennerGrenAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wenner_gren_grantees_input (was the
 -- staging table read from s3://openalex-ingest/awards/wenner_gren/wenner_gren_grantees.parquet); created_date and updated_date are the run timestamp.
 -- wenner_gren_grantees: priority 110, frozen fetch cadence (descriptive).
-SELECT 'wenner_gren_grantees' AS _source, * FROM (
+SELECT 'wenner_gren_grantees' AS _source, 'wenner_gren_grantees' AS _prov, false AS _ak, * FROM (
 WITH wenner_gren_grantees_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wenner_gren/wenner_gren_grantees.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wenner_gren_grantees')
@@ -39986,7 +40208,7 @@ UNION ALL
 -- Mapping from CreateWihuriFoundationAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wihuri_myonnot_input (was the
 -- staging table read from s3://openalex-ingest/awards/wihuri/wihuri_projects.parquet); created_date and updated_date are the run timestamp.
 -- wihuri_myonnot: priority 526, frozen fetch cadence (descriptive).
-SELECT 'wihuri_myonnot' AS _source, * FROM (
+SELECT 'wihuri_myonnot' AS _source, 'wihuri_myonnot' AS _prov, false AS _ak, * FROM (
 WITH wihuri_myonnot_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wihuri/wihuri_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wihuri_myonnot')
@@ -40086,7 +40308,7 @@ UNION ALL
 -- Mapping from CreateWolfPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wolf_prize_wp_input (was the
 -- staging table read from s3://openalex-ingest/awards/wolf_prize/wolf_prize_winners.parquet); created_date and updated_date are the run timestamp.
 -- wolf_prize_wp: priority 47, frozen fetch cadence (descriptive).
-SELECT 'wolf_prize_wp' AS _source, * FROM (
+SELECT 'wolf_prize_wp' AS _source, 'wolf_prize_wp' AS _prov, false AS _ak, * FROM (
 WITH wolf_prize_wp_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wolf_prize/wolf_prize_winners.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wolf_prize_wp')
@@ -40179,7 +40401,7 @@ UNION ALL
 -- Mapping from CreateWolfsonAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wolfson_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/wolfson/wolfson_grants.parquet); created_date and updated_date are the run timestamp.
 -- wolfson_foundation: priority 155, frozen fetch cadence (descriptive).
-SELECT 'wolfson_foundation' AS _source, * FROM (
+SELECT 'wolfson_foundation' AS _source, 'wolfson_foundation' AS _prov, false AS _ak, * FROM (
 WITH wolfson_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wolfson/wolfson_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wolfson_foundation')
@@ -40280,7 +40502,7 @@ UNION ALL
 -- Mapping from CreateWorldFoodPrizeAwards.ipynb (origin e22fdf7f): its awards-table SELECT over world_food_prize_input (was the
 -- staging table read from s3://openalex-ingest/awards/world_food_prize/world_food_prize_laureates.parquet); created_date and updated_date are the run timestamp.
 -- world_food_prize: priority 101, frozen fetch cadence (descriptive).
-SELECT 'world_food_prize' AS _source, * FROM (
+SELECT 'world_food_prize' AS _source, 'world_food_prize' AS _prov, false AS _ak, * FROM (
 WITH world_food_prize_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/world_food_prize/world_food_prize_laureates.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'world_food_prize')
@@ -40383,7 +40605,7 @@ UNION ALL
 -- Mapping from CreateWTGrantAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wt_grant_foundation_input (was the
 -- staging table read from s3://openalex-ingest/awards/wt_grant/wt_grant_grants.parquet); created_date and updated_date are the run timestamp.
 -- wt_grant_foundation: priority 151, frozen fetch cadence (descriptive).
-SELECT 'wt_grant_foundation' AS _source, * FROM (
+SELECT 'wt_grant_foundation' AS _source, 'wt_grant_foundation' AS _prov, false AS _ak, * FROM (
 WITH wt_grant_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wt_grant/wt_grant_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wt_grant_foundation')
@@ -40496,7 +40718,7 @@ UNION ALL
 -- Mapping from CreateWWTFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over wwtf_project_database_input (was the
 -- staging table read from s3://openalex-ingest/awards/wwtf/wwtf_projects.parquet); created_date and updated_date are the run timestamp.
 -- wwtf_project_database: priority 530, frozen fetch cadence (descriptive).
-SELECT 'wwtf_project_database' AS _source, * FROM (
+SELECT 'wwtf_project_database' AS _source, 'wwtf_project_database' AS _prov, false AS _ak, * FROM (
 WITH wwtf_project_database_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/wwtf/wwtf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'wwtf_project_database')
@@ -40603,7 +40825,7 @@ UNION ALL
 -- Mapping from CreateZhejiangNSFAwards.ipynb (origin e22fdf7f): its awards-table SELECT over zhejiang_nsf_input (was the
 -- staging table read from s3://openalex-ingest/awards/zhejiang_nsf/zhejiang_nsf_projects.parquet); created_date and updated_date are the run timestamp.
 -- zhejiang_nsf: priority 403, frozen fetch cadence (descriptive).
-SELECT 'zhejiang_nsf' AS _source, * FROM (
+SELECT 'zhejiang_nsf' AS _source, 'zhejiang_nsf' AS _prov, false AS _ak, * FROM (
 WITH zhejiang_nsf_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/zhejiang_nsf/zhejiang_nsf_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'zhejiang_nsf')
@@ -40716,7 +40938,7 @@ UNION ALL
 -- Mapping from CreateZonMwAwards.ipynb (origin e22fdf7f): its awards-table SELECT over zonmw_projects_jsonapi_input (was the
 -- staging table read from s3://openalex-ingest/awards/zonmw/zonmw_projects.parquet); created_date and updated_date are the run timestamp.
 -- zonmw_projects_jsonapi: priority 92, frozen fetch cadence (descriptive).
-SELECT 'zonmw_projects_jsonapi' AS _source, * FROM (
+SELECT 'zonmw_projects_jsonapi' AS _source, 'zonmw_projects_jsonapi' AS _prov, false AS _ak, * FROM (
 WITH zonmw_projects_jsonapi_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/zonmw/zonmw_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'zonmw_projects_jsonapi')
@@ -40883,7 +41105,7 @@ UNION ALL
 -- Freshness: none here. An object with no newer one after it is read again and matches raw, so nothing is written; a damaged new
 -- object is held by the Awards job's content gate (gen_awards_sql.py), and the previous rows stay served.
 -- fct: priority 385, frozen fetch cadence (descriptive).
-SELECT 'fct' AS _source, * FROM (
+SELECT 'fct' AS _source, 'fct' AS _prov, false AS _ak, * FROM (
 WITH fct_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fct_sciproj/2026-11-06.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fct')
@@ -40992,7 +41214,7 @@ UNION ALL
 -- false = no people at all (one line). Rohan 11-05: serve them.
 -- Team lists (key researchers, partners, consortium) stay in the S3 file for a later change.
 -- fwf_open_api: priority 51, weekly fetch cadence (descriptive).
-SELECT 'fwf_open_api' AS _source, * FROM (
+SELECT 'fwf_open_api' AS _source, 'fwf_open_api' AS _prov, false AS _ak, * FROM (
 WITH fwf_open_api_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/fwf_open_api/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'fwf_open_api')
@@ -41152,7 +41374,7 @@ UNION ALL
 -- (dates, abstract, structured PI names); the PDF rows keep the references GRIST lacks.
 -- created_date and updated_date are the run timestamp.
 -- bhf_europepmc_grist: priority 575, frozen fetch cadence (descriptive).
-SELECT 'bhf_europepmc_grist' AS _source, * FROM (
+SELECT 'bhf_europepmc_grist' AS _source, 'bhf_europepmc_grist' AS _prov, false AS _ak, * FROM (
 WITH bhf_europepmc_grist_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/bhf/bhf_grist_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'bhf_europepmc_grist')
@@ -41266,7 +41488,7 @@ UNION ALL
 -- Descriptions: the open files carry no abstract text, only a link. carry_saved_abstracts keeps the abstracts the laptop
 -- export saved (nstc_grb_projects.parquet, 2026-06-03, read-only) for the plans it held; plans added since have none.
 -- grb_nstc_projects: priority 202, monthly fetch cadence (descriptive).
-SELECT 'grb_nstc_projects' AS _source, * FROM (
+SELECT 'grb_nstc_projects' AS _source, 'grb_nstc_projects' AS _prov, false AS _ak, * FROM (
 WITH grb_nstc_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/grb_nstc/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'grb_nstc_projects')
@@ -41389,7 +41611,7 @@ UNION ALL
 -- two-character surnames; only 2-4 character all-Han names are split (a 4-character name only with a listed surname);
 -- anything else stays as printed, and a name that already has a given name is untouched.
 -- grb_most_projects: priority 210, frozen fetch cadence (descriptive).
-SELECT 'grb_most_projects' AS _source, * FROM (
+SELECT 'grb_most_projects' AS _source, 'grb_most_projects' AS _prov, false AS _ak, * FROM (
 WITH grb_most_projects_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'grb_most_projects')
@@ -41517,7 +41739,7 @@ UNION ALL
 -- The keys are unchanged: funder from administering_ic, number lower(full_project_num) or core[-a<appl>]:sub-project,
 -- id xxhash64(funder:number) (the NIH fold keys on them).
 -- nih_exporter: priority 3, weekly fetch cadence (descriptive).
-SELECT 'nih_exporter' AS _source, * FROM (
+SELECT 'nih_exporter' AS _source, 'nih_exporter' AS _prov, false AS _ak, * FROM (
 WITH nih_exporter_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nih_reporter/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nih_exporter')
@@ -41871,7 +42093,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (osf/osf_grants.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- osf_grants_past: priority 45, frozen fetch cadence (descriptive).
-SELECT 'osf_grants_past' AS _source, * FROM (
+SELECT 'osf_grants_past' AS _source, 'osf_grants_past' AS _prov, false AS _ak, * FROM (
 WITH osf_grants_past_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/osf/osf_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'osf_grants_past')
@@ -41981,7 +42203,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (brightfocus/brightfocus_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- brightfocus_grant_search: priority 562, frozen fetch cadence (descriptive).
-SELECT 'brightfocus_grant_search' AS _source, * FROM (
+SELECT 'brightfocus_grant_search' AS _source, 'brightfocus_grant_search' AS _prov, false AS _ak, * FROM (
 WITH brightfocus_grant_search_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/brightfocus/brightfocus_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'brightfocus_grant_search')
@@ -42080,7 +42302,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (meys/meys_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- isvavai_msm: priority 226, frozen fetch cadence (descriptive).
-SELECT 'isvavai_msm' AS _source, * FROM (
+SELECT 'isvavai_msm' AS _source, 'isvavai_msm' AS _prov, false AS _ak, * FROM (
 WITH isvavai_msm_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/meys/meys_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'isvavai_msm')
@@ -42201,7 +42423,7 @@ UNION ALL
 -- give a different scheme for an award with tied values (8 awards on 30 Nov). Ties now go to the lowest value (mode(x, true))
 -- and the longest-then-last title: the replay then rebuilds raw exactly, and every nightly re-read writes nothing.
 -- hhs_taggs: priority 417, frozen fetch cadence (descriptive).
-SELECT 'hhs_taggs' AS _source, * FROM (
+SELECT 'hhs_taggs' AS _source, 'hhs_taggs' AS _prov, false AS _ak, * FROM (
 WITH hhs_taggs_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hhs_taggs/hhs_taggs_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'hhs_taggs')
@@ -42386,7 +42608,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (rwj/rwj_grants.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- rwjf_grants_explorer: priority 46, frozen fetch cadence (descriptive).
-SELECT 'rwjf_grants_explorer' AS _source, * FROM (
+SELECT 'rwjf_grants_explorer' AS _source, 'rwjf_grants_explorer' AS _prov, false AS _ak, * FROM (
 WITH rwjf_grants_explorer_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rwj/rwj_grants.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'rwjf_grants_explorer')
@@ -42499,7 +42721,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (nsfc/nsfc_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- nsfc_kd: priority 209, frozen fetch cadence (descriptive).
-SELECT 'nsfc_kd' AS _source, * FROM (
+SELECT 'nsfc_kd' AS _source, 'nsfc_kd' AS _prov, false AS _ak, * FROM (
 WITH nsfc_kd_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nsfc/nsfc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nsfc_kd')
@@ -42637,7 +42859,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (foekat/bmwe_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- foerderkatalog_bmwe: priority 550, frozen fetch cadence (descriptive).
-SELECT 'foerderkatalog_bmwe' AS _source, * FROM (
+SELECT 'foerderkatalog_bmwe' AS _source, 'foerderkatalog_bmwe' AS _prov, false AS _ak, * FROM (
 WITH foerderkatalog_bmwe_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmwe_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog_bmwe')
@@ -42752,7 +42974,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (foekat/bmv_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- foerderkatalog_bmv: priority 551, frozen fetch cadence (descriptive).
-SELECT 'foerderkatalog_bmv' AS _source, * FROM (
+SELECT 'foerderkatalog_bmv' AS _source, 'foerderkatalog_bmv' AS _prov, false AS _ak, * FROM (
 WITH foerderkatalog_bmv_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmv_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog_bmv')
@@ -42872,7 +43094,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (foekat/bmftr_projects.parquet), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- foerderkatalog: priority 36, frozen fetch cadence (descriptive).
-SELECT 'foerderkatalog' AS _source, * FROM (
+SELECT 'foerderkatalog' AS _source, 'foerderkatalog' AS _prov, false AS _ak, * FROM (
 WITH foerderkatalog_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/foekat/bmftr_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'foerderkatalog')
@@ -43022,7 +43244,7 @@ UNION ALL
 -- award is kept only when the main file lacks its number, as the notebook appended it. The run timestamp for created and
 -- updated dates. Same objects, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- nhmrc: priority 12, frozen fetch cadence (descriptive).
-SELECT 'nhmrc' AS _source, * FROM (
+SELECT 'nhmrc' AS _source, 'nhmrc' AS _prov, false AS _ak, * FROM (
 WITH nhmrc_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nhmrc/nhmrc_projects.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'nhmrc')
@@ -43323,7 +43545,7 @@ UNION ALL
 -- its awards SELECT over the laptop object it read (independent_research_fund_denmark/independent_research_fund_denmark.jsonl), the run timestamp for created and
 -- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
 -- forskningsportal_dk: priority 30, frozen fetch cadence (descriptive).
-SELECT 'forskningsportal_dk' AS _source, * FROM (
+SELECT 'forskningsportal_dk' AS _source, 'forskningsportal_dk' AS _prov, false AS _ak, * FROM (
 WITH forskningsportal_dk_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/independent_research_fund_denmark/independent_research_fund_denmark.jsonl', format => 'json'))
     WHERE _file_path = try_element_at(session.awards_objects, 'forskningsportal_dk')
@@ -43481,7 +43703,7 @@ UNION ALL
 -- Ported from CreateGTRProjectAwards.ipynb (via the 3 Nov GtR kit): the PI's names and ORCID, and every PI, fellow and
 -- co-investigator in the fetcher's sorted order. Ids and keys as the notebook made them.
 -- gateway_to_research: priority 30, monthly fetch cadence (descriptive).
-SELECT 'gateway_to_research' AS _source, * FROM (
+SELECT 'gateway_to_research' AS _source, 'gateway_to_research' AS _prov, false AS _ak, * FROM (
 WITH gateway_to_research_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gateway_to_research/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'gateway_to_research')
@@ -43767,7 +43989,7 @@ UNION ALL
 -- Priority 589: the next number free in raw, sources.csv and open PRs on 2026-12-02 (577 is conquer_cancer_recipients_db's).
 -- created_date and updated_date are the run timestamp.
 -- uiuc_research_board: priority 589, monthly fetch cadence (descriptive).
-SELECT 'uiuc_research_board' AS _source, * FROM (
+SELECT 'uiuc_research_board' AS _source, 'uiuc_research_board' AS _prov, false AS _ak, * FROM (
 WITH uiuc_research_board_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/uiuc_research_board/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'uiuc_research_board')
@@ -43897,9 +44119,2060 @@ incoming AS (
     FROM awards_transformed
 )
 SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Argentina MINCYT (argentina_mincyt, p43): moved from the hand-run CreateArgentinaMINCYTAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (argentina_mincyt/argentina_mincyt_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- argentina_mincyt: priority 43, frozen fetch cadence (descriptive).
+SELECT 'argentina_mincyt' AS _source, 'argentina_mincyt' AS _prov, true AS _ak, * FROM (
+WITH argentina_mincyt_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/argentina_mincyt/argentina_mincyt_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'argentina_mincyt')
+),
+fuente_to_funder AS (
+    -- proyecto_fuente -> OpenAlex funder_id
+    SELECT * FROM (VALUES
+        ('ANPCYT',  4320334832),  -- Agencia I+D+i
+        ('CONICET', 4320321594),  -- CONICET
+        ('INTA',    4320326565)   -- INTA
+    ) AS t(proyecto_fuente, funder_id)
+),
+funders_resolved AS (
+    SELECT m.proyecto_fuente, f.funder_id, f.display_name, f.ror_id, f.doi
+    FROM fuente_to_funder m
+    JOIN openalex.funders.funders f USING (funder_id)
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(CAST(r.proyecto_id AS STRING))))) % 9000000000 AS id,
+        r.titulo AS display_name,
+        r.resumen AS description,
+        f.funder_id,
+        -- funder_award_id: prefer the source's stable codigo_identificacion when present,
+        -- fall back to the surrogate proyecto_id
+        COALESCE(r.codigo_identificacion, CAST(r.proyecto_id AS STRING)) AS funder_award_id,
+        -- Use the total-awarded field (monto_total_adjudicado), not the requested or funder-share
+        TRY_CAST(r.monto_total_adjudicado AS DOUBLE) AS amount,
+        'ARS' AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'research' AS funding_type,
+        -- Surface fuente as funder_scheme so users can filter by source agency in OpenAlex
+        r.proyecto_fuente AS funder_scheme,
+        'argentina_mincyt' AS provenance,
+        -- Source dates are "yyyy/MM/dd HH:mm:ss.SSS" — try multiple parse paths
+        COALESCE(
+            TRY_TO_DATE(SUBSTRING(r.fecha_inicio, 1, 10), 'yyyy/MM/dd'),
+            TRY_TO_DATE(SUBSTRING(r.fecha_inicio, 1, 10), 'yyyy-MM-dd')
+        ) AS start_date,
+        COALESCE(
+            TRY_TO_DATE(SUBSTRING(r.fecha_finalizacion, 1, 10), 'yyyy/MM/dd'),
+            TRY_TO_DATE(SUBSTRING(r.fecha_finalizacion, 1, 10), 'yyyy-MM-dd')
+        ) AS end_date,
+        YEAR(COALESCE(
+            TRY_TO_DATE(SUBSTRING(r.fecha_inicio, 1, 10), 'yyyy/MM/dd'),
+            TRY_TO_DATE(SUBSTRING(r.fecha_inicio, 1, 10), 'yyyy-MM-dd')
+        )) AS start_year,
+        YEAR(COALESCE(
+            TRY_TO_DATE(SUBSTRING(r.fecha_finalizacion, 1, 10), 'yyyy/MM/dd'),
+            TRY_TO_DATE(SUBSTRING(r.fecha_finalizacion, 1, 10), 'yyyy-MM-dd')
+        )) AS end_year,
+        -- The MINCYT raw data identifies the project director by gender (sexo_director)
+        -- but does not expose given/family name fields. Affiliation is also not present.
+        -- We leave lead_investigator empty; downstream enrichment can fill from the
+        -- proyecto_participante reference table when ingested.
+        struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                CAST(NULL AS STRING) AS name,
+                'AR' AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        CONCAT(
+            'https://datos.gob.ar/dataset/mincyt-proyectos-ciencia-tecnologia-innovacion/archivo/proyectos_',
+            CAST(r._source_year AS STRING)
+        ) AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(CAST(r.proyecto_id AS STRING))))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM argentina_mincyt_input r
+    JOIN funders_resolved f ON r.proyecto_fuente = f.proyecto_fuente
+    WHERE r.proyecto_id IS NOT NULL
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        43 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Guangdong NSF (guangdong_nsf, p445): moved from the hand-run CreateGuangdongNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (guangdong_nsf/guangdong_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- guangdong_nsf: priority 445, frozen fetch cadence (descriptive).
+SELECT 'guangdong_nsf' AS _source, 'guangdong_nsf' AS _prov, true AS _ak, * FROM (
+WITH guangdong_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/guangdong_nsf/guangdong_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'guangdong_nsf')
+),
+-- Path A: Natural Science Foundation of Guangdong Province is F4320* (Crossref-registered) -> resolve from the dim.
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320321921
+),
+
+awards_transformed AS (
+    SELECT
+        -- Key the id hash on funder_award_id when present, else a synthetic
+        -- (title + institution) key. Stable across re-ingests.
+        abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        -- 万元 (×10,000 CNY) -> whole CNY units.
+        CASE WHEN TRY_CAST(g.amount_raw AS DOUBLE) IS NOT NULL
+             THEN TRY_CAST(g.amount_raw AS DOUBLE) * 10000
+             ELSE NULL END as amount,
+        CASE WHEN TRY_CAST(g.amount_raw AS DOUBLE) IS NOT NULL
+             THEN 'CNY' ELSE CAST(NULL AS STRING) END as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type from the scheme label (青年/优青/杰青 -> fellowship;
+        -- 重点/重大/联合基金 -> research; else default 'grant').
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%启明星%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%扬帆%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%联合基金%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        NULLIF(TRIM(g.funder_scheme), '') as funder_scheme,
+
+        'guangdong_nsf' as provenance,
+
+        -- Dates: rosters publish the approval year -> start = yyyy-01-01, no end.
+        CASE WHEN TRY_CAST(g.start_year AS INT) IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(g.start_year, '-01-01'), 'yyyy-MM-dd')
+             ELSE NULL END as start_date,
+        CAST(NULL AS DATE) as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        -- Lead investigator: Chinese PI full name in family_name, given NULL (NSFC precedent).
+        CASE
+            WHEN (g.lead_family_name IS NOT NULL AND TRIM(g.lead_family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    CAST(NULL AS STRING) as given_name,
+                    NULLIF(TRIM(g.lead_family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM guangdong_nsf_input g
+    CROSS JOIN src_funder f
+    WHERE g.display_name IS NOT NULL
+      AND TRIM(g.display_name) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        445 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- OSTI facility awards (osti_facility, p455): moved from the hand-run CreateOSTIFacilityAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (osti_facility/osti_facility_grants.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- osti_facility: priority 455, frozen fetch cadence (descriptive).
+SELECT 'osti_facility' AS _source, 'osti_facility' AS _prov, true AS _ak, * FROM (
+WITH osti_facility_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/osti_facility/osti_facility_grants.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'osti_facility')
+),
+fndr AS (
+    SELECT CAST(funder_id AS BIGINT) as funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders WHERE funder_id = 4320306084
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id), ':', LOWER(COALESCE(g.scheme,''))))) % 9000000000 as id,  -- facility-salted: 703 award numbers recur at >1 facility (see header)
+        COALESCE(NULLIF(TRIM(g.title), ''), CONCAT('DOE facility grant ', g.funder_award_id)) as display_name,
+        g.description as description,
+        f.funder_id,
+        g.funder_award_id as funder_award_id,
+        CASE WHEN TRY_CAST(g.amount AS DECIMAL(18,2)) > 0 THEN TRY_CAST(g.amount AS DECIMAL(18,2)) ELSE NULL END as amount,
+        CASE WHEN TRY_CAST(g.amount AS DECIMAL(18,2)) > 0 THEN g.currency ELSE NULL END as currency,
+        struct(CONCAT('https://openalex.org/F', f.funder_id) as id, f.display_name, f.ror_id, f.doi) as funder,
+        'grant' as funding_type,
+        g.scheme as funder_scheme,
+        'osti_facility' as provenance,
+        CAST(NULL AS DATE) as start_date,
+        CAST(NULL AS DATE) as end_date,
+        YEAR(TRY_TO_DATE(g.start_date_raw, 'yyyy')) as start_year,
+        YEAR(TRY_TO_DATE(g.end_date_raw, 'yyyy')) as end_year,
+        CASE
+            WHEN g.pi_family IS NOT NULL THEN
+                struct(g.pi_given as given_name, g.pi_family as family_name, CAST(NULL AS STRING) as orcid, CAST(NULL AS DATE) as role_start,
+                    struct(g.institution as name, 'United States' as country, CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids) as affiliation)
+            WHEN g.institution IS NOT NULL THEN
+                struct(CAST(NULL AS STRING) as given_name, CAST(NULL AS STRING) as family_name, CAST(NULL AS STRING) as orcid, CAST(NULL AS DATE) as role_start,
+                    struct(g.institution as name, 'United States' as country, CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids) as affiliation)
+            ELSE NULL
+        END as lead_investigator,
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+        g.landing_page_url,
+        g.doi as doi,  -- Crossref grant DOI (member 960 registration)
+        CAST(NULL AS STRING) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM osti_facility_input g
+    CROSS JOIN fndr f
+    WHERE g.funder_award_id IS NOT NULL
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        455 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Shandong NSF (shandong_nsf, p439): moved from the hand-run CreateShandongNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (shandong_nsf/shandong_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- shandong_nsf: priority 439, frozen fetch cadence (descriptive).
+SELECT 'shandong_nsf' AS _source, 'shandong_nsf' AS _prov, true AS _ak, * FROM (
+WITH shandong_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/shandong_nsf/shandong_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'shandong_nsf')
+),
+-- Path A: Shandong NSF is F4320* (Crossref-registered) -> resolve from the dim.
+sd_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320324174  -- Natural Science Foundation of Shandong Province
+),
+
+awards_transformed AS (
+    SELECT
+        -- Unique id. funder_award_id (申报编号) is present on only a minority of
+        -- rosters, so key the hash on funder_award_id when we have it, else on a
+        -- synthetic (title + institution) key. This keeps ids stable across re-ingests.
+        abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        -- Amount: rosters publish none -> NULL (§6.7 waiver, documented in header).
+        CAST(NULL AS DOUBLE) as amount,
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type from the batch/scheme label (青年/优青/杰青 -> fellowship;
+        -- 重点/重大/联合基金 -> research; else the default 'grant').
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士基金%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%联合基金%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        NULLIF(TRIM(g.funder_scheme), '') as funder_scheme,
+
+        'shandong_nsf' as provenance,
+
+        -- Dates: only the approval year is published. start = yyyy-01-01, no end.
+        CASE WHEN TRY_CAST(g.start_year AS INT) IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(g.start_year, '-01-01'), 'yyyy-MM-dd')
+             ELSE NULL END as start_date,
+        CAST(NULL AS DATE) as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        -- Lead investigator: Chinese PI full name in family_name, given NULL (NSFC precedent).
+        -- struct field order MUST match openalex_awards_raw: ...orcid, role_start, affiliation.
+        CASE
+            WHEN (g.lead_family_name IS NOT NULL AND TRIM(g.lead_family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    CAST(NULL AS STRING) as given_name,
+                    NULLIF(TRIM(g.lead_family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page = the announcement article the roster came from.
+        g.landing_page_url as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(
+                   f.funder_id, ':',
+                   COALESCE(
+                       NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                       CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+                   )
+               ))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM shandong_nsf_input g
+    CROSS JOIN sd_funder f
+    WHERE g.display_name IS NOT NULL
+      AND TRIM(g.display_name) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        439 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Shanghai NSF (shanghai_nsf, p451): moved from the hand-run CreateShanghaiNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (shanghai_nsf/shanghai_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- shanghai_nsf: priority 451, frozen fetch cadence (descriptive).
+SELECT 'shanghai_nsf' AS _source, 'shanghai_nsf' AS _prov, true AS _ak, * FROM (
+WITH shanghai_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/shanghai_nsf/shanghai_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'shanghai_nsf')
+),
+-- Path A: Natural Science Foundation of Shanghai is F4320* (Crossref-registered) -> resolve from the dim.
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320309612
+),
+
+awards_transformed AS (
+    SELECT
+        -- Key the id hash on funder_award_id when present, else a synthetic
+        -- (title + institution) key. Stable across re-ingests.
+        abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        -- rosters publish no amounts -> NULL (§6.7 waiver, see header).
+        CAST(NULL AS DOUBLE) as amount,
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type from the scheme label (青年/优青/杰青 -> fellowship;
+        -- 重点/重大/联合基金 -> research; else default 'grant').
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%启明星%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%扬帆%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%联合基金%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        NULLIF(TRIM(g.funder_scheme), '') as funder_scheme,
+
+        'shanghai_nsf' as provenance,
+
+        -- Dates: rosters publish the approval year -> start = yyyy-01-01, no end.
+        CASE WHEN TRY_CAST(g.start_year AS INT) IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(g.start_year, '-01-01'), 'yyyy-MM-dd')
+             ELSE NULL END as start_date,
+        CAST(NULL AS DATE) as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        -- Lead investigator: Chinese PI full name in family_name, given NULL (NSFC precedent).
+        CASE
+            WHEN (g.lead_family_name IS NOT NULL AND TRIM(g.lead_family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    CAST(NULL AS STRING) as given_name,
+                    NULLIF(TRIM(g.lead_family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM shanghai_nsf_input g
+    CROSS JOIN src_funder f
+    WHERE g.display_name IS NOT NULL
+      AND TRIM(g.display_name) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        451 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Shanghai STCSM (shanghai_stcsm, p449): moved from the hand-run CreateShanghaiSTCSMAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (shanghai_stcsm/shanghai_stcsm_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- shanghai_stcsm: priority 449, frozen fetch cadence (descriptive).
+SELECT 'shanghai_stcsm' AS _source, 'shanghai_stcsm' AS _prov, true AS _ak, * FROM (
+WITH shanghai_stcsm_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/shanghai_stcsm/shanghai_stcsm_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'shanghai_stcsm')
+),
+-- Path A: Science and Technology Commission of Shanghai Municipality is F4320* (Crossref-registered) -> resolve from the dim.
+src_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320321885
+),
+
+awards_transformed AS (
+    SELECT
+        -- Key the id hash on funder_award_id when present, else a synthetic
+        -- (title + institution) key. Stable across re-ingests.
+        abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        -- rosters publish no amounts -> NULL (§6.7 waiver, see header).
+        CAST(NULL AS DOUBLE) as amount,
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type from the scheme label (青年/优青/杰青 -> fellowship;
+        -- 重点/重大/联合基金 -> research; else default 'grant').
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%启明星%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%扬帆%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%联合基金%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        NULLIF(TRIM(g.funder_scheme), '') as funder_scheme,
+
+        'shanghai_stcsm' as provenance,
+
+        -- Dates: rosters publish the approval year -> start = yyyy-01-01, no end.
+        CASE WHEN TRY_CAST(g.start_year AS INT) IS NOT NULL
+             THEN TRY_TO_DATE(CONCAT(g.start_year, '-01-01'), 'yyyy-MM-dd')
+             ELSE NULL END as start_date,
+        CAST(NULL AS DATE) as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        CAST(NULL AS INT) as end_year,
+
+        -- Lead investigator: Chinese PI full name in family_name, given NULL (NSFC precedent).
+        CASE
+            WHEN (g.lead_family_name IS NOT NULL AND TRIM(g.lead_family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    CAST(NULL AS STRING) as given_name,
+                    NULLIF(TRIM(g.lead_family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+
+        CAST(NULL AS STRING) as doi,
+
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(
+            f.funder_id, ':',
+            COALESCE(
+                NULLIF(LOWER(TRIM(g.funder_award_id)), ''),
+                CONCAT(LOWER(TRIM(g.display_name)), '|', LOWER(TRIM(COALESCE(g.institution, ''))))
+            )
+        ))) % 9000000000) as works_api_url,
+
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+
+    FROM shanghai_stcsm_input g
+    CROSS JOIN src_funder f
+    WHERE g.display_name IS NOT NULL
+      AND TRIM(g.display_name) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        449 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Chongqing NSF (chongqing_nsf, p407): moved from the hand-run CreateChongqingNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (chongqing_nsf/chongqing_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- chongqing_nsf: priority 407, frozen fetch cadence (descriptive).
+SELECT 'chongqing_nsf' AS _source, 'chongqing_nsf' AS _prov, true AS _ak, * FROM (
+WITH chongqing_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/chongqing_nsf/chongqing_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'chongqing_nsf')
+),
+funder_src AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320323172
+),
+awards_base AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':',
+            COALESCE(LOWER(NULLIF(TRIM(g.funder_award_id), '')), g.row_key)))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        CAST(NULL AS DOUBLE) as amount,   -- no per-project amounts published (Step 6.7 waiver)
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name, f.ror_id, f.doi
+        ) as funder,
+
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%团队%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        g.funder_scheme as funder_scheme,
+        'chongqing_nsf' as provenance,
+
+        TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.end_date, 'yyyy-MM-dd') as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        TRY_CAST(g.end_year AS INT) as end_year,
+
+        CASE
+            WHEN (g.family_name IS NOT NULL AND TRIM(g.family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    NULLIF(TRIM(g.given_name), '') as given_name,
+                    NULLIF(TRIM(g.family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM chongqing_nsf_input g
+    CROSS JOIN funder_src f
+),
+awards_transformed AS (
+    SELECT *,
+        concat('https://api.openalex.org/works?filter=awards.id:G', id) as works_api_url
+    FROM awards_base
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        407 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Hainan NSF (hainan_nsf, p413): moved from the hand-run CreateHainanNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (hainan_nsf/hainan_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- hainan_nsf: priority 413, frozen fetch cadence (descriptive).
+SELECT 'hainan_nsf' AS _source, 'hainan_nsf' AS _prov, true AS _ak, * FROM (
+WITH hainan_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/hainan_nsf/hainan_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'hainan_nsf')
+),
+funder_src AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320322866
+),
+awards_base AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':',
+            COALESCE(LOWER(NULLIF(TRIM(g.funder_award_id), '')), g.row_key)))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        TRY_CAST(g.amount AS DOUBLE) as amount,
+        CASE WHEN TRY_CAST(g.amount AS DOUBLE) > 0 THEN 'CNY' ELSE NULL END as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name, f.ror_id, f.doi
+        ) as funder,
+
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%团队%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        g.funder_scheme as funder_scheme,
+        'hainan_nsf' as provenance,
+
+        TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.end_date, 'yyyy-MM-dd') as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        TRY_CAST(g.end_year AS INT) as end_year,
+
+        CASE
+            WHEN (g.family_name IS NOT NULL AND TRIM(g.family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    NULLIF(TRIM(g.given_name), '') as given_name,
+                    NULLIF(TRIM(g.family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM hainan_nsf_input g
+    CROSS JOIN funder_src f
+),
+awards_transformed AS (
+    SELECT *,
+        concat('https://api.openalex.org/works?filter=awards.id:G', id) as works_api_url
+    FROM awards_base
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        413 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- keying: award   (rule A: no number, a shared number or repeated rows; oxjob #2014)
+-- Heilongjiang NSF (heilongjiang_nsf, p409): moved from the hand-run CreateHeilongjiangNSFAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (heilongjiang_nsf/heilongjiang_nsf_projects.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- heilongjiang_nsf: priority 409, frozen fetch cadence (descriptive).
+SELECT 'heilongjiang_nsf' AS _source, 'heilongjiang_nsf' AS _prov, true AS _ak, * FROM (
+WITH heilongjiang_nsf_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/heilongjiang_nsf/heilongjiang_nsf_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'heilongjiang_nsf')
+),
+funder_src AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320323085
+),
+awards_base AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':',
+            COALESCE(LOWER(NULLIF(TRIM(g.funder_award_id), '')), g.row_key)))) % 9000000000 as id,
+
+        g.display_name as display_name,
+        CAST(NULL AS STRING) as description,
+
+        f.funder_id,
+        NULLIF(TRIM(g.funder_award_id), '') as funder_award_id,
+
+        CAST(NULL AS DOUBLE) as amount,   -- no per-project amounts published (Step 6.7 waiver)
+        CAST(NULL AS STRING) as currency,
+
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name, f.ror_id, f.doi
+        ) as funder,
+
+        CASE
+            WHEN g.funder_scheme LIKE '%杰出青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%优秀青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%青年%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%博士%' THEN 'fellowship'
+            WHEN g.funder_scheme LIKE '%团队%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重大%' THEN 'research'
+            WHEN g.funder_scheme LIKE '%重点%' THEN 'research'
+            ELSE 'grant'
+        END as funding_type,
+
+        g.funder_scheme as funder_scheme,
+        'heilongjiang_nsf' as provenance,
+
+        TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.end_date, 'yyyy-MM-dd') as end_date,
+        TRY_CAST(g.start_year AS INT) as start_year,
+        TRY_CAST(g.end_year AS INT) as end_year,
+
+        CASE
+            WHEN (g.family_name IS NOT NULL AND TRIM(g.family_name) != '')
+              OR (g.institution IS NOT NULL AND TRIM(g.institution) != '') THEN
+                struct(
+                    NULLIF(TRIM(g.given_name), '') as given_name,
+                    NULLIF(TRIM(g.family_name), '') as family_name,
+                    CAST(NULL AS STRING) as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        NULLIF(TRIM(g.institution), '') as name,
+                        'China' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        CAST(NULL AS STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE, affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>>>) as investigators,
+
+        g.landing_page_url as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM heilongjiang_nsf_input g
+    CROSS JOIN funder_src f
+),
+awards_transformed AS (
+    SELECT *,
+        concat('https://api.openalex.org/works?filter=awards.id:G', id) as works_api_url
+    FROM awards_base
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        409 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- provenance: usaspending
+-- USAspending, NASA (usaspending_nasa, p23): moved from the hand-run CreateNASAAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (nasa/nasa_awards.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- usaspending_nasa: priority 23, frozen fetch cadence (descriptive).
+SELECT 'usaspending_nasa' AS _source, 'usaspending' AS _prov, false AS _ak, * FROM (
+WITH usaspending_nasa_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/nasa/nasa_awards.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_nasa')
+),
+-- Get NASA funder from OpenAlex by funder_id
+nasa_funder AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320306101  -- National Aeronautics and Space Administration
+),
+
+awards_transformed AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:award_id_fain
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000 as id,
+
+        -- Display name = transaction description (title)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as display_name,
+
+        -- Description (USAspending doesn't have separate abstracts)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as description,
+
+        -- Funder info
+        f.funder_id,
+        g.award_id_fain as funder_award_id,
+
+        -- Amount (in USD)
+        CAST(g.total_obligated_amount AS DOUBLE) as amount,
+        'USD' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type based on assistance_type_code
+        CASE
+            WHEN g.assistance_type_code = '02' THEN 'grant'  -- Block Grant
+            WHEN g.assistance_type_code = '03' THEN 'grant'  -- Formula Grant
+            WHEN g.assistance_type_code = '04' THEN 'grant'  -- Project Grant
+            WHEN g.assistance_type_code = '05' THEN 'grant'  -- Cooperative Agreement
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = CFDA program title
+        g.cfda_title as funder_scheme,
+
+        -- Provenance
+        'usaspending' as provenance,
+
+        -- Dates
+        TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd') as end_date,
+        YEAR(TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd')) as start_year,
+        YEAR(TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd')) as end_year,
+
+        -- Lead investigator - USAspending doesn't have PI info, only recipient org
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as lead_investigator,
+
+        -- Co-lead and other investigators (not available in USAspending)
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page URL (USAspending permalink)
+        g.usaspending_permalink as landing_page_url,
+
+        -- No DOI for USAspending grants
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date,
+
+        -- Keep recipient info for potential future use
+        g.recipient_name,
+        g.recipient_state_name,
+        g.recipient_country_name
+
+    FROM usaspending_nasa_input g
+    CROSS JOIN nasa_funder f
+    WHERE g.award_id_fain IS NOT NULL
+      AND TRIM(g.award_id_fain) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        23 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- provenance: usaspending
+-- USAspending, DOE (usaspending_doe, p25): moved from the hand-run CreateDOEAwards.ipynb (oxjob #2014, stage 1), mechanically:
+-- its awards SELECT over the laptop object it read (doe/doe_awards.parquet), the run timestamp for created and
+-- updated dates. Same object, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- usaspending_doe: priority 25, frozen fetch cadence (descriptive).
+SELECT 'usaspending_doe' AS _source, 'usaspending' AS _prov, false AS _ak, * FROM (
+WITH usaspending_doe_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/doe/doe_awards.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_doe')
+),
+-- Get DOE funder from OpenAlex by funder_id
+doe_funder AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320306084  -- U.S. Department of Energy
+),
+
+awards_transformed AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:award_id_fain
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000 as id,
+
+        -- Display name = transaction description (title)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as display_name,
+
+        -- Description (USAspending doesn't have separate abstracts)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as description,
+
+        -- Funder info
+        f.funder_id,
+        g.award_id_fain as funder_award_id,
+
+        -- Amount (in USD)
+        CAST(g.total_obligated_amount AS DOUBLE) as amount,
+        'USD' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type based on assistance_type_code
+        CASE
+            WHEN g.assistance_type_code = '02' THEN 'grant'  -- Block Grant
+            WHEN g.assistance_type_code = '03' THEN 'grant'  -- Formula Grant
+            WHEN g.assistance_type_code = '04' THEN 'grant'  -- Project Grant
+            WHEN g.assistance_type_code = '05' THEN 'grant'  -- Cooperative Agreement
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = CFDA program title
+        g.cfda_title as funder_scheme,
+
+        -- Provenance
+        'usaspending' as provenance,
+
+        -- Dates
+        TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd') as end_date,
+        YEAR(TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd')) as start_year,
+        YEAR(TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd')) as end_year,
+
+        -- Lead investigator - USAspending doesn't have PI info, only recipient org
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as lead_investigator,
+
+        -- Co-lead and other investigators (not available in USAspending)
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page URL (USAspending permalink)
+        g.usaspending_permalink as landing_page_url,
+
+        -- No DOI for USAspending grants
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date,
+
+        -- Keep recipient info for potential future use
+        g.recipient_name,
+        g.recipient_state_name,
+        g.recipient_country_name
+
+    FROM usaspending_doe_input g
+    CROSS JOIN doe_funder f
+    WHERE g.award_id_fain IS NOT NULL
+      AND TRIM(g.award_id_fain) != ''
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        25 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- provenance: usaspending
+-- USAspending, DOD (usaspending_dod, p26): moved from the hand-run CreateDODAwards.ipynb (oxjob #2014, stage 1). Its two
+-- transforms, unchanged: the main file (dod/dod_awards.parquet) and the FY 2017-2019/2025 extension, read in place as a
+-- side object; an extension award is kept only when the main file lacks its number, as the notebook appended it. The run
+-- timestamp for created and updated dates. Same objects, keys, ids and columns, so the Awards MERGE leaves the rows as they are.
+-- usaspending_dod: priority 26, frozen fetch cadence (descriptive).
+SELECT 'usaspending_dod' AS _source, 'usaspending' AS _prov, false AS _ak, * FROM (
+WITH usaspending_dod_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/dod/dod_awards.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'usaspending_dod')
+),
+-- Get DOD funder from OpenAlex by funder_id
+dod_funder AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320306078  -- U.S. Department of Defense
+),
+
+dod_primary AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:award_id_fain
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000 as id,
+
+        -- Display name = transaction description (title)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as display_name,
+
+        -- Description (USAspending doesn't have separate abstracts)
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as description,
+
+        -- Funder info
+        f.funder_id,
+        g.award_id_fain as funder_award_id,
+
+        -- Amount (in USD)
+        CAST(g.total_obligated_amount AS DOUBLE) as amount,
+        'USD' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Funding type based on assistance_type_code
+        CASE
+            WHEN g.assistance_type_code = '02' THEN 'grant'  -- Block Grant
+            WHEN g.assistance_type_code = '03' THEN 'grant'  -- Formula Grant
+            WHEN g.assistance_type_code = '04' THEN 'grant'  -- Project Grant
+            WHEN g.assistance_type_code = '05' THEN 'grant'  -- Cooperative Agreement
+            ELSE 'grant'
+        END as funding_type,
+
+        -- Funder scheme = CFDA program title
+        g.cfda_title as funder_scheme,
+
+        -- Provenance
+        'usaspending' as provenance,
+
+        -- Dates
+        TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd') as end_date,
+        YEAR(TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd')) as start_year,
+        YEAR(TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd')) as end_year,
+
+        -- Lead investigator - USAspending doesn't have PI info, only recipient org
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as lead_investigator,
+
+        -- Co-lead and other investigators (not available in USAspending)
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+
+        -- Landing page URL (USAspending permalink)
+        g.usaspending_permalink as landing_page_url,
+
+        -- No DOI for USAspending grants
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date,
+
+        -- Keep recipient info for potential future use
+        g.recipient_name,
+        g.recipient_state_name,
+        g.recipient_country_name
+
+    FROM usaspending_dod_input g
+    CROSS JOIN dod_funder f
+    WHERE g.award_id_fain IS NOT NULL
+      AND TRIM(g.award_id_fain) != ''
+),
+
+-- the extension file (its funder CTE is the same as dod_funder above)
+dod_extension AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000 as id,
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as display_name,
+        COALESCE(g.prime_award_base_transaction_description, g.transaction_description) as description,
+        f.funder_id,
+        g.award_id_fain as funder_award_id,
+        TRY_CAST(g.total_obligated_amount AS DOUBLE) as amount,
+        'USD' as currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name, f.ror_id, f.doi
+        ) as funder,
+        'grant' as funding_type,
+        g.cfda_title as funder_scheme,
+        'usaspending' as provenance,
+        TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd') as start_date,
+        TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd') as end_date,
+        YEAR(TRY_TO_DATE(g.period_of_performance_start_date, 'yyyy-MM-dd')) as start_year,
+        YEAR(TRY_TO_DATE(g.period_of_performance_current_end_date, 'yyyy-MM-dd')) as end_year,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) as investigators,
+        g.usaspending_permalink as landing_page_url,
+        CAST(NULL AS STRING) as doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.award_id_fain)))) % 9000000000) as works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM read_files('s3://openalex-ingest/awards/dod/dod_fy_extension_2017_2019_2025.parquet', format => 'parquet') g
+    CROSS JOIN dod_funder f
+    WHERE g.award_id_fain IS NOT NULL AND TRIM(g.award_id_fain) != ''
+      AND g.assistance_type_code IN ('02','03','04','05')
+),
+-- the main file wins; extension awards it doesn't carry are appended (the notebook's ANTI JOIN)
+awards_transformed AS (
+    -- the main file also carries three recipient columns the notebook dropped on insert; the extension has only the award's
+    SELECT * EXCEPT (recipient_name, recipient_state_name, recipient_country_name) FROM dod_primary
+    UNION ALL
+    SELECT h.* FROM dod_extension h LEFT ANTI JOIN dod_primary p ON LOWER(h.funder_award_id) = LOWER(p.funder_award_id)
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        26 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- IATI, one publisher per row (iati_fcdo, iati_sida, iati_norad; priority 600, as published on 5 Oct): moved from the
+-- hand-run CreateIATIAwards.ipynb (oxjob #2014, stage 1). Its transform, unchanged, over one publisher's file instead of a
+-- glob of all three (each file holds one publisher's activities, so the rows are the same). The research filter it
+-- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
+-- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
+-- this mapping. The run timestamp for created and updated dates.
+-- iati_fcdo: priority 600, frozen fetch cadence (descriptive).
+SELECT 'iati_fcdo' AS _source, 'iati_fcdo' AS _prov, false AS _ak, * FROM (
+WITH iati_fcdo_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_fcdo/iati_fcdo_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'iati_fcdo')
+),
+src AS (
+    SELECT
+        r.*,
+        TRY_CAST(r.openalex_funder_id AS BIGINT) AS funder_id_num,
+        TRIM(r.funder_award_id) AS award_id,
+        TRY_CAST(r.award_amount AS DOUBLE) AS amount_num,
+        TRY_TO_DATE(r.award_start_date, 'yyyy-MM-dd') AS d_start,
+        TRY_TO_DATE(r.award_end_date, 'yyyy-MM-dd') AS d_end
+    FROM iati_fcdo_input r
+    -- Defence in depth: the research filter is re-applied here.
+    WHERE r.ship = 'true'
+      AND r.is_research = 'true'
+      AND r.research_rule_ids IS NOT NULL
+      AND r.funder_award_id IS NOT NULL
+      AND TRIM(r.funder_award_id) != ''
+      -- Placeholder and administrative lines that pass the DAC-code filter (#1570): 1-unit amounts,
+      -- 'Not in use' / 'changed' titles, staff travel, programme support costs.
+      AND NOT COALESCE(
+            TRY_CAST(r.award_amount AS DOUBLE) <= 1
+         OR LOWER(TRIM(r.title)) IN ('not in use', 'changed')
+         OR LOWER(TRIM(r.title)) RLIKE '^(travel\\b|programme related costs)'
+         , false)
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000 AS id,
+        NULLIF(TRIM(s.title), '') AS display_name,
+        NULLIF(TRIM(s.description), '') AS description,
+        f.funder_id,
+        s.award_id AS funder_award_id,
+        -- Amount only when positive (zero / negative totals are placeholders or reversals)
+        CASE WHEN s.amount_num > 0 THEN s.amount_num END AS amount,
+        CASE WHEN s.amount_num > 0 THEN s.award_currency END AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        -- leaf grain: the parent programme's title is the scheme (FCDO programme -> component)
+        NULLIF(TRIM(s.parent_title), '') AS funder_scheme,
+        s.provenance AS provenance,
+        -- 1900-01-01 style placeholders are not dates
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN s.d_start END AS start_date,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN s.d_end END AS end_date,
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN YEAR(s.d_start) END AS start_year,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN YEAR(s.d_end) END AS end_year,
+        -- IATI funds organisations: affiliation only. country = where the organisation is
+        -- registered (from its IATI org identifier), never the activity's recipient country.
+        CASE WHEN NULLIF(TRIM(s.lead_org_name), '') IS NOT NULL THEN struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                TRIM(s.lead_org_name) AS name,
+                s.lead_org_country AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        s.landing_page_url AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    JOIN openalex.funders.funders f ON f.funder_id = s.funder_id_num
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        600 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- IATI, Sida's published activities (iati_sida, priority 600): the same file shape as FCDO's.
+-- same mapping as: iati_fcdo
+-- IATI, one publisher per row (iati_fcdo, iati_sida, iati_norad; priority 600, as published on 5 Oct): moved from the
+-- hand-run CreateIATIAwards.ipynb (oxjob #2014, stage 1). Its transform, unchanged, over one publisher's file instead of a
+-- glob of all three (each file holds one publisher's activities, so the rows are the same). The research filter it
+-- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
+-- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
+-- this mapping. The run timestamp for created and updated dates.
+-- iati_sida: priority 600, frozen fetch cadence (descriptive).
+SELECT 'iati_sida' AS _source, 'iati_sida' AS _prov, false AS _ak, * FROM (
+WITH iati_sida_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_sida/iati_sida_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'iati_sida')
+),
+src AS (
+    SELECT
+        r.*,
+        TRY_CAST(r.openalex_funder_id AS BIGINT) AS funder_id_num,
+        TRIM(r.funder_award_id) AS award_id,
+        TRY_CAST(r.award_amount AS DOUBLE) AS amount_num,
+        TRY_TO_DATE(r.award_start_date, 'yyyy-MM-dd') AS d_start,
+        TRY_TO_DATE(r.award_end_date, 'yyyy-MM-dd') AS d_end
+    FROM iati_sida_input r
+    -- Defence in depth: the research filter is re-applied here.
+    WHERE r.ship = 'true'
+      AND r.is_research = 'true'
+      AND r.research_rule_ids IS NOT NULL
+      AND r.funder_award_id IS NOT NULL
+      AND TRIM(r.funder_award_id) != ''
+      -- Placeholder and administrative lines that pass the DAC-code filter (#1570): 1-unit amounts,
+      -- 'Not in use' / 'changed' titles, staff travel, programme support costs.
+      AND NOT COALESCE(
+            TRY_CAST(r.award_amount AS DOUBLE) <= 1
+         OR LOWER(TRIM(r.title)) IN ('not in use', 'changed')
+         OR LOWER(TRIM(r.title)) RLIKE '^(travel\\b|programme related costs)'
+         , false)
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000 AS id,
+        NULLIF(TRIM(s.title), '') AS display_name,
+        NULLIF(TRIM(s.description), '') AS description,
+        f.funder_id,
+        s.award_id AS funder_award_id,
+        -- Amount only when positive (zero / negative totals are placeholders or reversals)
+        CASE WHEN s.amount_num > 0 THEN s.amount_num END AS amount,
+        CASE WHEN s.amount_num > 0 THEN s.award_currency END AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        -- leaf grain: the parent programme's title is the scheme (FCDO programme -> component)
+        NULLIF(TRIM(s.parent_title), '') AS funder_scheme,
+        s.provenance AS provenance,
+        -- 1900-01-01 style placeholders are not dates
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN s.d_start END AS start_date,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN s.d_end END AS end_date,
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN YEAR(s.d_start) END AS start_year,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN YEAR(s.d_end) END AS end_year,
+        -- IATI funds organisations: affiliation only. country = where the organisation is
+        -- registered (from its IATI org identifier), never the activity's recipient country.
+        CASE WHEN NULLIF(TRIM(s.lead_org_name), '') IS NOT NULL THEN struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                TRIM(s.lead_org_name) AS name,
+                s.lead_org_country AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        s.landing_page_url AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    JOIN openalex.funders.funders f ON f.funder_id = s.funder_id_num
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        600 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+UNION ALL
+-- IATI, Norad's published activities (iati_norad, priority 600): the same file shape as FCDO's.
+-- same mapping as: iati_fcdo
+-- IATI, one publisher per row (iati_fcdo, iati_sida, iati_norad; priority 600, as published on 5 Oct): moved from the
+-- hand-run CreateIATIAwards.ipynb (oxjob #2014, stage 1). Its transform, unchanged, over one publisher's file instead of a
+-- glob of all three (each file holds one publisher's activities, so the rows are the same). The research filter it
+-- re-applied as defence in depth is the WHERE below; the notebook's own assert cells (research filter, one funder per id,
+-- no person names) are what that WHERE and the Awards guard (funder list, keys) now enforce. Sida's and Norad's rows reuse
+-- this mapping. The run timestamp for created and updated dates.
+-- iati_norad: priority 600, frozen fetch cadence (descriptive).
+SELECT 'iati_norad' AS _source, 'iati_norad' AS _prov, false AS _ak, * FROM (
+WITH iati_norad_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/iati_norad/iati_norad_projects.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'iati_norad')
+),
+src AS (
+    SELECT
+        r.*,
+        TRY_CAST(r.openalex_funder_id AS BIGINT) AS funder_id_num,
+        TRIM(r.funder_award_id) AS award_id,
+        TRY_CAST(r.award_amount AS DOUBLE) AS amount_num,
+        TRY_TO_DATE(r.award_start_date, 'yyyy-MM-dd') AS d_start,
+        TRY_TO_DATE(r.award_end_date, 'yyyy-MM-dd') AS d_end
+    FROM iati_norad_input r
+    -- Defence in depth: the research filter is re-applied here.
+    WHERE r.ship = 'true'
+      AND r.is_research = 'true'
+      AND r.research_rule_ids IS NOT NULL
+      AND r.funder_award_id IS NOT NULL
+      AND TRIM(r.funder_award_id) != ''
+      -- Placeholder and administrative lines that pass the DAC-code filter (#1570): 1-unit amounts,
+      -- 'Not in use' / 'changed' titles, staff travel, programme support costs.
+      AND NOT COALESCE(
+            TRY_CAST(r.award_amount AS DOUBLE) <= 1
+         OR LOWER(TRIM(r.title)) IN ('not in use', 'changed')
+         OR LOWER(TRIM(r.title)) RLIKE '^(travel\\b|programme related costs)'
+         , false)
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000 AS id,
+        NULLIF(TRIM(s.title), '') AS display_name,
+        NULLIF(TRIM(s.description), '') AS description,
+        f.funder_id,
+        s.award_id AS funder_award_id,
+        -- Amount only when positive (zero / negative totals are placeholders or reversals)
+        CASE WHEN s.amount_num > 0 THEN s.amount_num END AS amount,
+        CASE WHEN s.amount_num > 0 THEN s.award_currency END AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        -- leaf grain: the parent programme's title is the scheme (FCDO programme -> component)
+        NULLIF(TRIM(s.parent_title), '') AS funder_scheme,
+        s.provenance AS provenance,
+        -- 1900-01-01 style placeholders are not dates
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN s.d_start END AS start_date,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN s.d_end END AS end_date,
+        CASE WHEN YEAR(s.d_start) >= 1950 THEN YEAR(s.d_start) END AS start_year,
+        CASE WHEN YEAR(s.d_end) >= 1950 THEN YEAR(s.d_end) END AS end_year,
+        -- IATI funds organisations: affiliation only. country = where the organisation is
+        -- registered (from its IATI org identifier), never the activity's recipient country.
+        CASE WHEN NULLIF(TRIM(s.lead_org_name), '') IS NOT NULL THEN struct(
+            CAST(NULL AS STRING) AS given_name,
+            CAST(NULL AS STRING) AS family_name,
+            CAST(NULL AS STRING) AS orcid,
+            CAST(NULL AS DATE) AS role_start,
+            struct(
+                TRIM(s.lead_org_name) AS name,
+                s.lead_org_country AS country,
+                CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+            ) AS affiliation
+        ) END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        s.landing_page_url AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.award_id)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    JOIN openalex.funders.funders f ON f.funder_id = s.funder_id_num
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        600 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = 4
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_incoming WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM baseline_slice WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
 ),
 baseline AS (
-    SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = 4
+    SELECT k.*, CASE WHEN k._b_by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64(to_json(named_struct('display_name', rtrim(b.display_name), 'description', rtrim(b.description), 'funder_award_id', rtrim(b.funder_award_id), 'currency', rtrim(b.currency), 'funding_type', rtrim(b.funding_type), 'funder_scheme', rtrim(b.funder_scheme), 'provenance', rtrim(b.provenance), 'landing_page_url', rtrim(b.landing_page_url), 'doi', rtrim(b.doi), 'works_api_url', rtrim(b.works_api_url), 'funder_id', b.funder_id, 'amount', b.amount, 'start_date', b.start_date, 'end_date', b.end_date, 'start_year', b.start_year, 'end_year', b.end_year, 'lead_investigator', b.lead_investigator, 'co_lead_investigator', b.co_lead_investigator, 'investigators', b.investigators)))) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))) = bi._h, false) DESC, xxhash64(to_json(named_struct('display_name', rtrim(i.display_name), 'description', rtrim(i.description), 'funder_award_id', rtrim(i.funder_award_id), 'currency', rtrim(i.currency), 'funding_type', rtrim(i.funding_type), 'funder_scheme', rtrim(i.funder_scheme), 'provenance', rtrim(i.provenance), 'landing_page_url', rtrim(i.landing_page_url), 'doi', rtrim(i.doi), 'works_api_url', rtrim(i.works_api_url), 'funder_id', i.funder_id, 'amount', i.amount, 'start_date', i.start_date, 'end_date', i.end_date, 'start_year', i.start_year, 'end_year', i.end_year, 'lead_investigator', i.lead_investigator, 'co_lead_investigator', i.co_lead_investigator, 'investigators', i.investigators))), to_json(i.funder), i.created_date, i.updated_date) = 1)
+),
+keyed AS (
+    SELECT k.*, CASE WHEN k._by_id THEN concat('id:', CAST(k.id AS string), ':', coalesce(CAST(k.funder_id AS string), ''), ':', lower(coalesce(k.funder_award_id, ''))) ELSE concat(coalesce(CAST(k.funder_id AS string), ''), ':', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) END AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
 -- Existing funder structs are frozen independently of other payload changes.
@@ -43952,13 +46225,13 @@ compared AS (
          CAST(coalesce(size(b.investigators) > 0, false) AS INT) - CAST(coalesce(size(i.investigators) > 0, false) AS INT),
          CAST(nullif(trim(b.landing_page_url), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.landing_page_url), '') IS NOT NULL AS INT),
          CAST(nullif(trim(b.doi), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.doi), '') IS NOT NULL AS INT)) END AS _gate
-    FROM awards_incoming i LEFT JOIN baseline b
-      ON b.provenance = i._source AND b.priority = i.priority
-     AND i.funder_id <=> b.funder_id
-     AND lower(i.funder_award_id) <=> lower(b.funder_award_id)
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
 )
 SELECT
     _source,
+    _prov,
+    _ak,
     CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
     CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
@@ -43984,6 +46257,11 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
     CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
     CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
     _gate
 FROM compared;
 
@@ -43993,35 +46271,51 @@ FROM compared;
 -- frozen before MERGE (views themselves are lazy).
 SET VAR awards_results = concat(session.awards_results, (
 WITH s AS (SELECT * FROM awards_sources WHERE chunk = 4),
-bl AS (SELECT b.* FROM awards_baseline b LEFT SEMI JOIN s ON s.source = b.provenance),
+shared AS (
+    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,
+        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk
+    FROM (SELECT _prov provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM awards_candidate_4 WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) f
+    FULL OUTER JOIN (SELECT provenance provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM (SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority) WHERE _ak AND nullif(trim(funder_award_id), '') IS NOT NULL GROUP BY 1, 2, 3, 4) r
+      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk
+    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, lower(funder_award_id) award_key, count(*) n,
+ SELECT _source, funder_id, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
- count_if(funder_id IS NULL OR funder_award_id IS NULL OR trim(funder_award_id) = ''
- OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  sum(_gate[0]) lead_changed, sum(_gate[1]) institution_changed, sum(_gate[2]) lost_title, sum(_gate[3]) lost_description, sum(_gate[4]) lost_amount, sum(_gate[5]) lost_currency, sum(_gate[6]) lost_funding_type, sum(_gate[7]) lost_scheme, sum(_gate[8]) lost_start_date, sum(_gate[9]) lost_end_date, sum(_gate[10]) lost_start_year, sum(_gate[11]) lost_end_year, sum(_gate[12]) lost_lead, sum(_gate[13]) lost_lead_given_name, sum(_gate[14]) lost_lead_orcid, sum(_gate[15]) lost_institution, sum(_gate[16]) lost_institution_country, sum(_gate[17]) lost_institution_ids, sum(_gate[18]) lost_co_lead, sum(_gate[19]) lost_investigators, sum(_gate[20]) lost_landing_page_url, sum(_gate[21]) lost_doi
- FROM awards_candidate_4 JOIN s ON s.source = _source GROUP BY _source, funder_id, lower(funder_award_id)
+ FROM awards_candidate_4 c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  sum(lead_changed) lead_changed, sum(institution_changed) institution_changed, sum(lost_title) lost_title, sum(lost_description) lost_description, sum(lost_amount) lost_amount, sum(lost_currency) lost_currency, sum(lost_funding_type) lost_funding_type, sum(lost_scheme) lost_scheme, sum(lost_start_date) lost_start_date, sum(lost_end_date) lost_end_date, sum(lost_start_year) lost_start_year, sum(lost_end_year) lost_end_year, sum(lost_lead) lost_lead, sum(lost_lead_given_name) lost_lead_given_name, sum(lost_lead_orcid) lost_lead_orcid, sum(lost_institution) lost_institution, sum(lost_institution_country) lost_institution_country, sum(lost_institution_ids) lost_institution_ids, sum(lost_co_lead) lost_co_lead, sum(lost_investigators) lost_investigators, sum(lost_landing_page_url) lost_landing_page_url, sum(lost_doi) lost_doi FROM k GROUP BY _source),
-prev AS (SELECT provenance, count(*) rows_prev FROM bl GROUP BY provenance),
-gone AS (SELECT b.provenance, b.funder_id, lower(b.funder_award_id) award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b.provenance AND b.funder_id = k.funder_id AND lower(b.funder_award_id) = k.award_key),
-retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
 -- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g.provenance, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0 GROUP BY g.provenance),
-dup_prev AS (SELECT provenance, count(*) n FROM (SELECT provenance, funder_id, lower(funder_award_id) FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY provenance),
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
  coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
  coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
  coalesce(c.lead_changed, 0) lead_changed, coalesce(c.institution_changed, 0) institution_changed, coalesce(c.lost_title, 0) lost_title, coalesce(c.lost_description, 0) lost_description, coalesce(c.lost_amount, 0) lost_amount, coalesce(c.lost_currency, 0) lost_currency, coalesce(c.lost_funding_type, 0) lost_funding_type, coalesce(c.lost_scheme, 0) lost_scheme, coalesce(c.lost_start_date, 0) lost_start_date, coalesce(c.lost_end_date, 0) lost_end_date, coalesce(c.lost_start_year, 0) lost_start_year, coalesce(c.lost_end_year, 0) lost_end_year, coalesce(c.lost_lead, 0) lost_lead, coalesce(c.lost_lead_given_name, 0) lost_lead_given_name, coalesce(c.lost_lead_orcid, 0) lost_lead_orcid, coalesce(c.lost_institution, 0) lost_institution, coalesce(c.lost_institution_country, 0) lost_institution_country, coalesce(c.lost_institution_ids, 0) lost_institution_ids, coalesce(c.lost_co_lead, 0) lost_co_lead, coalesce(c.lost_investigators, 0) lost_investigators, coalesce(c.lost_landing_page_url, 0) lost_landing_page_url, coalesce(c.lost_doi, 0) lost_doi
- FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p.provenance = s.source
- LEFT JOIN retained r ON r.provenance = s.source LEFT JOIN dup_prev dp ON dp.provenance = s.source
- LEFT JOIN moved mv ON mv.provenance = s.source
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
 ),
 -- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
 -- held when a field's fill on the rows it shares with raw drops more than 5 points, or when leads or institutions
@@ -44091,8 +46385,8 @@ SELECT CASE WHEN (SELECT max(version) FROM (DESCRIBE HISTORY IDENTIFIER(:raw_tab
 -- Write, one MERGE statement for every source. Unchanged rows are left out of the source: they already match raw.
 MERGE INTO IDENTIFIER(session.awards_target) t
 USING (SELECT * FROM (SELECT * FROM awards_candidate_1 UNION ALL SELECT * FROM awards_candidate_2 UNION ALL SELECT * FROM awards_candidate_3 UNION ALL SELECT * FROM awards_candidate_4) WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c
-ON t.provenance = c._source AND t.priority = c.priority
- AND t.funder_id = c.funder_id AND lower(t.funder_award_id) = lower(c.funder_award_id)
+ON t.provenance = c._prov AND t.priority = c.priority
+ AND t.funder_id <=> c._match_funder AND lower(t.funder_award_id) <=> c._match_key AND (c._match_id IS NULL OR t.id = c._match_id)
 WHEN MATCHED AND c._change = 'changed' THEN UPDATE SET
  id = c.id,
  display_name = c.display_name,
@@ -44125,4 +46419,4 @@ VALUES (c.id, c.display_name, c.description, c.funder_id, c.funder_award_id, c.a
 
 SELECT CASE WHEN exists(session.awards_results, r -> r.state = 'skipped')
  THEN raise_error('Skipped sources: ' || concat_ws(', ', transform(filter(session.awards_results, r -> r.state = 'skipped'), r -> r.source || ' (' || r.reason || ')')))
- ELSE 'All 376 sources written' END AS result;
+ ELSE 'All 391 sources written' END AS result;

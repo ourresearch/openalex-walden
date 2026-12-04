@@ -43,7 +43,7 @@ def test_gate_row_only_on_rows_raw_already_has():
         assert "AND NOT (rtrim(i.lead_investigator.affiliation.name) <=> rtrim(b.lead_investigator.affiliation.name))" in row
         assert "AND NOT (rtrim(i.lead_investigator.family_name) <=> rtrim(b.lead_investigator.family_name)))" in row
         assert 'i.lead_investigator.given_name) <=>' not in row   # titles and middle names in given names are not a new lead
-        assert "'changed' END AS _change,\n    _gate\nFROM compared;" in view
+        assert "'changed' END AS _change,\n" in view and "_match_id,\n    _gate\nFROM compared;" in view
 
 
 def test_guard_sums_the_gate_in_its_one_pass():
@@ -53,13 +53,13 @@ def test_guard_sums_the_gate_in_its_one_pass():
         assert ', '.join(f'sum({n}) {n}' for n in NAMES) in guard
         assert ', '.join(f'coalesce(c.{n}, 0) {n}' for n in NAMES) in guard
         assert 'coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched' in guard
-        assert guard.count('FROM awards_candidate_') == 1
+        assert guard.count('FROM awards_candidate_') == 2   # the one pass, and rule A's shared-number flag (award-keyed rows only)
 
 
 def test_funder_change_is_an_award_id_that_moved():
     for guard in GUARDS:
-        assert 'retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance)' in guard
-        assert 'JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0' in guard
+        assert 'retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src)' in guard
+        assert 'JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0' in guard
 
 
 def test_gate_only_for_prefix_rows_with_rows_in_raw():

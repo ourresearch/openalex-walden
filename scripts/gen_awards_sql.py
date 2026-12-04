@@ -3,7 +3,8 @@
 
 Edit only the inputs, then rerun this script and commit all three:
   notebooks/awards/sources.csv            one row per source, in run order:
-      source         the provenance written to raw; also the prefix of the source's CTEs
+      source         the row's name, the prefix of its CTEs, and the provenance written to raw unless its mapping says
+                     '-- provenance: <name>' (several rows may share a provenance at different priorities: USAspending's agencies)
       priority       raw priority, unchanged from the source's old notebook
       funder_ids     every funder the mapping may emit, F-prefixed, joined with |
       s3_path        a prefix ending in / (the newest *.parquet under it is read) or one .parquet object, or for a frozen row
@@ -11,7 +12,8 @@ Edit only the inputs, then rerun this script and commit all three:
       fetch_cadence  weekly | monthly | manual (a prefix) | frozen (one saved object that never changes)
       row_floor_pct  skip the source when the file maps to fewer rows than this percent of raw's slice (98 = default)
   notebooks/awards/sources/<source>.sql  the mapping: comment lines, then WITH ... awards_transformed AS (...),
-      reading <source>_input. It ends at the closing parenthesis of awards_transformed.
+      reading <source>_input. It ends at the closing parenthesis of awards_transformed. A mapping that is only comment lines
+      with '-- same mapping as: <other source>' reuses that source's mapping over its own input (IATI's publishers).
 
 One pass for every source, so the run grows by a branch per source, not by statements per source:
 pin each source's object (a frozen row names it; a prefix row's newest *.parquet) and the raw version once; map every source into one candidate view and compare it
@@ -115,7 +117,7 @@ DECLARE OR REPLACE VARIABLE awards_to_merge ARRAY<STRING>;
 -- The sources, from sources.csv (ord is run order; chunk is ord's block of CHUNK sources).
 CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
 {source_rows}
-AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk);
+AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk, provenance, award_keyed);
 
 -- COMMAND ----------
 
@@ -132,7 +134,7 @@ SET VAR awards_version = (SELECT max(version) FROM (DESCRIBE HISTORY IDENTIFIER(
 
 -- COMMAND ----------
 
-SET VAR awards_sql = 'CREATE OR REPLACE TEMP VIEW awards_baseline AS SELECT b.* FROM ' || session.awards_target || ' VERSION AS OF ' || CAST(session.awards_version AS STRING) || ' b LEFT SEMI JOIN awards_sources s ON b.provenance = s.source AND b.priority = s.source_priority';
+SET VAR awards_sql = 'CREATE OR REPLACE TEMP VIEW awards_baseline AS SELECT b.* FROM ' || session.awards_target || ' VERSION AS OF ' || CAST(session.awards_version AS STRING) || ' b LEFT SEMI JOIN awards_sources s ON b.provenance = s.provenance AND b.priority = s.source_priority';
 
 -- COMMAND ----------
 
@@ -143,7 +145,7 @@ EXECUTE IMMEDIATE awards_sql;
 """
 
 BRANCH = """-- {source}: priority {priority}, {cadence} fetch cadence (descriptive).
-SELECT '{source}' AS _source, * FROM (
+SELECT '{source}' AS _source, '{provenance}' AS _prov, {award_keyed} AS _ak, * FROM (
 WITH {source}_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('{read_path}', format => '{file_format}'))
     WHERE _file_path = try_element_at(session.awards_objects, '{source}')
@@ -187,8 +189,46 @@ CREATE OR REPLACE TEMP VIEW awards_candidate_{chunk} AS
 WITH awards_incoming AS (
 {branches}
 ),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = {chunk}
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+{shared_incoming}
+),
 baseline AS (
-    SELECT b.* FROM awards_baseline b LEFT SEMI JOIN awards_sources s ON s.source = b.provenance AND s.chunk = {chunk}
+    SELECT k.*, {b_jk} AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64({norm_b})) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64({norm_i}) = bi._h, false) DESC, xxhash64({norm_i}), to_json(i.funder), i.created_date, i.updated_date) = 1)
+),
+keyed AS (
+    SELECT k.*, {i_jk} AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
 -- Existing funder structs are frozen independently of other payload changes.
@@ -217,13 +257,13 @@ compared AS (
         AND (rtrim(i.works_api_url) <=> rtrim(b.works_api_url))
         AND (i.priority <=> b.priority) AS _unchanged,
 {gate_row} AS _gate
-    FROM awards_incoming i LEFT JOIN baseline b
-      ON b.provenance = i._source AND b.priority = i.priority
-     AND i.funder_id <=> b.funder_id
-     AND lower(i.funder_award_id) <=> lower(b.funder_award_id)
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
 )
 SELECT
     _source,
+    _prov,
+    _ak,
     CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
     CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
@@ -249,6 +289,11 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
     CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
     CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
     _gate
 FROM compared;
 
@@ -258,35 +303,46 @@ FROM compared;
 -- frozen before MERGE (views themselves are lazy).
 SET VAR awards_results = concat(session.awards_results, (
 WITH s AS (SELECT * FROM awards_sources WHERE chunk = {chunk}),
-bl AS (SELECT b.* FROM awards_baseline b LEFT SEMI JOIN s ON s.source = b.provenance),
+shared AS (
+{shared_candidate}
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, lower(funder_award_id) award_key, count(*) n,
+ SELECT _source, funder_id, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
- count_if(funder_id IS NULL OR funder_award_id IS NULL OR trim(funder_award_id) = ''
- OR NOT (provenance <=> _source) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  {gate_k}
- FROM awards_candidate_{chunk} JOIN s ON s.source = _source GROUP BY _source, funder_id, lower(funder_award_id)
+ FROM awards_candidate_{chunk} c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  {gate_c} FROM k GROUP BY _source),
-prev AS (SELECT provenance, count(*) rows_prev FROM bl GROUP BY provenance),
-gone AS (SELECT b.provenance, b.funder_id, lower(b.funder_award_id) award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b.provenance AND b.funder_id = k.funder_id AND lower(b.funder_award_id) = k.award_key),
-retained AS (SELECT provenance, count(*) retained FROM gone GROUP BY provenance),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
 -- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g.provenance, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g.provenance AND k.award_key = g.award_key AND k.new > 0 GROUP BY g.provenance),
-dup_prev AS (SELECT provenance, count(*) n FROM (SELECT provenance, funder_id, lower(funder_award_id) FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY provenance),
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
  coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
  coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
  {gate_m}
- FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p.provenance = s.source
- LEFT JOIN retained r ON r.provenance = s.source LEFT JOIN dup_prev dp ON dp.provenance = s.source
- LEFT JOIN moved mv ON mv.provenance = s.source
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
 ),
 -- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
 -- held when a field's fill on the rows it shares with raw drops more than {fill_pts} points, or when leads or institutions
@@ -335,8 +391,8 @@ SELECT CASE WHEN (SELECT max(version) FROM (DESCRIBE HISTORY IDENTIFIER(:raw_tab
 -- Write, one MERGE statement for every source. Unchanged rows are left out of the source: they already match raw.
 MERGE INTO IDENTIFIER(session.awards_target) t
 USING (SELECT * FROM ({candidates}) WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c
-ON t.provenance = c._source AND t.priority = c.priority
- AND t.funder_id = c.funder_id AND lower(t.funder_award_id) = lower(c.funder_award_id)
+ON t.provenance = c._prov AND t.priority = c.priority
+ AND t.funder_id <=> c._match_funder AND lower(t.funder_award_id) <=> c._match_key AND (c._match_id IS NULL OR t.id = c._match_id)
 WHEN MATCHED AND c._change = 'changed' THEN UPDATE SET
  id = c.id,
  display_name = c.display_name,
@@ -446,6 +502,23 @@ def load(awards=AWARDS):
         if not mapping_file.exists():
             fail(f'{where}: missing sources/{s}.sql')
         mapping = mapping_file.read_text().rstrip('\n')
+        r['provenance'] = directive(mapping, 'provenance') or s
+        r['keying'] = directive(mapping, 'keying') or 'number'
+        if r['keying'] not in ('number', 'award'):
+            fail(f'sources/{s}.sql: keying must be number (the default) or award')
+        if not re.fullmatch(r'[a-z][a-z0-9_]*', r['provenance']):
+            fail(f'sources/{s}.sql: provenance {r["provenance"]!r} must be lower_snake')
+        same = directive(mapping, 'same mapping as')
+        if same:   # one mapping shared by rows that read files of one shape (IATI's publishers): the other's, over this input
+            other = awards / 'sources' / f'{same}.sql'
+            if not other.exists() or directive(other.read_text(), 'same mapping as'):
+                fail(f'sources/{s}.sql: same mapping as {same!r} must name a source with a mapping of its own')
+            if any(not l.lstrip().startswith('--') for l in mapping.splitlines() if l.strip()):
+                fail(f'sources/{s}.sql: a shared mapping is comment lines only')
+            body = other.read_text().rstrip('\n')
+            if not directive(mapping, 'keying'):   # the base's keying comes with its mapping
+                r['keying'] = directive(body, 'keying') or 'number'
+            mapping = mapping + '\n' + re.sub(rf'\b{same}_input\b', f'{s}_input', body)
         code = [l for l in mapping.splitlines() if not l.lstrip().startswith('--')]
         if any(';' in l for l in code) or '{{' in mapping:
             fail(f'sources/{s}.sql: no semicolons or {{{{ }}}} placeholders outside comment lines')
@@ -454,14 +527,65 @@ def load(awards=AWARDS):
         if not code or not re.match(r'WITH\s', code[0] + ' ') or re.search(rf'\b{s}_input\s+AS\s*\(', mapping, re.I):
             fail(f'sources/{s}.sql: must start with WITH (after comment lines) and must not define {s}_input itself')
         r['mapping'] = mapping
+    slices = [(r['provenance'], r['priority']) for r in rows]
+    if len(set(slices)) != len(slices):
+        fail(f'two rows write one raw slice (provenance, priority): {sorted(x for x in set(slices) if slices.count(x) > 1)}')
     extra = {p.stem for p in (awards / 'sources').glob('*.sql')} - seen
     if extra:
         fail(f'sources/ has mappings with no sources.csv row: {sorted(extra)}')
     return rows
 
 
+def directive(mapping, name):
+    """The value of a '-- <name>: <value>' line in a mapping's header (its leading comment lines), else None. The value is one
+    lower_snake word; a note may follow it after a space. Anything else on such a line, or the line twice, fails."""
+    header = []
+    for l in mapping.splitlines():
+        if l.strip() and not l.lstrip().startswith('--'):
+            break
+        header.append(l.strip())
+    hits = [m for m in (re.match(rf'--\s*{re.escape(name)}:\s*(\S*)(\s.*)?$', l) for l in header) if m]
+    if len(hits) > 1 or (hits and not re.fullmatch(r'[a-z][a-z0-9_]*', hits[0].group(1))):
+        fail(f"'-- {name}:' must appear once in the header with one lower_snake value: {[h.group(0) for h in hits]}")
+    return hits[0].group(1) if hits else None
+
+
 def read_path(r):
     return r['s3_path'] + '*.parquet' if r['s3_path'].endswith('/') else r['s3_path']
+
+
+NORM_STRINGS = ['display_name', 'description', 'funder_award_id', 'currency', 'funding_type', 'funder_scheme', 'provenance',
+                'landing_page_url', 'doi', 'works_api_url']
+NORM_OTHER = ['funder_id', 'amount', 'start_date', 'end_date', 'start_year', 'end_year', 'lead_investigator',
+              'co_lead_investigator', 'investigators']
+
+
+def norm(x):
+    """A row's payload as one string, trailing spaces trimmed like the change comparison: picks one copy of a repeated id."""
+    parts = [f"'{f}', rtrim({x}.{f})" for f in NORM_STRINGS] + [f"'{f}', {x}.{f}" for f in NORM_OTHER]
+    return f"to_json(named_struct({', '.join(parts)}))"
+
+
+def shared_sql(file_rel, raw_rel, chunk_filter):
+    """The numbers of award-keyed sources that name more than one award, in the file or in raw's slice: one flag from both sides,
+    so a row and its raw match are always keyed alike. Distinct awards with one number differ in id (copies share it)."""
+    side = ("SELECT {prov} provenance, priority, funder_id, lower(funder_award_id) nk, count(DISTINCT id) n FROM {rel} "
+            "WHERE {ak} AND nullif(trim(funder_award_id), '') IS NOT NULL{extra} GROUP BY 1, 2, 3, 4")
+    f = side.format(prov='_prov', rel=file_rel, ak='_ak', extra='')
+    r = side.format(prov='provenance', rel=raw_rel, ak='_ak', extra=chunk_filter)
+    return ("    SELECT coalesce(f.provenance, r.provenance) provenance, coalesce(f.priority, r.priority) priority,\n"
+            "        coalesce(f.funder_id, r.funder_id) funder_id, coalesce(f.nk, r.nk) nk\n"
+            f"    FROM ({f}) f\n    FULL OUTER JOIN ({r}) r\n"
+            "      ON f.provenance = r.provenance AND f.priority = r.priority AND f.funder_id <=> r.funder_id AND f.nk = r.nk\n"
+            "    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1")
+
+
+def join_key(x, flag):
+    """The one equality the file and raw's slice meet on: 'id:<award id>' for a row keyed on its id, else funder and number."""
+    return (f"CASE WHEN {x}.{flag} THEN concat('id:', CAST({x}.id AS string), ':', coalesce(CAST({x}.funder_id AS string), ''), ':', "
+            f"lower(coalesce({x}.funder_award_id, ''))) "
+            f"ELSE concat(coalesce(CAST({x}.funder_id AS string), ''), ':', "
+            f"CASE WHEN {x}.funder_award_id IS NULL THEN '~' ELSE concat('=', lower({x}.funder_award_id)) END) END")   # <=> on the number
 
 
 def file_format(r):
@@ -474,7 +598,8 @@ def branch(r):
     k = next(i for i, l in enumerate(lines) if not l.lstrip().startswith('--'))
     comments, code = lines[:k], '\n'.join(lines[k:])
     rest = re.sub(r'^WITH\s+', '', code, count=1)
-    body = BRANCH.format(source=r['source'], priority=r['priority'], cadence=r['fetch_cadence'],
+    body = BRANCH.format(source=r['source'], provenance=r['provenance'], award_keyed=str(r['keying'] == 'award').lower(),
+                         priority=r['priority'], cadence=r['fetch_cadence'],
                          read_path=read_path(r), file_format=file_format(r), mapping_rest=rest)
     return '\n'.join(comments + [body]) if comments else body
 
@@ -482,7 +607,8 @@ def branch(r):
 def render(rows):
     source_rows = ',\n'.join(
         f" ({n}, '{r['source']}', {r['priority']}, {r['row_floor_pct']}, "
-        f"array({', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|'))}), '{r['fetch_cadence']}', {(n - 1) // CHUNK + 1})"
+        f"array({', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|'))}), '{r['fetch_cadence']}', {(n - 1) // CHUNK + 1}, "
+        f"'{r['provenance']}', {str(r['keying'] == 'award').lower()})"
         for n, r in enumerate(rows, start=1))
     frozen = [r for r in rows if r['fetch_cadence'] == 'frozen']
     named = ['SELECT * FROM VALUES\n' + ',\n'.join(f" ('{r['source']}', '{r['s3_path']}')" for r in frozen)
@@ -492,9 +618,13 @@ def render(rows):
     n = len(rows)
     chunks = (n + CHUNK - 1) // CHUNK
     gate = gate_sql()
-    views = [CHUNK_VIEW.format(chunk=c, chunks=chunks, first=(c - 1) * CHUNK + 1, last=min(c * CHUNK, n),
+    gate.update(norm_b=norm('b'), norm_i=norm('i'), b_jk=join_key('k', '_b_by_id'), i_jk=join_key('k', '_by_id'),
+                shared_incoming=shared_sql('awards_incoming', 'baseline_slice', ''),
+                shared_candidate=shared_sql('awards_candidate_{chunk}',
+                                            '(SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority)', ''))
+    views = [v.replace('awards_candidate_{chunk}', f'awards_candidate_{c}') for c, v in enumerate((CHUNK_VIEW.format(chunk=c, chunks=chunks, first=(c - 1) * CHUNK + 1, last=min(c * CHUNK, n),
                                branches='\nUNION ALL\n'.join(branch(r) for r in rows[(c - 1) * CHUNK:c * CHUNK]), **gate)
-             for c in range(1, chunks + 1)]
+             for c in range(1, chunks + 1)), start=1)]
     candidates = ' UNION ALL '.join(f'SELECT * FROM awards_candidate_{c}' for c in range(1, chunks + 1))
     return (HEADER.format(source_rows=source_rows, object_rows=object_rows) + ''.join(views)
             + FOOTER.replace('{candidates}', candidates).replace('{count}', WORDS[n] if n < len(WORDS) else str(n)))
