@@ -40,7 +40,8 @@ def literal(start):
     return py(found[0])
 
 
-CONTENT_RX = literal('(?is)\\\\bcontent')
+CONTENT_RX = literal('(?is)^<meta')
+ATTR_RX = literal('"\\\\s+[A-Za-z_:]')
 CHAPTER_RX = literal('(?iu)^(bölüm|chapter)')
 
 
@@ -67,6 +68,14 @@ def test_plain_and_multiline_tags():
     assert content('<meta name="citation_title">') == ''
 
 
+def test_other_tag_shapes_are_not_read():
+    # only AVESIS's shape is read: name first, content last; anything else is 'malformed_tag', never a guessed title
+    assert content('<meta content="A chapter" name="citation_title">') == ''
+    trailing = content('<meta name="citation_title" content="A chapter" data-extra="v">')
+    assert trailing == 'A chapter" data-extra="v' and re.search(ATTR_RX, trailing)
+    assert not re.search(ATTR_RX, 'Tevrat\'ın Tanrısı "Ötekiler"e Nasıl Davranıyor?')
+
+
 def test_chapter_number_dropped_only_before_a_title():
     assert chapter_stripped('Bölüm 6: Stability of Nanofluids') == 'Stability of Nanofluids'
     assert chapter_stripped('BÖLÜM 52. YARALAR') == 'YARALAR'
@@ -87,8 +96,12 @@ def test_entities_decoded_amp_last():
 
 
 def test_skips_and_one_row_per_key():
-    for reason in ('no_title', 'pages_disagree', 'too_short', 'too_long', 'same_as_record'):
+    for reason in ('no_page', 'malformed_tag', 'no_title', 'pages_disagree', 'too_short', 'too_long', 'same_as_record',
+                   'new_tonight', 'fused_chapters', 'work_holds_book_title'):
         assert f"'{reason}'" in CELL
+    # letters compared after lower(): Turkish İ lower-cases to i + a combining dot, which the letter filter then drops
+    assert "regexp_replace(lower(p.page_title), '[^\\\\p{L}\\\\p{N}]', '')" in CELL
+    assert "t1 RLIKE '[^0-9]\"$'" in CELL  # an inch mark after a digit is not a stray quote
     assert 'SELECT DISTINCT provenance, native_id, title AS title_in' in CELL  # unique join key, so no fan-out
 
 
@@ -97,6 +110,7 @@ def test_rebuild_serves_it_for_repository_records_only():
     join = REBUILD[REBUILD.index('LEFT JOIN ' + TABLE + ' act'):]
     join = join[:join.index('),')]
     assert "t.provenance IN ('repo', 'repo_backfill')" in join and 't.title = act.title_in' in join
+    assert "lower(t.raw_type) = 'info:eu-repo/semantics/bookpart'" in join and 'avesis' in join
     assert 't.normalized_title,' in REBUILD  # matching keys keep the record's title
 
 
