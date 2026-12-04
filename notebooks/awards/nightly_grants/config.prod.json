@@ -72,6 +72,9 @@
   "legacy_lock": "openalex.awards.award_registry_lock",
   "require_databricks_run_id": true,
   "gone_fuse": 5000,
+  "number_twins": {
+    "prefixes": "openalex.funders.funder_grant_doi_prefixes"
+  },
   "nih_fold": {
     "amount": "sum",
     "by_year": "s3://openalex-ingest/awards/nih_reporter/"
