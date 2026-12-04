@@ -128,9 +128,26 @@ def year_record(expr):
 
 
 def settings(c):
-    s = {"amount": "null", "title": "chosen_year", **(c.config.get("nih_fold") or {})}
+    s = {"amount": "null", "title": "chosen_year", "by_year": None, **(c.config.get("nih_fold") or {})}
     c.require(s["amount"] in AMOUNT_POLICIES and s["title"] in TITLE_POLICIES, "NIH_FOLD_SETTINGS: " + json.dumps(s))
+    # by_year: the NIH feed's prefix (its newest object, as the Awards job's nih_exporter row), or one object (pinned, as a frozen
+    # Awards row: point it at the last good object if a bad one lands); a list needs the summed amount it adds up to
+    c.require(s["by_year"] is None or (s["amount"] == "sum" and str(s["by_year"]).startswith("s3://")
+                                       and str(s["by_year"]).endswith(("/", ".parquet"))), "NIH_FOLD_SETTINGS: " + json.dumps(s))
     return s
+
+
+# amounts_by_year on an award (oxjob #2326 decision 6): one entry per funded year record, as works' counts_by_year. [] for every
+# award the fold does not build a list for.
+BY_YEAR_TYPE = "ARRAY<STRUCT<year:INT,amount:DOUBLE,currency:STRING,funder_award_id:STRING>>"
+EMPTY_BY_YEAR = f"(SELECT CAST(NULL AS BIGINT) id,CAST(NULL AS {BY_YEAR_TYPE}) amounts_by_year WHERE false)"
+
+
+def by_year_relation(c):
+    """(id, amounts_by_year) for api_payload.sql: tonight's NIH project lists, else an empty relation (the field is [])."""
+    if getattr(c, "nih", False) and settings(c)["by_year"]:
+        return c.r + "nih_by_year"
+    return EMPTY_BY_YEAR
 
 
 def _listed(c, cls):
@@ -602,6 +619,8 @@ def _nih_project(c):
     c.zero("NIH_SURVIVOR_FUNDER_PUBLISHED", f"""SELECT a.id,a.funder_id,s.pinned_funder_id FROM {r}awards_candidate a JOIN {r}nih_survivors s ON s.stable_id=a.id
       WHERE NOT (a.funder_id <=> s.pinned_funder_id)""")
     c.count("nih_projects_published", f"(SELECT a.id FROM {r}awards_candidate a JOIN {r}nih_choice n ON n.stable_id=a.id) x")
+    if s["by_year"]:
+        _nih_by_year(c, s["by_year"])
     # ExPORTER records of a folded project still served as their own award (not on the reviewed list, held tonight, or arrived after
     # it): their money is on their own record, not in the project's sum
     c.count("nih_amount_years_outside", f"""(SELECT DISTINCT a.id FROM {r}awards_candidate a
@@ -609,6 +628,47 @@ def _nih_project(c):
         ON {STRICT_SQL.format(n='upper(a.funder_award_id)')}=m.core
       LEFT ANTI JOIN {r}nih_choice s ON s.stable_id=a.id
       WHERE a.provenance='nih_exporter' AND a.funder_id IN {FAMILY_SQL}) x""")
+
+
+def _nih_by_year(c, source):
+    """amounts_by_year for each NIH project record (oxjob #2326 decision 6): the year rows nih_year_cost sums, one entry each, with
+    NIH's fiscal year and the year's own application number; supplements (S1) and amendments (A1) are their own entries. A year
+    NIH publishes no cost for is listed with amount null. So whenever the project shows an amount, its list adds up to it exactly
+    (same rows, same sum: NIH_BY_YEAR_ADDS_UP); a project held back (a year with no cost, or begun before FY1985) shows the
+    years we hold. The fiscal year comes from the NIH feed by application number: a prefix reads its newest object (the Awards
+    job's pin rule: newest modification time, then path), an object path reads that object. A number the object lacks is listed
+    with year null; NIH_BY_YEAR_FISCAL_YEAR_FUSE stops the night when that is more than max(100, 1%) of the entries (a damaged
+    or wrong object), so wrong years are never served quietly."""
+    r = c.r
+    if source.endswith("/"):
+        glob = literal(source + "*.parquet")
+        rows = (f"(SELECT *,_metadata.file_path _object FROM read_files({glob},format=>'parquet')) WHERE _object=(SELECT "
+                f"max_by(_metadata.file_path,struct(_metadata.file_modification_time,_metadata.file_path)) FROM read_files({glob},format=>'parquet')) AND")
+    else:
+        rows = f"read_files({literal(source)},format=>'parquet') WHERE"
+    c.artifact("nih_fiscal_year", f"""SELECT upper(regexp_replace(full_project_num,'\\\\s','')) number,max(CAST(fy AS INT)) fiscal_year,
+        count(DISTINCT CAST(fy AS INT)) fiscal_years
+      FROM {rows} (subproject_id IS NULL OR trim(subproject_id)='') AND trim(coalesce(full_project_num,''))<>''
+      GROUP BY 1""")
+    c.artifact("nih_by_year", f"""SELECT o.stable_id id,transform(sort_array(collect_list(struct(coalesce(f.fiscal_year,9999) AS k,lower(o.number) AS n,
+        f.fiscal_year,y.amount,y.currency))),x -> named_struct('year',x.fiscal_year,'amount',x.amount,'currency',x.currency,'funder_award_id',x.n)) amounts_by_year
+      FROM {r}nih_obs o JOIN {r}nih_year_cost y USING(observation_key) LEFT JOIN {r}nih_fiscal_year f ON f.number=o.number
+      GROUP BY o.stable_id""")
+    # the list and the amount are built from the same rows, so this holds by construction today; it stops a later edit that lets
+    # them drift apart (a project that shows an amount lists every year it sums, each with its cost). size(filter(...))=0, not
+    # exists(...): walden's pinned sqlglot (30.27) turns exists into a subquery EXISTS that the DuckDB tests can't parse
+    c.zero("NIH_BY_YEAR_ADDS_UP", f"""SELECT a.id,a.amount FROM {r}awards_candidate a JOIN {r}nih_choice n ON n.stable_id=a.id
+      LEFT JOIN {r}nih_by_year b ON b.id=a.id
+      WHERE a.amount IS NOT NULL AND NOT coalesce(size(filter(b.amounts_by_year,x -> x.amount IS NULL))=0
+        AND abs(aggregate(b.amounts_by_year,0D,(t,x) -> t+x.amount)-a.amount)<0.005,false)""")
+    c.zero("NIH_BY_YEAR_ONLY_PROJECTS", f"SELECT b.id FROM {r}nih_by_year b LEFT ANTI JOIN {r}nih_choice n ON n.stable_id=b.id")
+    c.zero("NIH_BY_YEAR_FISCAL_YEAR_FUSE", f"""SELECT n,t FROM (SELECT count_if(e.year IS NULL) n,count(*) t
+      FROM {r}nih_by_year LATERAL VIEW explode(amounts_by_year) x AS e) WHERE n>greatest(100,0.01*t)""")
+    c.count("nih_by_year_projects", r + "nih_by_year")
+    c.count("nih_by_year_entries", f"(SELECT explode(amounts_by_year) FROM {r}nih_by_year) x")
+    c.count("nih_by_year_no_fiscal_year", f"(SELECT e FROM {r}nih_by_year LATERAL VIEW explode(amounts_by_year) t AS e WHERE e.year IS NULL) x")
+    c.count("nih_by_year_no_cost", f"(SELECT e FROM {r}nih_by_year LATERAL VIEW explode(amounts_by_year) t AS e WHERE e.amount IS NULL) x")
+    c.count("nih_fiscal_year_twice", f"(SELECT number FROM {r}nih_fiscal_year WHERE fiscal_years>1) x")
 
 
 # ---------- work_awards: link conservation on the night family pairs retire (same contract as uk_lineage.link_conservation) ----------

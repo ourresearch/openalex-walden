@@ -16,6 +16,7 @@ import award_country
 import award_investigators
 import create_api
 import org_id_rors
+import nih_fold
 
 PAYLOAD = (ROOT / "sql/api_payload.sql").read_text()
 
@@ -156,7 +157,7 @@ def payload_query(**kw):
 
 def test_payload_has_no_placeholder_left_and_carries_the_lookup():
     c, q = payload_query()
-    for placeholder in ("{AWARDS}", "{ANSWERS}", "{COUNTRY_LOOKUP}", "{INVESTIGATOR_LINKS}", "{ORG_ID_RORS}"):
+    for placeholder in ("{AWARDS}", "{ANSWERS}", "{COUNTRY_LOOKUP}", "{INVESTIGATOR_LINKS}", "{ORG_ID_RORS}", "{AMOUNTS_BY_YEAR}"):
         assert placeholder in PAYLOAD and placeholder not in q
     assert "FROM dev.lab.ngr_s_awards_candidate oa" in q and "('uk','*','GB','high')" in q
 
@@ -280,7 +281,8 @@ class Fixture:
         sql = (PAYLOAD.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
                .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
                .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS)
-               .replace("{ORG_ID_RORS}", self.org_id_rors))
+               .replace("{ORG_ID_RORS}", self.org_id_rors)
+               .replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
         sql = self.sqlglot.transpile(sql, read="spark", write="duckdb")[0]
         rows = self.con.execute(f"SELECT id, institution_awarded FROM ({sql})").fetchall()
         return {i: sorted(int(x["id"].rsplit("I", 1)[1]) for x in awarded) for i, awarded in rows}

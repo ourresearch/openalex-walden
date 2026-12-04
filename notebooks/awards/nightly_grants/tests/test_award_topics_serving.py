@@ -8,6 +8,7 @@ from test_award_flows import BASE
 import award_country
 import award_investigators
 import org_id_rors
+import nih_fold
 import create_api
 import nightly_runtime
 import sync_awards
@@ -32,7 +33,7 @@ def test_payload_serves_keywords_and_sdgs_as_given_and_empty_when_none():
     f.con.execute("UPDATE awards SET keywords = ['kw'], sustainable_development_goals = ['sdg3'] WHERE id = ?", [tagged])
     sql = f.sqlglot.transpile(PAYLOAD.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
                               .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
-                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})"), read="spark", write="duckdb")[0]
+                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR), read="spark", write="duckdb")[0]
     rows = {i: (k, s) for i, k, s in f.con.execute(f"SELECT id, keywords, sustainable_development_goals FROM ({sql})").fetchall()}
     assert rows[tagged] == (["kw"], ["sdg3"])
     assert rows[bare] == ([], [])
@@ -46,7 +47,7 @@ def test_awards_without_keywords_or_sdgs_keep_their_hash_and_the_others_wrap_it(
                    f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json(keywords),to_json(sustainable_development_goals))) END")
     # yesterday's table without the columns hashes exactly as before; today's always carries them
     assert create_api.hash_expression(BASE, cols | {"keywords"}) == old
-    assert "|set(ENRICH_COLUMNS))" in (ROOT / "lib/create_api.py").read_text()
+    assert "|set(ENRICH_COLUMNS)|" in (ROOT / "lib/create_api.py").read_text()
 
 
 def test_sync_refuses_until_keyword_and_sdg_ids_are_mapped_as_keyword():

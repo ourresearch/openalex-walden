@@ -241,7 +241,7 @@ def test_null_policy_still_blanks_every_project_and_nothing_else():
 def test_prod_config_sums_nih_project_amounts():
     import json
     c = DB(); c.config = json.loads((ROOT / 'config.prod.json').read_text())
-    assert c.config['nih_fold'] == {'amount': 'sum'}             # Rohan 11-16 (Q2); the code default stays null
+    assert c.config['nih_fold']['amount'] == 'sum'               # Rohan 11-16 (Q2); the code default stays null
     assert nih_fold.settings(c)['amount'] == 'sum'
 
 

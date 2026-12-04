@@ -385,8 +385,12 @@ SELECT
   oa.recipients_full,
   -- Every person on the award in one array, for the filter investigators.author.id (oxjob #1847; the lead and co-lead are mostly not
   -- in investigators[]). Object-mapped in awards-v4 like authorships_full; not in the content hash: it repeats the three above.
-  FILTER(CONCAT(ARRAY(pe.lead_investigator, pe.co_lead_investigator), COALESCE(pe.investigators, ARRAY())), x -> x IS NOT NULL) AS investigators_full
+  FILTER(CONCAT(ARRAY(pe.lead_investigator, pe.co_lead_investigator), COALESCE(pe.investigators, ARRAY())), x -> x IS NOT NULL) AS investigators_full,
+  -- Amounts by year (oxjob #2326 decision 6; {AMOUNTS_BY_YEAR}, lib/nih_fold.py by_year_relation): an NIH project's funded years
+  -- [{year, amount, currency, funder_award_id}], adding up to `amount` when it shows one; [] for every other award.
+  COALESCE(aby.amounts_by_year, ARRAY()) AS amounts_by_year
   -- research_scope is added after this payload by award_research_scope.run (it reads institution_awarded).
 FROM {AWARDS} oa
 LEFT JOIN institution_awarded_per_award iap ON oa.id = iap.award_id
 LEFT JOIN investigator_people pe ON pe.award_id = oa.id
+LEFT JOIN {AMOUNTS_BY_YEAR} aby ON aby.id = oa.id
