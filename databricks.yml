@@ -35,6 +35,7 @@ include:
   - jobs/retraction_watch.yaml
   - jobs/hexagon.yaml  # oxjob #2989
   - jobs/openapc.yaml  # oxjob #1231
+  - jobs/nlm_catalog.yaml  # oxjob #2853
   - jobs/affiliation_matcher_nightly.yaml
   - jobs/affiliation_matcher_sweep.yaml
   - jobs/affiliation_matcher_backlog.yaml
