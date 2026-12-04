@@ -10,7 +10,7 @@ links follow (link gates FUNDER_TWIN_*). Several copies may retire into one reco
 What the number is, per funder, lives in FUNDER_RULES; a row names its rule: {"rule": "rcn_project_bank", "number": "223254"}.
 A rule gives the funder, the feed that serves its records, the shape of a number, and two SQL extractors over a lower-cased award
 key: the number a copy writes (one number, else NULL: a list of numbers is not a copy of one grant) and the number in the funder's
-record key. Another funder's copies (PCORI, oxjob #1501) are one more rule; the proof, holds and link gates below are shared.
+record key. Another funder's copies (PCORI, HRB, oxjob #1501) are one more rule; the proof, holds and link gates below are shared.
 A funder whose record key carries no number (PCORI: `pcori-<page slug>`) names a row field in 'target_evidence' (default
 'number'): the target's key must read that field instead. Its number comes from the list's evidence, proved when the list was
 built (PCORI: the funder's own report DOI carries the number and resolves to the record's page).
@@ -61,6 +61,21 @@ FUNDER_RULES = {
                   "CAST(CAST(regexp_extract({P},{R},3) AS INT) AS STRING)) END").format(
                       P="upper(regexp_replace({k},'[^A-Za-z0-9]',''))", R="'^[A-Z]*([0-9]{{4}}(C[0-9])?)([0-9]{{3,6}})$'"),
         'target': "nullif(regexp_extract({k},'^(pcori-[a-z0-9-]+)$',1),'')",
+        'target_evidence': 'target_key',
+    },
+    # Health Research Board, Ireland (F4320312041). Papers cite a scheme code, optional sub-codes, the award year and a serial:
+    # 'ILP-POR-2019-023', 'COV19-2020-082', 'ARPP-A-2018-003', 'HRB EIA-FA-2019-007'. HRB's register (feed hrb_ireland) prints
+    # no number and is keyed by page slug, so the list was built by judgement (scheme, award year, lead researcher among the
+    # papers' authors) and a pair names the target key. The number is code-year-serial; a list of numbers reads none.
+    'hrb_register_match': {
+        'funder_id': 4320312041,
+        'feed': 'hrb_ireland',
+        'number': '^[A-Z]{2,6}-20(1[3-9]|2[0-5])-[1-9][0-9]{0,3}$',
+        'loser': ("CASE WHEN {P} RLIKE {R} THEN concat(regexp_extract({P},{R},2),'-',regexp_extract({P},{R},4),'-',"
+                  "regexp_extract({P},{R},6)) END").format(
+                      P="regexp_replace(regexp_replace(upper({k}),'[^A-Z0-9]+','-'),'^-+|-+$','')",
+                      R="'^(HRB-)?([A-Z]{{2,6}})[0-9]{{0,2}}(-[A-Z]{{1,8}}){{0,4}}-(20(1[3-9]|2[0-5]))-0*([1-9][0-9]{{0,3}})(-[A-Z]+)*$'"),
+        'target': "nullif(regexp_extract({k},'^(hrb:[a-z0-9-]+)$',1),'')",
         'target_evidence': 'target_key',
     },
 }
