@@ -490,6 +490,9 @@ resources:
             # oxjob #608: guard's curated flag reads work_author_claim_curations —
             # must not race the sync's full MERGE
             - task_key: Sync_Work_Author_Curations
+            # oxjob #2198: Language_Copies' CJK cell reads work_authors' bound profiles as of last night; the author steps
+            # rewrite work_authors from here on, so they wait for it (it ran first by timing alone until Frontfill's wait went)
+            - task_key: Language_Copies
           notebook_task:
             notebook_path: notebooks/end2end/UpdateWorkAuthors
             source: GIT
@@ -592,6 +595,7 @@ resources:
             # oxjob #2198: its seat institutions come from Frontfill's raw_affiliation_strings_institutions_mv (cell 4); the
             # first author step that reads Frontfill's output, so it waits for it directly
             - task_key: Institutions_Frontfill
+            - task_key: Work_Parents  # oxjob #2198: cell 4 skips component works by tonight's work_parents (#2065)
           notebook_task:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
