@@ -156,7 +156,7 @@ def pools_back_to_zero(grown=18, wait_s=300):
             time.sleep(15)
         for p in {c.instance_pool_id, c.driver_instance_pool_id} - {None}:
             lwm.set_pool_ready(p, 0)
-    except Exception as e:  # Cool_Knn_Pools and the daily reset still set 0; the search never waits on this
+    except Exception as e:  # Warm_Knn_Pools and the daily reset still set 0; the search never waits on this
         log(f"pools not reset here: {e!r}"[:300])
 
 

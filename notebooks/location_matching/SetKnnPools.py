@@ -3,10 +3,9 @@
 # MAGIC # Set the knn GPU pools' ready machines (oxjob #2198)
 # MAGIC
 # MAGIC Two pools (g5.2xlarge workers, a g5.4xlarge driver, zone us-east-1f) that Map Work Ids' knn cluster takes its machines
-# MAGIC from (Casey, 4 Dec, after one trial night: 18 + 1 ready in 7 min). End 2 End's `Warm_Knn_Pools` asks them for ready
-# MAGIC machines ~20 min before the search; KnnSearch sets them back to 0 once its cluster has grown; `Cool_Knn_Pools` (after
-# MAGIC Map_Work_Ids) and the daily `Knn Pools Reset` set 0 too. Released machines stop after the pools' 2-minute idle timeout.
-# MAGIC `observe_minutes` > 0 times the arrival, then releases them (the 3 Dec trial).
+# MAGIC from. End 2 End's `Warm_Knn_Pools` (beside Locations_with_Sources) asks them for ready machines, then, with `hold_minutes`
+# MAGIC > 0, sets them back to 0 as soon as the knn cluster has taken the workers, or after hold_minutes. KnnSearch and the daily
+# MAGIC `Knn Pools Reset` set 0 too. Released machines stop after the pools' 2-minute idle timeout.
 
 # COMMAND ----------
 
@@ -20,41 +19,41 @@ import lwm  # noqa: E402
 
 # COMMAND ----------
 
-for name, default in [("workers_pool", ""), ("driver_pool", ""), ("workers", "0"), ("driver", "0"), ("observe_minutes", "0"),
+for name, default in [("workers_pool", ""), ("driver_pool", ""), ("workers", "0"), ("driver", "0"), ("hold_minutes", "0"),
                       ("never_fail", "0")]:
     dbutils.widgets.text(name, default)
-pools = {dbutils.widgets.get("workers_pool"): int(dbutils.widgets.get("workers")),
-         dbutils.widgets.get("driver_pool"): int(dbutils.widgets.get("driver"))}
-observe = int(dbutils.widgets.get("observe_minutes"))
+WP, DP = dbutils.widgets.get("workers_pool"), dbutils.widgets.get("driver_pool")
+pools = {WP: int(dbutils.widgets.get("workers")), DP: int(dbutils.widgets.get("driver"))}
+hold = int(dbutils.widgets.get("hold_minutes"))
 
 
 def run():
     for p, n in pools.items():
         lwm.set_pool_ready(p, n)
-    if observe > 0:
-        return watch()
+    if hold > 0:
+        return hold_then_release()
 
 
-def watch():
-    w, t0, seen, last = lwm.client(), time.time(), [], {}
+def hold_then_release():
+    """Wait until the knn cluster has taken the ready workers (the pool's machines in use reach the ask), or hold_minutes."""
+    w, t0, ready_s, taken_s = lwm.client(), time.time(), None, None
     try:
-        while time.time() - t0 < observe * 60:
-            s = {p: w.instance_pools.get(p).stats for p in pools}
-            last = {p: ((x.idle_count or 0) if x else 0) for p, x in s.items()}
-            seen.append([round(time.time() - t0)] + [last[p] for p in pools])
-            if all(last[p] >= n for p, n in pools.items()):
+        while time.time() - t0 < hold * 60:
+            st = w.instance_pools.get(WP).stats
+            idle, used = ((st.idle_count or 0), (st.used_count or 0)) if st else (0, 0)
+            if ready_s is None and idle + used >= pools[WP]:
+                ready_s = round(time.time() - t0)
+            if used >= pools[WP]:
+                taken_s = round(time.time() - t0)
                 break
             time.sleep(30)
     finally:
         for p in pools:
             lwm.set_pool_ready(p, 0)
-    first = {p: next((r[0] for r in seen if r[1 + i] >= 1), None) for i, p in enumerate(pools)}
-    full = {p: next((r[0] for r in seen if r[1 + i] >= n), None) for i, (p, n) in enumerate(pools.items())}
-    return {"asked": list(pools.values()), "got": [last.get(p) for p in pools], "first_s": list(first.values()),
-            "full_s": list(full.values()), "timeline": seen[-40:]}
+    return {"asked": [pools[WP], pools[DP]], "ready_s": ready_s, "taken_s": taken_s, "released_s": round(time.time() - t0)}
 
 
-# End 2 End's steps pass never_fail=1: a trial must not mark the night failed (the daily reset job still fails loudly)
+# End 2 End passes never_fail=1: this step must not mark the night failed (the daily reset job still fails loudly)
 try:
     out = run()
 except Exception as e:
@@ -62,5 +61,5 @@ except Exception as e:
         raise
     out = {"error": repr(e)[:500]}
 if out:
-    lwm.log(json.dumps(out)[:2000])
-    dbutils.notebook.exit(json.dumps(out)[:4000])
+    lwm.log(json.dumps(out))
+    dbutils.notebook.exit(json.dumps(out))

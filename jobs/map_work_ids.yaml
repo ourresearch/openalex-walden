@@ -4,7 +4,7 @@ resources:
       name: Knn Pools Reset
       description: |
         oxjob #2198: a daily safety net that sets the knn GPU pools' ready machines to 0, in case a cancelled End 2 End left them
-        warm (normally Warm_Knn_Pools or Cool_Knn_Pools already did). Touches no table. The pools (knn-gpu-workers g5.2xlarge
+        warm (normally Warm_Knn_Pools or KnnSearch already did). Touches no table. The pools (knn-gpu-workers g5.2xlarge
         max 45, knn-gpu-driver g5.4xlarge max 2, us-east-1f, min idle 0, idle stop 2 min, preloaded 16.4 GPU ML) were made
         by hand on 3 Dec, outside the bundle: the deploy principal may not create instance pools (#1973).
       email_notifications:
@@ -221,7 +221,7 @@ resources:
           new_cluster:
             spark_version: 16.4.x-gpu-ml-scala2.13
             # workers g5.2xlarge (1 x A10G; 3.4e9 query-vector pairs / s per GPU) and a g5.4xlarge driver from the knn GPU pools in
-            # us-east-1f (see Knn Pools Reset), which End 2 End's Warm_Knn_Pools fills ~20 min before the search (oxjob #2198,
+            # us-east-1f (see Knn Pools Reset), which End 2 End's Warm_Knn_Pools fills ~30 min before the search (oxjob #2198,
             # Casey 4 Dec): the cluster starts and grows in seconds instead of 8-12 min per step. The zone is fixed with the pools.
             instance_pool_id: 1203-183607-dregs43-pool-joldlaog
             driver_instance_pool_id: 1203-183607-fuzed55-pool-q4wr82z4
