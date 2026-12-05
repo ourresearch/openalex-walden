@@ -49,7 +49,8 @@ PY_MARK = re.compile(r"#\s*DOI_RA\b")
 # Unmarked pairs that must stay Crossref/DataCite only: {path: (count, why)}. Counted per file, so line moves don't matter.
 CROSSREF_DATACITE_ONLY = {
     "notebooks/end2end/CreateWorksBase.ipynb": (
-        2, "late re-post / late twin rules (#1573 family): Crossref posted-content and DataCite re-posts of a DOI suffix"),
+        3, "late re-post / late twin rules (#1573 family): Crossref posted-content and DataCite re-posts of a DOI suffix; "
+           "and the host_type WHEN for the agencies other than Crossref and DataCite (#2955 C3), which have their own"),
     "notebooks/end2end/MergeDeclaredLinks.ipynb": (
         3, "declared preprint links and DataCite IsPartOf/HasPart declarations (#2122), typed by Crossref and DataCite "
            "types; revisit if an RA declares such links (JaLC relation_list)"),
