@@ -274,6 +274,27 @@ _DC_NONPAPER_WHEN = (
     f" AND {_DC_PICK_IS_CREATED}))")
 _DC_RELEASE_UP_TO_PY = f"{_DC_D} >= DATE'1900-01-01' AND year({_DC_D}) <= {_DC_PY}"
 _DC_NONPAPER_DATE = f"coalesce({_dc_earliest(_DC_RELEASE_DATE, _DC_RELEASE_UP_TO_PY)}, make_date({_DC_PY}, 1, 1))"
+# oxjob #2994 (5 Dec 2026, ZD 29217): `sameyear`, tried after `nonpaper`. A Collected/Coverage/Valid pick in
+# publicationYear itself (126 `content` and 2947 `nonpaper` act only on earlier years) gives way to the record's earliest
+# release date (_DC_RELEASE_DATE) later than the pick in that year, at the precision each states, on every resource
+# type: what the content covers never says when it was published. Kept as they are: a record with no such release date
+# (a year-only Issued "2022" would move OSF's day-level registration date back to 1 Jan), and a pick that is also the
+# record's Submitted date (the chain prefers Submitted, and a deposit date there may be the first release: #2947's bar).
+# Example: Zenodo report 10.5281/zenodo.24686684, Collected 2026-11-29 (an HTTP capture), Issued 2026-11-30,
+# publicationYear 2026 -> 2026-11-30. Records parsed before this rule: rows '2994_sameyear' of
+# openalex.works.datacite_publication_year_fix. Revert: drop this WHEN from both CASEs, then DELETE FROM that table WHERE
+# rule = '2994_sameyear' (no other rule's rows change when it is added or removed: every other case needs a pick outside
+# publicationYear or an earlier Issued date). Records DataCite re-sends after the ship are parsed by this rule and keep
+# its date until re-parsed (find them by updated_date after the ship).
+# Not a release still to come (an embargo's Available date later this year): that pick stays until a re-parse after it.
+_DC_RELEASE_AFTER_PICK = _dc_earliest(
+    _DC_RELEASE_DATE, f"year({_DC_D}) = {_DC_PY} AND {_DC_D} > published_date AND {_DC_D} <= current_date()")
+_DC_PICK_IS_SUBMITTED = _dc_pick_is("lower(d.dateType) = 'submitted'")
+_DC_SAMEYEAR_WHEN = (f"year(published_date) = {_DC_PY}"
+                     f" AND NOT {_DC_PICK_IS_PUB}"
+                     f" AND NOT {_DC_PICK_IS_SUBMITTED}"
+                     f" AND {_DC_PICK_IS_CONTENT}"
+                     f" AND {_DC_RELEASE_AFTER_PICK} IS NOT NULL")
 _DC_GUARD = ("published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0"
              " OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false)")
 _DC_LATE_WHEN = f"year(published_date) > {_DC_PY}"
@@ -292,6 +313,7 @@ CASE
              make_date({_DC_PY}, 1, 1))
   WHEN {_DC_ISSUED_WHEN} THEN {_DC_RELEASE_EARLIER}
   WHEN {_DC_NONPAPER_WHEN} THEN {_DC_NONPAPER_DATE}
+  WHEN {_DC_SAMEYEAR_WHEN} THEN {_DC_RELEASE_AFTER_PICK}
   WHEN {_DC_EARLY_WHEN} THEN coalesce({_DC_PUB_IN_PY}, published_date)
   ELSE published_date
 END
@@ -303,6 +325,7 @@ CASE
   WHEN {_DC_LATE_WHEN} THEN '126_late'
   WHEN {_DC_ISSUED_WHEN} THEN '2947_issued'
   WHEN {_DC_NONPAPER_WHEN} THEN '2947_nonpaper'
+  WHEN {_DC_SAMEYEAR_WHEN} THEN '2994_sameyear'
   WHEN {_DC_EARLY_WHEN} THEN
     CASE WHEN {_DC_PICK_IS_CONTENT} THEN '126_content' ELSE '126_prepub1' END
 END

@@ -39,9 +39,10 @@ def test_label_and_date_cases_share_their_conditions():
     assert whens(_rendered()) == whens(_rendered("DATACITE_PY_AGREE_RULE_SQL"))
 
 
-def test_2947_cases_come_after_late_and_before_126_early():
+def test_2947_and_2994_cases_come_after_late_and_before_126_early():
     sql = _rendered("DATACITE_PY_AGREE_RULE_SQL")
-    assert sql.index("'126_late'") < sql.index("'2947_issued'") < sql.index("'2947_nonpaper'") < sql.index("'126_content'")
+    assert (sql.index("'126_late'") < sql.index("'2947_issued'") < sql.index("'2947_nonpaper'")
+            < sql.index("'2994_sameyear'") < sql.index("'126_content'"))
 
 
 def test_rule_runs_in_the_parse_chain():
