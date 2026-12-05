@@ -170,6 +170,7 @@ def test_refmatch_is_a_last_tier_that_needs_the_title_guard():
     assert "THEN x.refmatch_title_equal AND x.refmatch_year_ok" in step2
     assert ("x.work_id IS NOT NULL AND x.funder_id IS NOT NULL AND CASE WHEN x.tier = 'refmatch' THEN x.refmatch_title_equal AND x.refmatch_year_ok "
             "AND NOT coalesce(array_contains(r.held_work_types, x.work_type) AND x.output_type IN ('article', 'book', 'thesis'), false) "
+            "AND NOT coalesce(x.output_type = 'book' AND x.work_type IN ('dissertation', 'book-chapter') AND size(coalesce(x.surnames, array())) = 0, false) "
             "ELSE x.check = 'none' OR coalesce(CASE x.tier") in step2   # the title tier's held records; never NULL
     assert ("AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), "
             "false))") in step2   # the title tier's own rule, unchanged
@@ -267,17 +268,23 @@ FWF = {'F1': [fwf('o-1', T('Charge transfer'), doi='10.1000/f.1'),              
               fwf('o-14', T('Gelation'), surnames=('Other',)),                          # a pick for another author list: not used
               fwf('o-15', T('Femtoscopy'), type='Preprint'),                             # a paper listed, the pick is a dataset: held
               fwf('o-16', T('Shear banding'), type='Conference Proceeding Abstract'),   # an abstract listed, an abstract record: kept
-              fwf('o-17', T('Sol-gel transition'), surnames=('HEID',))]}                # the pick merged away: its survivor; case-blind key
+              fwf('o-17', T('Sol-gel transition'), surnames=('HEID',)),                 # the pick merged away: its survivor; case-blind key
+              fwf('o-18', T('Thesis book'), type='Book')]}                               # a book with its authors, a dissertation record: kept
 ANR = ([('10.2000/a.1', ['ANR-2', 'ANR-1']),                # two grants: award_ids sorted
         ('10.2000/shared', ['ANR-1']),                      # a DOI two works hold: both linked
         ('10.2000/c.3', ['ANR-X']),                         # not an award in raw: not linked
         (' 10.2000/D.4 ', ['ANR-1']),                       # spaces and capitals around the DOI
         ('https://doi.org/10.2000/e.5', ['ANR-2'])]         # the DOI as a resolver URL
        + [(f'10.2000/none.{k}', [f'ANR-K{k}']) for k in range(120)])   # grants with unindexed papers: 122 of 123 grants are awards
+BOOK, THESIS_BOOK = 'A history of the rice trade in early modern Osaka', 'Climate policy changes in Germany and Japan'
+CHAPTER_BOOK = 'Feedback related negativity and its clinical implications'
 JA_FULL, JA_HALF = '小学校社会科指導法に関する遠隔学修教材の作成（２）', '小学校社会科指導法に関する遠隔学修教材の作成 (2)'
 KAKEN = {'K1': [{'type': 'journal_article', 'doi': '10.3000/k.1'}, {'type': 'presentation', 'title': 'A talk'},
                 {'type': 'journal_article', 'title': JA_FULL, 'year': '2023'},    # its pick's work keys the title half-width
-                {'type': 'journal_article', 'title': JA_FULL, 'year': '2015'}]}   # the same title, another year: not that paper
+                {'type': 'journal_article', 'title': JA_FULL, 'year': '2015'},   # the same title, another year: not that paper
+                {'type': 'book', 'title': BOOK, 'year': '2019'},                  # a book: its pick is the book record
+                {'type': 'book', 'title': THESIS_BOOK, 'year': '2018'},           # a book whose pick is its author's thesis: held
+                {'type': 'book', 'title': CHAPTER_BOOK, 'year': '2016'}]}         # a book whose pick is a same-title chapter: held
 KAKEN_LEGACY = [(301, KAKEN_F, ['K1']),          # also in the API's list: one link
                 (302, KAKEN_F, ['K1']),          # the paper still has a DOI: kept
                 (303, KAKEN_F, ['K1']),          # the paper is in OpenAlex with no DOI now: dropped
@@ -331,7 +338,11 @@ WORKS = [  # id, doi, pmid, type, title, year, volume, first page, author names
     (166, None, None, 'dataset', T('Femtoscopy'), 2021, None, None, ['Elisa Heid']),
     (167, None, None, 'conference-abstract', T('Shear banding'), 2021, None, None, ['Elisa Heid']),
     (310, None, None, 'article', JA_HALF, 2023, None, None, ['吉永 潤']),   # KAKEN's paper, keyed half-width with a space
+    (311, None, None, 'book', BOOK, 2019, None, None, ['Kenji Mori']),
+    (312, None, None, 'dissertation', THESIS_BOOK, 2018, None, None, ['Rie Watanabe']),
+    (313, None, None, 'book-chapter', CHAPTER_BOOK, 2016, None, None, ['Shuhei Yamaguchi']),
     (169, None, None, 'article', T('Sol-gel transition'), 2021, None, None, ['Elisa Heid']),   # 199 was merged into it
+    (168, None, None, 'dissertation', T('Thesis book'), 2021, None, None, ['Elisa Heid']),
     (201, '10.2000/a.1', None, 'article', 'ANR paper', 2015, None, None, ['A. B']),
     (202, '10.2000/shared', None, 'article', 'Shared one', 2015, None, None, ['A. B']),
     (203, '10.2000/shared', None, 'article', 'Shared two', 2015, None, None, ['A. B']),
@@ -356,10 +367,10 @@ LINKED = {  # source -> {(work_id, funder_id): award_ids}
     'nwopen': {(1, NWO_F): ['P1'], (3, NWO_F): ['P1'], (5, NWO_F): ['P1'], (7, NWO_F): ['P1'], (21, NWO_F): ['P1'], (66, NWO_F): ['P1'],
                (12, NWO_F): ['P1']},
     'fwf_open_api': {(101, FWF_F): ['F1'], (104, FWF_F): ['F1'], (160, FWF_F): ['F1'], (163, FWF_F): ['F1'], (167, FWF_F): ['F1'],
-                     (169, FWF_F): ['F1']},
+                     (169, FWF_F): ['F1'], (168, FWF_F): ['F1']},
     'anr_opendata': {(201, ANR_F): ['ANR-1', 'ANR-2'], (202, ANR_F): ['ANR-1'], (203, ANR_F): ['ANR-1'], (205, ANR_F): ['ANR-1'],
                      (99999, ANR_F): ['ANR-2'], (206, ANR_F): ['ANR-1'], (207, ANR_F): ['ANR-2']},
-    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1']},
+    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1']},
     'hakai_publications': {(401, HAKAI_F): []},
     'cordis': {(501, EC_F): ['231940']},
     'erc': {(502, ERC_F): ['340770']},
@@ -390,8 +401,11 @@ REFMATCH_ROWS = [pick('o-6', T('Glass relaxation'), 165, at='2026-11-30 03:00:00
                  pick('o-15', T('Femtoscopy'), 166),
                  pick('o-16', T('Shear banding'), 167),
                  pick('o-17', T('Sol-gel transition'), 199),
+                 pick('o-18', T('Thesis book'), 168),
                  # KAKEN: no surnames, so the title alone; stored the way MatchListedOutputs stores it, cjk_key'd ('作成2')
-                 pick('2', JA_FULL, 310, surnames=(), source='kaken', guard_key='小学校社会科指導法に関する遠隔学修教材の作成2')]   # decided as 'Heid' on work 199, since merged into 169
+                 pick('2', JA_FULL, 310, surnames=(), source='kaken', guard_key='小学校社会科指導法に関する遠隔学修教材の作成2'),
+                 pick('4', BOOK, 311, surnames=(), source='kaken'), pick('5', THESIS_BOOK, 312, surnames=(), source='kaken'),
+                 pick('6', CHAPTER_BOOK, 313, surnames=(), source='kaken')]   # decided as 'Heid' on work 199, since merged into 169
 
 
 def views(spark, raw=RAW):
@@ -418,7 +432,8 @@ def views(spark, raw=RAW):
     hal_meta = lambda name: (HAL_EU.replace('*.parquet', name), new if name.endswith('25.parquet') else old)
     spark.createDataFrame([(h, n, hal_meta(f)) for h, n, f in HAL_EU_ROWS],
                           f'hal_id string, grant_number string, _metadata {meta}').createOrReplaceTempView('t_hal_eu')
-    spark.createDataFrame(HAL_LOC_ROWS, 'native_id string, provenance string, work_id bigint').createOrReplaceTempView('t_hal_locs')
+    spark.createDataFrame(HAL_LOC_ROWS, 'native_id string, provenance string, work_id bigint') \
+        .selectExpr('*', 'CAST(NULL AS STRING) AS native_id_namespace').createOrReplaceTempView('t_hal_locs')   # as the table has it (#2943's view reads it)
     spark.createDataFrame([(w[0], w[5], nt(w[4])) for w in WORKS], 'id bigint, yr int, nt string').createOrReplaceTempView('t_keys')
     spark.createDataFrame([(199, 169)], 'loser_work_id bigint, winner_work_id bigint').createOrReplaceTempView('t_merged')
     spark.createDataFrame(
@@ -519,6 +534,7 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         ('F1', 'o-15', 166): ('refmatch', ['refmatch'], False),    # FWF lists a preprint (an article), the record is a dataset
         ('F1', 'o-16', 167): ('refmatch', ['refmatch'], True),     # FWF lists an abstract: an abstract record may be it
         ('F1', 'o-17', 169): ('refmatch', ['refmatch'], True),     # listed as 'HEID' now; the pick 199 lives on as 169
+        ('F1', 'o-18', 168): ('refmatch', ['refmatch'], True),     # FWF lists a book with its authors: the published thesis may be it
     }
     types = {r.output_key: r.output_type for r in spark.sql(f"SELECT DISTINCT output_key, output_type FROM {T_MATCHES} WHERE source = 'fwf_open_api'").collect()}
     assert (types['o-1'], types['o-10'], types['o-12']) == ('article', 'publication', None)   # a talk is not a publication
@@ -537,7 +553,10 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         ('K1', 'W301', 301): ('work', ['work'], True), ('K1', 'W302', 302): ('work', ['work'], True),
         ('K1', 'W304', 304): ('work', ['work'], True),
         ('K1', '2', 310): ('refmatch', ['refmatch'], True),     # full-width listed, half-width keyed: cjk_key reads them equal
-        ('K1', '3', 310): ('refmatch', ['refmatch'], False)}    # one title, no surnames, the year 8 years off: not accepted
+        ('K1', '3', 310): ('refmatch', ['refmatch'], False),    # one title, no surnames, the year 8 years off: not accepted
+        ('K1', '4', 311): ('refmatch', ['refmatch'], True),     # a listed book, its book record
+        ('K1', '5', 312): ('refmatch', ['refmatch'], False),    # a listed book, a thesis of the same title: held
+        ('K1', '6', 313): ('refmatch', ['refmatch'], False)}    # a listed book, a chapter of the same title: held
     assert links(spark) == LINKED
     assert spark.sql("SELECT state FROM (SELECT inline(session.link_results)) WHERE state <> 'written'").collect() == []
 
@@ -583,6 +602,6 @@ def test_a_dropped_link_is_deleted_and_a_source_removed_from_the_config_loses_it
                  + [('anr_opendata', 207, ANR_F, ['ANR-2'])])
     run_notebook(spark)                                # ANR no longer lists 999, and lists two grants on 201
     assert links(spark) == LINKED
-    assert last_merge(spark) == {'numTargetRowsInserted': 21, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links
+    assert last_merge(spark) == {'numTargetRowsInserted': 23, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links + 2 books
     run_notebook(spark, drop_source='hakai_publications')
     assert links(spark) == {s: v for s, v in LINKED.items() if s != 'hakai_publications'}

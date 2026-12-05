@@ -55,7 +55,7 @@ for name, default in [('matches_table', 'openalex.awards.funder_reported_link_ma
                       ('unmatched_table', 'openalex.awards.listed_outputs_unmatched'),
                       ('keys_table', 'openalex.works.location_work_match_keys'), ('works_table', 'openalex.works.openalex_works'),
                       ('model_dir', '/Volumes/openalex/works/data/reference_matcher/model'),
-                      ('min_title_chars', '20'), ('max_same_title', '50'), ('max_new', '5000'), ('max_usd', '5'),
+                      ('min_title_chars', '20'), ('max_same_title', '50'), ('max_new', '400000'), ('max_usd', '5'),
                       ('usd_per_million_texts', '3.4'), ('retry_days', '7'), ('max_per_run', '5000'),
                       ('allow_backlog_jump', 'false'), ('runs_table', 'openalex.awards.funder_reported_refmatch_runs'), ('run_id', '')]:
     dbutils.widgets.text(name, default)
@@ -130,7 +130,7 @@ WITH unresolved AS (
     AND length(regexp_replace(title_key, '[\\\\p{{IsHan}}\\\\p{{IsHiragana}}\\\\p{{IsKatakana}}]', 'xxx')) >= {int(W['min_title_chars'])}   -- a kanji or kana counts 3
   GROUP BY 1, 2
 )
-SELECT u.*, d.listed_key IS NOT NULL AS retry FROM unresolved u
+SELECT u.*, d.listed_key IS NOT NULL AS retry, count(*) OVER (PARTITION BY u.source) AS source_backlog FROM unresolved u
 LEFT JOIN {W['decisions_table']} d ON d.source = u.source AND d.listed_key = u.listed_key
 WHERE d.listed_key IS NULL
    OR (d.status = 'no_candidates' AND d.decided_at < current_timestamp() - INTERVAL {int(W['retry_days'])} DAYS)"""
@@ -146,7 +146,8 @@ if left is not None and backlog > left + int(W['max_new']) and W['allow_backlog_
     raise RuntimeError(f"backlog {backlog:,} never-decided outputs, over the {left:,} the last run left plus max_new {W['max_new']}: "
                        "if it is meant (a new source, a backfill), rerun with allow_backlog_jump true")
 mpr = int(W['max_per_run'])
-new = spark.sql(SELECTABLE + (f"\nORDER BY retry, d.decided_at, u.listed_key LIMIT {mpr}" if mpr > 0 else '')).toPandas()
+# the smallest backlogs first, so a big one (KAKEN's) never holds up another source's new outputs; then retries, oldest first
+new = spark.sql(SELECTABLE + (f"\nORDER BY retry, source_backlog, d.decided_at, u.listed_key LIMIT {mpr}" if mpr > 0 else '')).toPandas()
 log(f"{int((~new.retry).sum()):,} new outputs, {int(new.retry.sum()):,} looked at again (no same-title work {W['retry_days']}+ days ago);"
     f" backlog {backlog:,} never decided, {b.n - len(new):,} left for the next runs (max_per_run {mpr})")
 

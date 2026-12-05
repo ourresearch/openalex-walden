@@ -124,7 +124,7 @@ def test_cost_guard_stops_before_anything_is_embedded():
     for guard in ("raise RuntimeError(f\"{c.texts:,} texts to embed > max_new {W['max_new']}",
                   "raise RuntimeError(f\"embedding estimate ${est:.2f} > max_usd {W['max_usd']}"):
         assert SRC.index(guard) < first_embed, guard
-    assert "('max_new', '5000'), ('max_usd', '5')" in SRC   # a week of new FWF outputs is a few hundred; a first fill raises them
+    assert "('max_new', '400000'), ('max_usd', '5')" in SRC   # a new list's first fill (KAKEN's books, ~351,000 titles) passes the alarm
     assert SRC.index("MERGE INTO {W['decisions_table']}") > SRC.index('RM.check_bench(')   # nothing written before the bench passes
 
 
@@ -146,7 +146,8 @@ def test_candidates_are_the_works_the_title_guard_admits():
     assert "p AS (SELECT DISTINCT v.qi, k.id AS cand FROM v JOIN {W['keys_table']} k ON k.nt = v.key)" in c
     assert 'ELSE array(t) END) AS key' in c   # a title without kanji or kana is looked up as keyed, nothing else
     assert "cjk_key(match_text(guard_title)) AS guard_key" in c and "cjk_key(match_text(w.title)) AS work_title_key" in c
-    assert 'ORDER BY retry, d.decided_at, u.listed_key LIMIT {mpr}' in c   # new first, then the oldest retries: none starve
+    assert 'ORDER BY retry, source_backlog, d.decided_at, u.listed_key LIMIT {mpr}' in c   # new first, small backlogs first, oldest retries
+    assert 'count(*) OVER (PARTITION BY u.source) AS source_backlog' in c
     assert "if left is not None and backlog > left + int(W['max_new']) and W['allow_backlog_jump'].lower() != 'true':" in c
     assert "count_if(NOT retry) AS fresh" in c and 'record_run(int((~new.retry).sum()))' in c   # retries never trip the alarm
     assert "RLIKE '[\\\\\\\\p{{IsHiragana}}\\\\\\\\p{{IsKatakana}}]' THEN 'ja'" in c   # escaped for the f-string and the SQL literal

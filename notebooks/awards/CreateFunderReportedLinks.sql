@@ -169,8 +169,8 @@ FROM openalex.awards.hal_anr_work_links;
 
 -- COMMAND ----------
 
--- KAKEN: products_json lists each project's research products (the KAKEN API fetch): the DOI, and for the refmatch tier a
--- journal article's title and year (KAKEN lists no authors; other product types stay without output_type, so are never
+-- KAKEN: products_json lists each project's research products (the KAKEN API fetch): the DOI, and for the refmatch tier the
+-- title and year of journal articles and books (KAKEN lists no authors; other product types have no output_type, so are never
 -- matched). Until the version-DOI fallback, the 8 Jul links are kept (their scrape is gone) except on a paper with no DOI now.
 CREATE OR REPLACE TEMP VIEW kaken_listed AS
 WITH objects AS (
@@ -183,9 +183,9 @@ products AS (
 )
 SELECT project_id AS award_id, CAST(NULL AS BIGINT) AS funder_id, CAST(i AS STRING) AS output_key, p['doi'] AS doi,
   CAST(NULL AS STRING) AS pmid, CAST(NULL AS BIGINT) AS work_id,
-  CASE WHEN p['type'] = 'journal_article' THEN nullif(trim(p['title']), '') END AS title, try_cast(p['year'] AS INT) AS year,
+  CASE WHEN p['type'] IN ('journal_article', 'book') THEN nullif(trim(p['title']), '') END AS title, try_cast(p['year'] AS INT) AS year,
   CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
-  CASE WHEN p['type'] = 'journal_article' THEN 'article' END AS output_type, CAST(array() AS ARRAY<STRING>) AS surnames, object
+  CASE p['type'] WHEN 'journal_article' THEN 'article' WHEN 'book' THEN 'book' END AS output_type, CAST(array() AS ARRAY<STRING>) AS surnames, object
 FROM products
 UNION ALL
 SELECT award_id, CAST(NULL AS BIGINT), concat('W', k.work_id), CAST(NULL AS STRING), CAST(NULL AS STRING), k.work_id, CAST(NULL AS STRING),
@@ -449,6 +449,8 @@ SELECT x.source, x.award_id, x.output_key, x.funder_id, x.doi, x.pmid, x.title, 
   -- dataset-like or abstract record while the funder lists an article, book or thesis
   x.work_id IS NOT NULL AND x.funder_id IS NOT NULL AND CASE WHEN x.tier = 'refmatch' THEN x.refmatch_title_equal AND x.refmatch_year_ok
       AND NOT coalesce(array_contains(r.held_work_types, x.work_type) AND x.output_type IN ('article', 'book', 'thesis'), false)
+      -- a book listed without authors (KAKEN) is not a thesis or chapter of its title (FWF's published theses keep theirs)
+      AND NOT coalesce(x.output_type = 'book' AND x.work_type IN ('dissertation', 'book-chapter') AND size(coalesce(x.surnames, array())) = 0, false)
     ELSE x.check = 'none' OR coalesce(CASE x.tier
     WHEN 'title' THEN x.title_equal AND x.author_on_work AND x.year_or_numbers_agree
       AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), false))
