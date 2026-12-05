@@ -3,8 +3,14 @@
 
 A record from one of these provenances IS the DOI's registration record: its native_id is the DOI, it claims the DOI for
 its work, and other provenances' DOIs are only candidates beside it (#1573, #1616). Today that is Crossref and DataCite.
-Adding an RA (mEDRA, JaLC, KISTI: #1776, #2257) means adding it here and running `--write`, which rewrites every marked
-site below; C2 (priority_table rows, CreateSuperLocations) and C3 (host_type, indexed_in) are separate steps.
+
+Adding an agency (mEDRA #2955, KISTI #2956, JaLC #2257, EU Publications Office #2957):
+  1. add its provenance to DOI_RA_PROVENANCES and run `--write`, which rewrites every marked site below; among them
+     CreateSuperLocations' ra_superlocations arm (#2955 C2), so the agency's records stop being dropped there;
+  2. INSERT INTO openalex.system.priority_table VALUES ('<provenance>', 2): level with DataCite, after Crossref, before
+     PubMed (a provenance with no row gets NULL priority and never wins a field; 2 because other code hard-codes the
+     numbers after it, e.g. CreateCrossrefSuperAuthorships' 8);
+  3. its ingest, parser and pilot, in the agency's own job.
 
 How a site is marked (the SQL and Python stay literal, so nothing changes at run time):
   SQL     provenance IN (/*DOI_RA*/ 'crossref', 'datacite')            also NOT IN, and longer lists:
@@ -44,6 +50,8 @@ CROSSREF_DATACITE_ONLY = {
     "notebooks/end2end/MergeDeclaredLinks.ipynb": (
         3, "declared preprint links and DataCite IsPartOf/HasPart declarations (#2122), typed by Crossref and DataCite "
            "types; revisit if an RA declares such links (JaLC relation_list)"),
+    "notebooks/end2end/CreateSuperLocations.ipynb": (
+        1, "ra_superlocations (#2955 C2) takes the agencies other than Crossref and DataCite, which have their own arms"),
     "notebooks/location_matching/sql/frame.sql": (
         1, "location-matching model feature: provenance bucket the model was trained on (oxjob #1668)"),
     "notebooks/awards/nightly_grants/lib/capture_support.py": (
