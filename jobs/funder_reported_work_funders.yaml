@@ -6,7 +6,7 @@ resources:
       description: |
         Four tasks, daily: funders' own lists only (Casey, 1 Dec: one reader job per source; PubMed's leg
         is its own job, PubMed Work Funders). create_funder_reported_links: funders' own output lists (NWO,
-        FWF, ANR, Hakai, KAKEN) -> openalex.awards.funder_reported_links, a Nightly Grants leg that follows
+        FWF, ANR, Hakai, KAKEN, NSF) -> openalex.awards.funder_reported_links, a Nightly Grants leg that follows
         each source, deletions included. create_funder_reported_work_funders (oxjob #739, Casey-approved 2026-08-10): the additive union
         openalex.awards.funder_reported_work_funders that CreateWorksEnriched reads for work.funders, from
         Europe PMC, DataCite, PubMed and the ANR and Hakai links (MERGE ... WHEN NOT
