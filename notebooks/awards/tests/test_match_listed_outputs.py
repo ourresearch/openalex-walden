@@ -130,7 +130,7 @@ def test_cost_guard_stops_before_anything_is_embedded():
 
 def test_decides_only_new_unresolved_publications_and_writes_each_once():
     sel = ' '.join(cell('unresolved AS (').split())
-    assert "WHERE source IN ({src_list}) AND (work_id IS NULL OR tier = 'refmatch') AND output_type IS NOT NULL" in sel
+    assert "WHERE source IN ({src_list}) AND (work_id IS NULL OR tier IN ('refmatch', 'neartitle')) AND output_type IS NOT NULL" in sel
     assert "SELECT source, listed_key(title, surnames) AS listed_key, min(output_key) AS output_key" in sel   # FWF renumbers ids
     assert "LEFT JOIN {W['decisions_table']} d ON d.source = u.source AND d.listed_key = u.listed_key" in sel
     # never decided, or no same-title work at the last look, retry_days ago: decided once otherwise

@@ -126,7 +126,7 @@ WITH unresolved AS (
   SELECT source, listed_key(title, surnames) AS listed_key, min(output_key) AS output_key, any_value(title_key) AS title_key,
     any_value(title) AS title, any_value(surnames) AS surnames, any_value(year) AS year
   FROM {W['matches_table']}
-  WHERE source IN ({src_list}) AND (work_id IS NULL OR tier = 'refmatch') AND output_type IS NOT NULL
+  WHERE source IN ({src_list}) AND (work_id IS NULL OR tier IN ('refmatch', 'neartitle')) AND output_type IS NOT NULL
     AND length(regexp_replace(title_key, '[\\\\p{{IsHan}}\\\\p{{IsHiragana}}\\\\p{{IsKatakana}}]', 'xxx')) >= {int(W['min_title_chars'])}   -- a kanji or kana counts 3
   GROUP BY 1, 2
 )

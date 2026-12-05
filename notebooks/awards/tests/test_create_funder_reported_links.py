@@ -18,6 +18,7 @@ CELLS = SQL.split('-- COMMAND ----------')
 PIN = 'max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path))'
 MATCHES, LINKS = 'openalex.awards.funder_reported_link_matches', 'openalex.awards.funder_reported_links'
 REFMATCH = 'openalex.awards.funder_reported_refmatch_picks'
+NEARTITLE = 'openalex.awards.funder_reported_neartitle_picks'   # MatchNearTitles.py's decisions (oxjob #2632)
 OVERRIDES = 'openalex.awards.funder_reported_links_gate_overrides'   # a dated, per-source pass of shrink and growth
 CORDIS_DELIVERABLES = 'openalex.repo.cordis_deliverables_parsed'   # EU project deliverables loaded as works (#2943)
 MERGED = 'openalex.works.merged_work_ids'   # a refmatch pick merged away moves to its survivor   # the reference matcher's decisions (MatchListedOutputs.py)
@@ -88,7 +89,7 @@ def test_one_matching_path_with_no_per_source_code():
 
 def test_tables_read_and_written():
     tables = set(re.findall(r'\bopenalex\.\w+\.\w+', code(SQL)))
-    assert tables == {MATCHES, LINKS, REFMATCH, OVERRIDES, HAL, KAKEN_OLD, 'openalex.awards.openalex_awards_raw', 'openalex.works.openalex_works',
+    assert tables == {MATCHES, LINKS, REFMATCH, NEARTITLE, OVERRIDES, HAL, KAKEN_OLD, 'openalex.awards.openalex_awards_raw', 'openalex.works.openalex_works',
                       'openalex.works.location_work_match_keys', MERGED, HAL_LOCS, CORDIS_DELIVERABLES}, tables
     assert code(SQL).count(f'FROM {HAL_LOCS}') == 2   # one view reads HAL, one CORDIS's deliverables (#2943); cordis and erc read both
     assert CORDIS_DELIVERABLES in cell('CREATE OR REPLACE TEMP VIEW cordis_deliverables_listed')
@@ -97,11 +98,13 @@ def test_tables_read_and_written():
     writes = re.findall(r'\b(CREATE TABLE IF NOT EXISTS|CREATE OR REPLACE TABLE|INSERT INTO|MERGE INTO|DELETE FROM|UPDATE)\s+(\w+\.\w+\.\w+)',
                         code(SQL))
     # the matches table holds what each source lists (read once), then those outputs with their candidates; one write to the links
-    assert writes == [('CREATE TABLE IF NOT EXISTS', LINKS), ('CREATE TABLE IF NOT EXISTS', OVERRIDES), ('CREATE TABLE IF NOT EXISTS', REFMATCH), ('CREATE OR REPLACE TABLE', MATCHES),
+    assert writes == [('CREATE TABLE IF NOT EXISTS', LINKS), ('CREATE TABLE IF NOT EXISTS', OVERRIDES), ('CREATE TABLE IF NOT EXISTS', REFMATCH), ('CREATE TABLE IF NOT EXISTS', NEARTITLE), ('CREATE OR REPLACE TABLE', MATCHES),
                       ('CREATE OR REPLACE TABLE', MATCHES), ('MERGE INTO', LINKS)], writes
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {LINKS}') < SQL.index('LINKS_REGEX_MODE')   # its readers always have their input
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {REFMATCH}') < SQL.index('LINKS_REGEX_MODE')
     assert code(SQL).count(REFMATCH) == 2   # created if missing, then read once (refmatch_picks); only the matcher writes it
+    assert SQL.index(f'CREATE TABLE IF NOT EXISTS {NEARTITLE}') < SQL.index('LINKS_REGEX_MODE')
+    assert code(SQL).count(NEARTITLE) == 2   # created if missing, then read once (neartitle_picks); only MatchNearTitles writes it
     # one read for every source's candidates, and KAKEN's 8 Jul links dropped on a paper with no DOI now
     assert code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')).count('openalex.works.openalex_works') == 1
     assert code(cell('CREATE OR REPLACE TEMP VIEW kaken_listed')).count('openalex.works.openalex_works') == 1
@@ -152,7 +155,9 @@ def test_refmatch_is_a_last_tier_that_needs_the_title_guard():
     tiers = {s: t.split(',') for s, t, _ in sources}
     assert not any('refmatch' in t for t in tiers.values())   # one setting, not a per-source list: on for every source,
     step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
-    assert "concat(split(s.tiers, ','), array('refmatch')) AS tiers" in step2   # last, after every identifier tier
+    # after every identifier tier; only a source's neartitle (oxjob #2632) comes after it
+    assert ("concat(filter(split(s.tiers, ','), t -> t <> 'neartitle'), array('refmatch'), "
+            "filter(split(s.tiers, ','), t -> t = 'neartitle')) AS tiers") in step2
     assert ('refmatch_picks AS ( SELECT p.source, p.listed_key, p.guard_key, coalesce(m.winner_work_id, p.work_id) AS work_id, p.score '
             'FROM (SELECT * FROM ' + REFMATCH + ' WHERE linked QUALIFY row_number() OVER (PARTITION BY source, listed_key ORDER BY '
             'decided_at DESC) = 1) p LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS winner_work_id FROM ' + MERGED
@@ -168,15 +173,47 @@ def test_refmatch_is_a_last_tier_that_needs_the_title_guard():
     assert ('size(coalesce(l.surnames, array())) > 0 OR l.year IS NULL OR d.year IS NULL OR abs(d.year - l.year) <= 1 '
             'AS refmatch_year_ok') in step2   # a title-only pick (no surnames) also needs the year
     assert "THEN x.refmatch_title_equal AND x.refmatch_year_ok" in step2
+    assert 'coalesce(abs(d.year - l.year) <= 1 OR d.volume = l.volume OR d.first_page = l.first_page, false) AS year_or_numbers_agree' in step2   # a year apart
+    assert ("coalesce(l.output_type = 'book' AND d.type IN ('dissertation', 'book-chapter') AND size(coalesce(l.surnames, array())) = 0, "
+            "false) AS authorless_book_held") in step2   # one rule, read by refmatch and neartitle
     assert ("x.work_id IS NOT NULL AND x.funder_id IS NOT NULL AND CASE WHEN x.tier = 'refmatch' THEN x.refmatch_title_equal AND x.refmatch_year_ok "
             "AND NOT coalesce(array_contains(r.held_work_types, x.work_type) AND x.output_type IN ('article', 'book', 'thesis'), false) "
-            "AND NOT coalesce(x.output_type = 'book' AND x.work_type IN ('dissertation', 'book-chapter') AND size(coalesce(x.surnames, array())) = 0, false) "
+            "AND NOT x.authorless_book_held "
+            "WHEN x.tier = 'neartitle' THEN NOT coalesce(array_contains(r.held_work_types, x.work_type), false) "
+            "AND (size(coalesce(x.surnames, array())) = 0 OR x.author_on_work) AND NOT x.authorless_book_held "
             "ELSE x.check = 'none' OR coalesce(CASE x.tier") in step2   # the title tier's held records; never NULL
     assert ("AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), "
             "false))") in step2   # the title tier's own rule, unchanged
     # FWF marks its publications, the only outputs the matcher decides
     fwf = squash(code(cell('CREATE OR REPLACE TEMP VIEW fwf_open_api_listed AS')))
     assert "CASE WHEN o.category = 'publications' THEN CASE o.type WHEN 'Journal Article' THEN 'article' WHEN 'Preprint' THEN 'article'" in fwf
+
+
+def test_neartitle_is_after_refmatch_for_a_source_that_sets_it_and_reads_one_pick_per_title_and_year():
+    sources = re.findall(r"\('(\w+)', '([a-z,]+)', '(\w+)'\)", cell('CREATE OR REPLACE TEMP VIEW link_sources'))
+    assert [s for s, t, _ in sources if 'neartitle' in t.split(',')] == ['nwopen', 'fwf_open_api', 'kaken']
+    assert all(t.split(',')[-1] == 'neartitle' for s, t, _ in sources if 'neartitle' in t)   # a source's last listed tier
+    step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
+    assert ('neartitle_picks AS ( SELECT p.source, p.title_key, p.year, coalesce(m.winner_work_id, p.work_id) AS work_id '
+            "FROM (SELECT * FROM " + NEARTITLE + " WHERE status = 'linked' QUALIFY row_number() OVER (PARTITION BY source, "
+            'title_key, year ORDER BY decided_at DESC) = 1) p LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS '
+            'winner_work_id FROM ' + MERGED + ' GROUP BY 1) m ON m.loser_work_id = p.work_id )') in step2
+    assert ("JOIN neartitle_picks p ON p.source = l.source AND p.title_key = l.title_key AND p.year <=> l.year "
+            "WHERE array_contains(l.tiers, 'neartitle')") in step2
+    # the notebook that writes the picks reads its sources and cjk_key from here (one place each)
+    nt = (ROOT / 'notebooks/awards/MatchNearTitles.py').read_text()
+    assert "open(os.path.join(os.getcwd(), 'CreateFunderReportedLinks.sql')" in nt and "if 'neartitle' in t.split(',')" in nt
+    assert 'CREATE OR REPLACE TEMPORARY FUNCTION cjk_key' in nt and 'def cjk_key' not in nt
+    assert "AND NOT (m.output_type = 'book' AND size(coalesce(m.surnames, array())) = 0)" in nt   # books listed without authors: not graded
+    assert "ORDER BY source = 'kaken', xxhash64(source, title_key, year) LIMIT {max_per_run}" in nt and "('max_per_run', '150000')" in nt
+    assert "HAVING count(DISTINCT k.id) > {max_same_title}" in nt and "('max_same_title', '50')" in nt   # generic titles, as the matcher
+    job = (ROOT / 'jobs/funder_reported_work_funders.yaml').read_text()
+    task = job.split('- task_key: match_near_titles', 1)[1].split('\n        - task_key:', 1)[0]   # to the next task
+    assert 'notebook_path: notebooks/awards/MatchNearTitles' in task and '- task_key: match_listed_outputs' in task   # its no_candidates first
+    # only outputs the reference matcher found no same-title work for: a pick it judged is never second-guessed
+    assert ("QUALIFY row_number() OVER (PARTITION BY source, listed_key ORDER BY decided_at DESC) = 1 AND status = 'no_candidates') r\n"
+            "  ON r.source = m.source AND r.listed_key = listed_key(m.title, m.surnames)") in nt
+    assert 'run_if: ALL_DONE' in task   # a failure here never stops the links task
 
 
 def test_match_text_is_location_work_match_keys_nt():
@@ -216,13 +253,14 @@ def spark():
     dc = pytest.importorskip('databricks.connect')
     s = dc.DatabricksSession.builder.profile(os.environ['DATABRICKS_CONFIG_PROFILE']).serverless(True).getOrCreate()
     yield s
-    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES):
+    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE):
         s.sql(f'DROP TABLE IF EXISTS {t}')
 
 
 SCHEMA = os.environ.get('LINKS_TEST_SCHEMA', 'scratch')
 T_MATCHES, T_LINKS, T_REFMATCH = f'{SCHEMA}.frl_test_matches', f'{SCHEMA}.frl_test_links', f'{SCHEMA}.frl_test_refmatch'
 T_OVERRIDES = f'{SCHEMA}.frl_test_overrides'   # never the production table
+T_NEARTITLE = f'{SCHEMA}.frl_test_neartitle'
 NWO_F, FWF_F, ANR_F, KAKEN_F, HAKAI_F = 4320321800, 4320321181, 4320320883, 4320334764, 4320334031
 T = lambda k: f'{k} of the colloidal glass transition in long range systems'
 ART, BOOK, PATENT, OTHER = 'Wetenschappelijk artikel', 'Boek', 'Octrooi', 'Overige Output'
@@ -241,7 +279,7 @@ def fwf(oid, title, doi=None, pmid=None, surnames=('Heid',), category='publicati
 NWO = {'P1': [nwo(ART, T('A study'), 2020, ['Linden'], url='https://doi.org/10.1000/ ABC.1'),                    # 0 DOI, salvaged
               nwo(ART, T('Unrelated'), 2020, ['Linden'], url='https://doi.org/10.1000/xyz.2'),                   # 1 DOI, another item
               nwo(ART, T('Crystal growth'), 2019, ['van der Linden']),                                           # 2 title, same year
-              nwo(ART, T('Shear melting'), 2019, ['Linden']),                                                    # 3 title, year apart
+              nwo(ART, T('Shear melting'), 2019, ['Linden']),                                                    # 3 title, year apart: kept
               nwo(ART, T('Hopping'), 2019, ['Linden'], volume='12', start='345'),                                # 4 year apart, page
               nwo(ART, T('Light scattering data'), 2018, ['Linden']),                                            # 5 a dataset record
               nwo(ART, T('Rheology'), 2017, ['Linden']),                                                         # 6 two same-title works
@@ -269,7 +307,9 @@ FWF = {'F1': [fwf('o-1', T('Charge transfer'), doi='10.1000/f.1'),              
               fwf('o-15', T('Femtoscopy'), type='Preprint'),                             # a paper listed, the pick is a dataset: held
               fwf('o-16', T('Shear banding'), type='Conference Proceeding Abstract'),   # an abstract listed, an abstract record: kept
               fwf('o-17', T('Sol-gel transition'), surnames=('HEID',)),                 # the pick merged away: its survivor; case-blind key
-              fwf('o-18', T('Thesis book'), type='Book')]}                               # a book with its authors, a dissertation record: kept
+              fwf('o-18', T('Thesis book'), type='Book'),                                # a book with its authors, a dissertation record: kept
+              fwf('o-19', T('Viscous creep')),                                           # a near title, FWF's author on the work: kept
+              fwf('o-20', T('Viscous flow'))]}                                           # a near title, no listed author on the work
 ANR = ([('10.2000/a.1', ['ANR-2', 'ANR-1']),                # two grants: award_ids sorted
         ('10.2000/shared', ['ANR-1']),                      # a DOI two works hold: both linked
         ('10.2000/c.3', ['ANR-X']),                         # not an award in raw: not linked
@@ -278,13 +318,16 @@ ANR = ([('10.2000/a.1', ['ANR-2', 'ANR-1']),                # two grants: award_
        + [(f'10.2000/none.{k}', [f'ANR-K{k}']) for k in range(120)])   # grants with unindexed papers: 122 of 123 grants are awards
 BOOK, THESIS_BOOK = 'A history of the rice trade in early modern Osaka', 'Climate policy changes in Germany and Japan'
 CHAPTER_BOOK = 'Feedback related negativity and its clinical implications'
+NT_KAKEN, NT_HELD = 'Myo-inositol transport in the developing rat kidney cortex', 'Sediment cores from the Ariake Sea tidal flats'
 JA_FULL, JA_HALF = '小学校社会科指導法に関する遠隔学修教材の作成（２）', '小学校社会科指導法に関する遠隔学修教材の作成 (2)'
 KAKEN = {'K1': [{'type': 'journal_article', 'doi': '10.3000/k.1'}, {'type': 'presentation', 'title': 'A talk'},
                 {'type': 'journal_article', 'title': JA_FULL, 'year': '2023'},    # its pick's work keys the title half-width
                 {'type': 'journal_article', 'title': JA_FULL, 'year': '2015'},   # the same title, another year: not that paper
                 {'type': 'book', 'title': BOOK, 'year': '2019'},                  # a book: its pick is the book record
                 {'type': 'book', 'title': THESIS_BOOK, 'year': '2018'},           # a book whose pick is its author's thesis: held
-                {'type': 'book', 'title': CHAPTER_BOOK, 'year': '2016'}]}         # a book whose pick is a same-title chapter: held
+                {'type': 'book', 'title': CHAPTER_BOOK, 'year': '2016'},          # a book whose pick is a same-title chapter: held
+                {'type': 'journal_article', 'title': NT_KAKEN, 'year': '2022'},   # a near title: the work has a typo
+                {'type': 'journal_article', 'title': NT_HELD, 'year': '2022'}]}   # a near title whose work is a dataset: held
 KAKEN_LEGACY = [(301, KAKEN_F, ['K1']),          # also in the API's list: one link
                 (302, KAKEN_F, ['K1']),          # the paper still has a DOI: kept
                 (303, KAKEN_F, ['K1']),          # the paper is in OpenAlex with no DOI now: dropped
@@ -343,6 +386,10 @@ WORKS = [  # id, doi, pmid, type, title, year, volume, first page, author names
     (313, None, None, 'book-chapter', CHAPTER_BOOK, 2016, None, None, ['Shuhei Yamaguchi']),
     (169, None, None, 'article', T('Sol-gel transition'), 2021, None, None, ['Elisa Heid']),   # 199 was merged into it
     (168, None, None, 'dissertation', T('Thesis book'), 2021, None, None, ['Elisa Heid']),
+    (320, None, None, 'article', NT_KAKEN.replace('inositol', 'inositoi'), 2022, None, None, ['Taro Yamada']),
+    (321, None, None, 'article', T('Viscous creeps'), 2021, None, None, ['Elisa Heid']),
+    (322, None, None, 'article', T('Viscous flows'), 2021, None, None, ['John Smith']),
+    (323, None, None, 'dataset', NT_HELD + ' (data)', 2022, None, None, ['Taro Yamada']),
     (201, '10.2000/a.1', None, 'article', 'ANR paper', 2015, None, None, ['A. B']),
     (202, '10.2000/shared', None, 'article', 'Shared one', 2015, None, None, ['A. B']),
     (203, '10.2000/shared', None, 'article', 'Shared two', 2015, None, None, ['A. B']),
@@ -364,13 +411,13 @@ RAW = ([('P1', 'nwopen', NWO_F), ('F1', 'fwf_open_api', FWF_F), ('ANR-1', 'anr_o
         ('231940', 'cordis', EC_F), ('340770', 'erc', ERC_F)]
        + [(f'ANR-K{k}', 'anr_opendata', ANR_F) for k in range(120)])
 LINKED = {  # source -> {(work_id, funder_id): award_ids}
-    'nwopen': {(1, NWO_F): ['P1'], (3, NWO_F): ['P1'], (5, NWO_F): ['P1'], (7, NWO_F): ['P1'], (21, NWO_F): ['P1'], (66, NWO_F): ['P1'],
+    'nwopen': {(1, NWO_F): ['P1'], (3, NWO_F): ['P1'], (4, NWO_F): ['P1'], (5, NWO_F): ['P1'], (7, NWO_F): ['P1'], (21, NWO_F): ['P1'], (66, NWO_F): ['P1'],
                (12, NWO_F): ['P1']},
     'fwf_open_api': {(101, FWF_F): ['F1'], (104, FWF_F): ['F1'], (160, FWF_F): ['F1'], (163, FWF_F): ['F1'], (167, FWF_F): ['F1'],
-                     (169, FWF_F): ['F1'], (168, FWF_F): ['F1']},
+                     (169, FWF_F): ['F1'], (168, FWF_F): ['F1'], (321, FWF_F): ['F1']},
     'anr_opendata': {(201, ANR_F): ['ANR-1', 'ANR-2'], (202, ANR_F): ['ANR-1'], (203, ANR_F): ['ANR-1'], (205, ANR_F): ['ANR-1'],
                      (99999, ANR_F): ['ANR-2'], (206, ANR_F): ['ANR-1'], (207, ANR_F): ['ANR-2']},
-    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1']},
+    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1'], (320, KAKEN_F): ['K1']},
     'hakai_publications': {(401, HAKAI_F): []},
     'cordis': {(501, EC_F): ['231940']},
     'erc': {(502, ERC_F): ['340770']},
@@ -390,6 +437,11 @@ def pick(oid, title, work, linked=True, guard=None, at='2026-12-01 03:00:00', su
             'linked' if linked else 'band', datetime.datetime.fromisoformat(at), 'r1')
 
 
+NT_AT = __import__('datetime').datetime(2026, 12, 1, 3, 30)
+NEARTITLE_ROWS = [('kaken', nt(NT_KAKEN), 2022, 320, 0.02, False, 1, 'linked', NT_AT, 'n1'),   # MatchNearTitles.py's decisions
+                  ('kaken', nt(NT_HELD), 2022, 323, 0.1, True, 1, 'linked', NT_AT, 'n1'),
+                  ('fwf_open_api', nt(T('Viscous creep')), None, 321, 0.02, False, 1, 'linked', NT_AT, 'n1'),
+                  ('fwf_open_api', nt(T('Viscous flow')), None, 322, 0.02, False, 1, 'linked', NT_AT, 'n1')]
 REFMATCH_ROWS = [pick('o-6', T('Glass relaxation'), 165, at='2026-11-30 03:00:00'),   # an older pick of the same title
                  pick('o-6', T('Glass relaxation'), 160),
                  pick('o-7', T('Aging dynamics'), 161),
@@ -449,7 +501,7 @@ def sub(sql, drop_source=None):
     sql = re.sub(r"read_files\('([^']+)'[^)]*\)", lambda m: names[m.group(1)], sql)
     for table, name in ((HAL, 't_hal'), (HAL_LOCS, 't_hal_locs'), (KAKEN_OLD, 't_kaken_old'), ('openalex.awards.openalex_awards_raw', 't_raw'), ('openalex.works.openalex_works', 't_works'),
                         ('openalex.works.location_work_match_keys', 't_keys'), (MATCHES, T_MATCHES), (LINKS, T_LINKS),
-                        (REFMATCH, T_REFMATCH), (OVERRIDES, T_OVERRIDES), (MERGED, 't_merged')):
+                        (REFMATCH, T_REFMATCH), (NEARTITLE, T_NEARTITLE), (OVERRIDES, T_OVERRIDES), (MERGED, 't_merged')):
         sql = re.sub(re.escape(table) + r'(?!\w)', name, sql)   # whole names only: LINKS is a prefix of OVERRIDES
     if drop_source:
         sql = re.sub(r",\n  \('%s',[^\n]*\)" % drop_source, '', sql)
@@ -463,9 +515,11 @@ def run_notebook(spark, drop_source=None):
             spark.sql(statement).collect()
 
 
-def fresh(spark, links=(), refmatch=REFMATCH_ROWS):
-    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES):
+def fresh(spark, links=(), refmatch=REFMATCH_ROWS, neartitle=NEARTITLE_ROWS):
+    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE):
         spark.sql(f'DROP TABLE IF EXISTS {t}')
+    spark.createDataFrame(list(neartitle), 'source string, title_key string, year int, work_id bigint, distance double, extends boolean, '
+                          'n_best bigint, status string, decided_at timestamp, run_id string').write.saveAsTable(T_NEARTITLE)
     spark.sql(f'CREATE TABLE {T_LINKS} (source STRING, work_id BIGINT, funder_id BIGINT, award_ids ARRAY<STRING>) USING delta')
     spark.createDataFrame(list(refmatch), 'source string, listed_key string, output_key string, title_key string, guard_key string, text string, '
                           'text_hash bigint, work_id bigint, score double, checklist_p double, in_band boolean, linked boolean, '
@@ -504,7 +558,7 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         ('P1', '0', 1): ('doi', ['cleaned', 'salvaged'], True),   # DOI salvaged from a link with a space in it
         ('P1', '1', 2): ('doi', ['cleaned', 'salvaged'], False),  # another title, none of the listed authors
         ('P1', '2', 3): ('title', ['title'], True),    # same title and year, 'van der Linden' -> linden is the work's last name
-        ('P1', '3', 4): ('title', ['title'], False),   # a year apart and no number in common (a preprint of it)
+        ('P1', '3', 4): ('title', ['title'], True),    # a year apart, no number in common: its preprint is it (graded 3 Dec)
         ('P1', '4', 5): ('title', ['title'], True),    # a year apart, the first page agrees
         ('P1', '5', 6): ('title', ['title'], False),   # NWO lists an article, the record is a dataset
         ('P1', '6', 7): ('title', ['title'], True),    # two same-title works, one shares the listed author
@@ -535,6 +589,8 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         ('F1', 'o-16', 167): ('refmatch', ['refmatch'], True),     # FWF lists an abstract: an abstract record may be it
         ('F1', 'o-17', 169): ('refmatch', ['refmatch'], True),     # listed as 'HEID' now; the pick 199 lives on as 169
         ('F1', 'o-18', 168): ('refmatch', ['refmatch'], True),     # FWF lists a book with its authors: the published thesis may be it
+        ('F1', 'o-19', 321): ('neartitle', ['neartitle'], True),   # no same-title work; a near one, FWF's author on it
+        ('F1', 'o-20', 322): ('neartitle', ['neartitle'], False),  # a near one, none of FWF's authors on it
     }
     types = {r.output_key: r.output_type for r in spark.sql(f"SELECT DISTINCT output_key, output_type FROM {T_MATCHES} WHERE source = 'fwf_open_api'").collect()}
     assert (types['o-1'], types['o-10'], types['o-12']) == ('article', 'publication', None)   # a talk is not a publication
@@ -556,7 +612,9 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         ('K1', '3', 310): ('refmatch', ['refmatch'], False),    # one title, no surnames, the year 8 years off: not accepted
         ('K1', '4', 311): ('refmatch', ['refmatch'], True),     # a listed book, its book record
         ('K1', '5', 312): ('refmatch', ['refmatch'], False),    # a listed book, a thesis of the same title: held
-        ('K1', '6', 313): ('refmatch', ['refmatch'], False)}    # a listed book, a chapter of the same title: held
+        ('K1', '6', 313): ('refmatch', ['refmatch'], False),    # a listed book, a chapter of the same title: held
+        ('K1', '7', 320): ('neartitle', ['neartitle'], True),   # a near title (a typo on the work)
+        ('K1', '8', 323): ('neartitle', ['neartitle'], False)}  # a near title whose work is a dataset: held
     assert links(spark) == LINKED
     assert spark.sql("SELECT state FROM (SELECT inline(session.link_results)) WHERE state <> 'written'").collect() == []
 
@@ -602,6 +660,6 @@ def test_a_dropped_link_is_deleted_and_a_source_removed_from_the_config_loses_it
                  + [('anr_opendata', 207, ANR_F, ['ANR-2'])])
     run_notebook(spark)                                # ANR no longer lists 999, and lists two grants on 201
     assert links(spark) == LINKED
-    assert last_merge(spark) == {'numTargetRowsInserted': 23, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links + 2 books
+    assert last_merge(spark) == {'numTargetRowsInserted': 26, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links + 2 books + 2 near titles + a year apart
     run_notebook(spark, drop_source='hakai_publications')
     assert links(spark) == {s: v for s, v in LINKED.items() if s != 'hakai_publications'}
