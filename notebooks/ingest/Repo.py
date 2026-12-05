@@ -1351,6 +1351,26 @@ def repo_parsed_cinii_books():
     )
 
 
+@dlt.table(
+    name="repo_parsed_zbmath",
+    temporary=True,
+    comment="Streaming read of zbMATH Open bibliographic records using CDF (oxjob #2938)"
+)
+def repo_parsed_zbmath():
+    # oxjob #2938: zbMATH Open records for documents OpenAlex lacked, written by notebooks/ingest/ZbmathOpen.py. Raw CDF
+    # passthrough like repo_parsed_cinii_books; deletes forwarded (#881). The table's zb_* columns (ISSNs, zbMATH's English
+    # title, its citation string) are left behind by apply_walden_schema.
+    schema = spark.table("openalex.repo.zbmath_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.zbmath_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -1547,6 +1567,13 @@ def repo_enriched_openaire():
 def repo_enriched_cinii_books():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_cinii_books"))
 
+# oxjob #2938: zbMATH Open bibliographic records, rank 2 like HAL TEI (one _sequence type for every flow); their own stream
+# and flow (#1786). Ordinary merge keys: a record binds by DOI / arXiv id, else through the location matcher, else mints.
+@dlt.table(name="repo_enriched_zbmath",
+           comment="zbMATH Open records (oxjob #2938) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_zbmath():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_zbmath"))
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -1588,3 +1615,6 @@ dlt.create_auto_cdc_flow(source="repo_enriched_openaire", name="repo_works_opena
 
 # oxjob #2631: the fifth flow, NACSIS-CAT (CiNii Books) catalogue records.
 dlt.create_auto_cdc_flow(source="repo_enriched_cinii_books", name="repo_works_cinii_books", **REPO_WORKS_CDC)
+
+# oxjob #2938: zbMATH Open bibliographic records.
+dlt.create_auto_cdc_flow(source="repo_enriched_zbmath", name="repo_works_zbmath", **REPO_WORKS_CDC)
