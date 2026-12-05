@@ -32,7 +32,7 @@ import time
 import modal
 
 APP = "location-work-matcher"
-VERSION_MARK = "location-work-matcher v4 2026-10-27 (one record per pass; over-cap marked)"
+VERSION_MARK = "location-work-matcher v4 2026-12-05 (one record per pass; over-cap marked; stalled uploads fail fast)"
 BASE_HF, BASE_REV = "Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a"
 BASE, ADAPTER = f"/vol/base/Qwen3.5-9B-{BASE_REV}", "/vol/models/ep2_9b_old"
 app = modal.App(APP)
@@ -186,13 +186,17 @@ class Scorer:
                       "over_cap": pa.array(flags, pa.bool_()), "shard": pa.array([sh] * len(seeds), pa.string())})
         buf = io.BytesIO(); pq.write_table(t, buf, compression="zstd"); body = buf.getvalue()
         H = {"Authorization": f"Bearer {os.environ['DATABRICKS_TOKEN']}", "Content-Type": "application/octet-stream"}
-        for att in range(5):
+        for att in range(3):   # a stalled upload fails in minutes; a machine that can't reach Databricks then exits (#2198)
             try:
-                r = httpx.put(f"{_dbx_host()}/api/2.0/fs/files{out_dir}/{sh}.parquet", params={"overwrite": "true"}, content=body, headers=H, timeout=600)
+                r = httpx.put(f"{_dbx_host()}/api/2.0/fs/files{out_dir}/{sh}.parquet", params={"overwrite": "true"}, content=body, headers=H,
+                              timeout=httpx.Timeout(120.0, read=300.0))
                 r.raise_for_status(); break
             except Exception as e:
-                print("PUT retry", shard, repr(e)[:200], flush=True); time.sleep(10 * (att + 1))
+                err = e; print("PUT retry", shard, repr(e)[:200], flush=True); time.sleep(10 * (att + 1))
         else:
+            if isinstance(err, httpx.TransportError):
+                print("PUT failed on this machine; exiting so the shard is retried elsewhere", flush=True)
+                os._exit(1)
             raise RuntimeError(f"shard {shard}: PUT failed")
         return {"shard": shard, "records": len(rows), "pairs": len(scored), "over_cap": len(over), "gpu_s": round(t_gpu, 1), "total_s": round(time.time() - t0, 1),
                 "rps": round(len(rows) / max(t_gpu, 1e-6), 2), "bytes": len(body)}
@@ -282,8 +286,8 @@ def run_all(table_in: str, out_dir: str, build_id: str, warehouse: str):
 @modal.asgi_app()
 def api():
     """POST /start {table_in, out_dir, build_id, warehouse?} -> {call_id}; POST /status {call_id} -> {state: running | done | failed,
-    result | error}. Bearer token = LOCATION_MATCH_TOKEN. Every field is validated: table_in and warehouse go into SQL, out_dir into
-    a URL, build_id into a Volume path."""
+    result | error}; POST /cancel {call_id} stops a call the notebook gave up on. Bearer token = LOCATION_MATCH_TOKEN. Every
+    field is validated: table_in and warehouse go into SQL, out_dir into a URL, build_id into a Volume path."""
     import hmac
     from fastapi import FastAPI, HTTPException, Request
     web = FastAPI()
@@ -317,5 +321,13 @@ def api():
             return {"state": "running"}
         except Exception as e:
             return {"state": "failed", "error": repr(e)[:1000]}
+
+    @web.post("/cancel")
+    async def cancel(request: Request):
+        auth(request)
+        call_id = str((await request.json()).get("call_id", ""))
+        if not re.match(r"^fc-[A-Za-z0-9]{10,40}$", call_id): raise HTTPException(400, "bad call_id")
+        await modal.FunctionCall.from_id(call_id).cancel.aio()
+        return {"state": "cancelled"}
 
     return web

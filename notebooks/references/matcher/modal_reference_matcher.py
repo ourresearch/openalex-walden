@@ -3,7 +3,8 @@
 (notebooks/location_matching/modal_location_matcher.py).
 
 - `api` (bearer token LOCATION_MATCH_TOKEN): POST /start {stage: embed | search | reader, table_in, out_dir, build_id, warehouse?}
-  spawns `run_search` or `run_reader` and returns its call id; POST /status {call_id} says running / done (result) / failed.
+  spawns `run_search` or `run_reader` and returns its call id; POST /status {call_id} says running / done (result) / failed;
+  POST /cancel {call_id} stops a call the notebook gave up on.
 - `run_search`: the night's reference vectors (table_in: text_hash, v) -> the best 30 works each by inner product over the
   reference-style work vectors (openalex.vector_search.work_reference_style_embeddings_qwen3), searching the 256 nearest of
   its 16,384 lists (#2000's corpus run: nprobe 256, pool 30). The lists live on the Modal Volume as built on 13 Nov 2026
@@ -37,7 +38,7 @@ import time
 import modal
 
 APP = "reference-matcher"
-VERSION_MARK = "reference-matcher v2 2026-11-18 (embed on vLLM; search grid of text slices x list shards; reader r2b_c5)"
+VERSION_MARK = "reference-matcher v2 2026-12-05 (embed on vLLM; search grid of text slices x list shards; reader r2b_c5; stalled uploads fail fast)"
 app = modal.App(APP)
 svol = modal.Volume.from_name("oxjob2000-refsearch", version=2)
 qvol = modal.Volume.from_name("oxjob2000-qwen")
@@ -161,16 +162,22 @@ def sql_rows(statement, warehouse):
 
 
 def put_file(path, body):
+    """A stalled upload fails in minutes; a machine that can't reach Databricks then exits, so Modal's retry runs on a fresh one
+    (5 Dec 2026, oxjob #2198: 18 of 19 embed chunks sat 3 h on machines whose every upload stalled)."""
     import httpx
-    for att in range(5):
+    for att in range(3):
         try:
             r = httpx.put(f"{_host()}/api/2.0/fs/files{path}", params={"overwrite": "true"}, content=body,
-                          headers={**_H(), "Content-Type": "application/octet-stream"}, timeout=900)
+                          headers={**_H(), "Content-Type": "application/octet-stream"}, timeout=httpx.Timeout(120.0, read=300.0))
             r.raise_for_status()
             return
         except Exception as e:
+            err = e
             print("PUT retry", path, repr(e)[:200], flush=True)
             time.sleep(10 * (att + 1))
+    if isinstance(err, httpx.TransportError):
+        print("PUT failed on this machine; exiting so the input is retried elsewhere", flush=True)
+        os._exit(1)
     raise RuntimeError(f"PUT failed: {path}")
 
 
@@ -803,5 +810,13 @@ def api():
             return {"state": "running"}
         except Exception as e:
             return {"state": "failed", "error": repr(e)[:1000]}
+
+    @web.post("/cancel")
+    async def cancel(request: Request):
+        auth(request)
+        call_id = str((await request.json()).get("call_id", ""))
+        if not re.match(r"^fc-[A-Za-z0-9]{10,40}$", call_id): raise HTTPException(400, "bad call_id")
+        await modal.FunctionCall.from_id(call_id).cancel.aio()
+        return {"state": "cancelled"}
 
     return web

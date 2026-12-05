@@ -137,6 +137,10 @@ try:
         if s["state"] == "failed":
             raise RuntimeError(f"Modal call {call_id} failed: {s.get('error')}")
         if time.time() - t0 > MAX_MIN * 60:
+            try:
+                post("/cancel", {"call_id": call_id}, tries=2)
+            except Exception as e:
+                log(f"cancel {call_id}: {e!r}")
             raise TimeoutError(f"Modal call {call_id} not done after {MAX_MIN} min")
         if time.time() - last > 300:
             log(f"running ({(time.time() - t0) / 60:.0f} min)"); last = time.time()

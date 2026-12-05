@@ -180,6 +180,10 @@ def modal_call(stage, table_in, out_dir):
         if s["state"] == "failed":
             raise RuntimeError(f"Modal {stage} call {call_id} failed: {s.get('error')}")
         if time.time() - t0 > float(W["max_minutes"]) * 60:
+            try:
+                post("/cancel", {"call_id": call_id}, tries=2)
+            except Exception as e:
+                log(f"cancel {call_id}: {e!r}")
             raise TimeoutError(f"Modal {stage} call {call_id} not done after {W['max_minutes']} min")
         if time.time() - last > 300:
             log(f"Modal {stage} running ({(time.time() - t0) / 60:.0f} min)")
