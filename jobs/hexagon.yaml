@@ -1,0 +1,31 @@
+# oxjob #2989: Hexagon (hexagonmath.org), daily at 01:40 UTC (19:40 CT in winter): reads Hexagon's whole public works API
+# (26 calls on 5 Dec 2026) into openalex.repo.hexagon_parsed, before the Repo pipeline's 02:20 UTC run carries the changes
+# into repo_works and the 03:00 UTC End 2 End lays them on. A run that meets an unknown API shape, a walk short of the
+# catalogue, or more than 25 vanished papers fails before writing, and the table stays as it was.
+# Revert and the full rule: the notebook's header.
+resources:
+  jobs:
+    Hexagon:
+      name: Hexagon (oxjob 2989)
+      schedule:
+        quartz_cron_expression: 0 40 1 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED  # first runs by hand 5 Dec 2026 (rehearsal into openalex.oxlane, then the production table)
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: harvest
+          notebook_task:
+            notebook_path: notebooks/ingest/Hexagon
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 1
+          min_retry_interval_millis: 600000
+      environments:
+        - environment_key: Default
+          spec:
+            client: "3"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
