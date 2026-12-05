@@ -3,22 +3,26 @@
 
 # COMMAND ----------
 
-# oxjob #2943 (Jason's go, 4 Dec 2026, #2847 row 6): the public deliverables of EU research projects (Horizon 2020 and Horizon
+# oxjob #2943 (from #2847's OpenAIRE comparison): the public deliverables of EU research projects (Horizon 2020 and Horizon
 # Europe), as CORDIS publishes them on the EU Open Data Portal (data.europa.eu datasets cordish2020projects and
 # cordis-eu-research-projects-under-horizon-europe-2021-2027). Grey literature: reports, data management plans, websites,
 # demonstrators, data sets. Writes openalex.repo.cordis_deliverables_parsed (irdb_parsed's columns, change feed on), which
 # Repo.py streams into repo_works through its own CDC flow (repo_works_cordis_deliverables). Each record mints its own work:
-# Repo.py keys it on its CORDIS id, never on its title (titles are generic: 9,392 'Data management plan'), and
+# Repo.py keys it on its CORDIS id, never on its title (titles are generic: 9,273 'Data management plan'), and
 # location_matching/sql/frame.sql keeps it from the location matcher. Its EC grant (the project's number, in
 # `funders`) is linked by notebooks/awards/CreateFunderReportedLinks.sql (cordis / erc, tier work).
 #
 # Input: one staging row per deliverable (oxjob 2943 work/parse_cordis_xml.py, from CORDIS's per-project XML bundles, which
-# carry the titles the deliverables CSV lacks), as Parquet at `rows_path`. Run once per CORDIS release (monthly or so).
-# `mode`: 'merge' upserts the rows given; 'full' also deletes deliverables the new release no longer has. `limit` > 0 loads
-# only that many new deliverables (a pilot), chosen by hash.
-# Left out: deliverables OpenAlex already holds (a copy with the same title on a work linked to the same grant, or a location
-# with the same EC document link), titles in openalex.system.bad_titles (they could never mint), and rows with no link.
-# Revert: DELETE FROM openalex.repo.cordis_deliverables_parsed (the CDC flow then deletes the records from repo_works).
+# carry the titles the deliverables CSV lacks), as Parquet at `rows_path`. Run by hand per CORDIS release (oxjob #2943).
+# `mode`: 'merge' upserts the rows given; 'full' also deletes deliverables the new release no longer has (refused when the
+# release holds under 90% of the rows loaded: a partial export). `limit` > 0 loads only that many new deliverables (a
+# pilot), chosen by hash. A row is rewritten only when its content changes, and never by an older release.
+# Left out: deliverables OpenAlex already holds (a copy with the same title on a work linked to the same EC grant, or a
+# location with the same EC document link; listed with that work in openalex.repo.cordis_deliverables_held), titles in
+# openalex.system.bad_titles or under 5 characters (they could never become works), and rows with no link.
+# Revert: DELETE FROM openalex.repo.cordis_deliverables_parsed and let the Repo pipeline carry the deletes into repo_works
+# before reverting Repo.py's flow; for the links run after that night, file a shrink override in
+# openalex.awards.funder_reported_links_gate_overrides for cordis (and erc), or the gate keeps their links.
 
 import pyspark.sql.functions as F
 from pyspark.sql.types import ArrayType, StringType, StructField, StructType
@@ -96,22 +100,35 @@ r AS (SELECT native_id, project_id, regexp_replace(lower(title), '[^\\\\p{{L}}\\
              lower(regexp_extract(url, '(?i)documentIds=([0-9a-f]+)', 1)) AS doc
       FROM cordis_rows WHERE native_id NOT IN (SELECT native_id FROM {TARGET})),
 wa AS (SELECT DISTINCT wa.work_id, wa.award.funder_award_id AS fa FROM openalex.awards.work_awards wa
-       WHERE wa.award.funder_award_id IN (SELECT DISTINCT project_id FROM r)),
+       WHERE wa.award.funder_award_id IN (SELECT DISTINCT project_id FROM r)
+         AND wa.award.funder_id IN (SELECT DISTINCT concat('https://openalex.org/F', funder_id)
+                                    FROM openalex.awards.openalex_awards_raw
+                                    WHERE provenance IN ('cordis', 'erc'))),   -- EC grants only: numbers are not unique
 w AS (SELECT wa.fa, wa.work_id, regexp_replace(lower(o.title), '[^\\\\p{{L}}\\\\p{{N}}]+', '') AS t
       FROM wa JOIN openalex.works.openalex_works o ON o.id = wa.work_id
       WHERE wa.work_id NOT IN (SELECT work_id FROM ours)),
-by_grant AS (SELECT DISTINCT r.native_id FROM r JOIN w ON w.fa = r.project_id
-             AND (w.t = r.t OR (length(r.t) >= 25 AND w.t LIKE concat('%', r.t, '%')))),
-by_link AS (SELECT DISTINCT r.native_id FROM r JOIN (
-              SELECT lower(regexp_extract(landing_page_url, '(?i)documentIds=([0-9a-f]+)', 1)) AS doc
+by_grant AS (SELECT r.native_id, min(w.work_id) AS work_id FROM r JOIN w ON w.fa = r.project_id
+             AND (w.t = r.t OR (length(r.t) >= 25 AND w.t LIKE concat('%', r.t, '%'))) GROUP BY r.native_id),
+by_link AS (SELECT r.native_id, min(l.work_id) AS work_id FROM r JOIN (
+              SELECT lower(regexp_extract(concat_ws(' ', landing_page_url, pdf_url), '(?i)documentIds=([0-9a-f]+)', 1)) AS doc,
+                     work_id
               FROM openalex.works.locations_mapped
-              WHERE landing_page_url ILIKE '%research/participants/documents/downloadPublic%'
-                AND NOT (provenance = 'repo' AND native_id_namespace = 'cordis')) l ON l.doc = r.doc AND r.doc <> '')
-SELECT native_id, 'same_grant_title' AS why FROM by_grant
-UNION ALL SELECT native_id, 'same_document_link' FROM by_link WHERE native_id NOT IN (SELECT native_id FROM by_grant)
-UNION ALL SELECT r.native_id, 'bad_title' FROM cordis_rows r JOIN (SELECT DISTINCT TRIM(title) AS title FROM openalex.system.bad_titles) b
-  ON b.title = r.title WHERE r.native_id NOT IN (SELECT native_id FROM {TARGET})
+              WHERE (landing_page_url ILIKE '%research/participants/documents/downloadPublic%'
+                     OR pdf_url ILIKE '%research/participants/documents/downloadPublic%')
+                AND NOT (provenance = 'repo' AND native_id_namespace = 'cordis')) l ON l.doc = r.doc AND r.doc <> ''
+            GROUP BY r.native_id)
+SELECT native_id, 'same_grant_title' AS why, work_id FROM by_grant
+UNION ALL SELECT native_id, 'same_document_link', work_id FROM by_link WHERE native_id NOT IN (SELECT native_id FROM by_grant)
+UNION ALL SELECT r.native_id, 'bad_title', CAST(NULL AS BIGINT) FROM cordis_rows r
+  JOIN (SELECT DISTINCT lower(trim(title)) AS title FROM openalex.system.bad_titles) b ON b.title = lower(r.title)
+  WHERE r.native_id NOT IN (SELECT native_id FROM {TARGET})
+-- Repo.py's policy filter would drop these downstream (MIN_TITLE_LENGTH)
+UNION ALL SELECT native_id, 'short_title', CAST(NULL AS BIGINT) FROM cordis_rows
+  WHERE length(title) < 5 AND native_id NOT IN (SELECT native_id FROM {TARGET})
 """)
+HELD = TARGET.replace("_parsed", "_held")
+held.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(HELD)  # the evidence: each left-out row and why
+held = spark.table(HELD)
 held.createOrReplaceTempView("cordis_held")
 print(held.groupBy("why").count().collect())
 
@@ -133,9 +150,11 @@ parsed = (
         F.lit("publishedVersion").alias("version"),  # the deliverable as the project submitted it to the Commission
         F.lit(None).cast("string").alias("license"),  # CORDIS states none
         F.lit(None).cast("string").alias("language"),
-        # the date the deliverable was submitted (or last resubmitted) in the Commission's system: CORDIS gives no other; 97%
-        # fall inside the project or within a year of its end
-        F.to_date(F.substring("source_update", 1, 10)).alias("published_date"),
+        # the date the deliverable was submitted (or last resubmitted) in the Commission's system: CORDIS gives no other. More
+        # than a year after the project's end it is the date of a bulk load into that system (12,723 rows of release
+        # 2026-11-05, most on 2018-07-12 or 2019-02-20), not the deliverable's: no date then.
+        F.when(F.to_date(F.substring("source_update", 1, 10)) <= F.date_add(F.to_date("project_end"), 365),
+               F.to_date(F.substring("source_update", 1, 10))).alias("published_date"),
         F.lit(None).cast("date").alias("created_date"),
         F.lit(RELEASE_DATE).cast("date").alias("updated_date"),
         *[F.lit(None).cast("string").alias(c) for c in ["issue", "volume", "first_page", "last_page"]],
@@ -165,11 +184,15 @@ print(f"{spark.table('cordis_new').count():,} rows to write from {ROWS_PATH}")
 
 # COMMAND ----------
 
+if MODE == "full":
+    have, new_n = spark.table(TARGET).count(), spark.table("cordis_new").count()
+    assert new_n >= 0.9 * have, f"full load refused: the release gives {new_n:,} rows for {have:,} loaded (partial export?)"
 spark.sql(f"""
 MERGE INTO {TARGET} t
 USING cordis_new s ON t.native_id = s.native_id
-WHEN MATCHED AND (t.updated_date < s.updated_date OR xxhash64(t.title, t.abstract, t.published_date, t.raw_native_type,
-                  to_json(t.urls)) <> xxhash64(s.title, s.abstract, s.published_date, s.raw_native_type, to_json(s.urls)))
+WHEN MATCHED AND s.updated_date >= t.updated_date
+  AND xxhash64(t.title, t.abstract, t.published_date, t.raw_native_type, to_json(t.urls), to_json(t.funders))
+   <> xxhash64(s.title, s.abstract, s.published_date, s.raw_native_type, to_json(s.urls), to_json(s.funders))
   THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """ + ("WHEN NOT MATCHED BY SOURCE THEN DELETE" if MODE == "full" else ""))
