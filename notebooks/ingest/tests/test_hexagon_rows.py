@@ -90,7 +90,8 @@ def test_withdrawn_keeps_record_without_pdf():
 
 @pytest.mark.parametrize("arxiv,key", [
     ("2612.01111", "arXiv:2612.01111"), ("2612.01111v3", "arXiv:2612.01111"), ("arXiv:2311.15883", "arXiv:2311.15883"),
-    ("math/0601001", "arXiv:math/0601001"), ("not an id", None), (None, None), ("", None),
+    ("math/0601001", "arXiv:math/0601001"), ("Math/0601001v2", "arXiv:math/0601001"), ("not an id", None), (None, None),
+    ("", None),
 ])
 def test_arxiv_id(arxiv, key):
     ids = NS["hexagon_row"](rec(arxivId=arxiv))["ids"]
@@ -98,10 +99,12 @@ def test_arxiv_id(arxiv, key):
     assert got == ([key] if key else [])
 
 
-def test_future_doi_joins_same_native_id():
+def test_doi_kept_but_not_an_id():
+    # a DOI binds on its own, so Hexagon's (none yet) waits in hx_doi until we know a depositor cannot set it
     row = NS["hexagon_row"](rec(doi="https://doi.org/10.99999/HEXAGON.2611.00953"))
     assert row["native_id"] == "hexagon:2611.00953"
-    assert {"id": "10.99999/hexagon.2611.00953", "namespace": "doi", "relationship": None} in row["ids"]
+    assert [i for i in row["ids"] if i["namespace"] == "doi"] == []
+    assert row["hx_doi"] == "https://doi.org/10.99999/HEXAGON.2611.00953"
 
 
 def test_author_details():
@@ -117,9 +120,19 @@ def test_author_details():
     assert row["hx_contributor_kinds"] == ["person", "organization", "person"]
 
 
-def test_space_dated_published_at():
-    assert NS["hexagon_row"](rec(publishedAt="2026-12-05 18:16:42"))["published_date"] == "2026-12-05"
-    assert NS["hexagon_row"](rec(publishedAt=None))["published_date"] == "2026-11-23"  # falls back to createdAt
+@pytest.mark.parametrize("stamp,day", [
+    ("2026-12-05 18:16:42", "2026-12-05"),  # no zone: UTC
+    ("2026-11-23T22:24:42.181Z", "2026-11-23"),
+    ("2026-12-05T23:30:00-02:00", "2026-12-06"),  # an offset is converted to the UTC day
+])
+def test_published_date_is_the_utc_day(stamp, day):
+    assert NS["hexagon_row"](rec(publishedAt=stamp))["published_date"] == day
+
+
+@pytest.mark.parametrize("stamp", [None, "", "23 Nov 2026"])
+def test_published_date_missing_or_odd_stops(stamp):
+    with pytest.raises(NS["ShapeError"]):
+        NS["hexagon_row"](rec(publishedAt=stamp))
 
 
 @pytest.mark.parametrize("change", [
@@ -130,11 +143,32 @@ def test_shape_changes_stop(change):
         NS["hexagon_row"](rec(**change))
 
 
-def test_missing_field_stops():
+@pytest.mark.parametrize("field", ["publishedAt", "license", "authors"])
+def test_missing_required_field_stops(field):
     r = rec()
-    del r["authorshipMode"]
+    del r[field]
     with pytest.raises(NS["ShapeError"]):
         NS["hexagon_row"](r)
+
+
+def test_missing_optional_fields_pass():
+    r = rec()
+    for k in ("authorshipMode", "humanUnderstanding", "tools", "mscCodes", "arxivId", "doi", "abstract", "pageCount"):
+        del r[k]
+    row = NS["hexagon_row"](r)
+    assert row["hx_authorship_mode"] is None and row["hx_tools"] == [] and row["abstract"] is None
+
+
+def test_odd_value_types_are_cast():
+    row = NS["hexagon_row"](rec(pageCount=7.0, tools=[{"provider": "OpenAI", "name": "Dot", "version": 5}]))
+    assert row["hx_page_count"] == 7 and row["hx_tools"][0]["version"] == "5"
+
+
+def test_latest_keeps_the_highest_version():
+    got = NS["latest"]([rec(versionNumber=2, title="v2"), rec(versionNumber=1, title="v1"), rec(versionNumber=3, title="v3"),
+                        rec(identifier="2611.00954")])
+    assert sorted((r["identifier"], r["title"]) for r in got) == [
+        ("2611.00953", "v3"), ("2611.00954", KOMINERS["title"])]
 
 
 def _pages(works, size, total=None, keys=("works", "page")):
@@ -167,20 +201,73 @@ def test_fetch_all_short_walk_stops():
         NS["fetch_all"](lambda u, p: next(pages), pause=0)
 
 
+def test_fetch_all_paper_published_mid_walk_passes():
+    # a paper published after page 1 lands above the cursor: later pages report one more, the walk can't read it
+    works = [rec(identifier=f"2611.{n:05d}") for n in range(250)]
+    pages = _pages(works, 100)
+    for p in pages[1:]:
+        p["page"]["total"] = 251
+    pages = iter(pages)
+    got, total = NS["fetch_all"](lambda u, p: next(pages), pause=0)
+    assert len(got) == 250 and total == 250
+
+
+def test_fetch_all_repeated_cursor_stops():
+    works = [rec(identifier=f"2611.{n:05d}") for n in range(300)]
+    pages = _pages(works, 100)
+    pages[1]["page"]["next_cursor"] = "c100"  # the API hands back the cursor it was given
+    pages = iter(pages)
+    with pytest.raises(NS["ShapeError"]):
+        NS["fetch_all"](lambda u, p: next(pages), pause=0)
+
+
+def test_fetch_all_more_without_cursor_stops():
+    works = [rec(identifier=f"2611.{n:05d}") for n in range(150)]
+    pages = _pages(works, 100)
+    pages[0]["page"]["next_cursor"] = None
+    pages = iter(pages)
+    with pytest.raises(NS["ShapeError"]):
+        NS["fetch_all"](lambda u, p: next(pages), pause=0)
+
+
 def test_fetch_all_new_page_shape_stops():
     pages = iter(_pages([rec()], 100, keys=("data", "page")))
     with pytest.raises(NS["ShapeError"]):
         NS["fetch_all"](lambda u, p: next(pages), pause=0)
 
 
-@pytest.mark.parametrize("hexagon,arxiv,same", [
-    ("The rank of 3×3 matrix multiplication over F2 is 23", "The rank of 3x3 matrix multiplication over F2 is 23", True),
-    ("A counterexample to Vaught's Conjecture for $L_{\\omega_1,\\omega}$", "A counterexample to Vaught's Conjecture for $L_{ω_1,ω}$", True),
-    ("Kim's universal octonary form over real quadratic orders", "Kim's Universal Octonary Form over Real Quadratic Orders", True),
-    ("Equality of the Jellium and the Uniform Electron Gas Energies", "The non-uniform electron gas", False),
-    ("Entire, meromorphic and rational Thurston maps: existence and uniqueness of realizations",
-     "The Thurston algorithm for general entire maps on the complex plane: Existence and uniqueness of realizations", False),
-    ("Some title", None, False),
+VAN_STRIEN = ["Sebastian vanStrien van Strien, Sebastian"]  # arXiv's names as repo_works joins them
+
+
+@pytest.mark.parametrize("hexagon,names,arxiv,arxiv_names,same", [
+    ("The rank of 3×3 matrix multiplication over F2 is 23", ["Ana Ruiz"],
+     "The rank of 3x3 matrix multiplication over F2 is 23", ["Ruiz, Ana"], True),
+    ("A counterexample to Vaught's Conjecture for $L_{\\omega_1,\\omega}$", ["Nathanael L. Ackerman", "Cameron Freer"],
+     "A counterexample to Vaught's Conjecture for $L_{ω_1,ω}$", ["Nathanael Ackerman Ackerman, Nathanael L."], True),
+    ("Kim's universal octonary form over real quadratic orders", ["Scott Kominers"],
+     "Kim's Universal Octonary Form over Real Quadratic Orders", ["Scott Duke Kominers"], True),
+    # the two of 5 Dec 2026 that named another paper
+    ("Equality of the Jellium and the Uniform Electron Gas Energies", ["Mihaly A. Csirik"],
+     "The non-uniform electron gas", ["Mihaly Csirik Csirik, Mihaly A."], False),
+    ("Entire, meromorphic and rational Thurston maps: existence and uniqueness of realizations", ["sebastian van strien"],
+     "The Thurston algorithm for general entire maps on the complex plane: Existence and uniqueness of realizations",
+     VAN_STRIEN, False),
+    # same title, no shared author: not proof
+    ("Kim's universal octonary form over real quadratic orders", ["Scott Kominers"],
+     "Kim's universal octonary form over real quadratic orders", ["Ana Ruiz"], False),
+    # a sequel, a note, another Greek letter
+    ("Bounds for alpha-stable processes II", ["Ana Ruiz"], "Bounds for alpha-stable processes", ["Ana Ruiz"], False),
+    ("A note on bounds for stable processes", ["Ana Ruiz"], "Bounds for stable processes", ["Ana Ruiz"], False),
+    ("Bounds for $\\alpha$-stable processes", ["Ana Ruiz"], "Bounds for $\\beta$-stable processes", ["Ana Ruiz"], False),
+    ("Bounds for stable processes, Part I", ["Ana Ruiz"], "Bounds for stable processes, Part II", ["Ana Ruiz"], False),
+    ("Results of the 2024 census of stable processes", ["Ana Ruiz"], "Results of the 2025 census of stable processes",
+     ["Ana Ruiz"], False),
+    # TeX against Unicode in exponents and bounds, the same paper (2 of the 37 on 5 Dec 2026)
+    ("Decay of correlations in the two-dimensional RP2 model", ["Ana Ruiz"],
+     "Decay of correlations in the two-dimensional RP$^2$ model", ["Ana Ruiz"], True),
+    ("Erdős's 1974 problem: the ball is the unique maximizer in d ≥ 2", ["Ana Ruiz"],
+     "Erdős's 1974 problem: the ball is the unique maximizer in $d\\ge2$", ["Ana Ruiz"], True),
+    ("Some title", ["Ana Ruiz"], None, [], False),
 ])
-def test_same_paper_title(hexagon, arxiv, same):
-    assert NS["same_paper_title"](hexagon, arxiv) is same
+def test_same_paper(hexagon, names, arxiv, arxiv_names, same):
+    assert NS["same_paper"](hexagon, names, arxiv, arxiv_names) is same
