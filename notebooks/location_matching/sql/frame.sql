@@ -5,6 +5,7 @@
 -- `decision` / `work_id` say what the title rule would have done (title_bind = its pick, the matcher's `bound` input).
 -- oxjob #2065: a minted data-series record (provenance `openalex-series`, written by CreateLocationsWithTypes) is never given to
 -- the matcher: no source names that work, so it mints on its own synthetic key in assign_work_ids and can match nothing.
+-- oxjob #2943: nor is a CORDIS project deliverable (namespace cordis), for the reason below.
 CREATE OR REPLACE TABLE openalex.works.location_work_match_frame AS
 WITH v AS (SELECT * FROM __VERDICTS__),
 f AS (
@@ -15,6 +16,10 @@ f AS (
   LEFT ANTI JOIN openalex.crossref.crossref_component_works cw
     ON s.provenance = 'crossref' AND s.native_id_namespace = 'doi' AND cw.native_id = s.native_id
   WHERE s.first_sight AND s.work_id IS NULL AND s.provenance <> 'openalex-series'
+    -- oxjob #2943: a CORDIS project deliverable names no author and mostly carries a generic title ('Data management plan'),
+    -- the case the matcher's model was not measured on; its copies already in OpenAlex are left out at ingest
+    -- (notebooks/ingest/CordisDeliverables.py), so it mints on its own CORDIS-id key in assign_work_ids.
+    AND NOT (s.provenance = 'repo' AND s.native_id_namespace = 'cordis')
     AND (s.title_pick IS NOT NULL OR (
     NOT (s.doi IS NULL AND (s.pmid IS NOT NULL OR s.arxiv IS NOT NULL))
     AND NOT EXISTS (

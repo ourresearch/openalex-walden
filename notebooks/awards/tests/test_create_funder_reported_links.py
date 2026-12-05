@@ -19,6 +19,7 @@ PIN = 'max_by(_metadata.file_path, struct(_metadata.file_modification_time, _met
 MATCHES, LINKS = 'openalex.awards.funder_reported_link_matches', 'openalex.awards.funder_reported_links'
 REFMATCH = 'openalex.awards.funder_reported_refmatch_picks'
 OVERRIDES = 'openalex.awards.funder_reported_links_gate_overrides'   # a dated, per-source pass of shrink and growth
+CORDIS_DELIVERABLES = 'openalex.repo.cordis_deliverables_parsed'   # EU project deliverables loaded as works (#2943)
 MERGED = 'openalex.works.merged_work_ids'   # a refmatch pick merged away moves to its survivor   # the reference matcher's decisions (MatchListedOutputs.py)
 SOURCES = ('nwopen', 'fwf_open_api', 'anr_opendata', 'kaken', 'hakai_publications')
 OBJECTS = {  # the object each mapping reads: a prefix's newest *.parquet, or one object
@@ -88,8 +89,9 @@ def test_one_matching_path_with_no_per_source_code():
 def test_tables_read_and_written():
     tables = set(re.findall(r'\bopenalex\.\w+\.\w+', code(SQL)))
     assert tables == {MATCHES, LINKS, REFMATCH, OVERRIDES, HAL, KAKEN_OLD, 'openalex.awards.openalex_awards_raw', 'openalex.works.openalex_works',
-                      'openalex.works.location_work_match_keys', MERGED, HAL_LOCS}, tables
-    assert code(SQL).count(f'FROM {HAL_LOCS}') == 1   # one view reads HAL; its two sources read the view
+                      'openalex.works.location_work_match_keys', MERGED, HAL_LOCS, CORDIS_DELIVERABLES}, tables
+    assert code(SQL).count(f'FROM {HAL_LOCS}') == 2   # one view reads HAL, one CORDIS's deliverables (#2943); cordis and erc read both
+    assert CORDIS_DELIVERABLES in cell('CREATE OR REPLACE TEMP VIEW cordis_deliverables_listed')
     assert HAL in cell('CREATE OR REPLACE TEMP VIEW anr_opendata_listed')
     assert KAKEN_OLD in cell('CREATE OR REPLACE TEMP VIEW kaken_listed')
     writes = re.findall(r'\b(CREATE TABLE IF NOT EXISTS|CREATE OR REPLACE TABLE|INSERT INTO|MERGE INTO|DELETE FROM|UPDATE)\s+(\w+\.\w+\.\w+)',
