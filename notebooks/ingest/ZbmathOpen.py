@@ -15,8 +15,8 @@
 # what zbMATH writes itself (reviews, MSC classes, keywords, author codes). The location (source + landing page) is the credit.
 #
 # Input: one staging row per zbMATH document (oxjob 2938 work/shape_rows.py, from zbMATH Open's REST API), as Parquet at
-# `rows_path`. `mode`: 'merge' upserts the rows given (a pilot, a wave); 'full' also deletes documents the rows no longer
-# hold (refused when they hold under 90% of the rows loaded).
+# `rows_path`. Upserts the rows given (a pilot, a wave); it never deletes: a document zbMATH withdraws is removed by an
+# explicit DELETE of its native_id, chosen and checked by hand (a row-count test cannot prove a harvest complete).
 # Revert: DELETE FROM openalex.repo.zbmath_parsed; the Repo pipeline carries the deletes into repo_works (CDC), and the next
 # End 2 End drops the locations (works minted for them go with them).
 
@@ -26,11 +26,9 @@ from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 from openalex.dlt.normalize import normalize_title_udf
 
 dbutils.widgets.text("rows_path", "")
-dbutils.widgets.dropdown("mode", "merge", ["merge", "full"])
 dbutils.widgets.text("release_date", "2026-12-05")  # the harvest's date; becomes updated_date (the CDC sequence's first term)
 dbutils.widgets.text("target", "openalex.repo.zbmath_parsed")  # a rehearsal can write a copy (e.g. openalex.oxlane.*)
 ROWS_PATH = dbutils.widgets.get("rows_path")
-MODE = dbutils.widgets.get("mode")
 RELEASE_DATE = dbutils.widgets.get("release_date")
 TARGET = dbutils.widgets.get("target")
 assert ROWS_PATH, "rows_path is required"
@@ -123,20 +121,16 @@ COMMENT 'oxjob #2938: zbMATH Open bibliographic records (facts only; zbMATH API 
 TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true')
 AS SELECT * FROM zbmath_new WHERE FALSE
 """)
-if MODE == "full":
-    have = spark.table(TARGET).count()
-    assert n_new >= 0.9 * have, f"full load refused: {n_new:,} rows given for {have:,} loaded (partial harvest?)"
 spark.sql(f"""
 MERGE INTO {TARGET} t
 USING zbmath_new s ON t.native_id = s.native_id
 WHEN MATCHED AND s.updated_date >= t.updated_date
-  AND xxhash64(t.title, t.published_date, t.language, t.raw_native_type, t.source_name, t.volume, t.issue, t.first_page,
-               to_json(t.authors), to_json(t.ids))
-   <> xxhash64(s.title, s.published_date, s.language, s.raw_native_type, s.source_name, s.volume, s.issue, s.first_page,
-               to_json(s.authors), to_json(s.ids))
+  -- every content column (all but the two timestamps), so a correction to any of them is taken; an unchanged row is left as
+  -- it is, so a re-run streams nothing
+  AND to_json(struct(t.* EXCEPT (updated_date, ingested_at))) <> to_json(struct(s.* EXCEPT (updated_date, ingested_at)))
   THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
-""" + ("WHEN NOT MATCHED BY SOURCE THEN DELETE" if MODE == "full" else ""))
+""")
 print(spark.sql(f"SELECT count(*) AS n FROM {TARGET}").first().n, "rows in", TARGET)
 display(spark.sql(f"""SELECT raw_native_type, count(*) n, count_if(exists(ids, x -> x.namespace = 'doi')) with_doi,
   count_if(size(authors) = 0) no_authors, count(source_name) with_serial, min(published_date) first, max(published_date) last
