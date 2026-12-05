@@ -173,10 +173,21 @@ END
 # rows of openalex.works.datacite_publication_year_fix (rule '126_*'). Revert: drop this expression and its
 # withColumn line, and delete those rows.
 _DC_PUB_DATE = "lower(d.dateType) IN ('issued', 'available', 'copyrighted')"
-_DC_DATED = "length(trim(d.date)) >= 7"
-# coalesce: an unparseable date must read as "not the pick", not NULL (exists() is three-valued; NULL would skip the row)
-_DC_PICK_IS = ("exists(attributes.dates, d -> lower(d.dateType) IN ({types})"
-               " AND coalesce(try_cast(d.date AS DATE) = published_date, false))")
+_DC_DATED = "length(trim(d.date)) >= 7"  # states a month
+_DC_HAS_DAY = "length(trim(d.date)) >= 10"
+_DC_D = "try_cast(d.date AS DATE)"
+
+
+def _dc_pick_is(cond):
+    """The parsed pick (published_date) is one of the record's dates matching cond. coalesce: an unparseable date or a
+    missing dateType reads as "not the pick", not NULL (exists() is three-valued; NULL would skip the row)."""
+    return f"exists(attributes.dates, d -> coalesce({cond}, false) AND coalesce({_DC_D} = published_date, false))"
+
+
+def _dc_doi(prefix):
+    """The record's DOI has this prefix (read from the DOI: attributes.prefix is NULL on most records)."""
+    return f"lower(native_id) LIKE '{prefix}/%'"
+
 
 
 def _dc_min_date(dtype_cond, x_cond):
@@ -189,21 +200,111 @@ _DC_IN_PY = f"year(x) = {_DC_PY}"
 _DC_LE_PY = f"x >= DATE'1900-01-01' AND x <= make_date({_DC_PY}, 12, 31)"
 _DC_PUB_IN_PY = (f"coalesce({_dc_min_date(f'{_DC_PUB_DATE} AND {_DC_DATED}', _DC_IN_PY)},"
                  f" {_dc_min_date(_DC_PUB_DATE, _DC_IN_PY)})")
+# oxjob #2947 (5 Dec 2026): two more cases, tried after `late` and before #126's content / prepub1:
+#   issued:   an Issued date earlier than the pick wins (the earliest Issued or Available date before the pick, at the
+#             precision each states). DataCite defines Issued as the date the resource was published or distributed, and
+#             the help page dates a work by the earliest date it was made public (the release, never the DOI date).
+#             The pick is then a Submitted date: NIFS (10.57451, ~44.7M LHD shot records) states Issued = its two batch
+#             releases (2021-09-02 analyzed data, 2023-04-03 raw data), Submitted = the DOI deposit and publicationYear
+#             = the deposit year (2024-2026).
+#   nonpaper: on a dataset, sample, image or other non-paper record (resourceTypeGeneral below), a pick earlier than
+#             publicationYear that is a Collected/Coverage/Valid, Updated, Accepted or Other date never dates the work:
+#             none of them says when it was published (an IGSN sample's collection day, SESAR's last edit before its
+#             publish date, a genebank's accession year). Take the record's earliest Issued/Available/Copyrighted date
+#             up to publicationYear (at the precision each states; DANS's Issued never, IPK's Created too), else 1 Jan
+#             of publicationYear. A Created pick counts only at NAKALA (10.34847) and the FAO genebanks (10.18730), where
+#             it is the object's own making; UNITE (10.15156) and GBIF (10.15468) use Created for the first release and
+#             publicationYear for a later DOI year, so their Created date stays (the right year there). Submitted is
+#             left out: a dataset moved from an older repository states its first release there as Submitted (Neotoma
+#             10.21233, Dataverse copies; 4 of 4 Submitted picks in the bar's rest were the first release).
+# Bar (5 Dec 2026, 96 seeded moved dates, each read on its landing page or provider API): oxjob #2947 work/s2.
+# Records parsed before this rule: rows '2947_*' of openalex.works.datacite_publication_year_fix. Revert: drop the
+# `issued` and `nonpaper` WHEN lines from both CASEs below (the builder copies them verbatim), then RESTORE that table
+# to its version before the 2947 build (oxjob #2947's write log names it; never a DELETE of the '2947%' rows, which
+# would also drop ~1.2M relabelled 126 rows). Records DataCite re-sends after the ship are parsed by this rule and keep
+# its date until re-parsed (find them by updated_date after the ship).
+_DC_DANS = f"coalesce({_dc_doi('10.17026')}, false)"
+# IPK Gatersleben (10.25642) states its first release as Created ("Initial date of assigning the DOI") and moves
+# Issued and publicationYear forward with each metadata update (10.25642/ipk/gbis/68144: Created 2020-03-22, DOI
+# registered that day, publicationYear 2021 after a 2021 update), so there Created is a release date.
+_DC_IPK_CREATED = f"(lower(d.dateType) = 'created' AND coalesce({_dc_doi('10.25642')}, false))"
+# Release dates a work may take: Issued (not at DANS, whose Issued is the find record's production date: its bar, 0 of 8
+# Issued dates were releases), Available, Copyrighted, IPK's Created.
+_DC_RELEASE_DATE = (f"coalesce(({_DC_PUB_DATE} AND NOT (lower(d.dateType) = 'issued' AND {_DC_DANS}))"
+                    f" OR {_DC_IPK_CREATED}, false)")
+_DC_M = f"CASE WHEN {_DC_DATED} THEN month({_DC_D}) ELSE 13 END"
+_DC_DAY = f"CASE WHEN {_DC_HAS_DAY} THEN day({_DC_D}) ELSE 32 END"
+
+
+def _dc_earliest(type_cond, keep_cond):
+    """Earliest of the record's dates matching type_cond and keep_cond (both read d), ordered by what each date states:
+    year, then month (13 when only the year is stated), then day (32 when not stated). So a year-only "2021" never
+    beats "2021-09-02", and "2021-06" never beats "2021-06-15", while "2019" beats "2021-03-01"."""
+    return (f"array_min(transform(filter(attributes.dates, d -> coalesce({type_cond}, false)"
+            f" AND coalesce({keep_cond}, false)),"
+            f" d -> named_struct('y', year({_DC_D}), 'm', {_DC_M}, 'd', {_DC_DAY}, 'x', {_DC_D}))).x")
+
+
+# issued: a date stated before the pick at the precision it states (a day before the pick's day, a month before its
+# month, a year before its year), 1900 or later.
+_DC_BEFORE_PICK = (f"{_DC_D} >= DATE'1900-01-01' AND {_DC_D} < published_date AND ({_DC_HAS_DAY}"
+                   f" OR ({_DC_DATED} AND trunc({_DC_D}, 'MM') < trunc(published_date, 'MM'))"
+                   f" OR year({_DC_D}) < year(published_date))")
+_DC_ISSUED_EARLIER = _dc_earliest(f"lower(d.dateType) = 'issued' AND NOT {_DC_DANS}", _DC_BEFORE_PICK)
+_DC_RELEASE_EARLIER = _dc_earliest(f"lower(d.dateType) IN ('issued', 'available') AND NOT {_DC_DANS}", _DC_BEFORE_PICK)
+_DC_NONPAPER_TYPES = ("'Dataset', 'PhysicalObject', 'Image', 'Collection', 'Sound', 'Audiovisual', 'Film', 'Model',"
+                      " 'Software', 'Workflow', 'ComputationalNotebook', 'InteractiveResource', 'Instrument', 'Service',"
+                      " 'Event', 'Other'")
+_DC_CREATED_IS_MAKING = f"({_dc_doi('10.34847')} OR {_dc_doi('10.18730')})"
+# the pick is a date the record calls a publication (or, at IPK, release) date: the 2947 and 126 early cases leave it
+_DC_PICK_IS_PUB = _dc_pick_is(f"{_DC_PUB_DATE} OR {_DC_IPK_CREATED}")
+_DC_PICK_IS_CONTENT = _dc_pick_is("lower(d.dateType) IN ('collected', 'coverage', 'valid')")
+_DC_PICK_IS_NOT_PUB = _dc_pick_is("lower(d.dateType) IN ('collected', 'coverage', 'valid', 'updated', 'accepted', 'other')")
+_DC_PICK_IS_CREATED = _dc_pick_is("lower(d.dateType) IN ('created')")
+_DC_PICK_IS_PREPUB = _dc_pick_is("lower(d.dateType) IN ('submitted', 'accepted', 'created')")
+# Not where the pick is itself a publication-type date (DANS states Available = its Dataverse release beside an earlier
+# production-date Issued).
+_DC_ISSUED_WHEN = f"{_DC_ISSUED_EARLIER} IS NOT NULL AND NOT {_DC_PICK_IS_PUB}"
+_DC_NONPAPER_WHEN = (
+    f"year(published_date) < {_DC_PY}"
+    f" AND coalesce(attributes.types.resourceTypeGeneral IN ({_DC_NONPAPER_TYPES}), false)"
+    f" AND NOT {_DC_PICK_IS_PUB}"
+    f" AND ({_DC_PICK_IS_NOT_PUB}"
+    f" OR (coalesce({_DC_CREATED_IS_MAKING}, false)"
+    f" AND {_DC_PICK_IS_CREATED}))")
+_DC_RELEASE_UP_TO_PY = f"{_DC_D} >= DATE'1900-01-01' AND year({_DC_D}) <= {_DC_PY}"
+_DC_NONPAPER_DATE = f"coalesce({_dc_earliest(_DC_RELEASE_DATE, _DC_RELEASE_UP_TO_PY)}, make_date({_DC_PY}, 1, 1))"
+_DC_GUARD = ("published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0"
+             " OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false)")
+_DC_LATE_WHEN = f"year(published_date) > {_DC_PY}"
+_DC_EARLY_WHEN = (f"year(published_date) < {_DC_PY}"
+                  f" AND NOT {_DC_PICK_IS_PUB}"
+                  f" AND ({_DC_PICK_IS_CONTENT}"
+                  f" OR (year(published_date) = {_DC_PY} - 1"
+                  f" AND {_DC_PICK_IS_PREPUB}))")
 DATACITE_PY_AGREE_SQL = f"""
 CASE
-  WHEN published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0
-       OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false) THEN published_date
-  WHEN year(published_date) > {_DC_PY} THEN
+  WHEN {_DC_GUARD} THEN published_date
+  WHEN {_DC_LATE_WHEN} THEN
     coalesce({_dc_min_date(f"lower(d.dateType) = 'issued' AND {_DC_DATED}", _DC_LE_PY)},
              {_DC_PUB_IN_PY},
              {_dc_min_date("lower(d.dateType) = 'issued'", _DC_LE_PY)},
              make_date({_DC_PY}, 1, 1))
-  WHEN year(published_date) < {_DC_PY}
-       AND NOT {_DC_PICK_IS.format(types="'issued', 'available', 'copyrighted'")}
-       AND ({_DC_PICK_IS.format(types="'collected', 'coverage', 'valid'")}
-            OR (year(published_date) = {_DC_PY} - 1 AND {_DC_PICK_IS.format(types="'submitted', 'accepted', 'created'")}))
-    THEN coalesce({_DC_PUB_IN_PY}, published_date)
+  WHEN {_DC_ISSUED_WHEN} THEN {_DC_RELEASE_EARLIER}
+  WHEN {_DC_NONPAPER_WHEN} THEN {_DC_NONPAPER_DATE}
+  WHEN {_DC_EARLY_WHEN} THEN coalesce({_DC_PUB_IN_PY}, published_date)
   ELSE published_date
+END
+"""
+# Which case moved a date: the fix-table builder labels its rows with this (same conditions, same order).
+DATACITE_PY_AGREE_RULE_SQL = f"""
+CASE
+  WHEN {_DC_GUARD} THEN NULL
+  WHEN {_DC_LATE_WHEN} THEN '126_late'
+  WHEN {_DC_ISSUED_WHEN} THEN '2947_issued'
+  WHEN {_DC_NONPAPER_WHEN} THEN '2947_nonpaper'
+  WHEN {_DC_EARLY_WHEN} THEN
+    CASE WHEN {_DC_PICK_IS_CONTENT} THEN '126_content' ELSE '126_prepub1' END
 END
 """
 

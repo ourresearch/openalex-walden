@@ -11,12 +11,21 @@
 --     record's own Issued/Available/Copyrighted date (or 1 Jan of publicationYear). The CASE below is that expression
 --     verbatim (notebooks/ingest/tests/test_datacite_py_agree.py checks they stay identical); it reads the stored date
 --     as published_date and the record as attributes.
+--   2947_issued / 2947_nonpaper (oxjob #2947, 5 Dec 2026): the same expression's two newer cases. issued: an Issued date
+--     earlier than the stored date wins (NIFS 10.57451's batch releases over its later DOI deposit dates, ~46.4M rows).
+--     nonpaper: a dataset / sample / image record's Collected, Coverage, Valid, Updated, Accepted or Other
+--     date before publicationYear (Created only at NAKALA and the FAO genebanks) gives way to the earliest Issued /
+--     Available / Copyrighted date up to publicationYear, else 1 Jan of publicationYear (~8.2M rows). `rule` comes from
+--     DataCite.py's DATACITE_PY_AGREE_RULE_SQL, also verbatim. A 126_* row whose record now meets a 2947 case first is
+--     relabelled (and re-dated where the new case gives another date).
 --
 -- Reads locations_w_types (the parsed dates, before CreateLocationsMapped's override), never locations_mapped, so a
 -- re-run rebuilds the same rows instead of finding the fixed dates and emptying the table. Records re-parsed under the
 -- new rules drop out by themselves (their stored date changes, so fix_old_date no longer matches and the override stops
 -- applying).
--- Revert: #126 only: DELETE FROM openalex.works.datacite_publication_year_fix WHERE rule LIKE '126%' (the next nightly
+-- Revert: #2947 only: RESTORE TABLE openalex.works.datacite_publication_year_fix TO VERSION AS OF the version before
+-- its build (named in oxjob #2947's write-log row), or rebuild from the reverted builder; a DELETE of the '2947%' rows
+-- would also drop the ~1.2M relabelled 126 rows. #126 only: DELETE FROM openalex.works.datacite_publication_year_fix WHERE rule LIKE '126%' (the next nightly
 -- serves the old dates again). All: drop the fx join and CASE in CreateLocationsMapped first, then this table (the LEFT
 -- JOIN fails on a missing table). Emptying the table alone also reverts.
 --
@@ -28,12 +37,13 @@
 -- COMMAND ----------
 
 CREATE OR REPLACE TABLE openalex.works.datacite_publication_year_fix
-COMMENT 'oxjob #2091 + #126: corrected dates for DataCite locations parsed before DataCite.py''s date rules (rule: 2091_nodates, 126_late, 126_content, 126_prepub1); applied by CreateLocationsMapped while the location still holds fix_old_date'
+COMMENT 'oxjob #2091 + #126: corrected dates for DataCite locations parsed before DataCite.py''s date rules (rule: 2091_nodates, 126_late, 126_content, 126_prepub1, 2947_issued, 2947_nonpaper); applied by CreateLocationsMapped while the location still holds fix_old_date'
 AS
 WITH raw AS (
   SELECT id AS native_id,
          max_by(struct(attributes.publicationYear AS py, attributes.dates AS dates,
-                       attributes.registered AS registered, attributes.created AS created),
+                       attributes.registered AS registered, attributes.created AS created,
+                       attributes.types.resourceTypeGeneral AS rtg),
                 struct(try_cast(attributes.updated AS TIMESTAMP) AS u, coalesce(ingested_at, TIMESTAMP'1970-01-01') AS i)) AS r
   FROM openalex.datacite.datacite_items
   GROUP BY id
@@ -52,7 +62,8 @@ lt AS (
 ),
 withdates AS (
   SELECT lt.native_id_namespace, lt.native_id, lt.published_date,
-         named_struct('publicationYear', try_cast(raw.r.py AS INT), 'dates', raw.r.dates) AS attributes
+         named_struct('publicationYear', try_cast(raw.r.py AS INT), 'dates', raw.r.dates,
+                      'types', named_struct('resourceTypeGeneral', raw.r.rtg)) AS attributes
   FROM lt JOIN raw ON raw.native_id = lt.native_id
   WHERE size(raw.r.dates) > 0 AND lt.published_date IS NOT NULL
 ),
@@ -61,20 +72,26 @@ fix126 AS (
          published_date AS fix_old_date,
          -- DataCite.py DATACITE_PY_AGREE_SQL, verbatim
          CASE
-           WHEN published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0
-                OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false) THEN published_date
+           WHEN published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0 OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false) THEN published_date
            WHEN year(published_date) > CAST(attributes.publicationYear AS INT) THEN
              coalesce(array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) = 'issued' AND length(trim(d.date)) >= 7), d -> try_cast(d.date AS DATE)), x -> x >= DATE'1900-01-01' AND x <= make_date(CAST(attributes.publicationYear AS INT), 12, 31))),
                       coalesce(array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted') AND length(trim(d.date)) >= 7), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT))), array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted')), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT)))),
                       array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) = 'issued'), d -> try_cast(d.date AS DATE)), x -> x >= DATE'1900-01-01' AND x <= make_date(CAST(attributes.publicationYear AS INT), 12, 31))),
                       make_date(CAST(attributes.publicationYear AS INT), 1, 1))
-           WHEN year(published_date) < CAST(attributes.publicationYear AS INT)
-                AND NOT exists(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted') AND coalesce(try_cast(d.date AS DATE) = published_date, false))
-                AND (exists(attributes.dates, d -> lower(d.dateType) IN ('collected', 'coverage', 'valid') AND coalesce(try_cast(d.date AS DATE) = published_date, false))
-                     OR (year(published_date) = CAST(attributes.publicationYear AS INT) - 1 AND exists(attributes.dates, d -> lower(d.dateType) IN ('submitted', 'accepted', 'created') AND coalesce(try_cast(d.date AS DATE) = published_date, false))))
-             THEN coalesce(coalesce(array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted') AND length(trim(d.date)) >= 7), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT))), array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted')), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT)))), published_date)
+           WHEN array_min(transform(filter(attributes.dates, d -> coalesce(lower(d.dateType) = 'issued' AND NOT coalesce(lower(native_id) LIKE '10.17026/%', false), false) AND coalesce(try_cast(d.date AS DATE) >= DATE'1900-01-01' AND try_cast(d.date AS DATE) < published_date AND (length(trim(d.date)) >= 10 OR (length(trim(d.date)) >= 7 AND trunc(try_cast(d.date AS DATE), 'MM') < trunc(published_date, 'MM')) OR year(try_cast(d.date AS DATE)) < year(published_date)), false)), d -> named_struct('y', year(try_cast(d.date AS DATE)), 'm', CASE WHEN length(trim(d.date)) >= 7 THEN month(try_cast(d.date AS DATE)) ELSE 13 END, 'd', CASE WHEN length(trim(d.date)) >= 10 THEN day(try_cast(d.date AS DATE)) ELSE 32 END, 'x', try_cast(d.date AS DATE)))).x IS NOT NULL AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) THEN array_min(transform(filter(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available') AND NOT coalesce(lower(native_id) LIKE '10.17026/%', false), false) AND coalesce(try_cast(d.date AS DATE) >= DATE'1900-01-01' AND try_cast(d.date AS DATE) < published_date AND (length(trim(d.date)) >= 10 OR (length(trim(d.date)) >= 7 AND trunc(try_cast(d.date AS DATE), 'MM') < trunc(published_date, 'MM')) OR year(try_cast(d.date AS DATE)) < year(published_date)), false)), d -> named_struct('y', year(try_cast(d.date AS DATE)), 'm', CASE WHEN length(trim(d.date)) >= 7 THEN month(try_cast(d.date AS DATE)) ELSE 13 END, 'd', CASE WHEN length(trim(d.date)) >= 10 THEN day(try_cast(d.date AS DATE)) ELSE 32 END, 'x', try_cast(d.date AS DATE)))).x
+           WHEN year(published_date) < CAST(attributes.publicationYear AS INT) AND coalesce(attributes.types.resourceTypeGeneral IN ('Dataset', 'PhysicalObject', 'Image', 'Collection', 'Sound', 'Audiovisual', 'Film', 'Model', 'Software', 'Workflow', 'ComputationalNotebook', 'InteractiveResource', 'Instrument', 'Service', 'Event', 'Other'), false) AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) AND (exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('collected', 'coverage', 'valid', 'updated', 'accepted', 'other'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) OR (coalesce((lower(native_id) LIKE '10.34847/%' OR lower(native_id) LIKE '10.18730/%'), false) AND exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('created'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)))) THEN coalesce(array_min(transform(filter(attributes.dates, d -> coalesce(coalesce((lower(d.dateType) IN ('issued', 'available', 'copyrighted') AND NOT (lower(d.dateType) = 'issued' AND coalesce(lower(native_id) LIKE '10.17026/%', false))) OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false), false) AND coalesce(try_cast(d.date AS DATE) >= DATE'1900-01-01' AND year(try_cast(d.date AS DATE)) <= CAST(attributes.publicationYear AS INT), false)), d -> named_struct('y', year(try_cast(d.date AS DATE)), 'm', CASE WHEN length(trim(d.date)) >= 7 THEN month(try_cast(d.date AS DATE)) ELSE 13 END, 'd', CASE WHEN length(trim(d.date)) >= 10 THEN day(try_cast(d.date AS DATE)) ELSE 32 END, 'x', try_cast(d.date AS DATE)))).x, make_date(CAST(attributes.publicationYear AS INT), 1, 1))
+           WHEN year(published_date) < CAST(attributes.publicationYear AS INT) AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) AND (exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('collected', 'coverage', 'valid'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) OR (year(published_date) = CAST(attributes.publicationYear AS INT) - 1 AND exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('submitted', 'accepted', 'created'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)))) THEN coalesce(coalesce(array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted') AND length(trim(d.date)) >= 7), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT))), array_min(filter(transform(filter(attributes.dates, d -> lower(d.dateType) IN ('issued', 'available', 'copyrighted')), d -> try_cast(d.date AS DATE)), x -> year(x) = CAST(attributes.publicationYear AS INT)))), published_date)
            ELSE published_date
-         END AS fix_new_date
+         END AS fix_new_date,
+         -- DataCite.py DATACITE_PY_AGREE_RULE_SQL, verbatim
+         CASE
+           WHEN published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0 OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false) THEN NULL
+           WHEN year(published_date) > CAST(attributes.publicationYear AS INT) THEN '126_late'
+           WHEN array_min(transform(filter(attributes.dates, d -> coalesce(lower(d.dateType) = 'issued' AND NOT coalesce(lower(native_id) LIKE '10.17026/%', false), false) AND coalesce(try_cast(d.date AS DATE) >= DATE'1900-01-01' AND try_cast(d.date AS DATE) < published_date AND (length(trim(d.date)) >= 10 OR (length(trim(d.date)) >= 7 AND trunc(try_cast(d.date AS DATE), 'MM') < trunc(published_date, 'MM')) OR year(try_cast(d.date AS DATE)) < year(published_date)), false)), d -> named_struct('y', year(try_cast(d.date AS DATE)), 'm', CASE WHEN length(trim(d.date)) >= 7 THEN month(try_cast(d.date AS DATE)) ELSE 13 END, 'd', CASE WHEN length(trim(d.date)) >= 10 THEN day(try_cast(d.date AS DATE)) ELSE 32 END, 'x', try_cast(d.date AS DATE)))).x IS NOT NULL AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) THEN '2947_issued'
+           WHEN year(published_date) < CAST(attributes.publicationYear AS INT) AND coalesce(attributes.types.resourceTypeGeneral IN ('Dataset', 'PhysicalObject', 'Image', 'Collection', 'Sound', 'Audiovisual', 'Film', 'Model', 'Software', 'Workflow', 'ComputationalNotebook', 'InteractiveResource', 'Instrument', 'Service', 'Event', 'Other'), false) AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) AND (exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('collected', 'coverage', 'valid', 'updated', 'accepted', 'other'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) OR (coalesce((lower(native_id) LIKE '10.34847/%' OR lower(native_id) LIKE '10.18730/%'), false) AND exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('created'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)))) THEN '2947_nonpaper'
+           WHEN year(published_date) < CAST(attributes.publicationYear AS INT) AND NOT exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('issued', 'available', 'copyrighted') OR (lower(d.dateType) = 'created' AND coalesce(lower(native_id) LIKE '10.25642/%', false)), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) AND (exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('collected', 'coverage', 'valid'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) OR (year(published_date) = CAST(attributes.publicationYear AS INT) - 1 AND exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('submitted', 'accepted', 'created'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)))) THEN
+             CASE WHEN exists(attributes.dates, d -> coalesce(lower(d.dateType) IN ('collected', 'coverage', 'valid'), false) AND coalesce(try_cast(d.date AS DATE) = published_date, false)) THEN '126_content' ELSE '126_prepub1' END
+         END AS rule
   FROM withdates
 )
 SELECT lt.native_id_namespace, lt.native_id, n.py AS publication_year,
@@ -85,12 +102,7 @@ WHERE n.py BETWEEN 1900 AND year(current_date())
   AND year(lt.published_date) > n.py
   AND lt.published_date = n.reg_date
 UNION ALL
-SELECT native_id_namespace, native_id, publication_year, fix_old_date, fix_new_date,
-       CASE WHEN year(fix_old_date) > publication_year THEN '126_late'
-            WHEN exists(attributes.dates, d -> lower(d.dateType) IN ('collected', 'coverage', 'valid')
-                                                AND coalesce(try_cast(d.date AS DATE) = fix_old_date, false)) THEN '126_content'
-            ELSE '126_prepub1'
-       END AS rule, current_timestamp() AS built_at
+SELECT native_id_namespace, native_id, publication_year, fix_old_date, fix_new_date, rule, current_timestamp() AS built_at
 FROM fix126
 WHERE fix_new_date IS NOT NULL AND fix_new_date <> fix_old_date
 
