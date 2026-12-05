@@ -121,13 +121,16 @@ COMMENT 'oxjob #2938: zbMATH Open bibliographic records (facts only; zbMATH API 
 TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true')
 AS SELECT * FROM zbmath_new WHERE FALSE
 """)
+CONTENT = [c for c in spark.table("zbmath_new").columns if c not in ("updated_date", "ingested_at")]
+_t = ", ".join(f"t.`{c}`" for c in CONTENT)
+_s = ", ".join(f"s.`{c}`" for c in CONTENT)
 spark.sql(f"""
 MERGE INTO {TARGET} t
 USING zbmath_new s ON t.native_id = s.native_id
 WHEN MATCHED AND s.updated_date >= t.updated_date
   -- every content column (all but the two timestamps), so a correction to any of them is taken; an unchanged row is left as
   -- it is, so a re-run streams nothing
-  AND to_json(struct(t.* EXCEPT (updated_date, ingested_at))) <> to_json(struct(s.* EXCEPT (updated_date, ingested_at)))
+  AND to_json(struct({_t})) <> to_json(struct({_s}))
   THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """)
