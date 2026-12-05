@@ -42,7 +42,8 @@ CROSSREF_DATACITE_ONLY = {
     "notebooks/end2end/CreateWorksBase.ipynb": (
         2, "late re-post / late twin rules (#1573 family): Crossref posted-content and DataCite re-posts of a DOI suffix"),
     "notebooks/end2end/MergeDeclaredLinks.ipynb": (
-        2, "declared preprint links, typed by Crossref and DataCite types; revisit if an RA declares such links (JaLC relation_list)"),
+        3, "declared preprint links and DataCite IsPartOf/HasPart declarations (#2122), typed by Crossref and DataCite "
+           "types; revisit if an RA declares such links (JaLC relation_list)"),
     "notebooks/location_matching/sql/frame.sql": (
         1, "location-matching model feature: provenance bucket the model was trained on (oxjob #1668)"),
     "notebooks/awards/nightly_grants/lib/capture_support.py": (

@@ -166,7 +166,7 @@ USING (
              '\\p{M}', ''), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
     FROM __LOCATIONS__ l
     JOIN (SELECT DISTINCT d FROM pr) k ON lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) = k.d
-    WHERE l.provenance IN ('crossref', 'datacite')
+    WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite')
     QUALIFY ROW_NUMBER() OVER (PARTITION BY k.d ORDER BY l.provenance, l.updated_date DESC) = 1
   )
   SELECT rec.provenance, rec.native_id_namespace, rec.native_id
