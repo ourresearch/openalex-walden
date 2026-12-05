@@ -93,6 +93,8 @@ STAMPS_LINE = 7_500_000              # Guardrails Check 1
 NIGHTLY_UTC_HOUR = 3          # walden_end2end schedule: 0 0 3 * * ? UTC (05:00 until 23 Nov 2026, oxjob #2473)
 WINDOW_AFTER_START_H = 18     # a full run is ~12-14 h; 18 h also covers a morning repair run, and ends before the next nightly
 DEFAULT_WAREHOUSE = "69a583ace3bdc8d0"
+DESK_DEFAULT_WAREHOUSE = "1e51e877ff5308ca"  # X-Large default of desk sessions
+PRECLEAR_WAREHOUSE = "9bf7f534241d5365"      # 2X-Small, enough for a few-row read or write
 
 
 def sql(statement, warehouse):
@@ -232,6 +234,11 @@ def main():
     if not (a.list or a.dry_run or a.cancel or a.lower or a.current_run):
         outside_review_gate(a)
     wh = a.warehouse or os.environ.get("DATABRICKS_SQL_WAREHOUSE_ID") or DEFAULT_WAREHOUSE
+    # A pre-clear reads and writes a few rows of e2e_overrides. Run straight from a desk shell, it would inherit the
+    # shell's X-Large default warehouse; send that case to the 2X-Small one, as the preclear-e2e wrapper does
+    # (oxjob #1642, #2365). Any other inherited warehouse, and an explicit --warehouse, are kept.
+    if not a.warehouse and wh == DESK_DEFAULT_WAREHOUSE:
+        wh = os.environ.get("PRECLEAR_WAREHOUSE_ID", PRECLEAR_WAREHOUSE)
 
     def write(statement):
         if a.dry_run:
