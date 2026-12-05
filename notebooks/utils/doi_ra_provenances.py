@@ -7,9 +7,12 @@ its work, and other provenances' DOIs are only candidates beside it (#1573, #161
 Adding an agency (mEDRA #2955, KISTI #2956, JaLC #2257, EU Publications Office #2957):
   1. add its provenance to DOI_RA_PROVENANCES and run `--write`, which rewrites every marked site below; among them
      CreateSuperLocations' ra_superlocations arm (#2955 C2), so the agency's records stop being dropped there;
-  2. INSERT INTO openalex.system.priority_table VALUES ('<provenance>', 2): level with DataCite, after Crossref, before
-     PubMed (a provenance with no row gets NULL priority and never wins a field; 2 because other code hard-codes the
-     numbers after it, e.g. CreateCrossrefSuperAuthorships' 8);
+  2. INSERT its openalex.system.priority_table row (a provenance with no row gets NULL priority and never wins a field).
+     The value is the agency's own call, made in its pilot by measuring which fields change on works we already hold:
+     2 (level with DataCite) lets its record take titles and bylines from PubMed, MAG and repository records, which
+     can swap romanized bylines for non-Latin ones (#2956: 236K held KISTI works); a value after the existing rows
+     fills only what nothing else gives. Never renumber the existing rows: other code hard-codes them (e.g.
+     CreateCrossrefSuperAuthorships' 8);
   3. its ingest, parser and pilot, in the agency's own job.
 
 How a site is marked (the SQL and Python stay literal, so nothing changes at run time):
