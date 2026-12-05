@@ -23,14 +23,19 @@
 # change of its own (oxjob #2788).
 #
 # Withdrawn papers (status 'withdrawn': Hexagon keeps the page up with a notice) stay, as withdrawn arXiv papers do (oxjob
-# #2102): open at the landing page, no PDF link.
+# #2102): open at the landing page, no PDF link. Hexagon's doi field (empty so far) is kept in hx_doi, not used as an id,
+# until we know a depositor cannot set it: a DOI binds on its own, with no title check.
 #
-# Fails before writing anything when the API's shape changes (a required field missing, an unknown status, an identifier of
-# another form), when the walk ends short of the catalogue's total, or when more than DELETE_CAP loaded papers vanish from
-# Hexagon at once. A paper Hexagon no longer lists at all (removed, not withdrawn) is deleted here; CDC carries the delete.
-# Revert: DELETE FROM openalex.repo.hexagon_parsed (the Repo pipeline carries the deletes into repo_works; the next End 2 End
-# drops the locations and the works minted for them), pause jobs/hexagon.yaml, then revert the walden commits; registry:
-# delete endpoint 'hexagon', then its source.
+# Fails before writing anything when the API's shape changes (a required field missing, an unknown status, an identifier
+# of another form, a date that does not parse, a licence label we do not know on more than 5% of papers), when the walk
+# reads fewer papers than the catalogue's total, when the landing page or PDF of a paper does not answer, when more than
+# max_new papers are new, or when more than delete_cap stored papers are missing from the list. A paper missing from the
+# list is deleted only when Hexagon's own per-paper endpoint (GET /api/v1/works/<id>) answers 404; CDC carries the delete.
+#
+# Revert, in this order: pause jobs/hexagon.yaml and let a running harvest finish; DELETE FROM openalex.repo.hexagon_parsed;
+# let a Repo pipeline update carry the deletes into repo_works (repo_works_hexagon must still be deployed); let the next
+# End 2 End drop the locations and the works minted only for them, and check them on the API; only then revert the walden
+# commits (Repo.py flow, this job) and delete the registry endpoint 'hexagon', then its source.
 
 import json
 import time
@@ -44,7 +49,10 @@ dbutils.widgets.text("target", "openalex.repo.hexagon_parsed")  # a rehearsal ca
 dbutils.widgets.dropdown("dry_run", "false", ["false", "true"])  # true: harvest and shape, write nothing
 TARGET = dbutils.widgets.get("target")
 DRY_RUN = dbutils.widgets.get("dry_run") == "true"
-DELETE_CAP = 25  # more vanished papers than this in one day reads as an API fault, not removals: fail, write nothing
+dbutils.widgets.text("delete_cap", "25")  # more papers gone from the list than this in one run reads as an API fault
+dbutils.widgets.text("max_new", "2000")  # more new papers than this in one run (about 100 a day in Dec 2026): stop and look
+DELETE_CAP = int(dbutils.widgets.get("delete_cap"))
+MAX_NEW = int(dbutils.widgets.get("max_new"))
 
 # COMMAND ----------
 
@@ -54,14 +62,12 @@ import re as _re
 API = "https://hexagonmath.org/api/v1/works"
 SITE = "https://hexagonmath.org"
 USER_AGENT = "OpenAlex (https://openalex.org; daily harvest of Hexagon's public works API; team@ourresearch.org)"
-REQUIRED = ("identifier", "title", "abstract", "status", "createdAt", "publishedAt", "versionNumber", "license", "authors",
-            "authorshipMode", "humanUnderstanding", "tools", "arxivId", "doi", "subject", "mscCodes")
+REQUIRED = ("identifier", "title", "status", "createdAt", "publishedAt", "versionNumber", "license", "authors")
 STATUSES = ("published", "withdrawn")
 IDENTIFIER = _re.compile(r"^\d{4}\.\d{4,6}$")
 ORCID = _re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 # arXiv's two id forms; a version suffix is dropped (arXiv's own records carry the bare id)
 ARXIV = _re.compile(r"^(?:arxiv:)?((?:\d{4}\.\d{4,5})|(?:[a-z][a-z.-]*/\d{7}))(?:v\d+)?$", _re.I)
-DATE = _re.compile(r"^(\d{4}-\d{2}-\d{2})[ T]")
 
 
 class ShapeError(Exception):
@@ -84,16 +90,25 @@ def licence(value):
 
 
 def day(value):
-    """'2026-11-23T22:24:42.181Z' or '2026-12-05 18:16:42' (UTC) -> '2026-11-23'."""
-    m = DATE.match(value or "")
-    return m.group(1) if m else None
+    """Hexagon's timestamp ('2026-11-23T22:24:42.181Z', or '2026-12-05 18:16:42' with no zone: UTC) -> its UTC day."""
+    import datetime as _dt
+    v = (value or "").strip()
+    if not v:
+        return None
+    try:
+        t = _dt.datetime.fromisoformat(v.replace("Z", "+00:00").replace(" ", "T", 1))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=_dt.timezone.utc)
+    return t.astimezone(_dt.timezone.utc).date().isoformat()
 
 
 def author(a):
     name = " ".join((a.get("name") or "").split())
     if not name:
         return None
-    orcid = (a.get("orcid") or "").strip().upper().replace("HTTPS://ORCID.ORG/", "")
+    orcid = _re.sub(r"^HTTPS?://(?:WWW\.)?ORCID\.ORG/", "", (a.get("orcid") or "").strip().upper()).rstrip("/")
     aff = " ".join((a.get("affiliation") or "").split())
     return {"given": None, "family": None, "name": name, "orcid": orcid if ORCID.match(orcid) else None,
             "affiliations": [{"name": aff, "department": None, "ror_id": None}] if aff else [],
@@ -114,21 +129,22 @@ def hexagon_row(r):
     title = " ".join((r["title"] or "").split())
     if not title:
         raise ShapeError(f"{ident}: empty title")
-    if not isinstance(r["authors"], list) or not isinstance(r["tools"] or [], list):
+    if not isinstance(r["authors"], list) or not isinstance(r.get("tools") or [], list):
         raise ShapeError(f"{ident}: authors or tools is not a list")
     withdrawn = r["status"] == "withdrawn"
     ids = [{"id": ident, "namespace": "hexagon", "relationship": "self"}]
-    m = ARXIV.match((r["arxivId"] or "").strip())
-    if m:
-        ids.append({"id": f"arXiv:{m.group(1)}", "namespace": "arxiv", "relationship": None})
-    doi = (r["doi"] or "").strip().lower()
-    doi = _re.sub(r"^(?:https?://(?:dx\.)?doi\.org/|doi:)", "", doi)
-    if doi.startswith("10."):
-        ids.append({"id": doi, "namespace": "doi", "relationship": None})
+    m = ARXIV.match((r.get("arxivId") or "").strip())
+    if m:  # checked against arXiv's own record before it is kept (the cell after this block)
+        ids.append({"id": f"arXiv:{m.group(1).lower()}", "namespace": "arxiv", "relationship": None})
+    # Hexagon's doi (none yet; it plans to mint them) stays in hx_doi until we know its prefix and that the depositor cannot
+    # set it: a DOI binds by itself, with no title check. The record keys on native_id, so a DOI added later joins this work.
+    published = day(r["publishedAt"])
+    if not published:
+        raise ShapeError(f"{ident}: publishedAt {r['publishedAt']!r} is not a timestamp")
     urls = [{"url": f"{SITE}/{ident}", "content_type": "html"}]
     if not withdrawn:
         urls.append({"url": f"{SITE}/pdf/{ident}", "content_type": "pdf"})
-    abstract = (r["abstract"] or "").strip() or None
+    abstract = (r.get("abstract") or "").strip() or None
     return {
         "native_id": f"hexagon:{ident}",
         "native_id_namespace": "hexagon",
@@ -140,7 +156,7 @@ def hexagon_row(r):
         "version": "submittedVersion",
         "license": licence(r["license"]),
         "language": None,
-        "published_date": day(r["publishedAt"]) or day(r["createdAt"]),
+        "published_date": published,
         "created_date": day(r["createdAt"]),
         "issue": None, "volume": None, "first_page": None, "last_page": None,
         "is_retracted": False,
@@ -151,55 +167,104 @@ def hexagon_row(r):
         "references": [],
         "urls": urls,
         "mesh": None,
-        "is_oa": True,  # free to read on Hexagon, withdrawn papers too (the page stays up)
+        "is_oa": True,  # free to read on Hexagon; a withdrawn paper's page stays up and /pdf/<id> still serves it
         "endpoint_id": "hexagon",
         # Hexagon's own fields: kept, not published (Repo.py leaves hx_* behind)
         "hx_identifier": ident,
-        "hx_version": int(r["versionNumber"]) if r["versionNumber"] is not None else None,
+        "hx_version": int(r["versionNumber"]) if isinstance(r["versionNumber"], (int, float)) else None,
         "hx_status": r["status"],
         "hx_license": r["license"],
-        "hx_subject": r["subject"],
+        "hx_subject": r.get("subject"),
         "hx_cross_list_subjects": list(r.get("crossListSubjects") or []),
-        "hx_msc_codes": list(r["mscCodes"] or []),
+        "hx_msc_codes": list(r.get("mscCodes") or []),
         "hx_tags": list(r.get("tags") or []),
-        "hx_authorship_mode": r["authorshipMode"],
-        "hx_human_understanding": r["humanUnderstanding"],
-        "hx_tools": [{"provider": t.get("provider"), "name": t.get("name"), "version": t.get("version")}
-                     for t in (r["tools"] or [])],
+        "hx_authorship_mode": r.get("authorshipMode"),
+        "hx_human_understanding": r.get("humanUnderstanding"),
+        "hx_tools": [{k: (None if t.get(k) is None else str(t.get(k))) for k in ("provider", "name", "version")}
+                     for t in (r.get("tools") or [])],
         "hx_contributor_kinds": [a.get("contributorKind") for a in r["authors"]],
         "hx_published_at": r["publishedAt"],
         "hx_created_at": r["createdAt"],
         "hx_version_created_at": r.get("versionCreatedAt"),
         "hx_comments": r.get("comments"),
-        "hx_page_count": r.get("pageCount"),
-        "hx_arxiv_id": r["arxivId"],
-        "hx_doi": r["doi"],
+        "hx_page_count": int(r["pageCount"]) if isinstance(r.get("pageCount"), (int, float)) else None,
+        "hx_arxiv_id": r.get("arxivId"),
+        "hx_doi": r.get("doi"),
     }
 
 
+def _fold(t):
+    """Lower case, accents folded, a Greek letter spelled out as TeX names it ('\u03c9' and '\\omega' both give 'omega', so
+    a title on \\alpha and one on \\beta still differ), '\u00d7' as 'x'; other non-ASCII characters dropped."""
+    import unicodedata
+    out = []
+    for ch in unicodedata.normalize("NFKD", (t or "").lower()):
+        if ch.isascii():
+            out.append(ch)
+        elif ch == "\u00d7":
+            out.append("x")
+        elif unicodedata.name(ch, "").startswith("GREEK"):
+            out.append(" " + unicodedata.name(ch).split()[-1].lower() + " ")
+    return "".join(out)
+
+
 def title_key(t):
-    """A title reduced for comparison: TeX commands and everything but ASCII letters and digits dropped."""
-    return _re.sub(r"[^a-z0-9]", "", _re.sub(r"\\[a-zA-Z]+", "", (t or "").lower()))
+    """A title reduced for comparison: _fold, then only ASCII letters and digits."""
+    return _re.sub(r"[^a-z0-9]", "", _fold(t))
 
 
-def same_paper_title(a, b):
-    """Two titles of one paper (Hexagon's and arXiv's), allowing TeX against Unicode ('3\u00d73' / '3x3', '\\omega' / 'ω')
-    and a subtitle one side drops. Measured on the 39 Hexagon records with an arXiv id (5 Dec 2026): 37 agree, and the
-    2 that don't name another paper (hexagon 2610.00612 'Equality of the Jellium and the Uniform Electron Gas Energies'
-    against arXiv 2603.21200 'The non-uniform electron gas')."""
+def part_marks(t):
+    """What tells a sequel or another edition from the paper itself: 'part <n>', a roman numeral that ends the title, a
+    year. Not every number: TeX and Unicode write exponents and bounds differently ('RP$^2$' / 'RP2', '$d\\ge2$' / 'd \u2265 2')."""
+    f = _re.sub(r"[^a-z0-9]+", " ", _fold(t)).strip()
+    marks = {"part " + m for m in _re.findall(r"\bpart ([ivx]+|\d+)\b", f)}
+    marks |= {"end " + m for m in _re.findall(r"\b([ivx]{1,4})$", f)}
+    return marks | set(_re.findall(r"\b(1[5-9]\d\d|20\d\d)\b", f))
+
+
+def name_words(names):
+    """Name words of 3+ letters across a byline, accents folded: ['Kominers, Scott D.'] -> {'kominers', 'scott'}."""
+    import unicodedata
+    out = set()
+    for n in names or []:
+        n = unicodedata.normalize("NFKD", n or "").encode("ascii", "ignore").decode().lower()
+        out |= {w for w in _re.split(r"[^a-z]+", n) if len(w) >= 3}
+    return out
+
+
+def same_paper(title_a, names_a, title_b, names_b):
+    """Hexagon's record and arXiv's record are one paper: near-identical titles (TeX against Unicode, '3\u00d73' / '3x3')
+    AND a shared author name. On the 39 Hexagon records naming an arXiv id (5 Dec 2026), 37 pass; the 2 that name another
+    paper fail (hexagon 2610.00612 'Equality of the Jellium and the Uniform Electron Gas Energies' against arXiv 2603.21200
+    'The non-uniform electron gas'). A sequel, note or formalization of the arXiv paper ('... II', 'A note on ...') fails
+    the title tests and goes to the location matcher instead of binding by id."""
     import difflib
-    ka, kb = title_key(a), title_key(b)
-    if not ka or not kb:
+    ka, kb = title_key(title_a), title_key(title_b)
+    if not ka or not kb or not (name_words(names_a) & name_words(names_b)):
         return False
-    if min(len(ka), len(kb)) >= 20 and (ka in kb or kb in ka):
-        return True
-    return difflib.SequenceMatcher(None, ka, kb).ratio() >= 0.85
+    if ka != kb and (ka in kb or kb in ka):
+        return False  # one title is the other plus words: 'A note on ...', '... II', or a dropped subtitle (matcher's call)
+    if part_marks(title_a) != part_marks(title_b):
+        return False  # 'Part I' against 'Part II', '... I' against '... II', '2024' against '2025'
+    return difflib.SequenceMatcher(None, ka, kb).ratio() >= 0.9
 
 
-def fetch_all(get, pause=0.5, limit=100, max_pages=5000):
-    """Walk GET /api/v1/works newest first. get(url, params) -> parsed JSON. Returns (records, total). Raises ShapeError
-    when a page has no works list or page block, or when the walk ends short of the total."""
-    records, cursor, total = [], None, None
+def latest(records):
+    """One record per identifier, the highest versionNumber (a repeat at the same version keeps the first read)."""
+    best = {}
+    for r in records:
+        k = r.get("identifier")
+        if k not in best or (r.get("versionNumber") or 0) > (best[k].get("versionNumber") or 0):
+            best[k] = r
+    return list(best.values())
+
+
+def fetch_all(get, pause=0.5, limit=100, max_pages=5000, slack=5):
+    """Walk GET /api/v1/works newest first. get(url, params) -> parsed JSON. Returns (records, total), total as page 1
+    gave it: a paper published mid-walk lands above the cursor and raises later pages' totals, not what the walk can
+    read. Raises ShapeError on a page without its works list or page block, a cursor seen before, has_more with no
+    cursor, or a walk that reads more than `slack` fewer distinct papers than page 1's total."""
+    records, cursor, total, seen = [], None, None, set()
     for _ in range(max_pages):
         params = {"limit": limit}
         if cursor:
@@ -208,17 +273,23 @@ def fetch_all(get, pause=0.5, limit=100, max_pages=5000):
         if not isinstance(page.get("works"), list) or not isinstance(page.get("page"), dict):
             raise ShapeError(f"a works page without 'works' / 'page': keys {sorted(page)}")
         records.extend(page["works"])
-        total = page["page"].get("total", total)
-        cursor = page["page"].get("next_cursor")
-        if not page["page"].get("has_more") or not cursor:
+        if total is None:
+            total = page["page"].get("total")
+        if not page["page"].get("has_more"):
             break
+        cursor = page["page"].get("next_cursor")
+        if not cursor or cursor in seen:
+            raise ShapeError(f"has_more with no new cursor ({cursor!r}) after {len(records):,} records")
+        seen.add(cursor)
         time.sleep(pause)
     else:
         raise ShapeError(f"still more pages after {max_pages}")
     distinct = len({r.get("identifier") for r in records})
-    if total is None or distinct < total:
+    if not isinstance(total, int) or distinct < total - slack:
         raise ShapeError(f"the walk read {distinct:,} distinct works of a catalogue of {total}: stopping, nothing written")
     return records, total
+
+
 SCHEMA = """
   native_id STRING, native_id_namespace STRING, title STRING,
   authors ARRAY<STRUCT<given:STRING,family:STRING,name:STRING,orcid:STRING,affiliations:ARRAY<STRUCT<name:STRING,department:STRING,ror_id:STRING>>,is_corresponding:STRING>>,
@@ -270,26 +341,40 @@ def get(url, params):
 
 
 records, total = fetch_all(get)
-rows = {}
-for r in records:
-    row = hexagon_row(r)
-    rows[row["native_id"]] = row  # one row per identifier (the walk lists each once; a repeat keeps the later read)
+rows = {row["native_id"]: row for row in map(hexagon_row, latest(records))}
 print(f"read {len(records):,} records, {len(rows):,} papers; Hexagon says {total:,}")
+unknown = [(nid, row["hx_license"]) for nid, row in rows.items() if row["hx_license"] and not row["license"]]
+if len(unknown) > 0.05 * len(rows):
+    raise ShapeError(f"{len(unknown):,} papers carry a licence label we do not map, e.g. {unknown[:5]}")
+print(f"licence labels we do not map (stored without a licence): {unknown[:20]}")
+
+# The landing page and PDF are built from the identifier, not read from the record: check one paper's pair answers.
+_probe = next(row["hx_identifier"] for row in rows.values() if row["hx_status"] == "published")
+for _url, _kind in ((f"{SITE}/{_probe}", "text/html"), (f"{SITE}/pdf/{_probe}", "application/pdf")):
+    _resp = session.get(_url, timeout=60, stream=True)
+    _resp.close()
+    if _resp.status_code != 200 or _kind not in _resp.headers.get("content-type", ""):
+        raise ShapeError(f"{_url} answered {_resp.status_code} {_resp.headers.get('content-type')}: did Hexagon move its pages?")
 
 # An arXiv id binds the record to that arXiv paper's work, so it is kept only when arXiv's own record (repo_works,
-# native_id 'oai:arXiv.org:<id>') carries the same title: a depositor sometimes gives the arXiv id of a related paper (2 of
-# 39 on 5 Dec 2026). Not yet harvested from arXiv: left out today, and taken on a later day's read once arXiv's record is in.
+# native_id 'oai:arXiv.org:<id>') has the same title and shares an author: a depositor sometimes gives the arXiv id of a
+# related paper (2 of 39 on 5 Dec 2026). Not yet harvested from arXiv: left out today, and taken on a later day's read once
+# arXiv's record is in (until then the location matcher can still bind the two). The id list is short (39 in Dec 2026);
+# past a few thousand, join a DataFrame of ids instead of an IN list.
 claimed = {row["native_id"]: i["id"].split(":", 1)[1] for row in rows.values() for i in row["ids"] if i["namespace"] == "arxiv"}
 arxiv_titles = {}
 if claimed:
     _in = ", ".join(f"'oai:arXiv.org:{a}'" for a in sorted(set(claimed.values())))
-    arxiv_titles = {r.native_id.split(":", 2)[2]: r.title for r in spark.sql(
-        f"SELECT native_id, max_by(title, updated_date) AS title FROM openalex.repo.repo_works WHERE native_id IN ({_in}) GROUP BY 1").collect()}
+    arxiv_titles = {r.native_id.split(":", 2)[2]: (r.title, r.names) for r in spark.sql(f"""
+        SELECT native_id, max_by(title, updated_date) AS title,
+               max_by(transform(authors, a -> concat_ws(' ', a.given, a.family, a.name)), updated_date) AS names
+        FROM openalex.repo.repo_works WHERE native_id IN ({_in}) GROUP BY 1""").collect()}
 dropped = []
 for nid, a in claimed.items():
-    if not same_paper_title(rows[nid]["title"], arxiv_titles.get(a)):
+    arx_title, arx_names = arxiv_titles.get(a, (None, []))
+    if not same_paper(rows[nid]["title"], [x["name"] for x in rows[nid]["authors"]], arx_title, arx_names):
         rows[nid]["ids"] = [i for i in rows[nid]["ids"] if i["namespace"] != "arxiv"]
-        dropped.append((nid, a, "not harvested" if a not in arxiv_titles else arxiv_titles[a][:80]))
+        dropped.append((nid, a, "not harvested" if a not in arxiv_titles else arx_title[:80]))
 print(f"{len(claimed)} papers name an arXiv id; kept {len(claimed) - len(dropped)}; left out {len(dropped)}: {dropped}")
 
 # COMMAND ----------
@@ -320,9 +405,27 @@ COMMENT 'oxjob #2989: Hexagon (hexagonmath.org) papers from its public works API
 TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true')
 AS SELECT * FROM hexagon_new WHERE FALSE
 """)
-gone = spark.sql(f"SELECT native_id FROM {TARGET} WHERE native_id NOT IN (SELECT native_id FROM hexagon_new)").collect()
-print(f"{len(gone):,} loaded papers Hexagon no longer lists: {[g.native_id for g in gone][:50]}")
-assert len(gone) <= DELETE_CAP, f"{len(gone)} papers vanished at once (cap {DELETE_CAP}): an API fault? Nothing written"
+stored = spark.table(TARGET).count()
+new = spark.sql(f"SELECT count(*) FROM hexagon_new WHERE native_id NOT IN (SELECT native_id FROM {TARGET})").first()[0]
+print(f"{new:,} new papers (stored before this run: {stored:,})")
+if stored and new > MAX_NEW:
+    raise ShapeError(f"{new:,} new papers in one run (max_new {MAX_NEW}): a flood or an API fault? Nothing written")
+gone = [g.native_id for g in spark.sql(
+    f"SELECT native_id FROM {TARGET} WHERE native_id NOT IN (SELECT native_id FROM hexagon_new)").collect()]
+print(f"{len(gone):,} stored papers missing from Hexagon's list: {gone[:50]}")
+if len(gone) > DELETE_CAP:
+    raise ShapeError(f"{len(gone)} papers missing from the list at once (delete_cap {DELETE_CAP}): an API fault? Nothing written")
+# Missing from the list is not proof of removal (a paging fault looks the same): ask Hexagon for each one. 404 = removed;
+# 200 = still there, the row stays as it is; anything else stops the run.
+removed = []
+for nid in gone:
+    _resp = session.get(f"{API}/{nid.split(':', 1)[1]}", timeout=60)
+    if _resp.status_code == 404:
+        removed.append(nid)
+    elif _resp.status_code != 200:
+        raise ShapeError(f"{API}/{nid} answered {_resp.status_code}: cannot tell whether it was removed. Nothing written")
+print(f"{len(removed):,} confirmed removed (404), to delete: {removed}")
+_removed_sql = ", ".join(f"'{n}'" for n in removed) or "NULL"
 
 CONTENT = [c for c in spark.table("hexagon_new").columns if c not in ("updated_date", "ingested_at")]
 _t = ", ".join(f"t.`{c}`" for c in CONTENT)
@@ -334,7 +437,7 @@ USING hexagon_new s ON t.native_id = s.native_id
 -- unchanged row is left as it is, so a daily re-read streams nothing
 WHEN MATCHED AND to_json(struct({_t})) <> to_json(struct({_s})) THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
-WHEN NOT MATCHED BY SOURCE THEN DELETE
+WHEN NOT MATCHED BY SOURCE AND t.native_id IN ({_removed_sql}) THEN DELETE
 """)
 display(spark.sql(f"""SELECT hx_status, count(*) n, max(updated_date) last_change, count(abstract) with_abstract,
   count_if(exists(ids, x -> x.namespace = 'arxiv')) with_arxiv FROM {TARGET} GROUP BY 1"""))

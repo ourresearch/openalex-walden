@@ -1,7 +1,8 @@
 # oxjob #2989: Hexagon (hexagonmath.org), daily at 01:40 UTC (19:40 CT in winter): reads Hexagon's whole public works API
 # (26 calls on 5 Dec 2026) into openalex.repo.hexagon_parsed, before the Repo pipeline's 02:20 UTC run carries the changes
 # into repo_works and the 03:00 UTC End 2 End lays them on. A run that meets an unknown API shape, a walk short of the
-# catalogue, or more than 25 vanished papers fails before writing, and the table stays as it was.
+# catalogue, pages that moved, a flood of new papers or many missing ones fails before writing, and the table stays as it
+# was. A paper missing from the list is deleted only when Hexagon's per-paper endpoint answers 404.
 # Revert and the full rule: the notebook's header.
 resources:
   jobs:
