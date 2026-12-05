@@ -102,9 +102,12 @@ resources:
         - environment_key: Xgb
           spec:
             client: "3"   # Python 3.12, for xgboost-cpu 3.4.1, the version the model was trained with
+            # every package pinned: on 4 Dec unpinned mlflow pulled SQLAlchemy 2.1.10 while PyPI had only its sdist, which serverless
+            # can't build (ERROR_INVALID_PYPROJECT_TOML; its wheels came 44 min later)
             dependencies:
               - xgboost-cpu==3.4.1
-              - mlflow
+              - mlflow==3.18.0   # what every green run since 3 Nov installed
+              - sqlalchemy==2.1.9   # mlflow's; the version of the last green run (3 Dec)
       performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git

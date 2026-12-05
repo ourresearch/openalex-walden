@@ -435,6 +435,16 @@ def test_the_job_runs_every_file_once_in_order():
     assert "pypinyin==0.55.0" in yml
 
 
+def test_every_package_the_job_installs_is_pinned():
+    """4 Dec run 630718082065630: the score task's unpinned mlflow pulled SQLAlchemy 2.1.10 in the 44 minutes PyPI had only its sdist, which
+    serverless could not build (ERROR_INVALID_PYPROJECT_TOML), so the night's links were not refreshed."""
+    yaml = pytest.importorskip("yaml")
+    job = yaml.safe_load((ROOT.parents[2] / "jobs/award_investigator_authors.yaml").read_text())["resources"]["jobs"]
+    deps = {e["environment_key"]: e["spec"]["dependencies"] for e in job["Award_Investigator_Authors"]["environments"]}
+    assert all(re.fullmatch(r"[a-z0-9-]+==[0-9][0-9a-z.]*", d) for ds in deps.values() for d in ds), deps
+    assert deps["Xgb"] == ["xgboost-cpu==3.4.1", "mlflow==3.18.0", "sqlalchemy==2.1.9"]
+
+
 def test_excluded_funders_file_is_valid_and_holds_the_sweden_rule():
     rows = iaa.read_excluded()
     assert (None, "SE") in [(f, c) for f, c, _, _ in rows]
