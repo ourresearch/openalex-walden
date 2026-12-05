@@ -34,11 +34,13 @@ def cells(start):
     return [c for c in CELLS if '\n'.join(l for l in c.strip().splitlines() if not l.startswith('--')).startswith(start)]
 
 
-NCHUNK = (len(ROWS) + gen.CHUNK - 1) // gen.CHUNK
+CHUNKS = gen.chunks(ROWS)
+NCHUNK = len(CHUNKS)
 VIEWS = cells('CREATE OR REPLACE TEMP VIEW awards_candidate_')
 GUARDS = cells('SET VAR awards_results =')
 CANDIDATE = ''.join(VIEWS)
 GUARD = GUARDS[0]
+KEYED_GUARD = GUARDS[[c[0]['keying'] for c in CHUNKS].index('award')]
 MERGE = cell('MERGE INTO ')
 
 
@@ -49,14 +51,23 @@ def branch_of(source):
 
 
 def test_chunks():
-    """Sources go in csv order into chunks of gen.CHUNK: one candidate view and one guard each, then one MERGE over all."""
+    """Sources go in csv order into chunks of gen.CHUNK, number-keyed ones first, then award-keyed ones in chunks of their own:
+    one candidate view and one guard each, then one MERGE over all."""
     assert len(VIEWS) == len(GUARDS) == NCHUNK
+    assert sorted(r['source'] for c in CHUNKS for r in c) == sorted(r['source'] for r in ROWS)
+    kinds = [c[0]['keying'] for c in CHUNKS]
+    assert all(len({r['keying'] for r in c}) == 1 and len(c) <= gen.CHUNK for c in CHUNKS)
+    assert kinds == sorted(kinds, key=lambda k: k == 'award') and 'award' in kinds and len(CHUNKS[0]) == gen.CHUNK
     for c, view in enumerate(VIEWS, start=1):
         assert view.count('CREATE OR REPLACE TEMP VIEW awards_candidate_') == 1 and f'awards_candidate_{c} AS' in view
         assert f's.chunk = {c}' in view and f'WHERE chunk = {c})' in GUARDS[c - 1]
         assert f'FROM awards_candidate_{c} c JOIN s' in GUARDS[c - 1]
-        assert GUARDS[c - 1].count('FROM awards_candidate_') == 2   # its one pass, and rule A's shared-number flag (award-keyed rows only)
-        mine = [r['source'] for r in ROWS[(c - 1) * gen.CHUNK:c * gen.CHUNK]]
+        award = kinds[c - 1] == 'award'
+        # a number-keyed chunk reads its files once (4 Dec: rule A's steps over all of chunk 4 ran its guard past 21 minutes)
+        assert GUARDS[c - 1].count('FROM awards_candidate_') == (2 if award else 1)   # its one pass (+ rule A's shared-number flag)
+        assert view.count('FROM awards_incoming i') == (2 if award else 1) and (gen.NO_SHARED in view) != award
+        assert (gen.NO_SHARED in GUARDS[c - 1]) != award
+        mine = [r['source'] for r in CHUNKS[c - 1]]
         assert [m for m in re.findall(r"SELECT '([a-z0-9_]+)' AS _source, '[a-z0-9_]+' AS _prov, (?:true|false) AS _ak, \* FROM \(", view)] == mine
         assert SQL.index(view) < SQL.index(GUARDS[c - 1])
     assert 'concat(session.awards_results, (' in GUARD and 'DEFAULT array();' in SQL
@@ -109,7 +120,7 @@ def test_sources_view_is_the_csv():
     values = re.findall(r"^ \((\d+), '([a-z0-9_]+)', (\d+), (\d+), array\(([0-9L, ]+)\), '([a-z]+)', (\d+), '([a-z0-9_]+)', (true|false)\)", SQL, re.M)
     assert [(int(o), s, int(p), f, ids, c, int(k), v, a) for o, s, p, f, ids, c, k, v, a in values] == [
         (n, r['source'], int(r['priority']), r['row_floor_pct'],
-         ', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|')), r['fetch_cadence'], (n - 1) // gen.CHUNK + 1, r['provenance'],
+         ', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|')), r['fetch_cadence'], next(c for c, g in enumerate(CHUNKS, start=1) if r in g), r['provenance'],
          str(r['keying'] == 'award').lower())
         for n, r in enumerate(ROWS, start=1)]
     assert "b LEFT SEMI JOIN awards_sources s ON b.provenance = s.provenance AND b.priority = s.source_priority" in SQL
@@ -174,7 +185,7 @@ def test_keying_rule_a():
     assert 'SELECT i.* FROM awards_incoming i WHERE NOT i._ak\n    UNION ALL' in CANDIDATE   # no dedupe for them
     # one shared-number flag from both sides, used by the file, raw's slice and the guard alike
     assert gen.shared_sql('awards_incoming', 'baseline_slice', '') in CANDIDATE
-    assert 'WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1' in GUARD
+    assert 'WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1' in KEYED_GUARD
     assert "b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id" in CANDIDATE
     assert "d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id" in CANDIDATE
     # an id-keyed row is its id, funder and number; file and raw meet on one equality
@@ -223,7 +234,7 @@ SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet'
 
 def test_production_source_prefixes():
     prefixes = re.findall(r"_input AS \(\n    SELECT \* EXCEPT \(_file_path\) FROM \(SELECT \*, _metadata.file_path AS _file_path FROM read_files\('([^']+)'", CANDIDATE)
-    assert prefixes == [r['s3_path'] + '*.parquet' if r['s3_path'].endswith('/') else r['s3_path'] for r in ROWS]
+    assert prefixes == [r['s3_path'] + '*.parquet' if r['s3_path'].endswith('/') else r['s3_path'] for c in CHUNKS for r in c]   # chunk order
     others = re.findall(r"FROM read_files\('([^']+)'", CANDIDATE)
     assert collections.Counter(others) == collections.Counter(prefixes) + collections.Counter(SIDE_OBJECTS)
     assert prefixes[:5] == [

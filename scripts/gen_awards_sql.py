@@ -46,6 +46,20 @@ COLUMNS = ['source', 'priority', 'funder_ids', 's3_path', 'fetch_cadence', 'row_
 PREFIX = 's3://openalex-ingest/awards/'
 WORDS = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
 CHUNK = 100   # sources per candidate view and guard: one plan over hundreds of branches grows faster than linearly
+# Rule A's steps (the shared-number flag, the per-award dedupe) read a chunk's files 8 times over, its slice 10 times: with
+# all 92 of chunk 4's sources under them its guard ran past 21 minutes (4 Dec, 3.1 before). So award-keyed sources get
+# their own chunks, and a chunk without one reads its files once, as before rule A.
+NO_SHARED = ("    SELECT * FROM VALUES (CAST(NULL AS string), CAST(NULL AS int), CAST(NULL AS bigint), CAST(NULL AS string))\n"
+             "    AS t(provenance, priority, funder_id, nk) WHERE false   -- no award-keyed source in this chunk")
+DEDUPED = """    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
+    UNION ALL
+    SELECT * FROM (
+        SELECT i.* FROM awards_incoming i
+        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
+         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
+        WHERE i._ak
+        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
+            ORDER BY coalesce(xxhash64({norm_i}) = bi._h, false) DESC, xxhash64({norm_i}), to_json(i.funder), i.created_date, i.updated_date) = 1)"""
 # The content gate (pipeline piece 7's fixed floor): one rule for every source that reads the newest object of a prefix.
 GATE_FILL_PTS = 5     # a field's fill on the rows the file shares with raw may drop at most this many points
 GATE_CHANGE_PCT = 2   # leads, institutions or funders may change on at most this share of rows
@@ -183,7 +197,7 @@ SELECT * FROM incoming)"""
 OBJECT = ("SELECT '{source}' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object\n"
           " FROM read_files('{read_path}', format => 'parquet')")
 
-CHUNK_VIEW = """-- Chunk {chunk} of {chunks}: sources {first} to {last} in sources.csv order. Each source's candidate rows: its mapping over
+CHUNK_VIEW = """-- Chunk {chunk} of {chunks}: {count} {kind}-keyed sources of sources.csv rows {first} to {last}, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_{chunk} AS
 WITH awards_incoming AS (
@@ -214,15 +228,7 @@ baseline_ids AS (
     FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
 ),
 deduped AS (
-    SELECT i.* FROM awards_incoming i WHERE NOT i._ak
-    UNION ALL
-    SELECT * FROM (
-        SELECT i.* FROM awards_incoming i
-        LEFT JOIN baseline_ids bi ON bi.provenance = i._prov AND bi.priority = i.priority AND bi.id = i.id
-         AND bi.funder_id <=> i.funder_id AND bi.nk <=> lower(i.funder_award_id)
-        WHERE i._ak
-        QUALIFY row_number() OVER (PARTITION BY i._source, i.id, i.funder_id, lower(i.funder_award_id)
-            ORDER BY coalesce(xxhash64({norm_i}) = bi._h, false) DESC, xxhash64({norm_i}), to_json(i.funder), i.created_date, i.updated_date) = 1)
+{deduped}
 ),
 keyed AS (
     SELECT k.*, {i_jk} AS _jk FROM (
@@ -604,10 +610,19 @@ def branch(r):
     return '\n'.join(comments + [body]) if comments else body
 
 
+def chunks(rows):
+    """Sources in csv order: number-keyed ones in chunks of CHUNK, then award-keyed ones in chunks of their own."""
+    groups = ([r for r in rows if r['keying'] != 'award'], [r for r in rows if r['keying'] == 'award'])
+    return [g[i:i + CHUNK] for g in groups for i in range(0, len(g), CHUNK)]
+
+
 def render(rows):
+    groups = chunks(rows)
+    chunk_of = {r['source']: c for c, g in enumerate(groups, start=1) for r in g}
+    ord_of = {r['source']: n for n, r in enumerate(rows, start=1)}
     source_rows = ',\n'.join(
         f" ({n}, '{r['source']}', {r['priority']}, {r['row_floor_pct']}, "
-        f"array({', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|'))}), '{r['fetch_cadence']}', {(n - 1) // CHUNK + 1}, "
+        f"array({', '.join(i[1:] + 'L' for i in r['funder_ids'].split('|'))}), '{r['fetch_cadence']}', {chunk_of[r['source']]}, "
         f"'{r['provenance']}', {str(r['keying'] == 'award').lower()})"
         for n, r in enumerate(rows, start=1))
     frozen = [r for r in rows if r['fetch_cadence'] == 'frozen']
@@ -616,16 +631,19 @@ def render(rows):
     object_rows = '\nUNION ALL\n'.join(named + [OBJECT.format(source=r['source'], read_path=read_path(r))
                                                  for r in rows if r['fetch_cadence'] != 'frozen'])
     n = len(rows)
-    chunks = (n + CHUNK - 1) // CHUNK
     gate = gate_sql()
-    gate.update(norm_b=norm('b'), norm_i=norm('i'), b_jk=join_key('k', '_b_by_id'), i_jk=join_key('k', '_by_id'),
-                shared_incoming=shared_sql('awards_incoming', 'baseline_slice', ''),
-                shared_candidate=shared_sql('awards_candidate_{chunk}',
-                                            '(SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority)', ''))
-    views = [v.replace('awards_candidate_{chunk}', f'awards_candidate_{c}') for c, v in enumerate((CHUNK_VIEW.format(chunk=c, chunks=chunks, first=(c - 1) * CHUNK + 1, last=min(c * CHUNK, n),
-                               branches='\nUNION ALL\n'.join(branch(r) for r in rows[(c - 1) * CHUNK:c * CHUNK]), **gate)
-             for c in range(1, chunks + 1)), start=1)]
-    candidates = ' UNION ALL '.join(f'SELECT * FROM awards_candidate_{c}' for c in range(1, chunks + 1))
+    gate.update(norm_b=norm('b'), norm_i=norm('i'), b_jk=join_key('k', '_b_by_id'), i_jk=join_key('k', '_by_id'))
+    keyed = dict(shared_incoming=shared_sql('awards_incoming', 'baseline_slice', ''),
+                 shared_candidate=shared_sql('awards_candidate_{chunk}',
+                                             '(SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority)', ''),
+                 deduped=DEDUPED.format(norm_i=gate['norm_i']))
+    plain = dict(shared_incoming=NO_SHARED, shared_candidate=NO_SHARED, deduped='    SELECT i.* FROM awards_incoming i')
+    views = [CHUNK_VIEW.format(chunk=c, chunks=len(groups), count=len(g), kind=g[0]['keying'],
+                               first=ord_of[g[0]['source']], last=ord_of[g[-1]['source']],
+                               branches='\nUNION ALL\n'.join(branch(r) for r in g),
+                               **gate, **(keyed if g[0]['keying'] == 'award' else plain)).replace('awards_candidate_{chunk}', f'awards_candidate_{c}')
+             for c, g in enumerate(groups, start=1)]
+    candidates = ' UNION ALL '.join(f'SELECT * FROM awards_candidate_{c}' for c in range(1, len(groups) + 1))
     return (HEADER.format(source_rows=source_rows, object_rows=object_rows) + ''.join(views)
             + FOOTER.replace('{candidates}', candidates).replace('{count}', WORDS[n] if n < len(WORDS) else str(n)))
 

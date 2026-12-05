@@ -53,7 +53,7 @@ def test_guard_sums_the_gate_in_its_one_pass():
         assert ', '.join(f'sum({n}) {n}' for n in NAMES) in guard
         assert ', '.join(f'coalesce(c.{n}, 0) {n}' for n in NAMES) in guard
         assert 'coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched' in guard
-        assert guard.count('FROM awards_candidate_') == 2   # the one pass, and rule A's shared-number flag (award-keyed rows only)
+        assert guard.count('FROM awards_candidate_') == (1 if gen.NO_SHARED in guard else 2)   # the one pass (+ rule A's shared-number flag)
 
 
 def test_funder_change_is_an_award_id_that_moved():
