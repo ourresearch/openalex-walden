@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "notebooks" / "institutions")]
 
-from affiliation_nested_names import NESTED_PAIRS, nested_name  # noqa: E402
+from affiliation_nested_names import NESTED_KEEP, NESTED_PAIRS, _clauses, nested_name  # noqa: E402
 from utils.affiliation_matcher.nightly import _folded  # noqa: E402
 
 SBU, SBMU = 48379061, 58048189
@@ -54,6 +54,35 @@ URMIA, UMSU = 38476204, 4391767979
     ("Faculty of Veterinary Medicine, Urmia University; Urmia University of Medical Sciences", [URMIA, UMSU], [URMIA, UMSU]),
     ("Medicinal Chemistry Center, Shiraz University of Medical Sciences; Department of Chemistry, Shiraz University",
      [SHIRAZ, SUMS], [SHIRAZ, SUMS]),
+    # nested2 (5 Dec 2026): punctuation splits the folded outer name from a separate inner one (NESTED_KEEP): both kept
+    ("LPMS-ENIT Université Tunis El Manar/Université de Tunis  BP 37 Le Belvédère 1002 Tunis Tunisia", [TUNIS, MANAR],
+     [TUNIS, MANAR]),
+    ("Laboratory of Human Genetics, Faculty of Sciences Tunis El Manar, University of Tunis, Tunisia", [TUNIS, MANAR],
+     [TUNIS, MANAR]),
+    ("ENIT-Université de Tunis el Manar, Université de Tunis, Boite Postal 37, le belvédère, 1002, Tunis", [TUNIS, MANAR],
+     [TUNIS, MANAR]),
+    ("El Manar, Tunis, Universite de Tunis, Faculte des Sciences de Tunis, Tunisie", [TUNIS, MANAR], [TUNIS, MANAR]),
+    ("Tunis El Manar, University Tunis, Tunisia", [TUNIS, MANAR], [TUNIS, MANAR]),
+    ("School of Environmental Studies, China University of GeoSciences, Beijing, Wuhan, China", [CUG, CUGB], [CUG, CUGB]),
+    ("State Key Lab of Geological Processes, China University of Geosciences, Beijing and Wuhan, China", [CUG, CUGB],
+     [CUG, CUGB]),
+    ("4. School of Geography, China University of Geosciences (Beijing), Wuhan", [CUG, CUGB], [CUG, CUGB]),
+    ("1China University of Geosciences, Beijing-Wuhan, People's Republic of China", [CUG, CUGB], [CUG, CUGB]),
+    ("U. della Svizzera Italiana & SUPSI", [USI, SUPSI], [USI, SUPSI]),
+    # ... and the common forms that NESTED_KEEP must leave alone: inner dropped
+    ("Faculty of Medicine, Tunis University of Tunis El Manar, Rue Djebel Lakhdar, Tunis", [TUNIS, MANAR], [MANAR]),
+    ("Tunis El Manar University, Tunis, Tunisia", [TUNIS, MANAR], [MANAR]),
+    ("Physics Department, Sciences Faculty of Tunis, University of Tunis El, Manar 2092, Tunis", [TUNIS, MANAR], [MANAR]),
+    ("Faculty of Medicine of Tunis, University of Tunis, El Manar, Tunisia", [TUNIS, MANAR], [MANAR]),
+    ("Faculty of Medicine of Tunis, El Manar University of Tunis, Tunis, Tunisia", [TUNIS, MANAR], [MANAR]),
+    ("Institute of Geomechanics, China University of Geosciences, Beijing 100083, China", [CUG, CUGB], [CUGB]),
+    # nested2: "University of Medicine Sciences" names the medical university: inner dropped
+    ("Ophthalmic Research Center, Shahid Beheshti University of Medicine Sciences, Tehran, Iran", [SBU, SBMU], [SBMU]),
+    ("Department of Psychiatry, School of Medicine, Shiraz University of Medicine Sciences, Shiraz", [SHIRAZ, SUMS], [SUMS]),
+    # USI's alias printed as SUPSI's gloss keeps both: the fold can't tell "(SUPSI)" from "; SUPSI", a second name
+    ("Institute of Digital Technologies (MeDiTech), University of Southern Switzerland (SUPSI), Viganello", [USI, SUPSI],
+     [USI, SUPSI]),
+    ("Faculty of Informatics, University of Southern Switzerland; SUPSI, Manno", [USI, SUPSI], [USI, SUPSI]),
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
@@ -77,3 +106,13 @@ def test_pairs_well_formed():
         seen.add((inner, outer))
         for s in ("", "University", "Department of Chemistry", "Hannover", "Tehran, Iran", "Beijing"):
             assert not re.search(outer_re, _folded(s)), (inner, outer, s)
+
+
+def test_clauses():
+    assert _clauses("Tunis El Manar, University of Tunis; x/y (Beijing) , Wuhan.") == \
+        "tunis el manar , university of tunis , x , y beijing , wuhan"
+    assert _clauses("") == ""
+
+
+def test_keep_pairs_listed():
+    assert set(NESTED_KEEP) <= {(inner, outer) for inner, outer, _, _ in NESTED_PAIRS}

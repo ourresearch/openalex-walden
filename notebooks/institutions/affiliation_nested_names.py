@@ -5,6 +5,7 @@ repo root.
 import re
 
 from utils.affiliation_matcher.nightly import _folded
+from utils.affiliation_matcher.retrieve import fold
 
 # Two different institutions whose names nest: the inner one's name is a piece of the outer one's (oxjob #2595).
 # "Shahid Beheshti University of Medical Sciences" holds "Shahid Beheshti University", a different university; the
@@ -16,7 +17,7 @@ from utils.affiliation_matcher.nightly import _folded
 # same way, never by rule. Patterns run on the folded copy only (accents dropped, lower case, punctuation to single
 # spaces: "Universidad Pública de Navarra (UPNA)" -> "universidad publica de navarra upna ").
 _U = r"univ(?:ersity|ersidad|ersidade|ersite|ersita|ersitat|ersitaet)?"
-_MS = r"(?:univ(?:ersity)?\s(?:of\s)?med(?:ical)?\s(?:sci\w*|serv\w*)|med(?:ical)?\s(?:sci\w*\s)?univ(?:ersity)?)"
+_MS = r"(?:univ(?:ersity)?\s(?:of\s)?med(?:ical|icine)?\s(?:sci\w*|serv\w*)|med(?:ical)?\s(?:sci\w*\s)?univ(?:ersity)?)"
 
 
 def _iran_med(city):
@@ -64,7 +65,7 @@ NESTED_PAIRS = [
     (57201433, 15196421,
      (r"scuola\suniversitaria\sprofessionale\sdella\ssvizzera\sitaliana|\bsupsi\b|haute\secole\sspecialisee\sde\sla\ssuisse\sitalienne"
                 r"|univ(?:ersity)?\sof\sapplied\ssci\w*\s(?:and\sarts\s)?(?:of\s)?(?:southern|italian)\sswitzerland|fachhochschule\ssudschweiz"),
-     (rf"universita\sdella\ssvizzera\sitaliana|universite\sde\sla\ssuisse\sitalienne|\busi\b|\b{_U}\s(?:of\s|di\s)?lugano\b"
+     (rf"\b(?:u|{_U})\sdella\ssvizzera\sitaliana|universite\sde\sla\ssuisse\sitalienne|\busi\b|\b{_U}\s(?:of\s|di\s)?lugano\b"
                 r"|univ(?:ersity)?\sof\s(?:southern|italian)\sswitzerland|\bidsia\b|dalle\smolle")),
     # Universidad de Navarra (UNAV, Pamplona) I88155538 < Universidad Pública de Navarra (UPNA) I175051016. unavarra.es
     # is UPNA's domain, unav.es / unav.edu UNAV's.
@@ -85,20 +86,44 @@ NESTED_PAIRS = [
      (r"hochschule\shann?over|\bhs\shann?over\b|univ(?:ersity)?\sof\sapplied\ssci\w*\s(?:and\sarts\s)?(?:of\s)?hann?over"
                 r"|hann?over\suniv(?:ersity)?\sof\sapplied\ssci\w*|\bhsh\b")),
 ]
-NESTED_TAG = "nested1"  # appended to matcher_version (every row) and to decider (rows where an inner name was dropped)
+# A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
+# one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where
+# Tunis El Manar's optional trailing "universite" takes the next clause's first word and hides "Université de Tunis".
+# These patterns run on the clause copy (`_clauses`: folded, but , ; / | kept as " , ") and keep both when they match.
+# Each came from strings an outside review found and desk restored to both ids (4 Dec 2026).
+NESTED_KEEP = {
+    # a whole clause that is "University of Tunis", "Université de Tunis" or "Tunis University", the next clause not
+    # "El Manar" ("Faculty of Sciences Tunis El Manar, University of Tunis"); or "Université de Tunis" right after a
+    # separator that follows "Manar" ("Université Tunis El Manar/Université de Tunis BP 37")
+    (108714496, 63596082): rf"(?:^|,)\s?(?:{_U}\s(?:of\s|de\s)?tunis|tunis\s{_U})\s?(?:,|$)(?!\s?(?:el\s?|al\s)?manar)"
+                           rf"|manar\s,\s{_U}\s(?:of|de)\stunis\b(?!\s(?:,\s)?(?:el\s?|al\s)?manar)",
+    # "China University of Geosciences, Beijing, Wuhan": both campuses named
+    (3124059619, 3125743391): r"geosci\w*\s(?:,\s)?(?:beijing|peking)\s(?:,\s)?(?:and\s)?wuhan\b",
+}
+NESTED_TAG = "nested2"  # appended to matcher_version (every row) and to decider (rows where an inner name was dropped);
+#                         nested1 (4 Dec 2026) lacked NESTED_KEEP, "U. della Svizzera italiana" and "University of
+#                         Medicine Sciences"
+
+
+def _clauses(s):
+    """The folded string with its clause separators kept: "Tunis El Manar, University of Tunis" -> "tunis el manar ,
+    university of tunis"."""
+    t = re.sub(r"[;/|]", ",", fold(s).lower())
+    t = re.sub(r"\s*,[\s,]*", " , ", re.sub(r"[^\w,]|_", " ", t))
+    return re.sub(r"\s+", " ", t).strip()
 
 
 def nested_name(s, ids):
     """oxjob #2595: drop the inner institution of a listed nested-name pair (NESTED_PAIRS) when the chooser kept both,
-    the string names the outer one, and the inner one's name is nowhere in the string outside the outer one's. Other
-    ids pass through unchanged, in their order."""
+    the string names the outer one, and the inner one's name is nowhere in the string outside the outer one's (nor in
+    a clause NESTED_KEEP finds). Other ids pass through unchanged, in their order."""
     ids = list(ids)
     chosen = {int(i) for i in ids}
-    pairs = [(inner, outer_re, inner_re) for inner, outer, outer_re, inner_re in NESTED_PAIRS
-             if inner in chosen and outer in chosen]
+    pairs = [p for p in NESTED_PAIRS if p[0] in chosen and p[1] in chosen]
     if not pairs:
         return ids
     f = _folded(s or "")
-    drop = {inner for inner, outer_re, inner_re in pairs
-            if re.search(outer_re, f) and not re.search(inner_re, re.sub(outer_re, " # ", f))}
+    drop = {inner for inner, outer, outer_re, inner_re in pairs
+            if re.search(outer_re, f) and not re.search(inner_re, re.sub(outer_re, " # ", f))
+            and not ((inner, outer) in NESTED_KEEP and re.search(NESTED_KEEP[(inner, outer)], _clauses(s or "")))}
     return [i for i in ids if int(i) not in drop]

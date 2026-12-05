@@ -363,7 +363,7 @@ for c0 in range(0, len(strings), CHUNK):
     totals["namesake_dropped"] += sum(len(out[k][0]) - len(kept[k]) for k in range(len(S)))
     # nested_name (oxjob #2595): of a listed pair whose names nest (Shahid Beheshti University inside Shahid Beheshti
     # University of Medical Sciences, ...) the inner one goes when the string names it only inside the outer one's
-    # name. A row that lost one says so in decider ("<decider>+nested1").
+    # name. A row that lost one says so in decider ("<decider>+" + nested.NESTED_TAG, e.g. "student+nested2").
     nest = [nested.nested_name(S[k], kept[k]) for k in range(len(S))]
     totals["nested_dropped"] += sum(len(kept[k]) - len(nest[k]) for k in range(len(S)))
     rows = [(S[k], [int(i) for i in sorted(nest[k])], [],
