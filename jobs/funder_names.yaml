@@ -88,12 +88,13 @@ resources:
             notebook_path: notebooks/funders/FunderMatcherNightly
             source: GIT
             # The job must end by 21:30 UTC (the readers start at 23:00; the Awards job is at 21:30 in case the grant
-            # pipelines move there). The other steps take about 30 minutes; the matcher about 50 with these two (a load, then
-            # chunks until 45 minutes, LLM passes until 40). Names not answered tonight wait for the next night; a one-time
-            # backfill overrides both.
+            # pipelines move there). The other steps take about 30 minutes; the matcher about 70 with these two (a load, then
+            # chunks until 65 minutes, LLM passes until 60): ~18K names a night. At 45/40 it asked ~12K while ~16K new names
+            # came in (2-3 Dec), so the queue grew; more parallel calls don't help (the endpoint: 64 -> 197 names/min, 192 ->
+            # 91, 4 Dec). Names not answered tonight wait for the next night; a one-time backfill overrides both.
             base_parameters:
-              max_minutes: "45"
-              llm_deadline_min: "40"
+              max_minutes: "65"
+              llm_deadline_min: "60"
           environment_key: Default
           timeout_seconds: 21600
         - task_key: funder_resolver_numbers

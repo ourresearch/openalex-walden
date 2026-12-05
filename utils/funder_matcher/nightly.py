@@ -236,7 +236,19 @@ def _group(ix, rows, holds=None, S=None, table=None):
         it["rule_ids"] = [f for f, _ in it["ids"].most_common(5)]
         it["also"] = it["ls"].most_common(1)[0][0] if it["ls"] else None     # the commonest list string (paper text only)
         out.append(it)
-    return sorted(out, key=lambda x: (-x["mentions"], x["name_key"], x["context_key"]))
+    day = night()
+    return sorted(out, key=lambda x: (-x["mentions"], turn(day, x["name_key"]), x["name_key"], x["context_key"]))
+
+
+def night():
+    """The UTC date of the run: the queue's tie order is fixed for a day (a restart asks in the same order) and changes nightly."""
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def turn(day, name_key):
+    """Names with as many mentions take turns at the head of the queue, a new order each night. Alphabetical ties meant the names
+    from 'n' on waited while each night's new names from 'a' went first (4 Dec: 41,048 of 57,874 waiting mentions, most since 1 Dec)."""
+    return hashlib.sha1(f"{day}|{name_key}".encode()).hexdigest()
 
 
 def _drop_done(env, target, items):
@@ -257,7 +269,7 @@ def _drop_done(env, target, items):
 
 
 def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None):
-    """Printed names in the mentions table with no answer a reader would find, most mentions first. Answered (name, countries)
+    """Printed names in the mentions table with no answer a reader would find, most mentions first, ties in the night's turn(). Answered (name, countries)
     groups are dropped in SQL before the limit, so answered names never crowd out new ones (review finding 1)."""
     S = S or D.Settings()
     cols = {r["col_name"] for r in env.sql(f"DESCRIBE {T.rules}") if r.get("col_name") and not r["col_name"].startswith("#")}
@@ -279,7 +291,7 @@ wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.auth
        JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
 j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
 g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls FROM j GROUP BY k, cc)
-SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls FROM g {anti} ORDER BY g.n DESC, g.k, g.cc LIMIT {int(max_names) * 3}""")
+SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls FROM g {anti} ORDER BY g.n DESC, sha1(concat('{night()}|', g.nk)), g.k, g.cc LIMIT {int(max_names) * 3}""")
     if not groups:
         return []
     env.temp_view("fm_queue_keys", [(g["k"], list(g["cc"] or [])) for g in groups], "k STRING, cc ARRAY<STRING>")

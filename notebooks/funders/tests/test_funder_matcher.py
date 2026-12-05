@@ -61,6 +61,19 @@ def test_context_key(ix):
     assert D.context_key(ix, "NSTC", ["ZM", "TW"]) == ("TW,ZM", ["TW", "ZM"])
 
 
+def test_queue_ties_take_turns(ix, monkeypatch):
+    """Equal-count names are ordered by the night's turn, not the alphabet: the tail isn't always last, and a restart the
+    same day asks in the same order (4 Dec: n-z names waited while each night's new a-e names went first)."""
+    rows = [{"nk": f"unknown body {c}", "name": f"Unknown Body {c}", "cc": [], "n": 1, "ids": {}} for c in "abcdefghijklmnopqrstuvwxyz"]
+    rows.append({"nk": "zz most mentioned", "name": "ZZ Most Mentioned", "cc": [], "n": 5, "ids": {}})
+    order = lambda day: (monkeypatch.setattr(N, "night", lambda: day), [i["name_key"] for i in N._group(ix, rows)])[1]
+    a, again, b = order("2026-12-04"), order("2026-12-04"), order("2026-12-05")
+    assert a[0] == b[0] == "zz most mentioned"                      # more mentions still go first
+    assert a == again                                               # one order for the whole day
+    assert a != b and a[1:] != sorted(a[1:])                        # a new order each night, not alphabetical
+    assert {a[1], b[1]} != {"unknown body a"}
+
+
 def test_route_and_switches(ix):
     S = D.Settings()
     holds = {K.name_key("German Research Foundation"): "predecessor_programme_scope"}
