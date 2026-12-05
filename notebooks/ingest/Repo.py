@@ -1390,6 +1390,26 @@ def repo_parsed_cordis_deliverables():
     )
 
 
+@dlt.table(
+    name="repo_parsed_hexagon",
+    temporary=True,
+    comment="Streaming read of Hexagon (hexagonmath.org) papers using CDF (oxjob #2989)"
+)
+def repo_parsed_hexagon():
+    # oxjob #2989: Hexagon's papers, written daily by notebooks/ingest/Hexagon.py from its public works API. Raw CDF
+    # passthrough like repo_parsed_cinii_books; deletes forwarded (#881). The table's hx_* columns (Hexagon's AI-disclosure
+    # fields and subject classes) are left behind by apply_walden_schema: kept there, not published.
+    schema = spark.table("openalex.repo.hexagon_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.hexagon_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -1605,6 +1625,14 @@ def repo_enriched_cordis_deliverables():
     return df.withColumn("merge_key", F.col("merge_key").withField(
         "title_author", F.regexp_replace("native_id", "^cordis:", "cordis-deliverable:")))
 
+# oxjob #2989: Hexagon's papers, rank 2 like HAL TEI (one _sequence type for every flow); their own stream and flow (#1786).
+# Ordinary merge keys: a paper whose arXiv id passed Hexagon.py's title check binds to that arXiv paper's work, the rest go
+# through the location matcher, else mint.
+@dlt.table(name="repo_enriched_hexagon",
+           comment="Hexagon papers (oxjob #2989) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_hexagon():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_hexagon"))
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -1652,3 +1680,6 @@ dlt.create_auto_cdc_flow(source="repo_enriched_zbmath", name="repo_works_zbmath"
 
 # oxjob #2943: CORDIS project deliverables.
 dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_works_cordis_deliverables", **REPO_WORKS_CDC)
+
+# oxjob #2989: Hexagon's papers.
+dlt.create_auto_cdc_flow(source="repo_enriched_hexagon", name="repo_works_hexagon", **REPO_WORKS_CDC)
