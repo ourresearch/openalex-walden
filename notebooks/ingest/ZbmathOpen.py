@@ -26,12 +26,13 @@ from pyspark.sql.types import ArrayType, StringType, StructField, StructType
 from openalex.dlt.normalize import normalize_title_udf
 
 dbutils.widgets.text("rows_path", "")
-dbutils.widgets.text("release_date", "2026-12-05")  # the harvest's date; becomes updated_date (the CDC sequence's first term)
+dbutils.widgets.text("release_date", "")  # the harvest's date (required); becomes updated_date (the CDC sequence's first term)
 dbutils.widgets.text("target", "openalex.repo.zbmath_parsed")  # a rehearsal can write a copy (e.g. openalex.oxlane.*)
 ROWS_PATH = dbutils.widgets.get("rows_path")
 RELEASE_DATE = dbutils.widgets.get("release_date")
 TARGET = dbutils.widgets.get("target")
 assert ROWS_PATH, "rows_path is required"
+assert RELEASE_DATE, "release_date is required (the harvest's date, YYYY-MM-DD)"
 ENDPOINT_ID = "zbmath_open"
 
 # COMMAND ----------
@@ -121,12 +122,65 @@ COMMENT 'oxjob #2938: zbMATH Open bibliographic records (facts only; zbMATH API 
 TBLPROPERTIES ('delta.enableChangeDataFeed' = 'true')
 AS SELECT * FROM zbmath_new WHERE FALSE
 """)
+# COMMAND ----------
+
+# Documents OpenAlex already holds under a form its title matcher may miss (a Cyrillic or other-language title, a year off by
+# one or two: ~18% of a 40-record read of the unmatched), left out and listed with that work in {TARGET}'s _held twin. Two
+# language-independent keys: (1) a work on a source carrying one of the record's ISSNs, same volume, same first page, year
+# within 2; (2) a work whose title is zbMATH's English translation of the record's title, year within 1. A record already
+# loaded is never left out. Rehearsal on the 10K pilot (5 Dec 2026): 357 + 6 held; 13 of 14 read were the same paper (the
+# other a different paper on the same page), so a wrong hold costs one record, never a wrong merge.
+HELD = TARGET.replace("_parsed", "_held")
+spark.sql(f"""
+CREATE TABLE IF NOT EXISTS {HELD} (native_id STRING, why STRING, work_id BIGINT, held_at TIMESTAMP)
+COMMENT 'oxjob #2938: zbMATH records left out of {TARGET} because OpenAlex already holds the paper (written by ZbmathOpen.py).'
+""")
+spark.sql(f"""
+WITH r AS (
+  SELECT native_id, zb_issns, volume, first_page, year(published_date) AS y,
+         regexp_replace(lower(coalesce(zb_title_english, '')), '[^\\\\p{{L}}\\\\p{{N}}]+', '') AS te
+  FROM zbmath_new WHERE native_id NOT IN (SELECT native_id FROM {TARGET}) AND native_id NOT IN (SELECT native_id FROM {HELD})
+),
+rk AS (
+  SELECT DISTINCT r.native_id, r.volume, r.first_page, r.y, concat('https://openalex.org/S', s.id) AS sid
+  FROM (SELECT native_id, volume, first_page, y, explode(zb_issns) AS issn FROM r
+        WHERE volume IS NOT NULL AND first_page IS NOT NULL) r
+  JOIN (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i) s ON s.i = r.issn
+),
+w AS (
+  SELECT o.id, o.publication_year, o.biblio.volume AS v, o.biblio.first_page AS fp, l.source.id AS sid
+  FROM openalex.works.openalex_works o LATERAL VIEW explode(o.locations) t AS l
+  WHERE o.biblio.first_page IN (SELECT first_page FROM rk) AND o.biblio.volume IN (SELECT volume FROM rk)
+),
+by_page AS (
+  SELECT rk.native_id, min(w.id) AS work_id FROM rk JOIN w ON w.sid = rk.sid AND w.v = rk.volume AND w.fp = rk.first_page
+    AND abs(w.publication_year - rk.y) <= 2
+  GROUP BY rk.native_id
+),
+by_title AS (
+  SELECT r.native_id, min(o.id) AS work_id
+  FROM r JOIN openalex.works.openalex_works o
+    ON regexp_replace(lower(o.title), '[^\\\\p{{L}}\\\\p{{N}}]+', '') = r.te AND abs(o.publication_year - r.y) <= 1
+  WHERE length(r.te) >= 20
+  GROUP BY r.native_id
+)
+INSERT INTO {HELD}
+SELECT native_id, 'issn_volume_page', work_id, current_timestamp() FROM by_page
+UNION ALL
+SELECT native_id, 'english_title', work_id, current_timestamp() FROM by_title WHERE native_id NOT IN (SELECT native_id FROM by_page)
+""")
+display(spark.sql(f"SELECT why, count(*) n FROM {HELD} GROUP BY 1"))
+spark.table("zbmath_new").join(spark.table(HELD).select("native_id"), "native_id", "left_anti").createOrReplaceTempView("zbmath_load")
+print(f"{spark.table('zbmath_load').count():,} rows to merge after the held check")
+
+# COMMAND ----------
+
 CONTENT = [c for c in spark.table("zbmath_new").columns if c not in ("updated_date", "ingested_at")]
 _t = ", ".join(f"t.`{c}`" for c in CONTENT)
 _s = ", ".join(f"s.`{c}`" for c in CONTENT)
 spark.sql(f"""
 MERGE INTO {TARGET} t
-USING zbmath_new s ON t.native_id = s.native_id
+USING zbmath_load s ON t.native_id = s.native_id
 WHEN MATCHED AND s.updated_date >= t.updated_date
   -- every content column (all but the two timestamps), so a correction to any of them is taken; an unchanged row is left as
   -- it is, so a re-run streams nothing
