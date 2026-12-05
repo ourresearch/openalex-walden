@@ -77,9 +77,14 @@ def load(model_dir, base_dir=None):
     return m, tok, dev, meta["maxlen"]
 
 
-def p_for(student, ix, pairs, workers=8, log=None):
-    """pairs: [(key, string, inst_id)] -> {(key, inst_id): p rounded to 4 decimals}."""
+def p_for(student, ix, pairs, workers=8, log=None, cards=None):
+    """pairs: [(key, string, inst_id)] -> {(key, inst_id): p rounded to 4 decimals}.
+    cards (a cardlib.Cards, decider_mode student_v2, oxjob #2948): the card gets its ROR lines, ranked against the
+    whole string, as the f1x10 student was trained."""
     m, tok, dev, maxlen = student
-    R = [{"s": s[:1500], "c": ix.card(i)} for _, s, i in pairs]
+    if cards is None:
+        R = [{"s": s[:1500], "c": ix.card(i)} for _, s, i in pairs]
+    else:
+        R = [{"s": s[:1500], "c": cards.student_card(ix.card(i), s, i)} for _, s, i in pairs]
     P = predict(m, tok, R, dev, maxlen, log=log, workers=workers)
     return {(k, i): round(p, 4) for (k, _, i), p in zip(pairs, P)}

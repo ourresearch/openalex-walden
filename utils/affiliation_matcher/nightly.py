@@ -99,6 +99,27 @@ def write_ror_rel(spark, path):
     return len(rel)
 
 
+# decider_mode student_v2 (oxjob #2948): cardlib's institution records, one row per institution with its OpenAlex
+# lineage and associated institutions (ROR parent / child / related), as #1832 step4/pull_inst.py and #2948's A/B
+# built them. cardlib reads id, display_name, works_count, lineage and assoc.
+INST_ALL_SQL = """
+SELECT CAST(i.id AS STRING) id, i.display_name, i.works_count,
+       to_json(transform(i.lineage, l -> CAST(regexp_extract(l, 'I([0-9]+)$', 1) AS BIGINT))) AS lineage,
+       to_json(transform(i.associated_institutions, a -> named_struct(
+           'id', CAST(regexp_extract(a.id, 'I([0-9]+)$', 1) AS BIGINT), 'rel', a.relationship))) AS assoc
+FROM openalex.institutions.institutions_api i
+"""
+
+
+def write_inst_all(spark, path):
+    n = 0
+    with gzip.open(path, "wt") as f:
+        for r in spark.sql(INST_ALL_SQL).toLocalIterator():
+            f.write(json.dumps(r.asDict()) + "\n")
+            n += 1
+    return n
+
+
 def names_for_dense(ix):
     """#1363 rstudy_prep.py: every name variant as "name, city, country"."""
     out = []
@@ -318,6 +339,50 @@ def jev_strings(client, ix, batch, threads=64):
             if res:
                 got[res[0]][res[1]] = res[2]
     return {k: got[k] for k, _, ids in batch if len(got.get(k, {})) == len(ids)}
+
+
+def jev_strings_v2(client, cards, ix, batch, threads=64):
+    """decider_mode student_v2 (oxjob #2948): as jev_strings, but question v2 on cardlib's state (the card plus its ROR
+    parents, units with their own records and related organizations), on the string's first 1,500 characters, as the
+    A/B and the certified teacher asked it. cards = cardlib.Cards."""
+    from .questions_v2 import QUESTIONS_V2
+    items = [(k, s, i) for k, s, ids in batch for i in ids]
+
+    def one(x):
+        k, s, i = x
+        st = cards.state_v2(s[:1500], i, ix)
+        if st is None:
+            return None
+        r = client.decide(st, QUESTIONS_V2)
+        if r.get("ok"):
+            try:
+                return (k, i, float(r["answers"]["names_this_institution"]["noul"]))
+            except (KeyError, TypeError, ValueError):
+                return None
+        return None
+
+    got = defaultdict(dict)
+    with ThreadPoolExecutor(threads) as ex:
+        for res in ex.map(one, items):
+            if res:
+                got[res[0]][res[1]] = res[2]
+    return {k: got[k] for k, _, ids in batch if len(got.get(k, {})) == len(ids)}
+
+
+def empty_name_hit(F, s, cands, ids):
+    """decider_mode student_v2 routing (oxjob #2948 PREREG_ab2 Amendment 1, B2): the first pass kept nothing although
+    some candidate's display name or alternative name (never an acronym) is in the string on token boundaries
+    (Features.best_name's span: folded, non-word runs to one space, padded, the padded name >= 6 characters). Such a
+    string goes to the Jev tier however sure the first pass was: the student misses some plainly named institutions."""
+    if ids or not cands:
+        return False
+    low = F.norm(s)
+    for i in cands:
+        if i in F.ix.inst:
+            h = F.best_name(i, low, s)
+            if h and h[1] >= 0:
+                return True
+    return False
 
 
 def candidates(ix, ranks):

@@ -11,7 +11,11 @@
 # MAGIC strings it is unsure about, most unsure first, until `jev_deadline_min` -> Jev chooser for those. First pass is
 # MAGIC `decider_mode`: `student` = #1363's frozen decider v1.1 (cross-encoder student p + chooser with ROR relationships,
 # MAGIC 89.6% exact on test v2; Jev on 18.6% of strings at b = 0.2 lifts it to 90.4%), or `no_model` = the no-Jev chooser (82.5%; Jev
-# MAGIC on 62.9% at b = 0.05 lifts it to ≈ 89.9% on test v1). A string the deadline cuts keeps its first-pass answer.
+# MAGIC on 62.9% at b = 0.05 lifts it to ≈ 89.9% on test v1), or `student_v2` = oxjob #2948's bundle from `artifacts_v2`
+# MAGIC (student f1x10 on cards with ROR lines, a first-pass chooser held monotone in the student's p, Jev question v2 on
+# MAGIC cards with ROR parents / units / related organizations, #1832's Jev chooser; a string whose first pass is empty
+# MAGIC while a candidate's full name is in it also goes to Jev). It beat `student` in a blind A/B on unseen nightly strings
+# MAGIC (#2948 EXPLORE § 9); needs `cards=live`. A string the deadline cuts keeps its first-pass answer.
 # MAGIC
 # MAGIC Queue: lookup strings created in the last `since_days` days with no answers row, newest first (oxjob #1386, 25 Oct:
 # MAGIC oldest-first ran ≈ 13 days behind after the October backfills and 943K strings aged out of a 14-day window; newest
@@ -54,7 +58,8 @@ dbutils.widgets.text("chunk_strings", "20000", "strings per chunk (one MERGE eac
 dbutils.widgets.text("artifacts", "/Volumes/openalex/works/models/affiliation_matcher/v1", "chooser JSON + name-embedding cache")
 dbutils.widgets.text("live_works_counts", "frozen", "with cards=live: frozen = institutions in the frozen snapshot keep its works_count (the chooser's training distribution), new ones take their live count; live = every count live")
 dbutils.widgets.text("cards", "frozen", "frozen = the decider's institutions + lineage snapshot (#1363 FROZEN_DECIDER.md); live = rebuild from walden tables")
-dbutils.widgets.text("decider_mode", "student", "student = #1363 decider v1 (student p + v1 chooser) first; no_model = the no-Jev chooser first")
+dbutils.widgets.text("decider_mode", "student", "student = #1363 decider v1 (student p + v1 chooser) first; no_model = the no-Jev chooser first; student_v2 = oxjob #2948's bundle (artifacts_v2)")
+dbutils.widgets.text("artifacts_v2", "/Volumes/openalex/works/models/affiliation_matcher/v2", "decider_mode student_v2: student_f1x10/ + chooser JSONs (oxjob #2948); dense names and the base encoder still come from artifacts")
 dbutils.widgets.text("jev", "true", "false = first-pass chooser only")
 dbutils.widgets.text("jev_min_uncertainty", "", "Jev only strings unsure at this margin (#1363 hybrid b); default 0.2 for student, 0.05 for no_model")
 dbutils.widgets.text("jev_deadline_min", "12", "stop starting Jev batches after this many minutes of Jev")
@@ -83,8 +88,10 @@ VOTE_IDS_TABLE = dbutils.widgets.get("vote_ids_table").strip()
 assert VOTE_IDS in ("final", "legacy"), VOTE_IDS
 USE_JEV = dbutils.widgets.get("jev").strip().lower() == "true"
 DECIDER_MODE = dbutils.widgets.get("decider_mode").strip().lower()
-assert DECIDER_MODE in ("student", "no_model"), DECIDER_MODE
-JEV_B = float(dbutils.widgets.get("jev_min_uncertainty") or (0.2 if DECIDER_MODE == "student" else 0.05))
+assert DECIDER_MODE in ("student", "no_model", "student_v2"), DECIDER_MODE
+V2 = DECIDER_MODE == "student_v2"
+ART2 = dbutils.widgets.get("artifacts_v2").rstrip("/")
+JEV_B = float(dbutils.widgets.get("jev_min_uncertainty") or (0.05 if DECIDER_MODE == "no_model" else 0.2))
 JEV_DEADLINE_S = float(dbutils.widgets.get("jev_deadline_min")) * 60
 JEV_RPS = float(dbutils.widgets.get("jev_rps"))
 JEV_THREADS = int(dbutils.widgets.get("jev_threads"))
@@ -182,17 +189,29 @@ if EXCLUDE_TABLE:
 ix = Index(CARDS)
 # decider v1.1 (#1363 FROZEN_DECIDER.md): the student-mode choosers add ROR parent/child/related features
 F = Features(ix, LINEAGE, ror_rel=ROR_REL)
-JEV_CHOOSER = "chooser_jev_ror" if DECIDER_MODE == "student" else "chooser_jev"
-dec_jev = gbt.load_decider(f"{ART}/{JEV_CHOOSER}.json", F)
-FIRST = "chooser_me5b_full_ror" if DECIDER_MODE == "student" else "chooser_nojev"
-dec_first = gbt.load_decider(f"{ART}/{FIRST}.json", F)
-FIRST_NAME = "student" if DECIDER_MODE == "student" else "no_jev"
+cards_v2 = None
+if V2:
+    # oxjob #2948: the student's ROR lines and Jev v2's state come from institutions_api's lineage + associated
+    # institutions, rebuilt each night like the live cards
+    assert CARDS_MODE == "live", "decider_mode student_v2 needs cards=live"
+    from utils.affiliation_matcher import cardlib  # noqa: E402
+    INST_ALL = f"{WORK}/inst_all.jsonl.gz"
+    log(f"student_v2 institution records: {nm.write_inst_all(spark, INST_ALL):,}")
+    cards_v2 = cardlib.Cards(INST_ALL)
+CHOOSER_DIR = ART2 if V2 else ART
+JEV_CHOOSER = {"student": "chooser_jev_ror", "no_model": "chooser_jev", "student_v2": "chooser_jev_v2_ror"}[DECIDER_MODE]
+dec_jev = gbt.load_decider(f"{CHOOSER_DIR}/{JEV_CHOOSER}.json", F)
+FIRST = {"student": "chooser_me5b_full_ror", "no_model": "chooser_nojev", "student_v2": "chooser_f1x10m_ror"}[DECIDER_MODE]
+dec_first = gbt.load_decider(f"{CHOOSER_DIR}/{FIRST}.json", F)
+FIRST_NAME = "no_jev" if DECIDER_MODE == "no_model" else "student"
 student = None
-if DECIDER_MODE == "student":
+STUDENT_DIR = f"{ART2}/student_f1x10" if V2 else f"{ART}/student_me5b_full"
+if DECIDER_MODE != "no_model":
     from utils.affiliation_matcher import student as st  # noqa: E402
-    student = st.load(f"{ART}/student_me5b_full", base_dir=f"{ART}/base_multilingual-e5-base")
-    log(f"student loaded on {student[2]}")
-chooser_sha = hashlib.sha256(open(f"{ART}/{JEV_CHOOSER}.json", "rb").read() + open(f"{ART}/{FIRST}.json", "rb").read()).hexdigest()[:10]
+    student = st.load(STUDENT_DIR, base_dir=f"{ART}/base_multilingual-e5-base")
+    log(f"student {STUDENT_DIR} loaded on {student[2]} (maxlen {student[3]})")
+chooser_sha = hashlib.sha256(open(f"{CHOOSER_DIR}/{JEV_CHOOSER}.json", "rb").read() + open(f"{CHOOSER_DIR}/{FIRST}.json", "rb").read()
+                             + (open(f"{STUDENT_DIR}/student.json", "rb").read() if V2 else b"")).hexdigest()[:10]
 MATCHER_VERSION = f"v1/{DECIDER_MODE}/{chooser_sha}/{CARDS_MODE}" + (f"/{time.strftime('%Y-%m-%d')}" if CARDS_MODE == "live" else "") + ("/livecounts" if CARDS_MODE == "live" and dbutils.widgets.get("live_works_counts").strip().lower() == "live" else "") + ("/legacyvotes" if VOTE_IDS == "legacy" else "") + f"/{nm.NAMESAKE_TAG}/{nested.NESTED_TAG}"
 log(f"index: {len(ix.inst):,} institutions, {len(ix.variants):,} name variants; matcher_version {MATCHER_VERSION}")
 
@@ -294,7 +313,7 @@ for c0 in range(0, len(strings), CHUNK):
     # the Jev queue.
     if student is not None and S:
         t = time.time()
-        sp = st.p_for(student, ix, [(k, S[k], i) for k in range(len(S)) for i in cands[k]], workers=8)
+        sp = st.p_for(student, ix, [(k, S[k], i) for k in range(len(S)) for i in cands[k]], workers=8, cards=cards_v2)
         log(f"  student: {len(sp):,} pairs in {time.time() - t:.0f}s")
     out = {k: ([], {}, "empty_pool") for k in range(len(S)) if not cands[k]}
     todo = [k for k in range(len(S)) if cands[k]]
@@ -306,15 +325,19 @@ for c0 in range(0, len(strings), CHUNK):
     log(f"  first-pass chooser {time.time() - t:.0f}s")
 
     if jev_client is not None:
-        unsure = sorted((k for k in out if out[k][2] == FIRST_NAME and nm.uncertainty(out[k][1]) > JEV_B),
+        # student_v2 (oxjob #2948): an empty first pass with a fully named candidate goes too, in uncertainty order
+        unsure = sorted((k for k in out if out[k][2] == FIRST_NAME and (
+                             nm.uncertainty(out[k][1]) > JEV_B or (V2 and nm.empty_name_hit(F, S[k], cands[k], out[k][0])))),
                         key=lambda k: -nm.uncertainty(out[k][1]))
+        n_route = sum(1 for k in unsure if nm.uncertainty(out[k][1]) <= JEV_B)
         t = time.time()
         done_k = 0
         for b0 in range(0, len(unsure), 1000):
             if jev_used_s + (time.time() - t) >= JEV_DEADLINE_S or jev_client.usd >= MAX_USD:
                 break
             batch = [(k, S[k], cands[k]) for k in unsure[b0:b0 + 1000]]
-            got = nm.jev_strings(jev_client, ix, batch, threads=JEV_THREADS)
+            got = (nm.jev_strings_v2(jev_client, cards_v2, ix, batch, threads=JEV_THREADS) if V2
+                   else nm.jev_strings(jev_client, ix, batch, threads=JEV_THREADS))
             keys = list(got)
             for k, (ids, probs) in zip(keys, nm.decide_many(dec_jev, [(S[k], got[k], ranks[k]) for k in keys])):
                 out[k] = (ids, probs, "jev")
@@ -322,7 +345,7 @@ for c0 in range(0, len(strings), CHUNK):
             if jev_client.out_of_credit:
                 break
         jev_used_s += time.time() - t
-        log(f"  jev: {done_k:,} of {len(unsure):,} unsure strings ({len(S):,} in chunk) in {time.time() - t:.0f}s; "
+        log(f"  jev: {done_k:,} of {len(unsure):,} unsure strings ({n_route:,} by the empty-name rule; {len(S):,} in chunk) in {time.time() - t:.0f}s; "
             f"${jev_client.usd:.2f} this run; retries {jev_client.n_retry}, failures {jev_client.n_fail}")
         if jev_client.out_of_credit:
             # Loud, not fatal: failing here would hold up all of End 2 End. These strings are written with their
