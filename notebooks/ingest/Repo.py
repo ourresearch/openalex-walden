@@ -1567,16 +1567,16 @@ def repo_enriched_cinii_books():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_cinii_books"))
 
 # oxjob #2943: CORDIS project deliverables, rank 2 like HAL TEI (one _sequence type for every flow). Each record keys on its
-# own CORDIS id, never its title: deliverables name no author and their titles are generic ('Data management plan' 9,392
+# own CORDIS id, never its title: deliverables name no author and their titles are generic ('Data management plan' 9,273
 # times, 'Project website' 1,866), so a title key would park the short ones and pool the rest of one night into one work
 # (assign_work_ids mints one work per title key). Same idea as CreateLocationsWithTypes' 'openalex-series:<id>' key.
 @dlt.table(name="repo_enriched_cordis_deliverables",
            comment="CORDIS project deliverables (oxjob #2943) after repo_enriched's rules; sixth CDC source of repo_works")
 def repo_enriched_cordis_deliverables():
     df = enrich_hal_tei(dlt.read_stream("repo_parsed_cordis_deliverables"))
-    return df.withColumn("merge_key", F.struct(
-        F.col("merge_key.doi").alias("doi"), F.col("merge_key.pmid").alias("pmid"), F.col("merge_key.arxiv").alias("arxiv"),
-        F.col("native_id").alias("title_author")))   # native_id is 'cordis:<deliverable id>'
+    # 'cordis-deliverable:<id>' (31+ characters): match_locations_by_identifier mints a title key only when it is longer than 20
+    return df.withColumn("merge_key", F.col("merge_key").withField(
+        "title_author", F.regexp_replace("native_id", "^cordis:", "cordis-deliverable:")))
 
 dlt.create_streaming_table(
     name="repo_works",
