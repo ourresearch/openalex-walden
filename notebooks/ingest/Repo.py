@@ -1351,6 +1351,25 @@ def repo_parsed_cinii_books():
     )
 
 
+@dlt.table(
+    name="repo_parsed_cordis_deliverables",
+    temporary=True,
+    comment="Streaming read of CORDIS project deliverables using CDF (oxjob #2943)"
+)
+def repo_parsed_cordis_deliverables():
+    # oxjob #2943: EU project deliverables from CORDIS, written by notebooks/ingest/CordisDeliverables.py. Raw CDF passthrough
+    # like repo_parsed_cinii_books; deletes forwarded (#881).
+    schema = spark.table("openalex.repo.cordis_deliverables_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.cordis_deliverables_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -1547,6 +1566,18 @@ def repo_enriched_openaire():
 def repo_enriched_cinii_books():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_cinii_books"))
 
+# oxjob #2943: CORDIS project deliverables, rank 2 like HAL TEI (one _sequence type for every flow). Each record keys on its
+# own CORDIS id, never its title: deliverables name no author and their titles are generic ('Data management plan' 9,392
+# times, 'Project website' 1,866), so a title key would park the short ones and pool the rest of one night into one work
+# (assign_work_ids mints one work per title key). Same idea as CreateLocationsWithTypes' 'openalex-series:<id>' key.
+@dlt.table(name="repo_enriched_cordis_deliverables",
+           comment="CORDIS project deliverables (oxjob #2943) after repo_enriched's rules; sixth CDC source of repo_works")
+def repo_enriched_cordis_deliverables():
+    df = enrich_hal_tei(dlt.read_stream("repo_parsed_cordis_deliverables"))
+    return df.withColumn("merge_key", F.struct(
+        F.col("merge_key.doi").alias("doi"), F.col("merge_key.pmid").alias("pmid"), F.col("merge_key.arxiv").alias("arxiv"),
+        F.col("native_id").alias("title_author")))   # native_id is 'cordis:<deliverable id>'
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -1588,3 +1619,6 @@ dlt.create_auto_cdc_flow(source="repo_enriched_openaire", name="repo_works_opena
 
 # oxjob #2631: the fifth flow, NACSIS-CAT (CiNii Books) catalogue records.
 dlt.create_auto_cdc_flow(source="repo_enriched_cinii_books", name="repo_works_cinii_books", **REPO_WORKS_CDC)
+
+# oxjob #2943: the sixth flow, CORDIS project deliverables.
+dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_works_cordis_deliverables", **REPO_WORKS_CDC)

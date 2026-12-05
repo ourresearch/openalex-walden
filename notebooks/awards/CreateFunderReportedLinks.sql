@@ -31,6 +31,9 @@
 -- MAGIC number (HAL's full-text index, `scripts/local/hal_eu_links_to_s3.py`; #362's rule for ANR), as `cordis` or `erc` awards.
 -- MAGIC The deposit is its work by HAL location (`oai:HAL:<id>v<n>`; tier `work`, check `none`).
 -- MAGIC
+-- MAGIC **CORDIS deliverables** (oxjob #2943): the public deliverables of EU projects, loaded as works by
+-- MAGIC `notebooks/ingest/CordisDeliverables.py`, each linked to its project's `cordis` or `erc` award (tier `work`).
+-- MAGIC
 -- MAGIC **Gates, per source, before the links change:** it lists outputs and at least 99% of its grant ids are awards in raw;
 -- MAGIC its links are at least 95% and (when it holds any) at most 125% of the links it holds now. A source that fails keeps its
 -- MAGIC links, the others are written by one MERGE (deletions mirrored; a source dropped from `link_sources` loses its links),
@@ -232,21 +235,53 @@ JOIN works w ON w.hal_id = v.hal_id;
 
 -- COMMAND ----------
 
--- European projects a HAL deposit declares and its text names, as CORDIS grants (FP7, H2020, Horizon Europe outside the ERC).
+-- CORDIS's own project deliverables (oxjob #2943, notebooks/ingest/CordisDeliverables.py): each deliverable is an output of
+-- the project whose grant number its record carries (`funders[].awards`), as the work that record became. A number counts only
+-- when raw holds it as a cordis or erc award (99.99% did on 4 Dec 2026).
+CREATE OR REPLACE TEMP VIEW cordis_deliverables_listed AS
+WITH d AS (
+  SELECT DISTINCT p.native_id, trim(a) AS award_id
+  FROM openalex.repo.cordis_deliverables_parsed p LATERAL VIEW explode(p.funders) f AS fu LATERAL VIEW explode(fu.awards) x AS a
+),
+works AS (
+  SELECT DISTINCT native_id, work_id FROM openalex.works.location_work_ids
+  WHERE provenance = 'repo' AND native_id_namespace = 'cordis' AND work_id IS NOT NULL
+),
+awards AS (
+  SELECT DISTINCT provenance AS source, funder_award_id AS award_id FROM openalex.awards.openalex_awards_raw
+  WHERE provenance IN ('cordis', 'erc')
+)
+SELECT a.source, d.award_id, d.native_id AS output_key, w.work_id, 'openalex.repo.cordis_deliverables_parsed' AS object
+FROM d
+JOIN awards a ON a.award_id = d.award_id
+JOIN works w ON w.native_id = d.native_id;
+
+-- COMMAND ----------
+
+-- European projects a HAL deposit declares and its text names, and CORDIS's own project deliverables (#2943), as CORDIS grants
+-- (FP7, H2020, Horizon Europe outside the ERC).
 CREATE OR REPLACE TEMP VIEW cordis_listed AS
 SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
   CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
   CAST(NULL AS STRING) AS output_type, CAST(NULL AS ARRAY<STRING>) AS surnames, object
-FROM hal_eu_listed WHERE source = 'cordis';
+FROM hal_eu_listed WHERE source = 'cordis'
+UNION ALL
+SELECT award_id, CAST(NULL AS BIGINT), output_key, CAST(NULL AS STRING), CAST(NULL AS STRING), work_id, CAST(NULL AS STRING),
+  CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS ARRAY<STRING>), object
+FROM cordis_deliverables_listed WHERE source = 'cordis';
 
 -- COMMAND ----------
 
--- European projects a HAL deposit declares and its text names, as ERC grants.
+-- European projects a HAL deposit declares and its text names, and CORDIS's own project deliverables (#2943), as ERC grants.
 CREATE OR REPLACE TEMP VIEW erc_listed AS
 SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
   CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
   CAST(NULL AS STRING) AS output_type, CAST(NULL AS ARRAY<STRING>) AS surnames, object
-FROM hal_eu_listed WHERE source = 'erc';
+FROM hal_eu_listed WHERE source = 'erc'
+UNION ALL
+SELECT award_id, CAST(NULL AS BIGINT), output_key, CAST(NULL AS STRING), CAST(NULL AS STRING), work_id, CAST(NULL AS STRING),
+  CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS ARRAY<STRING>), object
+FROM cordis_deliverables_listed WHERE source = 'erc';
 
 -- COMMAND ----------
 
