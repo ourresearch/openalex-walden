@@ -749,6 +749,60 @@ VALUES (s.index_name, s.last_sync_started_at, s.updated_at)
 # COMMAND ----------
 
 # MAGIC %md
+# MAGIC ### Alias DOIs: other DOIs a registry gives the same publication (oxjob #2957)
+# MAGIC
+# MAGIC A registry can give one publication several DOIs: the EU Publications Office registers one per language version
+# MAGIC and format (the German PDF, the English print edition). The work keeps one record and one location per provider
+# MAGIC (its record DOI), so the other DOIs sit on no location and no work claims them above. `openalex.works.doi_aliases`
+# MAGIC lists them (alias_doi, doi = the record DOI it is another form of; bare, lowercase), and each one the id map does not
+# MAGIC already hold is added here, pointing at the work that holds its record DOI, so `/works/doi:<alias>` answers with the
+# MAGIC work (and the API's doi filter, which also reads this map). Insert-only and last in rank: a key some work claims
+# MAGIC above (a record or a work DOI) is never touched. Runs after the id map is final in both modes, so the delete paths
+# MAGIC above can't drop a fresh row; an alias row whose work churned or went away is removed there (no claimant) and
+# MAGIC re-added here, pointing at the record DOI's work now.
+# MAGIC Fail-soft: a lookup alias is not worth a night, so an error or an implausible table size skips the step with a
+# MAGIC message instead of raising. Revert: remove this cell, then
+# MAGIC `DELETE FROM openalex.works.lakebase_works_ids WHERE ext_id IN (SELECT CONCAT('https://doi.org/', alias_doi) FROM openalex.works.doi_aliases)`
+# MAGIC (no alias DOI is claimed above; a DOI that later gets its own record is claimed there and wins).
+
+# COMMAND ----------
+
+ALIAS_TABLE = "openalex.works.doi_aliases"
+ALIAS_STAGING = f"{SCHEMA}._lakebase_alias_ids_incr"
+ALIAS_MAX_ROWS = 5_000_000  # 199,745 OP aliases in Dec 2026; far more means a broken writer, not new aliases
+
+if not spark.catalog.tableExists(ALIAS_TABLE):
+    print(f"{ALIAS_TABLE} does not exist: no alias DOIs added")
+else:
+    try:
+        n_alias = spark.sql(f"SELECT COUNT(*) AS cnt FROM {ALIAS_TABLE}").collect()[0].cnt
+        if n_alias > ALIAS_MAX_ROWS:
+            print(f"ALIAS DOIS SKIPPED: {ALIAS_TABLE} has {n_alias:,} rows (> {ALIAS_MAX_ROWS:,}); check its writer")
+        else:
+            # Staged, so the INSERT reads a fixed key list; the anti-join leaves every key the map already holds alone
+            spark.sql(f"""
+                CREATE OR REPLACE TABLE {ALIAS_STAGING} AS
+                SELECT CONCAT('https://doi.org/', a.alias_doi) AS ext_id, MIN(r.work_id) AS work_id
+                FROM {ALIAS_TABLE} a
+                JOIN {IDS_TABLE} r ON r.ext_id = CONCAT('https://doi.org/', a.doi)
+                LEFT ANTI JOIN {IDS_TABLE} t ON t.ext_id = CONCAT('https://doi.org/', a.alias_doi)
+                WHERE a.alias_doi IS NOT NULL AND a.doi IS NOT NULL AND a.alias_doi <> a.doi
+                GROUP BY 1
+            """)
+            n_new = spark.sql(f"SELECT COUNT(*) AS cnt FROM {ALIAS_STAGING}").collect()[0].cnt
+            if n_new:
+                spark.sql(f"""
+                    INSERT INTO {IDS_TABLE} (ext_id, work_id, updated_at)
+                    SELECT ext_id, work_id, current_timestamp() FROM {ALIAS_STAGING}
+                """)
+            print(f"{IDS_TABLE} (alias DOIs): inserted={n_new:,} of {n_alias:,} aliases in {ALIAS_TABLE}")
+            spark.sql(f"DROP TABLE IF EXISTS {ALIAS_STAGING}")
+    except Exception as e:
+        print(f"ALIAS DOIS SKIPPED after an error (the id map is otherwise complete): {e}")
+
+# COMMAND ----------
+
+# MAGIC %md
 # MAGIC ### Report
 
 # COMMAND ----------
