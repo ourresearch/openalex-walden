@@ -21,8 +21,10 @@ resources:
           default: "60000"
         - name: max_minutes
           default: "26"
+        # oxjob #2948: student_v2 won a blind A/B on unseen nightly strings (EXPLORE § 9) and passed a timed shadow run
+        # of one real night. Revert: "student" (decider v1.1; artifacts v1 untouched), here and in the notebook's default.
         - name: decider_mode
-          default: "student"
+          default: "student_v2"
         - name: jev
           default: "true"
         - name: jev_deadline_min

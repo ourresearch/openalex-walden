@@ -3,8 +3,8 @@
 # nights bring 20K-60K new strings and backfill nights 150K-300K, so some wait on the 2023 model's ids (25 Oct 2026: 943K had
 # aged out). Daily at 10:30 CT, after End 2 End's matcher window and the 09:00 new-institutions sweep's check. `check`
 # (serverless, seconds) queues the unanswered strings since 27 Sep and picks 1 GPU shard per 150K strings (at most 6);
-# match_k runs only when k < shards. Each shard is the nightly notebook with the nightly's production settings (student
-# mode, live cards, legacy neighbour votes) into a scratch table; `apply` inserts the answers like the nightly does and
+# match_k runs only when k < shards. Each shard is the nightly notebook with the nightly's production settings (decider
+# mode student_v2 since oxjob #2948, live cards, legacy neighbour votes) into a scratch table; `apply` inserts the answers like the nightly does and
 # logs them (affiliation_matcher_backlog_log = the revert list). Worst case a day: 6 shards x 2.5 h x ~$3.8 + Jev 6 x $6
 # ≈ $93; an ordinary day is 1 shard, under 30 min. Code: notebooks/institutions/AffiliationMatcherBacklog.py.
 resources:

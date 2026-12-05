@@ -58,7 +58,9 @@ dbutils.widgets.text("chunk_strings", "20000", "strings per chunk (one MERGE eac
 dbutils.widgets.text("artifacts", "/Volumes/openalex/works/models/affiliation_matcher/v1", "chooser JSON + name-embedding cache")
 dbutils.widgets.text("live_works_counts", "frozen", "with cards=live: frozen = institutions in the frozen snapshot keep its works_count (the chooser's training distribution), new ones take their live count; live = every count live")
 dbutils.widgets.text("cards", "frozen", "frozen = the decider's institutions + lineage snapshot (#1363 FROZEN_DECIDER.md); live = rebuild from walden tables")
-dbutils.widgets.text("decider_mode", "student", "student = #1363 decider v1 (student p + v1 chooser) first; no_model = the no-Jev chooser first; student_v2 = oxjob #2948's bundle (artifacts_v2)")
+# oxjob #2948: student_v2 is the default since it won the live A/B; the backlog and the new-institutions sweep take this
+# default, the nightly job sets it as a job parameter. Revert: student (here and in affiliation_matcher_nightly.yaml).
+dbutils.widgets.text("decider_mode", "student_v2", "student_v2 = oxjob #2948's bundle (artifacts_v2); student = #1363 decider v1 (student p + v1 chooser) first; no_model = the no-Jev chooser first")
 dbutils.widgets.text("artifacts_v2", "/Volumes/openalex/works/models/affiliation_matcher/v2", "decider_mode student_v2: student_f1x10/ + chooser JSONs (oxjob #2948); dense names and the base encoder still come from artifacts")
 dbutils.widgets.text("jev", "true", "false = first-pass chooser only")
 dbutils.widgets.text("jev_min_uncertainty", "", "Jev only strings unsure at this margin (#1363 hybrid b); default 0.2 for student, 0.05 for no_model")
