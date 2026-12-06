@@ -1309,6 +1309,7 @@ united states,nsf_award_search,US,medium,project_country,"NSF: a place of perfor
 *,pcori,,medium,assumed_domestic,one constant (US) on 1272 awards; no organisation abroad seen next to it
 *,pew_biomed,,low,assumed,"one constant on every award; organisations abroad are named next to it (Cambridge, ETH Zurich, UBC)"
 *,pogo,,medium,assumed_domestic,one constant (CA) on 13 awards; no organisation abroad seen next to it
+*,polon_ncn,,medium,assumed_domestic,one constant (PL) written by the mapping beside every institution; POLON holds Polish institutions' own reports
 *,portal_fis_isciii,,medium,assumed_domestic,one constant (ES) on 8771 awards; no organisation abroad seen next to it
 *,potter_foundation_grants,,high,organisation,12 countries recorded on 540 awards
 *,prostate_cancer_uk,,medium,assumed_domestic,one constant (GB) on 137 awards; no organisation abroad seen next to it

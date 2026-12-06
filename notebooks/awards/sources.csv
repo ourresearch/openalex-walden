@@ -391,3 +391,4 @@ iati_fcdo,600,F4320330760,s3://openalex-ingest/awards/iati_fcdo/,weekly,98
 iati_sida,600,F4320307875,s3://openalex-ingest/awards/iati_sida/,weekly,98
 iati_norad,600,F4320332589|F4320310117,s3://openalex-ingest/awards/iati_norad/,weekly,98
 movember_report_cards,611,F4320310747,s3://openalex-ingest/awards/movember/movember_report_cards.parquet,frozen,98
+polon_ncn,32,F4320322511,s3://openalex-ingest/awards/ncn/polon_ncn_20261203.parquet,frozen,98

@@ -432,7 +432,8 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (389, 'iati_fcdo', 600, 98, array(4320330760L), 'weekly', 4, 'iati_fcdo', false),
  (390, 'iati_sida', 600, 98, array(4320307875L), 'weekly', 4, 'iati_sida', false),
  (391, 'iati_norad', 600, 98, array(4320332589L, 4320310117L), 'weekly', 4, 'iati_norad', false),
- (392, 'movember_report_cards', 611, 98, array(4320310747L), 'frozen', 4, 'movember_report_cards', false)
+ (392, 'movember_report_cards', 611, 98, array(4320310747L), 'frozen', 4, 'movember_report_cards', false),
+ (393, 'polon_ncn', 32, 98, array(4320322511L), 'frozen', 4, 'polon_ncn', false)
 AS t(ord, source, source_priority, row_floor_pct, funder_ids, fetch_cadence, chunk, provenance, award_keyed);
 
 -- COMMAND ----------
@@ -816,7 +817,8 @@ SELECT * FROM VALUES
  ('usaspending_nasa', 's3://openalex-ingest/awards/nasa/nasa_awards.parquet'),
  ('usaspending_doe', 's3://openalex-ingest/awards/doe/doe_awards.parquet'),
  ('usaspending_dod', 's3://openalex-ingest/awards/dod/dod_awards.parquet'),
- ('movember_report_cards', 's3://openalex-ingest/awards/movember/movember_report_cards.parquet')
+ ('movember_report_cards', 's3://openalex-ingest/awards/movember/movember_report_cards.parquet'),
+ ('polon_ncn', 's3://openalex-ingest/awards/ncn/polon_ncn_20261203.parquet')
 AS t(source, object)
 UNION ALL
 SELECT 'nsf_award_search' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
@@ -34637,7 +34639,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 5: 83 number-keyed sources of sources.csv rows 301 to 392, in order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 5: 84 number-keyed sources of sources.csv rows 301 to 393, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
@@ -45068,6 +45070,129 @@ incoming AS (
     FROM awards_transformed
 )
 SELECT * FROM incoming)
+UNION ALL
+-- NCN grants from Poland's POLON registry (polon_ncn, p32; IAMHRF item 4). One row per NCN registration number (UMO number,
+-- e.g. 2018/29/B/HS1/02676), built by scripts/local/polon_ncn_to_s3.py from RAD-on's open projects API: the English title and
+-- summary where the registry has them (else the Polish ones), dates, the PLN amount, the project leader (with ORCID) and the
+-- leader's institution. The id is the one a paper-side grant with the bare number already has (funder id and lower-case
+-- number), so such a grant keeps its id and shows the registry's record. It ranks as NCN's own data (rank 1), like ncbr from
+-- the same registry. NCN's ranking lists (ncn_ranking_lists) stay as they are.
+-- In the 3 Dec 2026 pull, 9,472 of NCN's 21,841 registry grants carry an English summary and 12,141 an English title; the file
+-- marks each text's language (title_lang, description_lang: en or pl). No text is translated.
+-- polon_ncn: priority 32, frozen fetch cadence (descriptive).
+SELECT 'polon_ncn' AS _source, 'polon_ncn' AS _prov, false AS _ak, * FROM (
+WITH polon_ncn_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/ncn/polon_ncn_20261203.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'polon_ncn')
+),
+polon_ncn_language AS (
+    -- THE SWITCH (one line; Rohan + Kyle): true = English where the registry has it, else NCN's Polish text; false = English only
+    SELECT true AS polish_when_no_english
+),
+polon_ncn_funder AS (
+    SELECT funder_id, display_name, ror_id, doi
+    FROM openalex.funders.funders
+    WHERE funder_id = 4320322511  -- Narodowe Centrum Nauki
+),
+src AS (
+    SELECT
+        trim(g.funder_award_id) AS funder_award_id,
+        CASE WHEN g.title_lang = 'en' OR (g.title_lang = 'pl' AND l.polish_when_no_english) THEN nullif(trim(g.title), '') END AS title,
+        CASE WHEN g.description_lang = 'en' OR (g.description_lang = 'pl' AND l.polish_when_no_english)
+             THEN nullif(trim(g.description), '') END AS description,
+        CASE WHEN TRY_CAST(g.amount AS DOUBLE) > 0 THEN TRY_CAST(g.amount AS DOUBLE) END AS amount,
+        TRY_TO_DATE(g.start_date_raw, 'yyyy-MM-dd') AS start_date,
+        TRY_TO_DATE(g.end_date_raw, 'yyyy-MM-dd') AS end_date,
+        nullif(trim(g.pi_given), '') AS pi_given,
+        nullif(trim(g.pi_family), '') AS pi_family,
+        CASE WHEN upper(trim(g.pi_orcid)) RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$'
+             THEN concat('https://orcid.org/', upper(trim(g.pi_orcid))) END AS pi_orcid,
+        nullif(trim(g.institution), '') AS institution,
+        nullif(trim(g.scheme), '') AS scheme
+    FROM polon_ncn_input g
+    CROSS JOIN polon_ncn_language l
+    WHERE g.funder_award_id RLIKE '^[0-9]{4}/[0-9]{2}/[A-Z]{1,2}/[A-Z]{2,3}[0-9]{1,2}/[0-9]{5}$'
+),
+awards_transformed AS (
+    SELECT
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.funder_award_id)))) % 9000000000 AS id,
+        s.title AS display_name,
+        s.description,
+        f.funder_id,
+        s.funder_award_id,
+        s.amount,
+        CASE WHEN s.amount IS NOT NULL THEN 'PLN' END AS currency,
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) AS id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) AS funder,
+        'grant' AS funding_type,
+        s.scheme AS funder_scheme,
+        'polon_ncn' AS provenance,
+        s.start_date,
+        s.end_date,
+        YEAR(s.start_date) AS start_year,
+        YEAR(s.end_date) AS end_year,
+        CASE WHEN s.pi_family IS NOT NULL OR s.institution IS NOT NULL THEN
+            struct(
+                CASE WHEN s.pi_family IS NOT NULL THEN s.pi_given END AS given_name,
+                s.pi_family AS family_name,
+                CASE WHEN s.pi_family IS NOT NULL THEN s.pi_orcid END AS orcid,
+                CAST(NULL AS DATE) AS role_start,
+                struct(
+                    s.institution AS name,
+                    CASE WHEN s.institution IS NOT NULL THEN 'Poland' END AS country,
+                    CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) AS ids
+                ) AS affiliation
+            )
+        END AS lead_investigator,
+        CAST(NULL AS STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) AS co_lead_investigator,
+        CAST(NULL AS ARRAY<STRUCT<
+            given_name:STRING, family_name:STRING, orcid:STRING, role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >>) AS investigators,
+        CAST(NULL AS STRING) AS landing_page_url,
+        CAST(NULL AS STRING) AS doi,
+        concat('https://api.openalex.org/works?filter=awards.id:G',
+               abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(s.funder_award_id)))) % 9000000000) AS works_api_url,
+        session.awards_timestamp AS created_date,
+        session.awards_timestamp AS updated_date
+    FROM src s
+    CROSS JOIN polon_ncn_funder f
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        32 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
 ),
 baseline_slice AS (
     SELECT b.*, s.award_keyed AS _ak
@@ -46739,4 +46864,4 @@ VALUES (c.id, c.display_name, c.description, c.funder_id, c.funder_award_id, c.a
 
 SELECT CASE WHEN exists(session.awards_results, r -> r.state = 'skipped')
  THEN raise_error('Skipped sources: ' || concat_ws(', ', transform(filter(session.awards_results, r -> r.state = 'skipped'), r -> r.source || ' (' || r.reason || ')')))
- ELSE 'All 392 sources written' END AS result;
+ ELSE 'All 393 sources written' END AS result;
