@@ -5,8 +5,8 @@ them: canonical JSON for a person or a reported grant, plain decimals, upper-cas
   funder_field   openalex.funders.funder_field_curations   curation_id, funder_id, property, action, value, user_id, decided_by
                  ('staff' | 'funder'), created, watch_reason
   author_award   openalex.awards.author_award_curations    curation_id, author_id, property, action, value, award_id,
-                 reported_funder_id, reported_number, reported_title, user_id, decided_by ('staff' | 'researcher', from the
-                 writer's account in the sync), created, watch_reason
+                 reported_funder_id, reported_number, reported_title, user_id, decided_by ('owner' | 'funder' | 'staff'),
+                 created, watch_reason
   upload         openalex.awards.funder_upload_awards      one row per grant of an agreed or loaded 'grants' upload, with
                  upload_agreed_at, upload_status and is_latest_upload
 
@@ -228,9 +228,9 @@ def reported_keyed_sql(t=TABLES):
 
 
 def reported_checks_sql(keyed, patterns, t=TABLES, fits_format=FITS_FORMAT):
-    """researcher_award_checks: one row per reported-grant curation. A winning add is 'checked' when one check passes: staff
-    confirmed it (the same add, written by a staff account; a funder's curator, once users-api says who wrote an author row),
-    the number fits the funder's formats (its curated patterns or
+    """researcher_award_checks: one row per reported-grant curation. A winning add is 'checked' when one check passes: the
+    funder or staff confirmed it (the same add on the same profile, written by a curator of that funder, decided_by 'funder',
+    or by staff), the number fits the funder's formats (its curated patterns or
     award_fits_format), or the number is among the grant numbers our sources read on the reporter's own works (funding
     metadata, acknowledgements, PDF grant matches, the funding links' own numbers). Otherwise 'held': private to the researcher
     and their funder until a check passes."""
