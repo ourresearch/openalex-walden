@@ -1,0 +1,56 @@
+# DOI registration agencies beyond Crossref and DataCite into openalex.ra.ra_works (oxjob #2955 M5).
+# Loads one agency's parsed table (provenance + source_table) into the shared table the Union pipeline reads as its
+# source `ra` (notebooks/ingest/UnionAllWorksIntoLocationsParsed). A run for a pilot passes doi_prefixes: it loads, and
+# deletes, only the DOIs under those prefixes. dry_run=true (the default) stages and counts, and writes nothing.
+# Manual trigger only, no schedule (an agency's daily updates schedule their own run later).
+# Revert an agency: DELETE FROM openalex.ra.ra_works WHERE provenance = '<p>' (its works leave on the next nightly).
+resources:
+  jobs:
+    Registration_Agency_Works:
+      name: Registration Agency Works
+      description: |
+        oxjob #2955 M5: loads a DOI registration agency's parsed records (mEDRA, KISTI, EU Publications Office ...)
+        into openalex.ra.ra_works, one row per (provenance, DOI), shaped like a locations_parsed row; the Union
+        pipeline reads it as one source. Notebook: notebooks/ingest/RegistrationAgencyWorks.
+      max_concurrent_runs: 1
+      parameters:
+        - name: provenance
+          default: ""
+        - name: source_table
+          default: ""
+        - name: doi_prefixes
+          default: ""
+        - name: target_table
+          default: openalex.ra.ra_works
+        - name: dry_run
+          default: "true"
+        - name: max_delete_share
+          default: "0.05"
+        - name: require_listed
+          default: "true"
+      tasks:
+        - task_key: registration_agency_works
+          timeout_seconds: 7200
+          notebook_task:
+            notebook_path: notebooks/ingest/RegistrationAgencyWorks
+            source: GIT
+            base_parameters:
+              provenance: "{{job.parameters.provenance}}"
+              source_table: "{{job.parameters.source_table}}"
+              doi_prefixes: "{{job.parameters.doi_prefixes}}"
+              target_table: "{{job.parameters.target_table}}"
+              dry_run: "{{job.parameters.dry_run}}"
+              max_delete_share: "{{job.parameters.max_delete_share}}"
+              require_listed: "{{job.parameters.require_listed}}"
+          environment_key: Default
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"  # Python 3.12: dlt_utils pins nameparser 2.1.0 (Python >= 3.11)
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
+      performance_target: STANDARD

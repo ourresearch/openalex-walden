@@ -55,7 +55,7 @@ best AS (
 chosen AS (
   SELECT l.work_id, l.provenance, l.native_id
   FROM locs l JOIN best b ON b.work_id = l.work_id AND b.priority = l.priority
-  WHERE l.gives_date AND l.provenance IN ('crossref', 'pubmed', 'datacite', 'repo')
+  WHERE l.gives_date AND l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'pubmed', 'repo')
 ),
 -- works whose date is no record's own date (a later date one record states besides its own pick, #1644's fill, #1154's
 -- RePEc year, a curation): every Crossref, PubMed, DataCite or repository record that states the date counts
@@ -68,7 +68,7 @@ needed AS (
   UNION ALL
   SELECT l.work_id, l.provenance, l.native_id, u.d
   FROM locs l JOIN unmatched u ON u.work_id = l.work_id
-  WHERE l.provenance IN ('crossref', 'pubmed', 'datacite', 'repo')
+  WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'pubmed', 'repo')
 ),
 -- each record's dates on the 1st of a month that its parser can pick as the record's date, with how much of each the
 -- record states (3 day, 2 month, 1 year, 0 unknown), read from the raw record
@@ -146,6 +146,14 @@ repo_st AS (
   SELECT native_id, d, p FROM openalex.works.repo_backfill_date_statements
   WHERE native_id IN (SELECT native_id FROM needed WHERE provenance = 'repo')
 ),
+-- oxjob #2955 (M5): the DOI registration agencies beyond Crossref and DataCite. Their parsers state how much of the
+-- date they picked the record says (date_precision in openalex.ra.ra_works); the list is walden's DOI_RA_PROVENANCES,
+-- which doi_ra_provenances.py --write keeps equal here (gen_sql.py's RA_LIST must follow it, oxjob #1709).
+ra_st AS (
+  SELECT r.provenance, r.native_id, r.published_date AS d,
+         CASE r.date_precision WHEN 'day' THEN 3 WHEN 'month' THEN 2 WHEN 'year' THEN 1 ELSE 0 END AS p
+  FROM openalex.ra.ra_works r  -- a few million rows: read whole; from_records joins them to needed
+),
 record_st AS (
   SELECT provenance, native_id, d, max(p) AS p
   FROM (
@@ -153,6 +161,7 @@ record_st AS (
     UNION ALL SELECT 'pubmed', * FROM pubmed_st
     UNION ALL SELECT 'datacite', * FROM datacite_st
     UNION ALL SELECT 'repo', * FROM repo_st
+    UNION ALL SELECT * FROM ra_st
   )
   WHERE d IS NOT NULL AND day(d) = 1
   GROUP BY ALL

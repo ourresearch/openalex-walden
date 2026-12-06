@@ -63,6 +63,7 @@ include:
   - jobs/union_all_works.yaml
   - jobs/crossref.yaml
   - jobs/crossref_components.yaml
+  - jobs/registration_agency_works.yaml
   - jobs/datacite.yaml
   - jobs/landing_page.yaml
   - jobs/pubmed.yaml

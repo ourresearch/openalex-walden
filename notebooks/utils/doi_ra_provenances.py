@@ -56,6 +56,8 @@ CROSSREF_DATACITE_ONLY = {
            "types; revisit if an RA declares such links (JaLC relation_list)"),
     "notebooks/end2end/CreateSuperLocations.ipynb": (
         1, "ra_superlocations (#2955 C2) takes the agencies other than Crossref and DataCite, which have their own arms"),
+    "notebooks/ingest/RegistrationAgencyWorks.py": (
+        1, "the agency loader (#2955 M5) refuses Crossref and DataCite, which have their own ingests"),
     "notebooks/location_matching/sql/frame.sql": (
         1, "location-matching model feature: provenance bucket the model was trained on (oxjob #1668)"),
     "notebooks/awards/nightly_grants/lib/capture_support.py": (
