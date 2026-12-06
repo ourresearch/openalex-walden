@@ -87,8 +87,10 @@ rel AS (SELECT r.u_id, r.h_id, h.type AS h_type FROM relp r
         LEFT ANTI JOIN pc ON (pc.a_id = r.u_id AND pc.b_id = r.h_id) OR (pc.a_id = r.h_id AND pc.b_id = r.u_id)
         WHERE NOT array_contains(h.lineage, concat('https://openalex.org/I', r.u_id))
           AND NOT array_contains(u.lineage, concat('https://openalex.org/I', r.h_id))),
+-- oxjob #2948 B7: rows the corpus re-decide loaded (matcher_version ...corpus1385pools...) are not new answers
 a AS (SELECT raw_affiliation_string AS s, institution_ids AS ids, scores FROM {A}
-      WHERE run_at >= current_timestamp() - make_interval(0, 0, 0, 0, {SINCE_H}, 0, 0) AND size(institution_ids) >= 1),
+      WHERE run_at >= current_timestamp() - make_interval(0, 0, 0, 0, {SINCE_H}, 0, 0) AND size(institution_ids) >= 1
+        AND matcher_version NOT LIKE '%corpus1385pools%'),
 x AS (SELECT a.s, a.ids, rel.u_id, rel.h_id, rel.h_type, array_contains(a.ids, rel.h_id) AS h_linked,
              coalesce(a.scores IS NOT NULL AND map_contains_key(a.scores, rel.h_id), false) AS h_cand
       FROM (SELECT s, ids, scores, explode(ids) AS iid FROM a) a JOIN rel ON rel.u_id = a.iid),
