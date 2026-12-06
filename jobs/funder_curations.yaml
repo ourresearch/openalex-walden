@@ -1,0 +1,64 @@
+resources:
+  jobs:
+    Funder_Curations:
+      name: Funder Curations
+      tags: {area: funding, stage: ingest}
+      description: >-
+        oxjob #3033. Funders, researchers and staff curate grant records and funder records through users-api (POST /curations),
+        and funders submit grant data (uploads). This job mirrors users-api's views (SyncFunderCurations), turns them into what
+        the night's other jobs read (FunderCurations: the funders' alternate and excluded names and grant-number formats for
+        Funder Names at 19:30; checked reported grants and loaded uploads for Nightly Grants at 00:00; descriptions for the
+        funders API; outcomes for CurationReceipts), then writes each funder's Data health, suggested claims and link sources
+        for users-api (FunderExports). Nothing the works build reads is written here, and every reader treats a missing or
+        stale table as empty or yesterday's. PAUSED until users-api's views exist (CONTRACT.md section 6).
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+      schedule:
+        # before Funder Names (19:30 UTC), which reads the curated names and formats; a run that finishes late is read the next night
+        quartz_cron_expression: 0 0 19 * * ?
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      parameters:
+        - name: guardrails_override
+          default: "false"
+      tasks:
+        - task_key: sync_funder_curations
+          notebook_task:
+            notebook_path: notebooks/funders/SyncFunderCurations
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+            base_parameters:
+              guardrails_override: "{{job.parameters.guardrails_override}}"
+          timeout_seconds: 1800
+        - task_key: funder_curations
+          depends_on:
+            - task_key: sync_funder_curations
+          notebook_task:
+            notebook_path: notebooks/funders/FunderCurations
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 2400
+        # last night's served grants and links: runs whether or not tonight's curations did
+        - task_key: funder_exports
+          depends_on:
+            - task_key: funder_curations
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/funders/FunderExports
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 3600
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true

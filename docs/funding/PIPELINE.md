@@ -13,6 +13,7 @@ reads that.
 |---|---|---|---|
 | 13:00 | Tag Pdf Awards Incremental | `notebooks/awards/TagPdfAwardsIncremental` | funder claims and grant numbers found in paper text |
 | 18:45 | Funders | `notebooks/funders/CreateOrUpdateFunders` | `openalex.funders.funder`, the funder registry |
+| 19:00 | Funder Curations (oxjob #3033; PAUSED until users-api's views exist) | `notebooks/funders/SyncFunderCurations`, `FunderCurations`, `FunderExports` | the users-api curation mirrors; curated names, formats, descriptions; checked reported grants and loaded uploads (`curated_awards_raw`); per-funder Data health, suggested claims and link sources (`openalex.curations.funder_*`) |
 | 19:30 | Funder Names | `notebooks/awards/Stage*FunderMentions`, then `notebooks/funders/FunderResolver`, `FunderMatcherNightly` | `openalex.funders.funder_mention_resolution`: one answer per funder name on a record |
 | 21:30 | Funder Claim Verdicts | `notebooks/funders/FunderClaimVerdicts` | verdicts on paper-text claims, read by the next Funder Names |
 | 21:30 | Awards | `notebooks/awards/CreateOrUpdateAwards` | `openalex.awards.openalex_awards_raw`: funders' own grant lists |
@@ -58,6 +59,16 @@ reads that.
 - Lists of the papers a funder funded: `CreateFunderReportedLinks` builds `funder_reported_links`.
   `CreateFunderReportedWorkFunders` keeps `funder_reported_work_funders`, which only adds (a funder's past claim is never
   silently removed).
+
+**Funder Curations (oxjob #3033: funders, researchers and staff fix grant and funder records).**
+- users-api's curations of funders (alternate and excluded names, grant-number formats, description, merge requests),
+  of grants (funder claim or release, facts, merges) and of a person on a grant (add or remove me, a reported grant), and
+  funders' grant uploads, mirrored nightly. The last curation wins per slot and beats every source.
+- Funder Names reads the names and formats; Nightly Grants applies the grant curations (config `curations`), with the two
+  identity steps (new grant records, merges) off until a check run passes; CurationReceipts reports each outcome.
+- The Data health tab, suggested claims and link sources are Delta tables users-api reads, as it reads curation receipts.
+- More: `notebooks/funders/curations/funder_curations.py`, `nightly_grants/lib/award_curations.py`, and the README's
+  "Grant curations".
 
 **Nightly Grants (every grant and funding claim, in one gated swap).**
 - It reads each input at a fixed table version for the whole run. The inputs are listed in `config.prod.json`.
