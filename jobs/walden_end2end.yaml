@@ -553,7 +553,10 @@ resources:
           # 17 Nov 2026 (#1642, night 11-17): 5400 -> 7200. The 4-GPU embed cluster got no AWS capacity for 29 min, the 1-GPU
           # fallback embedded 1,974,557 seats in 38 min, and this limit cut Vector_Decide 3 min in (03:58-05:28 CT), so
           # Author_Matching ran on the name cascade alone. The child job allows 9000 s.
-          timeout_seconds: 7200
+          # 6 Dec 2026 (#1642, night 12-06): 7200 -> 9000, the child's own limit. 7.7M seats (#2065's split) need ~70 min of embed
+          # plus ~50 of Pool + Decide; at 7200 the night got no vector decisions. A normal night finishes in 30-50 min, so only a
+          # giant or hung night waits longer.
+          timeout_seconds: 9000
         # Passes whether the vector matcher succeeded, failed or timed out: Author_Matching then runs on the name cascade alone.
         - task_key: Vector_Matcher_Gate
           timeout_seconds: 1200

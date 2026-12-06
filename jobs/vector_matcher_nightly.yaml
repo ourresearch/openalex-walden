@@ -21,7 +21,7 @@ resources:
         # on the shared serverless warehouse Vector_Cards sat in the overload queue and never ran on 1, 8 (HTTP 503) and 10 Oct,
         # so those nights wrote no vector assignments. Cards takes 1-4 min on a normal night, but it reads every work re-stamped since
         # the last run, so after a big re-stamp night it runs ~15 min (13 Oct: 14.3 min, 2x the files; no queue on this warehouse).
-        # A 15-min timeout killed that run at 14.9 min and the retry cost 15 more, so: 30 min, one retry. End 2 End waits 90 min.
+        # A 15-min timeout killed that run at 14.9 min and the retry cost 15 more, so: 30 min, one retry. End 2 End waits 150 min.
         - task_key: Vector_Cards
           sql_task:
             warehouse_id: a34475cc19d133a4   # vector-matcher (oxjob 1348)
@@ -45,7 +45,11 @@ resources:
           libraries:
             - pypi:
                 package: "sentence-transformers==6.2.0"
-          timeout_seconds: 3600
+          # 6 Dec 2026 (#1642, night 12-06): 3600 -> 5400. The 4-GPU embed runs ~120K seats/min after ~5 min of start-up
+          # (15 Nov: 5,178,309 seats in 43 min; 18 Nov: 2,569,874 in 22 min). #2065's split of fused Dataverse files made
+          # 7,725,092 seats on 12-06; the embed hit 60 min, the 1-GPU fallback can't finish that many, and the End 2 End cut the
+          # job at 2 h, so Author_Matching ran on the name cascade alone. 90 min embeds ~10M seats; a normal night takes 15-25 min.
+          timeout_seconds: 5400
         # g5.12xlarge on-demand capacity runs out in us-east-1 at this hour: 6 Oct (start 30 min), 12 Oct (no node after 24 min,
         # night lost), 13 Oct (start 31 min); g6.12xlarge was out too in a 13 Oct test. If Vector_Embed fails, the same embed runs
         # on one L4 (g6.4xlarge), which places easily and embeds a normal night in ~15 min (oxjob #1348). Re-runs are idempotent:
