@@ -95,6 +95,7 @@ def _soft_bind(c, view, relation, empty):
 def bind(c):
     c.curated_families = FAMILIES                         # nightly_runtime.family_receipts always counts them (rollback-safe)
     c.award_curations_ok = False
+    c.curated_raw_joined = None
     conf = cfg(c)
     if not conf:
         return
@@ -134,6 +135,7 @@ def raw_union(c, relation):
     n = c.count("curated_raw_rows", rows)
     if n:
         c.sql(f"SELECT {','.join(cols)} FROM {base} UNION ALL SELECT * FROM {rows}").createOrReplaceTempView("raw_v")
+        c.curated_raw_joined = rows                       # the audit says which curated families tonight's grants read
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -454,6 +456,9 @@ def _audit(c):
       LEFT JOIN {r}investigator_append_rows ap ON ap.curation_id=k.curation_id"""]
     # the winner each SUPERSEDED field row lost to, for the receipt's detail
     winners = f"""(SELECT stable_id,property,curation_id winner FROM {r}award_field_status WHERE not_applied IS NULL)"""
+    if getattr(c, "curated_raw_joined", None):          # one row per curated family read tonight (CurationReceipts: an upload is loaded)
+        rows.append(f"""SELECT concat('curated_raw:',provenance),'curated_rows',provenance,CAST(NULL AS BIGINT),count(*),'JOINED',
+            CAST(NULL AS STRING),CAST(NULL AS STRING) FROM {c.curated_raw_joined} GROUP BY provenance""")
     body = " UNION ALL ".join(rows)
     if getattr(c, "curated_merge_audit", None):
         body += f" UNION ALL SELECT curation_id,kind,property,award_id,stable_id,status,reason,detail FROM {c.curated_merge_audit}"

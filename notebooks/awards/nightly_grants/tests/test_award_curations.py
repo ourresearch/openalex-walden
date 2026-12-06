@@ -343,6 +343,9 @@ def test_curated_rows_join_raw_only_with_new_records_on():
         award_curations.bind(n)
         assert n.con.execute("SELECT count(*) FROM raw_v").fetchone()[0] == expect
         assert n.curated_families == ("funder_upload", "researcher")
+        award_curations.apply(n)
+        joined = n.con.execute("SELECT curation_id, status, stable_id FROM award_curation_audit WHERE kind='curated_rows'").fetchall()
+        assert joined == ([("curated_raw:funder_upload", "JOINED", 1)] if on else [])   # CurationReceipts: the upload is loaded
 
 
 def test_a_failure_is_recorded_and_never_stops_the_night():

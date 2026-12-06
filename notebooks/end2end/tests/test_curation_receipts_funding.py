@@ -85,10 +85,19 @@ def test_a_reported_grant_is_served_only_when_checked_and_served():
     assert got['r-rm'][1] == 'applied' and got['r-rm'][4] is True
 
 
+def test_an_upload_is_loaded_only_once_nightly_grants_read_its_rows():
+    loads = [('fup-1', 7, 'loaded', None, 10, 9, 1, 0, 0, None)]
+    got = run(loads=loads)
+    assert got['fup-1'][1:3] == ('held_unchecked', 'loaded_not_yet_served') and got['fup-1'][4] is False   # users-api: no change
+    got = run(loads=loads, audit=[('curated_raw:funder_upload', 'curated_rows', 'funder_upload', None, 9, 'JOINED', None, None, 'run')])
+    assert got['fup-1'][1:3] == ('applied', 'loaded') and 'curated_raw:funder_upload' not in got
+
+
 def test_funder_rows_reviews_and_uploads():
     got = run(outcomes=[('n1', 'funder_field', 'alternate_names', 1, 'applied', None, None, True),
                         ('mg', 'funder_field', 'merge_into', 1, 'held_unchecked', 'staff_review', 'https://openalex.org/F2', False)],
-              reviews=['rev'], loads=[('fup-1', 7, 'loaded', None, 10, 9, 1, 0, 0, None), ('fup-2', 7, 'failed', 'no_readable_rows', 3, 0, 3, 0, 0, None)])
+              reviews=['rev'], loads=[('fup-1', 7, 'loaded', None, 10, 9, 1, 0, 0, None), ('fup-2', 7, 'failed', 'no_readable_rows', 3, 0, 3, 0, 0, None)],
+              audit=[('curated_raw:funder_upload', 'curated_rows', 'funder_upload', None, 9, 'JOINED', None, None, 'run')])
     assert got['n1'] == ('funder_field', 'applied', None, None, True)
     assert got['mg'] == ('funder_field', 'held_unchecked', 'staff_review', 'https://openalex.org/F2', False)
     assert got['rev'] == ('award_review', 'applied', 'recorded', None, True)
