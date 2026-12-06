@@ -34,3 +34,7 @@ CREATE OR REPLACE VIEW {P}work_funders AS SELECT l.work_id, concat('https://open
         WHERE funder_id IS NOT NULL AND (status = 'served' OR (target = 'award' AND status = 'suppressed'))) l
   JOIN openalex.funders.funders f ON f.funder_id = l.funder_id
   LEFT ANTI JOIN openalex.funders.deleted_funders d ON d.funder_id = l.funder_id;
+-- oxjob #3033 grant curations (lib/award_curations.py): one row per curation the night read, swapped in by each night that
+-- applied them; created empty up front so CurationReceipts can read it before the first such night.
+CREATE TABLE IF NOT EXISTS {P}award_curation_audit (curation_id STRING, kind STRING, property STRING, award_id BIGINT, stable_id BIGINT,
+  status STRING, reason STRING, detail STRING, release_id STRING);

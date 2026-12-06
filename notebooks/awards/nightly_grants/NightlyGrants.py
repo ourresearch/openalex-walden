@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.join(PACKAGE_ROOT, "lib"))
 
 from nightly_runtime import Nightly
 import build_awards, work_awards, award_relations, award_usd, award_recipients, create_api, sync_awards, pdf_backfill, funding_links
+import award_curations
 
 spark.conf.set("spark.sql.ansi.enabled", "false")   # the deployed chain ran with ANSI off
 c = Nightly(spark, config, dbutils.widgets.get("databricks_run_id") or None)
@@ -42,6 +43,7 @@ try:
     c.bind_inputs()
     build_awards.run(c)
     work_awards.run(c)
+    award_curations.apply(c)                      # oxjob #3033: curated facts, funder, people on the served grants (never stops the night)
     links = funding_links.run(c) if config.get("funding_links") else None   # one row per funding claim; End 2 End's funders read it
     award_relations.run(c)                        # sub-award links onto awards_candidate (no work-link change)
     award_usd.run(c)                              # amount_usd + basis (start-date rate; `amount` untouched)
@@ -64,6 +66,7 @@ try:
                 o["awards"]: c.r + "awards_candidate", o["aliases"]: c.r + "aliases_candidate",
                 o["work_awards"]: c.r + "work_awards_candidate", o["api"]: c.r + "api_candidate",
                 **({config["funding_links"]["output"]: links} if links else {}),
+                **award_curations.outputs(c),
                 **({o["relations"]: c.r + "relations_candidate"} if "relations" in o else {})})
         if first:
             c.swap({o["list_audit"]: c.r + "list_audit"})

@@ -19,7 +19,8 @@
     "openalex.awards.award_relations",
     "openalex.awards.work_award_list_audit",
     "openalex.pdf.grobid_award_matches",
-    "openalex.awards.work_funding_links"
+    "openalex.awards.work_funding_links",
+    "openalex.awards.award_curation_audit"
   ],
   "outputs": {
     "awards": "openalex.awards.openalex_awards",
@@ -96,6 +97,16 @@
   "list_legs": {
     "add": [],
     "suppress": []
+  },
+  "curations": {
+    "award_field_curations": "openalex.awards.award_field_curations",
+    "author_award_curations": "openalex.awards.author_award_curations",
+    "researcher_award_checks": "openalex.awards.researcher_award_checks",
+    "curated_awards_raw": "openalex.awards.curated_awards_raw",
+    "audit_output": "openalex.awards.award_curation_audit",
+    "new_records": false,
+    "apply_merges": false,
+    "max_merges": 100
   },
   "list_bindings": "openalex.awards.award_list_bindings",
   "funding_links": {

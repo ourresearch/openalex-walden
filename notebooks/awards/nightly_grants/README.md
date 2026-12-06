@@ -77,6 +77,28 @@ night. Not a curation gap:
 `MIGRATION_PUBLIC_DOI_NO_PAPER_LINKS` (`build_awards`) refuses a public-DOI manifest pair whose loser has any live link, a
 standing curated add the same as a computed or pinned one; it is a condition on approving the manifest.
 
+## Grant curations (config `curations`, oxjob #3033; `lib/award_curations.py`)
+Funders, researchers and staff fix grant records through users-api `POST /curations`; the Funder Curations job
+(`jobs/funder_curations.yaml`, 19:00 UTC) mirrors the views and decides the checks, and this job applies them. The last
+curation wins per slot and beats every source.
+- **Facts and the funder** (`award_field_curations`, action `replace`): after `work_awards.run`, the winners are laid over the
+  served record: `funder` (an F id claims the grant, `''` releases it), `amount`, `currency`, `title`, `description`, `start_date`,
+  `end_date` (and their years), `funder_scheme`, `funding_type`, `lead_investigator` (A id or `{given_name, family_name, orcid}`).
+  The registry identity, the id and the paper links do not move; `work_awards`' award struct is rebuilt for grants whose funder
+  or title moved. An unreadable value is `INVALID` and never enters its slot.
+- **Merges** (`merge_into`): a retirement like a rule or manifest one, admitted only when it passes every retirement gate
+  first (else `HELD` with the reason). Off until `apply_merges` (after a check run).
+- **A person on a grant** (`author_award_curations` `awards` add/remove, and served reported grants): linked to the slot that
+  prints their ORCID or family name, else appended to `investigators[]`; a remove takes the profile off the award, the Award
+  Investigator Authors job's link too (`award_investigators.links_relation`).
+- **Curated grant rows** (`curated_awards_raw`): `funder_upload` (old number 3, rank 1: the funder's own data) and `researcher`
+  (old number 0, rank 4, a checked report) join `raw_v` and go through identity like every raw row. Off until `new_records`
+  (after a check run). Both families always have a receipt (0 rows on a night without any), so a grant one of them served is
+  withdrawn, never left RENUMBER.
+- One row per curation in `award_curation_audit` (published in the night's swap); CurationReceipts reads it.
+- Guarded: every error is caught and counted (`award_curations_error_*`), no check row is written, and the night runs as it
+  would without curations. Rollback: remove the `curations` block (curated-only grants then go GONE, within `gone_fuse`).
+
 ## Institution matching: country guard and affiliation-matcher answers (proposal, oxjob #1518 workstream D23)
 `sql/api_payload.sql` builds `institution_awarded` from the affiliation names on the award. Three changes:
 - **Country codes.** `country/award_country_lookup.csv` maps each source's free-text `affiliation.country` to ISO 3166-1 alpha-2

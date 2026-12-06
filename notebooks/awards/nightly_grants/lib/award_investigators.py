@@ -19,7 +19,27 @@ EMPTY_LINKS = ("SELECT CAST(NULL AS BIGINT) award_id,CAST(NULL AS STRING) slot,C
 
 
 def links_relation(c):
-    """{INVESTIGATOR_LINKS}: the served slot -> author rows, with the author as works serve it: id URL, display name, orcid."""
+    """{INVESTIGATOR_LINKS}: the served slot -> author rows, with the author as works serve it: id URL, display name, orcid.
+    With grant curations (award_curations.py, oxjob #3033) a person's add links their profile to a slot (or to the person
+    appended to investigators[]) and a remove takes their profile off the award, the job's link included. One row per slot key
+    (api_payload.sql's map key): a curated row before the job's, so the map never holds a key twice."""
+    import award_curations
+    base = base_links(c)
+    parts = award_curations.links_parts(c)
+    if not parts:
+        return base
+    curated, removed = parts
+    key = ("concat_ws('|',slot,CAST(position AS STRING),lower(trim(coalesce(family_name,''))),lower(trim(coalesce(given_name,''))),"
+           "coalesce(grant_orcid,''))")
+    return (f"SELECT award_id,slot,position,given_name,family_name,author_id,display_name,author_orcid,grant_orcid FROM ("
+            f"SELECT u.*,row_number() OVER (PARTITION BY award_id,{key} ORDER BY pri) dedupe FROM ("
+            f"SELECT x.*,1 pri FROM ({curated}) x UNION ALL "
+            f"SELECT j.*,2 FROM ({base}) j LEFT ANTI JOIN {removed} d ON d.award_id=j.award_id AND d.author_id=j.author_id) u"
+            f") WHERE dedupe=1")
+
+
+def base_links(c):
+    """The Award Investigator Authors job's links (oxjob #1847), as links_relation served them before grant curations."""
     if not c.has_extra("investigator_authors"):
         return EMPTY_LINKS
     c.require(c.has_extra("investigator_profiles"), "INVESTIGATOR_PROFILES_MISSING")

@@ -15,6 +15,7 @@ PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWI
 import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
+import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
     return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
@@ -404,10 +405,13 @@ def plan(c):
         c.artifact('retirements_manifest',f"SELECT DISTINCT loser_id old_id,target_id canonical_id,evidence_class FROM {mm}")
     # 11-23: a grant-DOI grant that is a funder's own grant under another number (same funder, same DOI) retires into it (registry_twin.py)
     twins=registry_twin.doi_twins(c,c.has_extra('migration_manifest'))
+    # oxjob #3033: a curator's merge of two of a funder's grants, admitted only when it passes every gate below (else held)
+    curated=award_curations.merge_retirements(c,twins)
     # provenance kept separately; the operational set is deduplicated on (old_id, canonical_id)
     c.artifact('retirement_sources',f"SELECT old_id,canonical_id,'RULE' source FROM {r}retirements_rule"
                +(f" UNION ALL SELECT old_id,canonical_id,'MANIFEST' FROM {r}retirements_manifest" if c.has_extra('migration_manifest') else '')
-               +f" UNION ALL SELECT old_id,canonical_id,{literal(registry_twin.DOI_TWIN_SOURCE)} FROM {twins}")
+               +f" UNION ALL SELECT old_id,canonical_id,{literal(registry_twin.DOI_TWIN_SOURCE)} FROM {twins}"
+               +(f" UNION ALL SELECT old_id,canonical_id,'CURATED_MERGE' FROM {curated}" if curated else ''))
     c.artifact('retirements',f"SELECT DISTINCT old_id,canonical_id FROM {r}retirement_sources")
     # composition: no retirement may target another retiring entity (bindings_final applies exactly one hop)
     c.zero('RETIREMENT_CHAIN',f'SELECT r.* FROM {r}retirements r JOIN {r}retirements t ON t.old_id=r.canonical_id')

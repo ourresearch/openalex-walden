@@ -255,6 +255,8 @@ class Nightly:
         sharp = ",".join(str(int(x)) for x in json.loads(self.identity_file("sharp_funders.json"))["sharp_funders"])
         if self.config.get("live_funders"):
             self.add_new_funders()
+        import award_curations                                # oxjob #3033: grant curations' inputs; curated grant rows join raw_v
+        award_curations.bind(self)                            # (config "curations"; without it nothing is bound or joined)
         self.view("crossref_records", self.artifact("crossref_records", "SELECT DOI record_doi,URL record_url,type record_type FROM crossref_grants_v"))
         self.view("datacite_records", self.artifact("datacite_records", "SELECT id record_id,attributes.types.resourceTypeGeneral resource_type FROM datacite_items_v"))
         self.view("funder_map", self.artifact("funder_map", """WITH RECURSIVE p(source_funder_id,current_id,next_id,depth) AS (
@@ -394,7 +396,12 @@ class Nightly:
             self.require(allow, "SOURCE_BASELINE_UNREADABLE: " + self.counts["_source_baseline"])
         prev_sql = prev or "(SELECT CAST(NULL AS STRING) family,CAST(NULL AS BIGINT) prev_n WHERE false)"
         complete = f"coalesce(cur_n,0)>={ratio_sql}*coalesce(prev_n,0)" if prev else "true"
-        self.view("receipts", self.artifact("receipts", f"""WITH cur AS ({raw_source_counts('raw_v', 'gtr_v', 'cur_n')}),
+        # the curated grant sources (award_curations.FAMILIES, oxjob #3033) always have a receipt, with 0 rows on a night without
+        # any: a grant one of them served last night is then withdrawn (GONE) when its rows go, never left RENUMBER
+        import award_curations
+        zero = "".join(f" UNION ALL SELECT '{f}',0" for f in award_curations.FAMILIES)
+        self.view("receipts", self.artifact("receipts", f"""WITH cur AS (SELECT family,sum(cur_n) cur_n FROM (
+              {raw_source_counts('raw_v', 'gtr_v', 'cur_n')}{zero}) u GROUP BY family),
             prev AS (SELECT family,prev_n FROM {prev_sql})
           SELECT family,coalesce(cur_n,0) observations,coalesce(prev_n,0) previous_observations,
             true success,true parser_ok,{complete} coverage_complete FROM prev FULL JOIN cur USING(family)"""))
