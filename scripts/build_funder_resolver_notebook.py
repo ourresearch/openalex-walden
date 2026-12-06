@@ -26,6 +26,16 @@ INPUTS = {'funder_mentions': S + 'funder_mentions', 'funder_mention_numbers': S 
           'funder_registry_keys': S + 'funder_registry_keys', 'funder_number_shapes': S + 'funder_number_shapes',
           'work_author_countries': S + 'funder_mention_author_countries'}
 OUTPUTS = ('funder_mention_resolution', 'funder_mention_number_resolution')
+# oxjob #3033: the funders' own names and formats (FunderCurations, the Funder Curations job at 19:00 UTC). Created empty by the
+# functions notebook, so a night before that job's first run reads nothing from them.
+CURATED = {'funder_curated_names': S + 'funder_curated_names', 'funder_curated_number_patterns': S + 'funder_curated_number_patterns',
+           'funder_mention_resolution': S + 'funder_mention_resolution', 'funder_mentions': S + 'funder_mentions',
+           'funder_mention_number_resolution': S + 'funder_mention_number_resolution'}
+CURATED_DDL = {'funder_curated_names': '(name_key STRING, raw_key STRING, funder_id BIGINT, rule STRING, decided_by STRING, curation_id STRING, created TIMESTAMP)',
+               'funder_curated_number_patterns': '(funder_id BIGINT, pattern STRING, regex STRING, shape STRING, curation_id STRING, created TIMESTAMP)'}
+EXCLUDED = f"(SELECT DISTINCT name_key, raw_key, funder_id FROM {S}funder_curated_names WHERE rule = 'excluded')"
+# a MERGE source must be one row per join key (two spellings of one excluded name share a key)
+EXCLUDED_KEYS = f"(SELECT DISTINCT name_key, funder_id FROM {S}funder_curated_names WHERE rule = 'excluded')"
 # the second pass (funder_resolver_loose.sql, v0.1-v0.5) reads the first pass's answers and writes the answer the readers read
 LOOSE_INPUTS = {'funder_resolver_loose_names': S + 'funder_resolver_loose_names', 'funder_resolver_ror_loose': S + 'funder_resolver_ror_loose',
                 'funder_resolver_name_table': S + 'funder_resolver_name_table', 'funder_resolver_lineage': S + 'funder_resolver_lineage',
@@ -82,8 +92,12 @@ def second_pass_cells(key):
         "-- Every name of every funder, and of every ROR organisation, in loose-key form (v0.1).\n"
         f"CREATE OR REPLACE TABLE {S}funder_resolver_loose_names AS SELECT DISTINCT {S}funder_loose_key(raw_key) loose_key, funder_id FROM {S}funder_resolver_names",
         f"CREATE OR REPLACE TABLE {S}funder_resolver_ror_loose AS SELECT DISTINCT {S}funder_loose_key(raw_key) loose_key, ror_key FROM {S}funder_resolver_ror_names",
-        "-- funder_resolver_name_table: exact SQL mirror of notebooks/funders/resolver/funder_name_table.csv (v0.4, model-labelled, for review)\n"
-        f"CREATE OR REPLACE TABLE {S}funder_resolver_name_table AS\n" + values(('raw_key', 'country', 'funder_id'), [(r['raw_key'], r['country'], int(r['funder_id'])) for r in table]),
+        "-- funder_resolver_name_table: exact SQL mirror of notebooks/funders/resolver/funder_name_table.csv (v0.4, model-labelled, for review),\n"
+        "-- plus each funder's own alternate names (oxjob #3033, decided_by 'funder' or 'staff' in funder_curated_names), minus its excluded ones\n"
+        f"CREATE OR REPLACE TABLE {S}funder_resolver_name_table AS\nWITH csv AS (\n" + values(('raw_key', 'country', 'funder_id'), [(r['raw_key'], r['country'], int(r['funder_id'])) for r in table])
+        + f"),\ncur AS (SELECT DISTINCT regexp_replace(raw_key, ' +', ' ') raw_key, '*' country, funder_id FROM {S}funder_curated_names WHERE rule = 'alternate')\n"
+        f"SELECT t.* FROM (SELECT * FROM csv UNION SELECT * FROM cur) t\n"
+        f"LEFT ANTI JOIN {EXCLUDED} x ON regexp_replace(x.raw_key, ' +', ' ') = t.raw_key AND x.funder_id = t.funder_id",
         "-- funder_programme_parents: exact SQL mirror of notebooks/funders/resolver/funder_programme_parents.csv (v0.5)\n"
         f"CREATE OR REPLACE TABLE {S}funder_programme_parents AS\n" + values(('funder_id', 'parent_ror'), [(int(r['funder_id']), r['parent_ror']) for r in progs]),
         "-- ROR parent links: ROR's parent rows and its mirrored child rows (ROR lists some links on one side only).\n"
@@ -141,7 +155,9 @@ def build():
         "WITH n AS (SELECT coalesce(merge_into_id,funder_id) funder_id, nm, (merge_into_id IS NULL AND nm=display_name) is_display FROM openalex.funders.funders\n"
         " LATERAL VIEW explode(array_union(array(display_name),coalesce(from_json(alternate_titles,'array<string>'),array()))) x AS nm),\n"
         "d AS (SELECT DISTINCT funder_id, nm, is_display FROM n WHERE nm IS NOT NULL AND trim(nm)<>''),\n"
-        f"k AS (SELECT {key('nm')} name_key, lower(trim(nm)) raw_key, funder_id, is_display FROM d)\n"
+        f"k AS (SELECT {key('nm')} name_key, lower(trim(nm)) raw_key, funder_id, is_display FROM d\n"
+        "-- oxjob #3033: a funder's own alternate names (Funder Curations), as listed names that are not its display name\n"
+        f" UNION ALL SELECT name_key, raw_key, funder_id, false FROM {S}funder_curated_names WHERE rule = 'alternate')\n"
         f"SELECT k.name_key, k.raw_key, k.funder_id, max(k.is_display) is_display FROM k JOIN {S}funder_resolver_catalogue c ON c.funder_id=k.funder_id\n"
         "WHERE k.name_key<>'' GROUP BY 1,2,3",
         f"CREATE OR REPLACE TABLE {S}funder_resolver_ror_names AS\n"
@@ -166,6 +182,11 @@ def build():
         f"SELECT rule, name_key raw_key, {key('name_key')} name_key, funder_id FROM openalex.funders.funder_name_lookup\n"
         "WHERE catalogue_signature = (SELECT concat(count(*), char(58), cast(sum(cast(xxhash64(funder_id,display_name,alternate_titles,ror_id,doi,crossref_id,merge_into_id) AS DECIMAL(38,0))) AS STRING)) FROM openalex.funders.funders)",
         f"SELECT assert_true(count(*)>0,'Funder resolver: the signed name lookup does not match the live catalogue') FROM {S}funder_resolver_lookup",
+        "-- oxjob #3033: a name a funder excluded leaves its names (from our records or ROR, never its display name) and today's lookup\n"
+        f"MERGE INTO {S}funder_resolver_names t USING {EXCLUDED_KEYS} x ON t.name_key = x.name_key AND t.funder_id = x.funder_id AND NOT t.is_display\n"
+        "WHEN MATCHED THEN DELETE",
+        f"MERGE INTO {S}funder_resolver_lookup t USING {EXCLUDED_KEYS} x ON t.name_key = x.name_key AND t.funder_id = x.funder_id\n"
+        "WHEN MATCHED THEN DELETE",
         "-- Numbers in funders' own records, keyed as the Nightly keys them.\n"
         f"CREATE OR REPLACE TABLE {S}funder_registry_keys AS\n"
         "SELECT DISTINCT funder_id, openalex.awards.award_norm_key(funder_id, funder_award_id, 'registry') award_key\n"
@@ -215,7 +236,16 @@ def build():
         f" AND (SELECT count(*) FROM {S}funder_mention_resolution)=(SELECT count(*) FROM {S}funder_resolver_rules)"
         f" AND NOT EXISTS (SELECT 1 FROM {S}funder_resolver_rules r LEFT ANTI JOIN {S}funder_mention_resolution f ON f.mention_id = r.mention_id),"
         "'Funder resolver numbers: the final answers are not this run (FunderMatcherNightly did not write them)')",
-    ] + step_tables(first_numbers, {'funder_mention_resolution': S + 'funder_mention_resolution'}) + [
+    ] + step_tables((F / 'resolver' / 'funder_curations_names.sql').read_text(), CURATED) + [
+        "-- oxjob #3033: a name the funder excluded never links it, whatever rule, table or model pick answered it\n"
+        f"MERGE INTO {S}funder_mention_resolution t USING {S}funder_resolver_step_fc_excluded_mentions s ON t.mention_id = s.mention_id\n"
+        "WHEN MATCHED THEN UPDATE SET t.funder_id = NULL, t.hold_reason = 'excluded_by_funder', t.resolution_path = 'excluded by the funder'",
+    ] + step_tables(first_numbers, {'funder_mention_resolution': S + 'funder_mention_resolution'}) + step_tables(
+        (F / 'resolver' / 'funder_curations_numbers.sql').read_text(), CURATED) + [
+        "-- oxjob #3033: a cross-listed number that fits one funder's own format on the record is that funder's\n"
+        f"MERGE INTO {S}funder_mention_number_resolution t USING {S}funder_resolver_step_fc_pattern_numbers s\n"
+        "ON t.mention_id = s.mention_id AND t.award_id = s.award_id\n"
+        "WHEN MATCHED THEN UPDATE SET t.kept = true, t.reason = 'fits the funder''s own format'",
         f"SELECT source, coalesce(resolution_path,'unresolved') resolution_path, coalesce(hold_reason,'-') hold_reason, count(*) mentions\nFROM {S}funder_mention_resolution GROUP BY 1,2,3 ORDER BY 1, mentions DESC",
     ]
     # the key functions the stage notebooks call (and the number steps' format check), before anything else runs: on a first
@@ -232,7 +262,8 @@ def build():
         f"CREATE TABLE IF NOT EXISTS {S}funder_mentions (mention_id STRING, source STRING, record_id STRING, work_id BIGINT,\n"
         " funder_name STRING, name_key STRING, leaf_key STRING, deposit_ror STRING, forward BOOLEAN) USING delta PARTITIONED BY (source)",
         f"CREATE TABLE IF NOT EXISTS {S}funder_mention_numbers (mention_id STRING, source STRING, award_id STRING) USING delta PARTITIONED BY (source)",
-    ]
+    ] + [f"-- oxjob #3033: written by the Funder Curations job; empty until its first run\nCREATE TABLE IF NOT EXISTS {S}{t} {ddl}"
+         for t, ddl in CURATED_DDL.items()]
     nb = lambda cs: '-- Databricks notebook source\n' + '\n\n-- COMMAND ----------\n\n'.join(cs) + '\n'
     return nb(cells), nb(numbers), nb(functions)
 

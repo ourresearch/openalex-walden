@@ -12,6 +12,22 @@ SELECT assert_true((SELECT count(*) FROM openalex.funders.funder_mention_resolut
 
 -- COMMAND ----------
 
+CREATE OR REPLACE TABLE openalex.funders.funder_resolver_step_fc_excluded_mentions AS
+SELECT DISTINCT r.mention_id
+FROM openalex.funders.funder_mention_resolution r
+JOIN openalex.funders.funder_mentions m ON m.mention_id = r.mention_id
+JOIN (SELECT DISTINCT name_key, funder_id FROM openalex.funders.funder_curated_names WHERE rule = 'excluded') x
+  ON x.funder_id = r.funder_id AND (x.name_key = m.name_key OR x.name_key = m.leaf_key)
+WHERE r.funder_id IS NOT NULL
+
+-- COMMAND ----------
+
+-- oxjob #3033: a name the funder excluded never links it, whatever rule, table or model pick answered it
+MERGE INTO openalex.funders.funder_mention_resolution t USING openalex.funders.funder_resolver_step_fc_excluded_mentions s ON t.mention_id = s.mention_id
+WHEN MATCHED THEN UPDATE SET t.funder_id = NULL, t.hold_reason = 'excluded_by_funder', t.resolution_path = 'excluded by the funder'
+
+-- COMMAND ----------
+
 CREATE OR REPLACE TABLE openalex.funders.funder_resolver_step_fr_record_funders AS
 SELECT r.mention_id, r.source, r.record_id, r.funder_id, r.hold_reason, coalesce(c.family_id, concat('name:', m.name_key)) lister
 FROM openalex.funders.funder_mention_resolution r
@@ -95,6 +111,31 @@ LEFT JOIN openalex.funders.funder_resolver_step_fr_number_evidence e ON e.source
 LEFT JOIN owned o ON o.source = w.source AND o.record_id = w.record_id AND o.num = lower(trim(n.award_id))
 LEFT JOIN openalex.funders.funder_resolver_step_fr_number_shape_owner so ON so.source = w.source AND so.record_id = w.record_id AND so.num = lower(trim(n.award_id))
 WHERE w.funder_id IS NOT NULL AND w.hold_reason IS NULL
+
+-- COMMAND ----------
+
+CREATE OR REPLACE TABLE openalex.funders.funder_resolver_step_fc_pattern_numbers AS
+WITH held AS (
+ SELECT n.mention_id, n.award_id, n.funder_id, m.source, m.record_id, lower(trim(n.award_id)) num
+ FROM openalex.funders.funder_mention_number_resolution n JOIN openalex.funders.funder_mentions m ON m.mention_id = n.mention_id
+ WHERE NOT n.kept AND n.reason = 'held: cross-listed'),
+rec AS (SELECT DISTINCT source, record_id, funder_id FROM openalex.funders.funder_mention_resolution WHERE funder_id IS NOT NULL),
+fits AS (
+ SELECT DISTINCT h.source, h.record_id, h.num, p.funder_id
+ FROM held h
+ JOIN rec ON rec.source = h.source AND rec.record_id = h.record_id
+ JOIN openalex.funders.funder_curated_number_patterns p ON p.funder_id = rec.funder_id
+ WHERE regexp_like(upper(trim(h.award_id)), p.regex)),
+one AS (SELECT source, record_id, num, max(funder_id) funder_id FROM fits GROUP BY source, record_id, num HAVING count(DISTINCT funder_id) = 1)
+SELECT DISTINCT h.mention_id, h.award_id
+FROM held h JOIN one o ON o.source = h.source AND o.record_id = h.record_id AND o.num = h.num AND o.funder_id = h.funder_id
+
+-- COMMAND ----------
+
+-- oxjob #3033: a cross-listed number that fits one funder's own format on the record is that funder's
+MERGE INTO openalex.funders.funder_mention_number_resolution t USING openalex.funders.funder_resolver_step_fc_pattern_numbers s
+ON t.mention_id = s.mention_id AND t.award_id = s.award_id
+WHEN MATCHED THEN UPDATE SET t.kept = true, t.reason = 'fits the funder''s own format'
 
 -- COMMAND ----------
 

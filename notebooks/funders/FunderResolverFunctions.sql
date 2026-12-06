@@ -315,3 +315,13 @@ CREATE TABLE IF NOT EXISTS openalex.funders.funder_mentions (mention_id STRING, 
 -- COMMAND ----------
 
 CREATE TABLE IF NOT EXISTS openalex.funders.funder_mention_numbers (mention_id STRING, source STRING, award_id STRING) USING delta PARTITIONED BY (source)
+
+-- COMMAND ----------
+
+-- oxjob #3033: written by the Funder Curations job; empty until its first run
+CREATE TABLE IF NOT EXISTS openalex.funders.funder_curated_names (name_key STRING, raw_key STRING, funder_id BIGINT, rule STRING, decided_by STRING, curation_id STRING, created TIMESTAMP)
+
+-- COMMAND ----------
+
+-- oxjob #3033: written by the Funder Curations job; empty until its first run
+CREATE TABLE IF NOT EXISTS openalex.funders.funder_curated_number_patterns (funder_id BIGINT, pattern STRING, regex STRING, shape STRING, curation_id STRING, created TIMESTAMP)

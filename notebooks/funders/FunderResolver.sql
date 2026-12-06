@@ -41,7 +41,9 @@ CREATE OR REPLACE TABLE openalex.funders.funder_resolver_own_names AS
 WITH n AS (SELECT coalesce(merge_into_id,funder_id) funder_id, nm, (merge_into_id IS NULL AND nm=display_name) is_display FROM openalex.funders.funders
  LATERAL VIEW explode(array_union(array(display_name),coalesce(from_json(alternate_titles,'array<string>'),array()))) x AS nm),
 d AS (SELECT DISTINCT funder_id, nm, is_display FROM n WHERE nm IS NOT NULL AND trim(nm)<>''),
-k AS (SELECT openalex.funders.funder_name_key(nm) name_key, lower(trim(nm)) raw_key, funder_id, is_display FROM d)
+k AS (SELECT openalex.funders.funder_name_key(nm) name_key, lower(trim(nm)) raw_key, funder_id, is_display FROM d
+-- oxjob #3033: a funder's own alternate names (Funder Curations), as listed names that are not its display name
+ UNION ALL SELECT name_key, raw_key, funder_id, false FROM openalex.funders.funder_curated_names WHERE rule = 'alternate')
 SELECT k.name_key, k.raw_key, k.funder_id, max(k.is_display) is_display FROM k JOIN openalex.funders.funder_resolver_catalogue c ON c.funder_id=k.funder_id
 WHERE k.name_key<>'' GROUP BY 1,2,3
 
@@ -210,6 +212,17 @@ WHERE catalogue_signature = (SELECT concat(count(*), char(58), cast(sum(cast(xxh
 -- COMMAND ----------
 
 SELECT assert_true(count(*)>0,'Funder resolver: the signed name lookup does not match the live catalogue') FROM openalex.funders.funder_resolver_lookup
+
+-- COMMAND ----------
+
+-- oxjob #3033: a name a funder excluded leaves its names (from our records or ROR, never its display name) and today's lookup
+MERGE INTO openalex.funders.funder_resolver_names t USING (SELECT DISTINCT name_key, funder_id FROM openalex.funders.funder_curated_names WHERE rule = 'excluded') x ON t.name_key = x.name_key AND t.funder_id = x.funder_id AND NOT t.is_display
+WHEN MATCHED THEN DELETE
+
+-- COMMAND ----------
+
+MERGE INTO openalex.funders.funder_resolver_lookup t USING (SELECT DISTINCT name_key, funder_id FROM openalex.funders.funder_curated_names WHERE rule = 'excluded') x ON t.name_key = x.name_key AND t.funder_id = x.funder_id
+WHEN MATCHED THEN DELETE
 
 -- COMMAND ----------
 
@@ -858,8 +871,10 @@ CREATE OR REPLACE TABLE openalex.funders.funder_resolver_ror_loose AS SELECT DIS
 
 -- COMMAND ----------
 
--- funder_resolver_name_table: exact SQL mirror of notebooks/funders/resolver/funder_name_table.csv (v0.4, model-labelled, for review)
+-- funder_resolver_name_table: exact SQL mirror of notebooks/funders/resolver/funder_name_table.csv (v0.4, model-labelled, for review),
+-- plus each funder's own alternate names (oxjob #3033, decided_by 'funder' or 'staff' in funder_curated_names), minus its excluded ones
 CREATE OR REPLACE TABLE openalex.funders.funder_resolver_name_table AS
+WITH csv AS (
 SELECT decode(unhex(raw_key),'UTF-8') raw_key, decode(unhex(country),'UTF-8') country, funder_id FROM VALUES
  ('6e69636864206e696820686873','2a',4320337611),
  ('696e7472616d7572616c206e696820686873','2a',4320332161),
@@ -1187,7 +1202,10 @@ SELECT decode(unhex(raw_key),'UTF-8') raw_key, decode(unhex(country),'UTF-8') co
  ('6d696e6973747279206f662068696768657220656475636174696f6e20616e6420736369656e7469666963207265736561726368','4547',4320321147),
  ('726e6964','2a',4320330762),
  ('706f6c697368206e6174696f6e616c20736369656e63652063656e746572','2a',4320322511)
-AS t(raw_key, country, funder_id)
+AS t(raw_key, country, funder_id)),
+cur AS (SELECT DISTINCT regexp_replace(raw_key, ' +', ' ') raw_key, '*' country, funder_id FROM openalex.funders.funder_curated_names WHERE rule = 'alternate')
+SELECT t.* FROM (SELECT * FROM csv UNION SELECT * FROM cur) t
+LEFT ANTI JOIN (SELECT DISTINCT name_key, raw_key, funder_id FROM openalex.funders.funder_curated_names WHERE rule = 'excluded') x ON regexp_replace(x.raw_key, ' +', ' ') = t.raw_key AND x.funder_id = t.funder_id
 
 -- COMMAND ----------
 
