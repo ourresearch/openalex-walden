@@ -127,7 +127,7 @@ AS SELECT * FROM zbmath_new WHERE FALSE
 # Documents OpenAlex already holds under a form its title matcher may miss (a Cyrillic or other-language title, a year off by
 # one or two: ~18% of a 40-record read of the unmatched), left out and listed with that work in {TARGET}'s _held twin. Two
 # language-independent keys: (1) a work on a source carrying one of the record's ISSNs, same volume, same first page, year
-# within 2; (2) a work whose title is zbMATH's English translation of the record's title, year within 1. A record already
+# within 2, same issue when both name one; (2) a work whose title is zbMATH's English translation of the record's title, year within 1. A record already
 # loaded is never left out. Rehearsal on the 10K pilot (5 Dec 2026): 357 + 6 held; 13 of 14 read were the same paper (the
 # other a different paper on the same page), so a wrong hold costs one record, never a wrong merge.
 HELD = TARGET.replace("_parsed", "_held")
@@ -137,24 +137,26 @@ COMMENT 'oxjob #2938: zbMATH records left out of {TARGET} because OpenAlex alrea
 """)
 spark.sql(f"""
 WITH r AS (
-  SELECT native_id, zb_issns, volume, first_page, year(published_date) AS y,
+  SELECT native_id, zb_issns, volume, issue, first_page, year(published_date) AS y,
          regexp_replace(lower(coalesce(zb_title_english, '')), '[^\\\\p{{L}}\\\\p{{N}}]+', '') AS te
   FROM zbmath_new WHERE native_id NOT IN (SELECT native_id FROM {TARGET}) AND native_id NOT IN (SELECT native_id FROM {HELD})
 ),
 rk AS (
-  SELECT DISTINCT r.native_id, r.volume, r.first_page, r.y, concat('https://openalex.org/S', s.id) AS sid
-  FROM (SELECT native_id, volume, first_page, y, explode(zb_issns) AS issn FROM r
+  SELECT DISTINCT r.native_id, r.volume, r.issue, r.first_page, r.y, concat('https://openalex.org/S', s.id) AS sid
+  FROM (SELECT native_id, volume, issue, first_page, y, explode(zb_issns) AS issn FROM r
         WHERE volume IS NOT NULL AND first_page IS NOT NULL) r
   JOIN (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i) s ON s.i = r.issn
 ),
 w AS (
-  SELECT o.id, o.publication_year, o.biblio.volume AS v, o.biblio.first_page AS fp, l.source.id AS sid
+  SELECT o.id, o.publication_year, o.biblio.volume AS v, o.biblio.issue AS iss, o.biblio.first_page AS fp, l.source.id AS sid
   FROM openalex.works.openalex_works o LATERAL VIEW explode(o.locations) t AS l
   WHERE o.biblio.first_page IN (SELECT first_page FROM rk) AND o.biblio.volume IN (SELECT volume FROM rk)
 ),
 by_page AS (
   SELECT rk.native_id, min(w.id) AS work_id FROM rk JOIN w ON w.sid = rk.sid AND w.v = rk.volume AND w.fp = rk.first_page
     AND abs(w.publication_year - rk.y) <= 2
+    -- the issue too when both name one: a journal paginated per issue repeats first pages within a volume (pilot gate, 6 Dec)
+    AND (rk.issue IS NULL OR w.iss IS NULL OR trim(w.iss) = trim(rk.issue))
   GROUP BY rk.native_id
 ),
 by_title AS (
@@ -189,6 +191,49 @@ WHEN MATCHED AND s.updated_date >= t.updated_date
 WHEN NOT MATCHED THEN INSERT *
 """)
 print(spark.sql(f"SELECT count(*) AS n FROM {TARGET}").first().n, "rows in", TARGET)
+
+# COMMAND ----------
+
+# Translation twins (pilot gate, 6 Dec 2026): a translation is its own work, linked to its original, never merged with it.
+# zbMATH files a translated paper under one journal of a pair (a Russian journal and its English cover-to-cover translation)
+# and the location matcher bound 33 of the pilot's 107 such records to the other journal's work. Each loaded record in a
+# journal of a pair (openalex.repo.zbmath_translation_pairs: ISSN -> partner ISSN, mined from zbMATH's own "translation in /
+# translation from" notes by oxjob 2938 work/translation_pairs.py) whose twin is already a work in the partner journal (same
+# volume, years within 1, the same title or the same first author's family name) is listed here; the matcher's zbMATH veto
+# (notebooks/location_matching/sql/decisions.sql) mints instead of binding it to that work. Also the seed for translation links.
+TWINS = TARGET.replace("_parsed", "_translation_twins")
+spark.sql(f"""
+CREATE TABLE IF NOT EXISTS {TWINS} (native_id STRING, twin_work_id BIGINT, found_at TIMESTAMP)
+COMMENT 'oxjob #2938: zbMATH records whose translation (or original) is already a work in the partner journal; the location matcher never binds a record to its twin (written by ZbmathOpen.py).'
+""")
+spark.sql(f"""
+WITH s AS (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i),
+r AS (
+  SELECT p.native_id, p.volume, year(p.published_date) AS y,
+    regexp_replace(lower(translate(coalesce(p.zb_title_english, p.title), 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿ', 'aaaaaaceeeeiiiinooooouuuuyy')), '[^a-z0-9]', '') AS t,
+    regexp_replace(lower(translate(get(p.authors, 0).family, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿĭ', 'aaaaaaceeeeiiiinooooouuuuyyi')), '[^a-z]', '') AS fam,
+    e.issn
+  FROM {TARGET} p LATERAL VIEW explode(p.zb_issns) e AS issn
+  WHERE p.volume IS NOT NULL AND p.native_id IN (SELECT native_id FROM zbmath_load)
+    AND p.native_id NOT IN (SELECT native_id FROM {TWINS})
+),
+rp AS (SELECT DISTINCT r.native_id, r.volume, r.y, r.t, r.fam, s.id AS partner_src
+       FROM r JOIN openalex.repo.zbmath_translation_pairs tp ON tp.issn = r.issn JOIN s ON s.i = tp.partner_issn),
+w AS (
+  SELECT w.id, w.publication_year AS y, w.biblio.volume AS volume,
+    CAST(regexp_extract(w.primary_location.source.id, '([0-9]+)$', 1) AS BIGINT) AS src,
+    regexp_replace(lower(translate(w.title, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿ', 'aaaaaaceeeeiiiinooooouuuuyy')), '[^a-z0-9]', '') AS t,
+    regexp_replace(lower(translate(get(w.authorships, 0).author.display_name, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿĭ', 'aaaaaaceeeeiiiinooooouuuuyyi')), '[^a-z]', '') AS a1
+  FROM openalex.works.openalex_works w
+  WHERE CAST(regexp_extract(w.primary_location.source.id, '([0-9]+)$', 1) AS BIGINT) IN (SELECT DISTINCT partner_src FROM rp)
+)
+INSERT INTO {TWINS}
+SELECT rp.native_id, w.id, current_timestamp()
+FROM rp JOIN w ON w.src = rp.partner_src AND w.volume = rp.volume AND abs(w.y - rp.y) <= 1
+WHERE (w.t = rp.t AND length(rp.t) >= 12) OR (length(rp.fam) >= 3 AND w.a1 LIKE concat('%', rp.fam))
+GROUP BY rp.native_id, w.id
+""")
+display(spark.sql(f"SELECT count(*) AS twin_rows, count(DISTINCT native_id) AS records FROM {TWINS}"))
 display(spark.sql(f"""SELECT raw_native_type, count(*) n, count_if(exists(ids, x -> x.namespace = 'doi')) with_doi,
   count_if(size(authors) = 0) no_authors, count(source_name) with_serial, min(published_date) first, max(published_date) last
   FROM {TARGET} GROUP BY 1 ORDER BY 2 DESC"""))
