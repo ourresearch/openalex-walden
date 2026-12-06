@@ -115,13 +115,19 @@ def raw_union(c, relation):
     base = f"{v['relation']} VERSION AS OF {int(v['version'])}" if "version" in v else v.get("copied_to")
     if not base:
         return
-    cols = list(c.sql("SELECT * FROM raw_v LIMIT 0").columns)
+    shape = c.sql("SELECT * FROM raw_v LIMIT 0")
+    cols = list(shape.columns)
     have = set(c.sql("SELECT * FROM curated_awards_raw_v LIMIT 0").columns)
-    if not set(cols) <= have:
-        c.counts["curated_raw_skipped"] = "columns missing: " + ",".join(sorted(set(cols) - have))
+    # a raw column the curated rows don't carry (one a loader added) is a typed NULL; one whose type we can't read skips the union
+    types = {f.name: f.dataType.simpleString() for f in shape.schema.fields} if hasattr(shape, "schema") else {}
+    missing = [x for x in cols if x not in have]
+    if [x for x in missing if x not in types]:
+        c.counts["curated_raw_skipped"] = "columns missing: " + ",".join(missing)
         return
+    c.counts["curated_raw_null_columns"] = missing
+    pick = ",".join(x if x in have else f"CAST(NULL AS {types[x]}) {x}" for x in cols)
     fam = " OR ".join(f"(provenance={literal(p)} AND priority={n})" for p, n in PRIORITY.items())
-    rows = c.artifact("curated_raw_rows", f"""SELECT {','.join(cols)} FROM curated_awards_raw_v
+    rows = c.artifact("curated_raw_rows", f"""SELECT {pick} FROM curated_awards_raw_v
       WHERE ({fam}) AND id IS NOT NULL AND funder_id IS NOT NULL AND nullif(trim(funder_award_id),'') IS NOT NULL
         AND funder_id IN (SELECT funder_id FROM funders_v)""")
     n = c.count("curated_raw_rows", rows)
@@ -159,22 +165,31 @@ def _merges(c, twins, on, cap):
       SELECT k.*,{WINNER.format(key='coalesce(k.loser_id,k.award_id)', moved='(k.loser_id<>k.award_id)')} rn FROM k""")
     c.artifact("curated_merge_cand", f"""SELECT m.* FROM {r}curated_merge_rows m
       WHERE m.rn=1 AND m.target_raw IS NOT NULL AND m.loser_status='ACTIVE' AND m.target_status='ACTIVE' AND m.loser_id<>m.target_id""")
+    # each candidate's first failing retirement gate (plain joins: one row per candidate). Chains are judged among the requests
+    # that pass every other gate: one whose kept record is itself merging waits a night (it then resolves to the chain's end);
+    # the others never wait for it.
     c.artifact("curated_merge_held", f"""WITH cand AS (SELECT * FROM {r}curated_merge_cand),
-      reasons AS (
-        SELECT curation_id,'merged_record_not_active' reason FROM cand m WHERE NOT EXISTS (SELECT 1 FROM {r}entities_allocated e
-          WHERE e.stable_id=m.loser_id AND e.status='ACTIVE') OR NOT EXISTS (SELECT 1 FROM {r}bindings b WHERE b.stable_id=m.loser_id)
-        UNION ALL SELECT curation_id,'kept_record_not_active' FROM cand m WHERE NOT EXISTS (SELECT 1 FROM {r}entities_allocated e
-          WHERE e.stable_id=m.target_id AND e.status='ACTIVE') OR NOT EXISTS (SELECT 1 FROM {r}bindings b WHERE b.stable_id=m.target_id)
-        UNION ALL SELECT curation_id,'already_retiring' FROM cand m WHERE m.loser_id IN (SELECT old_id FROM {r}curated_merge_others)
-        UNION ALL SELECT curation_id,'kept_record_retiring' FROM cand m WHERE m.target_id IN (SELECT old_id FROM {r}curated_merge_others)
-          OR m.target_id IN (SELECT loser_id FROM cand)
-        UNION ALL SELECT curation_id,'other_records_merge_into_it' FROM cand m WHERE m.loser_id IN (SELECT canonical_id FROM {r}curated_merge_others)
-          OR m.loser_id IN (SELECT target_id FROM cand)
-        UNION ALL SELECT m.curation_id,'different_funder' FROM cand m LEFT JOIN {r}ownership_plan a ON a.stable_id=m.loser_id
-          LEFT JOIN {r}ownership_plan b ON b.stable_id=m.target_id WHERE a.funder_id IS NULL OR NOT (a.funder_id <=> b.funder_id)
-        UNION ALL SELECT curation_id,'kept_record_not_a_funder_record' FROM cand m WHERE NOT EXISTS (SELECT 1 FROM {r}resolved_observations o
-          WHERE o.stable_id=m.target_id AND o.is_direct))
-      SELECT curation_id,min(reason) reason FROM reasons GROUP BY curation_id""")
+      act AS (SELECT DISTINCT stable_id FROM {r}entities_allocated WHERE status='ACTIVE'),
+      bound AS (SELECT DISTINCT stable_id FROM {r}bindings),
+      direct AS (SELECT DISTINCT stable_id FROM {r}resolved_observations WHERE is_direct),
+      old AS (SELECT DISTINCT old_id id FROM {r}curated_merge_others),
+      kept AS (SELECT DISTINCT canonical_id id FROM {r}curated_merge_others),
+      g AS (SELECT m.curation_id,m.loser_id,m.target_id,
+          CASE WHEN la.stable_id IS NULL OR lb.stable_id IS NULL THEN 'merged_record_not_active'
+               WHEN ta.stable_id IS NULL OR tb.stable_id IS NULL THEN 'kept_record_not_active'
+               WHEN o1.id IS NOT NULL THEN 'already_retiring' WHEN o2.id IS NOT NULL THEN 'kept_record_retiring'
+               WHEN k1.id IS NOT NULL THEN 'other_records_merge_into_it'
+               WHEN a.funder_id IS NULL OR NOT (a.funder_id <=> b.funder_id) THEN 'different_funder'
+               WHEN d.stable_id IS NULL THEN 'kept_record_not_a_funder_record' END reason
+        FROM cand m
+        LEFT JOIN act la ON la.stable_id=m.loser_id LEFT JOIN bound lb ON lb.stable_id=m.loser_id
+        LEFT JOIN act ta ON ta.stable_id=m.target_id LEFT JOIN bound tb ON tb.stable_id=m.target_id
+        LEFT JOIN old o1 ON o1.id=m.loser_id LEFT JOIN old o2 ON o2.id=m.target_id LEFT JOIN kept k1 ON k1.id=m.loser_id
+        LEFT JOIN {r}ownership_plan a ON a.stable_id=m.loser_id LEFT JOIN {r}ownership_plan b ON b.stable_id=m.target_id
+        LEFT JOIN direct d ON d.stable_id=m.target_id),
+      passing AS (SELECT * FROM g WHERE reason IS NULL),
+      chained AS (SELECT p.curation_id,'kept_record_retiring' reason FROM passing p WHERE p.target_id IN (SELECT loser_id FROM passing))
+      SELECT curation_id,reason FROM g WHERE reason IS NOT NULL UNION ALL SELECT curation_id,reason FROM chained""")
     # the oldest requests first; a held one never takes a place under the cap
     c.artifact("curated_merges_ranked", f"""SELECT m.*,h.reason held_reason,
         CASE WHEN h.reason IS NULL THEN {'NULL' if on else "'merges_off'"} END off_reason,

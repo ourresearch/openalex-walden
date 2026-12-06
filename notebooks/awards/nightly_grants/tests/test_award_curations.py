@@ -263,6 +263,31 @@ def test_a_merge_is_admitted_only_when_it_passes_the_retirement_gates():
     assert au["done"][2] == "ALREADY_MERGED"
 
 
+def test_a_merge_that_would_chain_or_collide_with_another_retirement_is_held():
+    n = Night()
+    n.con.execute("INSERT INTO retirements_rule VALUES (100, 107)")              # 100 retires by the rule tonight
+    n.field("chain_a", 104, "merge_into", "https://openalex.org/G107", 1)
+    n.field("chain_b", 103, "merge_into", "https://openalex.org/G104", 1)        # into a record that is itself merging
+    n.field("rule", 100, "merge_into", "https://openalex.org/G104", 1)
+    n.run()
+    au = n.audit()
+    assert au["chain_b"][2:4] == ("HELD", "kept_record_retiring")     # waits a night: 104 then resolves to 107
+    assert au["chain_a"][2] == "MERGED"
+    assert au["rule"][2:4] == ("HELD", "already_retiring")
+    assert n.con.execute(f"SELECT * FROM {n.merged}").fetchall() == [(104, 107)]
+
+
+def test_a_request_never_waits_behind_one_that_cannot_pass():
+    n = Night()
+    n.con.execute("UPDATE ownership_plan SET funder_id=2 WHERE stable_id=103")   # 103 and 105 are F2's; 107 is F1's
+    n.field("blocked", 103, "merge_into", "https://openalex.org/G105", 1)
+    n.field("never", 105, "merge_into", "https://openalex.org/G107", 1)       # can never pass: another funder
+    n.run()
+    au = n.audit()
+    assert au["never"][2:4] == ("HELD", "different_funder")
+    assert au["blocked"][2] == "MERGED"                                        # not held behind it
+
+
 def test_merges_are_held_while_off():
     n = Night(conf=dict(ON, apply_merges=False))
     n.field("ok", 104, "merge_into", "https://openalex.org/G107", 1)
