@@ -97,7 +97,8 @@ curation wins per slot and beats every source.
   withdrawn, never left RENUMBER.
 - One row per curation in `award_curation_audit` (published in the night's swap); CurationReceipts reads it.
 - Guarded: every error is caught and counted (`award_curations_error_*`), no check row is written, and the night runs as it
-  would without curations. Rollback: remove the `curations` block (curated-only grants then go GONE, within `gone_fuse`).
+  would without curations. Master switch `curations.enabled` (false in prod): off, none of this runs and the night's SQL is
+  main's. Turning each switch on, the check runs and rollback: `docs/funding/FUNDER-CURATIONS-ROLLOUT.md`.
 
 ## Institution matching: country guard and affiliation-matcher answers (proposal, oxjob #1518 workstream D23)
 `sql/api_payload.sql` builds `institution_awarded` from the affiliation names on the award. Three changes:

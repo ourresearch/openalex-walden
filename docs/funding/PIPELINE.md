@@ -67,6 +67,7 @@ reads that.
 - Funder Names reads the names and formats; Nightly Grants applies the grant curations (config `curations`), with the two
   identity steps (new grant records, merges) off until a check run passes; CurationReceipts reports each outcome.
 - The Data health tab, suggested claims and link sources are Delta tables users-api reads, as it reads curation receipts.
+- Every change to an existing job is behind a switch, off in prod until its check has run: `FUNDER-CURATIONS-ROLLOUT.md`.
 - More: `notebooks/funders/curations/funder_curations.py`, `nightly_grants/lib/award_curations.py`, and the README's
   "Grant curations".
 
