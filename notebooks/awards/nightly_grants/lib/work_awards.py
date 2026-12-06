@@ -181,6 +181,8 @@ def run(c):
     registry_twin.link_conservation(c)
     import funder_twin
     funder_twin.link_conservation(c)
+    import title_lead_twin
+    title_lead_twin.link_conservation(c)
     nih_fold.link_conservation(c)
     funder_moved.link_conservation(c)
     funded_outputs(c)

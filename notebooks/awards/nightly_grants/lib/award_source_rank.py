@@ -49,10 +49,14 @@ AGGREGATORS = (
     ("prefix", "openaire_", "OpenAIRE copy of a funder's grants"),
     ("prefix", "dimensions_", "Dimensions copy of a funder's grants"),
 )
-# A source that is one funder's own data and another funder's copy: (how to match the provenance, text, funder_id, why).
+# A source that, for one funder, gives way to a fuller list of the same grants (rank 3 for that funder only): another
+# funder's copy, or the funder's own shorter list. (how to match the provenance, text, funder_id, why).
 COPIES_FOR_FUNDER = (
     ("exact", "gateway_to_research", 4320335087,
      "Innovate UK's grants: GtR holds a copy, Innovate UK's own list (innovate_uk) wins (Rohan 23 Nov: 32,283 grants)"),
+    ("exact", "ncn_ranking_lists", 4320322511,
+     "NCN's ranking lists (call results: title, lead, amount, made-up ids): where a project is also in Poland's POLON registry "
+     "(polon_ncn: number, summary, dates) and the two are one grant (title_lead_twin.py), the registry record wins (oxjob #2014)"),
 )
 # Not decided (19 Nov), left at rank 1 until Rohan or Kyle says otherwise; the dev run measures what moving each to rank 3 changes:
 UNDECIDED = (

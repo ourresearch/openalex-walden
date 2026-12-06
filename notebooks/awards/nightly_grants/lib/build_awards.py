@@ -8,6 +8,7 @@ PUBLIC_DOI_CLASS='PUBLIC_DOI_EQUALS_TARGET_DOI'
 # punctuation/case (e.g. 'HL-079457' vs 'HL079457'). Both are public, so the loser is allowed to be public.
 PUBLIC_SHELL_CLASS='PUBLIC_SHELL_SAME_NUMBER'
 import funder_twin   # 12-03: paper-side copies of a grant retired into the funder's own record (funder_twin.py)
+import title_lead_twin   # 12-03: a funder's call-result record retired into the full record of the same project (title_lead_twin.py)
 import award_source_rank   # 11-19: the one rank table for grant sources (rank 1 = highest)
 import registry_twin   # 11-10: funder-feed records twinned by the funder's Crossref deposits (registry_twin.py)
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
@@ -357,7 +358,7 @@ def plan(c):
         # SHELL_TO_SERVED_SHELL_SAME_NUMBER: shell loser -> target that is served today (pinned awards) but has no direct observation.
         DOI_CLASS,SHELL_CLASS='DOI_EQUALS_TARGET_DOI','SHELL_TO_SERVED_SHELL_SAME_NUMBER'
         doi_classes=f"({literal(DOI_CLASS)},{literal(PUBLIC_DOI_CLASS)})"
-        c.zero('MIGRATION_EVIDENCE_CLASS',f"SELECT * FROM {mm} WHERE NOT COALESCE(evidence_class IN ('EXACT_FUNDER_NUMBER_SINGLE_TARGET_AGREEING',{literal(DOI_CLASS)},{literal(SHELL_CLASS)}) OR evidence_class IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES))+funder_moved.classes(c))},false)")
+        c.zero('MIGRATION_EVIDENCE_CLASS',f"SELECT * FROM {mm} WHERE NOT COALESCE(evidence_class IN ('EXACT_FUNDER_NUMBER_SINGLE_TARGET_AGREEING',{literal(DOI_CLASS)},{literal(SHELL_CLASS)}) OR evidence_class IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,title_lead_twin.with_class(c,PUBLIC_TWIN_CLASSES)))+funder_moved.classes(c))},false)")
         # op23: the manifest is idempotent. A pair whose loser is ALREADY REDIRECTED (by an earlier release, accepted or dev-abandoned after
         # APPLYING) is 'applied': it must already resolve to the manifest target (else MIGRATION_APPLIED_MISMATCH) and is excluded from the
         # loser/target gates and from this release's retirements. Only 'pending' pairs are retired here.
@@ -371,9 +372,10 @@ def plan(c):
         mm=registry_twin.filter(c,mm)   # registry-twin pairs failing their proof are held (registry_twin.py)
         mm=funder_twin.filter(c,mm)   # paper-side copies into the funder's record: held pairs never reach the gates (funder_twin.py)
         mm=funder_moved.filter(c,mm)   # funder-moved pairs failing their proof are held (funder_moved.py)
+        mm=title_lead_twin.filter(c,mm)   # call-result records into the project's full record: held pairs never reach the gates
         # loser: allocated by a registry release (origin NEW, id >= 9e9), never published, an ACTIVE entity, bound in this release, no NATIVE key
         c.zero('MIGRATION_LOSER_NEVER_PUBLIC',f"""SELECT m.* FROM {mm} m LEFT JOIN {r}entities_allocated e ON e.stable_id=m.loser_id
-          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,PUBLIC_TWIN_CLASSES))+funder_moved.classes(c))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
+          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,title_lead_twin.with_class(c,PUBLIC_TWIN_CLASSES)))+funder_moved.classes(c))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
         c.zero('MIGRATION_LOSER_ACTIVE_ENTITY',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}entities_allocated e ON e.stable_id=m.loser_id AND e.status='ACTIVE'")
         c.zero('MIGRATION_LOSER_BOUND',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}bindings b ON b.stable_id=m.loser_id")
         c.zero('MIGRATION_LOSER_NO_NATIVE',f"SELECT m.* FROM {mm} m JOIN {p}award_keys k ON k.stable_id=m.loser_id AND k.key_type='NATIVE' WHERE m.evidence_class NOT IN ({literal(DOI_CLASS)},{literal(PUBLIC_DOI_CLASS)},{literal(uk_lineage.LINEAGE_TWIN_CLASS)}){nih_fold.native_loser_exempt(c,'m')}")

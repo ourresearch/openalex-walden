@@ -53,7 +53,8 @@ def test_registry_ranks_as_ncn_own_data_like_ncbr():
     finally:
         sys.path.pop(0)
     assert r.rank('polon_ncn', 32, 4320322511) == 1   # NCN's projects as the registry holds them: the funder's own data, like ncbr
-    assert r.rank('ncn_ranking_lists', 32, 4320322511) == 1   # NCN's own ranking lists stay the funder's own data
+    assert r.rank('ncn_ranking_lists', 32, 4320322511) == 3   # the ranking lists give way to the registry (title_lead_twin.py)
+    assert r.rank('ncn_ranking_lists', 32, 4320322650) == 1   # only for NCN
 
 
 def test_country_is_a_usable_constant_for_this_source():
