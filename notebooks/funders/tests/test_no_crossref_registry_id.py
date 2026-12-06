@@ -75,6 +75,7 @@ ALLOW = {
     "notebooks/parsing/parse_work_references.ipynb": (3, "E1", "a cited DOI starting 10.13039/ is not a cited work; "
                                                       "D8: doi_owner_live's crossref_id is the live work holding a DOI's Crossref record, not a funder's (#1161)"),
     "notebooks/end2end/CreateLocationsMapped.ipynb": (1, "E5", "a location's DOI starting 10.13039/ is not the work's DOI"),
+    "notebooks/end2end/match_locations_by_identifier.sql": (2, "E5", "a location's DOI starting 10.13039/ is not the work's DOI (#1161 Guard O)"),
     "notebooks/awards/AwardNormKey.sql": (6, "E3", "strips a leading FUNDREF label from grant strings; a grant string that is a funder DOI is no grant"),
     "notebooks/awards/TagPdfAwardsIncremental.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
     "notebooks/awards/BackfillPdfAwardMatches.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
