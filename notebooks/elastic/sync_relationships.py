@@ -8,7 +8,9 @@
 # notebooks/end2end/CreateWorkParents, review (oxjob #2481, rows of work_links built from
 # work_review_links), and the three pull notices retraction, withdrawal and removal (oxjob #2264, rows of work_links
 # built from work_pull_notice_links), and translation (oxjob #2536, rows of work_links built from
-# work_translation_links), and summary (oxjob #2535, rows of work_links built from work_summary_links). This notebook only describes and counts them; the API's /links serves the links themselves.
+# work_translation_links), and summary (oxjob #2535, rows of work_links built from work_summary_links), and
+# formalization (oxjob #2997, rows of work_links built from work_formalization_links). This notebook only describes and
+# counts them; the API's /links serves the links themselves.
 # It writes the same records to two indexes: work-relationships-v1 (ids https://openalex.org/relationships/<slug>,
 # served at /relationships) and link-types-v1 (ids https://openalex.org/link-types/<slug>, served at /link-types).
 # /relationships redirects to /link-types after the notice period (oxjob #2481); then the first index can go.
@@ -86,6 +88,16 @@ VOCAB = [
      "The work summarizes another work: it gives a condensed account of that work's content, separate from the work's "
      "own abstract, by its authors or anyone else (an abstracting service's abstract, a digest entry, a research "
      "highlight, a plain-language summary, an agent's summary)."),
+    # oxjob #2997: a formalization of another work is its own work (Lean code, an Isabelle theory...), credited to
+    # whoever made it, linked to the work it formalizes. The border cases (that job's page, section 12): in = by an AI or
+    # a person, whole or part, statements only, one that finds the work wrong, the authors' own; out = a simulation
+    # matched to figures or a re-run of code (replication, reproduction), a formal proof of a problem the work only posed
+    # (citation), an executable paper's own code, claims extracted into a graph.
+    ("formalization", "Formalization",
+     "The work is a formalization of another work: it states some of that work's content (its theorems, proofs, models "
+     "or specifications) in a formal language built for machine checking, such as a proof assistant, an automated "
+     "prover or a model checker, or it presents such a formalization as its main contribution. The link records that "
+     "relation. It does not say how much is covered, whether the checking succeeded, or whether either work is right."),
 ]
 
 # oxjob #2724: the part-of values retired on 7 Dec 2026. A row is published only while works still carry the value
@@ -238,6 +250,17 @@ STANDARD_TERMS = {
         ("schema.org", "isBasedOn", "https://schema.org/isBasedOn", "broad"),
         ("Wikidata", "P144", "https://www.wikidata.org/wiki/Property:P144", "broad"),
     ],
+    # oxjob #2997: formalization.yaml (the metadata file AI-math labs and Lean projects put beside a formalization)
+    # names this relation from the formalization to its source; its spec gives no definitions, so close, not exact. No
+    # registry has a formalization relation, so their generic derivation terms are broader.
+    "formalization": [
+        ("formalization.yaml", "formalizes", "https://github.com/mathlib-initiative/formalization.yaml", "close"),
+        ("formalization.yaml", "adapts", "https://github.com/mathlib-initiative/formalization.yaml", "close"),
+        ("DataCite", "IsDerivedFrom", _DATACITE_DOCS + "#isderivedfrom", "broad"),
+        ("Crossref", "isDerivedFrom", _CROSSREF[2], "broad"),
+        ("schema.org", "isBasedOn", "https://schema.org/isBasedOn", "broad"),
+        ("PROV", "wasDerivedFrom", "http://www.w3.org/ns/prov#wasDerivedFrom", "broad"),
+    ],
 }
 assert set(STANDARD_TERMS) == {v[0] for v in VOCAB + RETIRED}, "every relationship, retired ones too, lists its standard terms"
 MATCH_LEVELS = ("exact", "close", "broad", "narrow", "related")
@@ -312,10 +335,15 @@ spark.createDataFrame(
     "standard_terms ARRAY<STRUCT<vocabulary: STRING, term: STRING, url: STRING, match: STRING>>",
 ).createOrReplaceTempView("work_relationship_vocab")
 
+# formalization (oxjob #2997): the works that formalize another work, from the same links table.
+formalization_sql = """
+    SELECT 'formalization' AS slug, COUNT(DISTINCT origin_work_id) AS works_count
+    FROM openalex.works.work_links WHERE relationship = 'formalization'"""
+
 spark.sql(f"""
 CREATE OR REPLACE TABLE {TABLE} AS
 WITH counts AS ({counts_sql} UNION ALL {citation_sql} UNION ALL {review_sql} UNION ALL {pull_notice_sql}
-                UNION ALL {translation_sql} UNION ALL {summary_sql})
+                UNION ALL {translation_sql} UNION ALL {summary_sql} UNION ALL {formalization_sql})
 SELECT
     CONCAT('https://openalex.org/relationships/', v.slug) AS id,
     v.display_name,
@@ -332,6 +360,7 @@ SELECT
       WHEN 'removal' THEN CAST(NULL AS STRING)
       WHEN 'translation' THEN CAST(NULL AS STRING)
       WHEN 'summary' THEN CAST(NULL AS STRING)
+      WHEN 'formalization' THEN CAST(NULL AS STRING)
       ELSE CONCAT('https://api.openalex.org/works?filter=parent_works.relationship:', v.slug)
     END AS works_api_url,
     -- review joined the vocabulary on 21 Nov 2026 (oxjob #2481); the pull notices on 23 Nov (oxjob #2264); the rest on 14 Nov.
@@ -343,6 +372,8 @@ SELECT
          WHEN v.slug = 'summary' THEN TIMESTAMP '2026-11-23 00:00:00'
          -- subwork (oxjob #2724): the release of 7 Dec 2026.
          WHEN v.slug = 'subwork' THEN TIMESTAMP '2026-12-07 00:00:00'
+         -- formalization (oxjob #2997): live 8 Dec 2026.
+         WHEN v.slug = 'formalization' THEN TIMESTAMP '2026-12-08 00:00:00'
          ELSE TIMESTAMP '2026-11-14 00:00:00' END AS created_date,
     CAST(NULL AS TIMESTAMP) AS updated_date
 FROM work_relationship_vocab v

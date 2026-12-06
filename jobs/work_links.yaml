@@ -8,7 +8,8 @@ resources:
         already curated (work_citations' served rows, work_parents, work_review_links' served rows, which the first
         task Build_Review_Links writes, oxjob #2481, work_pull_notice_links' served rows, which Build_Pull_Notice_Links
         writes, oxjob #2264, and work_translation_links' served rows, which Build_Translation_Links writes, oxjob #2536, and work_summary_links' served rows, which Build_Summary_Links writes,
-        oxjob #2535); Sync_Links_to_Elasticsearch sends the changes to the
+        oxjob #2535, and work_formalization_links' served rows, which Build_Formalization_Links writes, oxjob #2997);
+        Sync_Links_to_Elasticsearch sends the changes to the
         links index (the `index` parameter; the `links` alias points at it), keeping what the index holds in
         openalex.works.work_links_indexed_v3 (one state table per index version). Its own job, after End 2 End
         has run, so nothing in the nightly waits on it (Casey, 20 Nov 2026). Revert: pause this job; the index and tables
@@ -55,6 +56,14 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkSummaryLinks
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+        # oxjob #2997: formalization links (a formalization to the work it formalizes, from the feeds' declared pairs),
+        # unioned below as formalization.
+        - task_key: Build_Formalization_Links
+          timeout_seconds: 1800
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkFormalizationLinks
+            source: GIT
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         - task_key: Build_Work_Links
           timeout_seconds: 1800
           depends_on:
@@ -62,6 +71,7 @@ resources:
             - task_key: Build_Pull_Notice_Links
             - task_key: Build_Translation_Links
             - task_key: Build_Summary_Links
+            - task_key: Build_Formalization_Links
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkLinks
             source: GIT
