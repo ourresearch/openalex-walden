@@ -348,7 +348,7 @@ KAKEN_LEGACY = [(301, KAKEN_F, ['K1']),          # also in the API's list: one l
                 (304, KAKEN_F, ['K1'])]          # merged away or gone: kept as named (Nightly moves it to the survivor)
 HAKAI = ['https://doi.org/10.4000/h.1', 'https://doi.org/10.4000/unindexed']
 EC_F, ERC_F = 4320320300, 4320338335
-NSF_F, NSF_DIVISION_F = 4320306076, 4320399121
+NSF_F, NSF_DIVISION_F = 4320306076, 4320337380   # NSF; its Division of Mathematical Sciences
 G, SIBLING, OTHER_GRANT = '1234567', '2222222', '7654321'   # the listed NSF award, its collaborative sibling, another NSF award
 J = lambda k: f'Jamming {k} of the colloidal glass transition in long range systems'
 NSF_ROWS = [  # award_id, output_key, doi, title, year, volume, pages, surnames: what step 3 keeps is decided by the paper's own credit
@@ -372,7 +372,7 @@ LEG_ROWS = [(601, NSF_F, ['DMS-1234567']), (602, NSF_F, []), (612, NSF_F, []),
 SECTION_ROWS = [(606, 'We thank the National Science Foundation (grant DMS-1234567).', None),
                 (607, None, 'Supported by the National Natural Science Foundation of China (1234567).'),
                 (612, None, 'Supported by the NSF and by the U.S. Department of Energy under DE-SC0012704.')]
-FUNDER_ROWS = [(NSF_F, None, 100000001), (NSF_DIVISION_F, None, 100000121), (NWO_F, None, 501100003246)]
+FUNDER_ROWS = [(NSF_F, None), (NSF_DIVISION_F, None), (NWO_F, None)]
 
 
 HAL_EU_ROWS = [  # hal_id, grant_number, object (file name), as hal_eu_links_to_s3.py writes them
@@ -539,7 +539,7 @@ def views(spark, raw=RAW):
     spark.createDataFrame([(603, NSF_F, ['NSF-7654321'])], 'paper_id bigint, funder_id bigint, award_ids array<string>').createOrReplaceTempView('t_leg_mag')
     spark.createDataFrame([(605, NSF_F, SIBLING)], 'paper_id bigint, funder_id bigint, funder_award_id string').createOrReplaceTempView('t_leg_fulltext')
     spark.createDataFrame(SECTION_ROWS, 'work_id bigint, acknowledgement string, funding string').createOrReplaceTempView('t_sections')
-    spark.createDataFrame(FUNDER_ROWS, 'funder_id bigint, merge_into_id bigint, crossref_id bigint').createOrReplaceTempView('t_funders')
+    spark.createDataFrame(FUNDER_ROWS, 'funder_id bigint, merge_into_id bigint').createOrReplaceTempView('t_funders')
     hal_meta = lambda name: (HAL_EU.replace('*.parquet', name), new if name.endswith('25.parquet') else old)
     spark.createDataFrame([(h, n, hal_meta(f)) for h, n, f in HAL_EU_ROWS],
                           f'hal_id string, grant_number string, _metadata {meta}').createOrReplaceTempView('t_hal_eu')
@@ -779,6 +779,15 @@ def test_credit_checked_sources_is_a_list_of_sources_and_the_links_view_is_as_be
     rows = squash(code(cell('CREATE OR REPLACE TEMP VIEW link_rows')))
     assert rows.endswith('SELECT source, work_id, funder_id, array_sort(collect_set(award_id)) AS award_ids '
                          'FROM openalex.awards.funder_reported_link_matches WHERE accepted GROUP BY source, work_id, funder_id;')
+
+
+def test_nsf_family_is_its_85_funder_records_by_our_own_ids():
+    # #2373: no funder is matched by its registry id. NSF's family is its 85 funder records by OpenAlex id (the rule graded)
+    body = code(cell('funder_family AS ('))
+    fam = body[body.index('funder_family AS ('):body.index('\nfamily AS (')]
+    ids = [int(x) for x in re.findall(r'\b[0-9]{10}\b', fam.split('WHERE f.funder_id IN (')[1])]
+    assert len(ids) == len(set(ids)) == 85 and {NSF_F, NSF_DIVISION_F} <= set(ids), len(ids)
+    assert 'crossref' not in fam.lower() and 'merge_into_id' in fam   # a record merged since counts with its survivor
 
 
 def test_nsf_stays_out_of_the_reference_matcher_until_graded_there():
