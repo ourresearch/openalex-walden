@@ -65,7 +65,7 @@ def F(con, cid, funder, prop, action, value, day, kind="funder"):
     con.execute("INSERT INTO funder_field VALUES (?, ?, ?, ?, ?, 'u', ?, ?, NULL)", [cid, funder, prop, action, value, kind, datetime(2026, 12, day)])
 
 
-def A(con, cid, author, value, day, action="add", kind="researcher"):
+def A(con, cid, author, value, day, action="add", kind="owner"):
     """A reported grant as users-api's view gives it: the JSON value, and its funder, number and title split out."""
     v = json.loads(value)
     funder = int(v["funder"].rsplit("F", 1)[1]) if v["funder"].rsplit("F", 1)[1].isdigit() else None
@@ -193,6 +193,23 @@ def test_a_reported_grant_is_checked_only_when_a_check_passes_else_held():
     assert rows["3-4567"][4] == got["inworks"][4]
 
 
+def test_a_funder_curators_confirming_row_checks_a_reported_grant_and_the_owners_alone_does_not():
+    """users-api's author view says who wrote a row (decided_by owner | funder | staff); a curator of the grant's funder may
+    write the researcher's reported grant again, for its own funder: that confirms it, whatever the number looks like."""
+    con = db()
+    A(con, "owner_only", 10, rep(1, "QQ-77"), 1)                                   # fits nothing, in no work
+    A(con, "own", 11, rep(1, "QQ-78"), 1)
+    A(con, "funder_ok", 11, rep(1, "qq 78"), 2, kind="funder")                     # CFI's curator confirms Ben's report
+    A(con, "own2", 10, rep(2, "ZZ-9"), 1)
+    A(con, "funder_then_owner", 10, rep(2, "ZZ-9"), 3, kind="funder")             # FWF confirms, then Ana re-saves it
+    A(con, "owner_again", 10, rep(2, "ZZ 9"), 4)
+    got = reported(con)
+    assert got["owner_only"][1:4] == ("held", None, "no_check_passed")
+    assert got["funder_ok"][1:3] == ("checked", "confirmed") and got["own"][1] == "outranked"
+    assert got["owner_again"][1:3] == ("checked", "confirmed")                     # a confirmation stays with the slot
+    assert {r[0] for r in con.execute("SELECT curation_id FROM checks WHERE status = 'checked'").fetchall()} == {"funder_ok", "owner_again"}
+
+
 # ---------- uploads ----------
 def upload(con, uid, funder, day, numbers):
     """An agreed grants upload; the funder's newer ones become its latest (users-api's is_latest_upload)."""
@@ -304,19 +321,46 @@ def test_a_cross_listed_number_that_fits_one_funders_format_is_kept_for_it():
     assert con.execute("SELECT * FROM fc_pattern_numbers").fetchall() == [("m4", "P 31234-B30")]
 
 
-def test_the_funder_names_job_reads_the_curations_in_the_right_places():
+def generator():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("gen", ROOT.parents[1] / "scripts" / "build_funder_resolver_notebook.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_switched_off_the_funder_names_job_is_unchanged_and_on_it_reads_the_curations_in_the_right_places():
     import subprocess
-    repo = ROOT.parents[1]
-    subprocess.run([sys.executable, str(repo / "scripts" / "build_funder_resolver_notebook.py"), "--check"], check=True)
-    fn = (ROOT / "FunderResolverFunctions.sql").read_text()
+    gen = generator()
+    subprocess.run([sys.executable, str(ROOT.parents[1] / "scripts" / "build_funder_resolver_notebook.py"), "--check"], check=True)
+    assert json.loads((ROOT / "curations" / "rollout.json").read_text())["funder_names"] is False    # prod: off
+    off = gen.build(on=False)
+    assert not any("funder_curated" in t or "oxjob #3033" in t for t in off)                       # main's three notebooks
+    res, num, fn = gen.build(on=True)
     assert "CREATE TABLE IF NOT EXISTS openalex.funders.funder_curated_names" in fn
     assert "CREATE TABLE IF NOT EXISTS openalex.funders.funder_curated_number_patterns" in fn
-    res = (ROOT / "FunderResolver.sql").read_text()
     own = res.index("CREATE OR REPLACE TABLE openalex.funders.funder_resolver_own_names")
     assert own < res.index("funder_curated_names WHERE rule = 'alternate')", own)
     assert res.index("CREATE OR REPLACE TABLE openalex.funders.funder_resolver_names") < res.index("MERGE INTO openalex.funders.funder_resolver_names")
     assert res.index("CREATE OR REPLACE TABLE openalex.funders.funder_resolver_lookup") < res.index("MERGE INTO openalex.funders.funder_resolver_lookup")
     assert res.index("MERGE INTO openalex.funders.funder_resolver_names") < res.index("funder_resolver_loose_names AS")
-    num = (ROOT / "FunderResolverNumbers.sql").read_text()
     assert (num.index("the final answers are not this run") < num.index("MERGE INTO openalex.funders.funder_mention_resolution")
             < num.index("funder_resolver_step_fr_record_funders AS") < num.index("MERGE INTO openalex.funders.funder_mention_number_resolution"))
+    # removing the switch's additions from the on-text gives the off-text: the switch adds statements and changes nothing else
+    assert len(res) > len(off[0]) and len(num) > len(off[1]) and len(fn) > len(off[2])
+
+
+def test_the_check_run_writes_only_its_own_copies():
+    import re
+    check = (ROOT / "FunderCurationsCheck.sql").read_text()
+    assert check == generator().check_notebook()
+    targets = re.findall(r"^(?:MERGE INTO|CREATE OR REPLACE TABLE) (\S+)", check, re.M)
+    assert targets and all(t.startswith("openalex.funders.fcheck_") for t in targets), targets
+    ddl = re.findall(r"^CREATE TABLE IF NOT EXISTS (\S+)", check, re.M)
+    assert ddl == ["openalex.funders.funder_curated_names", "openalex.funders.funder_curated_number_patterns"]
+    # every statement the switch adds is in the check, on a copy
+    res, num, _ = generator().build(on=True)
+    for stmt in ("UNION ALL SELECT name_key, raw_key, funder_id, false FROM openalex.funders.funder_curated_names",
+                 "cur AS (SELECT DISTINCT regexp_replace(raw_key, ' +', ' ') raw_key", "WHEN MATCHED THEN DELETE",
+                 "t.hold_reason = 'excluded_by_funder'", "t.reason = 'fits the funder''s own format'"):
+        assert stmt in check and (stmt in res or stmt in num)

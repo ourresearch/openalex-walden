@@ -99,6 +99,7 @@
     "suppress": []
   },
   "curations": {
+    "enabled": false,
     "award_field_curations": "openalex.awards.award_field_curations",
     "author_award_curations": "openalex.awards.author_award_curations",
     "researcher_award_checks": "openalex.awards.researcher_award_checks",

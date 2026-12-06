@@ -23,7 +23,7 @@ sqlglot = pytest.importorskip("sqlglot")
 AFF = "STRUCT(name VARCHAR, country VARCHAR, ids STRUCT(id VARCHAR, type VARCHAR, asserted_by VARCHAR)[])"
 PERSON = f"STRUCT(given_name VARCHAR, family_name VARCHAR, orcid VARCHAR, role_start DATE, affiliation {AFF})"
 FUNDER = "STRUCT(id VARCHAR, display_name VARCHAR, ror_id VARCHAR, doi VARCHAR)"
-ON = {"award_field_curations": "afc", "author_award_curations": "aac", "researcher_award_checks": "rac",
+ON = {"enabled": True, "award_field_curations": "afc", "author_award_curations": "aac", "researcher_award_checks": "rac",
       "curated_awards_raw": "car", "audit_output": "openalex.awards.award_curation_audit", "new_records": True, "apply_merges": True}
 
 
@@ -190,6 +190,38 @@ def test_off_without_config_and_links_unchanged():
     assert not n.con.execute("SELECT * FROM information_schema.tables WHERE table_name='award_overlay'").fetchall()
     assert award_curations.outputs(n) == {}
     assert award_investigators.links_relation(n) == award_investigators.base_links(n)
+
+
+class Recorder:
+    """A runtime that records every statement and artifact: with the switch off, grant curations must issue none."""
+    r = "s_"
+
+    def __init__(self, conf):
+        self.config = {"curations": conf, "extra_inputs": {}}
+        self.counts, self.checks, self.versions, self.calls = {}, {}, {}, []
+
+    def __getattr__(self, name):
+        if name in ("sql", "artifact", "write", "bind", "view", "count", "zero", "require"):
+            return lambda *a, **k: self.calls.append((name, a))
+        raise AttributeError(name)
+
+    def has_extra(self, name):
+        return False
+
+
+def test_switched_off_the_night_issues_no_curation_statement_and_receipts_are_mains():
+    for conf in (dict(ON, enabled=False), {k: v for k, v in ON.items() if k != "enabled"}, {}):
+        c = Recorder(conf)
+        award_curations.bind(c)
+        assert award_curations.merge_retirements(c, "twins") is None
+        award_curations.apply(c)
+        assert c.calls == [] and award_curations.outputs(c) == {} and award_curations.links_parts(c) is None
+        assert not award_curations.enabled(c)
+    # family_receipts' text off is main's: WITH cur AS (<raw_source_counts>), with no curated families
+    import nightly_runtime
+    rt = (ROOT / "lib" / "nightly_runtime.py").read_text()
+    assert "cur = raw_source_counts('raw_v', 'gtr_v', 'cur_n')" in rt and 'f"""WITH cur AS ({cur}),' in rt
+    assert json.loads((ROOT / "config.prod.json").read_text())["curations"]["enabled"] is False
 
 
 def test_a_claim_moves_the_grant_and_its_work_links_to_the_new_funder():

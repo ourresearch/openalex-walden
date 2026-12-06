@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Offline checks for oxjob #3033: CurationReceipts' grant-curation part gives each funder, grant and author-grant curation,
 each reported grant and each grant upload the outcome the Funder Curations job and Nightly Grants recorded. Runs the notebook's
-own SQL on DuckDB stand-ins of their tables. No warehouse, no network."""
+own SQL (switched on) on DuckDB stand-ins of their tables. No warehouse, no network."""
 import json
+import sys
 from pathlib import Path
 
 import duckdb
@@ -13,8 +14,17 @@ START = '-- ---------- grant curations (oxjob #3033) ----------'
 END = '-- ---------- RAS ----------'
 
 
+def switches():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('switches', NB.parents[2] / 'scripts' / 'build_funder_curation_switches.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def cells():
-    return [''.join(c['source']) for c in json.load(open(NB))['cells']]
+    """CurationReceipts with the switch on (scripts/build_funder_curation_switches.py): the text these tests check."""
+    return [''.join(c['source']) for c in json.loads(switches().receipts(NB.read_text(), True))['cells']]
 
 
 def staging_sql():
@@ -142,3 +152,28 @@ def test_the_tables_created_empty_here_match_their_producers():
     nightly = (root / 'notebooks/awards/nightly_grants/sql/NIGHTLY-DDL.sql').read_text()
     m = re.search(r'award_curation_audit \((.*?)\);', nightly, re.S)
     assert here['openalex.awards.award_curation_audit'] == _columns(m.group(1))
+
+
+def test_switched_off_curation_receipts_is_mains_and_the_check_only_stages():
+    import subprocess
+    sw = switches()
+    subprocess.run([sys.executable, str(NB.parents[2] / 'scripts' / 'build_funder_curation_switches.py'), '--check'], check=True)
+    assert json.loads(sw.ROLLOUT.read_text())['curation_receipts'] is False
+    text = NB.read_text()
+    assert 'oxjob #3033' not in text and 'FROM funding' not in text                    # the committed notebook: main's
+    assert sw.receipts(sw.receipts(text, True), False) == text                        # on, then off, is main's again
+    check = ''.join(''.join(c['source']) for c in json.loads(sw.receipts_check(text))['cells'])
+    assert 'openalex.curations.curation_receipts_check' in check and 'MERGE INTO' not in check
+    assert 'curation_receipts_tonight' not in check and 'curation_receipt_runs' not in check
+
+
+def test_switched_off_funders_api_is_mains_and_the_check_builds_aside():
+    sw = switches()
+    assert json.loads(sw.ROLLOUT.read_text())['funders_api_description'] is False
+    text = sw.API.read_text()
+    assert 'funder_curated_descriptions' not in text
+    on = sw.funders_api(text, True)
+    assert 'funder_curated_descriptions' in on and sw.funders_api(on, False) == text
+    check = ''.join(''.join(c['source']) for c in json.loads(sw.funders_api_check(text))['cells'])
+    assert 'CREATE OR REPLACE TABLE openalex.funders.funders_api_description_check AS' in check
+    assert 'CREATE OR REPLACE TABLE openalex.funders.funders_api AS' not in check and 'funders_api_hash' not in check

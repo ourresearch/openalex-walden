@@ -1,0 +1,6 @@
+{
+  "_doc": "oxjob #3033 switches for the EXISTING jobs (docs/funding/FUNDER-CURATIONS-ROLLOUT.md). Off, each generated notebook is byte-for-byte origin/main's. Turn one on only after its check notebook has run clean, then regenerate: python3 scripts/build_funder_resolver_notebook.py and python3 scripts/build_funder_curation_switches.py.",
+  "funder_names": false,
+  "curation_receipts": false,
+  "funders_api_description": false
+}

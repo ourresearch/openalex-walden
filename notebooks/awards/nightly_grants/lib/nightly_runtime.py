@@ -396,12 +396,16 @@ class Nightly:
             self.require(allow, "SOURCE_BASELINE_UNREADABLE: " + self.counts["_source_baseline"])
         prev_sql = prev or "(SELECT CAST(NULL AS STRING) family,CAST(NULL AS BIGINT) prev_n WHERE false)"
         complete = f"coalesce(cur_n,0)>={ratio_sql}*coalesce(prev_n,0)" if prev else "true"
-        # the curated grant sources (award_curations.FAMILIES, oxjob #3033) always have a receipt, with 0 rows on a night without
-        # any: a grant one of them served last night is then withdrawn (GONE) when its rows go, never left RENUMBER
+        # with grant curations on (award_curations.enabled, oxjob #3033) the curated grant sources always have a receipt, with 0 rows
+        # on a night without any: a grant one of them served last night is then withdrawn (GONE) when its rows go, never left
+        # RENUMBER. Off, the receipts are main's.
         import award_curations
-        zero = "".join(f" UNION ALL SELECT '{f}',0" for f in award_curations.FAMILIES)
-        self.view("receipts", self.artifact("receipts", f"""WITH cur AS (SELECT family,sum(cur_n) cur_n FROM (
-              {raw_source_counts('raw_v', 'gtr_v', 'cur_n')}{zero}) u GROUP BY family),
+        if award_curations.enabled(self):
+            zero = "".join(f" UNION ALL SELECT '{f}',0" for f in award_curations.FAMILIES)
+            cur = f"SELECT family,sum(cur_n) cur_n FROM (\n              {raw_source_counts('raw_v', 'gtr_v', 'cur_n')}{zero}) u GROUP BY family"
+        else:
+            cur = raw_source_counts('raw_v', 'gtr_v', 'cur_n')
+        self.view("receipts", self.artifact("receipts", f"""WITH cur AS ({cur}),
             prev AS (SELECT family,prev_n FROM {prev_sql})
           SELECT family,coalesce(cur_n,0) observations,coalesce(prev_n,0) previous_observations,
             true success,true parser_ok,{complete} coverage_complete FROM prev FULL JOIN cur USING(family)"""))

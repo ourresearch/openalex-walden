@@ -1,6 +1,7 @@
 """Grant curations from users-api (oxjob #3033): funders and researchers fix grant records, and grants enter from them.
 
-Config "curations" (absent = every step below is off and the night is byte-identical to one without this file):
+Config "curations" (absent, or enabled not true = every step below is off: the night runs the same SQL as main):
+  enabled                 the master switch (false in prod until a check run passes; docs/funding/FUNDER-CURATIONS-ROLLOUT.md)
   award_field_curations   Delta mirror of users-api's view award_field_curations (Funder Curations job, SyncFunderCurations;
                           users-api migration 140): curation_id, award_id, property, action, value, previous_value, user_id,
                           decided_by, created, watch_reason
@@ -69,7 +70,13 @@ WINNER = "row_number() OVER (PARTITION BY {key} ORDER BY {moved},created DESC,cu
 
 
 def cfg(c):
-    return c.config.get("curations") or {}
+    """The curations config, or {} unless curations.enabled is true: off, this file does nothing and the night runs as on main."""
+    conf = c.config.get("curations") or {}
+    return conf if conf.get("enabled") is True else {}
+
+
+def enabled(c):
+    return bool(cfg(c))
 
 
 def _error(c, step, exc):
