@@ -101,3 +101,53 @@ PLACEHOLDER_REKEY_EXCLUDED_ENDPOINTS = frozenset({
     "xfaytpa8kuwx8d2xs2dz", "xha6rwxtynpqjiubqhhk", "xntsijizeh4nydxrhyfs", "xwy32ocnwuopmdsx9vkd",
     "z9g8umd5hapcj4bq24g5",
 })
+
+
+# oxjob #3031: endpoints NOT re-keyed for EMPTY-host ids (oai::<local>, a blank repositoryIdentifier).
+# Permanent, by the same rule as above (#1407, Casey 2026-09-30: the already-stored endpoints stay as they
+# are). Every endpoint holding an id starting 'oai::' on 2026-12-06 in repo_items, repo_items_backfill,
+# repo_reparse_items, repo_items_openaire, repo_works or repo_works_backfill: 150 endpoints (LA Referencia
+# xfaytpa8kuwx8d2xs2dz, 71,338 ids, 54,448 of them UNICAMP theses; 119 endpoints first harvested after
+# 30 Sep, nearly all OJS journals with ids oai::article/N). Query and per-endpoint counts: oxjob #3031
+# work/first_look_2026-12-06/empty_host_endpoints_union.{sql.txt,tsv}. Never ADD an endpoint here; a new
+# endpoint with oai:: ids is keyed on its own host automatically.
+EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS = frozenset({
+    "0bqxft91fcssnc8jegc4", "0c015c9109681077e49", "1bj3wjvzwjtfpor6z4w2", "1rermr850xz7g9s8ktzq",
+    "21eb6a400744d880dba", "273b091d6fd07b76b18", "2fkcnzia2kvrw4xdw4ji", "2kvm7oz58v467mbxb1p2",
+    "2m5ljdtomr4dmdji4j1z", "3770e9f47aaa2f72df0", "38b6899f00d0ca86f03", "3d62afb68397e431fbf",
+    "43x9fz2o4lqr3xpk6sdx", "49f04f1d8e67e080f19", "4ax5abw22s86v7qmp95o", "4b8266ca199811f3784",
+    "4e3f802b52badcb3b79", "4hiyoz8fr3jkhwpezw3b", "4in7n6uf63434icpxkui", "4tgv2y6p0q3mqcfa5pjk",
+    "50c364c138e8ac0b423", "50z35vyrd7sevzz5awjf", "5u8dgh6zwv6sovil59lo", "5wzfzcbfaz1jsytp6fgh",
+    "66ac95090da16e95730", "6br6dv6q4mers4vuskx3", "6f502304a2da33a3263", "6niazj12w2qw2k3qx8b2",
+    "6z1wb3ij4gn9vpqvfg2i", "780126fb09a5ecc6700", "7m9721ozt4hndg6l6nu4", "7me9pdbij8jj72pa9fhf",
+    "7my2i8muwz89qi3tn66e", "7wggy06nh0li3tbwf6kp", "7ws62pisqw3h9ytzigcz", "7wyqm2rxohhziu7jfmuo",
+    "8592yqka9z2cpg5gn3g5", "86fcb7038464c2035a6", "87b46adb625bd75004e", "87c903398a5d8097688",
+    "88i0xte4xu1nakdr0e1l", "8d4990c9700cab1e0a7", "8hv5j421m806eiyd6gfc", "97fb47092c220299db2",
+    "99sjtrxgcnwqw6jwabnm", "9b158kx87zxuy55bb0iu", "9j2bll45dbu15v5iaqsc", "9ttgxcauahcrpu98dt6k",
+    "a5knfecfs6382zvhvxre", "a7grhz3t6j9qftprp27a", "a7grtzdt6t3xg5qn42zf", "aa9633204f3b0475a50",
+    "af30914c915f0738cfe", "aitm0kkmnxsz17rk0tqk", "aiznirs8iv6s6p48q4qj", "apc87jskn7sd3mgrn8zu",
+    "apez4kjp4qfpvu7st7p9", "aq2j4nec7fgfoi4jdxup", "batcbpud7vdttucdh1j8", "bste8hjpgqaoevat864k",
+    "cc556934205f2dea5a6", "cc8qocaouibrt6ekq6x5", "ckgahe35j3hu632d2qdw", "d06277afb339a36fd52",
+    "d21b15df1caf7389812", "da0bc04f948966f8820", "dnmf655dbvqtphfkt2zl", "e13397ffcddcfc05816",
+    "e35fwkai499qhas5hggn", "e4036e53dabe1f24f8c", "e69nyug9faepjhitw7ee", "ef2c6e0842c8594d76a",
+    "eng2lcjq9ft2w0mitjs3", "eny348up3atrfruwsmnv", "eoxnhnd6258px7rbo5tk", "er75bsbun8huj3tkwrwb",
+    "erzw6aq8jwc8s6au77sh", "ewe9p40ae2p06h5gr368", "ezzjmrb3yao258kuqdfs", "f4kfxl9hc1maarr0ohda",
+    "fe4fe812bff6bdcd493", "fi7wfxucsbhm2yt8juqp", "fwdgru8zm8btljct30se", "g3b47upega76kj2isejr",
+    "g69gjmttatqlprtr7gmk", "g7ge38ae66fboxqvdk98", "g9tvow7jjwna3o2957tg", "giobskps3xllaeeatg1v",
+    "gnkq4vnzgscvwjx6ettf", "grqcu50xahponouyxc8r", "gub697hgxk6529c8upwo", "hphv61ffym5grujn78bf",
+    "i6svtqq1sg6dfd9mmr5v", "ifcdvbfbhofy5w89vwmv", "iiisps47xjvua8vakvdk", "ikthg3vizh9bykbhau2s",
+    "j10fvcfashie4s1ja99z", "kjviopyskd6ladx5mpg3", "krqs7nkfxvcztpvnhuqd", "ku2dbgeug3uudn2ysnu3",
+    "lhqijqd37lha7x7pfeu5", "mjq69clsdj60rwgjeeau", "mndkg2ca915rup1ttjc6", "n56n9ahhjox5vvo8q9je",
+    "nb4en22y9l79o1cvxg88", "nmls9u4aymqppd5ygcux", "nptxdrb4356u0n1dw81o", "nx9p3v4bze6621d4mqkr",
+    "o0evzsz7gql5sgprqhc2", "o6m4zifyb3of86zj3rcj", "og7cdyr8v7e5d0w1ruzp", "p31g9rmvevxm29hi54kd",
+    "p4j7nijs975pvlsplvb9", "q5v29k66cngvlf0c80i6", "q6ndbh9szh4stdvzfyx6", "qc6undtyrgowyanqa7pd",
+    "qt6zxwezrtbiesmoz16f", "quy0kfhjeh2jj9ctfh8o", "r3bygef8dpehkbe34e2d", "rdacxeld3pngdl0g7ugx",
+    "rip61yv2osav2wmo00lh", "rizskq86bmdnbzu3c69n", "rm7yjmruins49uu36p2f", "rm8v5oxusjh84q4jfmr6",
+    "rneuwchbkd6t8i6rezzp", "s34j36scmvcenkb787mk", "s5ejxbqoyrj14vp89hkj", "sg25vduv2nmzyqnka9b6",
+    "t5jsdyqm2rsswnzensxy", "tk8soyxz375j77647dqk", "tr7kihka49x8vxtpb0eq", "tvzdr14bpqt6voge0dbb",
+    "txnuhmpzoczje5r3wk3g", "u2hs9ooq26fzrw9lz9v4", "uiiuli6cteyr1pvx1dq6", "v10h9s5a4j2so4h4cj9z",
+    "ve2rzpu3xot5km54dzgg", "vv4retz42l5nyw4eefgt", "wvv456sfpiqa65yxw8jd", "x53mg5yohzlnh4gs4e5t",
+    "xfaytpa8kuwx8d2xs2dz", "xwd9akw7pzgctf1p4vrj", "xx2rdfuky2t3pzw52ldc", "yhb2f7pfdumay9rhh7ft",
+    "z0d2v3vki7satokjfzg1", "zaqufnzsqryskcf7jp2e", "zf3qqowc5fr8quuohji1", "zijwtn4h7d65ntwbaj79",
+    "zswtx8k2erx4fvw894q4", "zxxq7f3mybrhxe54702d",
+})

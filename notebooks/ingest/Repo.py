@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.55-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.57-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -858,6 +858,7 @@ def repo_parsed():
   # are keyed on the endpoint's own pmh_url host, from the endpoint registry read once per update and
   # inlined as a literal map (no join, so no stateful-plan change). Endpoints whose placeholder
   # records were already stored are excluded until Phase B moves them (oai_ids_excluded).
+  # oxjob #3031: empty-host ids (oai::<local>, a blank repositoryIdentifier) re-key the same way on new endpoints.
   id_hosts = read_endpoint_hosts(spark)
   return parse_repo_records(dlt.read_stream("repo_items"), id_hosts)
 

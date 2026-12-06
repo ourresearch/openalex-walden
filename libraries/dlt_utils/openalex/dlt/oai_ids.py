@@ -30,6 +30,19 @@ Hosts were chosen from data, not a guess list (oxjob #1407 EXPLORE §3): for eve
 the ids harvested by 2+ endpoints were checked for identical titles. These four sit at
 93-100% different titles; genuinely shared hosts (hal, arxiv.org) sit at ~0.3%, and nothing
 falls in between. Adding a host here re-keys every record carrying it: size it first.
+
+EMPTY host (oxjob #3031): an install whose Identify leaves <repositoryIdentifier> blank emits
+`oai::<local>` (`oai::1002`, `oai::article/10`). _HOST_RE needs a non-empty host, so Phase A never
+saw these, and every new endpoint emitting them collided: on 2026-12-06, 119 endpoints first
+harvested after Phase A went live (mostly OJS journals registered 4-6 Oct) had 25,903 such ids, and
+~18K of them were not kept in repo_works under their own endpoint (`oai::article/10` comes from
+dozens of journals). They are re-keyed exactly like a placeholder host:
+
+    oai::1002  --(endpoint repositorio.unicamp.br/oai/tese/oai.asp, UNICAMP theses)-->  oai:repositorio.unicamp.br:1002
+
+on every endpoint except oai_ids_excluded.EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS (the 150 endpoints that
+had harvested or stored an `oai::` id on 2026-12-06; permanent, for the reason the placeholder list
+is) and any endpoint on the same key host as one of them (empty_host_endpoints).
 """
 
 import re
@@ -43,7 +56,8 @@ DEFAULT_OAI_HOSTS = (
     "ojs.localhost",        # OJS installs configured against localhost
 )
 
-from openalex.dlt.oai_ids_excluded import PLACEHOLDER_REKEY_EXCLUDED_ENDPOINTS
+from openalex.dlt.oai_ids_excluded import (
+    EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS, PLACEHOLDER_REKEY_EXCLUDED_ENDPOINTS)
 
 ENDPOINT_REGISTRY_TABLE = "openalex_sources.public.oai_pmh_endpoint"
 
@@ -51,7 +65,10 @@ ENDPOINT_REGISTRY_TABLE = "openalex_sources.public.oai_pmh_endpoint"
 # these strings are embedded in Spark SQL literals from Python notebooks, where escape
 # handling differs between f-strings, SQL cells and spark.sql().
 _HOST_RE = "(?i)^oai:([^:]+):"
-_LOCAL_RE = "(?i)^oai:[^:]+:(.*)$"
+# The local part after an empty OR non-empty host (oxjob #3031): for oai:<host>:<local> it is the
+# same as with [^:]+ (the host holds no ':'), and it also reads oai::<local>.
+_LOCAL_RE = "(?i)^oai:[^:]*:(.*)$"
+_EMPTY_HOST_RE = "(?i)^oai::"
 
 # What may appear inside the endpoint -> host map.
 _ENDPOINT_ID_PY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -74,13 +91,20 @@ def is_placeholder_id_sql(id_sql):
     return f"{oai_host_sql(id_sql)} IN ({_sql_str_list(DEFAULT_OAI_HOSTS)})"
 
 
+def is_empty_host_id_sql(id_sql):
+    """SQL predicate: the id is oai::<local>, an install with a blank repositoryIdentifier (oxjob #3031)."""
+    return f"coalesce({id_sql} RLIKE '{_EMPTY_HOST_RE}', false)"
+
+
 def rekey_native_id_sql(id_sql, id_host_sql, keep_placeholder_sql="false"):
-    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder AND id_host is set."""
+    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty AND id_host is
+    set. Which endpoints get an id_host for which kind is the caller's (with_rekeyed_native_id)."""
     return (
         f"CASE WHEN {id_host_sql} IS NOT NULL AND {id_host_sql} <> '' "
-        f"AND {is_placeholder_id_sql(id_sql)} "
+        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)}) "
         f"THEN concat('oai:', {id_host_sql}, "
-        f"CASE WHEN coalesce({keep_placeholder_sql}, false) THEN concat('/', {oai_host_sql(id_sql)}) ELSE '' END, "
+        f"CASE WHEN coalesce({keep_placeholder_sql}, false) AND {oai_host_sql(id_sql)} <> '' "
+        f"THEN concat('/', {oai_host_sql(id_sql)}) ELSE '' END, "
         f"':', regexp_extract({id_sql}, '{_LOCAL_RE}', 1)) "
         f"ELSE {id_sql} END"
     )
@@ -110,6 +134,17 @@ def endpoint_hosts(pmh_urls, excluded=PLACEHOLDER_REKEY_EXCLUDED_ENDPOINTS):
             and h and _ID_HOST_PY.match(h) and h not in held_hosts}
 
 
+def empty_host_endpoints(hosts, excluded=EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS):
+    """The part of `hosts` ({endpoint_id: host}, endpoint_hosts) that also re-keys EMPTY-host ids
+    (oai::<local>, oxjob #3031). Left out: the endpoints whose oai:: records were already harvested
+    or stored (EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS), and any endpoint on the same key host as one of
+    them (it serves the same install, whose records sit under the oai:: keys; same rule as
+    endpoint_hosts). Their placeholder-host ids still re-key as before.
+    """
+    held_hosts = {h for e, h in hosts.items() if e in excluded}
+    return {e: h for e, h in hosts.items() if e not in excluded and h not in held_hosts}
+
+
 def read_endpoint_hosts(spark, table=ENDPOINT_REGISTRY_TABLE):
     """endpoint_hosts() over the endpoint registry, read once (a few thousand rows). Fails loudly if
     the registry can't be read: running without it would store new records under placeholder keys."""
@@ -132,8 +167,15 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     pairs = [f"{k}:{hosts[k]}" for k in sorted(hosts)]
     assert not any(p.count(":") != 1 or "," in p for p in pairs), "an endpoint id or host holds ',' or ':'"
     host_map = F.str_to_map(F.lit(",".join(pairs)), F.lit(","), F.lit(":"))
-    id_host = F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")),
-                     F.try_element_at(host_map, F.col(endpoint_col)))
+    host_of_endpoint = F.try_element_at(host_map, F.col(endpoint_col))
+    # oxjob #3031: empty-host ids (oai::<local>) take the same host, except on the endpoints that
+    # empty_host_endpoints() holds back (a short literal list, a few hundred ids at most).
+    held = sorted(set(hosts) - set(empty_host_endpoints(hosts)))
+    empty_ok = F.expr(is_empty_host_id_sql(f"`{raw_id_col}`"))
+    if held:
+        empty_ok = empty_ok & ~F.coalesce(F.col(endpoint_col).isin(held), F.lit(False))
+    id_host = (F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")), host_of_endpoint)
+                .when(empty_ok, host_of_endpoint))
     return (
         df.withColumn("_id_host", id_host)
           .withColumn("native_id", F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host")))
@@ -150,6 +192,8 @@ _LOCAL_PY = re.compile(r"^oai:[^:]+:(.*)$", re.IGNORECASE | re.DOTALL)
 def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
     if native_id is None or not id_host:
         return native_id
+    if native_id[:5].lower() == "oai::":  # oxjob #3031: oai::<local>
+        return f"oai:{id_host}:{native_id[5:]}"
     m = _HOST_PY.match(native_id)
     if not m or m.group(1).lower() not in DEFAULT_OAI_HOSTS:
         return native_id

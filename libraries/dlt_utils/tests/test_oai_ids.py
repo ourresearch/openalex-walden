@@ -1,4 +1,4 @@
-"""Tests for the placeholder-host OAI re-key (oxjob #1407).
+"""Tests for the placeholder-host OAI re-key (oxjob #1407) and its empty-host extension (oxjob #3031).
 
 The SQL builders are checked against the pure-Python reference on a warehouse (see
 test_sql_matches_reference_cases' docstring); here we pin the reference's behaviour and the
@@ -6,8 +6,8 @@ properties a future edit could silently break.
 """
 
 from openalex.dlt.oai_ids import (
-    DEFAULT_OAI_HOSTS, is_placeholder_id_sql, pmh_url_id_host_py, pmh_url_id_host_sql,
-    rekey_native_id_py, rekey_native_id_sql)
+    DEFAULT_OAI_HOSTS, empty_host_endpoints, is_empty_host_id_sql, is_placeholder_id_sql,
+    pmh_url_id_host_py, pmh_url_id_host_sql, rekey_native_id_py, rekey_native_id_sql)
 
 # (native_id, id_host, expected[, keep_placeholder_host]) -- also run against the warehouse.
 CASES = [
@@ -30,6 +30,18 @@ CASES = [
     ("urn:ojs.pkp.sfu.ca:article/1", "x.org", "urn:ojs.pkp.sfu.ca:article/1"),
     ("oai:ojs.pkp.sfu.ca", "x.org", "oai:ojs.pkp.sfu.ca"),  # no local part: not an OAI id shape
     (None, "x.org", None),
+    # oxjob #3031: empty host (a blank repositoryIdentifier)
+    ("oai::1002", "repositorio.unicamp.br", "oai:repositorio.unicamp.br:1002"),
+    ("oai::article/10", "journal.x.org/ojs", "oai:journal.x.org/ojs:article/10"),
+    ("OAI::77", "a.org", "oai:a.org:77"),  # case-insensitive scheme
+    ("oai::a:b", "x.org", "oai:x.org:a:b"),  # colons in the local part survive
+    ("oai::7", "agg.org", "oai:agg.org:7", True),  # nothing to keep: no '/' and empty placeholder
+    ("oai::1002", None, "oai::1002"),  # no id_host (excluded or held endpoint)
+    ("oai::1002", "", "oai::1002"),
+    ("oai:x.org:1002", "y.org", "oai:x.org:1002"),  # a real host is never touched
+    ("oai:https://x.org/:9", "y.org", "oai:https://x.org/:9"),  # a URL as repositoryIdentifier: host 'https'
+    ("oai:1002", "x.org", "oai:1002"),  # one colon: not an OAI id shape
+    ("xoai::1", "x.org", "xoai::1"),
 ]
 
 URL_CASES = [
@@ -99,8 +111,8 @@ def test_sql_matches_reference_cases():
 
         python3 -c "from tests.test_oai_ids import warehouse_check_sql; print(warehouse_check_sql())"
 
-    and run the printed SELECT; every row must have ok = true. Last run: 2026-09-29, DEV-WH,
-    all 19 rekey + 7 url cases ok.
+    and run the printed SELECT; every row must have ok = true. Last run: 2026-12-06 (oxjob #3031),
+    lanes' warehouse, all 30 rekey + 12 url cases ok.
     """
     assert "VALUES" in warehouse_check_sql()
 
@@ -137,3 +149,25 @@ def test_excluded_endpoints_are_plain_ids():
     from openalex.dlt.oai_ids_excluded import PLACEHOLDER_REKEY_EXCLUDED_ENDPOINTS as E
     import re
     assert E and all(re.match(r"^[A-Za-z0-9_-]+$", e) for e in E)
+
+
+def test_empty_host_sql_predicate():
+    sql = is_empty_host_id_sql("x")
+    assert "\\" not in sql and "'(?i)^oai::'" in sql
+    assert is_empty_host_id_sql("x") in rekey_native_id_sql("x", "h")
+
+
+def test_empty_host_endpoints_holds_excluded_and_their_hosts():
+    """oxjob #3031: an excluded endpoint and any endpoint on its key host keep their oai:: ids."""
+    hosts = {"old": "repo.x.org", "sib": "repo.x.org", "new": "repositorio.unicamp.br", "j": "j.org/ojs"}
+    assert empty_host_endpoints(hosts, excluded={"old", "gone"}) == {"new": "repositorio.unicamp.br", "j": "j.org/ojs"}
+    assert empty_host_endpoints(hosts, excluded=set()) == hosts
+    assert empty_host_endpoints({}, excluded={"old"}) == {}
+
+
+def test_empty_host_excluded_endpoints():
+    from openalex.dlt.oai_ids_excluded import EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS as E
+    import re
+    assert len(E) == 150 and all(re.match(r"^[A-Za-z0-9_-]+$", e) for e in E)
+    # LA Referencia (UNICAMP's theses, 54K of its oai:: ids) and the Oct OJS wave stay on their stored keys
+    assert {"xfaytpa8kuwx8d2xs2dz", "nmls9u4aymqppd5ygcux", "z0d2v3vki7satokjfzg1"} <= E
