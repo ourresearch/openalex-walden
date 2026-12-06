@@ -156,14 +156,22 @@ by_page AS (
   SELECT rk.native_id, min(w.id) AS work_id FROM rk JOIN w ON w.sid = rk.sid AND w.v = rk.volume AND w.fp = rk.first_page
     AND abs(w.publication_year - rk.y) <= 2
     -- the issue too when both name one: a journal paginated per issue repeats first pages within a volume (pilot gate, 6 Dec)
-    AND (rk.issue IS NULL OR w.iss IS NULL OR trim(w.iss) = trim(rk.issue))
+    AND (coalesce(trim(rk.issue), '') = '' OR coalesce(trim(w.iss), '') = '' OR trim(w.iss) = trim(rk.issue))
   GROUP BY rk.native_id
+),
+partner AS (
+  -- the sources of each record's translation partner journal: its English title must not hold it against its translation
+  SELECT DISTINCT e.native_id, concat('https://openalex.org/S', s.id) AS sid
+  FROM (SELECT native_id, explode(zb_issns) AS issn FROM r) e
+  JOIN openalex.repo.zbmath_translation_pairs tp ON tp.issn = e.issn
+  JOIN (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i) s ON s.i = tp.partner_issn
 ),
 by_title AS (
   SELECT r.native_id, min(o.id) AS work_id
   FROM r JOIN openalex.works.openalex_works o
     ON regexp_replace(lower(o.title), '[^\\\\p{{L}}\\\\p{{N}}]+', '') = r.te AND abs(o.publication_year - r.y) <= 1
-  WHERE length(r.te) >= 20
+  LEFT JOIN partner pt ON pt.native_id = r.native_id AND pt.sid = o.primary_location.source.id
+  WHERE length(r.te) >= 20 AND pt.native_id IS NULL
   GROUP BY r.native_id
 )
 INSERT INTO {HELD}
@@ -200,32 +208,39 @@ print(spark.sql(f"SELECT count(*) AS n FROM {TARGET}").first().n, "rows in", TAR
 # journal of a pair (openalex.repo.zbmath_translation_pairs: ISSN -> partner ISSN, mined from zbMATH's own "translation in /
 # translation from" notes by oxjob 2938 work/translation_pairs.py) whose twin is already a work in the partner journal (same
 # volume, years within 1, the same title or the same first author's family name) is listed here; the matcher's zbMATH veto
-# (notebooks/location_matching/sql/decisions.sql) mints instead of binding it to that work. Also the seed for translation links.
+# (notebooks/location_matching/sql/decisions.sql) mints instead of binding it to that work. A veto list, not proof of a
+# translation: a translation link needs stronger evidence.
 TWINS = TARGET.replace("_parsed", "_translation_twins")
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {TWINS} (native_id STRING, twin_work_id BIGINT, found_at TIMESTAMP)
 COMMENT 'oxjob #2938: zbMATH records whose translation (or original) is already a work in the partner journal; the location matcher never binds a record to its twin (written by ZbmathOpen.py).'
 """)
 spark.sql(f"""
-WITH s AS (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i),
+WITH s AS (SELECT concat('https://openalex.org/S', id) AS sid, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i),
 r AS (
   SELECT p.native_id, p.volume, year(p.published_date) AS y,
     regexp_replace(lower(translate(coalesce(p.zb_title_english, p.title), 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿ', 'aaaaaaceeeeiiiinooooouuuuyy')), '[^a-z0-9]', '') AS t,
     regexp_replace(lower(translate(get(p.authors, 0).family, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿĭ', 'aaaaaaceeeeiiiinooooouuuuyyi')), '[^a-z]', '') AS fam,
     e.issn
   FROM {TARGET} p LATERAL VIEW explode(p.zb_issns) e AS issn
-  WHERE p.volume IS NOT NULL AND p.native_id IN (SELECT native_id FROM zbmath_load)
-    AND p.native_id NOT IN (SELECT native_id FROM {TWINS})
+  WHERE length(trim(p.volume)) > 0 AND p.native_id IN (SELECT native_id FROM zbmath_load)
+    AND NOT EXISTS (SELECT 1 FROM {TWINS} x WHERE x.native_id = p.native_id)
 ),
-rp AS (SELECT DISTINCT r.native_id, r.volume, r.y, r.t, r.fam, s.id AS partner_src
-       FROM r JOIN openalex.repo.zbmath_translation_pairs tp ON tp.issn = r.issn JOIN s ON s.i = tp.partner_issn),
+own AS (SELECT DISTINCT r.native_id, s.sid FROM r JOIN s ON s.i = r.issn),
+rp AS (
+  -- a partner source that is also one of the record's own sources (a journal and its translation under one OpenAlex source,
+  -- or a record carrying both ISSNs) is no partner
+  SELECT DISTINCT r.native_id, r.volume, r.y, r.t, r.fam, s.sid AS partner_src
+  FROM r JOIN openalex.repo.zbmath_translation_pairs tp ON tp.issn = r.issn JOIN s ON s.i = tp.partner_issn
+  LEFT JOIN own ON own.native_id = r.native_id AND own.sid = s.sid
+  WHERE own.native_id IS NULL
+),
 w AS (
-  SELECT w.id, w.publication_year AS y, w.biblio.volume AS volume,
-    CAST(regexp_extract(w.primary_location.source.id, '([0-9]+)$', 1) AS BIGINT) AS src,
+  SELECT w.id, w.publication_year AS y, w.biblio.volume AS volume, w.primary_location.source.id AS src,
     regexp_replace(lower(translate(w.title, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿ', 'aaaaaaceeeeiiiinooooouuuuyy')), '[^a-z0-9]', '') AS t,
     regexp_replace(lower(translate(get(w.authorships, 0).author.display_name, 'áàâäãåçéèêëíìîïñóòôöõúùûüýÿĭ', 'aaaaaaceeeeiiiinooooouuuuyyi')), '[^a-z]', '') AS a1
   FROM openalex.works.openalex_works w
-  WHERE CAST(regexp_extract(w.primary_location.source.id, '([0-9]+)$', 1) AS BIGINT) IN (SELECT DISTINCT partner_src FROM rp)
+  WHERE w.primary_location.source.id IN (SELECT DISTINCT partner_src FROM rp)
 )
 INSERT INTO {TWINS}
 SELECT rp.native_id, w.id, current_timestamp()

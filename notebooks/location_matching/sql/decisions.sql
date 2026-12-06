@@ -14,9 +14,9 @@
 -- zbMATH veto (oxjob #2938, 2026-12-06): a zbMATH Open record (namespace zbmath) the model, page or lb layer would bind mints
 -- instead (layer zbmath_veto) when the work is its translation twin (openalex.repo.zbmath_translation_twins, written by
 -- notebooks/ingest/ZbmathOpen.py), or when both print a first page and they differ by more than 2 (unless the record's first page
--- is 1, zbMATH's placeholder, or the work's every location is a repository copy with its own pagination). A translation, a
+-- or the work's is 1 (a placeholder, or article-level pagination), or the work's every location is a repository copy with its own pagination). A translation, a
 -- reprint or a paper in another proceedings is its own work; on the pilot every wrong bind of a 100-bind sample printed a
--- different first page, and of all 1,512 pilot binds the rule takes 86, about 75 of them wrong binds.
+-- different first page, and on all 1,512 pilot binds the rule took 79, about 85% of them wrong binds (replay of night 12-06).
 -- A model bind only ever names a work that existed before the run. cmp: same_bind / both_mint / other_work (both bind, different works) / model_mints
 -- (the nightly binds, the model mints) / model_binds (the nightly mints or parks, the model binds). rule_pick = the model's work
 -- is the title tier's own pick; emb_only = the model's work came only from the embedding neighbours.
@@ -74,15 +74,20 @@ m0 AS (
 zv AS (
   SELECT DISTINCT m0.seed_id
   FROM m0
-  JOIN (SELECT native_id, coalesce(first_page, regexp_extract(zb_source, '(\\d+)-\\d+ \\(\\d{4}\\)\\.?$', 1)) AS zfp
-        FROM openalex.repo.zbmath_parsed) z ON z.native_id = m0.native_id
-  LEFT JOIN (SELECT cid, max(first_page) AS fp, max(w_repo) AS w_repo, max(locations_count) AS n_loc
-             FROM openalex.works.location_work_match_fw GROUP BY cid) f ON f.cid = m0.model_work
+  LEFT JOIN (SELECT native_id,
+               try_cast(coalesce(nullif(trim(first_page), ''),
+                                 nullif(regexp_extract(zb_source, ', (\\d{1,6})-\\d{1,6} \\(\\d{4}\\)\\.?$', 1), '')) AS BIGINT) AS zfp
+             FROM openalex.repo.zbmath_parsed) z ON z.native_id = m0.native_id
+  LEFT JOIN (SELECT cid, try_cast(nullif(trim(max(first_page)), '') AS BIGINT) AS fp, max(w_repo) AS w_repo,
+                    max(locations_count) AS n_loc
+             FROM openalex.works.location_work_match_fw
+             WHERE cid IN (SELECT model_work FROM m0 WHERE native_id_namespace = 'zbmath' AND model_work IS NOT NULL)
+             GROUP BY cid) f ON f.cid = m0.model_work
   LEFT JOIN openalex.repo.zbmath_translation_twins t ON t.native_id = m0.native_id AND t.twin_work_id = m0.model_work
   WHERE m0.native_id_namespace = 'zbmath' AND m0.model_work IS NOT NULL
     AND (t.native_id IS NOT NULL
-         OR (z.zfp RLIKE '^[0-9]+$' AND z.zfp <> '1' AND f.fp RLIKE '^[0-9]+$'
-             AND abs(CAST(z.zfp AS BIGINT) - CAST(f.fp AS BIGINT)) > 2 AND NOT coalesce(f.w_repo >= f.n_loc, false)))
+         OR (z.zfp IS NOT NULL AND z.zfp <> 1 AND f.fp IS NOT NULL AND f.fp <> 1 AND abs(z.zfp - f.fp) > 2
+             AND NOT (f.n_loc > 0 AND f.w_repo >= f.n_loc)))
 ),
 m AS (
   SELECT m0.* EXCEPT (layer, model_work),
