@@ -14,7 +14,8 @@
 -- oxjob #1161: a repository record whose DOI field names another item (its book's or proceedings' DOI, a DOI it cites) binds
 -- and registers without that DOI (__PENDING__.doi_withheld keeps it for the night). oxjob #1161 (Guard A): an author-less
 -- repository record with no DOI / PMID / arXiv id, whose key one endpoint sends tonight with 3+ full dates, mints on its title and
--- date, so a serial's issues mint apart.
+-- date, so a serial's issues mint apart. oxjob #1161 (Guard O): a DOI step 4b can't judge that one endpoint sends tonight on 3+
+-- titles by 3+ first authors (a batch stamped with one DOI), and a Crossref Funder Registry DOI, bind and register without it.
 --
 -- oxjob #2169: notice -> the work it is about, as its record declares it. The help page's "Separate works" notices (Casey
 -- 2026-11-11): Crossref `update-to` / `updated-by` of those types, PubMed CommentsCorrections from the notice's side. One
@@ -207,6 +208,65 @@ USING (
   JOIN openalex.works.notice_link_pairs n ON n.notice_ns = 'pmid' AND n.notice_id = p.pmid AND n.notice_type <> 'commenton'
   JOIN tgt_doi a ON a.pmid = n.target_id AND a.d = lower(p.doi_clean)
   WHERE p.provenance = 'pubmed' AND p.doi_clean IS NOT NULL
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
+;
+-- oxjob #1161 (Guard O): a DOI that one repository endpoint sends tonight on records of 3+ different titles by 3+ different
+-- first-author surnames names none of them: a batch stamped with one DOI. OAPEN wrote the last book's DOI
+-- (10.61061/ISBN_9783689523312, registered with neither Crossref nor DataCite) on its 2 Dec batch of Cuvillier books and DOAB
+-- copied them on 3 Dec: the DOI tier bound 486 records (243 books) to W7161112728; OJS journals send an issue's DOI
+-- (10.26858/jtechlp.v4i3) on each of its articles, which minted as one work. Step 4b cannot judge these: the DOI has no
+-- Crossref / DataCite record, or only one 4b can't compare with (no Latin-script title, no authors: a title-less
+-- journal-issue deposit). Those records bind and register without the DOI (doi_withheld keeps it for the night); the location
+-- matcher, the title key or their other ids decide. A repository record's Crossref Funder Registry DOI (10.13039/, a funder's
+-- id, never a work's; CreateLocationsMapped already keeps it off display, oxjob #1654) is withheld the same way. Only records
+-- that can mint without the DOI (a PMID, an arXiv id or a usable title key) are withheld; the rest keep it, so they don't
+-- park and come back with it the next night. Copies of one item from one endpoint share a first author and form no group;
+-- a DOI 4b can judge is 4b's. The works these records land on still show the DOI from their own record when no registry
+-- record places it elsewhere (CreateWorksBase).
+-- Dry run of this cell, night 2026-12-06 (oxjob 1161 work/guardo_dryrun_2026-12-06.md): 619 records, 101 DOIs; 239 on 29 DOIs
+-- in neither registry (145 had pooled on 24 works), 380 on 72 DOIs whose Crossref record 4b can't judge (abstract supplements
+-- and books, all 380 bound to the supplement's or book's work); hand reads 25/25 groups and 20/20 abstracts different items.
+MERGE INTO __PENDING__ AS t
+USING (
+  WITH pr AS (
+    SELECT provenance, native_id_namespace, native_id, lower(doi_clean) AS d,
+           (pmid IS NOT NULL OR arxiv IS NOT NULL OR (length(title_author) > 20 AND NOT bad_title)) AS can_mint
+    FROM __PENDING__
+    WHERE provenance IN ('repo', 'repo_backfill') AND doi_clean IS NOT NULL
+  ),
+  rec AS (
+    SELECT pr.provenance, pr.native_id_namespace, pr.native_id, pr.d, pr.can_mint, l.endpoint_id, l.normalized_title AS nt,
+           NULLIF(get(split(get(split(l.merge_key.title_author, '_'), 1), ';'), 0), '') AS surname
+    FROM __LOCATIONS__ l
+    JOIN pr ON l.provenance = pr.provenance AND l.native_id_namespace = pr.native_id_namespace AND l.native_id = pr.native_id
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id ORDER BY l.updated_date DESC) = 1
+  ),
+  batch AS (
+    SELECT endpoint_id, d FROM rec
+    WHERE endpoint_id IS NOT NULL AND d NOT LIKE '10.13039/%'
+    GROUP BY endpoint_id, d
+    HAVING count(DISTINCT nt) >= 3 AND count(DISTINCT surname) >= 3
+  ),
+  -- the registration record step 4b compares with (its row choice), when 4b can judge it
+  reg AS (
+    SELECT d FROM (
+      SELECT lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) AS d, l.normalized_title AS nt, l.authors
+      FROM __LOCATIONS__ l
+      WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite')
+        AND lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) IN (SELECT d FROM batch)
+      QUALIFY ROW_NUMBER() OVER (PARTITION BY lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', ''))
+                                 ORDER BY l.provenance, l.updated_date DESC) = 1
+    ) WHERE nt RLIKE '^[a-z0-9]+$' AND coalesce(size(authors), 0) > 0
+  )
+  SELECT rec.provenance, rec.native_id_namespace, rec.native_id
+  FROM rec
+  LEFT SEMI JOIN batch b ON b.endpoint_id = rec.endpoint_id AND b.d = rec.d
+  LEFT ANTI JOIN reg ON reg.d = rec.d
+  WHERE rec.can_mint
+  UNION
+  SELECT provenance, native_id_namespace, native_id FROM pr WHERE d LIKE '10.13039/%' AND can_mint
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
 WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
