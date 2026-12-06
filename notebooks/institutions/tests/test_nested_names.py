@@ -21,6 +21,7 @@ TUNIS, MANAR = 108714496, 63596082
 CUG, CUGB = 3124059619, 3125743391
 USI, SUPSI = 57201433, 15196421
 URMIA, UMSU = 38476204, 4391767979
+NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -83,6 +84,27 @@ URMIA, UMSU = 38476204, 4391767979
     ("Institute of Digital Technologies (MeDiTech), University of Southern Switzerland (SUPSI), Viganello", [USI, SUPSI],
      [USI, SUPSI]),
     ("Faculty of Informatics, University of Southern Switzerland; SUPSI, Manno", [USI, SUPSI], [USI, SUPSI]),
+    # oxjob #3013: NUS's ROR alias "University of Malaya" is UM's name; NUS dropped unless the string names Singapore
+    ("Department of Decision Science, Faculty of Business and Economics, University of Malaya, Malaysia", [NUS, UM], [UM]),
+    ("Department of Operations and Management Information Systems, University of Malaya, Malaysia", [UM, NUS, TAYLORS],
+     [UM, TAYLORS]),
+    ("Department of Parasitology Faculty of Medicine University of Malaya", [UM, NUS], [UM]),
+    ("University of Malaya (UM), University of Malaya, Faculty of Economics & Admin, Kuala Lumpur, 50603", [UM, NUS], [UM]),
+    ("Universiti Malaya, 50603 Kuala Lumpur", [NUS, UM], [UM]),
+    ("Department of Social and Preventive Medicine , Faculty of Medicine , University , of Malaya", [UM, NUS], [UM]),
+    ("Univ Malaya", [UM, NUS], [UM]),
+    ("U. of Malaya", [UM, NUS], [UM]),
+    ("Universidad de Malaya", [UM, NUS], [UM]),
+    ("Unviersity of Malaya", [UM, NUS], [UM]),
+    ("马来亚大学", [UM, NUS], [UM]),
+    ("Department of Geology, University of Malaya, Singapore", [UM, NUS], [UM, NUS]),
+    ("Y. L. Lee is Lecturer in Geography at the University of Malaya in Singapore", [UM, NUS], [UM, NUS]),
+    ("Faculty of Medicine, University of Malaya; Yong Loo Lin School of Medicine", [UM, NUS], [UM, NUS]),
+    ("Clinical professor at Duke-NUS Medical School and at the Faculty of Medicine at the Universiti Malaya", [UM, NUS],
+     [UM, NUS]),
+    ("formerly: First Raffles Professor of Zoology in the University of Malaya, 1950-60", [UM, NUS], [UM, NUS]),
+    ("Faculty of Engineering, University of Malaya", [NUS], [NUS]),
+    ("Faculty of Engineering, UM, Kuala Lumpur", [UM, NUS], [UM, NUS]),               # UM by no listed name
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
@@ -104,7 +126,8 @@ def test_pairs_well_formed():
     for inner, outer, outer_re, inner_re in NESTED_PAIRS:
         assert inner != outer and (inner, outer) not in seen
         seen.add((inner, outer))
-        for s in ("", "University", "Department of Chemistry", "Hannover", "Tehran, Iran", "Beijing"):
+        for s in ("", "University", "Department of Chemistry", "Hannover", "Tehran, Iran", "Beijing", "Malaysia",
+                  "Kuala Lumpur"):
             assert not re.search(outer_re, _folded(s)), (inner, outer, s)
 
 

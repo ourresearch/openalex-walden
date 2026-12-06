@@ -85,6 +85,17 @@ NESTED_PAIRS = [
      (r"medizinisch\w*\shochschule(?:\shann?over)?|hann?over\smed\w*\sschool|med\w*\sschool\s(?:of\s)?hann?over|\bmhh\b"),
      (r"hochschule\shann?over|\bhs\shann?over\b|univ(?:ersity)?\sof\sapplied\ssci\w*\s(?:and\sarts\s)?(?:of\s)?hann?over"
                 r"|hann?over\suniv(?:ersity)?\sof\sapplied\ssci\w*|\bhsh\b")),
+    # National University of Singapore I165932596 < University of Malaya I33849332 (Kuala Lumpur) (oxjob #3013, ZD
+    # 29244). The names don't nest; they coincide: ROR lists "University of Malaya" as an alias of NUS (its name until
+    # 1962, when the Singapore division split from the Kuala Lumpur one, which kept the name), so the chooser keeps NUS
+    # beside UM on strings that name only the Malaysian university ("Department of Decision Science, Faculty of Business
+    # and Economics, University of Malaya, Malaysia"). NUS goes when, with UM's names cut out, nothing names Singapore or
+    # one of NUS's own names, schools or predecessors ("University of Malaya, Singapore" and "Raffles Professor of
+    # Zoology in the University of Malaya, 1950-60" keep both). No ROR relationship between the two.
+    (165932596, 33849332,
+     (r"\b(?:u|uni|univ\w*|unvi\w*)\s(?:of\s|de\s)?malaya\b|\bmalaya\suniv\w*|马来亚大学"),
+     (r"singapore|singapura|\bnus\b|kent\sridge|bukit\stimah|yong\sloo\slin|lee\skuan\syew|king\sedward\svii"
+                r"|raffles|\bedu\ssg\b|新加坡")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where
