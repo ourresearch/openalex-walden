@@ -5,8 +5,8 @@ resources:
       # oxjob #984: stateless 20-min tick that chains a re-parse campaign (stage →
       # launch Parse PDFs in reparse mode → next tick). Paused between campaigns.
       # To run one, point POPULATION in the notebook at its table and unpause here.
-      # UNPAUSED 2026-12-04 for oxjob #2883 (TEIs that lost tables); pause when its
-      # run logs "remainder exhausted".
+      # Ran 2026-12-04 to 12-05 for oxjob #2883 (TEIs that lost tables: 4.44M PDFs re-parsed);
+      # PAUSED 2026-12-06 after its last guard pass. Unpause only for the next campaign.
       email_notifications:
         on_failure:
           - casey@ourresearch.org
@@ -14,7 +14,7 @@ resources:
       schedule:
         quartz_cron_expression: 0 5/20 * * * ?
         timezone_id: UTC
-        pause_status: UNPAUSED
+        pause_status: PAUSED
       max_concurrent_runs: 1
       queue:
         enabled: true
