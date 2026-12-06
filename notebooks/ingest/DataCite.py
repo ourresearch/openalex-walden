@@ -295,6 +295,24 @@ _DC_SAMEYEAR_WHEN = (f"year(published_date) = {_DC_PY}"
                      f" AND NOT {_DC_PICK_IS_SUBMITTED}"
                      f" AND {_DC_PICK_IS_CONTENT}"
                      f" AND {_DC_RELEASE_AFTER_PICK} IS NOT NULL")
+# oxjob #3030 (6 Dec 2026): `pdb`, tried last. At the Protein Data Bank (wwPDB, DOI prefix 10.2210) Submitted is the
+# deposition day ("Deposition date") and Available the release day ("Release date", the record's publicationYear): a
+# structure is public from its release, months or years after its deposition. The chain prefers Submitted, so every
+# structure released after the day it was deposited was dated by its deposition (126 `prepub1` already moves those
+# deposited the year before publicationYear, to the same date). Here a Submitted pick gives way to the earliest Available
+# date after it, up to today (a release still to come keeps the pick until a re-parse after it). Only on structure DOIs
+# (10.2210/pdb...; not RCSB's Molecule of the Month articles): elsewhere a Submitted date may be the first release (#2947's
+# bar: Neotoma, Dataverse copies). Records re-parsed after the ship keep this date even after a revert until re-parsed
+# again (find them by updated_date after the ship). Example:
+# 10.2210/pdb6vxx/pdb, Submitted 2020-02-25, Available 2020-03-11, publicationYear 2020 -> 2020-03-11. Records parsed
+# before this rule: rows '3030_pdb' of openalex.works.datacite_publication_year_fix. Revert: drop this WHEN from both
+# CASEs, then DELETE FROM that table WHERE rule = '3030_pdb' (tried last, so adding or removing it changes no other rule's
+# rows).
+_DC_PDB_RELEASE = _dc_earliest("lower(d.dateType) = 'available'", f"{_DC_D} > published_date AND {_DC_D} <= current_date()")
+_DC_PDB_WHEN = ("coalesce(lower(native_id) LIKE '10.2210/pdb%', false)"
+                f" AND {_DC_PICK_IS_SUBMITTED}"
+                f" AND NOT {_DC_PICK_IS_PUB}"
+                f" AND {_DC_PDB_RELEASE} IS NOT NULL")
 _DC_GUARD = ("published_date IS NULL OR attributes.dates IS NULL OR size(attributes.dates) = 0"
              " OR NOT coalesce(attributes.publicationYear BETWEEN 1900 AND year(current_date()), false)")
 _DC_LATE_WHEN = f"year(published_date) > {_DC_PY}"
@@ -315,6 +333,7 @@ CASE
   WHEN {_DC_NONPAPER_WHEN} THEN {_DC_NONPAPER_DATE}
   WHEN {_DC_SAMEYEAR_WHEN} THEN {_DC_RELEASE_AFTER_PICK}
   WHEN {_DC_EARLY_WHEN} THEN coalesce({_DC_PUB_IN_PY}, published_date)
+  WHEN {_DC_PDB_WHEN} THEN {_DC_PDB_RELEASE}
   ELSE published_date
 END
 """
@@ -328,6 +347,7 @@ CASE
   WHEN {_DC_SAMEYEAR_WHEN} THEN '2994_sameyear'
   WHEN {_DC_EARLY_WHEN} THEN
     CASE WHEN {_DC_PICK_IS_CONTENT} THEN '126_content' ELSE '126_prepub1' END
+  WHEN {_DC_PDB_WHEN} THEN '3030_pdb'
 END
 """
 

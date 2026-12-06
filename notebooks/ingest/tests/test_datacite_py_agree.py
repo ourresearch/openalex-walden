@@ -45,5 +45,13 @@ def test_2947_and_2994_cases_come_after_late_and_before_126_early():
             < sql.index("'2994_sameyear'") < sql.index("'126_content'"))
 
 
+def test_3030_pdb_case_comes_last_and_only_at_pdb():
+    # last, so adding it relabels no other rule's rows; the prefix test reads the DOI (attributes.prefix is mostly NULL)
+    sql = _rendered("DATACITE_PY_AGREE_RULE_SQL")
+    assert sql.index("'126_prepub1'") < sql.index("'3030_pdb'")
+    # structure DOIs only (10.2210/pdb...), never RCSB's Molecule of the Month articles (10.2210/rcsb_pdb/mom_...)
+    assert re.findall(r"^\s*WHEN (.*?) THEN", sql, flags=re.M)[-1].startswith("coalesce(lower(native_id) LIKE '10.2210/pdb%'")
+
+
 def test_rule_runs_in_the_parse_chain():
     assert 'F.expr(DATACITE_PY_AGREE_SQL)' in DATACITE
