@@ -43,6 +43,7 @@ CAT = dbutils.widgets.get("catalogue_sources_table").strip()
 for t in (P + "x", TARGET, WORKS) + ((CAT,) if CAT else ()):
     assert t.startswith("openalex.") and t.replace(".", "").replace("_", "").isalnum(), f"bad table name {t!r}"
 QUEUE, RAW, ROWS, RUNS, REPLACED = f"{P}queue", f"{P}raw", f"{P}append_rows", f"{P}runs", f"{P}replaced"
+SRC = f"{P}append_src"   # the build's ledger rows joined to the queue, staged before the topic map is attached (#1642, 6 Dec)
 SOURCE = "q8b_2m"
 TOPICS_TYPE = ("ARRAY<STRUCT<id: STRING, display_name: STRING, score: FLOAT, subfield: STRUCT<id: STRING, display_name: STRING>, "
                "field: STRUCT<id: STRING, display_name: STRING>, domain: STRUCT<id: STRING, display_name: STRING>>>")
@@ -129,9 +130,24 @@ else:
 qcols = {c.name for c in spark.table(QUEUE).schema}
 queue_cols = (f"SELECT work_id, text_key, rescore FROM {QUEUE}" if {"text_key", "rescore"} <= qcols
               else f"SELECT work_id, CAST(NULL AS BIGINT) AS text_key, false AS rescore FROM {QUEUE}")
+# Two steps (#1642, night 2026-12-06): the one-row topic map (4,516 entries) used to be CROSS JOINed onto every ledger row
+# BEFORE the shuffle join with the queue, so each row dragged the whole map through that shuffle: a 3M-work build (the
+# max_works cap, #2065's split) spilled 1.4 TB and hung four 40-min attempts; done in these two steps it took 11 s + 30 s
+# on a SQL warehouse, same rows. So join first, then attach the map with no further join.
+spark.sql(f"""
+CREATE OR REPLACE TABLE {SRC} COMMENT 'Topics nightly: ledger rows of the last build joined to the queue (staging for {ROWS})' AS
+WITH sc AS (
+  SELECT * FROM {RAW} WHERE build_id = '{build_id}'
+  QUALIFY ROW_NUMBER() OVER (PARTITION BY work_id ORDER BY shard DESC) = 1
+),
+cat AS ({cat_cte}),
+q AS ({queue_cols})
+SELECT sc.work_id, sc.topic_ids, sc.probs, sc.not_classifiable, cat.work_id IS NOT NULL AS catalogue_record, q.text_key, q.rescore
+FROM sc LEFT JOIN cat ON cat.work_id = sc.work_id JOIN q ON q.work_id = sc.work_id   -- gate 1: every ledger row is queued
+""")
 spark.sql(f"""
 CREATE OR REPLACE TABLE {ROWS} COMMENT 'Topics nightly (oxjob #1531): served rows of the last build, staged and checked before the append' AS
-WITH tm AS (   -- 4,516 rows -> one MAP literal, so the build is a narrow per-row transform (no shuffle)
+WITH tm AS (   -- 4,516 rows -> one MAP literal, attached after every join (no shuffle carries it)
   SELECT map_from_entries(collect_list(struct(t.topic_id, named_struct(
       'display_name', t.display_name,
       'subfield', named_struct('id', concat('https://openalex.org/subfields/', s.subfield_id), 'display_name', s.display_name),
@@ -141,15 +157,9 @@ WITH tm AS (   -- 4,516 rows -> one MAP literal, so the build is a narrow per-ro
   JOIN openalex.common.subfields s USING (subfield_id)
   JOIN openalex.common.fields f USING (field_id)
   JOIN openalex.common.domains d USING (domain_id)
-),
-sc AS (
-  SELECT * FROM {RAW} WHERE build_id = '{build_id}'
-  QUALIFY ROW_NUMBER() OVER (PARTITION BY work_id ORDER BY shard DESC) = 1
-),
-cat AS ({cat_cte}),
-q AS ({queue_cols})
+)
 SELECT sc.work_id,
-  CASE WHEN sc.not_classifiable OR cat.work_id IS NOT NULL
+  CASE WHEN sc.not_classifiable OR sc.catalogue_record
     THEN CAST(ARRAY() AS {TOPICS_TYPE})
     ELSE TRANSFORM(
       slice(filter(arrays_zip(sc.topic_ids, sc.probs), x -> x.topic_ids <> -1), 1, 3),   -- skip the not-classifiable class
@@ -160,10 +170,10 @@ SELECT sc.work_id,
                         'field', tm.m[x.topic_ids].field,
                         'domain', tm.m[x.topic_ids].domain))
   END AS topics,
-  sc.not_classifiable, cat.work_id IS NOT NULL AS catalogue_record,
+  sc.not_classifiable, sc.catalogue_record,
   '{SOURCE}' AS source, current_timestamp() AS created_datetime, current_timestamp() AS updated_datetime,
-  q.text_key, q.rescore
-FROM sc CROSS JOIN tm LEFT JOIN cat ON cat.work_id = sc.work_id JOIN q ON q.work_id = sc.work_id   -- gate 1: every ledger row is queued
+  sc.text_key, sc.rescore
+FROM {SRC} sc CROSS JOIN tm
 """)
 
 # Gate 2: the staged rows.
