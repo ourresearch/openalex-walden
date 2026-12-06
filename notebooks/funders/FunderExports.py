@@ -8,9 +8,11 @@
 # MAGIC funder's formats, duplicate funder records), the **suggested claims** for its inbox, and the **link sources** behind every
 # MAGIC funding claim on it (private). The last task of the Funder Curations job: it reads last night's served grants and links.
 # MAGIC
-# MAGIC Published as `openalex.curations.funder_exports` (one JSON payload per funder and kind; `changed_run_date` moves only when
-# MAGIC a payload changes), `openalex.curations.funder_link_sources`, and a row in `openalex.curations.funder_export_runs` written
-# MAGIC last: users-api reads a run only once its row exists, as it reads curation receipts. Code: `curations/funder_exports.py`.
+# MAGIC Published as `openalex.curations.funder_exports` (one JSON payload per funder and kind: `data_health`,
+# MAGIC `unresolved_numbers`, `suggested_claims`; every row carries tonight's `run_date`, and `changed_run_date` moves only when a
+# MAGIC payload changes), `openalex.curations.funder_link_sources` (served claims with their source, tonight's `run_date`), and a
+# MAGIC row in `openalex.curations.funder_export_runs` written last. users-api reads them through the SQL Statement API, as it
+# MAGIC reads curation receipts (CONTRACT.md section 6 has the payload shapes). Code: `curations/funder_exports.py`.
 # MAGIC Nothing else reads these tables; a failure here leaves yesterday's exports.
 
 # COMMAND ----------
@@ -31,8 +33,10 @@ for key in ("patterns", "names", "outcomes"):        # the Funder Curations job'
 # COMMAND ----------
 
 spark.sql(f"CREATE OR REPLACE TABLE {T['exports']}_flags AS {fx.flags_sql(T)}")
+spark.sql(f"CREATE OR REPLACE TABLE {T['exports']}_health AS {fx.data_health_sql(T['exports'] + '_flags', T)}")
 spark.sql(f"""CREATE OR REPLACE TABLE {T['exports']}_tonight AS
-  SELECT funder_id,'data_health' kind,payload FROM ({fx.data_health_sql(T['exports'] + '_flags', T)})
+  SELECT funder_id,'data_health' kind,payload FROM {T['exports']}_health
+  UNION ALL SELECT funder_id,'unresolved_numbers',unresolved_payload FROM {T['exports']}_health WHERE unresolved_payload IS NOT NULL
   UNION ALL SELECT funder_id,'suggested_claims',payload FROM ({fx.suggested_claims_sql(T)})""")
 n = spark.sql(f"SELECT count(*) n, count(DISTINCT funder_id, kind) k FROM {T['exports']}_tonight").collect()[0]
 assert n.n == n.k, f"FUNDER_EXPORTS_UNIQUE: {n.n} rows, {n.k} keys"

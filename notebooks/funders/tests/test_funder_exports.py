@@ -69,47 +69,58 @@ def db():
     return con
 
 
-def payloads(con, sql):
-    return {r[0]: json.loads(r[1]) for r in con.execute(duck(sql)).fetchall()}
+def payloads(con, sql, col=1):
+    return {r[0]: json.loads(r[col]) for r in con.execute(duck(sql)).fetchall() if r[col] is not None}
 
 
-def test_data_health_payload():
+def test_data_health_payload_has_the_keys_users_api_reads():
     con = db()
     con.execute(f"CREATE TABLE flags AS {duck(fx.flags_sql(T))}")
     h = payloads(con, fx.data_health_sql("flags", T, run_date="DATE '2026-12-07'"))[7]
-    assert h["funder"] == "https://openalex.org/F7" and h["as_of"] == "2026-12-07"
-    assert h["records"]["total"] == 3
-    assert h["records"]["by_start_year"] == [{"year": 2019, "records": 3, "with_output": 1, "share_with_output": 0.3333}]
-    assert [m["month"] for m in h["records"]["by_created_month"]] == ["2026-10", "2026-11"]
-    assert {(p["source"], p["records"]) for p in h["by_provenance"]} == {("funder_data", 1), ("paper_metadata", 1), ("funder_upload", 1)}
-    c = h["completeness"]
+    assert list(h)[:10] == ["records_by_start_year", "records_by_created_month", "by_provenance", "field_completeness",
+                            "with_output_by_start_year", "works_naming_funder", "unresolved_numbers", "likely_duplicates",
+                            "numbers_not_fitting_patterns", "duplicate_funder_records"]
+    assert h["funder"] == "https://openalex.org/F7" and h["as_of"] == "2026-12-07" and h["records_total"] == 3
+    assert h["records_by_start_year"] == [{"year": 2019, "count": 3}]
+    assert [m["month"] for m in h["records_by_created_month"]] == ["2026-10", "2026-11"]
+    assert {(p["provenance"], p["source"], p["count"]) for p in h["by_provenance"]} == {
+        ("cihr_opendata", "funder_data", 1), ("crossref_work_funders", "paper_metadata", 1), ("funder_upload", "funder_upload", 1)}
+    c = h["field_completeness"]
     assert list(c) == list(fx.FIELDS)
     assert c["title"] == 1.0 and c["amount"] == 0.3333 and c["investigator_orcid"] == 0.3333 and c["institution_ror"] == 0.3333
-    assert h["completeness_counts"]["doi"] == 1
-    assert h["works_naming_funder"] == {"works": 2, "with_number": 1, "share_with_number": 0.5}   # 102's funder was removed
-    issues = h["issues"]
-    assert issues["unresolved_numbers"] == {"count": 1, "top": [{"number": "PJT-1", "works": 1}]}
-    groups = {g["reason"]: g["ids"] for g in issues["likely_duplicates"]["groups"]}
-    assert groups == {"same_number": ["https://openalex.org/G1", "https://openalex.org/G2"],
-                      "same_title_and_year": ["https://openalex.org/G1", "https://openalex.org/G3"]}
-    assert issues["numbers_not_fitting_formats"]["count"] == 1 and issues["numbers_not_fitting_formats"]["checked"] == 3
-    assert {(r["id"], r["reason"]) for r in issues["duplicate_funder_records"]} == {("https://openalex.org/F9", "same_name"),
-                                                                                    ("https://openalex.org/F8", "merge_requested")}
+    assert h["field_completeness_counts"]["doi"] == 1
+    assert h["with_output_by_start_year"][0]["year"] == 2019 and h["with_output_by_start_year"][0]["share"] == 0.3333
+    assert h["works_naming_funder"] == {"works": 2, "with_number": 1, "share": 0.5}       # 102's funder was removed
+    assert h["unresolved_numbers"] == 1
+    assert h["unresolved_numbers_top"] == [{"number": "PJT-1", "works_count": 1, "example_work": "https://openalex.org/W101"}]
+    assert {tuple(d["awards"]): d["reason"] for d in h["likely_duplicates"]} == {
+        ("https://openalex.org/G1", "https://openalex.org/G2"): "same_number",
+        ("https://openalex.org/G1", "https://openalex.org/G3"): "same_title_and_year"}
+    assert h["numbers_not_fitting_patterns"] == 1 and h["numbers_not_fitting_patterns_checked"] == 3
+    assert set(h["duplicate_funder_records"]) == {"https://openalex.org/F9", "https://openalex.org/F8"}
+    assert {r["reason"] for r in h["duplicate_funder_records_detail"]} == {"same_name", "merge_requested"}
+    u = payloads(con, fx.data_health_sql("flags", T), col=2)
+    assert u[7] == {"results": [{"number": "PJT-1", "works_count": 1, "example_work": "https://openalex.org/W101"}], "count": 1}
 
 
 def test_suggested_claims():
     con = db()
     s = payloads(con, fx.suggested_claims_sql(T))[7]
-    assert s["grants"]["count"] == 1
-    assert s["grants"]["top"][0]["award"] == "https://openalex.org/G4" and s["grants"]["top"][0]["current_funder"] == "https://openalex.org/F8"
-    assert s["unresolved_numbers"] == {"count": 1, "top": [{"number": "MOP-555555", "works": 1, "reason": "curated_name"}]}
+    grants = [r for r in s["results"] if r["award"]]
+    numbers = [r for r in s["results"] if not r["award"]]
+    assert [(g["award"], g["current_funder"], g["reason"]) for g in grants] == [("https://openalex.org/G4", "https://openalex.org/F8", "fits_format")]
+    assert [(n["number"], n["works_count"], n["reason"]) for n in numbers] == [("MOP-555555", 1, "curated_name")]
+    assert s["grants_count"] == 1 and s["unresolved_numbers_count"] == 1
 
 
 def test_link_sources_and_merge_statement_shape():
     con = db()
     rows = con.execute(duck(fx.link_sources_sql(T))).fetchall()
-    assert len(rows) == 5 and {r[4] for r in rows} >= {"person", "fulltext"}
+    assert len(rows) == 4                                                   # the removed claim is not a link
+    assert (100, 100, 1, "crossref_deposit") in [(r[1], r[1], r[2], r[3]) for r in rows]
+    assert [r for r in rows if r[5] == "funder"][0][2] is None              # a funder-level claim has no award
     m = fx.merge_exports_sql("tonight", T)
-    assert "WHEN NOT MATCHED BY SOURCE THEN DELETE" in m and "x.changed_run_date=current_date()" in m
+    assert "WHEN NOT MATCHED BY SOURCE THEN DELETE" in m and "x.run_date=current_date()" in m
     nb = (ROOT / "FunderExports.py").read_text()
     assert nb.index("merge_exports_sql") < nb.index("INSERT INTO {T['runs']}")        # the run row is written last
+    assert "'unresolved_numbers'" in nb and "'suggested_claims'" in nb and "'data_health'" in nb

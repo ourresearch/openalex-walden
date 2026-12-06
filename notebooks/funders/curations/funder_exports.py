@@ -3,11 +3,15 @@
 Published where users-api already reads walden's curation output (the curation receipts, oxjob #2007): Delta tables in
 `openalex.curations`, read through the Databricks SQL Statement API. users-api pulls the rows whose `changed_run_date` is the
 last run's (as it pulls receipts), keeps them in Postgres and serves them; `funder_export_runs` gets a row once a run is complete.
-  funder_exports       (funder_id, kind, payload JSON, content_hash, changed_run_date, updated_at)
+  funder_exports       (funder_id, kind, run_date, payload JSON, content_hash, changed_run_date, updated_at): one row per
+                       (funder, kind), every row stamped with tonight's run_date (users-api reads the newest);
+                       changed_run_date moves only when the payload changes
                        kind 'data_health': the public Data health tab (GET /funders/<F>/data-health)
                        kind 'suggested_claims': grants and unresolved numbers that look like this funder's (inbox)
-  funder_link_sources  (funder_id, work_id, target, award_id, source, status): every funding claim on the funder, with the source
-                       that made it (GET /funders/<F>/link-sources?award=|work=); private to the funder and staff
+                       kind 'unresolved_numbers': numbers written under the funder's name that no grant of it holds (inbox)
+  funder_link_sources  (funder_id, work_id, award_id, source, run_date, target, status): every served funding claim on the
+                       funder, with the source that made it (GET /funders/<F>/link-sources?award=|work=); award_id NULL for a
+                       funder-level claim; private to the funder and staff. Payload shapes: CONTRACT.md section 6.
   funder_export_runs   (run_date, published_at, funders, changed)
 
 Inputs are the night's served tables: openalex.awards.awards_api (the grants as served), work_funding_links (every claim with
@@ -31,8 +35,8 @@ TABLES = dict(
     runs="openalex.curations.funder_export_runs",
 )
 DDL = {
-    "exports": "(funder_id BIGINT, kind STRING, payload STRING, content_hash BIGINT, changed_run_date DATE, updated_at TIMESTAMP)",
-    "link_sources": "(funder_id BIGINT, work_id BIGINT, target STRING, award_id BIGINT, source STRING, status STRING)",
+    "exports": "(funder_id BIGINT, kind STRING, run_date DATE, payload STRING, content_hash BIGINT, changed_run_date DATE, updated_at TIMESTAMP)",
+    "link_sources": "(funder_id BIGINT, work_id BIGINT, award_id BIGINT, source STRING, run_date DATE, target STRING, status STRING)",
     "runs": "(run_date DATE, published_at TIMESTAMP, funders BIGINT, changed BIGINT)",
 }
 # the field-completeness panel (the scoping doc's 15 fields), in order
@@ -73,7 +77,8 @@ def flags_sql(t=TABLES):
 
 
 def data_health_sql(flags, t=TABLES, run_date="current_date()"):
-    """(funder_id, payload) for every funder with a grant or a served work, or with duplicate records."""
+    """(funder_id, payload, unresolved_payload) for every funder with a grant or a served work, or with duplicate records:
+    the data_health payload, and the unresolved_numbers one (NULL when it has none)."""
     nk = NK.format
     served = "funder_id IS NOT NULL AND (status='served' OR (target='award' AND status='suppressed'))"   # funding_links.SERVED
     completeness = ",".join(f"'{f}',round(count_if(f_{f})/count(*),4)" for f in FIELDS)
@@ -93,11 +98,12 @@ def data_health_sql(flags, t=TABLES, run_date="current_date()"):
       works AS (SELECT wf.funder_id,count(*) works,count(wn.work_id) with_number FROM wf LEFT JOIN wn ON wn.work_id=wf.work_id
         AND wn.funder_id=wf.funder_id GROUP BY wf.funder_id),
       an AS (SELECT DISTINCT funder_id,{nk('funder_award_id')} nk FROM f WHERE funder_award_id IS NOT NULL),
-      mn AS (SELECT r.funder_id,{nk('r.award_id')} nk,min(r.award_id) number,count(DISTINCT m.work_id) works
+      mn AS (SELECT r.funder_id,{nk('r.award_id')} nk,min(r.award_id) number,count(DISTINCT m.work_id) works,min(m.work_id) example_work
         FROM {t['number_resolution']} r JOIN {t['mentions']} m ON m.mention_id=r.mention_id
         WHERE r.kept AND r.funder_id IS NOT NULL GROUP BY 1,2),
       unres AS (SELECT mn.funder_id,count(*) n,transform(slice(array_sort(collect_list(named_struct('neg',-mn.works,'number',mn.number,
-          'works',mn.works))),1,{TOP}),x -> named_struct('number',x.number,'works',x.works)) top
+          'works',mn.works,'example',mn.example_work))),1,{TOP}),x -> named_struct('number',x.number,'works_count',x.works,
+          'example_work',concat('https://openalex.org/W',CAST(x.example AS STRING)))) top
         FROM mn LEFT ANTI JOIN an ON an.funder_id=mn.funder_id AND an.nk=mn.nk WHERE mn.nk<>'' GROUP BY mn.funder_id),
       dup_groups AS (
         SELECT funder_id,'same_number' reason,array_sort(collect_set(concat('https://openalex.org/G',CAST(id AS STRING)))) ids
@@ -124,18 +130,26 @@ def data_health_sql(flags, t=TABLES, run_date="current_date()"):
           'display_name',display_name,'reason',reason))) records FROM dupf_rows GROUP BY funder_id),
       ids AS (SELECT funder_id FROM totals UNION SELECT funder_id FROM works UNION SELECT funder_id FROM dupf)
       SELECT i.funder_id,to_json(named_struct(
-        'funder',concat('https://openalex.org/F',CAST(i.funder_id AS STRING)),'as_of',CAST({run_date} AS STRING),
-        'records',named_struct('total',coalesce(t.records,0),'by_start_year',coalesce(y.by_start_year,array()),
-          'by_created_month',coalesce(m.by_created_month,array())),
-        'by_provenance',coalesce(p.by_provenance,array()),
-        'completeness',t.completeness,'completeness_counts',t.completeness_counts,
+        'records_by_start_year',transform(coalesce(y.by_start_year,array()),x -> named_struct('year',x.year,'count',x.records)),
+        'records_by_created_month',transform(coalesce(m.by_created_month,array()),x -> named_struct('month',x.month,'count',x.records)),
+        'by_provenance',transform(coalesce(p.by_provenance,array()),x -> named_struct('provenance',x.provenance,'source',x.source,'count',x.records)),
+        'field_completeness',t.completeness,
+        'with_output_by_start_year',transform(coalesce(y.by_start_year,array()),x -> named_struct('year',x.year,'share',x.share_with_output,
+          'grants',x.records,'with_output',x.with_output)),
         'works_naming_funder',named_struct('works',coalesce(w.works,0),'with_number',coalesce(w.with_number,0),
-          'share_with_number',CASE WHEN coalesce(w.works,0)>0 THEN round(w.with_number/w.works,4) END),
-        'issues',named_struct(
-          'unresolved_numbers',named_struct('count',coalesce(u.n,0),'top',coalesce(u.top,array())),
-          'likely_duplicates',named_struct('count',coalesce(d.n,0),'groups',coalesce(d.groups,array())),
-          'numbers_not_fitting_formats',named_struct('count',coalesce(mf.n,0),'checked',coalesce(mf.checked,0),'sample',coalesce(mf.sample,array())),
-          'duplicate_funder_records',coalesce(df.records,array())))) payload
+          'share',CASE WHEN coalesce(w.works,0)>0 THEN round(w.with_number/w.works,4) END),
+        'unresolved_numbers',coalesce(u.n,0),
+        'likely_duplicates',transform(coalesce(d.groups,array()),x -> named_struct('awards',x.ids,'reason',x.reason)),
+        'numbers_not_fitting_patterns',coalesce(mf.n,0),
+        'duplicate_funder_records',transform(coalesce(df.records,array()),x -> x.id),
+        'funder',concat('https://openalex.org/F',CAST(i.funder_id AS STRING)),'as_of',CAST({run_date} AS STRING),
+        'records_total',coalesce(t.records,0),'field_completeness_counts',t.completeness_counts,
+        'likely_duplicates_count',coalesce(d.n,0),
+        'numbers_not_fitting_patterns_checked',coalesce(mf.checked,0),'numbers_not_fitting_patterns_sample',coalesce(mf.sample,array()),
+        'unresolved_numbers_top',coalesce(u.top,array()),
+        'duplicate_funder_records_detail',coalesce(df.records,array()))) payload,
+        -- kind 'unresolved_numbers' (the inbox): the same numbers, when there are any
+        CASE WHEN coalesce(u.n,0)>0 THEN to_json(named_struct('results',u.top,'count',u.n)) END unresolved_payload
       FROM ids i LEFT JOIN totals t ON t.funder_id=i.funder_id LEFT JOIN by_year y ON y.funder_id=i.funder_id
       LEFT JOIN by_month m ON m.funder_id=i.funder_id LEFT JOIN by_prov p ON p.funder_id=i.funder_id
       LEFT JOIN works w ON w.funder_id=i.funder_id LEFT JOIN unres u ON u.funder_id=i.funder_id
@@ -157,7 +171,7 @@ def suggested_claims_sql(t=TABLES):
           'current_funder',current_funder,'title',display_name,'outputs',outputs))),1,{TOP * 5}),x -> named_struct(
           'award',concat('https://openalex.org/G',CAST(x.id AS STRING)),'number',x.number,
           'current_funder',CASE WHEN x.current_funder IS NOT NULL THEN concat('https://openalex.org/F',CAST(x.current_funder AS STRING)) END,
-          'title',x.title,'outputs',x.outputs,'reason','fits_format')) top FROM grants GROUP BY funder_id),
+          'title',x.title,'outputs',x.outputs,'works_count',CAST(NULL AS BIGINT),'reason','fits_format')) top FROM grants GROUP BY funder_id),
       open_numbers AS (SELECT m.work_id,m.name_key,n.award_id number,{shape('n.award_id')} shape FROM {t['resolution']} r
         JOIN {t['mentions']} m ON m.mention_id=r.mention_id JOIN {t['mention_numbers']} n ON n.mention_id=r.mention_id WHERE r.funder_id IS NULL),
       nm AS (SELECT DISTINCT funder_id,name_key FROM {t['names']} WHERE rule='alternate'),
@@ -167,22 +181,28 @@ def suggested_claims_sql(t=TABLES):
           'works',works,'reason',reason))),1,{TOP}),x -> named_struct('number',x.number,'works',x.works,'reason',x.reason)) top
         FROM (SELECT funder_id,number,min(reason) reason,count(DISTINCT work_id) works FROM hits GROUP BY 1,2) h GROUP BY funder_id),
       ids AS (SELECT funder_id FROM p UNION SELECT funder_id FROM nm)
-      SELECT i.funder_id,to_json(named_struct('funder',concat('https://openalex.org/F',CAST(i.funder_id AS STRING)),
-        'grants',named_struct('count',coalesce(g.n,0),'top',coalesce(g.top,array())),
-        'unresolved_numbers',named_struct('count',coalesce(u.n,0),'top',coalesce(u.top,array())))) payload
+      SELECT i.funder_id,to_json(named_struct('results',concat(coalesce(g.top,array()),
+          transform(coalesce(u.top,array()),x -> named_struct('award',CAST(NULL AS STRING),'number',x.number,'current_funder',CAST(NULL AS STRING),
+            'title',CAST(NULL AS STRING),'outputs',CAST(NULL AS BIGINT),'works_count',x.works,'reason',x.reason))),
+        'funder',concat('https://openalex.org/F',CAST(i.funder_id AS STRING)),'grants_count',coalesce(g.n,0),
+        'unresolved_numbers_count',coalesce(u.n,0))) payload
       FROM ids i LEFT JOIN g ON g.funder_id=i.funder_id LEFT JOIN u ON u.funder_id=i.funder_id"""
 
 
-def link_sources_sql(t=TABLES):
-    return f"""SELECT funder_id,work_id,target,award_id,source,status FROM {t['links']} WHERE funder_id IS NOT NULL AND work_id IS NOT NULL"""
+def link_sources_sql(t=TABLES, run_date="current_date()"):
+    """Every served claim on a funder, with its source: a funder-level row has no award_id."""
+    return f"""SELECT funder_id,work_id,CASE WHEN target='award' THEN award_id END award_id,source,{run_date} run_date,target,status
+      FROM {t['links']} WHERE funder_id IS NOT NULL AND work_id IS NOT NULL AND status='served'"""
 
 
 def merge_exports_sql(tonight, t=TABLES, run_date="current_date()"):
-    """Only a payload that changed moves changed_run_date (users-api's pull key); a funder or kind gone tonight is deleted."""
+    """Every (funder, kind) row carries tonight's run_date (users-api reads the newest); changed_run_date moves only when its
+    payload changed; a funder or kind gone tonight is deleted."""
     return f"""MERGE INTO {t['exports']} x USING (SELECT funder_id,kind,payload,xxhash64(payload) content_hash FROM {tonight}) s
       ON x.funder_id=s.funder_id AND x.kind=s.kind
-      WHEN MATCHED AND NOT (x.content_hash <=> s.content_hash) THEN UPDATE SET x.payload=s.payload,x.content_hash=s.content_hash,
-        x.changed_run_date={run_date},x.updated_at=current_timestamp()
-      WHEN NOT MATCHED THEN INSERT (funder_id,kind,payload,content_hash,changed_run_date,updated_at)
-        VALUES (s.funder_id,s.kind,s.payload,s.content_hash,{run_date},current_timestamp())
+      WHEN MATCHED THEN UPDATE SET x.run_date={run_date},x.payload=s.payload,x.content_hash=s.content_hash,
+        x.changed_run_date=CASE WHEN x.content_hash <=> s.content_hash THEN x.changed_run_date ELSE {run_date} END,
+        x.updated_at=current_timestamp()
+      WHEN NOT MATCHED THEN INSERT (funder_id,kind,run_date,payload,content_hash,changed_run_date,updated_at)
+        VALUES (s.funder_id,s.kind,{run_date},s.payload,s.content_hash,{run_date},current_timestamp())
       WHEN NOT MATCHED BY SOURCE THEN DELETE"""

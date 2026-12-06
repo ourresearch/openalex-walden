@@ -1,10 +1,14 @@
 """Funder Curations (oxjob #3033): the SQL the Funder Curations job runs between the users-api mirrors and the jobs that read them.
 
-Inputs (SyncFunderCurations mirrors users-api's views; ids are bare numbers, values as users-api stored them):
-  funder_field   openalex.funders.funder_field_curations   curation_id, funder_id, property, action, value, user_id, actor_kind, created
-  author_award   openalex.awards.author_award_curations    curation_id, author_id, property, action, value, user_id, actor_kind, created
-  upload         openalex.awards.funder_upload_awards      one row per grant of an agreed 'grants' upload (CONTRACT.md section 6)
-actor_kind is 'staff' | 'funder_curator' | 'claim_owner' (users-api decides it at read time from the writer's account).
+Inputs (SyncFunderCurations mirrors users-api's views, migrations 139 and 140; ids are bare numbers, values as users-api stored
+them: canonical JSON for a person or a reported grant, plain decimals, upper-case currencies, a release as 'null'):
+  funder_field   openalex.funders.funder_field_curations   curation_id, funder_id, property, action, value, user_id, decided_by
+                 ('staff' | 'funder'), created, watch_reason
+  author_award   openalex.awards.author_award_curations    curation_id, author_id, property, action, value, award_id,
+                 reported_funder_id, reported_number, reported_title, user_id, decided_by ('staff' | 'researcher', from the
+                 writer's account in the sync), created, watch_reason
+  upload         openalex.awards.funder_upload_awards      one row per grant of an agreed or loaded 'grants' upload, with
+                 upload_agreed_at, upload_status and is_latest_upload
 
 Outputs (each rebuilt whole; a failed step leaves yesterday's table):
   names         openalex.funders.funder_curated_names             the resolver's curated name rows: alternate names (a written
@@ -135,7 +139,7 @@ def fits(regex, number):
 
 def funder_keyed_sql(t=TABLES, key=NAME_KEY):
     """One row per funder curation, with its slot, whether it decides its slot, and why not."""
-    return f"""WITH x AS (SELECT curation_id,funder_id,property,action,value,actor_kind,created FROM {t['funder_field']}
+    return f"""WITH x AS (SELECT curation_id,funder_id,property,action,value,decided_by,created FROM {t['funder_field']}
         WHERE property IN ({','.join(repr(p) for p in FUNDER_PROPERTIES)})),
       k AS (SELECT x.*,trim(x.value) v,coalesce(f.merge_into_id,f.funder_id) canonical_id,
           CASE WHEN x.property IN ('alternate_names','excluded_names') THEN coalesce({key}(trim(x.value)),'')
@@ -171,7 +175,7 @@ def name_conflicts_sql(keyed):
 def names_sql(keyed, conflicts):
     return f"""SELECT k.slot_value name_key,lower(trim(k.v)) raw_key,k.canonical_id funder_id,
         CASE k.property WHEN 'alternate_names' THEN 'alternate' ELSE 'excluded' END rule,
-        CASE WHEN k.actor_kind='staff' THEN 'staff' ELSE 'funder' END decided_by,k.curation_id,k.created
+        CASE WHEN k.decided_by='staff' THEN 'staff' ELSE 'funder' END decided_by,k.curation_id,k.created
       FROM {keyed} k WHERE k.property IN ('alternate_names','excluded_names') AND k.invalid IS NULL AND k.rn=1 AND k.action='add'
         AND k.curation_id NOT IN (SELECT loser_id FROM {conflicts})"""
 
@@ -208,9 +212,10 @@ def funder_outcomes_sql(keyed, conflicts, bad_patterns):
 # reported grants (authors.reported_awards: {"funder": F url, "number": str, "title": str})
 
 def reported_keyed_sql(t=TABLES):
-    return f"""WITH x AS (SELECT curation_id,author_id,action,actor_kind,created,
-          try_cast(regexp_extract(coalesce(get_json_object(value,'$.funder'),''),'([0-9]+)$',1) AS BIGINT) funder_raw,
-          trim(get_json_object(value,'$.number')) number,nullif(trim(get_json_object(value,'$.title')),'') title
+    return f"""WITH x AS (SELECT curation_id,author_id,action,decided_by,created,
+          coalesce(reported_funder_id,try_cast(regexp_extract(coalesce(get_json_object(value,'$.funder'),''),'([0-9]+)$',1) AS BIGINT)) funder_raw,
+          trim(coalesce(reported_number,get_json_object(value,'$.number'))) number,
+          nullif(trim(coalesce(reported_title,get_json_object(value,'$.title'))),'') title
         FROM {t['author_award']} WHERE property='reported_awards' AND action IN ('add','remove')),
       k AS (SELECT x.*,coalesce(f.merge_into_id,f.funder_id) funder_id,lower(regexp_replace(coalesce(x.number,''),'[^A-Za-z0-9]','')) nk
         FROM x LEFT JOIN {t['funders']} f ON f.funder_id=x.funder_raw)
@@ -218,13 +223,14 @@ def reported_keyed_sql(t=TABLES):
         CASE WHEN k.funder_id IS NULL THEN 'funder_not_found' WHEN k.nk='' OR length(k.number)>100 THEN 'invalid_number' END invalid,
         row_number() OVER (PARTITION BY k.author_id,k.funder_id,k.nk ORDER BY k.created DESC,k.curation_id DESC) rn,
         first_value(k.curation_id) OVER (PARTITION BY k.author_id,k.funder_id,k.nk ORDER BY k.created DESC,k.curation_id DESC) winner_id,
-        bool_or(k.action='add' AND k.actor_kind IN ('staff','funder_curator')) OVER (PARTITION BY k.author_id,k.funder_id,k.nk) confirmed
+        bool_or(k.action='add' AND k.decided_by IN ('staff','funder')) OVER (PARTITION BY k.author_id,k.funder_id,k.nk) confirmed
       FROM k"""
 
 
 def reported_checks_sql(keyed, patterns, t=TABLES, fits_format=FITS_FORMAT):
-    """researcher_award_checks: one row per reported-grant curation. A winning add is 'checked' when one check passes: the
-    funder or staff confirmed it (the same add, written by them), the number fits the funder's formats (its curated patterns or
+    """researcher_award_checks: one row per reported-grant curation. A winning add is 'checked' when one check passes: staff
+    confirmed it (the same add, written by a staff account; a funder's curator, once users-api says who wrote an author row),
+    the number fits the funder's formats (its curated patterns or
     award_fits_format), or the number is among the grant numbers our sources read on the reporter's own works (funding
     metadata, acknowledgements, PDF grant matches, the funding links' own numbers). Otherwise 'held': private to the researcher
     and their funder until a check passes."""
@@ -292,11 +298,13 @@ def curated_raw_sql(researcher, uploads):
 
 
 def upload_decisions_sql(t=TABLES, current=None):
-    """One row per funder's newest upload: load it, or keep what is loaded (a file with no readable row, or one that would take
-    away more than max(1000, 50%) of the funder's loaded grants). current: the funder_upload rows loaded now."""
+    """One row per funder's newest upload (users-api's is_latest_upload): load it, or keep what is loaded (a file with no
+    readable row, or one that would take away more than max(1000, 50%) of the funder's loaded grants). current: the
+    funder_upload rows loaded now."""
     current = current or f"(SELECT * FROM {t['raw']} WHERE provenance='funder_upload')"
-    return f"""WITH up AS (SELECT u.*,coalesce(f.merge_into_id,f.funder_id) canon FROM {t['upload']} u LEFT JOIN {t['funders']} f ON f.funder_id=u.funder_id),
-      latest AS (SELECT canon funder_id,max_by(upload_id,struct(agreed_at,upload_id)) upload_id FROM up WHERE canon IS NOT NULL GROUP BY canon),
+    return f"""WITH up AS (SELECT u.*,coalesce(f.merge_into_id,f.funder_id) canon FROM {t['upload']} u LEFT JOIN {t['funders']} f ON f.funder_id=u.funder_id
+        WHERE u.is_latest_upload),
+      latest AS (SELECT canon funder_id,max_by(upload_id,struct(upload_agreed_at,upload_id)) upload_id FROM up WHERE canon IS NOT NULL GROUP BY canon),
       rows AS (SELECT u.*,lower(trim(u.funder_award_id)) nk,
           row_number() OVER (PARTITION BY u.upload_id,lower(trim(u.funder_award_id)) ORDER BY u.row_number) dup
         FROM up u JOIN latest l ON l.upload_id=u.upload_id AND l.funder_id=u.canon),
@@ -321,10 +329,11 @@ def upload_raw_sql(decisions, t=TABLES, current=None):
     upload in the mirror keeps its rows: a grant leaves only through a newer upload)."""
     current = current or f"(SELECT * FROM {t['raw']} WHERE provenance='funder_upload')"
     nn = lambda col: f"nullif(trim(CAST(u.{col} AS STRING)),'')"
-    lead = (f"CASE WHEN coalesce({nn('lead_given_name')},{nn('lead_family_name')},{nn('lead_orcid')},{nn('institution_name')},"
-            f"{nn('institution_ror')}) IS NOT NULL THEN named_struct('given_name',{nn('lead_given_name')},'family_name',{nn('lead_family_name')},"
-            f"'orcid',{nn('lead_orcid')},'role_start',CAST(NULL AS DATE),'affiliation',CASE WHEN coalesce({nn('institution_name')},"
-            f"{nn('institution_ror')}) IS NOT NULL THEN named_struct('name',{nn('institution_name')},'country',{nn('institution_country')},"
+    given, family, orcid = nn('lead_investigator_given_name'), nn('lead_investigator_family_name'), nn('lead_investigator_orcid')
+    lead = (f"CASE WHEN coalesce({given},{family},{orcid},{nn('institution_name')},"
+            f"{nn('institution_ror')}) IS NOT NULL THEN named_struct('given_name',{given},'family_name',{family},"
+            f"'orcid',{orcid},'role_start',CAST(NULL AS DATE),'affiliation',CASE WHEN coalesce({nn('institution_name')},"
+            f"{nn('institution_ror')}) IS NOT NULL THEN named_struct('name',{nn('institution_name')},'country',CAST(NULL AS STRING),"
             f"'ids',CASE WHEN {nn('institution_ror')} IS NOT NULL THEN array(named_struct('id',{nn('institution_ror')},'type','ROR',"
             f"'asserted_by','funder')) END) END) END")
     return f"""WITH load AS (SELECT upload_id,funder_id FROM {decisions} WHERE status='loaded'),
@@ -339,7 +348,7 @@ def upload_raw_sql(decisions, t=TABLES, current=None):
           {lead} lead_investigator,CAST(NULL AS {PERSON}) co_lead_investigator,CAST(NULL AS ARRAY<{PERSON}>) investigators,
           {nn('landing_page_url')} landing_page_url,{nn('doi')} doi,
           concat('https://api.openalex.org/works?filter=awards.id:G',CAST({RAW_ID.format(f='u.canon', n='u.funder_award_id')} AS STRING)) works_api_url,
-          CAST(u.agreed_at AS TIMESTAMP) created_date,CAST(u.agreed_at AS TIMESTAMP) updated_date,3 priority
+          CAST(u.upload_agreed_at AS TIMESTAMP) created_date,CAST(u.upload_agreed_at AS TIMESTAMP) updated_date,3 priority
         FROM up u JOIN {t['funders']} f ON f.funder_id=u.canon WHERE u.dup=1)
       SELECT * FROM new_rows
       UNION ALL SELECT c.* FROM {current} c WHERE c.funder_id NOT IN (SELECT funder_id FROM load)"""

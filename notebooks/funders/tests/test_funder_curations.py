@@ -2,6 +2,7 @@
 on tiny DuckDB tables through sqlglot. Grant-number formats become safe regexes; the last curation per slot wins; an excluded
 name beats an older alternate; a funder merge waits for staff; a reported grant is checked by a confirmation, the funder's
 format or the reporter's own works, else held; an upload replaces the last one unless it would take too much away."""
+import json
 import pathlib
 import sys
 from datetime import datetime
@@ -35,9 +36,11 @@ def db():
     con.executemany("INSERT INTO funders VALUES (?, ?, ?, NULL, ?)",
                     [(1, "Canada Foundation for Innovation", "https://ror.org/000az4664", None), (2, "Austrian Science Fund", None, None),
                      (3, "CFI old record", None, 1)])
-    for name, key in (("funder_field", "funder_id"), ("author_award", "author_id")):
-        con.execute(f"CREATE TABLE {name} (curation_id VARCHAR, {key} BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
-                    "user_id VARCHAR, actor_kind VARCHAR, created TIMESTAMP)")
+    con.execute("CREATE TABLE funder_field (curation_id VARCHAR, funder_id BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
+                "user_id VARCHAR, decided_by VARCHAR, created TIMESTAMP, watch_reason VARCHAR)")
+    con.execute("CREATE TABLE author_award (curation_id VARCHAR, author_id BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
+                "award_id BIGINT, reported_funder_id BIGINT, reported_number VARCHAR, reported_title VARCHAR, user_id VARCHAR, "
+                "decided_by VARCHAR, created TIMESTAMP, watch_reason VARCHAR)")
     con.execute("CREATE TABLE authors (id BIGINT, display_name VARCHAR, orcid VARCHAR)")
     con.executemany("INSERT INTO authors VALUES (?, ?, ?)", [(10, "Ana Researcher", None), (11, "Ben Other", "0000-0001-0000-0002")])
     con.execute("CREATE TABLE work_authors (work_id BIGINT, author_sequence INT, author_id BIGINT)")
@@ -50,19 +53,24 @@ def db():
     con.execute("INSERT INTO grobid VALUES (501, 2, 'P 31234-B30')")
     con.execute("CREATE TABLE funding_links (work_id BIGINT, target VARCHAR, evidence VARCHAR)")
     con.execute("INSERT INTO funding_links VALUES (500, 'award', 'NSERC RGPIN-2019-04213'), (500, 'funder', 'ZZ-1')")
-    con.execute(f"CREATE TABLE upload (upload_id VARCHAR, funder_id BIGINT, agreed_at TIMESTAMP, row_number INT, funder_award_id VARCHAR, "
-                "title VARCHAR, description VARCHAR, amount VARCHAR, currency VARCHAR, start_date VARCHAR, end_date VARCHAR, "
-                "funder_scheme VARCHAR, funding_type VARCHAR, lead_given_name VARCHAR, lead_family_name VARCHAR, lead_orcid VARCHAR, "
-                "institution_name VARCHAR, institution_ror VARCHAR, institution_country VARCHAR, doi VARCHAR, landing_page_url VARCHAR)")
+    con.execute("CREATE TABLE upload (upload_id VARCHAR, funder_id BIGINT, row_number INT, funder_award_id VARCHAR, title VARCHAR, "
+                "description VARCHAR, amount VARCHAR, currency VARCHAR, start_date DATE, end_date DATE, funder_scheme VARCHAR, "
+                "funding_type VARCHAR, lead_investigator_given_name VARCHAR, lead_investigator_family_name VARCHAR, "
+                "lead_investigator_orcid VARCHAR, institution_name VARCHAR, institution_ror VARCHAR, doi VARCHAR, "
+                "landing_page_url VARCHAR, upload_agreed_at TIMESTAMP, upload_status VARCHAR, is_latest_upload BOOLEAN)")
     return con
 
 
-def F(con, cid, funder, prop, action, value, day, kind="funder_curator"):
-    con.execute("INSERT INTO funder_field VALUES (?, ?, ?, ?, ?, 'u', ?, ?)", [cid, funder, prop, action, value, kind, datetime(2026, 12, day)])
+def F(con, cid, funder, prop, action, value, day, kind="funder"):
+    con.execute("INSERT INTO funder_field VALUES (?, ?, ?, ?, ?, 'u', ?, ?, NULL)", [cid, funder, prop, action, value, kind, datetime(2026, 12, day)])
 
 
-def A(con, cid, author, value, day, action="add", kind="claim_owner"):
-    con.execute("INSERT INTO author_award VALUES (?, ?, 'reported_awards', ?, ?, 'u', ?, ?)", [cid, author, action, value, kind, datetime(2026, 12, day)])
+def A(con, cid, author, value, day, action="add", kind="researcher"):
+    """A reported grant as users-api's view gives it: the JSON value, and its funder, number and title split out."""
+    v = json.loads(value)
+    funder = int(v["funder"].rsplit("F", 1)[1]) if v["funder"].rsplit("F", 1)[1].isdigit() else None
+    con.execute("INSERT INTO author_award VALUES (?, ?, 'reported_awards', ?, ?, NULL, ?, ?, ?, 'u', ?, ?, NULL)",
+                [cid, author, action, value, funder, v["number"], v["title"], kind, datetime(2026, 12, day)])
 
 
 def keyed(con):
@@ -161,7 +169,7 @@ def test_a_reported_grant_is_checked_only_when_a_check_passes_else_held():
     A(con, "inside", 10, rep(1, "RGPIN 2019 04213"), 1)        # 6+ characters, inside a number the work's links wrote
     A(con, "notmine", 10, rep(2, "P 31234-B30x"), 1)           # Ben's work has P 31234-B30, not Ana's
     A(con, "confirm0", 11, rep(1, "ZZ-2"), 1)                  # Ben reports, CFI confirms the same row
-    A(con, "confirm1", 11, rep(1, "zz 2"), 2, kind="funder_curator")
+    A(con, "confirm1", 11, rep(1, "zz 2"), 2, kind="staff")
     A(con, "gone", 11, rep(1, "ZZ-3"), 1)
     A(con, "gone2", 11, rep(1, "ZZ-3"), 2, action="remove")
     A(con, "nofunder", 11, rep(77, "1"), 1)
@@ -187,9 +195,11 @@ def test_a_reported_grant_is_checked_only_when_a_check_passes_else_held():
 
 # ---------- uploads ----------
 def upload(con, uid, funder, day, numbers):
-    con.executemany("INSERT INTO upload VALUES (?, ?, ?, ?, ?, ?, NULL, ?, 'CAD', '2020-01-01', NULL, NULL, NULL, 'Ana', 'Lead', NULL, "
-                    "'Uni', 'https://ror.org/0abc', 'CA', NULL, NULL)",
-                    [(uid, funder, datetime(2026, 12, day), i, n, f"Title {n}", "100") for i, n in enumerate(numbers)])
+    """An agreed grants upload; the funder's newer ones become its latest (users-api's is_latest_upload)."""
+    con.execute("UPDATE upload SET is_latest_upload = false WHERE funder_id = ?", [funder])
+    con.executemany("INSERT INTO upload VALUES (?, ?, ?, ?, ?, NULL, ?, 'CAD', DATE '2020-01-01', NULL, NULL, NULL, 'Ana', 'Lead', NULL, "
+                    "'Uni', 'https://ror.org/0abc', NULL, NULL, ?, 'agreed', true)",
+                    [(uid, funder, i, n, f"Title {n}", "100", datetime(2026, 12, day)) for i, n in enumerate(numbers)])
 
 
 def cur_table(con):
@@ -224,8 +234,8 @@ def test_an_upload_that_would_take_away_too_much_is_held_and_the_loaded_rows_sta
     con = db()
     cur_table(con)
     con.execute("INSERT INTO cur (funder_id, funder_award_id, provenance) SELECT 1, 'N' || range, 'funder_upload' FROM range(2500)")
+    upload(con, "u0", 1, 1, ["X"])                              # older: no longer the funder's latest
     upload(con, "u3", 1, 3, ["N1"])
-    upload(con, "u0", 1, 1, ["X"])                              # older: not the funder's newest
     dec, rows = load(con)
     assert dec == {"u3": ("failed", "would_remove_2499_loaded_grants", 1)}
     assert len(rows) == 2500

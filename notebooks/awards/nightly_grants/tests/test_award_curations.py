@@ -109,10 +109,12 @@ class Night:
         con.execute("CREATE TABLE resolved_observations AS SELECT stable_id, stable_id<>101 is_direct FROM entities_allocated")
         con.execute("CREATE TABLE retirements_rule (old_id BIGINT, canonical_id BIGINT)")
         con.execute("CREATE TABLE twins (old_id BIGINT, canonical_id BIGINT)")
-        for name in ("afc", "aac"):
-            key = "award_id" if name == "afc" else "author_id"
-            con.execute(f"CREATE TABLE {name} (curation_id VARCHAR, {key} BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
-                        "user_id VARCHAR, actor_kind VARCHAR, created TIMESTAMP)")
+        # the mirrors as SyncFunderCurations writes them (users-api migration 140's columns)
+        con.execute("CREATE TABLE afc (curation_id VARCHAR, award_id BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
+                    "previous_value VARCHAR, user_id VARCHAR, decided_by VARCHAR, created TIMESTAMP, watch_reason VARCHAR)")
+        con.execute("CREATE TABLE aac (curation_id VARCHAR, author_id BIGINT, property VARCHAR, action VARCHAR, value VARCHAR, "
+                    "award_id BIGINT, reported_funder_id BIGINT, reported_number VARCHAR, reported_title VARCHAR, user_id VARCHAR, "
+                    "decided_by VARCHAR, created TIMESTAMP, watch_reason VARCHAR)")
         con.execute("CREATE TABLE rac (curation_id VARCHAR, author_id BIGINT, funder_id BIGINT, number VARCHAR, raw_id BIGINT, "
                     "status VARCHAR, checked_by VARCHAR, created TIMESTAMP)")
 
@@ -155,12 +157,12 @@ class Night:
         return name in self.config.get("extra_inputs", {})
 
     # ---- fixtures ----
-    def field(self, cid, award, prop, value, day, kind="funder_curator"):
-        self.con.execute("INSERT INTO afc VALUES (?, ?, ?, 'replace', ?, 'uid', ?, ?)", [cid, award, prop, value, kind, datetime(2026, 12, day)])
+    def field(self, cid, award, prop, value, day, kind="funder"):
+        self.con.execute("INSERT INTO afc VALUES (?, ?, ?, 'replace', ?, NULL, 'uid', ?, ?, NULL)", [cid, award, prop, value, kind, datetime(2026, 12, day)])
 
     def author(self, cid, author, award, action, day, prop="awards"):
-        self.con.execute("INSERT INTO aac VALUES (?, ?, ?, ?, ?, 'uid', 'claim_owner', ?)",
-                         [cid, author, prop, action, f"https://openalex.org/G{award}", datetime(2026, 12, day)])
+        self.con.execute("INSERT INTO aac VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, NULL, 'uid', 'researcher', ?, NULL)",
+                         [cid, author, prop, action, f"https://openalex.org/G{award}", award, datetime(2026, 12, day)])
 
     def run(self):
         award_curations.bind(self)
@@ -205,7 +207,7 @@ def test_a_claim_moves_the_grant_and_its_work_links_to_the_new_funder():
 
 def test_a_release_takes_the_funder_off_and_an_unknown_funder_is_invalid():
     n = Night()
-    n.field("release", 101, "funder", "", 1)
+    n.field("release", 101, "funder", "null", 1)                        # users-api stores a release as 'null'
     n.field("bad", 102, "funder", "https://openalex.org/F777", 1)
     n.run()
     aw = n.awards()

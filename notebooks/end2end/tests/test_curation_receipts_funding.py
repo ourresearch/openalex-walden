@@ -42,7 +42,8 @@ def run(audit=(), checks=(), reviews=(), outcomes=(), loads=()):
         for r in rows:
             con.execute(f"INSERT INTO openalex.{table} VALUES ({','.join('?' * len(r))})", list(r))
     for cid in reviews:
-        con.execute("INSERT INTO openalex.awards.author_award_curations VALUES (?, 1, 'award_reviews', 'add', 'G1', 'u', 'claim_owner', NULL, NULL)", [cid])
+        con.execute("INSERT INTO openalex.awards.author_award_curations VALUES (?, 1, 'award_reviews', 'add', 'G1', 1, NULL, NULL, NULL, 'u', "
+                    "'researcher', NULL, NULL, NULL)", [cid])
     rows = con.execute(funding_sql()).fetchall()
     assert len(rows) == len({r[0] for r in rows})                   # one receipt per curation (the notebook's guard)
     return {r[0]: r[1:6] for r in rows}
@@ -87,12 +88,12 @@ def test_a_reported_grant_is_served_only_when_checked_and_served():
 def test_funder_rows_reviews_and_uploads():
     got = run(outcomes=[('n1', 'funder_field', 'alternate_names', 1, 'applied', None, None, True),
                         ('mg', 'funder_field', 'merge_into', 1, 'held_unchecked', 'staff_review', 'https://openalex.org/F2', False)],
-              reviews=['rev'], loads=[('u-1', 7, 'loaded', None, 10, 9, 1, 0, 0, None), ('u-2', 7, 'failed', 'no_readable_rows', 3, 0, 3, 0, 0, None)])
+              reviews=['rev'], loads=[('fup-1', 7, 'loaded', None, 10, 9, 1, 0, 0, None), ('fup-2', 7, 'failed', 'no_readable_rows', 3, 0, 3, 0, 0, None)])
     assert got['n1'] == ('funder_field', 'applied', None, None, True)
     assert got['mg'] == ('funder_field', 'held_unchecked', 'staff_review', 'https://openalex.org/F2', False)
     assert got['rev'] == ('award_review', 'applied', 'recorded', None, True)
-    assert got['upload:u-1'][:2] == ('funder_upload', 'loaded') and got['upload:u-1'][4] is True
-    assert got['upload:u-2'][1:3] == ('failed', 'no_readable_rows')
+    assert got['fup-1'][:3] == ('funder_upload', 'applied', 'loaded') and got['fup-1'][4] is True    # users-api: loaded
+    assert got['fup-2'][1:3] == ('rejected', 'no_readable_rows') and got['fup-2'][4] is False      # users-api: failed
 
 
 def test_the_staged_union_takes_the_grant_curation_receipts_and_the_inputs_exist_first():
@@ -108,3 +109,27 @@ if __name__ == '__main__':
         if name.startswith('test_'):
             fn()
             print('ok', name)
+
+
+def _columns(ddl_body):
+    """Column names of a flat CREATE TABLE column list (no nested types here)."""
+    return [part.split()[0] for part in ddl_body.replace('\n', ' ').split(',') if part.strip()]
+
+
+def test_the_tables_created_empty_here_match_their_producers():
+    import re
+    import sys
+    root = NB.parents[2]
+    ddl = next(s for s in cells() if 'CREATE TABLE IF NOT EXISTS openalex.awards.award_curation_audit' in s)
+    here = {m.group(1): _columns(m.group(2)) for m in re.finditer(r'CREATE TABLE IF NOT EXISTS (\S+) \((.*?)\);', ddl, re.S)}
+    sync = ''.join(''.join(c['source']) for c in json.load(open(root / 'notebooks/funders/SyncFunderCurations.ipynb'))['cells'])
+    m = re.search(r'CREATE TABLE IF NOT EXISTS openalex.awards.author_award_curations \((.*?)\)\s*USING', sync, re.S)
+    assert here['openalex.awards.author_award_curations'] == _columns(m.group(1))
+    sys.path.insert(0, str(root / 'notebooks/funders/curations'))
+    import funder_curations as fc
+    for key, table in (('checks', 'openalex.awards.researcher_award_checks'), ('outcomes', 'openalex.funders.funder_curation_outcomes'),
+                       ('loads', 'openalex.awards.funder_upload_loads')):
+        assert here[table] == _columns(fc.DDL[key].strip()[1:-1]), table
+    nightly = (root / 'notebooks/awards/nightly_grants/sql/NIGHTLY-DDL.sql').read_text()
+    m = re.search(r'award_curation_audit \((.*?)\);', nightly, re.S)
+    assert here['openalex.awards.award_curation_audit'] == _columns(m.group(1))

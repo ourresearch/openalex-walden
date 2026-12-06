@@ -1,10 +1,11 @@
 """Grant curations from users-api (oxjob #3033): funders and researchers fix grant records, and grants enter from them.
 
 Config "curations" (absent = every step below is off and the night is byte-identical to one without this file):
-  award_field_curations   End 2 End-style Delta mirror of users-api's view award_field_curations (Funder Curations job,
-                          SyncFunderCurations): curation_id, award_id, property, action, value, user_id, actor_kind, created
+  award_field_curations   Delta mirror of users-api's view award_field_curations (Funder Curations job, SyncFunderCurations;
+                          users-api migration 140): curation_id, award_id, property, action, value, previous_value, user_id,
+                          decided_by, created, watch_reason
   author_award_curations  mirror of author_award_curations: curation_id, author_id, property ('awards' | 'reported_awards' |
-                          'award_reviews'), action, value, user_id, actor_kind, created
+                          'award_reviews'), action, value, award_id, reported_funder_id, reported_number, reported_title, ...
   researcher_award_checks the Funder Curations job's decision on each reported award (FunderCurations: checked | held | ...)
   curated_awards_raw      grant rows in the raw awards contract with provenance 'funder_upload' (old number 3, rank 1: the
                           funder's own data) or 'researcher' (old number 0, rank 4: a grant known from a person, like a
@@ -50,13 +51,13 @@ PRIORITY = {'funder_upload': 3, 'researcher': 0}      # curated provenance -> it
 FAMILIES = tuple(PRIORITY)
 ORCID = "'([0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X])'"
 AFFILIATION = "STRUCT<name:STRING,country:STRING,ids:ARRAY<STRUCT<id:STRING,type:STRING,asserted_by:STRING>>>"
-CURATION_COLUMNS = "curation_id,{key},property,action,value,actor_kind,created"   # read by name: user_id never enters scratch
+CURATION_COLUMNS = "curation_id,{key},property,action,value,created"   # read by name: user_id never enters scratch
+CLEARED = "(coalesce({v},'')='' OR lower({v})='null')"   # users-api stores a release (and a cleared field) as 'null' or ''
 EMPTY = {
     'award_field_curations': "SELECT CAST(NULL AS STRING) curation_id,CAST(NULL AS BIGINT) award_id,CAST(NULL AS STRING) property,"
-                             "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS STRING) actor_kind,"
-                             "CAST(NULL AS TIMESTAMP) created WHERE false",
+                             "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS TIMESTAMP) created WHERE false",
     'author_award_curations': "SELECT CAST(NULL AS STRING) curation_id,CAST(NULL AS BIGINT) author_id,CAST(NULL AS STRING) property,"
-                              "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS STRING) actor_kind,"
+                              "CAST(NULL AS STRING) action,CAST(NULL AS STRING) value,CAST(NULL AS BIGINT) award_id,"
                               "CAST(NULL AS TIMESTAMP) created WHERE false",
     'researcher_award_checks': "SELECT CAST(NULL AS STRING) curation_id,CAST(NULL AS BIGINT) author_id,CAST(NULL AS BIGINT) funder_id,"
                                "CAST(NULL AS STRING) number,CAST(NULL AS BIGINT) raw_id,CAST(NULL AS STRING) status,"
@@ -158,7 +159,8 @@ def _merges(c, twins, on, cap):
         others.append(f"SELECT old_id,canonical_id FROM {r}retirements_manifest")
     c.artifact("curated_merge_others", " UNION ".join(others))
     c.artifact("curated_merge_rows", f"""WITH x AS (
-        SELECT curation_id,award_id,created,try_cast(regexp_extract(coalesce(value,''),'([0-9]+)$',1) AS BIGINT) target_raw
+        SELECT curation_id,award_id,created,
+          CASE WHEN NOT {CLEARED.format(v='value')} THEN try_cast(regexp_extract(value,'([0-9]+)$',1) AS BIGINT) END target_raw
         FROM award_field_curations_v WHERE property='merge_into' AND action='replace'),
       k AS (SELECT x.*,lb.stable_id loser_id,lb.status loser_status,tb.stable_id target_id,tb.status target_status FROM x
         LEFT JOIN {r}resolve_before lb ON lb.owner_id=x.award_id LEFT JOIN {r}resolve_before tb ON tb.owner_id=x.target_raw)
@@ -251,7 +253,7 @@ def _apply(c):
       k AS (SELECT x.*,trim(x.value) v,rc.stable_id,a.id IS NOT NULL has_document FROM x
         LEFT JOIN {r}resolve_candidate rc ON rc.owner_id=x.award_id AND rc.status='ACTIVE'
         LEFT JOIN (SELECT id FROM {r}awards_candidate) a ON a.id=rc.stable_id),
-      t AS (SELECT k.*,coalesce(k.v,'')='' cleared,
+      t AS (SELECT k.*,{CLEARED.format(v='k.v')} cleared,
           CASE WHEN k.property='amount' THEN try_cast(k.v AS DOUBLE) END amount_v,
           CASE WHEN k.property IN ('start_date','end_date') THEN try_cast(k.v AS DATE) END date_v,
           CASE WHEN k.property='funder' THEN try_cast(regexp_extract(k.v,'^(https?://openalex[.]org/)?[Ff]?([0-9]+)$',2) AS BIGINT) END funder_raw,
@@ -367,8 +369,8 @@ def _author_links(c, p):
     job = award_investigators.base_links(c)
     c.artifact("author_award_keyed", f"""WITH x AS (
         SELECT curation_id,author_id,'author_award' kind,CASE action WHEN 'add' THEN 'ADD' ELSE 'REMOVE' END action,created,
-          try_cast(regexp_extract(coalesce(value,''),'([0-9]+)$',1) AS BIGINT) award_id
-        FROM (SELECT {CURATION_COLUMNS.format(key='author_id')} FROM author_award_curations_v) s
+          coalesce(award_id,try_cast(regexp_extract(coalesce(value,''),'([0-9]+)$',1) AS BIGINT)) award_id
+        FROM (SELECT {CURATION_COLUMNS.format(key='author_id')},award_id FROM author_award_curations_v) s
         WHERE property='awards' AND action IN ('add','remove')
         UNION ALL
         SELECT k.curation_id,k.author_id,'reported_award','ADD',k.created,ks.stable_id
