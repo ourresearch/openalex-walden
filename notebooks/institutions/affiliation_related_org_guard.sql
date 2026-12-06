@@ -242,8 +242,10 @@ rel AS (SELECT r.u_id, r.h_id, h.type AS h_type FROM relp r
         LEFT ANTI JOIN pc ON (pc.a_id = r.u_id AND pc.b_id = r.h_id) OR (pc.a_id = r.h_id AND pc.b_id = r.u_id)
         WHERE NOT array_contains(h.lineage, concat('https://openalex.org/I', r.u_id))
           AND NOT array_contains(u.lineage, concat('https://openalex.org/I', r.h_id))),
+-- oxjob #2948 B7: rows the corpus re-decide loaded (matcher_version ...corpus1385pools...) are not new answers
 a AS (SELECT raw_affiliation_string AS s, institution_ids AS ids, countries FROM openalex.institutions.affiliation_matcher_answers
-      WHERE run_at >= current_timestamp() - INTERVAL 3 DAYS AND size(institution_ids) >= 2),
+      WHERE run_at >= current_timestamp() - INTERVAL 3 DAYS AND size(institution_ids) >= 2
+        AND matcher_version NOT LIKE '%corpus1385pools%'),
 c AS (SELECT a.s, a.ids, rel.u_id, collect_set(rel.h_type) AS h_types
       FROM (SELECT s, ids, explode(ids) AS iid FROM a) a JOIN rel ON rel.u_id = a.iid WHERE array_contains(a.ids, rel.h_id)
       GROUP BY a.s, a.ids, rel.u_id),
