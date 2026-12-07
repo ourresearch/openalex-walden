@@ -46,7 +46,7 @@ gpu_image = (modal.Image.debian_slim(python_version="3.12")
 TOKEN = modal.Secret.from_name("location-work-matcher-token")
 DBX = modal.Secret.from_name("oxjob-databricks")
 
-MAXC = 32                 # max GPU containers (8 until oxjob #2198 19 Nov 2026, 16 until 1 Dec)
+MAXC = 64                 # max GPU containers (oxjob #2198: 8 until 19 Nov 2026, 16 until 1 Dec, 32 until 7 Dec)
 MAXLEN = 12000            # tokens per record (training cap)
 BATCH_TOKENS, BATCH_ROWS = 24000, 16
 DEFAULT_WAREHOUSE = "3996dc0a9b183ce3"

@@ -4,7 +4,7 @@ resources:
       name: Knn Pools Reset
       description: |
         oxjob #2198: a daily safety net that sets the knn GPU pools' ready machines to 0, in case a cancelled End 2 End left them
-        warm (normally Warm_Knn_Pools or KnnSearch already did). Touches no table. The pools (knn-gpu-workers g5.2xlarge
+        warm (normally Warm_Knn_Pools already did). Touches no table. The pools (knn-gpu-workers g5.2xlarge
         max 45, knn-gpu-driver g5.4xlarge max 2, us-east-1f, min idle 0, idle stop 2 min, preloaded 16.4 GPU ML) were made
         by hand on 3 Dec, outside the bundle: the deploy principal may not create instance pools (#1973).
       email_notifications:

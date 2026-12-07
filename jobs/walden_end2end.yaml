@@ -174,8 +174,9 @@ resources:
           min_retry_interval_millis: 60000
           retry_on_timeout: true
         # oxjob #2198: beside Locations_with_Sources (~30 min before the knn search), the knn GPU pools (us-east-1f, made by
-        # hand: see the Knn Pools Reset job) get 18 workers + 1 driver ready; this step then releases them as soon as the knn
-        # cluster has taken them, or after hold_minutes. Nothing waits on it; if it fails, the cluster buys through the pools.
+        # hand: see the Knn Pools Reset job) are asked for up to 40 workers + 1 driver (an ask, not a minimum: knn_gpu still
+        # starts at 4); this step releases them once the knn cluster has taken what was ready, or after hold_minutes. Nothing
+        # waits on it; if it fails, the cluster buys through the pools.
         - task_key: Warm_Knn_Pools
           timeout_seconds: 4500
           depends_on:
@@ -187,7 +188,7 @@ resources:
             base_parameters:
               workers_pool: 1203-183607-dregs43-pool-joldlaog
               driver_pool: 1203-183607-fuzed55-pool-q4wr82z4
-              workers: "18"
+              workers: "40"
               driver: "1"
               hold_minutes: "60"
               never_fail: "1"
