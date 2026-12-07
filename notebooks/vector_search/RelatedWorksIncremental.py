@@ -36,7 +36,10 @@ dbutils.widgets.text("reembed_cap", "0")            # re-embedded works per nigh
                                                     # on 300 re-embedded works (29 Oct, blind paired judge) the list from the new
                                                     # vector graded 1.96 vs 1.99 for the list they have (diff -0.02, 95% -0.09 to
                                                     # +0.04): every list would change and re-stamp for no measurable gain
-dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning
+dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning (cap_queries: a cap)
+dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take the newest max_queries new works (highest ids) and
+                                                    # leave the rest for the next run, instead of refusing (the in-run task, which
+                                                    # must end in time; the 15:00 UTC run keeps refusing an absurd night)
 dbutils.widgets.text("nprobe", "32")
 dbutils.widgets.text("exact_sample", "200")         # queries also searched exactly, for tonight's recall@10
 dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step 5). Dry run 29 Oct: 0.927 on 2,000 (backfill r2 GPU, 8-bit codes: 0.823);
@@ -51,6 +54,8 @@ MODE = dbutils.widgets.get("mode")
 assert MODE in ("write", "dry_run"), MODE
 REEMBED_CAP = int(dbutils.widgets.get("reembed_cap"))
 MAX_QUERIES = int(dbutils.widgets.get("max_queries"))
+CAP_QUERIES = dbutils.widgets.get("cap_queries").strip().lower() == "true"
+NEW_CAP = f"ORDER BY ev.work_id DESC LIMIT {MAX_QUERIES}" if CAP_QUERIES else ""
 NPROBE = int(dbutils.widgets.get("nprobe"))
 N_EXACT = int(dbutils.widgets.get("exact_sample"))
 MIN_RECALL = float(dbutils.widgets.get("min_recall"))
@@ -85,7 +90,8 @@ from pyspark.sql import functions as F
 RUN_ID = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:6]
 RUN = f"{VOL}/runs/{RUN_ID}"
 os.makedirs(RUN, exist_ok=True)
-stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP, "works_table": W}
+stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP, "works_table": W,
+         "max_queries": MAX_QUERIES, "cap_queries": CAP_QUERIES}
 T0 = time.time()
 def step(msg):
     print(f"+{time.time() - T0:7.0f}s {msg}", flush=True)
@@ -108,6 +114,7 @@ new AS (
   SELECT ev.work_id, ev.embedded_at, 'new' AS reason
   FROM ev JOIN {W} w ON w.id = ev.work_id
   LEFT ANTI JOIN {R} r ON r.work_id = ev.work_id
+  {NEW_CAP}
 ),
 re AS (
   SELECT ev.work_id, ev.embedded_at, 'reembed' AS reason
