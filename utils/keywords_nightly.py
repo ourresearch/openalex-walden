@@ -123,6 +123,20 @@ def normalise_statements(values):
     return [(name, render(sql, values)) for name, sql in NORMALISE_STEPS]
 
 
+# The works table the templates read for four per-mention fates (venue_name, boilerplate, discipline_lazy, country / dual-use)
+# and the templated-source cap. The 18:00 UTC run reads the published table; the End 2 End's in-run task (oxjob #2937) reads
+# tonight's openalex_works_base, where the night's new works already are, with the same title, abstract and venue (checked on
+# night 12-06: 3,263,430 of 3,263,430 new works and a 1/1000 sample of all works had equal text keys and venues).
+WORKS_TABLE = "openalex.works.openalex_works"
+
+
+def swap_works_table(sql, works_table):
+    """The rendered SQL reading `works_table` wherever the templates read WORKS_TABLE (the templates stay byte for byte; awards
+    swap the same name for their own view, ScoreAwardKeywords)."""
+    import re
+    return re.sub(re.escape(WORKS_TABLE) + r"\b", works_table, sql)
+
+
 SENSES = "openalex.common.keywords_v2_senses"     # homonym senses (oxjob #1476): one row per Jev option of a split keyword:
 #   heading, opt ('s0' = main, 's1'..), label (the Jev option text), sense_id / sense_name (the sense heading; NULL for s0), split (passed the gate)
 WORK_SENSES = "openalex.works.work_keyword_senses"  # one row per classified (work, heading): opt, prob, sense_id (NULL = stays), model, decided_at

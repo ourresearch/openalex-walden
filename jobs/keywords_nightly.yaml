@@ -12,10 +12,13 @@ resources:
         added to the vocabulary), append (checks, then INSERT of new work_ids only into
         openalex.works.work_keywords_v2; a failed check appends nothing). Every tagged work goes into
         openalex.works.work_keywords_v2_tagged, so a work that came out with no keywords is never
-        re-tagged. New works get keywords on night N+1 (the next End 2 End merges them). About 110K
-        works a night, about $2 of Modal GPU. State tables: openalex.works.work_keywords_v2_{queue, raw,
-        tagged, runs, nrm_*, append_rows}. Rule tables: openalex.common.keywords_v2_{fold, synmap,
-        purge, country_kids, boiler, templated} + UDF openalex.common.keywords_v2_kid0.
+        re-tagged. In-run (oxjob #2937): Walden End 2 End runs this job after Works_Base (task Keywords,
+        works_table = openalex_works_base, max_retag 0, no wait), so the night's new works are served with
+        keywords from their first day; this 18:00 UTC run then tags re-tags (text changed) and any
+        stragglers, which the next End 2 End merges. About 110K works a night, about $2 of Modal GPU.
+        State tables: openalex.works.work_keywords_v2_{queue, raw, tagged, runs, nrm_*, append_rows}.
+        Rule tables: openalex.common.keywords_v2_{fold, synmap, purge, country_kids, boiler, templated}
+        + UDF openalex.common.keywords_v2_kid0.
       schedule:
         # 18:00 UTC: after End 2 End has written openalex_works (Publish_Works ends 07:15-19:15 UTC, usually by
         # 10:00); build_queue waits up to wait_e2e_hours for a late run. Before Study Design (19:00 UTC).
@@ -35,6 +38,13 @@ resources:
           default: openalex.common.keywords_v2_synmap
         - name: kid0_udf
           default: openalex.common.keywords_v2_kid0
+        - name: works_table
+          # the works the queue and the normalisation read: the published table here; the End 2 End's task Keywords passes
+          # openalex.works.openalex_works_base (tonight's build, same titles, abstracts and venues; oxjob #2937)
+          default: openalex.works.openalex_works
+        - name: max_retag
+          # works whose text changed since they were tagged, at most this many a run (oxjob #2085); the in-run task passes 0
+          default: "1000000"
         - name: max_works
           # newest first beyond this; the rest waits for the next run (a bulk arrival of millions: raise it by hand)
           default: "2000000"

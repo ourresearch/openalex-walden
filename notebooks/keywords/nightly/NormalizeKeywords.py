@@ -9,6 +9,8 @@
 # MAGIC Reads this build's rows of `<state_prefix>raw`; writes the per-run tables `<state_prefix>nrm_*` and the rows to append,
 # MAGIC `<state_prefix>append_rows`, in the exact `work_keywords_v2` shape. Works left with no keyword get no row. Re-tagged works
 # MAGIC (queue `retag`, oxjob #2085) get rows even though they are served; AppendKeywords replaces theirs.
+# MAGIC The per-mention fates read the works table `works_table`: the published `openalex_works` at 18:00 UTC, tonight's
+# MAGIC `openalex_works_base` when the End 2 End runs this job for the night's new works (oxjob #2937).
 
 # COMMAND ----------
 
@@ -30,11 +32,12 @@ from utils import keywords_nightly as kn  # noqa: E402
 for name, default in [("state_prefix", "openalex.works.work_keywords_v2_"), ("target", "openalex.works.work_keywords_v2"),
                       ("rules_prefix", "openalex.common.keywords_v2_"), ("synmap", "openalex.common.keywords_v2_synmap"),
                       ("kid0_udf", "openalex.common.keywords_v2_kid0"), ("senses", kn.SENSES), ("work_senses", kn.WORK_SENSES), ("sense_max_pairs", "500000"),
-                      ("jev_threads", "64"), ("jev_rps", "150"), ("dry_run", "false")]:
+                      ("jev_threads", "64"), ("jev_rps", "150"), ("works_table", kn.WORKS_TABLE), ("dry_run", "false")]:
     dbutils.widgets.text(name, default)
 P = dbutils.widgets.get("state_prefix").strip()
 TARGET = dbutils.widgets.get("target").strip()
 RULES = dbutils.widgets.get("rules_prefix").strip()
+WORKS = dbutils.widgets.get("works_table").strip() or kn.WORKS_TABLE   # the End 2 End's in-run task: openalex_works_base (oxjob #2937)
 DRY = dbutils.widgets.get("dry_run").strip().lower() == "true"
 QUEUE, RAW, ROWS = f"{P}queue", f"{P}raw", f"{P}append_rows"
 
@@ -60,6 +63,8 @@ values = dict(RAW=f"{P}nrm_raw", STAGE=f"{P}nrm_", ROWS=ROWS, TARGET=TARGET, KID
               BOILER=f"{RULES}boiler", TEMPLATED=f"{RULES}templated", VOCAB=kn.VOCAB_FROM_KEYWORDS_V2, TAGGER_VERSION=kn.TAGGER_VERSION,
               COMMENT=f"Keywords nightly (oxjob #1322): rows to append for build {build_id}")
 for step, sql in kn.normalise_statements(values):
+    if WORKS != kn.WORKS_TABLE:
+        sql = kn.swap_works_table(sql, WORKS)
     t0 = time.time()
     spark.sql(sql)
     log(f"{step} done in {time.time() - t0:.0f} s")

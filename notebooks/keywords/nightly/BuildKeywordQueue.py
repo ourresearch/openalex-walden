@@ -20,6 +20,10 @@
 # MAGIC re-queue the ~53M works that were tagged and came out empty), or if a rule table / the kid0 UDF is missing.
 # MAGIC If today's End 2 End has not yet published (its Publish_Works task, after Guardrails; oxjob #2052), waits for it
 # MAGIC (up to `wait_e2e_hours`), so the queue and the normalisation read tonight's accepted `openalex_works`.
+# MAGIC
+# MAGIC In-run (oxjob #2937): the End 2 End runs this job after Works_Base with `works_table` = `openalex_works_base` and
+# MAGIC `max_retag` = 0, so the night's new works carry keywords from their first day. That run reads tonight's base and never
+# MAGIC waits (it is part of the run it would wait for); the 18:00 UTC run then finds only re-tags and stragglers.
 
 # COMMAND ----------
 
@@ -37,7 +41,7 @@ for name, default in [("state_prefix", "openalex.works.work_keywords_v2_"), ("ta
                       ("kid0_udf", "openalex.common.keywords_v2_kid0"), ("max_works", "2000000"), ("shard_works", "25000"),
                       ("min_tagged_rows", "400000000"), ("force_ids_table", ""), ("force_retag", "false"), ("max_retag", "1000000"),
                       ("wait_e2e_hours", "6"), ("e2e_job_id", "616701029470182"),
-                      ("dry_run", "false")]:
+                      ("works_table", "openalex.works.openalex_works"), ("dry_run", "false")]:
     dbutils.widgets.text(name, default)
 P = dbutils.widgets.get("state_prefix").strip()
 TARGET = dbutils.widgets.get("target").strip()
@@ -52,6 +56,8 @@ FORCE_RETAG = dbutils.widgets.get("force_retag").strip().lower() == "true"
 MAX_RETAG = int(dbutils.widgets.get("max_retag"))
 WAIT_H = float(dbutils.widgets.get("wait_e2e_hours"))
 E2E_JOB = int(dbutils.widgets.get("e2e_job_id"))
+WORKS = dbutils.widgets.get("works_table").strip() or "openalex.works.openalex_works"
+IN_RUN = WORKS != "openalex.works.openalex_works"   # oxjob #2937: the End 2 End's own task, reading tonight's base
 DRY = dbutils.widgets.get("dry_run").strip().lower() == "true"
 QUEUE, TAGGED, CAND = f"{P}queue", f"{P}tagged", f"{P}queue_cand"
 ABSTRACT_CUT = 6000   # the tagger's input; text_key (text_key.py) hashes it, normalised
@@ -70,7 +76,9 @@ from databricks.sdk import WorkspaceClient  # noqa: E402
 
 w = WorkspaceClient()
 deadline = time.time() + WAIT_H * 3600
-while not DRY:   # a dry run only counts: it reads a consistent Delta snapshot and need not wait
+if IN_RUN:
+    log(f"in-run: reading {WORKS}, built by the End 2 End run that started this job; no wait")
+while not DRY and not IN_RUN:   # a dry run only counts: it reads a consistent Delta snapshot and need not wait
     active = [r for r in w.jobs.list_runs(job_id=E2E_JOB, active_only=True)]
     pending = []
     for r in active:
@@ -97,7 +105,7 @@ n_tagged = spark.table(TAGGED).count()
 if n_tagged < MIN_TAGGED:
     raise RuntimeError(f"{TAGGED} holds {n_tagged:,} rows < min_tagged_rows {MIN_TAGGED:,}: not seeded? Refusing to queue.")
 for t in [f"{RULES}{x}" for x in ("fold", "purge", "country_kids", "boiler", "templated")] + [SYNMAP, TARGET, "openalex.common.keywords_v2",
-          "openalex.works.works_study_design", "openalex.sources.sources_api"]:
+          "openalex.works.works_study_design", "openalex.sources.sources_api", WORKS]:
     spark.sql(f"SELECT 1 FROM {t} LIMIT 1").collect()
 assert spark.sql(f"SELECT {KID0}('Machine Learning') AS k").collect()[0].k, f"{KID0} returned nothing"
 log(f"tagged record {TAGGED}: {n_tagged:,} works; rule tables and {KID0} present")
@@ -118,7 +126,7 @@ cand = f"""SELECT * FROM (
            t.text_key AS tagged_key, t.tagged_at, k.work_id IS NOT NULL AS served,
            {K.text_key_sql("w.title", "w.abstract", ABSTRACT_CUT)} AS text_key,
            {K.raw_key_sql("w.title", "w.abstract", ABSTRACT_CUT)} AS raw_key
-    FROM openalex.works.openalex_works w
+    FROM {WORKS} w
     LEFT JOIN (SELECT work_id, text_key, tagged_at FROM {TAGGED}) t ON t.work_id = w.id
     LEFT JOIN (SELECT work_id FROM {TARGET}) k ON k.work_id = w.id
     -- oxjob #2065: a Crossref component has a made-up title ("Figure 2 of <its article's title>"): its keywords would be its
@@ -138,7 +146,7 @@ FROM ({cand})"""
 if DRY:
     cnt = spark.sql(f"SELECT count_if(NOT retag) AS new, count_if(retag) AS changed, count_if(retag AND prio = 0) AS prio0 FROM ({cand})").collect()[0]
     dbutils.notebook.exit(f"dry run: {cnt.new:,} untagged, {cnt.changed:,} to tag again ({cnt.prio0:,} first: abstract now empty or gained)")
-# One pass over openalex_works: the newest max_works of each kind, with each kind's full count for the log.
+# One pass over the works table: the newest max_works of each kind, with each kind's full count for the log.
 # New works newest first; re-tags abstract removed or gained first, then longest-tagged first (oxjob #2515: newest-first
 # starved older works behind every surge). Ties (the corpus run tagged ~400M works at one timestamp) break on a hash that
 # changes daily, so no work is always last.

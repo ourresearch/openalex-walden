@@ -468,6 +468,41 @@ resources:
             job_id: 948457692151163
           max_retries: 2
           min_retry_interval_millis: 600000
+        # oxjob #2937: keywords for tonight's new works, so they are served on their first day (they arrived on night N+1, from
+        # Keywords_Nightly's 18:00 UTC run: 100% of every night's new works went out with keywords []). The same job, on
+        # tonight's openalex_works_base (same titles, abstracts and venues as the published table), new works only (max_retag
+        # 0; re-tags stay at 18:00 UTC), no wait for the publish. ~20-35 min (a 2M-work queue took 31 min on 6 Dec) beside the
+        # author steps, which leave Works_Base -> Works_Enriched >= 154 min (9 nights, 28 Nov - 6 Dec): no added wall time.
+        # Optional for the night: Works_Enriched waits for Keywords_Gate, which passes whatever happened here, so a tagger
+        # outage or a timeout serves the new works without keywords, as before, and the 18:00 UTC run tags them. The child job
+        # runs one at a time: if its 18:00 UTC run is still waiting for a very late publish, this run queues and times out.
+        # Revert: drop this task, Keywords_Gate and Works_Enriched's depends_on line naming it.
+        - task_key: Keywords
+          timeout_seconds: 5400
+          depends_on:
+            - task_key: Works_Base
+          run_job_task:
+            job_id: ${resources.jobs.Keywords_Nightly.id}
+            job_parameters:
+              works_table: openalex.works.openalex_works_base
+              max_retag: "0"
+              wait_e2e_hours: "0"
+        - task_key: Keywords_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Keywords
+          run_if: ALL_DONE
+          # Fails only when Keywords never ran (upstream failed), so a repair re-runs this gate after it.
+          sql_task:
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Keywords.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         - task_key: Author_Affiliations
           timeout_seconds: 1200
           # oxjob #2198: no longer waits for Institutions_Frontfill (or the affiliation matcher before it): it reads none of
@@ -654,6 +689,8 @@ resources:
           depends_on:
             - task_key: Authorships
             - task_key: Concepts
+            # the keywords merge reads work_keywords_v2, which task Keywords fills for tonight's new works (oxjob #2937)
+            - task_key: Keywords_Gate
             - task_key: Works_Fulltext
             # referenced_works merge (cell 5) reads its output; Works_Base does not
             - task_key: parse_referenced_works
