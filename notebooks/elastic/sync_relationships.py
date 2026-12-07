@@ -239,7 +239,7 @@ STANDARD_TERMS = {
         ("Wikidata", "P144", "https://www.wikidata.org/wiki/Property:P144", "broad"),
     ],
 }
-assert set(STANDARD_TERMS) == {v[0] for v in VOCAB}, "every relationship lists its standard terms"
+assert set(STANDARD_TERMS) == {v[0] for v in VOCAB + RETIRED}, "every relationship, retired ones too, lists its standard terms"
 MATCH_LEVELS = ("exact", "close", "broad", "narrow", "related")
 assert all(len(t) == 4 and t[3] in MATCH_LEVELS for ts in STANDARD_TERMS.values() for t in ts), \
     "every standard term is (vocabulary, term, url, match) with a SKOS match level"
