@@ -504,6 +504,44 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           retry_on_timeout: true
+        # oxjob #2937 phase 2: SDGs and related works for tonight's new works, so they are served on their first day (they
+        # arrived on night N+1, from Embed_Qwen3_Nightly's 15:00 UTC run: 100% of every night's new works went out with
+        # sustainable_development_goals [] and related_works []). The same job, on tonight's openalex_works_base (title,
+        # abstract, venue, type, retraction identical to the published table on night 12-07: 215,642 new works, 451M works),
+        # new works only (new_only: titled works with no vector, newest first, at most max_works; related works for the newest
+        # max_queries): embed -> sdg_score + related_works; stage, sync and reference_style_embed stay at 15:00 UTC. ~20-60 min
+        # beside the author steps (Works_Base -> Authorships >= 109 min, 10 nights): no added wall time. Optional for the night:
+        # Works_Enriched waits for Vectors_Gate, which passes whatever happened here, so a failure or a timeout serves the new
+        # works without them, as before, and the 15:00 UTC run does them. The child job runs one at a time: a late night whose
+        # Works_Base ends during a 15:00 UTC run queues behind it, and this task's timeout bounds the wait.
+        # Revert: drop this task, Vectors_Gate and Works_Enriched's depends_on line naming it.
+        - task_key: Vectors
+          timeout_seconds: 5400
+          depends_on:
+            - task_key: Works_Base
+          run_job_task:
+            job_id: ${resources.jobs.Embed_Qwen3_Nightly.id}
+            job_parameters:
+              works_table: openalex.works.openalex_works_base
+              new_only: "true"
+              max_works: "1000000"
+              max_queries: "750000"
+        - task_key: Vectors_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Vectors
+          run_if: ALL_DONE
+          # Fails only when Vectors never ran (upstream failed), so a repair re-runs this gate after it.
+          sql_task:
+            warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Vectors.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         - task_key: Author_Affiliations
           timeout_seconds: 1200
           # oxjob #2198: no longer waits for Institutions_Frontfill (or the affiliation matcher before it): it reads none of
@@ -692,6 +730,9 @@ resources:
             - task_key: Concepts
             # the keywords merge reads work_keywords_v2, which task Keywords fills for tonight's new works (oxjob #2937)
             - task_key: Keywords_Gate
+            # the SDG and related_works merges read works_sdg_jev and work_related_works, which task Vectors fills for
+            # tonight's new works (oxjob #2937)
+            - task_key: Vectors_Gate
             - task_key: Works_Fulltext
             # referenced_works merge (cell 5) reads its output; Works_Base does not
             - task_key: parse_referenced_works
