@@ -803,6 +803,17 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                 lambda x: F.lower(x).rlike(r"info:eu-repo/semantics/(restricted|closed|embargoed)access")),
             F.lit(False)
         ).when(
+            # oxjob #1165 (ZD 28396 Loughborough, 28596 Deakin): a figshare record (institutional portals: Loughborough,
+            # Deakin, RMIT, Macquarie, ...) states the file's licence ("CC BY 4.0") next to a whole dc:rights value
+            # "Embargoed" or "Restricted Access" while the file is under embargo or restricted: no public file, so not an
+            # open copy, whatever its licence. figshare re-stamps the record without it when the file opens. Checked
+            # 7 Dec 2026 on figshare's own METS: 1,383 of 1,383 Loughborough records with "embargoed access" list no
+            # public file; 13,455 of 13,455 with "open access" list one. A null test falls through to the rules below.
+            F.col("oai_identifier").startswith("oai:figshare.com:") & F.exists(
+                "`ns0:metadata`.`ns1:dc`.`dc:rights`",
+                lambda x: F.coalesce(F.lower(F.trim(x)).isin("embargoed", "restricted access"), F.lit(False))),
+            F.lit(False)
+        ).when(
             # oxjob #2516: the licence the pick gave, before cc_licence_from_rights (see "_license_prior" above).
             F.lower(F.col("_license_prior")).startswith("cc") |
             F.lower(F.col("_license_prior")).contains("other-oa") |
