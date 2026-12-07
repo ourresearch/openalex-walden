@@ -6,7 +6,8 @@ resources:
         oxjob #2430. Once a week, PDFs (and their GROBID XML) whose location the works API has shown closed at two
         weekly checks in a row move to the private R2 buckets openalex-pdfs-closed / openalex-grobid-xml-closed,
         tracked in openalex.pdf.closed_pdfs; moved files whose location has read open at two checks move back.
-        Outside End 2 End and the manifest job; the next manifest leaves moved files out.
+        Outside End 2 End. A second task then runs the manifest job (Export Content Manifest to R2), so once the mover
+        ends the manifest stops listing the files it moved out and lists those it moved back (oxjob #2430).
       email_notifications:
         on_failure:
           - casey@ourresearch.org
@@ -23,6 +24,16 @@ resources:
             source: GIT
           job_cluster_key: move-closed-cluster
           timeout_seconds: 43200
+        # 7 Dec 2026: the mover runs after that day's 03:30 UTC manifest, so until the next one (~9 h) the manifest listed
+        # the files it moved out (4,398 on 7 Dec; ~340K due 14 Dec, #1291 Wiley). Run the manifest job itself right
+        # after the mover (its own cluster; its queue keeps the two manifest writers from overlapping), even when the
+        # mover failed part way (it may have moved files). Outside review 7 Dec (Gemini + GPT). Revert: delete this task.
+        - task_key: export_content_manifest
+          depends_on:
+            - task_key: Move_Closed_PDFs
+          run_if: ALL_DONE
+          run_job_task:
+            job_id: ${resources.jobs.Export_Content_Manifest_to_R2.id}
       job_clusters:
         - job_cluster_key: move-closed-cluster
           new_cluster:
