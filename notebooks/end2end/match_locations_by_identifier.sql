@@ -46,10 +46,79 @@ pairs AS (
   SELECT 'pmid', notice, target, notice_type, 'pubmed'
   FROM pm
   WHERE notice_type IN ('retractionof', 'partialretractionof', 'erratumfor', 'expressionofconcernfor', 'commenton')
+),
+-- oxjob #2169 (step S2, 2026-12-07): two-way Crossref pairs. Some articles' deposits name their own notice back as the notice
+-- (EMBO's 2004 article 10.1038/sj.emboj.7600224, retitled 'Retraction Note: ...', has update-to its 2019 retraction
+-- 10.15252/embj.2019102435; J Exp Med's corrections), so each side reads as the other's notice. SplitNotices then held the EMBO
+-- article's work as the notice's (`notice_owns_the_work`) and left the 2019 notice's PubMed and PMC records on it. Drop the
+-- direction the two Crossref records contradict: the later record is the notice when they are dated more than 31 days apart
+-- (as CreateWorkPullNoticeLinks: "the later one is the notice"; a 1 January date in the same year tells nothing), else the
+-- one whose title reads as a notice (SplitNotices' NOTICE_TITLE, plus Taylor & Francis's 'Statement of Retraction'). Tells
+-- that disagree, or none, or PubMed's own one-way link pointing the other way (Curr Med Res Opin 10.1080/03007995.2019.1706283:
+-- the article's print date is later than its notice's): both directions stay. Dry run 2026-12-07: 555 of 1.94M rows dropped,
+-- two-way pairs 625 -> 70; PubMed links 195 of them, agrees on 183 and contradicts none one-way; SplitNotices then frees 5
+-- records on 2 works (the EMBO notice's PubMed + PMC records); CreateWorksBase's retraction-notice list (#1500) gains 223
+-- notice DOIs and loses 4 articles' (<= 187 works' is_retracted). Readers that pair DOIs either way (MergeDeclaredLinks)
+-- see no change.
+tw AS (
+  SELECT a.notice_id AS a, a.target_id AS b
+  FROM (SELECT DISTINCT notice_id, target_id FROM pairs WHERE ns = 'doi') a
+  JOIN (SELECT DISTINCT notice_id, target_id FROM pairs WHERE ns = 'doi') b
+    ON a.notice_id = b.target_id AND a.target_id = b.notice_id
+  WHERE a.notice_id < a.target_id
+),
+tw_rec AS (
+  SELECT d, MIN(published_date) AS dt,
+         MAX(title RLIKE '(?i)^[^a-z0-9]*((author|publisher)[^ ]{0,3} +)?(correction|corrigendum|erratum|errata|retraction|notice of retraction|statement of retraction|expression of concern|comment|reply|rebuttal)([^a-z]|$)') AS titled_notice
+  FROM (
+    SELECT regexp_replace(lower(merge_key.doi), '[^a-zA-Z0-9\./-]', '') AS d, published_date, title
+    FROM __LOCATIONS__
+    WHERE provenance = 'crossref'
+      AND regexp_replace(lower(merge_key.doi), '[^a-zA-Z0-9\./-]', '') IN (SELECT a FROM tw UNION SELECT b FROM tw)
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY provenance, native_id_namespace, native_id ORDER BY updated_date DESC) = 1
+  ) l
+  GROUP BY d
+),
+tw_tells AS (
+  SELECT tw.a, tw.b,
+         CASE WHEN ra.dt IS NULL OR rb.dt IS NULL THEN NULL
+              WHEN year(ra.dt) = year(rb.dt) AND (date_format(ra.dt, 'MM-dd') = '01-01' OR date_format(rb.dt, 'MM-dd') = '01-01') THEN NULL
+              WHEN datediff(ra.dt, rb.dt) > 31 THEN tw.a
+              WHEN datediff(rb.dt, ra.dt) > 31 THEN tw.b END AS by_date,
+         CASE WHEN ra.titled_notice AND NOT rb.titled_notice THEN tw.a
+              WHEN rb.titled_notice AND NOT ra.titled_notice THEN tw.b END AS by_title
+  FROM tw LEFT JOIN tw_rec ra ON ra.d = tw.a LEFT JOIN tw_rec rb ON rb.d = tw.b
+),
+-- PubMed's direction, where both sides have a PubMed record and only one of them declares itself about the other
+tw_pm AS (
+  SELECT DISTINCT regexp_replace(lower(merge_key.doi), '[^a-zA-Z0-9\./-]', '') AS d, merge_key.pmid AS pmid
+  FROM __LOCATIONS__
+  WHERE provenance = 'pubmed' AND NULLIF(merge_key.pmid, '') IS NOT NULL
+    AND regexp_replace(lower(merge_key.doi), '[^a-zA-Z0-9\./-]', '') IN (SELECT a FROM tw UNION SELECT b FROM tw)
+),
+tw_pubmed AS (
+  SELECT tw.a, tw.b,
+         CASE WHEN max(pab.notice_id IS NOT NULL) AND NOT max(pba.notice_id IS NOT NULL) THEN tw.a
+              WHEN max(pba.notice_id IS NOT NULL) AND NOT max(pab.notice_id IS NOT NULL) THEN tw.b END AS by_pubmed
+  FROM tw
+  JOIN tw_pm ma ON ma.d = tw.a
+  JOIN tw_pm mb ON mb.d = tw.b
+  LEFT JOIN pairs pab ON pab.ns = 'pmid' AND pab.notice_type <> 'commenton' AND pab.notice_id = ma.pmid AND pab.target_id = mb.pmid
+  LEFT JOIN pairs pba ON pba.ns = 'pmid' AND pba.notice_type <> 'commenton' AND pba.notice_id = mb.pmid AND pba.target_id = ma.pmid
+  GROUP BY tw.a, tw.b
+),
+-- the direction dropped: the side the tells name as the article, as the notice of the side they name as the notice
+tw_drop AS (
+  SELECT IF(notice = a, b, a) AS notice_id, notice AS target_id
+  FROM (SELECT t.a, t.b, COALESCE(t.by_date, t.by_title) AS notice, m.by_pubmed
+        FROM tw_tells t LEFT JOIN tw_pubmed m ON m.a = t.a AND m.b = t.b
+        WHERE t.by_date IS NULL OR t.by_title IS NULL OR t.by_date = t.by_title) x
+  WHERE notice IS NOT NULL AND (by_pubmed IS NULL OR by_pubmed = notice)
 )
-SELECT DISTINCT ns AS notice_ns, notice_id, ns AS target_ns, target_id, notice_type, src
-FROM pairs
-WHERE notice_id <> '' AND target_id <> '' AND notice_id <> target_id
+SELECT DISTINCT p.ns AS notice_ns, p.notice_id, p.ns AS target_ns, p.target_id, p.notice_type, p.src
+FROM pairs p
+LEFT ANTI JOIN tw_drop x ON p.ns = 'doi' AND x.notice_id = p.notice_id AND x.target_id = p.target_id
+WHERE p.notice_id <> '' AND p.target_id <> '' AND p.notice_id <> p.target_id
 ;
 CREATE OR REPLACE TABLE __PENDING__
 CLUSTER BY (provenance, native_id_namespace, native_id)
