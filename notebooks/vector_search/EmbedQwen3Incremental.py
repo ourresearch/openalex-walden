@@ -43,7 +43,7 @@ PARALLEL = int(dbutils.widgets.get("parallel"))
 CHUNK_ROWS = int(dbutils.widgets.get("chunk_rows"))
 MAX_WORKS = int(dbutils.widgets.get("max_works"))
 WORKS = dbutils.widgets.get("works_table").strip()
-NEW_ONLY = dbutils.widgets.get("new_only").strip().lower() == "true"
+NEW_ONLY = dbutils.widgets.get("new_only").strip() == "true"   # exactly "true", as the job's nightly_only condition reads it
 assert WORKS.count(".") == 2 and " " not in WORKS, WORKS
 
 ENDPOINT = "databricks-qwen3-embedding-0-6b"
@@ -184,13 +184,19 @@ print(f"embedding done: {n_chunks - len(failed)}/{n_chunks} chunks in {(time.tim
 
 # 4. Report. A failed chunk fails the run (email), but everything else stays embedded; re-running picks the rest up.
 embedded = spark.sql(f"SELECT count(*) FROM {DST} e JOIN {CHG} c ON c.work_id = e.work_id").first()[0]
+print(f"embedded this run: {embedded:,} of {n_changed:,} candidates")
+if NEW_ONLY:   # in-run (oxjob #2937): no full-corpus coverage scan on the End 2 End's path; the 15:00 UTC run reports it
+    if failed:
+        raise RuntimeError(f"{len(failed)} chunks failed: {failed}. The 15:00 UTC run embeds what is missing.")
+    import json
+    dbutils.notebook.exit(json.dumps({"works_table": WORKS, "new_only": True, "candidates": n_changed, "embedded": embedded,
+                                      "chunks": n_chunks, "embed_minutes": round((time.time() - t0) / 60, 1)}))
 gap = spark.sql(f"""
   SELECT count(*) FROM {WORKS} w
   LEFT ANTI JOIN {DST} e ON e.work_id = CAST(w.id AS STRING)
   WHERE w.title IS NOT NULL AND length(trim(w.title)) > 0
 """).first()[0]
 total = spark.sql(f"SELECT count(*) FROM {WORKS}").first()[0]
-print(f"embedded this run: {embedded:,} of {n_changed:,} candidates (≈${embedded*3.4/1e6:,.0f} endpoint)")
 print(f"coverage gap after run: {gap:,} titled works without a vector = {100*gap/total:.3f}% (ACCEPTANCE #1275 test 2 wants < 0.1%)")
 if failed:
     raise RuntimeError(f"{len(failed)} chunks failed: {failed}. Re-run the job; it only redoes what is missing.")

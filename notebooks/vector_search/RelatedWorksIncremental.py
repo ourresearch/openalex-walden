@@ -38,8 +38,9 @@ dbutils.widgets.text("reembed_cap", "0")            # re-embedded works per nigh
                                                     # +0.04): every list would change and re-stamp for no measurable gain
 dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning (cap_queries: a cap)
 dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take the newest max_queries new works (highest ids) and
-                                                    # leave the rest for the next run, instead of refusing (the in-run task, which
-                                                    # must end in time; the 15:00 UTC run keeps refusing an absurd night)
+                                                    # leave the rest for the next run, instead of refusing. The job passes true:
+                                                    # the in-run task must end in time, and the 15:00 UTC run refused night 12-06's
+                                                    # 3.26M-work bulk night outright (3,260,001 > 3M) and then every night after it
 dbutils.widgets.text("nprobe", "32")
 dbutils.widgets.text("exact_sample", "200")         # queries also searched exactly, for tonight's recall@10
 dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step 5). Dry run 29 Oct: 0.927 on 2,000 (backfill r2 GPU, 8-bit codes: 0.823);
@@ -54,7 +55,7 @@ MODE = dbutils.widgets.get("mode")
 assert MODE in ("write", "dry_run"), MODE
 REEMBED_CAP = int(dbutils.widgets.get("reembed_cap"))
 MAX_QUERIES = int(dbutils.widgets.get("max_queries"))
-CAP_QUERIES = dbutils.widgets.get("cap_queries").strip().lower() == "true"
+CAP_QUERIES = dbutils.widgets.get("cap_queries").strip() == "true"
 NEW_CAP = f"ORDER BY ev.work_id DESC LIMIT {MAX_QUERIES}" if CAP_QUERIES else ""
 NPROBE = int(dbutils.widgets.get("nprobe"))
 N_EXACT = int(dbutils.widgets.get("exact_sample"))
@@ -157,7 +158,9 @@ cnt = {r.reason: r.n for r in spark.sql(f"SELECT reason, COUNT(*) n FROM {QT} GR
 NQ = sum(cnt.values())
 stats.update({"n_new": cnt.get("new", 0), "n_reembed": cnt.get("reembed", 0), "n_check": cnt.get("check", 0), "n_queries": NQ})
 step(f"queries: {NQ:,} ({cnt})")
-if NQ > MAX_QUERIES:
+if CAP_QUERIES and cnt.get("new", 0) >= MAX_QUERIES:
+    step(f"capped at the newest {MAX_QUERIES:,} new works; the rest wait for the next run")
+if not CAP_QUERIES and NQ > MAX_QUERIES:
     raise RuntimeError(f"{NQ:,} queries > max_queries={MAX_QUERIES:,}: refusing unattended; re-run with a larger max_queries if intended")
 
 # COMMAND ----------

@@ -20,7 +20,7 @@
 # In-run (oxjob #2937): Walden End 2 End also runs this job after Works_Base (task Vectors) with works_table =
 # openalex_works_base and new_only = true: embed takes only titled works with no vector (tonight's new works, newest first,
 # at most max_works), sdg_score and related_works follow (related_works on the same table, the newest max_queries new
-# works, never a refusal), and nightly_only skips stage, sync and reference_style_embed, which stay at 15:00 UTC (the ES sync
+# works), and nightly_only skips stage, sync and reference_style_embed, which stay at 15:00 UTC (the ES sync
 # reads the published table's filter fields). So the night's new works are served with SDGs and related works from their
 # first day; this 15:00 UTC run then finds them done and does text changes, stragglers and the ES sync. One run at a time
 # (max_concurrent_runs 1, queue): an in-run run and a 15:00 UTC run never overlap (they share the staging tables).
@@ -63,8 +63,9 @@ resources:
           # works for the newest max_queries new works (a cap, not a refusal); stage, sync and reference_style_embed skipped
           default: "false"
         - name: max_queries
-          # related_works: refuse a night with more queries than this (new_only: take the newest this many)
-          default: "3000000"
+          # related_works: the newest this many new works a run, the rest the next run (oxjob #2937: the old 3M refusal stopped
+          # every run after night 12-06's 3.26M-work bulk night; ~50 min per 1M queries, largest run before 1.14M in 58 min)
+          default: "1500000"
       tasks:
         - task_key: embed
           notebook_task:
@@ -83,10 +84,10 @@ resources:
         - task_key: nightly_only
           depends_on:
             - task_key: embed
-          condition_task:
-            op: EQUAL_TO
+          condition_task:   # exactly "true" is in-run, as the notebooks read it; anything else is the nightly
+            op: NOT_EQUAL_TO
             left: "{{job.parameters.new_only}}"
-            right: "false"
+            right: "true"
         # oxjob #1300: the SDG head on tonight's new vectors (a few hundred K works, minutes)
         - task_key: sdg_score
           depends_on:
@@ -109,7 +110,7 @@ resources:
               mode: write
               works_table: "{{job.parameters.works_table}}"
               max_queries: "{{job.parameters.max_queries}}"
-              cap_queries: "{{job.parameters.new_only}}"
+              cap_queries: "true"
           job_cluster_key: related_works_cluster
           timeout_seconds: 10800
         # oxjob #2000: reference-style vectors for the reference matcher (new + changed works, minutes; ≈$3.4 per 1M works)
