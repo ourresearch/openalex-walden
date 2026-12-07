@@ -38,7 +38,7 @@ import time
 import modal
 
 APP = "reference-matcher"
-VERSION_MARK = "reference-matcher v2 2026-12-05 (embed on vLLM; search grid of text slices x list shards; reader r2b_c5; stalled uploads fail fast)"
+VERSION_MARK = "reference-matcher v3 2026-12-07 (embed on vLLM; search grid of equal text slices of at most 10M x list shards; reader r2b_c5; stalled uploads fail fast)"
 app = modal.App(APP)
 svol = modal.Volume.from_name("oxjob2000-refsearch", version=2)
 qvol = modal.Volume.from_name("oxjob2000-qwen")
@@ -58,7 +58,7 @@ reader_image = (modal.Image.from_registry("nvidia/cuda:12.9.1-devel-ubuntu22.04"
 INDEX = "openalex.vector_search.work_reference_style_embeddings_qwen3"
 D, N_LG, LISTS_PER_GROUP = 1024, 1024, 16
 NPROBE, POOL, SUB = 256, 30, 1_000_000
-PART = 7_000_000             # queries per GPU container (#2000 ran 7.9M per H100); a bigger night spreads over more
+PART = 10_000_000            # most queries per GPU container, in equal slices (#2000 ran 7.9M per H100; 10M tested 7 Dec, oxjob #2198)
 LIST_SHARDS = 4              # each search container reads a quarter of the lists (~225 GB), so reading never queues behind one disk
 EMBED_MODEL = "/vol/models/Qwen3-Embedding-0.6B"   # = Qwen/Qwen3-Embedding-0.6B, the model of every reference and work vector
 INSTRUCTION = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: "  # = sql/ref_text_key.sql
@@ -431,7 +431,7 @@ def search_gpu(build_id: str, out_dir: str, lo: int = 0, hi: int = -1, g_lo: int
         tab = pa.table({"text_hash": th[keep], "cand": bi[keep], "score": sc[keep], "rank": rk[keep], "probe_rank": br[keep]})
         buf = io.BytesIO()
         pq.write_table(tab, buf, compression="zstd")
-        put_file(f"{out_dir}/part-{lo // PART:03d}-{g_lo:04d}-{j:03d}.parquet", buf.getvalue())
+        put_file(f"{out_dir}/part-{lo:09d}-{g_lo:04d}-{j:03d}.parquet", buf.getvalue())
         rows += tab.num_rows
     T["write"] = time.time()
     st = {"queries": int(n), "rows": int(rows), "lists": ix, "delta_works": int(n_delta), "list_rows_seen": int(rows_seen), "pairs_scored": int(pairs),
@@ -455,9 +455,12 @@ def run_search(table_in: str, out_dir: str, build_id: str, warehouse: str):
     if q["queries"] == 0:
         return {"stage": "search", "queries": 0, "delta": d, "rows": 0, "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
     n = q["queries"]
-    # a grid: query slices of PART x list shards; each container keeps the best 30 of its lists, the notebook keeps the best 30 overall
+    # a grid: equal query slices of at most PART x list shards; each container keeps the best 30 of its lists, the notebook keeps
+    # the best 30 overall
     ng = N_LG // LIST_SHARDS
-    parts = list(search_gpu.starmap([(build_id, out_dir, a, min(a + PART, n), g, g + ng) for a in range(0, n, PART) for g in range(0, N_LG, ng)]))
+    nsl = -(-n // PART)
+    cuts = [n * i // nsl for i in range(nsl + 1)]
+    parts = list(search_gpu.starmap([(build_id, out_dir, a, b, g, g + ng) for a, b in zip(cuts, cuts[1:]) for g in range(0, N_LG, ng)]))
     s = {k: parts[0][k] for k in ("lists", "delta_works", "list_rows_seen", "gpu", "nprobe", "pool")}
     s.update(containers=len(parts), rows=sum(p["rows"] for p in parts), pairs_scored=sum(p["pairs_scored"] for p in parts),
              total_s=max(p["total_s"] for p in parts), gpu_s=sum(p["total_s"] for p in parts))

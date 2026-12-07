@@ -11,11 +11,13 @@
 # MAGIC print no DOI / PMID / arXiv id, are unlinked or linked to a dead id, and are not junk (#2188's classes in SKIP) -
 # MAGIC the selection of #2000's corpus run. Stages (job "Match References", one task each; `stage` widget):
 # MAGIC 1. `prepare` - tonight's rows and texts; new texts embedded on Modal (Qwen3-Embedding-0.6B on vLLM, as every reference
-# MAGIC    vector); same-text links; author + volume + first page + year lookup.
+# MAGIC    vector); same-text links.
 # MAGIC 2. `search` - Modal app `reference-matcher` (modal_reference_matcher.py): best 30 works per new text. The GPUs scale with
-# MAGIC    the night (Casey 18 Nov: scale up on a big night rather than queue): slices of 7M texts x 4 shares of the lists.
+# MAGIC    the night (Casey 18 Nov: scale up on a big night rather than queue): slices of up to 10M texts x 4 shares of the lists.
+# MAGIC    While Modal searches: the checklist and combiner fit, #2000's review bench re-run through refmatch.py (any difference
+# MAGIC    fails the stage), and the author + volume + first page + year lookup.
 # MAGIC 3. `candidates` - candidate pairs with the works' fields, clue features and the checklist score (refmatch.py), reader
-# MAGIC    prompts for the unsure band. First re-runs #2000's review bench through refmatch.py: any difference fails the stage.
+# MAGIC    prompts for the unsure band.
 # MAGIC 4. `reader` - Modal: the fine-tuned 2B reader scores each prompt's candidates.
 # MAGIC 5. `decide` - one decision per text (link >= 0.97, or >= 0.9191 with first author + volume + page; type tie-break), links
 # MAGIC    into `openalex.works.reference_matcher_links` under run `<mode>-<night>`, then the new texts' vectors are added
@@ -37,6 +39,7 @@
 import datetime as dt
 import json
 import os
+import pickle
 import re
 import sys
 import time
@@ -149,7 +152,8 @@ log(f"stage {STAGE}, mode {MODE}, night {NIGHT}, run {RUN_ID}, job run {JOB_RUN}
 # ---------- Modal ----------
 
 
-def modal_call(stage, table_in, out_dir):
+def modal_call(stage, table_in, out_dir, meanwhile=None):
+    """Run a Modal stage and wait for it; meanwhile() runs here while Modal works (a failure there cancels the call)."""
     token = dbutils.secrets.get(scope=W["secret_scope"], key=W["secret_key"])
 
     def post(path, body, tries=5):
@@ -173,10 +177,20 @@ def modal_call(stage, table_in, out_dir):
     call_id = r["call_id"]
     log(f"Modal {stage} call {call_id} ({r.get('version')})")
     t0, last = time.time(), 0
+    side = None
+    if meanwhile:
+        try:
+            side = meanwhile()
+        except Exception:
+            try:
+                post("/cancel", {"call_id": call_id}, tries=2)
+            except Exception as e:
+                log(f"cancel {call_id}: {e!r}")
+            raise
     while True:
         s = post("/status", {"call_id": call_id})
         if s["state"] == "done":
-            return s["result"]
+            return (s["result"], side) if meanwhile else s["result"]
         if s["state"] == "failed":
             raise RuntimeError(f"Modal {stage} call {call_id} failed: {s.get('error')}")
         if time.time() - t0 > float(W["max_minutes"]) * 60:
@@ -205,13 +219,31 @@ def stage_prepare():
           FROM {P}rows GROUP BY 1, 2""")
         spark.sql(f"CREATE TABLE IF NOT EXISTS {LINKS} LIKE openalex.works.reference_matcher_links")
         return stage_prepare_new(info)
-    cur = spark.sql(f"DESCRIBE HISTORY {CHANGES} LIMIT 1").first().version
+    # the cut as session-time text, read back in the same time zone
+    h = spark.sql(f"DESCRIBE HISTORY {CHANGES} LIMIT 1").selectExpr("version", "string(timestamp - INTERVAL 1 HOUR) AS cut").first()
+    cur = h.version
     versions = list(range(int(W["catchup_from_version"]), cur + 1)) if W["catchup_from_version"] else [cur]
     filed = " UNION ".join(f"SELECT native_id FROM {CHANGES} VERSION AS OF {v} WHERE action = 'file'" for v in versions)
     # a test run can name its own scope (a table of native_id) instead of the change log
     if W["scope_table"]:
         filed = f"SELECT native_id FROM {W['scope_table']}"
     info["change_log_versions"] = [versions[0], versions[-1]] if not W["scope_table"] else W["scope_table"]
+    # One night: read only the rows that can hold tonight's lists (oxjob #2198; a full read was 22 min). A filed list's rows
+    # were all inserted after the change log was written; the other rows on its native id belong to lists filed earlier,
+    # found in work_reference_lists and read by their citing work. Catch-up and scope runs read the whole table.
+    if len(versions) == 1 and not W["scope_table"]:
+        cut = h.cut
+        older = [r.citing_work_id for r in spark.sql(f"""SELECT DISTINCT l.citing_work_id FROM openalex.works.work_reference_lists l
+            LEFT SEMI JOIN (SELECT native_id FROM {CHANGES} VERSION AS OF {cur} WHERE action = 'file') f ON f.native_id = l.native_id
+            LEFT ANTI JOIN (SELECT * FROM {CHANGES} VERSION AS OF {cur} WHERE action = 'file') c ON c.native_id = l.native_id
+              AND c.native_id_namespace = l.native_id_namespace AND c.provenance = l.provenance
+            WHERE l.citing_work_id IS NOT NULL""").collect()]
+        # thousands of works would read most files anyway: then read the whole table
+        rows_in = "true" if len(older) > 5000 else \
+            f"wr.created_timestamp >= timestamp'{cut}'" + (f" OR wr.citing_work_id IN ({', '.join(map(str, older))})" if older else "")
+        info.update(rows_created_from=cut, works_with_older_lists=len(older))
+    else:
+        rows_in = "true"
     spark.sql(f"""CREATE OR REPLACE TABLE {P}rows CLUSTER BY (text_hash) COMMENT 'Reference matcher (#2296): tonight''s reference rows in scope' AS
 WITH filed AS (SELECT DISTINCT native_id FROM ({filed})),
 src AS (
@@ -220,7 +252,7 @@ src AS (
     wr.provenance = 'crossref' AND nullif(trim(wr.raw), '') IS NULL AS from_fields,
     {TEXT_SQL} AS key_text
   FROM {WR} wr LEFT SEMI JOIN filed f ON f.native_id = wr.native_id
-  WHERE nullif(trim(wr.doi), '') IS NULL AND wr.parsed_doi IS NULL AND wr.pmid IS NULL AND wr.arxiv IS NULL),
+  WHERE nullif(trim(wr.doi), '') IS NULL AND wr.parsed_doi IS NULL AND wr.pmid IS NULL AND wr.arxiv IS NULL AND ({rows_in})),
 {RULES}
 , k AS (SELECT * FROM c WHERE cls NOT IN ({", ".join(f"'{s}'" for s in SKIP)}) AND length(key_text) > 0),
 s AS (
@@ -276,7 +308,24 @@ def stage_prepare_new(info):
     info["embedded"] = count(f"{P}q")
     if info["embedded"] != c.new:
         raise RuntimeError(f"{info['embedded']:,} vectors for {c.new:,} new texts")
+    return info
 
+
+MODELS = f"{OUT}/models.pkl"
+
+
+def models_and_lookup():
+    """Run by the search stage while Modal searches (oxjob #2198): the checklist and combiner fit and #2000's bench check,
+    saved for candidates and decide; and the author + volume + page lookup."""
+    t = time.time()
+    chk, comb, fe = RM.fit_models(TRAIN)
+    n, same = RM.check_bench(TRAIN, chk, comb, fe)
+    if same != n:
+        raise RuntimeError(f"review bench: {same} of {n} decisions as #2000's; refmatch.py or a library changed")
+    dbutils.fs.mkdirs(OUT)
+    with open(MODELS, "wb") as f:
+        pickle.dump((chk, comb, fe), f)
+    info = {"bench": f"{same}/{n}", "models_s": round(time.time() - t, 1)}
     # first author surname + volume + first page + year, against every work with a volume and a first page (#2000 19_rd_lookup)
     spark.sql(f"""CREATE OR REPLACE TABLE {P}lookup CLUSTER BY (text_hash) AS
 WITH r AS (SELECT text_hash AS qn, text FROM {P}q),
@@ -308,12 +357,29 @@ SELECT qn AS text_hash, cand FROM (SELECT *, count(*) OVER (PARTITION BY qn) n F
     return info
 
 
+def load_models(bench):
+    """The models the search stage saved; refit (and check the bench, if asked) when this run has none."""
+    if os.path.exists(MODELS):
+        with open(MODELS, "rb") as f:
+            return pickle.load(f), {"models": "saved by search"}
+    t = time.time()
+    chk, comb, fe = RM.fit_models(TRAIN)
+    info = {"models": "refit"}
+    if bench:
+        n, same = RM.check_bench(TRAIN, chk, comb, fe)
+        if same != n:
+            raise RuntimeError(f"review bench: {same} of {n} decisions as #2000's; refmatch.py or a library changed")
+        info["bench"] = f"{same}/{n}"
+    info["models_s"] = round(time.time() - t, 1)
+    return (chk, comb, fe), info
+
+
 def stage_search():
     n = count(f"{P}q")
     spark.sql(f"CREATE OR REPLACE TABLE {P}knn (text_hash BIGINT, cand BIGINT, score DOUBLE, rank INT, probe_rank INT)")
     if n == 0:
-        return {"queries": 0}
-    res = modal_call("search", f"{P}q", f"{OUT}/knn")
+        return {"queries": 0, **models_and_lookup()}
+    res, side = modal_call("search", f"{P}q", f"{OUT}/knn", meanwhile=models_and_lookup)
     if res["queries"] != n:
         raise RuntimeError(f"search covered {res['queries']:,} of {n:,} texts")
     if float(res.get("usd_est", 0)) > float(W["max_usd"]):
@@ -327,17 +393,12 @@ SELECT text_hash, cand, score, rank, probe_rank FROM (
     got = spark.sql(f"SELECT count(*) n, count(DISTINCT text_hash) t FROM {P}knn").first()
     if got.t != n:
         raise RuntimeError(f"search results for {got.t:,} of {n:,} texts")
-    return {"queries": n, "knn_rows": got.n, **{k: v for k, v in res.items() if k not in ("version",)}}
+    return {"queries": n, "knn_rows": got.n, **{k: v for k, v in res.items() if k not in ("version",)}, **side}
 
 
 def stage_candidates():
     NB = max(NB_MIN, int(count(f"{P}q") / TEXTS_PER_BUCKET))
-    t = time.time()
-    chk, comb, fe = RM.fit_models(TRAIN)
-    n, same = RM.check_bench(TRAIN, chk, comb, fe)
-    if same != n:
-        raise RuntimeError(f"review bench: {same} of {n} decisions as #2000's; refmatch.py or a library changed")
-    info = {"bench": f"{same}/{n}", "models_s": round(time.time() - t, 1)}
+    (chk, comb, fe), info = load_models(bench=True)
     # candidates per text: its best 30 from the search + lookup hits (at most 20); merged-away works as their winner; one printed form
     spark.sql(f"""CREATE OR REPLACE TABLE {P}pairs AS
 WITH r AS (SELECT text_hash AS qi, raw_text FROM {P}q),
@@ -425,7 +486,7 @@ def stage_reader():
 
 def stage_decide():
     NB = max(NB_MIN, int(count(f"{P}q") / TEXTS_PER_BUCKET))
-    _, comb, fe = RM.fit_models(TRAIN)
+    (_, comb, fe), _ = load_models(bench=False)
 
     def decide_fn(X, Pp):
         return RM.decide_bucket(X, Pp, comb, fe)
