@@ -17,6 +17,13 @@
 #               its nearest list of /Volumes/openalex/vector_search/work_reference_style_index/centroids.npy; drops rows of works no
 #               longer present. After embed (the endpoint to itself), on its own cluster; nothing waits on it.
 # The sync only runs if the embed task succeeds. All are idempotent; a failed run is simply re-run.
+# In-run (oxjob #2937): Walden End 2 End also runs this job after Works_Base (task Vectors) with works_table =
+# openalex_works_base and new_only = true: embed takes only titled works with no vector (tonight's new works, newest first,
+# at most max_works), sdg_score and related_works follow (related_works on the same table, the newest max_queries new
+# works), and nightly_only skips stage, sync and reference_style_embed, which stay at 15:00 UTC (the ES sync
+# reads the published table's filter fields). So the night's new works are served with SDGs and related works from their
+# first day; this 15:00 UTC run then finds them done and does text changes, stragglers and the ES sync. One run at a time
+# (max_concurrent_runs 1, queue): an in-run run and a 15:00 UTC run never overlap (they share the staging tables).
 resources:
   jobs:
     Embed_Qwen3_Nightly:
@@ -30,6 +37,9 @@ resources:
         (~20 min). Scheduled 15:00 UTC: Walden End 2 End starts 03:00 UTC and lands ~11:30–12:30 UTC,
         so the night's new works are in openalex_works by then. Must not overlap the bulk
         runner or a full sync (job "Sync Vector Index to Elasticsearch (Qwen3, oxjob #1275)").
+        In-run (oxjob #2937): Walden End 2 End runs it after Works_Base (task Vectors: works_table =
+        openalex_works_base, new_only = true; embed, sdg_score and related_works only), so the night's
+        new works are served with SDGs and related works on their first day.
       max_concurrent_runs: 1
       schedule:
         quartz_cron_expression: "0 0 15 * * ?"   # daily 15:00 UTC, after Walden End 2 End lands
@@ -44,6 +54,18 @@ resources:
           default: "4"
         - name: max_works
           default: "50000000"
+        - name: works_table
+          # the works embed and related_works read: the published table here; the End 2 End's task Vectors passes
+          # openalex.works.openalex_works_base (tonight's build, same text, type, retraction and venue; oxjob #2937)
+          default: openalex.works.openalex_works
+        - name: new_only
+          # oxjob #2937: true (task Vectors) = embed only titled works with no vector, newest first up to max_works; related
+          # works for the newest max_queries new works (a cap, not a refusal); stage, sync and reference_style_embed skipped
+          default: "false"
+        - name: max_queries
+          # related_works: the newest this many new works a run, the rest the next run (oxjob #2937: the old 3M refusal stopped
+          # every run after night 12-06's 3.26M-work bulk night; ~50 min per 1M queries, largest run before 1.14M in 58 min)
+          default: "1500000"
       tasks:
         - task_key: embed
           notebook_task:
@@ -53,8 +75,19 @@ resources:
               lookback_days: "{{job.parameters.lookback_days}}"
               parallel: "{{job.parameters.parallel}}"
               max_works: "{{job.parameters.max_works}}"
+              works_table: "{{job.parameters.works_table}}"
+              new_only: "{{job.parameters.new_only}}"
           environment_key: Default
           timeout_seconds: 43200
+        # oxjob #2937: the in-run run (new_only = true, from the End 2 End's task Vectors) stops after sdg_score and
+        # related_works; stage, sync and reference_style_embed run only in the 15:00 UTC run
+        - task_key: nightly_only
+          depends_on:
+            - task_key: embed
+          condition_task:   # exactly "true" is in-run, as the notebooks read it; anything else is the nightly
+            op: NOT_EQUAL
+            left: "{{job.parameters.new_only}}"
+            right: "true"
         # oxjob #1300: the SDG head on tonight's new vectors (a few hundred K works, minutes)
         - task_key: sdg_score
           depends_on:
@@ -75,12 +108,16 @@ resources:
             source: GIT
             base_parameters:
               mode: write
+              works_table: "{{job.parameters.works_table}}"
+              max_queries: "{{job.parameters.max_queries}}"
+              cap_queries: "true"
           job_cluster_key: related_works_cluster
           timeout_seconds: 10800
         # oxjob #2000: reference-style vectors for the reference matcher (new + changed works, minutes; ≈$3.4 per 1M works)
         - task_key: reference_style_embed
           depends_on:
-            - task_key: embed
+            - task_key: nightly_only
+              outcome: "true"
           notebook_task:
             notebook_path: notebooks/vector_search/EmbedWorkReferenceStyleIncremental
             source: GIT
@@ -91,7 +128,8 @@ resources:
           timeout_seconds: 14400
         - task_key: stage
           depends_on:
-            - task_key: embed
+            - task_key: nightly_only
+              outcome: "true"
           sql_task:
             warehouse_id: 8d889de6cd2f2cee   # vector-pipeline: serverless Medium, 1-2 clusters, only the vector jobs (oxjob #1433; the shared serverless warehouse queued the stage 2 h on 10 Oct)
             file:

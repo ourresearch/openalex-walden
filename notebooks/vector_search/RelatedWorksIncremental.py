@@ -7,6 +7,10 @@
 # MAGIC up to `reembed_cap` a night, oldest first; that is off (0) because it measured no better than the lists they have. Runs in `jobs/embed_qwen3_nightly.yaml` right after the embed task, so the
 # MAGIC next Walden End 2 End (`CreateWorksEnriched` reads `openalex.works.work_related_works`) serves the lists.
 # MAGIC
+# MAGIC In-run (oxjob #2937): Walden End 2 End also runs that job after Works_Base (task Vectors) with `works_table` =
+# MAGIC `openalex_works_base`, tonight's build (type, retraction, title and venue as the table it publishes), so tonight's new
+# MAGIC works are served with their lists on their first day; the 15:00 UTC run then finds them done.
+# MAGIC
 # MAGIC Same method and policy as the 27 Oct backfill (policy v1.2): the 10 nearest works by cosine on the Qwen3 vector; never
 # MAGIC paratext / erratum / retraction / peer-review / book-review / libguides / supplementary-materials or a retracted work;
 # MAGIC never the work's own title and no title twice; paper-like works get paper-like works only; other works at most 3 from
@@ -32,12 +36,18 @@ dbutils.widgets.text("reembed_cap", "0")            # re-embedded works per nigh
                                                     # on 300 re-embedded works (29 Oct, blind paired judge) the list from the new
                                                     # vector graded 1.96 vs 1.99 for the list they have (diff -0.02, 95% -0.09 to
                                                     # +0.04): every list would change and re-stamp for no measurable gain
-dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning
+dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning (cap_queries: a cap)
+dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take the newest max_queries new works (highest ids) and
+                                                    # leave the rest for the next run, instead of refusing. The job passes true:
+                                                    # the in-run task must end in time, and the 15:00 UTC run refused night 12-06's
+                                                    # 3.26M-work bulk night outright (3,260,001 > 3M) and then every night after it
 dbutils.widgets.text("nprobe", "32")
 dbutils.widgets.text("exact_sample", "200")         # queries also searched exactly, for tonight's recall@10
 dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step 5). Dry run 29 Oct: 0.927 on 2,000 (backfill r2 GPU, 8-bit codes: 0.823);
                                                     # a 200-query sample moves ~0.015, so 0.85 trips only on a real fault
 dbutils.widgets.text("append_vectors", "true")
+dbutils.widgets.text("works_table", "openalex.works.openalex_works")   # oxjob #2937: the End 2 End's task Vectors
+                                                    # passes openalex.works.openalex_works_base (tonight's build)
 dbutils.widgets.text("check_sample", "0")           # tests only: recompute this many backfill works (never written) and
                                                     # report how many of their 10 match the backfill's list
 
@@ -45,6 +55,8 @@ MODE = dbutils.widgets.get("mode")
 assert MODE in ("write", "dry_run"), MODE
 REEMBED_CAP = int(dbutils.widgets.get("reembed_cap"))
 MAX_QUERIES = int(dbutils.widgets.get("max_queries"))
+CAP_QUERIES = dbutils.widgets.get("cap_queries").strip() == "true"
+NEW_CAP = f"ORDER BY ev.work_id DESC LIMIT {MAX_QUERIES}" if CAP_QUERIES else ""
 NPROBE = int(dbutils.widgets.get("nprobe"))
 N_EXACT = int(dbutils.widgets.get("exact_sample"))
 MIN_RECALL = float(dbutils.widgets.get("min_recall"))
@@ -53,7 +65,8 @@ N_CHECK = int(dbutils.widgets.get("check_sample"))
 BACKFILL_ALGO, BACKFILL_VEC_AT = "qwen3-knn-v1.2", "2026-10-27 16:20:00"   # the 27 Oct backfill and its vectors' time
 
 E = "openalex.vector_search.work_embeddings_qwen3"
-W = "openalex.works.openalex_works"
+W = dbutils.widgets.get("works_table").strip()
+assert W.count(".") == 2 and " " not in W, W
 R = "openalex.works.work_related_works"
 B = "openalex.vector_search.work_vectors_ivf"
 QT = "openalex.vector_search.related_works_nightly_queries"
@@ -78,7 +91,8 @@ from pyspark.sql import functions as F
 RUN_ID = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:6]
 RUN = f"{VOL}/runs/{RUN_ID}"
 os.makedirs(RUN, exist_ok=True)
-stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP}
+stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP, "works_table": W,
+         "max_queries": MAX_QUERIES, "cap_queries": CAP_QUERIES}
 T0 = time.time()
 def step(msg):
     print(f"+{time.time() - T0:7.0f}s {msg}", flush=True)
@@ -101,6 +115,7 @@ new AS (
   SELECT ev.work_id, ev.embedded_at, 'new' AS reason
   FROM ev JOIN {W} w ON w.id = ev.work_id
   LEFT ANTI JOIN {R} r ON r.work_id = ev.work_id
+  {NEW_CAP}
 ),
 re AS (
   SELECT ev.work_id, ev.embedded_at, 'reembed' AS reason
@@ -143,7 +158,9 @@ cnt = {r.reason: r.n for r in spark.sql(f"SELECT reason, COUNT(*) n FROM {QT} GR
 NQ = sum(cnt.values())
 stats.update({"n_new": cnt.get("new", 0), "n_reembed": cnt.get("reembed", 0), "n_check": cnt.get("check", 0), "n_queries": NQ})
 step(f"queries: {NQ:,} ({cnt})")
-if NQ > MAX_QUERIES:
+if CAP_QUERIES and cnt.get("new", 0) >= MAX_QUERIES:
+    step(f"capped at the newest {MAX_QUERIES:,} new works; the rest wait for the next run")
+if not CAP_QUERIES and NQ > MAX_QUERIES:
     raise RuntimeError(f"{NQ:,} queries > max_queries={MAX_QUERIES:,}: refusing unattended; re-run with a larger max_queries if intended")
 
 # COMMAND ----------
