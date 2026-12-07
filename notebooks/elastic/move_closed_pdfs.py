@@ -28,9 +28,11 @@ from botocore.exceptions import ClientError
 dbutils.widgets.text("dry_run", "false", "dry run: count only, change nothing")
 dbutils.widgets.text("max_files", "300000", "stop before changing anything if more files than this would move")
 dbutils.widgets.text("min_days", "7", "a file moves only after it read closed (or open) this many days ago and still does")
+dbutils.widgets.text("listed_back_now", "false", "by-hand runs only (#3006): files of MAG records listed in mag_free_file_opened move back now")
 DRY_RUN = dbutils.widgets.get("dry_run").strip().lower() in ("true", "1", "yes")
 MAX_FILES = int(dbutils.widgets.get("max_files").strip() or "300000")
 MIN_DAYS = int(dbutils.widgets.get("min_days").strip() or "7")
+LISTED_BACK_NOW = dbutils.widgets.get("listed_back_now").strip().lower() in ("true", "1", "yes")
 THREADS = 128
 
 CF_ACCOUNT_ID = "a452eddbbe06eb7d02f4879cee70d29c"
@@ -140,13 +142,32 @@ LEFT JOIN prev_checks p USING (key, direction)
 seen.createOrReplaceTempView("seen")
 spark.sql(f"SELECT key FROM seen WHERE direction = 'out' AND first_seen <= current_date() - {MIN_DAYS}") \
     .createOrReplaceTempView("ready_out")
-spark.sql(f"SELECT key FROM seen WHERE direction = 'back' AND first_seen <= current_date() - {MIN_DAYS}") \
-    .createOrReplaceTempView("ready_back")
+# oxjob #3006: a by-hand run with listed_back_now=true also returns, at this check, the files of MAG records #2854
+# opened on purpose (openalex.works.mag_free_file_opened: the record's own URL serves its paper free, checked signed out
+# and read by a content gate, then reviewed on a fresh draw) that read open now. The scheduled run leaves the flag
+# false, so the week's wait and max_files hold as before; the by-hand run still counts these files under max_files
+# (raise it for that run, as the guard below says). #2313's PDFs attached to closed MAG records moved out on 28 Nov
+# 2026; #2854 opened 363,239 of those records on nights 12-04 and 12-05, and their PDFs and XMLs 404'd at
+# content.openalex.org (D1 leaves out files held here) while the API showed has_content.
+# Revert: drop the listed_back_now widget, listed_back and its UNION, and the listed column.
+spark.sql(f"""
+SELECT DISTINCT s.key FROM seen s
+JOIN openalex.pdf.closed_pdfs m ON m.key = s.key AND m.kind = 'pdf' AND m.moved_back_at IS NULL
+JOIN (SELECT DISTINCT native_id FROM openalex.works.mag_free_file_opened) f ON f.native_id = m.native_id
+WHERE s.direction = 'back' AND {'TRUE' if LISTED_BACK_NOW else 'FALSE'}
+""").createOrReplaceTempView("listed_back")
+spark.sql(f"""
+SELECT key FROM seen WHERE direction = 'back' AND first_seen <= current_date() - {MIN_DAYS}
+UNION SELECT key FROM listed_back
+""").createOrReplaceTempView("ready_back")
 
 new_df = spark.sql("SELECT c.* FROM closed_now c JOIN ready_out USING (key)")
 new_df.createOrReplaceTempView("new_closed")
 reopen_df = spark.sql("""
-SELECT m.key, m.kind, m.work_id FROM openalex.pdf.closed_pdfs m
+SELECT m.key, m.kind, m.work_id, lb.key IS NOT NULL OR lx.key IS NOT NULL AS listed
+FROM openalex.pdf.closed_pdfs m
+LEFT JOIN listed_back lb ON lb.key = m.key
+LEFT JOIN listed_back lx ON m.kind = 'xml' AND lx.key = m.pdf_key
 WHERE m.moved_back_at IS NULL AND m.moved_at IS NOT NULL
   AND (m.key IN (SELECT key FROM ready_back) OR (m.kind = 'xml' AND m.pdf_key IN (SELECT key FROM ready_back)))
 """)
@@ -158,6 +179,9 @@ n_seen = {r["direction"]: r["n"] for r in spark.sql("SELECT direction, count(*) 
 print(f"read closed now: {n_seen.get('out', 0):,} PDFs, ready to move out (seen {MIN_DAYS}+ days): {len(new_rows):,} "
       f"(+ {n_new - len(new_rows):,} XMLs); read open now: {n_seen.get('back', 0):,}, ready to move back: "
       f"{len(reopen_rows):,} files; already pending: {n_pending:,}")
+n_listed = sum(1 for r in reopen_rows if r["listed"])  # oxjob #3006: counted under max_files like every other file
+print(f"listed_back_now={LISTED_BACK_NOW}: of the files to move back, {n_listed:,} belong to MAG records #2854 opened "
+      "(mag_free_file_opened, #3006)")
 if n_new + n_pending + len(reopen_rows) > MAX_FILES:
     raise Exception(f"{n_new + n_pending + len(reopen_rows):,} files would move, over max_files={MAX_FILES:,}: check the "
                     "week's changes, then rerun with a higher max_files (oxjob #2430). Nothing was changed.")
@@ -287,6 +311,11 @@ if changes:
                  FROM d1_changes""")
     for i in range(0, len(changes), 500):  # change = (work_id, old pdf, old xml, action, new pdf, new xml)
         b = changes[i:i + 500]
+        # oxjob #3006: rest as long as the last batch's writes took (the D1 sync's pacing, #2041): D1 serves
+        # content.openalex.org's lookups from the same database, and #2854's first move-back re-points ~363K works.
+        if i:
+            time.sleep(t_batch)
+        t0_batch = time.time()
         gone = [str(c[0]) for c in b if c[3] == "deleted"]
         if gone:
             d1(f"DELETE FROM content_index WHERE work_id IN ({','.join(gone)})")
@@ -294,6 +323,7 @@ if changes:
         if put:
             d1("INSERT OR REPLACE INTO content_index (work_id, pdf_uuid, grobid_uuid) VALUES " + ",".join(
                f"({c[0]}, {repr(c[4]) if c[4] else 'NULL'}, {repr(c[5]) if c[5] else 'NULL'})" for c in put))
+        t_batch = time.time() - t0_batch
 print(f"D1: {sum(c[3] == 'deleted' for c in changes):,} rows deleted, {sum(c[3] == 'replaced' for c in changes):,} "
       f"re-pointed, over {len(works):,} touched works")
 
