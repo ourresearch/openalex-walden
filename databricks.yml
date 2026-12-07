@@ -18,6 +18,7 @@ include:
   - jobs/create_or_update_funders.yaml
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
+  - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
   - jobs/meta_tags_daily.yaml
   - jobs/cyberleninka_feed_daily.yaml  # oxjob #2195
   - jobs/landing_page_scoreboard.yaml

@@ -1,0 +1,32 @@
+# oxjob #3030: rebuild openalex.works.pdb_crossref_release_date_fix every Wednesday 18:00 UTC, clear of the nightly.
+#   The table gives the Crossref copies of Protein Data Bank structures (10.2210/pdb...) their release date, which
+#   CreateLocationsMapped applies. A structure released after the last build has no row yet, so its Crossref copy keeps its
+#   deposition date. The PDB's DataCite records land on Tuesdays (~03:00 UTC) naming the coming Wednesday as Available;
+#   this run puts that week's releases (~300 with a Crossref copy, ~150 change year) in Thursday's End 2 End. Seconds on an
+#   X-Large. One guarded statement: it fails, leaving the table as it was, if the build differs from it by more than a
+#   normal week (see the notebook's header). Failures and missed runs reach Sentry (databricks-jobs, and a Cron monitor
+#   per scheduled job).
+resources:
+  jobs:
+    Pdb_Crossref_Release_Date_Fix_Weekly:
+      name: PDB Crossref Release Date Fix Weekly (oxjob 3030)
+      schedule:
+        quartz_cron_expression: 0 0 18 ? * WED
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: Build_Pdb_Crossref_Release_Date_Fix
+          timeout_seconds: 1800
+          max_retries: 1
+          min_retry_interval_millis: 900000
+          notebook_task:
+            notebook_path: notebooks/maintenance/BuildPdbCrossrefReleaseDateFix
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3   # jobs-xl: the build took 9-17 s on a 2X-Large
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
