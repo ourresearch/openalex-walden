@@ -279,8 +279,15 @@ print(f"moved back: {len(back):,} of {len(reopen_rows):,}")
 
 def d1(sql, params=None):
     for attempt in range(9):
-        r = requests.post(D1_URL, headers={"Authorization": f"Bearer {D1_TOKEN}"},
-                          json={"sql": sql, **({"params": params} if params else {})}, timeout=120)
+        try:
+            r = requests.post(D1_URL, headers={"Authorization": f"Bearer {D1_TOKEN}"},
+                              json={"sql": sql, **({"params": params} if params else {})}, timeout=120)
+        except requests.RequestException as e:  # oxjob #3006: a dropped connection or timeout retries like a 5xx
+            if attempt == 8:
+                raise
+            print(f"D1 {type(e).__name__}: {e}"[:300])
+            time.sleep(min(60, 2 ** attempt))
+            continue
         if r.status_code not in (429, 500, 502, 503, 504) or attempt == 8:
             r.raise_for_status()
             return r.json()
@@ -289,8 +296,14 @@ def d1(sql, params=None):
 
 pending = spark.sql("SELECT key, kind, work_id FROM openalex.pdf.closed_pdfs WHERE moved_at IS NULL AND moved_back_at IS NULL")
 pending.createOrReplaceTempView("pending")
+# oxjob #3006: plus the works whose files moved back in the last two days. Files are stamped moved_back_at before this
+# step, so a run that failed here would leave them out of D1 for good; now a rerun, or the next run, re-points them.
+# A work D1 already serves right writes nothing (the comparison below).
+recent_back = spark.sql("""SELECT DISTINCT work_id FROM openalex.pdf.closed_pdfs
+                           WHERE moved_back_at >= current_timestamp() - INTERVAL 2 DAYS AND work_id IS NOT NULL""")
 works = sorted({r["work_id"] for r in pending.select("work_id").distinct().collect() if r["work_id"]}
-               | {r["work_id"] for r in reopen_rows if r["work_id"]})
+               | {r["work_id"] for r in reopen_rows if r["work_id"]}
+               | {r["work_id"] for r in recent_back.collect()})
 spark.createDataFrame([(w,) for w in works], "work_id bigint").createOrReplaceTempView("touched_works")
 want = {r["work_id"]: (r["pdf_uuid"], r["grobid_uuid"])
         for r in spark.sql(primary_pair_sql("AND work_id IN (SELECT work_id FROM touched_works)")).collect()}
