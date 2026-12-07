@@ -81,7 +81,7 @@ assert re.fullmatch(TABLE_NAME, TARGET.lower()), f"bad target_table {TARGET!r}"
 assert all(re.fullmatch(r"10\.[0-9]{4,9}", p) for p in PREFIXES), f"bad doi_prefixes {PREFIXES}"
 assert 0.0 <= MAX_DELETE_SHARE <= 1.0, f"max_delete_share must be in [0, 1], not {MAX_DELETE_SHARE}"
 assert REQUIRE_LISTED or TARGET.lower() != "openalex.ra.ra_works", "require_listed=false is for scratch targets only"
-LISTED = ("crossref", "datacite")  # DOI_RA: doi_ra_provenances.py --write keeps this equal to DOI_RA_PROVENANCES
+LISTED = ("crossref", "datacite", "medra", "kisti", "op", "airiti")  # DOI_RA: doi_ra_provenances.py --write keeps this equal to DOI_RA_PROVENANCES
 assert not REQUIRE_LISTED or PROVENANCE in LISTED, (
     f"{PROVENANCE} is not in DOI_RA_PROVENANCES {LISTED}: add it there first (notebooks/utils/doi_ra_provenances.py --write)")
 

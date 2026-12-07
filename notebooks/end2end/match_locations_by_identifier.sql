@@ -167,7 +167,7 @@ USING (
              '\\p{M}', ''), '[^a-z ]', ' '), ' +'), x -> length(x) >= 3)))) AS names
     FROM __LOCATIONS__ l
     JOIN (SELECT DISTINCT d FROM pr) k ON lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) = k.d
-    WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite')
+    WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti')
     QUALIFY ROW_NUMBER() OVER (PARTITION BY k.d ORDER BY l.provenance, l.updated_date DESC) = 1
   )
   SELECT rec.provenance, rec.native_id_namespace, rec.native_id
@@ -254,7 +254,7 @@ USING (
     SELECT d FROM (
       SELECT lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) AS d, l.normalized_title AS nt, l.authors
       FROM __LOCATIONS__ l
-      WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite')
+      WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti')
         AND lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', '')) IN (SELECT d FROM batch)
       QUALIFY ROW_NUMBER() OVER (PARTITION BY lower(regexp_replace(l.merge_key.doi, '[^a-zA-Z0-9\./-]', ''))
                                  ORDER BY l.provenance, l.updated_date DESC) = 1

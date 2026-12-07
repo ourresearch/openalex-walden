@@ -55,7 +55,7 @@ best AS (
 chosen AS (
   SELECT l.work_id, l.provenance, l.native_id
   FROM locs l JOIN best b ON b.work_id = l.work_id AND b.priority = l.priority
-  WHERE l.gives_date AND l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'pubmed', 'repo')
+  WHERE l.gives_date AND l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti', 'pubmed', 'repo')
 ),
 -- works whose date is no record's own date (a later date one record states besides its own pick, #1644's fill, #1154's
 -- RePEc year, a curation): every Crossref, PubMed, DataCite or repository record that states the date counts
@@ -68,7 +68,7 @@ needed AS (
   UNION ALL
   SELECT l.work_id, l.provenance, l.native_id, u.d
   FROM locs l JOIN unmatched u ON u.work_id = l.work_id
-  WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'pubmed', 'repo')
+  WHERE l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti', 'pubmed', 'repo')
 ),
 -- each record's dates on the 1st of a month that its parser can pick as the record's date, with how much of each the
 -- record states (3 day, 2 month, 1 year, 0 unknown), read from the raw record

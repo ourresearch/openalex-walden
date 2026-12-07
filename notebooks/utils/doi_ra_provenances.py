@@ -32,7 +32,7 @@ import re
 import sys
 from pathlib import Path
 
-DOI_RA_PROVENANCES = ("crossref", "datacite")
+DOI_RA_PROVENANCES = ("crossref", "datacite", "medra", "kisti", "op", "airiti")
 
 ROOT = Path(__file__).resolve().parents[2]
 SCAN_DIRS = ("notebooks", "libraries")
