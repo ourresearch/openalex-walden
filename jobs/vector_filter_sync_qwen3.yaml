@@ -30,7 +30,7 @@ resources:
         pause_status: UNPAUSED
       parameters:
         - name: max_batches
-          default: "2"     # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "20": each 8M-doc batch sets off 22-34 merges; on 3 Dec batches 6-7 barely hurt, but from the third one on (8, 9, 10) the proxy paused free semantic search 3 times and 10.5% of semantic requests failed 00:45-04:05 CT (usual 0.5-5%). 20 = all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M)
+          default: "20"    # all of them; the guard sets the pace (refresh nights 1-5: 15, 20, 16, 1, 10 batches of 1.6M). num_batches is fixed at 20, so a lower cap leaves part of every night's changes to later nights. 2 during the 8 Nov-1 Dec stall's catch-up (oxjob #2746, 4-7 Dec 2026): its batches were 8M docs each, and on 3 Dec the third one in a night (8, 9, 10) made the proxy pause free semantic search 3 times (10.5% of semantic requests failed 00:45-04:05 CT)
         - name: max_minutes
           default: "210"   # no batch starts after ≈ 04:15 CT
         - name: knn_guard_ms
@@ -60,7 +60,7 @@ resources:
               num_batches: "20"   # must match pmod(hash(id), 20) in the stage
               resume: "true"
               deletes_table: openalex.vector_search.vector_filter_sync_deletes
-              max_deletes: "4000000"   # UNTIL THE CATCH-UP ENDS (oxjob #2746, set 1 Dec 2026): the mirror stood still 8 Nov-1 Dec, so the next clean run lists 3.35M deletes, 2,775,211 not merges (sampled ids 404 in the API; openalex_works has 448.5M rows, not a half-built read). Back to "1000000" after the run that makes them. Usually ~1M (8.3M once on 1 Dec, 13M on 8 Oct for v2's 10.75M); a bad read of openalex_works mid-rebuild would be 100M+
+              max_deletes: "1000000"   # usually ~1M; a bad read of openalex_works mid-rebuild would be 100M+. Raised by hand only after checking the deletes are real (sampled ids 404 in the API, openalex_works row count sane): 13M on 8 Oct for v2's 10.75M, 8.3M on 1 Dec and 4M on 2-7 Dec for the 8 Nov-1 Dec stall (oxjob #2746)
               mirror_table: openalex.vector_search.vector_filter_fields_sent
               cleanup: "true"   # drops staging/checkpoint/deletes only after all batches are done
               max_batches: "{{job.parameters.max_batches}}"
@@ -86,7 +86,7 @@ resources:
             spark_env_vars:
               PYSPARK_PYTHON: /databricks/python3/bin/python3
             spark_conf:
-              spark.task.cpus: "8"   # UNTIL THE CATCH-UP ENDS (oxjob #2746, 3 Dec 2026), then "4": 12 concurrent send tasks, half the rate, so the merges a batch sets off are spread out. At 4: 24 tasks ≈ 11-15K docs/s; 8 workers at full speed made 1 in 4 semantic searches 504
+              spark.task.cpus: "4"   # 24 concurrent send tasks ≈ 11-15K docs/s; 8 workers at full speed made 1 in 4 semantic searches 504. "8" (half the rate) during the 4-7 Dec catch-up of 8M-doc batches (oxjob #2746)
             enable_elastic_disk: true
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
