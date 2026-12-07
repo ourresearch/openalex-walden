@@ -15,7 +15,9 @@
   (text_hash, cand, score, rank, probe_rank) PUT to out_dir on a Unity Catalog Volume.
 - `run_embed`: the night's new texts (table_in: text_hash, text, chunk) -> unit float16 vectors with Qwen3-Embedding-0.6B on vLLM,
   4 engines per H100, one call per chunk; the instruction, pooling and format of #2000's backfill vectors (refemb_app.py), so
-  tonight's vectors match the ones the texts are joined to. Output parquet per chunk (text_hash, text, v) to out_dir.
+  tonight's vectors match the ones the texts are joined to. Output parquet per chunk (text_hash, text, v) to out_dir, and the
+  same vectors to /data/nightly/<build_id>/emb, which the search reads when they cover every text of its table_in (else it
+  exports table_in from Databricks).
 - `run_reader`: the reader (Qwen/Qwen3.5-2B + LoRA r2b_c5, vLLM) on the night's prompt table (table_in: shard, seed_id, prefix,
   seats): p(yes) per candidate slot, one parquet per shard (seed_id, cid, p) to out_dir. #2000's corpus run's scoring, unchanged.
 
@@ -38,7 +40,7 @@ import time
 import modal
 
 APP = "reference-matcher"
-VERSION_MARK = "reference-matcher v3 2026-12-07 (embed on vLLM; search grid of equal text slices of at most 10M x list shards; reader r2b_c5; stalled uploads fail fast)"
+VERSION_MARK = "reference-matcher v3 2026-12-07 (embed on vLLM; search grid of equal text slices of at most 10M x list shards; reader r2b_c5; stalled uploads fail fast; search reads the embed machines' vectors)"
 app = modal.App(APP)
 svol = modal.Volume.from_name("oxjob2000-refsearch", version=2)
 qvol = modal.Volume.from_name("oxjob2000-qwen")
@@ -236,6 +238,40 @@ def export_queries(table: str, build_id: str, warehouse: str):
     return {"queries": int(len(h)), "seconds": round(time.time() - t0, 1)}
 
 
+def _emb_parts(build_id):
+    """The night's vectors as the embed machines saved them, in chunk order: [(path stem, rows)]."""
+    import numpy as np
+    d = f"/data/nightly/{build_id}/emb"
+    out = []
+    for f in sorted(x for x in os.listdir(d) if x.endswith(".h.npy")) if os.path.isdir(d) else []:
+        with open(f"{d}/{f}", "rb") as fh:
+            ver = np.lib.format.read_magic(fh)
+            shape = (np.lib.format.read_array_header_1_0 if ver == (1, 0) else np.lib.format.read_array_header_2_0)(fh)[0]
+        out.append((f"{d}/{f[:-len('.h.npy')]}", int(shape[0])))
+    return out
+
+
+def _queries(build_id, lo, hi):
+    """Text hashes and vectors [lo, hi) of the night: from the embed machines' files when run_search chose them
+    (emb.json), else from export_queries."""
+    import numpy as np
+    base = f"/data/nightly/{build_id}"
+    if os.path.exists(f"{base}/emb.json"):
+        parts = json.load(open(f"{base}/emb.json"))
+        hi = sum(c for _, c in parts) if hi < 0 else hi
+        hs, vs, at = [], [], 0
+        for stem, c in parts:
+            a, b = max(lo, at), min(hi, at + c)
+            if a < b:
+                hs.append(npy(f"{stem}.h.npy")[a - at:b - at])
+                vs.append(np.load(f"{stem}.v.npy", mmap_mode="r")[a - at:b - at])
+            at += c
+        return (np.concatenate(hs), np.ascontiguousarray(np.concatenate(vs))) if hs else (np.zeros(0, np.int64), np.zeros((0, D), np.float16))
+    H = npy(f"{base}/q.h.npy")
+    hi = len(H) if hi < 0 else hi
+    return H[lo:hi], np.ascontiguousarray(np.load(f"{base}/q.v.npy", mmap_mode="r")[lo:hi])
+
+
 @app.function(image=cpu_image, volumes={"/data": svol}, secrets=[DBX], timeout=3 * 3600, cpu=4, memory=96 * 1024, nonpreemptible=True)
 def refresh_delta(warehouse: str):
     """Works embedded since the last export (new or changed vectors) -> one more delta file; manifest /data/delta/manifest.json."""
@@ -315,10 +351,7 @@ def search_gpu(build_id: str, out_dir: str, lo: int = 0, hi: int = -1, g_lo: int
     ix = cur["index"]
     cent = torch.from_numpy(np.load(f"{ix}/centroids.npy")).float().to(dev)
     L = cent.shape[0]
-    H = npy(f"/data/nightly/{build_id}/q.h.npy")
-    hi = len(H) if hi < 0 else hi
-    H = H[lo:hi]
-    V = np.ascontiguousarray(np.load(f"/data/nightly/{build_id}/q.v.npy", mmap_mode="r")[lo:hi])   # this container's slice only
+    H, V = _queries(build_id, lo, hi)   # this container's slice only
     n = len(H)
     delta_ids, delta_groups, n_delta = _load_delta(cur["delta"])
     if n_delta > MAX_DELTA_ROWS:
@@ -450,7 +483,19 @@ def search_gpu(build_id: str, out_dir: str, lo: int = 0, hi: int = -1, g_lo: int
 def run_search(table_in: str, out_dir: str, build_id: str, warehouse: str):
     t0 = time.time()
     dq = refresh_delta.spawn(warehouse)
-    q = export_queries.remote(table_in, build_id, warehouse)
+    # the embed machines' own copy of tonight's vectors when it holds every text of table_in (oxjob #2198), else an export
+    svol.reload()
+    parts, n_in = _emb_parts(build_id), int(sql_rows(f"SELECT count(*) FROM {table_in}", warehouse)[0][0])
+    sel = f"/data/nightly/{build_id}/emb.json"
+    if parts and sum(c for _, c in parts) == n_in:
+        json.dump(parts, open(sel, "w"))
+        svol.commit()
+        q = {"queries": n_in, "seconds": round(time.time() - t0, 1), "source": "embed"}
+    else:
+        if os.path.exists(sel):
+            os.remove(sel)
+            svol.commit()
+        q = {**export_queries.remote(table_in, build_id, warehouse), "source": "export"}
     d = dq.get()
     if q["queries"] == 0:
         return {"stage": "search", "queries": 0, "delta": d, "rows": 0, "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
@@ -468,7 +513,7 @@ def run_search(table_in: str, out_dir: str, build_id: str, warehouse: str):
         s["rebuild"] = _start_rebuild(warehouse)
     # container-seconds x list price (H100 $3.95/h + 16 cpu + 200 GiB, plus the two CPU exports); Modal billing is the truth
     usd = s["gpu_s"] * (3.95 + 16 * 0.0473 + 200 * 0.008) / 3600 + (q["seconds"] + d["seconds"]) * (4 * 0.0473 + 80 * 0.008) / 3600
-    return {"stage": "search", "queries": q["queries"], "export_s": q["seconds"], "delta": d, **s, "usd_est": round(usd, 2),
+    return {"stage": "search", "queries": q["queries"], "export_s": q["seconds"], "query_source": q["source"], "delta": d, **s, "usd_est": round(usd, 2),
             "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
 
 
@@ -578,7 +623,7 @@ def engine_loop(k, util, inq, outq):
         outq.put((tag, path))
 
 
-@app.cls(image=embed_image, gpu="H100", volumes={"/vol": qvol}, secrets=[DBX], timeout=2 * 3600, memory=48 * 1024, cpu=12,
+@app.cls(image=embed_image, gpu="H100", volumes={"/vol": qvol, "/data": svol}, secrets=[DBX], timeout=2 * 3600, memory=48 * 1024, cpu=12,
          scaledown_window=120, max_containers=EMBED_GPUS, retries=modal.Retries(max_retries=2, initial_delay=30.0))
 class Embedder:
     @modal.enter()
@@ -605,7 +650,7 @@ class Embedder:
         self.cold_s = time.time() - t0
 
     @modal.method()
-    def chunk(self, table: str, k: int, out_dir: str, warehouse: str):
+    def chunk(self, table: str, k: int, out_dir: str, warehouse: str, build_id: str = ""):
         import queue, numpy as np, pyarrow as pa, pyarrow.parquet as pq
         t0 = time.time()
         t = pa.concat_tables(list(sql_arrow(f"SELECT text_hash, text FROM {table} WHERE chunk = {int(k)}", warehouse)) or
@@ -636,7 +681,17 @@ class Embedder:
         buf = io.BytesIO()
         pq.write_table(out, buf, compression="zstd")
         put_file(f"{out_dir}/chunk={k:05d}.parquet", buf.getvalue())
-        return {"chunk": k, "texts": n, "fetch_s": round(t1 - t0, 1), "embed_s": round(t2 - t1, 1), "cold_s": round(self.cold_s, 1)}
+        t3 = time.time()
+        if build_id:
+            # the search stage reads these instead of exporting the vectors back out of Databricks (oxjob #2198)
+            d = f"/data/nightly/{build_id}/emb"
+            os.makedirs(d, exist_ok=True)
+            np.save(f"{d}/{k:05d}.h.npy", out.column("text_hash").to_numpy())
+            np.save(f"{d}/{k:05d}.v.npy", V.astype(np.float16, copy=False))
+            svol.commit()
+        return {"chunk": k, "texts": n, "fetch_s": round(t1 - t0, 1), "embed_s": round(t2 - t1, 1), "put_s": round(t3 - t2, 1),
+                "keep_s": round(time.time() - t3, 1),
+                "cold_s": round(self.cold_s, 1)}
 
     @modal.exit()
     def stop(self):
@@ -644,19 +699,23 @@ class Embedder:
             q.put(None)
 
 
-@app.function(image=cpu_image, secrets=[DBX], timeout=4 * 3600, cpu=1, memory=2048, nonpreemptible=True)
+@app.function(image=cpu_image, volumes={"/data": svol}, secrets=[DBX], timeout=4 * 3600, cpu=1, memory=2048, nonpreemptible=True)
 def run_embed(table_in: str, out_dir: str, build_id: str, warehouse: str):
+    import shutil
     t0 = time.time()
+    svol.reload()
+    shutil.rmtree(f"/data/nightly/{build_id}/emb", ignore_errors=True)
+    svol.commit()
     chunks = [int(r[0]) for r in sql_rows(f"SELECT DISTINCT chunk FROM {table_in} ORDER BY chunk", warehouse)]
     if not chunks:
         return {"stage": "embed", "chunks": 0, "texts": 0, "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
     res, errors = [], []
-    for r in Embedder().chunk.starmap([(table_in, k, out_dir, warehouse) for k in chunks], order_outputs=False, return_exceptions=True):
+    for r in Embedder().chunk.starmap([(table_in, k, out_dir, warehouse, build_id) for k in chunks], order_outputs=False, return_exceptions=True):
         (errors if isinstance(r, Exception) else res).append(repr(r)[:300] if isinstance(r, Exception) else r)
-    gpu_s = sum(r["fetch_s"] + r["embed_s"] for r in res) + sum(r["cold_s"] for r in res[:EMBED_GPUS])
+    gpu_s = sum(r["fetch_s"] + r["embed_s"] + r["put_s"] + r["keep_s"] for r in res) + sum(r["cold_s"] for r in res[:EMBED_GPUS])
     usd = gpu_s * (3.95 + 12 * 0.0473 + 48 * 0.008) / 3600
     return {"stage": "embed", "chunks": len(chunks), "chunks_done": len(res), "errors": errors, "texts": sum(r["texts"] for r in res),
-            "usd_est": round(usd, 2), "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
+            "keep_s": round(sum(r["keep_s"] for r in res), 1), "usd_est": round(usd, 2), "wall_s": round(time.time() - t0, 1), "version": VERSION_MARK}
 
 
 # ---------- reader ----------
