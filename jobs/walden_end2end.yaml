@@ -475,7 +475,8 @@ resources:
         # author steps, which leave Works_Base -> Works_Enriched >= 154 min (9 nights, 28 Nov - 6 Dec): no added wall time.
         # Optional for the night: Works_Enriched waits for Keywords_Gate, which passes whatever happened here, so a tagger
         # outage or a timeout serves the new works without keywords, as before, and the 18:00 UTC run tags them. The child job
-        # runs one at a time: if its 18:00 UTC run is still waiting for a very late publish, this run queues and times out.
+        # runs one at a time: if its 18:00 UTC run is waiting for this run's publish (a repair after 18:00 UTC), it sees this
+        # task waiting, stops waiting and goes on the last published table, and this task's run starts ~30 min later.
         # Revert: drop this task, Keywords_Gate and Works_Enriched's depends_on line naming it.
         - task_key: Keywords
           timeout_seconds: 5400

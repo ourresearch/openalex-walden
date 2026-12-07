@@ -80,13 +80,20 @@ if IN_RUN:
     log(f"in-run: reading {WORKS}, built by the End 2 End run that started this job; no wait")
 while not DRY and not IN_RUN:   # a dry run only counts: it reads a consistent Delta snapshot and need not wait
     active = [r for r in w.jobs.list_runs(job_id=E2E_JOB, active_only=True)]
-    pending = []
+    pending, waits_on_us = [], []
     for r in active:
         run = w.jobs.get_run(r.run_id)
         g = ([t for t in (run.tasks or []) if t.task_key == "Publish_Works"]
              or [t for t in (run.tasks or []) if t.task_key == "Guardrails"])
         if not g or g[0].end_time in (None, 0):
             pending.append(r.run_id)
+        # oxjob #2937: its task Keywords runs this job (one run at a time), so it is queued behind this run: waiting for that
+        # publish would hold the End 2 End until Keywords times out. Go now on the last published table.
+        if any(t.task_key == "Keywords" and t.start_time and not t.end_time for t in (run.tasks or [])):
+            waits_on_us.append(r.run_id)
+    if waits_on_us:
+        log(f"End 2 End run(s) {waits_on_us} wait for this job (task Keywords); go now on the last published openalex_works")
+        break
     if not pending:
         log("no End 2 End run before its publish; go")
         break
