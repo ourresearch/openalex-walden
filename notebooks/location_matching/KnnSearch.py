@@ -57,15 +57,14 @@ del Q, pdf
 
 
 def _searcher():
-    """Per-task GPU state: the queries (fp32 for scoring, fp16 for selection) and the running top K. `add(c16, ids)` folds one
-    corpus block (unit vectors, fp16 on the GPU) in; `result()` yields the task tops as Arrow batches."""
+    """Per-task GPU state: the queries (fp32, halved per chunk for the fp16 selection) and the running top K. `add(c16, ids)`
+    folds one corpus block (unit vectors, fp16 on the GPU) in; `result()` yields the task tops as Arrow batches."""
     import torch
     from pyspark import TaskContext
     gpu = TaskContext.get().resources().get("gpu")
     dev = torch.device(f"cuda:{gpu.addresses[0]}" if gpu else "cuda:0")
     torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
     q32 = torch.from_numpy(np.load(QPATH)).to(dev)
-    q16 = q32.half()
     nq = q32.shape[0]
     top_s = torch.full((nq, K), -2.0, device=dev)
     top_i = torch.full((nq, K), -1, dtype=torch.int64, device=dev)
@@ -75,7 +74,7 @@ def _searcher():
         k = min(K, c16.shape[0])
         for q0 in range(0, nq, QCH):
             q1 = min(nq, q0 + QCH)
-            j = (q16[q0:q1] @ c16.T).topk(k, dim=1).indices
+            j = (q32[q0:q1].half() @ c16.T).topk(k, dim=1).indices
             s = torch.cat([(q32[r0:min(q1, r0 + RCH)].unsqueeze(1) * c32[j[r0 - q0:min(q1, r0 + RCH) - q0]]).sum(-1)
                            for r0 in range(q0, q1, RCH)])
             cs, ci = torch.cat([top_s[q0:q1], s], 1), torch.cat([top_i[q0:q1], ids[j]], 1)
