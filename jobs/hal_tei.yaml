@@ -1,4 +1,6 @@
 # HAL in xml-tei (oxjob #1588): runs the HAL TEI pipeline once a day, after the OAI-PMH harvester's daily run.
+# HAL_Same_As (oxjob #2932): HAL's merge list from its search API into openalex.repo.hal_same_as, read by End 2 End's
+# MergeDeclaredLinks (hal_same_as class); independent of the pipeline task.
 resources:
   jobs:
     HAL_TEI:
@@ -15,3 +17,29 @@ resources:
           pipeline_task:
             pipeline_id: ${resources.pipelines.hal_tei_pipeline.id}
             full_refresh: false
+        - task_key: HAL_Same_As
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: notebooks/ingest/HalSameAs
+            source: GIT
+          job_cluster_key: hal_same_as_cpu
+      job_clusters:
+        - job_cluster_key: hal_same_as_cpu
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: m5d.xlarge
+            num_workers: 0
+            data_security_mode: SINGLE_USER
+            aws_attributes:
+              zone_id: auto
+              availability: ON_DEMAND
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
