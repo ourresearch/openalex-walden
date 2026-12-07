@@ -32,6 +32,7 @@ openaire_fwf twins are an aggregator copy (rank 3), not a grant DOI. They were l
 from config grant_doi an aggregator copy whose DOI the funder's own record carries retires into it like shape 2, its id kept as a
 redirect (decision 4, 19 Nov; grant_doi.py rule 3).
 """
+import award_relations
 import award_source_rank
 import grant_doi
 import list_legs
@@ -225,7 +226,8 @@ def fill(c, metadata):
 def link_conservation(c):
     """Link gates for tonight's twin retirements, shape 3 (manifest) and shape 2 (doi_twins): uk_lineage.link_conservation's
     contract minus its GtR-native leg. No candidate link on a loser; every link a loser had moves to its target (unless a
-    pinned SUPPRESS row removes it); every link the target had stays (unless its producer is gone or SUPPRESSed)."""
+    pinned SUPPRESS row removes it); every link the target had stays (unless its producer is gone or SUPPRESSed). With parts on
+    (award_relations.roll_up), a target that is a part of a grant is expected on its top-level award, where its links land."""
     r = c.r
     if not enabled(c) and not c.counts.get('doi_twin_pairs'):
         return
@@ -237,16 +239,17 @@ def link_conservation(c):
       EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""")
     c.artifact('twin_candidate_edges', f"SELECT DISTINCT work_id,award.id award_id FROM {r}work_awards_candidate")
     if enabled(c):
-        c.artifact('rt_applied', f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(REGISTRY_TWIN_CLASS)}")
+        c.artifact('rt_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(REGISTRY_TWIN_CLASS)}", 'target_id'))
         _conserve(c, 'rt', 'REGISTRY_TWIN', strict=True)
-    c.artifact('dt_applied', f"SELECT DISTINCT old_id loser_id,canonical_id target_id FROM {r}retirement_sources WHERE source={literal(DOI_TWIN_SOURCE)}")
+    c.artifact('dt_applied', award_relations.to_top(c, f"SELECT DISTINCT old_id loser_id,canonical_id target_id FROM {r}retirement_sources WHERE source={literal(DOI_TWIN_SOURCE)}", 'target_id'))
     _conserve(c, 'dt', 'DOI_TWIN', strict=False)
 
 
 def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candidate_edges'):
     """strict (shape 3, a one-off manifest night): every link a loser had moves to its target. Not strict (shape 2, a rule
     that runs every night): like nih_fold, only a link tonight's producers still make must survive; a paper whose
-    acknowledgement vanished upstream tonight is an explained removal (counted), so one such paper can't stop every night."""
+    acknowledgement vanished upstream tonight is an explained removal (counted), so one such paper can't stop every night.
+    With parts on, the applied targets are already on their top-level award and a producer's link on a part counts there too."""
     r = c.r
     G = "concat('https://openalex.org/G',{})"
     c.artifact(x + '_links_before', f"""SELECT b.* FROM {r}{before} b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
@@ -260,9 +263,9 @@ def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candid
       EXCEPT SELECT * FROM ({list_legs.removed_pairs_sql(c)})""")   # a pinned SUPPRESS row is an explained removal
     c.artifact(x + '_missing_target', f"""SELECT b.* FROM {r}{x}_links_before b JOIN {r}{x}_applied m ON b.award_id={G.format('m.target_id')}
       EXCEPT SELECT * FROM {r}{x}_candidate_edges""")
-    c.artifact(x + '_link_producers', f"""SELECT work_id,{G.format('stable_id')} award_id FROM {r}work_matches WHERE stable_id IS NOT NULL
+    c.artifact(x + '_link_producers', award_relations.to_top(c, f"""SELECT work_id,{G.format('stable_id')} award_id FROM {r}work_matches WHERE stable_id IS NOT NULL
       UNION ALL SELECT work_id,award_id FROM ({list_legs.added_pairs_sql(c)})
-      UNION ALL SELECT work_id,{G.format('stable_id')} FROM {r}work_links_moved WHERE work_id<>original_work_id""")
+      UNION ALL SELECT work_id,{G.format('stable_id')} FROM {r}work_links_moved WHERE work_id<>original_work_id""", url='award_id'))
     c.artifact(x + '_supported_missing_target', f"""SELECT e.* FROM {r}{x}_missing_target e LEFT SEMI JOIN {r}{x}_link_producers p ON p.work_id=e.work_id AND p.award_id=e.award_id
       LEFT ANTI JOIN ({list_legs.removed_pairs_sql(c)}) s ON s.work_id=e.work_id AND s.award_id=e.award_id""")
     c.zero(gate + '_NO_LOSER_LINKS', f"SELECT * FROM {r}{x}_loser_edges")

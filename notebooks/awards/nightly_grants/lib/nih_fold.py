@@ -31,6 +31,7 @@ rows' paper-side-copy reasons (no direct, no NATIVE key) with B_*; with no B row
 """
 import json
 
+import award_relations
 import list_legs
 from stable_award_ids import literal, norm_doi_sql
 
@@ -747,7 +748,8 @@ def alternate_ids_list(c, name, targets, unit):
 def link_conservation(c):
     """Tonight's family retirements, per listed class (NIH: artifacts nih_*, gates NIH_*; EU: eu_*, EU_*): no paper keeps a link to
     a retired record, and every paper that linked to one now links to its survivor (papers merged away tonight are counted as their
-    surviving paper). Counts moved vs already-on-survivor."""
+    surviving paper). Counts moved vs already-on-survivor. With parts on (award_relations.roll_up), a survivor that is a part of a
+    grant has its links on the top-level award: the gates expect them there and read producers on the same award."""
     if getattr(c, "nih", False):
         _link_conservation(c, NIH_CLASS, "nih_", "NIH_")
     if _eu(c):
@@ -756,7 +758,8 @@ def link_conservation(c):
 
 def _link_conservation(c, cls, a, gate):
     r = c.r; live = c.outputs["work_awards"]; g = "concat('https://openalex.org/G',{})"
-    c.artifact(a + "applied", f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(cls)}")
+    c.artifact(a + "applied", award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(cls)}", "target_id"))
+    wm = award_relations.top_relation(c, r + "work_matches")   # producers on the award their links land on
     # equality joins only: an IN(a,b) join against 60M links runs as a near cross product (dev 10-01: timed out at 9,000 s)
     c.artifact(a + "award_ids", f"""SELECT DISTINCT award_id FROM (SELECT {g.format('loser_id')} award_id FROM {r}{a}applied
       UNION ALL SELECT {g.format('target_id')} FROM {r}{a}applied)""")
@@ -771,7 +774,7 @@ def _link_conservation(c, cls, a, gate):
       EXCEPT SELECT work_id,award_id FROM {r}{a}candidate_edges""")
     # a paper whose acknowledgement vanished upstream tonight is an explained removal; only links tonight's producers still
     # tie to the retired record or its project must survive (same contract as uk_lineage's supported checks)
-    c.artifact(a + "supported", f"""SELECT DISTINCT wm.work_id,{g.format('x.target_id')} award_id FROM {r}work_matches wm
+    c.artifact(a + "supported", f"""SELECT DISTINCT wm.work_id,{g.format('x.target_id')} award_id FROM {wm} wm
       JOIN (SELECT loser_id id,target_id FROM {r}{a}applied UNION SELECT target_id,target_id FROM {r}{a}applied) x ON x.id=wm.stable_id
       EXCEPT SELECT * FROM ({list_legs.removed_pairs_sql(c)})""")   # a pinned SUPPRESS row is an explained removal
     c.zero(gate + "MAPPED_LINKS_PRESERVED", f"SELECT m.* FROM {r}{a}missing_mapped m LEFT SEMI JOIN {r}{a}supported s ON s.work_id=m.work_id AND s.award_id=m.award_id")
@@ -780,7 +783,7 @@ def _link_conservation(c, cls, a, gate):
         # tonight is explained only when no producer makes it any more or a pinned SUPPRESS row removes it
         c.artifact(a + "missing_target", f"""SELECT b.* FROM {r}{a}links_before b JOIN (SELECT DISTINCT target_id FROM {r}{a}applied) m
           ON b.award_id={g.format('m.target_id')} EXCEPT SELECT work_id,award_id FROM {r}{a}candidate_edges""")
-        c.artifact(a + "target_producers", f"""SELECT wm.work_id,{g.format('wm.stable_id')} award_id FROM {r}work_matches wm
+        c.artifact(a + "target_producers", f"""SELECT wm.work_id,{g.format('wm.stable_id')} award_id FROM {wm} wm
             JOIN (SELECT DISTINCT target_id FROM {r}{a}applied) t ON t.target_id=wm.stable_id
           UNION ALL SELECT x.work_id,x.award_id FROM ({list_legs.added_pairs_sql(c)}) x JOIN {r}{a}award_ids i ON i.award_id=x.award_id
           UNION ALL SELECT mv.work_id,{g.format('mv.stable_id')} FROM {r}work_links_moved mv

@@ -93,11 +93,10 @@ CURATIONS = [   # curation_id, work, award (the mirror's value), action, day cre
     ("c16", "W13", "G103", "remove", 1), ("c17", "W31", "G103", "add", 5),         # on the survivor vs later, carried by a merge
     ("c18", "W14", "G101", "remove", 1), ("c19", "W14", "G200", "add", 5),         # on the award vs later, carried by a redirect
 ]
-# The statements Night.run copies from work_awards.run, verbatim (work_links without its GtR leg); drift-guarded below.
+# The statements Night.run copies from work_awards.run, verbatim (work_links without its GtR leg); drift-guarded below. The
+# merged-work move (and the parts roll-up) between them is work_awards.move_links itself.
 WORK_LINKS = ("SELECT work_id,stable_id,source='{list_legs.NUMBER_LEG}' from_list,source,award_key evidence FROM {r}work_matches WHERE stable_id IS NOT NULL",
               "UNION ALL {list_legs.links_sql(c)}")
-WORK_LINKS_MOVED = """SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,l.stable_id,l.from_list,l.source,l.evidence
-      FROM {r}work_links l LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id"""
 WORK_AWARDS_LISTED = """WITH links AS (SELECT DISTINCT work_id,stable_id FROM {r}work_links_moved)
       SELECT l.work_id,named_struct('id',concat('https://openalex.org/G',a.id),'display_name',a.display_name,
         'funder_award_id',a.funder_award_id,'funder_id',a.funder.id,'funder_display_name',a.funder.display_name) award,:rid release_id
@@ -107,13 +106,15 @@ WORK_AWARDS_LISTED = """WITH links AS (SELECT DISTINCT work_id,stable_id FROM {r
 def test_the_statements_night_copies_still_match_work_awards_run():
     squash = lambda s: "".join(s.split())
     src = squash((ROOT / "lib" / "work_awards.py").read_text())
-    for part in (*WORK_LINKS, WORK_LINKS_MOVED, WORK_AWARDS_LISTED):
+    for part in (*WORK_LINKS, WORK_AWARDS_LISTED):
         assert squash(part) in src, part
+    assert squash("part=move_links(c,survivors,move)") in src
 
 
 class Night:
     """The runtime's c on DuckDB (artifact, sql, zero, count run the Spark SQL through sqlglot). run() is work_awards.run's link
-    steps: resolve_adds, work_survivors, resolve_curations, work_links (the legs = COMPUTED), the merged-work move, the dedupe, apply."""
+    steps: resolve_adds, work_survivors, resolve_curations, work_links (the legs = COMPUTED), the merged-work move (move_links),
+    the dedupe, apply."""
     r = ""
 
     def __init__(self, curations=CURATIONS, configured=True, pinned_suppress=PINNED_SUPPRESS):
@@ -188,12 +189,15 @@ class Night:
         list_legs.resolve_adds(self)
         survivors = work_awards.work_survivors(self)
         list_legs.resolve_curations(self, survivors, move)
-        fill = {"{r}": "", "{survivors}": survivors, "{'true' if move else 'false'}": "true" if move else "false",
-                "{list_legs.NUMBER_LEG}": list_legs.NUMBER_LEG, "{list_legs.links_sql(c)}": list_legs.links_sql(self)}
-        for name, sql in (("work_links", " ".join(WORK_LINKS)), ("work_links_moved", WORK_LINKS_MOVED), ("work_awards_listed", WORK_AWARDS_LISTED)):
+        fill = {"{r}": "", "{list_legs.NUMBER_LEG}": list_legs.NUMBER_LEG, "{list_legs.links_sql(c)}": list_legs.links_sql(self)}
+
+        def copied(name, sql):
             for k, v in fill.items():
                 sql = sql.replace(k, v)
             self.artifact(name, sql)
+        copied("work_links", " ".join(WORK_LINKS))
+        work_awards.move_links(self, survivors, move)                  # work_links_moved: the night's own statement
+        copied("work_awards_listed", WORK_AWARDS_LISTED)
         list_legs.apply(self, survivors, move, "work_awards_listed")
         pairs = [(w, int(a.rsplit("G", 1)[1])) for w, a in self.con.execute("SELECT work_id, award.id FROM work_awards_candidate").fetchall()]
         assert len(pairs) == len(set(pairs)) and all(w is not None for w, _ in pairs)    # each pair served once, never on a NULL work
@@ -445,3 +449,74 @@ def test_a_funder_remove_also_takes_grants_whose_funder_was_merged_into_it():
     served, audit = n.run()
     rows = n.con.execute("SELECT status, reason, detail FROM list_audit WHERE source = 'f1' ORDER BY 1").fetchall()
     assert (4, 102) not in served and rows == [("REMOVED", "funder_removed", "funder")]
+
+
+# ---------- parts on (award_relations.roll_up, oxjob #2326): the same real steps, with grant 105 a part of 109 ----------
+PART, CENTRE = 105, 109        # 109 also has the computed link (10, 109) and the pinned SUPPRESS row (10, 109)
+
+
+class PartsNight(Night):
+    """Night with config parts on and relations_roll_up 105 -> 109, as award_relations.resolve leaves it: resolve_curations,
+    move_links and apply run the statements the night runs with parts on."""
+    def __init__(self, curations=CURATIONS, pinned_suppress=PINNED_SUPPRESS):
+        super().__init__(curations, pinned_suppress=pinned_suppress or PINNED_SUPPRESS)
+        if not pinned_suppress:                                        # no pinned SUPPRESS row at all
+            self.con.execute("DELETE FROM list_suppress_v")
+        self.config = dict(self.config, parts={"roll_up_sources": ["nih_exporter_components"]})
+        self.relations_resolved = True
+        self.con.execute(f"CREATE TABLE relations_roll_up AS SELECT {PART}::BIGINT child_id, {CENTRE}::BIGINT parent_id")
+
+
+def test_parts_the_night_runs_the_roll_up_and_serves_no_link_on_a_part():
+    n = PartsNight()
+    served, audit = n.run()
+    assert any("relations_roll_up" in s for s in n.executed) and all(n.checks.values())
+    assert not {a for _, a in served} & {PART}
+    assert statuses(audit, "c05", "c06", "c12", "cleanup_v1") == ["SUPERSEDED", "NOT_SERVED", "OUTRANKED", "REMOVED"]
+
+
+@pytest.mark.parametrize("add_on,pinned_on", [(PART, CENTRE), (CENTRE, PART)], ids=["add on the part", "add on the centre"])
+def test_parts_a_persons_add_against_a_pinned_suppress_across_part_and_centre_is_outranked(add_on, pinned_on):
+    """Review F1 (a): both rows are on the served link (10, 109). Between a person and a pinned list the remove wins, as on one
+    award: the add reads OUTRANKED, and the night does not stop on LIST_ADD_SUPPRESS_CONFLICT."""
+    n = PartsNight([("p1", "W10", f"G{add_on}", "add", 1)], pinned_suppress=[(10, pinned_on)])
+    served, audit = n.run()
+    assert statuses(audit, "p1", "cleanup_v1") == ["OUTRANKED", "REMOVED"] and (10, CENTRE) not in served
+    assert n.checks["LIST_ADD_SUPPRESS_CONFLICT"]
+    assert n.con.execute("SELECT not_applied FROM curations_keyed WHERE curation_id = 'p1'").fetchall() == [("OUTRANKED",)]
+
+
+def test_parts_the_latest_row_decides_across_part_and_centre():
+    """Review F1 (b): rows on a part and on its centre are one pair, decided by the latest (no pinned list here)."""
+    n = PartsNight([("p3", "W15", f"G{CENTRE}", "remove", 1), ("p4", "W15", f"G{PART}", "add", 5),     # the newer add wins
+                    ("p5", "W10", f"G{PART}", "add", 1), ("p6", "W10", f"G{CENTRE}", "remove", 5)],    # the newer remove wins
+                   pinned_suppress=[])
+    served, audit = n.run()
+    assert statuses(audit, "p3", "p4") == ["SUPERSEDED", "ADDED"] and (15, CENTRE) in served
+    assert statuses(audit, "p5", "p6") == ["SUPERSEDED", "REMOVED"] and (10, CENTRE) not in served
+    assert (audit["p4"].list_award, audit["p4"].award_stable_id) == (str(PART), CENTRE)     # named the part, served on the centre
+
+
+def test_parts_a_suppress_rows_audit_names_the_award_the_list_or_person_named():
+    """Review F4: the link a remove on a part takes off is the centre's (award_stable_id); list_award is the award named, as for
+    an ADD row."""
+    n = PartsNight([("p7", "W10", f"G{PART}", "remove", 1)], pinned_suppress=[(10, PART)])
+    served, audit = n.run()
+    assert (10, CENTRE) not in served
+    for source in ("p7", "cleanup_v1"):
+        a = audit[source]
+        assert (a.action, a.status, a.list_award, a.award_stable_id) == ("SUPPRESS", "REMOVED", str(PART), CENTRE), source
+        assert a.award["id"] == f"https://openalex.org/G{CENTRE}"
+    assert n.counts["list_suppressed_pairs"] == 1
+
+
+def test_parts_a_newer_grant_add_on_a_part_keeps_the_link_a_funder_remove_would_take():
+    """A person's funder remove takes the funder's grants off the paper unless a newer grant add keeps one: an add on a part
+    keeps the centre's link, where it is served; an older add on the part does not."""
+    n = PartsNight([("f1", "W10", "F1", "remove", 1, "funders"), ("g1", "W10", f"G{PART}", "add", 2),
+                    ("f2", "W2", "F1", "remove", 2, "funders")], pinned_suppress=[])
+    n.con.execute(f"INSERT INTO relations_roll_up VALUES (100, 101)")                        # 100 a part of 101: (2, 101) computed
+    n.con.execute("INSERT INTO link_curations_v VALUES ('g2', 'W2', 'awards', 'add', 'G100', 'u', '2026-11-01')")
+    served, audit = n.run()
+    assert (10, CENTRE) in served and audit["g1"].status == "ALREADY_LINKED"
+    assert (2, 101) not in served and audit["g2"].status == "OUTRANKED"

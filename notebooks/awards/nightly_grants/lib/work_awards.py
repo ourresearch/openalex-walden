@@ -6,6 +6,7 @@ Release 1 reproduces it on its ACTIVE candidates (links only; identity, keys, re
 pinned legacy aliases + release aliases third, and a SHELL whose key legacy only knew through an alias (a collapsed shell, minted here as
 its own entity) last — so papers keep linking to the family's newest-year record while the shell stays an ACTIVE public entity."""
 DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders')"   # legacy is_registry = provenance NOT IN
+import award_relations
 import list_legs
 import nih_fold
 import funder_moved
@@ -164,9 +165,7 @@ def run(c):
     c.artifact('work_links',f"""SELECT work_id,stable_id,source='{list_legs.NUMBER_LEG}' from_list,source,award_key evidence FROM {r}work_matches WHERE stable_id IS NOT NULL
       UNION ALL SELECT work_id,stable_id,false,'gtr',CAST(NULL AS STRING) FROM {r}gtr_work_matches
       UNION ALL {list_legs.links_sql(c)}""")
-    # NEW (09-29): links on merged-away works move to the surviving work, before the one final (work, award) dedupe.
-    c.artifact('work_links_moved',f"""SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,l.stable_id,l.from_list,l.source,l.evidence
-      FROM {r}work_links l LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id""")
+    part=move_links(c,survivors,move)
     c.artifact('work_awards_listed',f"""WITH links AS (SELECT DISTINCT work_id,stable_id FROM {r}work_links_moved)
       SELECT l.work_id,named_struct('id',concat('https://openalex.org/G',a.id),'display_name',a.display_name,
         'funder_award_id',a.funder_award_id,'funder_id',a.funder.id,'funder_display_name',a.funder.display_name) award,:rid release_id
@@ -176,6 +175,9 @@ def run(c):
     c.zero('WORK_EMITTED_ACTIVE',f"SELECT w.* FROM {r}work_awards_candidate w LEFT ANTI JOIN {r}resolve_candidate e ON w.award.id=concat('https://openalex.org/G',e.owner_id) AND e.status='ACTIVE'")
     c.zero('WORK_HAS_DOCUMENT',f"SELECT w.* FROM {r}work_awards_candidate w LEFT ANTI JOIN {r}awards_candidate a ON w.award.id=concat('https://openalex.org/G',a.id)")
     c.zero('WORK_DUPLICATE',f'SELECT work_id,award.id FROM {r}work_awards_candidate GROUP BY work_id,award.id HAVING count(*)<>1')
+    if part:
+        c.zero('WORK_NO_LINK_ON_A_PART',f"""SELECT w.* FROM {r}work_awards_candidate w JOIN {r}relations_roll_up p
+          ON w.award.id=concat('https://openalex.org/G',p.child_id)""")
     c.zero('WORK_RELEASE_MISMATCH',f'SELECT * FROM {r}work_awards_candidate WHERE release_id<>:rid OR release_id IS NULL')
     c.artifact('work_merge_report',f"""SELECT count_if(work_id<>original_work_id) moved_links,count(DISTINCT CASE WHEN work_id<>original_work_id THEN original_work_id END) moved_from_works,
       (SELECT count(*) FROM {r}work_links l JOIN {r}work_merge_unserved u ON u.loser_work_id=l.work_id) survivor_not_served_links
@@ -194,6 +196,24 @@ def run(c):
     nih_fold.link_conservation(c)
     funder_moved.link_conservation(c)
     funded_outputs(c)
+
+
+def move_links(c,survivors,move):
+    """work_links_moved: every work_links row on its served work and, with parts on, on its part's top-level award. Returns
+    whether parts are on. Its own step so the tests run the statement the night runs."""
+    r=c.r
+    # NEW (09-29): links on merged-away works move to the surviving work, before the one final (work, award) dedupe.
+    # parts (award_relations.roll_up, Kyle 7 Dec 2026): a link on a part of a grant binds to its top-level award, which gets every citation
+    part=award_relations.parts(c)[1]
+    if part:   # NightlyGrants runs award_relations.resolve before work_awards.run
+        c.require(getattr(c,'relations_resolved',False),'PARTS_RESOLVE_FIRST')
+    c.artifact('work_links_moved',f"""SELECT coalesce(m.survivor_work_id,l.work_id) work_id,l.work_id original_work_id,{'coalesce(p.parent_id,l.stable_id) stable_id' if part else 'l.stable_id'},l.from_list,l.source,l.evidence
+      FROM {r}work_links l LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id"""
+      +(f" LEFT JOIN {r}relations_roll_up p ON p.child_id=l.stable_id" if part else ''))
+    if part:   # (served paper, part) pairs whose link moved to the top-level award: one per pair, whatever the sources and evidence
+        c.count('parts_links_rolled_up',f"""(SELECT DISTINCT coalesce(m.survivor_work_id,l.work_id) work_id,l.stable_id FROM {r}work_links l
+          JOIN {r}relations_roll_up p ON p.child_id=l.stable_id LEFT JOIN {survivors} m ON {'true' if move else 'false'} AND m.loser_work_id=l.work_id) x""")
+    return part
 
 
 OUTPUTS_SHOWN = 100   # works listed on the award document; funded_outputs_count and works_api_url cover the rest

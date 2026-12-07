@@ -95,12 +95,19 @@ BASIS_MAPPING = {"start_year_basis": {"type": "keyword"}}
 ALTERNATE_IDS_FIELD_MAPPINGS = {ALTERNATE_IDS: {"type": "keyword"}, ALTERNATE_IDS + ".lower": {"type": "keyword", "normalizer": "lower"}}
 
 
+# each award link's link_type (award_relations.py, config parts.link_type; notebooks/elastic/PatchAwardLinkTypeMapping.py): the
+# filter parent_awards.link_type is a term query, so a keyword. Required only once parts.link_type is on.
+LINK_TYPE_FIELD_MAPPINGS = {f"{arr}.link_type": {"type": "keyword"}
+                            for arr in ("parent_awards", "parent_awards_full", "sub_awards", "sub_awards_full")}
+
+
 def required_mappings(config):
-    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields and the old-number fields when
-    each list is on."""
+    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields, the old-number fields and
+    the link types when each is on."""
     nih = config.get("nih_fold") or {}
     return {**AWARD_FIELD_MAPPINGS, **(BY_YEAR_FIELD_MAPPINGS if nih.get("by_year") else {}),
-            **(ALTERNATE_IDS_FIELD_MAPPINGS if config.get("alternate_ids") else {})}
+            **(ALTERNATE_IDS_FIELD_MAPPINGS if config.get("alternate_ids") else {}),
+            **(LINK_TYPE_FIELD_MAPPINGS if (config.get("parts") or {}).get("link_type") else {})}
 
 
 def mapping_mismatches(field_mapping_response, index, required=None):

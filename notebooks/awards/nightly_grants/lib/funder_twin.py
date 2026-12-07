@@ -182,11 +182,12 @@ def link_conservation(c):
     link the target had stays (registry_twin._conserve)."""
     if not on(c):
         return
+    import award_relations
     import list_legs
     import registry_twin
     r = c.r
     G = "concat('https://openalex.org/G',{})"
-    c.artifact('ft_applied', f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(FUNDER_TWIN_CLASS)}")
+    c.artifact('ft_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(FUNDER_TWIN_CLASS)}", 'target_id'))   # a target that is a part: its top-level award
     # equality joins on the class's own award ids (an IN(a,b) join against every link runs as a near cross product)
     c.artifact('ft_award_ids', f"""SELECT DISTINCT award_id FROM (SELECT {G.format('loser_id')} award_id FROM {r}ft_applied
       UNION ALL SELECT {G.format('target_id')} FROM {r}ft_applied)""")

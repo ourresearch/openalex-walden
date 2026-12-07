@@ -21,6 +21,8 @@ work-field mirror (oxjob #2652); users-api caps what one researcher can add in a
 import json
 import re
 
+import award_relations
+
 from stable_award_ids import ident, literal
 
 NAME = re.compile(r"[a-z][a-z0-9_]{0,40}")
@@ -226,24 +228,28 @@ def resolve_curations(c, survivors, move):
     curations do (#2008): rows made on that work and award before rows carried over by a merge or redirect, then the latest
     (created, then curation_id); NO_WORK for a winning add on a work that is not served (never linked; before OUTRANKED); OUTRANKED
     for a winning add on a pair a pinned SUPPRESS list names (between a person and a pinned list the remove wins). Rows whose
-    not_applied is NULL feed apply()."""
+    not_applied is NULL feed apply(). With parts on (award_relations.roll_up), the winner and OUTRANKED are decided on the
+    award a part's links land on, the top-level award, as apply() compares them: a row on a part and a row or pinned SUPPRESS
+    on its centre are on one pair. stable_id stays the award the row resolves to; apply() moves it (award_relations.to_top)."""
     r, on = c.r, "true" if move else "false"
     src = f"SELECT {CURATION_COLUMNS} FROM link_curations_v" if c.has_extra("link_curations") else EMPTY["curations"]
     cols, joins = resolved_sql(r)
+    part = award_relations.parts(c)[1]
+    top, roll = ("coalesce(rp.parent_id,k.stable_id)", f"\n      LEFT JOIN {r}relations_roll_up rp ON rp.child_id=k.stable_id") if part else ("k.stable_id", "")
     rel = c.artifact("curations_keyed", f"""WITH k AS (SELECT l.*,coalesce(m.survivor_work_id,l.work_id) served_work_id,{cols}
       FROM (SELECT curation_id,{WORK_ID},
           CAST(regexp_replace(CAST(value AS STRING),'^(https://openalex.org/)?G','') AS BIGINT) award_id,
           CASE action WHEN 'add' THEN 'ADD' ELSE 'SUPPRESS' END action,created FROM ({src})
         WHERE property='awards' AND action IN ('add','remove')) l
       LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=l.work_id {joins}),
-    pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({suppress_keyed_sql(survivors, on)}))
+    pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({award_relations.to_top(c, suppress_keyed_sql(survivors, on), 'award_id')}))
     SELECT k.*,CASE WHEN k.work_id IS NULL THEN 'NO_WORK'
         WHEN k.resolution IN ('UNRESOLVED','NO_DOCUMENT') THEN k.resolution
-        WHEN {LOSES.format(key='k.stable_id', moved="k.resolution='REDIRECTED'")} THEN 'SUPERSEDED'
+        WHEN {LOSES.format(key=top, moved="k.resolution='REDIRECTED'")} THEN 'SUPERSEDED'
         WHEN k.action='ADD' AND v.id IS NULL THEN 'NO_WORK'
         WHEN k.action='ADD' AND p.served_work_id IS NOT NULL THEN 'OUTRANKED' END not_applied
-      FROM k LEFT JOIN works_v v ON v.id=k.served_work_id
-      LEFT JOIN pinned p ON p.served_work_id=k.served_work_id AND p.award_id=k.stable_id""")
+      FROM k LEFT JOIN works_v v ON v.id=k.served_work_id{roll}
+      LEFT JOIN pinned p ON p.served_work_id=k.served_work_id AND p.award_id={top}""")
     c.count("link_curations_rows", rel)
     # funders (oxjob #2652): a person's add or remove of one funder on one paper, on the surviving work and the funder after its
     # merge, the winner chosen by the same rule. funding_links.py writes the winners as rows (an add: one more claim; a remove: the
@@ -279,14 +285,18 @@ def links_sql(c):
 
 
 def apply(c, survivors, move, unsuppressed):
-    """unsuppressed = work_awards rows after every leg + dedupe. Builds work_awards_candidate (minus SUPPRESS rows) and list_audit."""
+    """unsuppressed = work_awards rows after every leg + dedupe. Builds work_awards_candidate (minus SUPPRESS rows) and list_audit.
+    With parts on, a list or curation row on a part of a grant follows the part's paper links to its top-level award
+    (award_relations.to_top): an add on a part is audited where its link lands, a remove on a part takes that link off, and a
+    SUPPRESS row's audit still names the award the list or person named (named_award_id)."""
     r = c.r
     on = "true" if move else "false"
+    part = award_relations.parts(c)[1]
     # a person's funder remove takes that funder's grants on the paper with it (oxjob #2652), as rows of list 'curations' with
     # reason 'funder_removed' (audit detail 'funder': they are the funder curation's), unless a newer winning grant add on that
     # (work, grant) keeps it (a newer grant remove must not keep the funder: its row would read 'suppressed', and a suppressed grant
-    # keeps its funder)
-    c.artifact("list_suppress_keyed", f"""{suppress_keyed_sql(survivors, on)}
+    # keeps its funder; with parts on, a grant add on a part keeps its top-level award, where the link is served)
+    c.artifact("list_suppress_keyed", award_relations.to_top(c, f"""{suppress_keyed_sql(survivors, on)}
       UNION ALL SELECT 'curations',NULL,curation_id,work_id,stable_id,NULL,served_work_id,{G.format('stable_id')} FROM {r}curations_keyed
         WHERE not_applied IS NULL AND action='SUPPRESS'
       UNION ALL SELECT 'curations',NULL,f.curation_id,f.work_id,g.award_id,'funder_removed',f.served_work_id,g.award_url
@@ -296,11 +306,11 @@ def apply(c, survivors, move, unsuppressed):
               FROM {unsuppressed} u LEFT SEMI JOIN {r}funder_curations_keyed x ON x.served_work_id=u.work_id AND x.not_applied IS NULL AND x.action='REMOVE'
               LEFT JOIN live_funders_v lf ON lf.funder_id={F_ID.format('u.award.funder_id')}) g     -- only works a remove names, not all of work_awards
           ON g.work_id=f.served_work_id AND g.funder_stable_id=f.funder_stable_id
-        LEFT ANTI JOIN {r}curations_keyed k ON k.not_applied IS NULL AND k.action='ADD' AND k.served_work_id=f.served_work_id AND k.stable_id=g.award_id
+        LEFT ANTI JOIN {award_relations.top_relation(c, r + 'curations_keyed')} k ON k.not_applied IS NULL AND k.action='ADD' AND k.served_work_id=f.served_work_id AND k.stable_id=g.award_id
           AND (k.created,k.curation_id)>(f.created,f.curation_id)
-        WHERE f.not_applied IS NULL AND f.action='REMOVE'""")
+        WHERE f.not_applied IS NULL AND f.action='REMOVE'""", "award_id", "award_url", keep="named_award_id"))
     # every ADD row of both kinds, on the served work id (merged works moved like every other link) with its resolved award
-    c.artifact("list_adds", f"""SELECT a.list_name,a.list_version,a.source,a.work_id,coalesce(m.survivor_work_id,a.work_id) served_work_id,
+    c.artifact("list_adds", award_relations.to_top(c, f"""SELECT a.list_name,a.list_version,a.source,a.work_id,coalesce(m.survivor_work_id,a.work_id) served_work_id,
         CAST(a.award_id AS STRING) list_award,a.stable_id,a.resolution detail FROM {r}list_add_resolved a
         LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=a.work_id
       UNION ALL SELECT n.list_name,n.list_version,n.source,n.work_id,coalesce(m.survivor_work_id,n.work_id),concat(n.funder_id,':',n.number),
@@ -310,7 +320,7 @@ def apply(c, survivors, move, unsuppressed):
                    WHERE source='{NUMBER_LEG}' AND stable_id IS NOT NULL) x
           ON x.work_id=n.work_id AND x.source_funder_id=n.funder_id AND x.award_key=lower(n.number)
       UNION ALL SELECT 'curations',NULL,curation_id,work_id,served_work_id,CAST(award_id AS STRING),stable_id,resolution
-        FROM {r}curations_keyed WHERE not_applied IS NULL AND action='ADD'""")
+        FROM {r}curations_keyed WHERE not_applied IS NULL AND action='ADD'""", "stable_id"))
     # a curated remove outranks an ADD list (that row reads OUTRANKED): only lists against each other conflict
     c.zero("LIST_ADD_SUPPRESS_CONFLICT", f"""SELECT a.list_name add_list,s.list_name suppress_list,s.served_work_id,s.award_id
       FROM {r}list_adds a JOIN {r}list_suppress_keyed s ON s.served_work_id=a.served_work_id AND s.award_id=a.stable_id
@@ -333,7 +343,7 @@ def apply(c, survivors, move, unsuppressed):
         ON k.served_work_id=a.served_work_id AND k.award_id=a.stable_id
       LEFT JOIN {r}work_awards_candidate w ON w.work_id=a.served_work_id AND w.award.id={G.format('a.stable_id')}
       UNION ALL
-      SELECT 'SUPPRESS',s.list_name,s.list_version,s.source,s.work_id,s.served_work_id,CAST(s.award_id AS STRING),s.award_id,
+      SELECT 'SUPPRESS',s.list_name,s.list_version,s.source,s.work_id,s.served_work_id,CAST(s.{'named_award_id' if part else 'award_id'} AS STRING),s.award_id,
         CASE WHEN u.work_id IS NULL THEN 'NOT_SERVED' ELSE 'REMOVED' END,CASE WHEN s.reason='funder_removed' THEN 'funder' END,
         s.reason,u.award,:rid
       FROM {r}list_suppress_keyed s

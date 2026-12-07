@@ -269,10 +269,11 @@ def test_a_work_award_named_by_several_legs_is_listed_once_with_its_award_record
 
 def test_work_awards_unions_adds_before_moves_and_suppresses_after_the_dedupe():
     src = (ROOT / "lib" / "work_awards.py").read_text()
-    i_add, i_links, i_moved = src.index("list_legs.resolve_adds(c)"), src.index("c.artifact('work_links',"), src.index("c.artifact('work_links_moved'")
+    i_add, i_links, i_moved = src.index("list_legs.resolve_adds(c)"), src.index("c.artifact('work_links',"), src.index("part=move_links(c,survivors,move)")
     i_listed, i_apply, i_cons = src.index("c.artifact('work_awards_listed'"), src.index("list_legs.apply("), src.index("nih_fold.link_conservation(c)")
     assert i_add < i_links < i_moved < i_listed < i_apply < i_cons
     assert "c.artifact('work_awards_candidate'" not in src
+    assert "c.artifact('work_links_moved'" in src[src.index("def move_links("):]       # work_links_moved is move_links' own step
 
 
 def test_conservation_gates_know_list_links():

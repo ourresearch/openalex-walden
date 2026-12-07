@@ -125,6 +125,7 @@
   },
   "org_id_rors": "openalex.awards.org_id_rors",
   "relations_drop_fuse": 0.01,
+  "parts": {"link_type": false, "roll_up_sources": ["nih_exporter_components"]},
   "recipients_drop_fuse": 0.01,
   "usd_drop_fuse": 0.01,
   "research_drop_fuse": 0.01,

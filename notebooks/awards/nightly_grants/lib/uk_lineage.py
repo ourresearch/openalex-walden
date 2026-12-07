@@ -7,6 +7,7 @@ Changes for the nightly: a pair failing the proof is HELD for the night (counted
 still stops the run. Link conservation stays strict (no loser links, every loser link mapped to the target, target links still
 supported by a producer are kept, target extras must be explained). The 09-24 exact count contract becomes a report.
 """
+import award_relations
 import list_legs
 from stable_award_ids import literal
 
@@ -66,12 +67,14 @@ def winner_metadata(c):
 
 
 def link_conservation(c):
-    """Strict link gates for tonight's lineage retirements (09-24 contract, counts reported instead of pinned)."""
+    """Strict link gates for tonight's lineage retirements (09-24 contract, counts reported instead of pinned). With parts on
+    (award_relations.roll_up), a target that is a part of a grant is expected on its top-level award, and a producer's link on a
+    part counts there, where work_awards puts it."""
     if not enabled(c):
         return
     r = c.r
     live = c.outputs['work_awards']
-    c.artifact('uk_applied', f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}")
+    c.artifact('uk_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}", 'target_id'))
     # Last night's links, with each paper mapped to its surviving paper (the job moves links off merged papers the same night).
     # A link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs).
     c.artifact('uk_links_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
@@ -90,12 +93,12 @@ def link_conservation(c):
       EXCEPT SELECT * FROM {r}uk_candidate_edges""")
     c.artifact('uk_target_extra', f"""SELECT b.* FROM {r}uk_candidate_edges b JOIN {r}uk_applied m ON b.award_id=concat('https://openalex.org/G',m.target_id)
       EXCEPT SELECT * FROM {r}uk_links_expected""")
-    c.artifact('uk_link_producers', f"""SELECT work_id,concat('https://openalex.org/G',stable_id) award_id,source FROM {r}work_matches WHERE stable_id IS NOT NULL
+    c.artifact('uk_link_producers', award_relations.to_top(c, f"""SELECT work_id,concat('https://openalex.org/G',stable_id) award_id,source FROM {r}work_matches WHERE stable_id IS NOT NULL
       UNION ALL SELECT g.work_id,concat('https://openalex.org/G',x.stable_id),'gtr_native' FROM gtr_v g
         JOIN {r}keys_candidate k ON k.key_type='NATIVE' AND k.namespace='gtr' AND k.source_record_id=cast(g.id AS STRING)
         JOIN {r}resolve_candidate x ON x.owner_id=k.stable_id AND x.status='ACTIVE' WHERE g.work_id IS NOT NULL
       UNION ALL SELECT work_id,award_id,'list_add' FROM ({list_legs.added_pairs_sql(c)})
-      UNION ALL SELECT work_id,concat('https://openalex.org/G',stable_id),'merged_work_move' FROM {r}work_links_moved WHERE work_id<>original_work_id""")
+      UNION ALL SELECT work_id,concat('https://openalex.org/G',stable_id),'merged_work_move' FROM {r}work_links_moved WHERE work_id<>original_work_id""", url='award_id'))
     # A producer's link on a paper merged away tonight lands on its surviving paper (work_links_moved), as uk_links_before does;
     # without the moved leg a target link found on the merged-away paper reads as unexplained (night 2026-11-02: 3 GROBID links).
     c.artifact('uk_unaccounted_extra', f"SELECT e.* FROM {r}uk_target_extra e LEFT ANTI JOIN {r}uk_link_producers p ON p.work_id=e.work_id AND p.award_id=e.award_id")

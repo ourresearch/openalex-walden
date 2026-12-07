@@ -157,11 +157,12 @@ def link_conservation(c):
     no paper links when the list was built (0 of 23,765 on 3 Dec 2026), so this guards against one appearing since."""
     if not on(c):
         return
+    import award_relations
     import list_legs
     import registry_twin
     r = c.r
     G = "concat('https://openalex.org/G',{})"
-    c.artifact('tl_applied', f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(TITLE_LEAD_TWIN_CLASS)}")
+    c.artifact('tl_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(TITLE_LEAD_TWIN_CLASS)}", 'target_id'))   # a target that is a part: its top-level award
     c.artifact('tl_award_ids', f"""SELECT DISTINCT award_id FROM (SELECT {G.format('loser_id')} award_id FROM {r}tl_applied
       UNION ALL SELECT {G.format('target_id')} FROM {r}tl_applied)""")
     c.artifact('tl_links_all_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id

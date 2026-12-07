@@ -42,10 +42,11 @@ try:
     c.start()
     c.bind_inputs()
     build_awards.run(c)
+    award_relations.resolve(c)                    # award->award links resolved and gated; parts' paper links roll up in work_awards
     work_awards.run(c)
     award_curations.apply(c)                      # oxjob #3033: curated facts, funder, people on the served grants (never stops the night)
     links = funding_links.run(c) if config.get("funding_links") else None   # one row per funding claim; End 2 End's funders read it
-    award_relations.run(c)                        # sub-award links onto awards_candidate (no work-link change)
+    award_relations.run(c)                        # sub-award links onto awards_candidate (a part takes its top-level award's funder)
     award_usd.run(c)                              # amount_usd + basis (start-date rate; `amount` untouched)
     award_recipients.run(c)                       # recipient countries / regions from award_recipients_raw (uses amount_usd)
     create_api.run(c)                             # API payload; the research flag is added inside, after the institution match
