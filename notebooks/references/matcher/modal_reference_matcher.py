@@ -482,10 +482,16 @@ def search_gpu(build_id: str, out_dir: str, lo: int = 0, hi: int = -1, g_lo: int
 # the two orchestrators are non-preemptible: a restarted one would start its GPU stage a second time
 @app.function(image=cpu_image, volumes={"/data": svol}, secrets=[DBX], timeout=5 * 3600, cpu=1, memory=2048, nonpreemptible=True)
 def run_search(table_in: str, out_dir: str, build_id: str, warehouse: str):
+    import shutil
     t0 = time.time()
     dq = refresh_delta.spawn(warehouse)
     # the embed machines' own copy of tonight's vectors when it holds every text of table_in (oxjob #2198), else an export
     svol.reload()
+    # a night's query files (~18 GB) are read only by its own run: drop those over 7 days old
+    for e in os.scandir("/data/nightly"):
+        if e.is_dir() and e.name != build_id and time.time() - e.stat().st_mtime > 7 * 86400:
+            shutil.rmtree(e.path, ignore_errors=True)
+    svol.commit()
     parts, n_in = _emb_parts(build_id), int(sql_rows(f"SELECT count(*) FROM {table_in}", warehouse)[0][0])
     sel = f"/data/nightly/{build_id}/emb.json"
     if parts and sum(c for _, c in parts) == n_in:
