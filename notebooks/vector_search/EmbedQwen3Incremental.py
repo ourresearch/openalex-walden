@@ -18,6 +18,12 @@
 # MAGIC    NOT EXISTS guard there conflicts at commit, DELTA_CONCURRENT_APPEND).
 # MAGIC    Documents are embedded bare: the instruction prefix is query-side only (elastic-api).
 # MAGIC
+# MAGIC In-run (oxjob #2937): Walden End 2 End runs this job after Works_Base (task Vectors) with `works_table` =
+# MAGIC `openalex_works_base` (tonight's build: same titles, abstracts and venues as the table it publishes) and
+# MAGIC `new_only` = true: only titled works with no vector at all (tonight's new works), newest first up to `max_works`
+# MAGIC (the rest wait for the 15:00 UTC run), so they are served with SDGs and related works on their first day.
+# MAGIC Text changes stay with the 15:00 UTC run, on the published table.
+# MAGIC
 # MAGIC One writer at a time: must not overlap the bulk runner (`oxjobs .../scratch/embed_loop.py`).
 # MAGIC Measured 2026-09-20: ~2,370 rows/s at parallel=4, ≈$3.4 per 1M works (endpoint) + warehouse time.
 
@@ -26,12 +32,19 @@
 dbutils.widgets.text("lookback_days", "3")
 dbutils.widgets.text("parallel", "4")
 dbutils.widgets.text("chunk_rows", "250000")
-dbutils.widgets.text("max_works", "50000000")  # guardrail: fail before spending if the candidate set is absurd
+dbutils.widgets.text("max_works", "50000000")  # guardrail: fail before spending if the candidate set is absurd (new_only: a cap)
+# oxjob #2937: the works this run reads (the End 2 End's task Vectors passes openalex.works.openalex_works_base), and
+# new_only = only titled works with no vector, newest first, at most max_works (no refusal: the rest wait for 15:00 UTC)
+dbutils.widgets.text("works_table", "openalex.works.openalex_works")
+dbutils.widgets.text("new_only", "false")
 
 LOOKBACK_DAYS = int(dbutils.widgets.get("lookback_days"))
 PARALLEL = int(dbutils.widgets.get("parallel"))
 CHUNK_ROWS = int(dbutils.widgets.get("chunk_rows"))
 MAX_WORKS = int(dbutils.widgets.get("max_works"))
+WORKS = dbutils.widgets.get("works_table").strip()
+NEW_ONLY = dbutils.widgets.get("new_only").strip().lower() == "true"
+assert WORKS.count(".") == 2 and " " not in WORKS, WORKS
 
 ENDPOINT = "databricks-qwen3-embedding-0-6b"
 SRC = "openalex.vector_search.work_text_qwen3_source"
@@ -48,7 +61,7 @@ TEXT_EXPR = """SUBSTRING(CONCAT('Title: ', w.title,
 META_COLS = """w.publication_year, w.type, w.open_access.is_oa AS is_oa, w.has_abstract,
        w.has_content.pdf AS has_content_pdf, w.has_content.grobid_xml AS has_content_grobid_xml, w.updated_date"""
 
-print(f"lookback={LOOKBACK_DAYS}d parallel={PARALLEL} chunk_rows={CHUNK_ROWS:,} max_works={MAX_WORKS:,}")
+print(f"lookback={LOOKBACK_DAYS}d parallel={PARALLEL} chunk_rows={CHUNK_ROWS:,} max_works={MAX_WORKS:,} works={WORKS} new_only={NEW_ONLY}")
 
 # COMMAND ----------
 
@@ -58,11 +71,10 @@ import time
 t0 = time.time()
 # oxjob #2065: a Crossref component's title is made up from its article's, so it is never embedded
 NOT_COMPONENT = "NOT coalesce(w.primary_location.provenance = 'crossref' AND w.primary_location.raw_type = 'component', false)"
-spark.sql(f"""
-CREATE OR REPLACE TABLE {CHG} AS
+CANDIDATES_ALL = f"""
 WITH recent AS (
   SELECT CAST(w.id AS STRING) AS work_id, {TEXT_EXPR} AS text, {META_COLS}
-  FROM openalex.works.openalex_works w
+  FROM {WORKS} w
   WHERE w.updated_date >= current_timestamp() - INTERVAL {LOOKBACK_DAYS} DAYS
     AND w.title IS NOT NULL AND length(trim(w.title)) > 0
     AND {NOT_COMPONENT}
@@ -76,7 +88,7 @@ changed AS (
 ),
 missing AS (
   SELECT CAST(w.id AS STRING) AS work_id, {TEXT_EXPR} AS text, {META_COLS}, 'missing' AS reason
-  FROM openalex.works.openalex_works w
+  FROM {WORKS} w
   LEFT ANTI JOIN {DST} e ON e.work_id = CAST(w.id AS STRING)
   WHERE (w.updated_date IS NULL OR w.updated_date < current_timestamp() - INTERVAL {LOOKBACK_DAYS} DAYS)
     AND w.title IS NOT NULL AND length(trim(w.title)) > 0
@@ -87,11 +99,30 @@ SELECT cand.*,
        abs(hash(work_id)) % {N_BUCKETS} AS bucket,
        CAST((row_number() OVER (ORDER BY work_id) - 1) / {CHUNK_ROWS} AS INT) AS chunk
 FROM cand
-""")
+"""
+# oxjob #2937 (in-run): titled works with no vector, newest (highest id) first, at most MAX_WORKS
+CANDIDATES_NEW = f"""
+WITH cand AS (
+  SELECT CAST(w.id AS STRING) AS work_id, {TEXT_EXPR} AS text, {META_COLS}, 'missing' AS reason
+  FROM {WORKS} w
+  LEFT ANTI JOIN {DST} e ON e.work_id = CAST(w.id AS STRING)
+  WHERE w.title IS NOT NULL AND length(trim(w.title)) > 0
+    AND {NOT_COMPONENT}
+  ORDER BY w.id DESC
+  LIMIT {MAX_WORKS}
+)
+SELECT cand.*,
+       abs(hash(work_id)) % {N_BUCKETS} AS bucket,
+       CAST((row_number() OVER (ORDER BY work_id) - 1) / {CHUNK_ROWS} AS INT) AS chunk
+FROM cand
+"""
+spark.sql(f"CREATE OR REPLACE TABLE {CHG} AS {CANDIDATES_NEW if NEW_ONLY else CANDIDATES_ALL}")
 stats = spark.sql(f"SELECT reason, count(*) n FROM {CHG} GROUP BY reason").collect()
 n_changed = sum(r.n for r in stats)
 print(f"{n_changed:,} works to (re)embed ({', '.join(f'{r.reason}={r.n:,}' for r in stats)}) in {(time.time()-t0)/60:.1f} min")
-if n_changed > MAX_WORKS:
+if NEW_ONLY and n_changed >= MAX_WORKS:
+    print(f"new_only: capped at max_works={MAX_WORKS:,} (newest first); the rest wait for the 15:00 UTC run")
+elif n_changed > MAX_WORKS:
     raise RuntimeError(f"{n_changed:,} candidates > max_works={MAX_WORKS:,}: refusing to spend ≈${n_changed*3.4/1e6:,.0f} "
                        f"unattended. If intended (e.g. TEXT_EXPR changed), re-run with a larger max_works.")
 
@@ -154,16 +185,16 @@ print(f"embedding done: {n_chunks - len(failed)}/{n_chunks} chunks in {(time.tim
 # 4. Report. A failed chunk fails the run (email), but everything else stays embedded; re-running picks the rest up.
 embedded = spark.sql(f"SELECT count(*) FROM {DST} e JOIN {CHG} c ON c.work_id = e.work_id").first()[0]
 gap = spark.sql(f"""
-  SELECT count(*) FROM openalex.works.openalex_works w
+  SELECT count(*) FROM {WORKS} w
   LEFT ANTI JOIN {DST} e ON e.work_id = CAST(w.id AS STRING)
   WHERE w.title IS NOT NULL AND length(trim(w.title)) > 0
 """).first()[0]
-total = spark.sql("SELECT count(*) FROM openalex.works.openalex_works").first()[0]
+total = spark.sql(f"SELECT count(*) FROM {WORKS}").first()[0]
 print(f"embedded this run: {embedded:,} of {n_changed:,} candidates (≈${embedded*3.4/1e6:,.0f} endpoint)")
 print(f"coverage gap after run: {gap:,} titled works without a vector = {100*gap/total:.3f}% (ACCEPTANCE #1275 test 2 wants < 0.1%)")
 if failed:
     raise RuntimeError(f"{len(failed)} chunks failed: {failed}. Re-run the job; it only redoes what is missing.")
 import json
-dbutils.notebook.exit(json.dumps({"candidates": n_changed, "by_reason": {r.reason: r.n for r in stats}, "embedded": embedded,
+dbutils.notebook.exit(json.dumps({"works_table": WORKS, "new_only": NEW_ONLY, "candidates": n_changed, "by_reason": {r.reason: r.n for r in stats}, "embedded": embedded,
                                   "chunks": n_chunks, "embed_minutes": round((time.time() - t0) / 60, 1),
                                   "gap": gap, "gap_pct": round(100 * gap / total, 4)}))  # visible via jobs get-run-output

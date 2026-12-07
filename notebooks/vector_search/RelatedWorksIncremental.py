@@ -7,6 +7,10 @@
 # MAGIC up to `reembed_cap` a night, oldest first; that is off (0) because it measured no better than the lists they have. Runs in `jobs/embed_qwen3_nightly.yaml` right after the embed task, so the
 # MAGIC next Walden End 2 End (`CreateWorksEnriched` reads `openalex.works.work_related_works`) serves the lists.
 # MAGIC
+# MAGIC In-run (oxjob #2937): Walden End 2 End also runs that job after Works_Base (task Vectors) with `works_table` =
+# MAGIC `openalex_works_base`, tonight's build (type, retraction, title and venue as the table it publishes), so tonight's new
+# MAGIC works are served with their lists on their first day; the 15:00 UTC run then finds them done.
+# MAGIC
 # MAGIC Same method and policy as the 27 Oct backfill (policy v1.2): the 10 nearest works by cosine on the Qwen3 vector; never
 # MAGIC paratext / erratum / retraction / peer-review / book-review / libguides / supplementary-materials or a retracted work;
 # MAGIC never the work's own title and no title twice; paper-like works get paper-like works only; other works at most 3 from
@@ -38,6 +42,8 @@ dbutils.widgets.text("exact_sample", "200")         # queries also searched exac
 dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step 5). Dry run 29 Oct: 0.927 on 2,000 (backfill r2 GPU, 8-bit codes: 0.823);
                                                     # a 200-query sample moves ~0.015, so 0.85 trips only on a real fault
 dbutils.widgets.text("append_vectors", "true")
+dbutils.widgets.text("works_table", "openalex.works.openalex_works")   # oxjob #2937: the End 2 End's task Vectors
+                                                    # passes openalex.works.openalex_works_base (tonight's build)
 dbutils.widgets.text("check_sample", "0")           # tests only: recompute this many backfill works (never written) and
                                                     # report how many of their 10 match the backfill's list
 
@@ -53,7 +59,8 @@ N_CHECK = int(dbutils.widgets.get("check_sample"))
 BACKFILL_ALGO, BACKFILL_VEC_AT = "qwen3-knn-v1.2", "2026-10-27 16:20:00"   # the 27 Oct backfill and its vectors' time
 
 E = "openalex.vector_search.work_embeddings_qwen3"
-W = "openalex.works.openalex_works"
+W = dbutils.widgets.get("works_table").strip()
+assert W.count(".") == 2 and " " not in W, W
 R = "openalex.works.work_related_works"
 B = "openalex.vector_search.work_vectors_ivf"
 QT = "openalex.vector_search.related_works_nightly_queries"
@@ -78,7 +85,7 @@ from pyspark.sql import functions as F
 RUN_ID = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[:6]
 RUN = f"{VOL}/runs/{RUN_ID}"
 os.makedirs(RUN, exist_ok=True)
-stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP}
+stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP, "works_table": W}
 T0 = time.time()
 def step(msg):
     print(f"+{time.time() - T0:7.0f}s {msg}", flush=True)
