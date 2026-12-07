@@ -9,6 +9,7 @@ DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','eu
 import list_legs
 import nih_fold
 import funder_moved
+import grant_doi
 from stable_award_ids import generic_sql
 
 # Crossref's own test and demo members (oxjob #2827): 7822 "Test accounts" (10.18810, 10.9876, 10.5555, 10.88888) and 17333
@@ -39,11 +40,18 @@ def leg_sql():
     return '\nUNION ALL\n'.join(parts)
 
 
+def observations_sql(c,r):
+    """Every paper's grant numbers, test members' works out; a bare DOI prefix is no grant number (grant_doi.py rule 2)."""
+    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')
+    return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
+            +(f" WHERE TRUE{kn}" if kn else ''))
+
+
 def run(c):
     c.guard(); p,r=c.p,c.r
     prefixes = ','.join(f"'{x}'" for x in CROSSREF_TEST_PREFIXES)
     c.artifact('crossref_test_works',f"SELECT id work_id FROM works_v WHERE regexp_extract(lower(doi),'(10[.][0-9]+)/',1) IN ({prefixes})")
-    c.artifact('work_observations',f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id")
+    c.artifact('work_observations',observations_sql(c,r))
     c.zero('WORK_FUNDER_COVERAGE',f'SELECT w.* FROM {r}work_observations w LEFT ANTI JOIN {r}funder_canon f ON f.funder_id=w.source_funder_id WHERE w.source_funder_id IS NOT NULL')
     c.zero('WORK_NORMALIZATION_COVERAGE',f"""SELECT w.* FROM {r}work_observations w LEFT JOIN {r}funder_canon f
       ON f.funder_id=w.source_funder_id LEFT ANTI JOIN {r}normalization_lookup n

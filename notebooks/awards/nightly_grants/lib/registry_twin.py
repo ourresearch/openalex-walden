@@ -28,9 +28,12 @@ it is HELD for the night (counted), never a stop; REGISTRY_TWIN_HELD_FUSE stops 
 - tonight's state: both bound and in the plan with one funder; the target has a direct observation; no shell retires into
   the loser tonight (RETIREMENT_CHAIN); exactly two direct records of the funder carry that norm key (still one-to-one).
 Measured on awards_api v1383 (2026-11-09): Wellcome 18,925 grants (18,095 one-to-one), DOE/OSTI 759 (56), JSMF 2. FWF's
-openaire_fwf twins are an aggregator copy (rank 3), not a grant DOI, and are left alone (Rohan 11-05).
+openaire_fwf twins are an aggregator copy (rank 3), not a grant DOI. They were left alone on 11-05 ("G ids must survive", Rohan);
+from config grant_doi an aggregator copy whose DOI the funder's own record carries retires into it like shape 2, its id kept as a
+redirect (decision 4, 19 Nov; grant_doi.py rule 3).
 """
 import award_source_rank
+import grant_doi
 import list_legs
 from stable_award_ids import literal, norm_doi_sql
 
@@ -132,7 +135,7 @@ def doi_twins(c, manifest):
     c.artifact('dt_sides', f"""WITH best AS (SELECT stable_id,min(source_rank) best FROM {r}bindings GROUP BY stable_id)
       SELECT DISTINCT 'L' side,b.stable_id,b.source_record_id doi FROM {r}bindings b JOIN best x USING(stable_id)
         WHERE b.source_rank=2 AND x.best=2 AND b.source_record_id IS NOT NULL
-      UNION SELECT DISTINCT 'T',b.stable_id,{ndoi} FROM {r}bindings b WHERE b.source_rank=1 AND {ndoi} IS NOT NULL""")
+      UNION SELECT DISTINCT 'T',b.stable_id,{ndoi} FROM {r}bindings b WHERE b.source_rank=1 AND {ndoi} IS NOT NULL{grant_doi.aggregator_sides(c, r, 'best')}""")
     c.artifact('dt_candidates', f"""SELECT l.stable_id loser_id,t.stable_id target_id,l.doi FROM {r}dt_sides l
       JOIN {r}dt_sides t ON t.side='T' AND t.doi=l.doi AND t.stable_id<>l.stable_id
       JOIN {r}ownership_plan a ON a.stable_id=l.stable_id JOIN {r}ownership_plan b ON b.stable_id=t.stable_id

@@ -14,6 +14,7 @@ import registry_twin   # 11-10: funder-feed records twinned by the funder's Cros
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
 import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
+import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefixes are no grant (grant_doi.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
@@ -125,10 +126,11 @@ def prepare(c):
         c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
+    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id'); bare_raw=(' WHERE TRUE'+kn) if kn else ''   # rule 2
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
-        struct(x.*) payload FROM raw_v x{owner_joins})
+        struct(x.*) payload FROM raw_v x{owner_joins}{bare_raw})
       SELECT to_json(named_struct('adapter','raw','staging_id',id,'funder_id',funder_id,
         'award_key',lower(funder_award_id),'namespace',namespace,'native_id',source_record_id),map('ignoreNullFields','false')) observation_key,
         id staging_id,funder_id source_funder_id,lower(funder_award_id) award_key,namespace,source_record_id,
@@ -330,16 +332,21 @@ def plan(c):
       CASE WHEN n.sharp_eligible AND (b.is_direct OR NOT n.is_weak) THEN n.sharp_key END sk
       FROM {r}bound_observations b
       JOIN {r}normalization_lookup n ON n.funder_id <=> b.lookup_funder_id AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
+    route=grant_doi.doi_route(c,'shells')   # rule 1: a shell whose number holds a grant DOI the funder's own record carries
+    doi_cte=f",\n      doi AS ({route})" if route else ''
+    doi_case=" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND coalesce(dr.n,0)=1 THEN dr.target_id" if route else ''
+    doi_col=",coalesce(dr.n,0) doi_targets" if route else ''
+    doi_join=" LEFT JOIN doi dr USING(observation_key)" if route else ''
     c.artifact('shell_targets',f"""WITH direct AS (SELECT DISTINCT stable_id,funder_id,nk,sk FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE is_direct),
       shells AS (SELECT * FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE NOT is_direct),
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
         JOIN direct d ON s.funder_id=d.funder_id AND s.nk=d.nk WHERE s.nk IS NOT NULL GROUP BY s.observation_key),
       sharp AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
-        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key)
+        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}
       SELECT s.observation_key,s.stable_id shell_id,
-        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id END proposed_target,
-        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets
-      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key)""")
+        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case} END proposed_target,
+        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}
+      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}""")
     c.artifact('retirements_rule_proposed',f"""SELECT s.shell_id old_id,min(s.proposed_target) canonical_id
       FROM {r}shell_targets s JOIN {r}entities_allocated e ON e.stable_id=s.shell_id
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
