@@ -74,8 +74,9 @@ DELTA_MARGIN_H = 6           # each night re-reads the last hours before the pre
 REBUILD_AT = 20_000_000      # a night that sees more re-embedded works than this starts a rebuild of the lists (~10 days)
 MAX_DELTA_ROWS = 40_000_000  # past this the search refuses (memory): the rebuild has not happened
 ADAPTER, BASE = "r2b_c5", "Qwen/Qwen3.5-2B"
-READER_GPUS = 24             # leave room on the shared Modal GPU cap (50) for other production jobs
-EMBED_GPUS = 20
+# asks, not minimums: with Topics (8), Keywords (10) and the services (2) in the same window, 30 fills the workspace's 50 (#2198)
+READER_GPUS = 30
+EMBED_GPUS = 30
 DEFAULT_WAREHOUSE = "3996dc0a9b183ce3"
 TABLE_RX = re.compile(r"^openalex\.(works|transient)\.[A-Za-z0-9_]{1,120}$")
 OUT_RX = re.compile(r"^/Volumes/openalex/[A-Za-z0-9_]+/[A-Za-z0-9_]+(/[A-Za-z0-9_.=-]+){1,6}$")
