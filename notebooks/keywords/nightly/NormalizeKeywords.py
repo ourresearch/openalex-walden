@@ -62,9 +62,15 @@ values = dict(RAW=f"{P}nrm_raw", STAGE=f"{P}nrm_", ROWS=ROWS, TARGET=TARGET, KID
               FOLD=f"{RULES}fold", SYNMAP=dbutils.widgets.get("synmap").strip(), PURGE=f"{RULES}purge", COUNTRY_KIDS=f"{RULES}country_kids",
               BOILER=f"{RULES}boiler", TEMPLATED=f"{RULES}templated", VOCAB=kn.VOCAB_FROM_KEYWORDS_V2, TAGGER_VERSION=kn.TAGGER_VERSION,
               COMMENT=f"Keywords nightly (oxjob #1322): rows to append for build {build_id}")
+statements, swapped = [], 0
 for step, sql in kn.normalise_statements(values):
     if WORKS != kn.WORKS_TABLE:
-        sql = kn.swap_works_table(sql, WORKS)
+        sql, k = kn.swap_works_table(sql, WORKS)
+        swapped += k
+    statements.append((step, sql))
+if WORKS != kn.WORKS_TABLE and swapped != kn.WORKS_TABLE_READS:
+    raise RuntimeError(f"swapped {swapped} reads of {kn.WORKS_TABLE} for {WORKS}, expected {kn.WORKS_TABLE_READS}: a template changed")
+for step, sql in statements:
     t0 = time.time()
     spark.sql(sql)
     log(f"{step} done in {time.time() - t0:.0f} s")

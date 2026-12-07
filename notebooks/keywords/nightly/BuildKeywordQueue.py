@@ -87,13 +87,16 @@ while not DRY and not IN_RUN:   # a dry run only counts: it reads a consistent D
              or [t for t in (run.tasks or []) if t.task_key == "Guardrails"])
         if not g or g[0].end_time in (None, 0):
             pending.append(r.run_id)
-        # oxjob #2937: its task Keywords runs this job (one run at a time), so it is queued behind this run: waiting for that
-        # publish would hold the End 2 End until Keywords times out. Go now on the last published table.
-        if any(t.task_key == "Keywords" and t.start_time and not t.end_time for t in (run.tasks or [])):
+        # oxjob #2937: its task Keywords runs this job (one run at a time) and has not finished: it tags that run's new works
+        # itself, and waiting here would queue it behind this run until it times out. Not finished = no result state yet
+        # (a task whose upstream failed has one).
+        if any(t.task_key == "Keywords" and not (t.state and t.state.result_state) for t in (run.tasks or [])):
             waits_on_us.append(r.run_id)
     if waits_on_us:
-        log(f"End 2 End run(s) {waits_on_us} wait for this job (task Keywords); go now on the last published openalex_works")
-        break
+        # Yield: an empty queue, so tag / normalize / append end at once (append records an empty run) and the End 2 End's
+        # run starts. Re-tags wait for the next 18:00 UTC run.
+        spark.sql(f"CREATE OR REPLACE TABLE {QUEUE} AS SELECT * FROM {QUEUE} WHERE false")
+        dbutils.notebook.exit(f"yielded: End 2 End run(s) {waits_on_us} will run this job for their new works (task Keywords)")
     if not pending:
         log("no End 2 End run before its publish; go")
         break
@@ -139,7 +142,9 @@ cand = f"""SELECT * FROM (
     -- oxjob #2065: a Crossref component has a made-up title ("Figure 2 of <its article's title>"): its keywords would be its
     -- article's again, and the 7.5M of the backfill night would fill the queue for four nights
     WHERE NOT coalesce(w.primary_location.provenance = 'crossref' AND w.primary_location.raw_type = 'component', false)""" + (f"""
-      AND w.id IN (SELECT id FROM {FORCE})""" if FORCE else "") + f"""
+      AND w.id IN (SELECT id FROM {FORCE})""" if FORCE else "") + ("""
+      AND t.work_id IS NULL AND k.work_id IS NULL  -- max_retag 0 (in-run): new works only, no text key over the whole table"""
+      if MAX_RETAG == 0 and not FORCE else "") + f"""
 ) WHERE NOT {'served' if FORCE else 'retag'} OR ({changed})"""
 # oxjob #2704: re-tags whose abstract is now empty (removed, or a title edit on a work that never had one) or that were
 # tagged on the title alone and now have an abstract (gained; title unchanged) go first: a removed abstract was usually

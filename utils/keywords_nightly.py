@@ -130,11 +130,15 @@ def normalise_statements(values):
 WORKS_TABLE = "openalex.works.openalex_works"
 
 
+WORKS_TABLE_READS = 5   # venue, wsrc, disc, w (mentions_kept) and tw (final): a swap that finds fewer fails, never silently
+
+
 def swap_works_table(sql, works_table):
-    """The rendered SQL reading `works_table` wherever the templates read WORKS_TABLE (the templates stay byte for byte; awards
-    swap the same name for their own view, ScoreAwardKeywords)."""
+    """(the rendered SQL reading `works_table` wherever the templates read WORKS_TABLE, number of names swapped). The templates
+    stay byte for byte; awards swap the same name for their own view (ScoreAwardKeywords). The caller checks the total over
+    all steps equals WORKS_TABLE_READS."""
     import re
-    return re.sub(re.escape(WORKS_TABLE) + r"\b", works_table, sql)
+    return re.subn(re.escape(WORKS_TABLE) + r"\b", works_table, sql)
 
 
 SENSES = "openalex.common.keywords_v2_senses"     # homonym senses (oxjob #1476): one row per Jev option of a split keyword:
