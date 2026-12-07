@@ -127,8 +127,10 @@ AS SELECT * FROM zbmath_new WHERE FALSE
 # Documents OpenAlex already holds under a form its title matcher may miss (a Cyrillic or other-language title, a year off by
 # one or two: ~18% of a 40-record read of the unmatched), left out and listed with that work in {TARGET}'s _held twin. Two
 # language-independent keys: (1) a work on a source carrying one of the record's ISSNs, same volume, same first page, year
-# within 2, same issue when both name one; (2) a work whose title is zbMATH's English translation of the record's title, year within 1. A record already
-# loaded is never left out. Rehearsal on the 10K pilot (5 Dec 2026): 357 + 6 held; 13 of 14 read were the same paper (the
+# within 2, same issue when both name one. A second key, a work whose title is zbMATH's English translation of the record's
+# title (year within 1), was dropped on 7 Dec: of 25 read from the first wave's 247 such holds, about 16 were another work
+# with a generic title ("Differential geometry", "Stochastic algorithms"); the matcher sees those records instead. A record
+# already loaded is never left out. Rehearsal on the 10K pilot (5 Dec 2026): 357 + 6 held; 13 of 14 read were the same paper (the
 # other a different paper on the same page), so a wrong hold costs one record, never a wrong merge.
 HELD = TARGET.replace("_parsed", "_held")
 spark.sql(f"""
@@ -137,8 +139,7 @@ COMMENT 'oxjob #2938: zbMATH records left out of {TARGET} because OpenAlex alrea
 """)
 spark.sql(f"""
 WITH r AS (
-  SELECT native_id, zb_issns, volume, issue, first_page, year(published_date) AS y,
-         regexp_replace(lower(coalesce(zb_title_english, '')), '[^\\\\p{{L}}\\\\p{{N}}]+', '') AS te
+  SELECT native_id, zb_issns, volume, issue, first_page, year(published_date) AS y
   FROM zbmath_new WHERE native_id NOT IN (SELECT native_id FROM {TARGET}) AND native_id NOT IN (SELECT native_id FROM {HELD})
 ),
 rk AS (
@@ -158,26 +159,9 @@ by_page AS (
     -- the issue too when both name one: a journal paginated per issue repeats first pages within a volume (pilot gate, 6 Dec)
     AND (coalesce(trim(rk.issue), '') = '' OR coalesce(trim(w.iss), '') = '' OR trim(w.iss) = trim(rk.issue))
   GROUP BY rk.native_id
-),
-partner AS (
-  -- the sources of each record's translation partner journal: its English title must not hold it against its translation
-  SELECT DISTINCT e.native_id, concat('https://openalex.org/S', s.id) AS sid
-  FROM (SELECT native_id, explode(zb_issns) AS issn FROM r) e
-  JOIN openalex.repo.zbmath_translation_pairs tp ON tp.issn = e.issn
-  JOIN (SELECT id, i FROM openalex.sources.sources LATERAL VIEW explode(issns) t AS i) s ON s.i = tp.partner_issn
-),
-by_title AS (
-  SELECT r.native_id, min(o.id) AS work_id
-  FROM r JOIN openalex.works.openalex_works o
-    ON regexp_replace(lower(o.title), '[^\\\\p{{L}}\\\\p{{N}}]+', '') = r.te AND abs(o.publication_year - r.y) <= 1
-  LEFT JOIN partner pt ON pt.native_id = r.native_id AND pt.sid = o.primary_location.source.id
-  WHERE length(r.te) >= 20 AND pt.native_id IS NULL
-  GROUP BY r.native_id
 )
 INSERT INTO {HELD}
 SELECT native_id, 'issn_volume_page', work_id, current_timestamp() FROM by_page
-UNION ALL
-SELECT native_id, 'english_title', work_id, current_timestamp() FROM by_title WHERE native_id NOT IN (SELECT native_id FROM by_page)
 """)
 display(spark.sql(f"SELECT why, count(*) n FROM {HELD} GROUP BY 1"))
 spark.table("zbmath_new").join(spark.table(HELD).select("native_id"), "native_id", "left_anti").createOrReplaceTempView("zbmath_load")

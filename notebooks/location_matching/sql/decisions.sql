@@ -14,7 +14,8 @@
 -- zbMATH veto (oxjob #2938, 2026-12-06): a zbMATH Open record (namespace zbmath) the model, page or lb layer would bind mints
 -- instead (layer zbmath_veto) when the work is its translation twin (openalex.repo.zbmath_translation_twins, written by
 -- notebooks/ingest/ZbmathOpen.py), or when both print a first page and they differ by more than 2 (unless the record's first page
--- or the work's is 0 or 1 (a placeholder, or article-level pagination), or zbMATH prints a first page past its last (a typo),
+-- or the work's is 0 or 1 (a placeholder, or article-level pagination), or zbMATH prints a first page past a last page of
+-- the same length (a typo; a shorter last page, "50-5", is an abbreviated range and the first page stands),
 -- or the work's every location is a repository copy with its own pagination); when the record is itself the translation ("...;
 -- translation from ...") and its twin sits at the record's own volume and first page while the original prints another first
 -- page, the twin is the record's own publication filed under the other journal, so it binds (re-gate on pilot 2, 7 Dec: 9 of 30
@@ -94,7 +95,7 @@ zv AS (
   WHERE m0.native_id_namespace = 'zbmath' AND m0.model_work IS NOT NULL
     AND ((t.native_id IS NOT NULL AND NOT coalesce(z.is_transl AND z.ofp <> z.zfp AND z.zvol = f.vol AND z.zfp = f.fp, false))
          OR (z.zfp IS NOT NULL AND z.zfp > 1 AND f.fp IS NOT NULL AND f.fp > 1 AND abs(z.zfp - f.fp) > 2
-             AND NOT (z.zlp IS NOT NULL AND z.zlp < z.zfp)
+             AND NOT (z.zlp IS NOT NULL AND z.zlp < z.zfp AND length(cast(z.zlp AS STRING)) = length(cast(z.zfp AS STRING)))
              AND NOT (f.n_loc > 0 AND f.w_repo >= f.n_loc)))
 ),
 m AS (
