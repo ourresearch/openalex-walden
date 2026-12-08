@@ -30,7 +30,14 @@ if not NIGHT:
     NIGHT = dbutils.jobs.taskValues.get(taskKey="prepare", key="night", debugValue="")
 PARTS = int(dbutils.widgets.get("parts"))
 T = "openalex.works.location_work_match_"
-K, DIM, BLOCK, QCH, RCH = 20, 1024, 32768, 32768, 4096
+K, DIM, BLOCK, RCH = 20, 1024, 32768, 4096
+# GPU memory per task (two tasks share one 22 GiB A10G): the queries in fp32 (nq x 4 KiB) stay on the GPU, and each
+# selection step allocates a QCH x BLOCK fp16 matrix (plus topk's temporary of the same size). Night 2026-12-08: 1,616,126
+# queries = 6.2 GiB per task, and QCH 32768 (2 GiB a step) ran out of memory on 4 of 4 attempts (oxjob #1642). So the chunk
+# shrinks when queries are many (same results: each query row is selected on its own), and past QGROUP queries the search
+# runs in query groups, one corpus pass each (each pass keeps one group's queries on the GPU).
+QGROUP = 1_700_000         # queries per pass: 6.5 GiB fp32 per task
+QCH_SMALL_NQ = 600_000     # up to this many queries in a pass, QCH 32768; above it, 8192 (0.5 GiB a step)
 DIR = f"{dbutils.widgets.get('volume_dir').rstrip('/')}/knn_{NIGHT}"
 QPATH = f"{DIR}/q.npy"
 VEC_ROOT = dbutils.widgets.get("vectors_dir").rstrip("/")
@@ -50,7 +57,8 @@ Q /= np.linalg.norm(Q, axis=1, keepdims=True)
 np.save(QPATH, Q)
 spark.createDataFrame(pdf[["seed_id"]].assign(qi=np.arange(len(pdf), dtype=np.int32))).write.mode("overwrite") \
     .option("overwriteSchema", "true").saveAsTable(f"{T}knn_q")
-log(f"{len(pdf):,} queries")
+NQ = len(pdf)
+log(f"{NQ:,} queries")
 del Q, pdf
 
 # COMMAND ----------
@@ -58,14 +66,18 @@ del Q, pdf
 
 def _searcher():
     """Per-task GPU state: the queries (fp32, halved per chunk for the fp16 selection) and the running top K. `add(c16, ids)`
-    folds one corpus block (unit vectors, fp16 on the GPU) in; `result()` yields the task tops as Arrow batches."""
+    folds one corpus block (unit vectors, fp16 on the GPU) in; `result()` yields the task tops as Arrow batches.
+    Holds only this pass's query group, rows QLO..QHI of q.npy; `qi` stays the global query index."""
+    # set before torch first touches CUDA in this worker (a reused worker keeps its earlier setting): less fragmentation
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from pyspark import TaskContext
     gpu = TaskContext.get().resources().get("gpu")
     dev = torch.device(f"cuda:{gpu.addresses[0]}" if gpu else "cuda:0")
     torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
-    q32 = torch.from_numpy(np.load(QPATH)).to(dev)
+    q32 = torch.from_numpy(np.ascontiguousarray(np.load(QPATH)[QLO:QHI])).to(dev)
     nq = q32.shape[0]
+    QCH = 32768 if nq <= QCH_SMALL_NQ else 8192
     top_s = torch.full((nq, K), -2.0, device=dev)
     top_i = torch.full((nq, K), -1, dtype=torch.int64, device=dev)
 
@@ -82,7 +94,7 @@ def _searcher():
             top_s[q0:q1], top_i[q0:q1] = ts, ci.gather(1, tj)
 
     def result():
-        qi = torch.arange(nq, dtype=torch.int32, device=dev).unsqueeze(1).expand(nq, K)
+        qi = torch.arange(QLO, QLO + nq, dtype=torch.int32, device=dev).unsqueeze(1).expand(nq, K)
         keep = top_i >= 0
         qa, wid, cos = qi[keep].cpu().numpy(), top_i[keep].cpu().numpy(), top_s[keep].cpu().numpy()
         for i in range(0, len(qa), 2_000_000):
@@ -144,15 +156,20 @@ manifest, why = current_export()
 if manifest:
     BUILD_DIR = f"{VEC_ROOT}/{manifest['build']}"
     corpus = f"export {manifest['build']} ({manifest['rows']:,} vectors)"
-    parts = spark.createDataFrame([(p["part"],) for p in manifest["parts"]], "part INT").repartition(PARTS)
-    raw = parts.mapInArrow(knn_export, "qi INT, wid BIGINT, cos FLOAT")
 else:
     corpus = f"table {SRC} ({why})"
-    raw = spark.sql(f"""
-      SELECT CAST(work_id AS BIGINT) AS wid, transform(embedding, x -> CAST(x AS FLOAT)) AS emb
-      FROM {SRC} WHERE size(embedding) = {DIM}""").coalesce(PARTS).mapInArrow(knn_table, "qi INT, wid BIGINT, cos FLOAT")
 log(f"corpus: {corpus}")
-raw.write.mode("overwrite").saveAsTable(f"{T}knn_raw")
+GROUPS = [(lo, min(NQ, lo + QGROUP)) for lo in range(0, NQ, QGROUP)] or [(0, 0)]
+for g, (QLO, QHI) in enumerate(GROUPS):   # the UDFs below pickle QLO / QHI as they are now, so each pass sees its own group
+    if manifest:
+        parts = spark.createDataFrame([(p["part"],) for p in manifest["parts"]], "part INT").repartition(PARTS)
+        raw = parts.mapInArrow(knn_export, "qi INT, wid BIGINT, cos FLOAT")
+    else:
+        raw = spark.sql(f"""
+          SELECT CAST(work_id AS BIGINT) AS wid, transform(embedding, x -> CAST(x AS FLOAT)) AS emb
+          FROM {SRC} WHERE size(embedding) = {DIM}""").coalesce(PARTS).mapInArrow(knn_table, "qi INT, wid BIGINT, cos FLOAT")
+    raw.write.mode("overwrite" if g == 0 else "append").saveAsTable(f"{T}knn_raw")
+    log(f"pass {g + 1}/{len(GROUPS)}: queries {QLO:,}-{QHI:,}, {time.time() - t:.0f}s so far")
 log(f"search {time.time() - t:.0f}s")
 dbutils.jobs.taskValues.set(key="corpus", value=corpus[:300])
 
