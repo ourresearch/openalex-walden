@@ -508,13 +508,13 @@ df_docs = (
     .select(
         "work_id",
         F.to_json(F.col("_doc"), {"ignoreNullFields": "false"}).alias("doc"),
-        F.to_json(F.col("_doc.ids")).alias("_ids_json"),  # oxjob #3090
+        F.to_json(F.col("_doc.ids"), {"ignoreNullFields": "false"}).alias("_ids_json"),  # oxjob #3090: as the doc
         "_ids_isbn",
     )
     # oxjob #3090: ids.isbn, a list, can't sit in the ids string map, so a book's ISBNs are spliced into the serialized ids
     # object: a literal replace of '"ids":{...}' (the work's own openalex URL makes it unique in the doc) with the same
-    # object plus "isbn":[...]. Every other doc is unchanged.
-    .withColumn("doc", F.expr("""CASE WHEN _ids_isbn IS NULL THEN doc ELSE replace(doc,
+    # object plus "isbn":[...]. Every other doc is unchanged, as is one whose ids is null (a NULL in replace blanks the doc).
+    .withColumn("doc", F.expr("""CASE WHEN _ids_isbn IS NULL OR _ids_json IS NULL THEN doc ELSE replace(doc,
         concat('"ids":', _ids_json),
         concat('"ids":', IF(_ids_json = '{}', '{', concat(substring(_ids_json, 1, length(_ids_json) - 1), ',')),
                '"isbn":', to_json(_ids_isbn), '}')) END"""))
@@ -534,6 +534,17 @@ STAGING = BUILD_STAGING if IS_FULL_BUILD else INCR_STAGING
 df_docs.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(STAGING)
 staged = spark.sql(f"SELECT COUNT(*) AS cnt FROM {STAGING}").collect()[0].cnt
 print(f"Staged {staged:,} docs into {STAGING}")
+
+# oxjob #3090: every staged book with ISBNs must carry them in its ids object; a miss means the ids splice above stopped
+# matching the serialized doc. Stops the build past 1% of them (a systematic miss), else names the count.
+if "isbns" in df.columns:
+    _isbn = spark.sql(f"""SELECT COUNT(*) AS books, COUNT_IF(get_json_object(s.doc, '$.ids.isbn') IS NULL) AS missed
+        FROM {STAGING} s JOIN {WORKS_TABLE} w ON w.id = s.work_id
+        WHERE w.type = 'book' AND SIZE(w.isbns) > 0""").collect()[0]
+    print(f"ids.isbn: {_isbn.books - _isbn.missed:,} of {_isbn.books:,} staged books with ISBNs carry them")
+    if _isbn.missed > max(10, _isbn.books // 100):
+        raise Exception(f"ids.isbn missing from {_isbn.missed:,} of {_isbn.books:,} staged books: the ids splice (oxjob #3090) "
+                        "no longer matches the serialized doc")
 
 # COMMAND ----------
 
