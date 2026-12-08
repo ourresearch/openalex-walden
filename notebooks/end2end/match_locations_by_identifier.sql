@@ -585,5 +585,56 @@ USING (
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
 WHEN MATCHED AND t.title_author <> g.title_author THEN UPDATE SET t.title_author = g.title_author
 ;
+-- oxjob #2938 (Guard Z): zbMATH Open's backfill sends records that share a title and first author but are different
+-- publications: the same note in two journals or years, a book's editions, a Russian original and its translation, two parts of
+-- a serial article. The title tier pooled every same-night zbMATH record with one key into ONE new work: on night 2026-12-08
+-- 18,634 new works took 2+ zbMATH records, and 8 of 30 read were different publications (the other 21 were zbMATH's own double
+-- records of one paper, mostly a JFM and a Zbl record of a 1931-42 paper, which print the same first page). So where zbMATH
+-- records still without a work (no DOI / PMID / arXiv id, not a retry) share a title key tonight AND disagree on first page (no
+-- first page: year; neither: the record's own id), each carries `<title key>@zb<p first page | y year | id native id>` into
+-- assign_work_ids: double records of one paper still mint together; other publications mint apart. A pool whose records all
+-- agree stays plain, as does every key no other zbMATH record shares tonight, so their aliases in work_id_map and later title
+-- picks are unchanged. Replay on night 2026-12-08: 15,870 records re-keyed (of 547,084 that qualify), 5,791 of the 18,634
+-- pools split; of the 30 read, 7 of the 8 wrong pools split and 1 of the 21 right ones (a twin with a first page beside one
+-- without). routing_key_unseen keeps the plain key's value, so a re-keyed record births an alias or suppresses a title mint
+-- exactly when its plain key would have. Only namespace zbmath changes; keys the title tier can't use (<= 20 characters) are
+-- left alone, as in Guard A. Set after the first pass, like Guard A, so title_pick and the matcher's inputs keep the plain key.
+MERGE INTO __VERDICTS__ AS t
+USING (
+  WITH c AS (
+    SELECT v.provenance, v.native_id_namespace, v.native_id, v.title_author, year(l.published_date) AS yr,
+           -- first page as printed, case- and leading-zero-folded; '0' and punctuation-only placeholders count as none
+           CASE WHEN regexp_replace(lower(trim(l.first_page)), '^0+', '') RLIKE '[a-z0-9]'
+                THEN regexp_replace(lower(trim(l.first_page)), '^0+', '') END AS fp
+    FROM __VERDICTS__ v
+    JOIN __LOCATIONS__ l
+      ON l.provenance = v.provenance AND l.native_id_namespace = v.native_id_namespace AND l.native_id = v.native_id
+    WHERE v.provenance IN ('repo', 'repo_backfill') AND v.native_id_namespace = 'zbmath' AND NOT v.is_retry
+      AND v.work_id IS NULL AND v.title_author IS NOT NULL AND instr(v.title_author, '@') = 0
+      AND length(v.title_author) > 20 AND v.doi IS NULL AND v.pmid IS NULL AND v.arxiv IS NULL
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id
+                               ORDER BY l.updated_date DESC, l.first_page DESC NULLS LAST,
+                                        l.published_date DESC NULLS LAST) = 1
+  ),
+  s AS (SELECT c.*, coalesce(concat('p', fp), concat('y', CAST(yr AS STRING)), concat('id', native_id)) AS sfx FROM c),
+  k AS (
+    SELECT s.*, min(sfx) OVER (PARTITION BY title_author) AS min_sfx, max(sfx) OVER (PARTITION BY title_author) AS max_sfx
+    FROM s
+  )
+  SELECT provenance, native_id_namespace, native_id, concat(title_author, '@zb', sfx) AS title_author
+  FROM k WHERE min_sfx <> max_sfx
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED THEN UPDATE SET t.title_author = g.title_author
+;
+MERGE INTO __PENDING__ AS t
+USING (
+  SELECT provenance, native_id_namespace, native_id, title_author FROM __VERDICTS__
+  WHERE provenance IN ('repo', 'repo_backfill') AND native_id_namespace = 'zbmath' AND NOT is_retry AND work_id IS NULL
+    AND instr(title_author, '@zb') > 0
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED AND NOT (t.title_author <=> g.title_author) THEN UPDATE SET t.title_author = g.title_author
+;
 SELECT is_retry, first_sight, work_id_source, (title_pick IS NOT NULL) AS has_title_pick, count(*) AS records
 FROM __VERDICTS__ GROUP BY ALL ORDER BY records DESC
