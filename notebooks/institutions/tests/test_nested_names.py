@@ -22,6 +22,7 @@ CUG, CUGB = 3124059619, 3125743391
 USI, SUPSI = 57201433, 15196421
 URMIA, UMSU = 38476204, 4391767979
 NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
+UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -105,6 +106,38 @@ NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
     ("formerly: First Raffles Professor of Zoology in the University of Malaya, 1950-60", [UM, NUS], [UM, NUS]),
     ("Faculty of Engineering, University of Malaya", [NUS], [NUS]),
     ("Faculty of Engineering, UM, Kuala Lumpur", [UM, NUS], [UM, NUS]),               # UM by no listed name
+    # oxjob #3083: the University of Minnesota System (the campus's ROR parent, a super-system) beside the campus on a
+    # string that names only the campus: System dropped
+    ("Department of Civil Engineering and Humphrey Institute of Public Affairs, University of Minnesota, 500 Pillsbury "
+     "Drive SE, Minneapolis, MN 55455", [UMN, UMN_SYS], [UMN]),
+    ("Department of Microbiology, University of Minnesota, Minneapolis, Minnesota", [UMN_SYS, UMN], [UMN]),
+    ("Department of Industrial and Systems Engineering, University of Minnesota, Minneapolis, MN 55455", [UMN, UMN_SYS],
+     [UMN]),
+    ("Department of Medicine, VA Health Care System, and Department of Medicine, University of Minnesota, Minneapolis",
+     [UMN, UMN_SYS, MN_VA], [UMN, MN_VA]),
+    ("Minnesota U", [UMN, UMN_SYS], [UMN]),
+    ("Gretchen M. Zunkel is an Assistant Professor at the University of Minnesota's School of Nursing", [UMN, UMN_SYS], [UMN]),
+    ("Psychologue, professeure de marketing à l'université du Minnesota", [UMN, UMN_SYS], [UMN]),
+    ("Department of Biomedical Engineering, University of MinnesotaMinneapolis, MN, USA", [UMN, UMN_SYS], [UMN]),
+    ("4Univ of Minnesota, Minneapolis, MN", [UMN, UMN_SYS], [UMN]),
+    ("Asst. Prof., Mathematics and Mechanics, Univ. of Minn., Minneapolis, Minn", [UMN, UMN_SYS], [UMN]),
+    ("Department of Horticultural Science, University of Minne- sota, St. Paul", [UMN, UMN_SYS], [UMN]),
+    ("Research Scholar , Uni- versity of Minnesota", [UMN, UMN_SYS], [UMN]),
+    ("Dipartimento di Psichiatria, Università del Minnesota, Minneapolis", [UMN, UMN_SYS], [UMN]),
+    ("Университет Миннесоты, Сент-Пол, США", [UMN, UMN_SYS], [UMN]),
+    ("Pediatrics, Univ of MN, MN, USA", [UMN, UMN_SYS], [UMN]),
+    ("Department of Chemistry, University of Minnesota Duluth", [UMN, UMN_SYS, UMN_DULUTH], [UMN, UMN_DULUTH]),
+    # ... but a string that names the System keeps both
+    ("Department of Laboratory Medicine and Pathology, University of Minnesota System, Minneapolis, Minnesota, USA",
+     [UMN, UMN_SYS], [UMN, UMN_SYS]),
+    ("Univ Minnesota, University of Minnesota System, University of Minnesota Twin Cities, Dept Pediat", [UMN, UMN_SYS],
+     [UMN, UMN_SYS]),
+    ("Regents of the University of Minnesota, Minneapolis", [UMN, UMN_SYS], [UMN, UMN_SYS]),
+    ("Office of the President, University of Minnesota's system office", [UMN, UMN_SYS], [UMN, UMN_SYS]),
+    ("UMN System, Minneapolis", [UMN, UMN_SYS], [UMN, UMN_SYS]),
+    ("Institute on Community Integration, University of Minnesota (System)", [UMN, UMN_SYS], [UMN, UMN_SYS]),
+    ("University of Minnesota system", [UMN_SYS], [UMN_SYS]),                          # the System alone: untouched
+    ("Department of Chemistry, University of Minnesota", [UMN_SYS], [UMN_SYS]),       # campus not chosen: untouched
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
@@ -127,7 +160,7 @@ def test_pairs_well_formed():
         assert inner != outer and (inner, outer) not in seen
         seen.add((inner, outer))
         for s in ("", "University", "Department of Chemistry", "Hannover", "Tehran, Iran", "Beijing", "Malaysia",
-                  "Kuala Lumpur"):
+                  "Kuala Lumpur", "Minneapolis, MN 55455", "Minnesota State University, Mankato"):
             assert not re.search(outer_re, _folded(s)), (inner, outer, s)
 
 

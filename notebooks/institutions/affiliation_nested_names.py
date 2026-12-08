@@ -26,6 +26,7 @@ def _iran_med(city):
 
 
 _URMIA = r"(?:urmia|orumieh|urumieh|uromieh|orumiyeh|urmiyeh)"
+_MN = r"minn?e\s?ss?ott?a"  # Minnesota, its typos and a line-break split ("Minne- sota" folds to "minne sota")
 NESTED_PAIRS = [
     # (inner id, outer id, outer's names, inner's names: regex sources), inner < outer
     # Shahid Beheshti University I48379061 < Shahid Beheshti University of Medical Sciences I58048189 (Tehran)
@@ -96,6 +97,23 @@ NESTED_PAIRS = [
      (r"\b(?:u|uni|univ\w*|unvi\w*)\s(?:of\s|de\s)?malaya\b|\bmalaya\suniv\w*|马来亚大学"),
      (r"singapore|singapura|\bnus\b|kent\sridge|bukit\stimah|yong\sloo\slin|lee\skuan\syew|king\sedward\svii"
                 r"|raffles|\bedu\ssg\b|新加坡")),
+    # University of Minnesota System I2800403580 < University of Minnesota I130238516 (Twin Cities) (oxjob #3083, ZD
+    # 29264). The one pair here that ROR relates: the System is the Twin Cities campus's ROR parent. But it is on
+    # SUPER_SYSTEM_INSTITUTIONS, so no campus rolls up to it, and a string names it only when it says so (Kyle's rule,
+    # 26 Oct 2026: a ROR child never brings its parent). Its ROR labels "Universidad de Minnesota" and "Université du
+    # Minnesota" are the campus's name, so the chooser keeps the System beside the campus on strings that name only
+    # the campus ("Department of Microbiology, University of Minnesota, Minneapolis"). The System goes when, with the
+    # campus's names cut out, nothing names the System ("University of Minnesota System", "Regents of the University
+    # of Minnesota" keep both). The campus pattern stops before "system", so the System's own name is never cut.
+    # The fold drops apostrophes and keeps run-on words ("l'université du Minnesota" -> "luniversite du minnesota",
+    # "University of MinnesotaMinneapolis"), so the campus pattern has no word boundary before "univ" or after the
+    # state's name; it takes line-break hyphens ("Minne- sota", "Uni- versity") and the short forms "Univ. of Minn.",
+    # "Univ of MN", "Minnesota U".
+    (2800403580, 130238516,
+     (rf"(?:univ\w*|unvi\w*|u\s?n\s?i\s?v\s?e\s?r\s?s\s?i\s?t\s?y|(?<![a-z])u|dai\shoc)\s(?:(?:of|od|o|f|de|du|do|del|von|di)\s)?"
+                rf"(?:{_MN}|minn\b|mn\b)(?!s?\s?(?:state\s)?sys)|(?<![a-z]){_MN}\s(?:univ\w*|u(?![a-z]))"
+                r"|(?<![a-z])umn(?![a-z])(?!\ssys)|twin\scities\scampus|minnesota\s?大学|明尼苏达大学|университет\sминнесот"),
+     (rf"{_MN}s?\s?(?:state\s)?sys|(?<![a-z])umn\ssys|(?<![a-z])u\sof\sm\ssys|regents")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where
