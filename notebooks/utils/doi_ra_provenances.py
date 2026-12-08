@@ -54,6 +54,9 @@ CROSSREF_DATACITE_ONLY = {
     "notebooks/end2end/MergeDeclaredLinks.ipynb": (
         3, "declared preprint links and DataCite IsPartOf/HasPart declarations (#2122), typed by Crossref and DataCite "
            "types; revisit if an RA declares such links (JaLC relation_list)"),
+    "notebooks/end2end/CreateCrossrefSuperAuthorships.ipynb": (
+        4, "DataCite DOIs with no Crossref record join the DOI merge (#2531: their record keyed by native_id, gated by "
+           "datacite_merge_dois); another agency joins in its own pilot by marking these and widening that gate"),
     "notebooks/end2end/CreateSuperLocations.ipynb": (
         1, "ra_superlocations (#2955 C2) takes the agencies other than Crossref and DataCite, which have their own arms"),
     "notebooks/ingest/RegistrationAgencyWorks.py": (
