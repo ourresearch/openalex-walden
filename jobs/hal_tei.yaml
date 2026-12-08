@@ -1,6 +1,8 @@
 # HAL in xml-tei (oxjob #1588): runs the HAL TEI pipeline once a day, after the OAI-PMH harvester's daily run.
 # HAL_Same_As (oxjob #2932): HAL's merge list from its search API into openalex.repo.hal_same_as, read by End 2 End's
 # MergeDeclaredLinks (hal_same_as class); independent of the pipeline task.
+# HAL_Live_Ids + HAL_Removed_Records (oxjob #2932), Sundays only: HAL's full id list, then HAL copies whose id HAL has not
+# served for 30 days and has not merged go on location_denylist (notebooks/ingest/HalRemovedRecords).
 resources:
   jobs:
     HAL_TEI:
@@ -22,9 +24,32 @@ resources:
           notebook_task:
             notebook_path: notebooks/ingest/HalSameAs
             source: GIT
-          job_cluster_key: hal_same_as_cpu
+          job_cluster_key: hal_api_cpu
+        - task_key: Is_Sunday
+          condition_task:
+            op: EQUAL_TO
+            left: "{{job.start_time.iso_weekday}}"
+            right: "7"
+        - task_key: HAL_Live_Ids
+          depends_on:
+            - task_key: Is_Sunday
+              outcome: "true"
+          timeout_seconds: 7200
+          notebook_task:
+            notebook_path: notebooks/ingest/HalLiveIds
+            source: GIT
+          job_cluster_key: hal_api_cpu
+        - task_key: HAL_Removed_Records
+          depends_on:
+            - task_key: HAL_Live_Ids
+            - task_key: HAL_Same_As
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: notebooks/ingest/HalRemovedRecords
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
       job_clusters:
-        - job_cluster_key: hal_same_as_cpu
+        - job_cluster_key: hal_api_cpu
           new_cluster:
             cluster_name: ""
             spark_version: 16.4.x-scala2.13
