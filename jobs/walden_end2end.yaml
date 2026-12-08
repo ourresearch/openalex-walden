@@ -3,8 +3,18 @@ resources:
     Walden_End_2_End:
       name: Walden End 2 End
       max_concurrent_runs: 1
+      # Off-desk backstop for the night (oxjob #2871): the desk watchers send a failure to a fix session, but when desk is
+      # down nothing watches. A failure, or a run past 16 h (13:00 CT; clean nights run 8-15 h, the 3 longer ones in
+      # 11-10..12-08 each needed a person), still reaches someone by email.
+      health:
+        rules:
+          - metric: RUN_DURATION_SECONDS
+            op: GREATER_THAN
+            value: 57600
       email_notifications:
         on_failure:
+          - casey@ourresearch.org
+        on_duration_warning_threshold_exceeded:
           - casey@ourresearch.org
       schedule:
         quartz_cron_expression: 0 0 3 * * ?
