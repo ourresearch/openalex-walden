@@ -132,8 +132,8 @@ def settings(c):
     s = {"amount": "null", "title": "chosen_year", "by_year": None, **(c.config.get("nih_fold") or {})}
     c.require(s["amount"] in AMOUNT_POLICIES and s["title"] in TITLE_POLICIES and "alternate_ids" not in s,   # now top-level
               "NIH_FOLD_SETTINGS: " + json.dumps(s))
-    # by_year: the NIH feed's prefix (its newest object, as the Awards job's nih_exporter row), or one object (pinned, as a frozen
-    # Awards row: point it at the last good object if a bad one lands); a list needs the summed amount it adds up to
+    # by_year: the NIH feed's prefix (the Awards job's nih_exporter row; every object it holds, _nih_by_year), or one object
+    # (pinned, as a frozen Awards row); a list needs the summed amount it adds up to
     c.require(s["by_year"] is None or (s["amount"] == "sum" and str(s["by_year"]).startswith("s3://")
                                        and str(s["by_year"]).endswith(("/", ".parquet"))), "NIH_FOLD_SETTINGS: " + json.dumps(s))
     return s
@@ -667,21 +667,34 @@ def _nih_by_year(c, source):
     NIH's fiscal year and the year's own application number; supplements (S1) and amendments (A1) are their own entries. A year
     NIH publishes no cost for is listed with amount null. So whenever the project shows an amount, its list adds up to it exactly
     (same rows, same sum: NIH_BY_YEAR_ADDS_UP); a project held back (a year with no cost, or begun before FY1985) shows the
-    years we hold. The fiscal year comes from the NIH feed by application number: a prefix reads its newest object (the Awards
-    job's pin rule: newest modification time, then path), an object path reads that object. A number the object lacks is listed
-    with year null; NIH_BY_YEAR_FISCAL_YEAR_FUSE stops the night when that is more than max(100, 1%) of the entries (a damaged
-    or wrong object), so wrong years are never served quietly."""
+    years we hold. The fiscal year comes from the NIH feed by application number. An object path reads that object. A prefix
+    reads every object the feed has written, and a number takes its year from the newest object that lists it with a year
+    (modification time, then path). Where the newest object lists the number, that is its year, as when only the newest object
+    was read; NIH re-dates a few numbers (contract modifications, interagency agreements, transfers: 44 of 2.35M between the
+    2025 and 18 Nov 2026 files), and the newest year follows it. The Nightly reads the feed outside the Awards job's content
+    gate, so a newer object the gate held, one cut short, or one landing after the 13:30 Awards run can't take a year away: a
+    number it lacks keeps the year an older object gives it. A number no object lists is listed with year null;
+    NIH_BY_YEAR_FISCAL_YEAR_FUSE stops the night when that is more than max(100, 1%) of the entries (a wrong feed), and
+    NIH_FISCAL_YEAR_OBJECTS_FUSE when more than max(100, 1%) of the numbers change year between objects (a newer object with
+    wrong years), so wrong years are never served quietly. nih_fiscal_year_objects_disagree counts those numbers."""
     r = c.r
+    keep = "(subproject_id IS NULL OR trim(subproject_id)='') AND trim(coalesce(full_project_num,''))<>''"
+    number = "upper(regexp_replace(full_project_num,'\\\\s',''))"
     if source.endswith("/"):
-        glob = literal(source + "*.parquet")
-        rows = (f"(SELECT *,_metadata.file_path _object FROM read_files({glob},format=>'parquet')) WHERE _object=(SELECT "
-                f"max_by(_metadata.file_path,struct(_metadata.file_modification_time,_metadata.file_path)) FROM read_files({glob},format=>'parquet')) AND")
+        # one row per (number, object): the object's year as before (max, with its count of distinct years); then the newest object's
+        c.artifact("nih_fiscal_year", f"""SELECT number,max_by(fiscal_year,o) fiscal_year,max_by(fiscal_years,o) fiscal_years,
+          count(DISTINCT fiscal_year) object_years
+        FROM (SELECT {number} number,struct(_metadata.file_modification_time,_metadata.file_path) o,max(CAST(fy AS INT)) fiscal_year,
+            count(DISTINCT CAST(fy AS INT)) fiscal_years
+          FROM read_files({literal(source + "*.parquet")},format=>'parquet') WHERE {keep} AND fy IS NOT NULL GROUP BY 1,2)
+        GROUP BY 1""")
+        c.zero("NIH_FISCAL_YEAR_OBJECTS_FUSE", f"""SELECT n,t FROM (SELECT count_if(object_years>1) n,count(*) t FROM {r}nih_fiscal_year)
+          WHERE n>greatest(100,0.01*t)""")
+        c.count("nih_fiscal_year_objects_disagree", f"(SELECT number FROM {r}nih_fiscal_year WHERE object_years>1) x")
     else:
-        rows = f"read_files({literal(source)},format=>'parquet') WHERE"
-    c.artifact("nih_fiscal_year", f"""SELECT upper(regexp_replace(full_project_num,'\\\\s','')) number,max(CAST(fy AS INT)) fiscal_year,
-        count(DISTINCT CAST(fy AS INT)) fiscal_years
-      FROM {rows} (subproject_id IS NULL OR trim(subproject_id)='') AND trim(coalesce(full_project_num,''))<>''
-      GROUP BY 1""")
+        c.artifact("nih_fiscal_year", f"""SELECT {number} number,max(CAST(fy AS INT)) fiscal_year,count(DISTINCT CAST(fy AS INT)) fiscal_years
+          FROM read_files({literal(source)},format=>'parquet') WHERE {keep}
+          GROUP BY 1""")
     c.artifact("nih_by_year", f"""SELECT o.stable_id id,transform(sort_array(collect_list(struct(coalesce(f.fiscal_year,9999) AS k,lower(o.number) AS n,
         f.fiscal_year,y.amount,y.currency))),x -> named_struct('year',x.fiscal_year,'amount',x.amount,'currency',x.currency,'funder_award_id',x.n)) amounts_by_year
       FROM {r}nih_obs o JOIN {r}nih_year_cost y USING(observation_key) LEFT JOIN {r}nih_fiscal_year f ON f.number=o.number

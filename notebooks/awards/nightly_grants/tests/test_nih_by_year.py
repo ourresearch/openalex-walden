@@ -49,15 +49,18 @@ def test_without_nih_pairs_the_field_is_empty_for_every_award():
     assert nih_fold.by_year_relation(c) == nih_fold.EMPTY_BY_YEAR
 
 
-def test_on_the_list_reads_the_summed_rows_and_the_newest_object():
+def test_on_the_list_reads_the_summed_rows_and_every_object_of_the_feed():
     c = fold(amount="sum", by_year=PREFIX)
     q = dict(c.statements)
     assert nih_fold.by_year_relation(c) == "dev.lab.ngr_s_nih_by_year"
     fy = q["nih_fiscal_year"]
     assert f"read_files('{PREFIX}*.parquet',format=>'parquet')" in fy
-    # the Awards job's pin rule for a prefix row: newest modification time, then path
-    assert "max_by(_metadata.file_path,struct(_metadata.file_modification_time,_metadata.file_path))" in fy
-    assert "(subproject_id IS NULL OR trim(subproject_id)='')" in fy
+    # every object, not only the newest: the Nightly reads the feed outside the Awards job's content gate, so it must not
+    # depend on which object that gate took (a held or cut-short newer object, or one landing after the 13:30 run)
+    assert "max_by(_metadata.file_path" not in fy and "_metadata.file_path=" not in fy.replace(" ", "")
+    assert "max_by(fiscal_year,o)" in fy and "struct(_metadata.file_modification_time,_metadata.file_path) o" in fy
+    assert "(subproject_id IS NULL OR trim(subproject_id)='')" in fy and "AND fy IS NOT NULL" in fy
+    assert "nih_fiscal_year_objects_disagree" in c.counts and "NIH_FISCAL_YEAR_OBJECTS_FUSE" in c.checks
     by = q["nih_by_year"]
     assert "FROM dev.lab.ngr_s_nih_obs o JOIN dev.lab.ngr_s_nih_year_cost y USING(observation_key)" in by   # the sum's own rows
     assert "LEFT JOIN dev.lab.ngr_s_nih_fiscal_year f ON f.number=o.number" in by
@@ -75,6 +78,83 @@ def test_a_pinned_object_is_read_as_named():
     obj = PREFIX + "2026-11-18.parquet"
     fy = dict(fold(amount="sum", by_year=obj).statements)["nih_fiscal_year"]
     assert f"FROM read_files('{obj}',format=>'parquet') WHERE (subproject_id IS NULL" in fy and "max_by" not in fy
+    pinned = fold(amount="sum", by_year=obj)
+    assert "nih_fiscal_year_objects_disagree" not in pinned.counts and "NIH_FISCAL_YEAR_OBJECTS_FUSE" not in pinned.checks
+
+
+# ---------- the fiscal year per number, over the feed's objects, in DuckDB ----------
+
+def fiscal_years(objects):
+    """Run the prefix's nih_fiscal_year statement in DuckDB over planted objects: {path: (mtime, [(number, fy, subproject)])}."""
+    duckdb = pytest.importorskip("duckdb")
+    sqlglot = pytest.importorskip("sqlglot")
+    con = duckdb.connect()
+    con.execute("""CREATE TABLE feed (full_project_num VARCHAR, fy VARCHAR, subproject_id VARCHAR,
+        _metadata STRUCT(file_path VARCHAR, file_modification_time TIMESTAMP))""")
+    for path, (mtime, rows) in objects.items():
+        for number, fy, sub in rows:
+            con.execute("INSERT INTO feed VALUES (?, ?, ?, {'file_path': ?, 'file_modification_time': ?::TIMESTAMP})",
+                        [number, fy, sub, PREFIX + path, mtime])
+    sql = dict(fold(amount="sum", by_year=PREFIX).statements)["nih_fiscal_year"]
+    sql = sql.replace(f"read_files('{PREFIX}*.parquet',format=>'parquet')", "feed")
+    rows = con.execute(sqlglot.transpile(sql, read="spark", write="duckdb")[0]).fetchall()
+    return {n: (fy, years, objs) for n, fy, years, objs in rows}
+
+
+def test_a_number_keeps_its_year_whichever_object_the_awards_gate_took():
+    nov = ("2026-11-18 00:00:00", [("5R01CA000001-02", "2012", None), ("1R01CA000001-01", "2011", None),
+                                   ("5U01HL000003-04", "2026", None), ("5U01HL000003-04", "2025", None),    # two years: max, as before
+                                   ("U54CA000009-01", "2019", "0005"), ("  ", "2020", None)])               # sub-project, blank: not read
+    # a later weekly object, cut short (the gate holds it): it lacks two numbers and adds a new year record
+    dec = ("2026-12-14 06:30:00", [("5R01CA000001-02", "2012", None), ("5R01CA000002-01", "2027", None)])
+    years = fiscal_years({"2026-11-18.parquet": nov, "2026-12-14.parquet": dec})
+    assert years == {"5R01CA000001-02": (2012, 1, 1), "1R01CA000001-01": (2011, 1, 1), "5U01HL000003-04": (2026, 2, 1),
+                     "5R01CA000002-01": (2027, 1, 1)}
+    # today's rule would have read only the newest object: two of the numbers raw holds would lose their year
+    assert set(years) - {n for n, _, _ in dec[1]} == {"1R01CA000001-01", "5U01HL000003-04"}
+
+
+def test_the_newest_object_listing_a_number_gives_its_year_and_the_disagreement_is_counted():
+    # NIH re-dates a few numbers (75N93019C00052-P00029-9999-1: FY2025 in the 2025 file, FY2026 in the 18 Nov 2026 file)
+    nov = ("2026-11-18 00:00:00", [("75N93019C00052-P00029-9999-1", "2025", None)])
+    dec = ("2026-12-14 06:30:00", [("75N93019C00052-P00029-9999-1", "2026", None)])
+    assert fiscal_years({"2026-11-18.parquet": nov, "2026-12-14.parquet": dec}) == {"75N93019C00052-P00029-9999-1": (2026, 1, 2)}
+    tie = ("2026-11-18 00:00:00", [("75N93019C00052-P00029-9999-1", "2024", None)])   # same time: the path decides (z... sorts last)
+    assert fiscal_years({"2026-11-18.parquet": nov, "z-2026-11-18.parquet": tie}) == {"75N93019C00052-P00029-9999-1": (2024, 1, 2)}
+
+
+def test_a_newer_object_without_a_year_does_not_take_one_away():
+    nov = ("2026-11-18 00:00:00", [("5R01CA000001-02", "2012", None)])
+    dec = ("2026-12-14 06:30:00", [("5R01CA000001-02", None, None)])
+    assert fiscal_years({"2026-11-18.parquet": nov, "2026-12-14.parquet": dec}) == {"5R01CA000001-02": (2012, 1, 1)}
+
+
+def fuse_fails(disagree, total):
+    """Run NIH_FISCAL_YEAR_OBJECTS_FUSE in DuckDB over a nih_fiscal_year of `total` numbers, `disagree` of them changing year."""
+    duckdb = pytest.importorskip("duckdb")
+    sqlglot = pytest.importorskip("sqlglot")
+    con = duckdb.connect()
+    con.execute("CREATE TABLE fy AS SELECT 'N' || i::VARCHAR number, CASE WHEN i < ? THEN 2 ELSE 1 END object_years FROM range(?) t(i)",
+                [disagree, total])
+    sql = dict(fold(amount="sum", by_year=PREFIX).statements)["NIH_FISCAL_YEAR_OBJECTS_FUSE"].replace("dev.lab.ngr_s_nih_fiscal_year", "fy")
+    return bool(con.execute(sqlglot.transpile(sql, read="spark", write="duckdb")[0]).fetchall())
+
+
+def test_the_fuse_stops_a_night_whose_newer_object_changes_many_years():
+    assert not fuse_fails(44, 2_400_000) and not fuse_fails(100, 5_000)   # NIH's own re-dating; the 100 floor
+    assert fuse_fails(24_001, 2_400_000) and fuse_fails(101, 5_000)        # past max(100, 1%): a newer object with wrong years
+
+
+def test_disagreeing_objects_are_counted_from_the_per_number_count():
+    seen = {}
+
+    class C(RecordingC):
+        def count(self, name, relation):
+            seen[name] = relation; return super().count(name, relation)
+    c = C(extra=("migration_manifest",), nih=True, config={"nih_fold": {"amount": "sum", "by_year": PREFIX}})
+    c.nih = True
+    nih_fold.project(c)
+    assert seen["nih_fiscal_year_objects_disagree"] == "(SELECT number FROM dev.lab.ngr_s_nih_fiscal_year WHERE object_years>1) x"
 
 
 def test_api_payload_serves_the_list_and_hashes_it_only_when_present():
