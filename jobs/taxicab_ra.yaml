@@ -18,13 +18,14 @@ resources:
             notebook_path: notebooks/scraping/taxicab
             source: GIT
             base_parameters:
-              # oxjob #3144: new DOIs of the agencies in openalex.ra.ra_works (mEDRA, KISTI, OP, Airiti), by their change-feed
-              # insert; rows that entered before ra_inserted_after go through campaigns (medra-3144-*). lookback 3 days keeps the
-              # change-feed read inside VACUUM's 7 days. url_limit bounds a run if a bulk agency load lands unqueued.
+              # oxjob #3144: DOIs of the named agencies in openalex.ra.ra_works that TaxiCab never fetched and no campaign
+              # queued (Source 6). An agency's backlog goes through a campaign first (medra-3144-*); an agency with more than
+              # ra_bulk_limit left is skipped and named in the run's output. Add an agency here once its backlog is queued.
               lookback_days: "3"
               url_limit: "20000"
               source_filter: "ra_only"
-              ra_inserted_after: "2026-12-09T00:00:00Z"
+              ra_provenances: "medra"
+              ra_bulk_limit: "25000"
           timeout_seconds: 14400
           job_cluster_key: Taxicab_job_cluster
       job_clusters:
@@ -59,5 +60,7 @@ resources:
           default: "20000"
         - name: source_filter
           default: "ra_only"
-        - name: ra_inserted_after
-          default: "2026-12-09T00:00:00Z"
+        - name: ra_provenances
+          default: "medra"
+        - name: ra_bulk_limit
+          default: "25000"
