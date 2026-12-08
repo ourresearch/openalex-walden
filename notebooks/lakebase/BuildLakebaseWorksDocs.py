@@ -325,6 +325,11 @@ publication_date_precision_col = (F.when(F.col("publication_date").isNotNull(), 
 # not fail on the missing column. NULL on a work no pull notice names (the API serves []).
 pull_notice_works_col = (F.col("pull_notice_works") if "pull_notice_works" in df.columns
                          else F.lit(None).cast("array<struct<id:string,display_name:string,link_type:string>>"))
+# oxjob #3090: a book's ISBN-13s (openalex_works.isbns, CreateWorksBase's work_isbns cell), served as ids.isbn on books
+# only (type = 'book' AND SIZE(isbns) > 0, the content hash's gate). NULL otherwise, and on a run before the first build
+# that carries the column. Spliced into the ids object after serializing (cell below): ids is a string map.
+ids_isbn_col = (F.when((F.col("type") == "book") & (F.size("isbns") > 0), F.col("isbns"))
+                if "isbns" in df.columns else F.lit(None).cast("array<string>"))
 
 # oxjob #2075: authorships[].contributor_roles ({id, display_name}, [] when none). CreateWorksEnriched adds the
 # field; a run before the first build that carries it must not fail on it, so every seat gets [] until then.
@@ -473,7 +478,8 @@ df_transformed = (
         iso_ts("created_date").alias("created_date"),
         iso_ts("updated_date").alias("updated_date")
     ))
-    .select("work_id", "_doc")
+    .withColumn("_ids_isbn", ids_isbn_col)  # oxjob #3090
+    .select("work_id", "_doc", "_ids_isbn")
 )
 
 # Widen every FLOAT to DOUBLE before serializing: the ES sync hands Spark floats to
@@ -502,7 +508,17 @@ df_docs = (
     .select(
         "work_id",
         F.to_json(F.col("_doc"), {"ignoreNullFields": "false"}).alias("doc"),
+        F.to_json(F.col("_doc.ids")).alias("_ids_json"),  # oxjob #3090
+        "_ids_isbn",
     )
+    # oxjob #3090: ids.isbn, a list, can't sit in the ids string map, so a book's ISBNs are spliced into the serialized ids
+    # object: a literal replace of '"ids":{...}' (the work's own openalex URL makes it unique in the doc) with the same
+    # object plus "isbn":[...]. Every other doc is unchanged.
+    .withColumn("doc", F.expr("""CASE WHEN _ids_isbn IS NULL THEN doc ELSE replace(doc,
+        concat('"ids":', _ids_json),
+        concat('"ids":', IF(_ids_json = '{}', '{', concat(substring(_ids_json, 1, length(_ids_json) - 1), ',')),
+               '"isbn":', to_json(_ids_isbn), '}')) END"""))
+    .drop("_ids_json", "_ids_isbn")
     .withColumn("doc_hash", F.xxhash64(F.col("doc")))
     .dropDuplicates(["work_id"])
 )
