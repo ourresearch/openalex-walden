@@ -246,13 +246,19 @@ with_work_id AS (
   JOIN work_id_map wm
     ON rp.native_id = wm.native_id AND rp.native_id_namespace = wm.native_id_namespace
 ),
+tagged_xml AS (
+  -- oxjob #2373 (finder): GROBID's own funder tags, one name each, kept as a list beside the joined text
+  SELECT work_id, xml_content, flatten(transform(
+      regexp_extract_all(xml_content, '<funder[^>]*>(.*?)</funder>', 1),
+      block -> regexp_extract_all(block, '<orgName[^>]*>([^<]+)</orgName>', 1)
+    )) AS funder_tags
+  FROM with_work_id
+),
 raw_sections AS (
   SELECT
     work_id,
-    array_join(flatten(transform(
-      regexp_extract_all(xml_content, '<funder[^>]*>(.*?)</funder>', 1),
-      block -> regexp_extract_all(block, '<orgName[^>]*>([^<]+)</orgName>', 1)
-    )), ', ') AS funders,
+    array_join(funder_tags, ', ') AS funders,
+    funder_tags,
     array_join(transform(
       regexp_extract_all(xml_content, '<div[^>]*type="acknowledgement"[^>]*>(.*?)</div>', 1),
       block -> regexp_replace(block, '<[^>]+>', ' ')
@@ -262,7 +268,7 @@ raw_sections AS (
       block -> regexp_replace(block, '<[^>]+>', ' ')
     ), ' ') AS funding,
     tei_funding_sentences(xml_content) AS sentences  -- oxjob #2712 (step 1c)
-  FROM with_work_id
+  FROM tagged_xml
 ),
 -- oxjob #2215: landing pages in this run's range (step 1b), their sections as Parseland read them (verbatim text, no
 -- markup), mapped to works through the record the page was fetched for (its DOI or repository id), as PDFs are.
@@ -300,22 +306,28 @@ page_sections AS (
 -- sentences outside those ('pdf_sentence'). raw_sections is read once (an explode, not a second UNION branch): each
 -- read of it scans the GROBID table again (~40 TB a run).
 SELECT
-  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source
+  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags
 FROM raw_sections
 LATERAL VIEW explode(array(
   named_struct('funders', funders, 'acknowledgement', acknowledgement, 'funding', funding,
-    'all_sections', concat_ws(' ', funders, acknowledgement, funding), 'source', 'pdf'),
+    'all_sections', concat_ws(' ', funders, acknowledgement, funding), 'source', 'pdf', 'funder_tags', funder_tags),
   named_struct('funders', '', 'acknowledgement', '', 'funding', '',
-    'all_sections', sentences, 'source', 'pdf_sentence'))) e AS x
+    'all_sections', sentences, 'source', 'pdf_sentence', 'funder_tags', CAST(array() AS ARRAY<STRING>)))) e AS x
 WHERE (x.source = 'pdf' AND (x.funders != '' OR x.acknowledgement != '' OR x.funding != ''))
   OR (x.source = 'pdf_sentence' AND x.all_sections != '')
 UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
   concat_ws(' ', funders, acknowledgement, funding) AS all_sections,
-  'landing_page' AS source
+  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags
 FROM page_sections
 WHERE acknowledgement != '' OR funding != '';
+
+-- COMMAND ----------
+
+-- oxjob #2373 (finder): this run's sections, read once (each read of funder_sections scans the GROBID table again); step 3
+-- matches the keep list's strings in them and step 3a claims GROBID's funder tags the keep list does not cover.
+CREATE OR REPLACE TABLE openalex.pdf.funder_sections_run AS SELECT * FROM funder_sections;
 
 -- COMMAND ----------
 
@@ -372,7 +384,7 @@ matched_aliases AS (
   -- oxjob #2215: the sections are spread over 1,024 tasks first. The cross join is CPU-bound on a few MB of text, so
   -- left to itself it ran in a handful of tasks (a 0.3% slice of the 21 Nov re-parse backlog: 292 s; spread: 51 s,
   -- the same rows).
-  FROM (SELECT /*+ REPARTITION(1024) */ *, LOWER(all_sections) AS sections_lc FROM funder_sections) fs
+  FROM (SELECT /*+ REPARTITION(1024) */ *, LOWER(all_sections) AS sections_lc FROM openalex.pdf.funder_sections_run) fs
   CROSS JOIN funder_regexes fr
   -- oxjob #2215: every alias regex matches the alias's own letters, so a section that does not contain the alias
   -- (case-folded) cannot match; the cheap test runs first and the regex, compiled anew for each pair, only on those.
@@ -542,9 +554,28 @@ USING (
     FROM openalex.pdf.funder_matches_staging s
     CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
   ),
+  tags AS (
+    -- the finder (oxjob #2373, 4 Dec): every organisation GROBID tagged in a PDF's funding statement that holds none of the
+    -- keep-list strings found in that PDF is a claim of its own (source 'pdf_tag'), so the matcher also answers names the keep
+    -- list lacks ("Carlsberg Foundation", "FP7"). Its link needs the matcher's served answer and step 3c's check.
+    -- name: the tag with GROBID's XML entities decoded (the matcher reads it); tag: as printed in the text, to find its sentence
+    SELECT e.work_id, e.all_sections, e.tag,
+      replace(replace(replace(replace(replace(e.tag, '&quot;', '"'), '&apos;', ''''), '&lt;', '<'), '&gt;', '>'), '&amp;', '&') AS name,
+      cp.run_cutoff
+    FROM (SELECT DISTINCT f.work_id, f.all_sections, trim(t) AS tag
+          FROM openalex.pdf.funder_sections_run f LATERAL VIEW explode(f.funder_tags) x AS t WHERE f.source = 'pdf') e
+    CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+    LEFT ANTI JOIN (SELECT DISTINCT work_id, lower(funder_name) AS found FROM s) k
+      ON k.work_id = e.work_id AND instr(lower(e.tag), k.found) > 0
+    WHERE length(e.tag) BETWEEN 2 AND 150
+  ),
+  texts AS (
+    SELECT DISTINCT work_id, all_sections, source FROM s
+    UNION SELECT DISTINCT work_id, all_sections, 'pdf' AS source FROM tags
+  ),
   sentences AS (
     SELECT t.work_id, t.all_sections, t.source, x.pos AS sentence_no, trim(x.col) AS sentence
-    FROM (SELECT DISTINCT work_id, all_sections, source FROM s) t
+    FROM texts t
     LATERAL VIEW posexplode(split(t.all_sections,
       '(?<=[.!?;])(?<!\\bNo\\.)(?<!\\bNos\\.)(?<!\\bno\\.)(?<!\\bnos\\.)(?<!\\bDr\\.)(?<!\\bProf\\.)(?<!\\bInc\\.)(?<!\\bLtd\\.)(?<!\\bCo\\.)(?<!\\bal\\.)(?<!\\bvs\\.)(?<!\\bSt\\.)(?<!\\b[A-Z]\\.)\\s+(?=[A-Z(])')) x AS pos, col
   ),
@@ -595,9 +626,20 @@ USING (
       s.funder_name AS printed_name, CAST(array() AS ARRAY<STRING>) AS grant_numbers
     FROM s LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_name, all_sections, source FROM named) n
       ON n.work_id = s.work_id AND n.funder_name = s.funder_name AND n.all_sections = s.all_sections AND n.source = s.source
+  ),
+  tag_claims AS (
+    -- a tag's sentence: the first sentence that prints it after the tag list GROBID put at the head of the text (else that
+    -- head); no numbers (step 5 matches every named funder's numbers)
+    SELECT g.work_id, g.name AS funder_name, g.all_sections, 'pdf_tag' AS source, g.run_cutoff,
+      left(coalesce(min_by(se.sentence, named_struct('head', se.sentence_no = 0, 'no', se.sentence_no)), g.all_sections), 2000) AS sentence,
+      g.name AS printed_name, CAST(array() AS ARRAY<STRING>) AS grant_numbers
+    FROM tags g
+    LEFT JOIN sentences se ON se.work_id = g.work_id AND se.all_sections = g.all_sections AND se.source = 'pdf'
+      AND instr(lower(se.sentence), lower(g.tag)) > 0
+    GROUP BY g.work_id, g.tag, g.name, g.all_sections, g.run_cutoff
   )
   SELECT concat(work_id, ':fulltext:', sha2(concat_ws('|', source, sentence, printed_name), 256)) AS mention_id, *
-  FROM (SELECT * FROM claims UNION ALL SELECT * FROM unplaced)
+  FROM (SELECT * FROM claims UNION ALL SELECT * FROM unplaced UNION ALL SELECT * FROM tag_claims)
 ) s
 ON w.work_id = s.work_id AND w.funder_name = s.funder_name AND w.printed_name = s.printed_name AND w.sentence = s.sentence
   AND w.source = s.source AND w.all_sections = s.all_sections
@@ -620,30 +662,44 @@ WHEN NOT MATCHED THEN INSERT (mention_id, work_id, funder_name, printed_name, se
 --   names different bodies by country ('country_ambiguous_alias': the list's one-country id is the wrong-country error
 --   itself): 'drop';
 -- - unsure, held, or still unanswered after 14 days: 'keep', the list's own pair, as today;
--- - not staged yet, or the matcher has stored no answer yet: stays queued (NULL).
+-- - not staged yet, or the matcher has stored no answer yet: stays queued (NULL). A claim waits only while an answer is coming
+--   (no final row, or no matcher status with no hold or the matcher's own 'awaiting_matcher'); a rule hold with no status
+--   (target_ror_alias_scope, reviewed_generic_ambiguity, ...) never gets one, so it is decided now instead of holding its work's
+--   links for 14 days (~20 claims a day, matcher-legs-2 6 Dec).
+-- A GROBID tag the keep list does not hold (source 'pdf_tag', the finder) has no list pair to keep: it links to the matcher's
+-- served answer (a funder, no hold) when that funder has a name on the keep list (End 2 End serves a paper-text row only under a
+-- keep-list name, nightly_grants/lib/funding_links.py), and is dropped when the matcher answers otherwise, or after 3 days unanswered: a work's
+-- links land together once all its claims are decided, so an unanswered tag (the matcher's name queue is shared) holds the
+-- work's list links for at most three matcher nights. Step 3c then checks the link.
 -- A decision holds once made, so a run retried after the matcher's next run never links a second funder for the same string.
 MERGE INTO openalex.pdf.funder_claims w
 USING (
   WITH q AS (
-    SELECT mention_id, funder_name, min(found_at) AS found_at FROM openalex.pdf.funder_claims GROUP BY mention_id, funder_name
+    SELECT mention_id, funder_name, min(found_at) AS found_at, bool_or(source = 'pdf_tag') AS tag
+    FROM openalex.pdf.funder_claims GROUP BY mention_id, funder_name
   ),
   a AS (
-    SELECT q.mention_id, q.funder_name, q.found_at, r.mention_id AS answered, r.funder_id, r.hold_reason, r.matcher_status,
+    SELECT q.mention_id, q.funder_name, q.found_at, q.tag, r.mention_id AS answered, r.funder_id, r.hold_reason, r.matcher_status,
       r.resolution_path,
-      r.funder_id IS NOT NULL AND r.hold_reason IS NULL AND r.resolution_path IN ('number owner', 'claim verdict') AS links,
+      r.funder_id IS NOT NULL AND r.hold_reason IS NULL
+        AND (r.resolution_path IN ('number owner', 'claim verdict') OR (q.tag AND kf.fid IS NOT NULL)) AS links,
       CAST(regexp_extract(k.id, 'F(\\d+)', 1) AS BIGINT) AS list_funder_id
     FROM q
     LEFT JOIN openalex.funders.funder_mention_resolution r ON r.mention_id = q.mention_id
     LEFT JOIN openalex.common.funder_names_keep k ON k.name = q.funder_name
+    LEFT JOIN (SELECT DISTINCT CAST(regexp_extract(id, 'F(\\d+)', 1) AS BIGINT) AS fid FROM openalex.common.funder_names_keep) kf
+      ON kf.fid = r.funder_id
   )
   SELECT a.mention_id, a.funder_name, cp.run_cutoff,
     CASE
       WHEN a.links THEN 'link'
       WHEN (a.resolution_path = 'claim verdict' AND a.matcher_status IN ('none', 'not_a_funder'))
-        OR a.hold_reason = 'country_ambiguous_alias' THEN 'drop'
+        OR a.hold_reason = 'country_ambiguous_alias' OR (a.tag AND a.matcher_status IS NOT NULL) THEN 'drop'
       WHEN a.funder_id IS NOT NULL AND a.hold_reason IS NULL THEN 'keep'
-      WHEN (a.answered IS NULL OR a.matcher_status IS NULL) AND a.found_at >= cp.run_cutoff - INTERVAL 14 DAYS
+      WHEN (a.answered IS NULL OR (a.matcher_status IS NULL AND (a.hold_reason IS NULL OR a.hold_reason = 'awaiting_matcher')))
+        AND a.found_at >= cp.run_cutoff - CASE WHEN a.tag THEN INTERVAL 3 DAYS ELSE INTERVAL 14 DAYS END
         THEN CAST(NULL AS STRING)
+      WHEN a.tag THEN 'drop'
       ELSE 'keep'
     END AS decision,
     CASE WHEN a.links THEN a.funder_id ELSE a.list_funder_id END AS funder_id
@@ -723,36 +779,62 @@ LEFT ANTI JOIN author_countries h ON h.work_id = a.work_id AND h.country = a.hom
 
 -- COMMAND ----------
 
--- Step 3c (oxjob #2712): a model checks every new pair that only a PDF's funding sentences gave, before step 4 adds it.
--- Body text is noisier than an acknowledgement: a sentence can name a host, a contractor, an abstract printed beside
--- this work, or an organisation whose name only contains a funder's alias. On a judged sample of 371 pairs the reader
--- alone was 91.6% right; with this check 98.1% (#2712 EXPLORE). Each section text (one PDF's sentences) is checked on
--- its own. A 'pdf_sentence' row survives only when the model said yes for that pair and that text; the rest leave the
--- staging table with their awards, including rows for pairs another source or an earlier run already gave (those are
--- not checked, so a sentence never adds an unchecked award). Verdicts are kept in openalex.pdf.pdf_sentence_checks.
+-- Step 3c (oxjob #2712): a model checks every new pair that only a PDF's funding sentences ('pdf_sentence') or (oxjob #2373's
+-- finder, 4 Dec) only a GROBID funder tag the keep list lacks ('pdf_tag') gave, before step 4 adds it. Body text is
+-- noisier than an acknowledgement: a sentence can name a host, a contractor, an abstract printed beside this work, or an
+-- organisation whose name only contains a funder's alias; a tag can be a disclaimer's agency or a host. On a judged sample of
+-- 371 sentence pairs the reader alone was 91.6% right; with this check 98.1% (#2712 EXPLORE). Each section text is checked on
+-- its own. A checked row survives only when the model said yes for that pair and that text; the rest leave the staging table
+-- with their awards, including rows for pairs another source or an earlier run already gave (those are not checked, so a
+-- sentence or a tag never adds an unchecked award). Verdicts are kept in openalex.pdf.pdf_sentence_checks.
+-- Kyle's rule (20 Nov, purge-crossref-funder-ids DIRECTION-19NOV.md Round 4): an organisation the acknowledgements name is a
+-- funder of the work whether or not money changed hands (data access, facilities, in-kind help); only names from
+-- competing-interest or financial-disclosure text are wrong links. help_counts is that switch: true = Kyle's rule; false = the
+-- money-only check #2712 shipped. Disclaimers and competing-interest / financial disclosures are "no" either way. Off for now
+-- (cos-1203, 4 Dec): the links it adds were 12 of 18 right on the finder's blind; it comes back when they meet the bar on a
+-- blind of their own.
+CREATE OR REPLACE TEMP VIEW step3c_settings AS SELECT false AS help_counts;
+
+-- COMMAND ----------
+
 CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run AS
-SELECT s.work_id, s.all_sections, s.funder_id,
+SELECT s.work_id, s.all_sections, s.funder_id, first(s.source) AS src,
   coalesce(first(s.funder_display_name), first(s.funder_name)) AS display_name,
   array_sort(collect_set(s.funder_name)) AS aliases
 FROM openalex.pdf.funder_matches_staging s
-LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source <> 'pdf_sentence') p
+LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging
+                WHERE source NOT IN ('pdf_sentence', 'pdf_tag')) p
   ON s.work_id = p.work_id AND s.funder_id = p.funder_id
 LEFT ANTI JOIN openalex.works.fulltext_work_funders f
   ON s.work_id = f.work_id AND s.funder_id = f.funder_id
 LEFT ANTI JOIN distrusted_acronym_matches d
   ON s.work_id = d.work_id AND s.funder_id = d.funder_id
-WHERE s.source = 'pdf_sentence'
+WHERE s.source IN ('pdf_sentence', 'pdf_tag')
 GROUP BY s.work_id, s.all_sections, s.funder_id;
 
 -- COMMAND ----------
 
 -- A run with far more texts to check than a day's PDFs give (a re-parse campaign let into the window) stops here, before
--- it spends: it needs a priced backfill instead (#2712 work/). The checkpoint does not advance.
+-- it spends: it needs a priced backfill instead (#2712 work/). The checkpoint does not advance. The finder's tag texts (works
+-- with a new link from a GROBID tag the keep list lacks; ~8K a night expected from Fri 4 Dec's window) have their own fuses:
+-- over 30,000 texts, or over $10 at Haiku 5.5's list price ($0.10 per million input tokens, ~3 characters a token with the
+-- prompt's ~3,000; $0.50 per million output tokens, ~400 a text with its thinking). ai_query bills bulk passes several times
+-- list (#2858), so $10 at list is the night's ceiling, not its bill.
 SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
   THEN raise_error(concat('oxjob #2712: ', count(DISTINCT work_id, all_sections),
     ' funding-sentence texts to check in one run (limit 200,000); run them as a priced backfill'))
+  WHEN count(DISTINCT CASE WHEN src = 'pdf_tag' THEN concat(work_id, all_sections) END) > 30000
+  THEN raise_error(concat('oxjob #2373: ', count(DISTINCT CASE WHEN src = 'pdf_tag' THEN concat(work_id, all_sections) END),
+    ' funder-tag texts to check in one run (limit 30,000); run them as a priced backfill'))
+  WHEN max(t.list_dollars) > 10
+  THEN raise_error(concat('oxjob #2373: the funder-tag checks would cost $', round(max(t.list_dollars), 2),
+    ' at list price in one run (limit 10); run them as a priced backfill'))
   END AS volume_check
-FROM openalex.pdf.pdf_sentence_candidates_run;
+FROM openalex.pdf.pdf_sentence_candidates_run
+CROSS JOIN (
+  SELECT coalesce(sum((length(all_sections) + 3000) / 3 * 0.10 / 1000000 + 400 * 0.50 / 1000000), 0) AS list_dollars
+  FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_tag')
+) t;
 
 -- COMMAND ----------
 
@@ -762,28 +844,48 @@ WITH numbered AS (
   FROM openalex.pdf.pdf_sentence_candidates_run
 ),
 texts AS (
-  SELECT work_id, all_sections,
+  SELECT work_id, all_sections, first(src) AS src,
     array_join(transform(array_sort(collect_list(named_struct('n', n, 'line',
       concat(n, ': ', display_name, ' [', array_join(aliases, '; '), ']')))), x -> x.line), '\n') AS orgs
   FROM numbered
   GROUP BY work_id, all_sections
 ),
 prompts AS (
-  SELECT t.work_id, t.all_sections,
+  SELECT t.work_id, t.all_sections, t.src,
     concat(
-      'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding statement; each is cut to start at its funding verb. A name matcher then linked organisation records to words in them. Decide for each linked organisation whether the text says it gave money (a grant, award, contract, fellowship, scholarship or other funding) for THIS work, or for an author''s work on it.\n\n',
-      'Answer no when: the organisation is only an affiliation or address; the host or location of a funded programme, centre, lab, fellowship or project; a grant''s recipient or a contract''s contractor or partner; a facility or survey whose own sponsors are named; a funder of another funder ("X, which is funded by Y": Y is no); a person''s or a group''s help, permission or data without money; a conflict-of-interest or disclosure of company ties; a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). Answer yes when the text names the organisation, or a programme, fund or agency of it, as paying for this work.\n\n',
+      CASE WHEN t.src = 'pdf_tag'
+        THEN 'Below are the funding statement, acknowledgements and funder list of a scholarly PDF. A name matcher linked organisation records to organisations named there. '
+        ELSE 'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding statement; each is cut to start at its funding verb. A name matcher then linked organisation records to words in them. ' END,
+      CASE WHEN st.help_counts
+        THEN 'Decide for each linked organisation whether the text says it supported THIS work, or an author''s work on it: with money (a grant, award, contract, fellowship, scholarship or other funding), or, when the acknowledgements thank it, with data, access, facilities, equipment, samples or other in-kind help.\n\n'
+        ELSE 'Decide for each linked organisation whether the text says it gave money (a grant, award, contract, fellowship, scholarship or other funding) for THIS work, or for an author''s work on it.\n\n' END,
+      'Answer no when: the organisation is only an affiliation or address; the host or location of a funded programme, centre, lab, fellowship or project; a grant''s recipient or a contract''s contractor or partner; ',
+      CASE WHEN st.help_counts
+        THEN 'the sponsors of a facility, survey, cohort or data source the text names (the facility or source itself counts; its sponsors do not); '
+        ELSE 'a facility or survey whose own sponsors are named; ' END,
+      'a funder of another funder ("X, which is funded by Y": Y is no); ',
+      CASE WHEN st.help_counts THEN '' ELSE 'a person''s or a group''s help, permission or data without money; ' END,
+      'a conflict-of-interest, competing-interest or financial disclosure, or a disclosure of company ties; a disclaimer that the work is not the organisation''s view or responsibility ("does not necessarily represent the official views of the National Institutes of Health": the NIH is no there, though a grant from it named elsewhere in the text is yes); a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). ',
+      CASE WHEN st.help_counts
+        THEN 'Answer yes when the text names the organisation, or a programme, fund or agency of it, as paying for this work or as thanked for supporting it.\n\n'
+        ELSE 'Answer yes when the text names the organisation, or a programme, fund or agency of it, as paying for this work.\n\n' END,
       'This work''s title: ', coalesce(w.title, '(unknown)'), '\n\n',
       'Text:\n<<<', t.all_sections, '>>>\n\n',
       'Linked organisations (number: record name [the words matched]):\n', t.orgs,
       '\n\nAnswer with one line per number and nothing else, in the form "1: yes" or "1: no".'
     ) AS prompt
   FROM texts t
+  CROSS JOIN step3c_settings st
   LEFT JOIN openalex.works.openalex_works w ON w.id = t.work_id
 ),
 answered AS (
+  -- the sentence texts keep #2712's model; the finder's tag texts go to Haiku (cos-1203, 4 Dec: ai_query until #2914 moves
+  -- the funder jobs to per-token calls)
   SELECT work_id, all_sections, ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out
-  FROM prompts
+  FROM prompts WHERE src = 'pdf_sentence'
+  UNION ALL
+  SELECT work_id, all_sections, ai_query('databricks-claude-haiku-5-5', prompt, failOnError => false) AS out
+  FROM prompts WHERE src = 'pdf_tag'
 )
 SELECT c.work_id, c.funder_id, c.all_sections, a.out.result AS answer, a.out.errorMessage AS error,
   lower(regexp_extract(a.out.result, concat('(?im)^\\W*', c.n, '\\W*[:.)-]\\W*(yes|no)\\b'), 1)) AS verdict,
@@ -812,16 +914,20 @@ FROM openalex.pdf.pdf_sentence_checks_run;
 
 -- COMMAND ----------
 
--- Only checked-and-yes sentence rows stay.
+-- Only checked-and-yes sentence and tag rows stay.
 MERGE INTO openalex.pdf.funder_matches_staging t
 USING (
-  SELECT DISTINCT work_id, funder_id, all_sections FROM openalex.pdf.funder_matches_staging WHERE source = 'pdf_sentence'
+  SELECT DISTINCT work_id, funder_id, all_sections, source FROM openalex.pdf.funder_matches_staging
+  WHERE source IN ('pdf_sentence', 'pdf_tag')
   EXCEPT
-  SELECT work_id, funder_id, all_sections FROM openalex.pdf.pdf_sentence_checks_run WHERE verdict = 'yes'
+  SELECT c.work_id, c.funder_id, c.all_sections, s.source FROM openalex.pdf.pdf_sentence_checks_run c
+  JOIN (SELECT DISTINCT work_id, funder_id, all_sections, source FROM openalex.pdf.funder_matches_staging
+        WHERE source IN ('pdf_sentence', 'pdf_tag')) s
+    ON s.work_id = c.work_id AND s.funder_id = c.funder_id AND s.all_sections = c.all_sections
+  WHERE c.verdict = 'yes'
 ) r
-ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.all_sections = r.all_sections AND t.source = 'pdf_sentence'
+ON t.work_id = r.work_id AND t.funder_id = r.funder_id AND t.all_sections = r.all_sections AND t.source = r.source
 WHEN MATCHED THEN DELETE;
-
 -- COMMAND ----------
 
 -- Step 4a (oxjob #2215): log the pairs step 4 is about to add that only a landing page gave (no PDF in this run
@@ -840,31 +946,47 @@ WHERE s.source = 'landing_page';
 
 -- COMMAND ----------
 
--- Step 4b (oxjob #2712): log the pairs step 4 is about to add that only a PDF's funding sentences gave (no PDF section
--- and no landing page in this run matched the same pair), so they can be removed by work_id + funder_id. Its
--- exclusions are step 4's: change both.
+-- Step 4b (oxjob #2712): log the pairs step 4 is about to add that only a PDF's funding sentences (or, #2373's finder, only a
+-- GROBID funder tag the keep list lacks) gave (no PDF section match and no landing page in this run matched the same pair),
+-- so they can be removed by work_id + funder_id. Its exclusions are step 4's: change both.
 INSERT INTO openalex.pdf.pdf_sentence_funder_rows
 SELECT DISTINCT 'funder' AS kind, s.work_id, s.funder_id, CAST(NULL AS STRING) AS funder_award_id, now() AS logged_at
 FROM openalex.pdf.funder_matches_staging s
-LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging WHERE source <> 'pdf_sentence') p
+LEFT ANTI JOIN (SELECT DISTINCT work_id, funder_id FROM openalex.pdf.funder_matches_staging
+                WHERE source NOT IN ('pdf_sentence', 'pdf_tag')) p
   ON s.work_id = p.work_id AND s.funder_id = p.funder_id
 LEFT ANTI JOIN openalex.works.fulltext_work_funders f
   ON s.work_id = f.work_id AND s.funder_id = f.funder_id
 LEFT ANTI JOIN distrusted_acronym_matches d
   ON s.work_id = d.work_id AND s.funder_id = d.funder_id
-WHERE s.source = 'pdf_sentence';
+WHERE s.source IN ('pdf_sentence', 'pdf_tag');
 
 -- COMMAND ----------
 
 -- Step 4: INSERT work-funder pairs (DISTINCT, oxjob #2215: a work's PDF and landing page can match the same alias in
 -- one run; the staging rows then differ only in all_sections and source). Step 4a logs with the same exclusions.
+-- A row from a GROBID tag the keep list lacks (#2373's finder) is written under its funder's own keep-list name, since End 2
+-- End serves a paper-text row only while its funder_name is on the keep list (nightly_grants/lib/funding_links.py): the
+-- record's display name when the list holds it, else its longest name with a lower-case letter (ties: the greatest name). Step 3a
+-- links a tag only to a funder with a keep-list name; the WHERE keeps a nameless row out if the list changes during the run.
 INSERT INTO openalex.works.fulltext_work_funders
-SELECT DISTINCT s.work_id, s.funder_name, s.funder_display_name, s.funder_id, s.ror_id, s.doi
+WITH kn AS (
+  SELECT CAST(regexp_extract(k.id, 'F(\\d+)', 1) AS BIGINT) AS fid,
+    max_by(k.name, named_struct('display', coalesce(k.name = fa.display_name, false), 'lower', k.name RLIKE '[a-z]',
+      'len', length(k.name), 'name', k.name)) AS name
+  FROM openalex.common.funder_names_keep k
+  LEFT JOIN openalex.funders.funders_api fa ON fa.id = CAST(regexp_extract(k.id, 'F(\\d+)', 1) AS BIGINT)
+  GROUP BY 1
+)
+SELECT DISTINCT s.work_id, CASE WHEN s.source = 'pdf_tag' THEN kn.name ELSE s.funder_name END AS funder_name,
+  s.funder_display_name, s.funder_id, s.ror_id, s.doi
 FROM openalex.pdf.funder_matches_staging s
+LEFT JOIN kn ON kn.fid = s.funder_id_numeric
 LEFT ANTI JOIN openalex.works.fulltext_work_funders f
   ON s.work_id = f.work_id AND s.funder_id = f.funder_id
 LEFT ANTI JOIN distrusted_acronym_matches d
-  ON s.work_id = d.work_id AND s.funder_id = d.funder_id;
+  ON s.work_id = d.work_id AND s.funder_id = d.funder_id
+WHERE s.source <> 'pdf_tag' OR kn.name IS NOT NULL;
 
 -- COMMAND ----------
 
@@ -1227,18 +1349,20 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- COMMAND ----------
 
--- Step 5d (oxjob #2712): log the award rows step 5b just added that only a PDF's funding sentences gave.
+-- Step 5d (oxjob #2712): log the award rows step 5b just added that only a PDF's funding sentences (or, #2373's finder, only
+-- a GROBID funder tag the keep list lacks) gave.
 INSERT INTO openalex.pdf.pdf_sentence_funder_rows
 SELECT DISTINCT 'award' AS kind, g.paper_id, CAST(g.funder_id AS STRING), g.funder_award_id, now() AS logged_at
 FROM openalex.pdf.grobid_award_matches g
 JOIN (
   SELECT DISTINCT work_id, funder_id, funder_award_id, all_sections FROM openalex.pdf.award_matches_staging
-  WHERE source = 'pdf_sentence'
+  WHERE source IN ('pdf_sentence', 'pdf_tag')
 ) m
   ON g.paper_id = m.work_id AND g.funder_id = m.funder_id AND g.funder_award_id = m.funder_award_id
   AND g.funding_sections = m.all_sections
 LEFT ANTI JOIN (
-  SELECT DISTINCT work_id, funder_id, funder_award_id FROM openalex.pdf.award_matches_staging WHERE source <> 'pdf_sentence'
+  SELECT DISTINCT work_id, funder_id, funder_award_id FROM openalex.pdf.award_matches_staging
+  WHERE source NOT IN ('pdf_sentence', 'pdf_tag')
 ) p
   ON g.paper_id = p.work_id AND g.funder_id = p.funder_id AND g.funder_award_id = p.funder_award_id
 WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_checkpoint);

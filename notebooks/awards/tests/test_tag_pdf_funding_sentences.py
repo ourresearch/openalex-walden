@@ -187,14 +187,15 @@ def test_step_3_guard_applies_to_funding_sentences_only():
 
 def test_step_3c_checks_each_text_and_keeps_only_yes():
     cands = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run AS'))
-    assert "WHERE s.source = 'pdf_sentence'" in cands and 'LEFT ANTI JOIN openalex.works.fulltext_work_funders f' in cands
+    assert "WHERE s.source IN ('pdf_sentence', 'pdf_tag')" in cands and 'LEFT ANTI JOIN openalex.works.fulltext_work_funders f' in cands
     assert 'GROUP BY s.work_id, s.all_sections, s.funder_id' in cands
     check = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
     assert "ai_query('databricks-claude-sonnet-5-5'" in check and 'failOnError => false' in check
     assert 'a.all_sections = c.all_sections' in check
     assert 'raise_error' in code(cell('volume_check')) and 'raise_error' in code(cell('verdict_check'))
     drop = code(cell('MERGE INTO openalex.pdf.funder_matches_staging t'))
-    assert "EXCEPT" in drop and "WHERE verdict = 'yes'" in drop and "t.source = 'pdf_sentence'" in drop
+    assert "EXCEPT" in drop and "WHERE c.verdict = 'yes'" in drop and "t.source = r.source" in drop
+    assert "WHERE source IN ('pdf_sentence', 'pdf_tag')" in drop   # the sentence rows and the finder's tag rows
     assert 't.all_sections = r.all_sections' in drop
     # the check runs before step 4 inserts and step 5 matches awards
     assert SQL.index('MERGE INTO openalex.pdf.funder_matches_staging t') < SQL.index(
@@ -207,6 +208,6 @@ def test_sentence_only_rows_are_logged_and_a_sentence_counts_as_a_pdf_for_landin
     assert "WHERE source <> 'landing_page') p" in step4a
     step4b = code(cell('Step 4b (oxjob #2712)'))
     assert 'INSERT INTO openalex.pdf.pdf_sentence_funder_rows' in step4b
-    assert "WHERE source <> 'pdf_sentence') p" in step4b and "WHERE s.source = 'pdf_sentence'" in step4b
+    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_tag')) p" in step4b and "WHERE s.source IN ('pdf_sentence', 'pdf_tag')" in step4b
     step5d = code(cell('Step 5d (oxjob #2712)'))
-    assert "WHERE source = 'pdf_sentence'" in step5d and "WHERE source <> 'pdf_sentence'" in step5d
+    assert "WHERE source IN ('pdf_sentence', 'pdf_tag')" in step5d and "WHERE source NOT IN ('pdf_sentence', 'pdf_tag')" in step5d

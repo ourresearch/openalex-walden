@@ -63,8 +63,10 @@ def test_the_keep_list_finds_strings_and_names_only_what_the_matcher_leaves_unde
     """The funder of a link is the matcher's whenever it decides the string; the list's pair stays only when it does not."""
     # read where step 3 turns its strings into patterns, and where a claim the matcher did not decide keeps the list's pair
     reads = [i for i, c in enumerate(CELLS) if 'openalex.common.funder_names_keep' in code(c)]
+    # and (the finder, 4 Dec) where step 4 writes a GROBID tag's link under its funder's own keep-list name
     assert reads == [statement_index(f'CREATE OR REPLACE TABLE {STAGING} AS\nWITH funder_regexes AS'),
-                     statement_index(f'LEFT JOIN {RESOLUTION} r')], reads
+                     statement_index(f'LEFT JOIN {RESOLUTION} r'),
+                     statement_index('INSERT INTO openalex.works.fulltext_work_funders\nWITH kn AS')], reads
     rebuild = squash(cell(f'INSERT OVERWRITE {STAGING}\nSELECT DISTINCT w.work_id'))
     assert f'FROM {QUEUE} w' in rebuild
     assert "concat('https://openalex.org/F', w.decided_funder_id) AS funder_id, w.decided_funder_id AS funder_id_numeric" in rebuild
@@ -109,18 +111,22 @@ def test_the_decision_is_the_readers_and_waits_for_an_answer():
     decide = squash(cell(f'LEFT JOIN {RESOLUTION} r'))
     # link exactly when every other reader links (PubMed's leg reads the same table with the same test)
     # a pair moves to another funder only on evidence about this claim: a number owner or a claim verdict, never the name alone
-    assert ("r.funder_id IS NOT NULL AND r.hold_reason IS NULL AND r.resolution_path IN ('number owner', 'claim verdict') AS links"
-            ) in decide
+    # (a GROBID tag the keep list lacks has no list pair: it links to the served answer, and step 3c checks it)
+    assert ("r.funder_id IS NOT NULL AND r.hold_reason IS NULL AND (r.resolution_path IN ('number owner', 'claim verdict') "
+            "OR (q.tag AND kf.fid IS NOT NULL)) AS links") in decide
     assert 'r.funder_id IS NOT NULL AND r.hold_reason IS NULL' in squash(code(PUBMED))
     # the list's pair leaves only when the matcher decides the string: another funder (link) or no funder (drop); unsure or
     # held keeps the list's pair; no stored answer yet waits, and keeps the list's pair after 14 days
     assert "WHEN a.links THEN 'link'" in decide
     # a drop too needs the claim's own evidence: a claim verdict of none / not_a_funder, or the reviewed country hold
+    # (a GROBID tag the keep list lacks: dropped once the matcher has answered it without a served funder)
     assert ("WHEN (a.resolution_path = 'claim verdict' AND a.matcher_status IN ('none', 'not_a_funder')) "
-            "OR a.hold_reason = 'country_ambiguous_alias' THEN 'drop'") in decide
+            "OR a.hold_reason = 'country_ambiguous_alias' OR (a.tag AND a.matcher_status IS NOT NULL) THEN 'drop'") in decide
     assert "WHEN a.funder_id IS NOT NULL AND a.hold_reason IS NULL THEN 'keep'" in decide
-    assert ("WHEN (a.answered IS NULL OR a.matcher_status IS NULL) AND a.found_at >= cp.run_cutoff - INTERVAL 14 DAYS "
-            "THEN CAST(NULL AS STRING) ELSE 'keep'") in decide
+    # an answer is still coming (no final row, or no status with no hold or the matcher's own 'awaiting_matcher'); a rule hold is final
+    assert ("WHEN (a.answered IS NULL OR (a.matcher_status IS NULL AND (a.hold_reason IS NULL OR a.hold_reason = 'awaiting_matcher'))) "
+            "AND a.found_at >= cp.run_cutoff - CASE WHEN a.tag THEN INTERVAL 3 DAYS ELSE INTERVAL 14 DAYS END "
+            "THEN CAST(NULL AS STRING) WHEN a.tag THEN 'drop' ELSE 'keep'") in decide
     assert 'CASE WHEN a.links THEN a.funder_id ELSE a.list_funder_id END AS funder_id' in decide   # 'keep': the list's funder
     assert "CAST(regexp_extract(k.id, 'F(\\\\d+)', 1) AS BIGINT) AS list_funder_id" in decide
     assert decide.index("THEN 'link'") < decide.index("THEN 'drop'") < decide.index("THEN 'keep'") < decide.index("ELSE 'keep'")
@@ -172,7 +178,7 @@ def test_writes_only_its_tables():
                       STAGING, 'openalex.pdf.award_matches_staging', 'openalex.pdf.pdf_sentence_candidates_run',
                       'openalex.pdf.pdf_sentence_checks_run', 'openalex.pdf.pdf_sentence_checks', QUEUE,
                       'openalex.pdf.award_number_candidates_run', 'openalex.pdf.award_number_checks_run',
-                      'openalex.pdf.award_number_checks'}, writes
+                      'openalex.pdf.award_number_checks', 'openalex.pdf.funder_sections_run'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 
 
@@ -219,7 +225,7 @@ def test_the_matcher_is_asked_about_the_name_as_printed():
     queued = squash(cell(f'MERGE INTO {QUEUE} w\nUSING (\n  WITH s AS'))
     assert 'LATERAL VIEW posexplode(split(t.all_sections,' in queued   # cut into sentences once
     assert 'LATERAL VIEW explode(regexp_extract_all(se.sentence, concat(' in queued   # every place, in its sentence
-    assert 'unplaced AS (' in queued and 'FROM (SELECT * FROM claims UNION ALL SELECT * FROM unplaced)' in queued   # never lost
+    assert 'unplaced AS (' in queued and 'FROM (SELECT * FROM claims UNION ALL SELECT * FROM unplaced UNION ALL SELECT * FROM tag_claims)' in queued   # never lost
     assert 'Foundation|Fund|Council|Institute|Society|Association|Agency|Trust|Academy|University' in queued
     assert 'Funding|Funded|Funds|Acknowledg' in queued
     rebuild = squash(cell(f'INSERT OVERWRITE {STAGING}\nSELECT DISTINCT w.work_id'))

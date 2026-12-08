@@ -29,7 +29,7 @@ def code(c):
 
 def test_step4_skips_the_distrusted_pairs():
     step4 = code(cell('INSERT INTO openalex.works.fulltext_work_funders'))
-    assert re.search(r'LEFT ANTI JOIN distrusted_acronym_matches d\s+ON s\.work_id = d\.work_id AND s\.funder_id = d\.funder_id;',
+    assert re.search(r'LEFT ANTI JOIN distrusted_acronym_matches d\s+ON s\.work_id = d\.work_id AND s\.funder_id = d\.funder_id(;|\s+WHERE)',
                      step4)
     # the view is built before step 4 and step 5 still matches award numbers for every staged pair
     assert SQL.index(VIEW) < SQL.index('INSERT INTO openalex.works.fulltext_work_funders')

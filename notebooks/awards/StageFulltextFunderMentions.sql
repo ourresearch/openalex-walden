@@ -54,8 +54,10 @@ WHERE c.decision IS NULL AND openalex.common.is_usable_award_id(n)
 
 -- COMMAND ----------
 
+-- A GROBID funder tag the keep list lacks (source 'pdf_tag', the tagger's finder) has no keep-list string inside it.
 INSERT INTO openalex.funders.funder_mention_context REPLACE WHERE source = 'fulltext'
-SELECT mention_id, 'fulltext' source, max(sentence) sentence, max(funder_name) list_string FROM openalex.pdf.funder_claims WHERE decision IS NULL
+SELECT mention_id, 'fulltext' source, max(sentence) sentence, max(CASE WHEN source <> 'pdf_tag' THEN funder_name END) list_string
+FROM openalex.pdf.funder_claims WHERE decision IS NULL
 GROUP BY mention_id
 
 -- COMMAND ----------
