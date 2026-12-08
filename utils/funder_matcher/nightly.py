@@ -6,7 +6,7 @@ authors' countries among the owners' countries (decide.context_key). Readers joi
 funder_name_key(name) and that context (READER_SQL).
 
 Queue: distinct printed names in `funder_mentions` (by their staged name_key) with no answer a reader would find, most mentions
-first, capped at max_names; or (queue_table) a given list of (qid, name, countries, rule_ids), for test sets. Per chunk: answer
+first, names found only as PDF tags last (tag_last), capped at max_names; or (queue_table) a given list of (qid, name, countries, rule_ids), for test sets. Per chunk: answer
 by rule where decide.route says so; embed only the names bound for the LLM, while budget remains; ask the LLM picker in batches
 until max_usd (estimated) or llm_deadline_min; MERGE. Names a budget or deadline cut, a failed embedding, and replies that failed
 or could not be read get no row and wait for the next night; after MAX_ATTEMPTS failed asks a name is stored as 'llm_failed'
@@ -55,7 +55,7 @@ class Tables:
     signature: str = "openalex.funders.funder_mention_signature"
     works: str = "openalex.works.openalex_works"
     # the claim verdicts (claims.py, its own job after Funder Names; final.py step 1d): one append-only table, and the tagger's
-    # queue for each claim's first night (found_at)
+    # queue for each claim's first night (found_at) and its source (the queue's tag_last)
     verdicts: str = "openalex.funders.funder_claim_verdicts"
     claims: str = "openalex.pdf.funder_claims"
     keep_list: str = "openalex.common.funder_names_keep"    # the keep list: a paper-text string's one fixed funder id
@@ -209,7 +209,8 @@ def embed_names(env, names):
 # ---------------------------------------------------------------------------------------------------------------------------
 
 def _group(ix, rows, holds=None, S=None, table=None):
-    """rows: dicts (nk, name, cc, n, ids: {funder_id: count}, qid) -> one item per (name key, context key). Whether a name key is
+    """rows: dicts (nk, name, cc, n, ids: {funder_id: count}, qid, tag_only) -> one item per (name key, context key), in queue
+    order: items whose every row is tag_only last (TAG_LAST), then most mentions first, ties in the night's turn(). Whether a name key is
     keyed by country is decided once, from its most-mentioned spelling, so "MOE" and "Moe" can't give one key both a '*' answer
     and country answers (review finding 2)."""
     spell = defaultdict(Counter)
@@ -220,7 +221,9 @@ def _group(ix, rows, holds=None, S=None, table=None):
     for r in rows:
         ctx, oc = D.context_key(ix, rep[r["nk"]], r["cc"], holds, S, table)
         it = items.setdefault((r["nk"], ctx), {"name_key": r["nk"], "context_key": ctx, "owner_countries": oc, "mode_name": rep[r["nk"]],
-                                              "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": [], "ls": Counter()})
+                                              "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": [], "ls": Counter(),
+                                              "tag_only": True})
+        it["tag_only"] = it["tag_only"] and bool(r.get("tag_only"))
         it["spell"][r["name"]] += r["n"]
         if r.get("ls"):
             it["ls"][r["ls"]] += r["n"]
@@ -237,7 +240,14 @@ def _group(ix, rows, holds=None, S=None, table=None):
         it["also"] = it["ls"].most_common(1)[0][0] if it["ls"] else None     # the commonest list string (paper text only)
         out.append(it)
     day = night()
-    return sorted(out, key=lambda x: (-x["mentions"], turn(day, x["name_key"]), x["name_key"], x["context_key"]))
+    return sorted(out, key=lambda x: (x["tag_only"], -x["mentions"], turn(day, x["name_key"]), x["name_key"], x["context_key"]))
+
+
+# A name found only as a PDF tag (openalex.pdf.funder_claims source 'pdf_tag', pdf-leg's finder) is asked after every other name:
+# ~20K new tag names a night, 86% of their links from names already answered (pdf-leg, 4 Dec), so they must not take the turns
+# of Crossref, DataCite, PubMed and paper-text names. Staging writes every claim as source 'fulltext', so the flag is read from
+# the claims table by mention id.
+TAG_LAST = "pdf_tag"
 
 
 def night():
@@ -269,8 +279,9 @@ def _drop_done(env, target, items):
 
 
 def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None):
-    """Printed names in the mentions table with no answer a reader would find, most mentions first, ties in the night's turn(). Answered (name, countries)
-    groups are dropped in SQL before the limit, so answered names never crowd out new ones (review finding 1)."""
+    """Printed names in the mentions table with no answer a reader would find, names found only as PDF tags last, most mentions
+    first, ties in the night's turn(). Answered (name, countries) groups are dropped in SQL before the limit, so answered names
+    never crowd out new ones (review finding 1), and tag-only groups sort last there too, so they never fill the limit."""
     S = S or D.Settings()
     cols = {r["col_name"] for r in env.sql(f"DESCRIBE {T.rules}") if r.get("col_name") and not r["col_name"].startswith("#")}
     weak = "res.resolution_path = 'acronym and country'" if "resolution_path" in cols and not S.acronym_and_country else "false"
@@ -284,14 +295,18 @@ def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None)
         r["col_name"] for r in env.sql(f"DESCRIBE {T.context}") if r.get("col_name")}
     ls, ls_join = (("nullif(trim(x.list_string), '')", f"LEFT JOIN {T.context} x ON x.mention_id = f.mention_id") if has_ls
                    else ("CAST(NULL AS STRING)", ""))
+    has_tag = env.exists(T.claims) and "source" in {r["col_name"] for r in env.sql(f"DESCRIBE {T.claims}") if r.get("col_name")}
+    tg, tg_join = (("tg.mention_id IS NOT NULL", f"LEFT JOIN (SELECT DISTINCT mention_id FROM {T.claims} WHERE source = '{TAG_LAST}') tg "
+                    "ON tg.mention_id = f.mention_id") if has_tag else ("false", ""))
     groups = env.sql(f"""
-WITH m AS (SELECT f.work_id, trim(f.funder_name) nm, f.name_key nk, {ls} ls FROM {T.mentions} f {ls_join}
+WITH m AS (SELECT f.work_id, trim(f.funder_name) nm, f.name_key nk, {ls} ls, {tg} t FROM {T.mentions} f {ls_join} {tg_join}
            WHERE f.funder_name IS NOT NULL AND trim(f.funder_name) <> '' AND f.name_key IS NOT NULL AND f.name_key <> ''),
 wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
        JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
-j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
-g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls FROM j GROUP BY k, cc)
-SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls FROM g {anti} ORDER BY g.n DESC, sha1(concat('{night()}|', g.nk)), g.k, g.cc LIMIT {int(max_names) * 3}""")
+j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls, m.t FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
+g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls, bool_and(t) tag_only FROM j GROUP BY k, cc)
+SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls, g.tag_only FROM g {anti}
+ORDER BY g.tag_only, g.n DESC, sha1(concat('{night()}|', g.nk)), g.k, g.cc LIMIT {int(max_names) * 3}""")
     if not groups:
         return []
     env.temp_view("fm_queue_keys", [(g["k"], list(g["cc"] or [])) for g in groups], "k STRING, cc ARRAY<STRING>")
@@ -306,7 +321,7 @@ JOIN {T.rules} res ON res.mention_id = j.mention_id
 LATERAL VIEW explode(filter(array({rule}), v -> v IS NOT NULL)) e AS x GROUP BY 1, 2, 3"""):
         ids[(r["k"], tuple(r["cc"] or ()))][int(r["fid"])] = int(r["c"])
     rows = [{"nk": g["nk"], "name": g["nm"], "cc": list(g["cc"] or []), "n": int(g["n"]), "ids": ids.get((g["k"], tuple(g["cc"] or ())), {}),
-             "ls": g.get("ls")} for g in groups]
+             "ls": g.get("ls"), "tag_only": bool(g.get("tag_only"))} for g in groups]
     return _drop_done(env, target, _group(ix, rows, holds, S, table))[:int(max_names)]
 
 

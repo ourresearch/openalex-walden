@@ -74,6 +74,19 @@ def test_queue_ties_take_turns(ix, monkeypatch):
     assert {a[1], b[1]} != {"unknown body a"}
 
 
+def test_queue_tag_only_names_go_last(ix, monkeypatch):
+    """A name found only as a PDF tag (pdf-leg's finder) waits behind every other name, however many tags it has; a name with
+    one other mention keeps its place; within each half the order is as before (most mentions, then the night's turn)."""
+    monkeypatch.setattr(N, "night", lambda: "2026-12-08")
+    rows = [{"nk": "tag body", "name": "Tag Body", "cc": [], "n": 50, "ids": {}, "tag_only": True},
+            {"nk": "other tag body", "name": "Other Tag Body", "cc": [], "n": 2, "ids": {}, "tag_only": True},
+            {"nk": "mixed body", "name": "Mixed Body", "cc": [], "n": 3, "ids": {}, "tag_only": True},
+            {"nk": "mixed body", "name": "MIXED BODY", "cc": [], "n": 1, "ids": {}, "tag_only": False},
+            {"nk": "crossref body", "name": "Crossref Body", "cc": [], "n": 1, "ids": {}}]
+    got = [(i["name_key"], i["tag_only"]) for i in N._group(ix, rows)]
+    assert got == [("mixed body", False), ("crossref body", False), ("tag body", True), ("other tag body", True)]
+
+
 def test_route_and_switches(ix):
     S = D.Settings()
     holds = {K.name_key("German Research Foundation"): "predecessor_programme_scope"}
