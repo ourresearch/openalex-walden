@@ -37,7 +37,7 @@ dbutils.widgets.text("reembed_cap", "0")            # re-embedded works per nigh
                                                     # vector graded 1.96 vs 1.99 for the list they have (diff -0.02, 95% -0.09 to
                                                     # +0.04): every list would change and re-stamp for no measurable gain
 dbutils.widgets.text("max_queries", "3000000")      # guardrail: refuse an absurd night before scanning (cap_queries: a cap)
-dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take the newest max_queries new works (highest ids) and
+dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take max_queries new works (with an abstract first, then newest) and
                                                     # leave the rest for the next run, instead of refusing. The job passes true:
                                                     # the in-run task must end in time, and the 15:00 UTC run refused night 12-06's
                                                     # 3.26M-work bulk night outright (3,260,001 > 3M) and then every night after it
@@ -56,7 +56,9 @@ assert MODE in ("write", "dry_run"), MODE
 REEMBED_CAP = int(dbutils.widgets.get("reembed_cap"))
 MAX_QUERIES = int(dbutils.widgets.get("max_queries"))
 CAP_QUERIES = dbutils.widgets.get("cap_queries").strip() == "true"
-NEW_CAP = f"ORDER BY ev.work_id DESC LIMIT {MAX_QUERIES}" if CAP_QUERIES else ""
+# oxjob #2937: under the cap, works with an abstract go first, then the newest. Night 12-08 (1,222,318 new works, cap 750K)
+# took the newest ids, mostly title-only records, and left 280,877 of 442,858 new works with an abstract for the next run.
+NEW_CAP = f"ORDER BY COALESCE(w.has_abstract, false) DESC, ev.work_id DESC LIMIT {MAX_QUERIES}" if CAP_QUERIES else ""
 NPROBE = int(dbutils.widgets.get("nprobe"))
 N_EXACT = int(dbutils.widgets.get("exact_sample"))
 MIN_RECALL = float(dbutils.widgets.get("min_recall"))
@@ -159,7 +161,7 @@ NQ = sum(cnt.values())
 stats.update({"n_new": cnt.get("new", 0), "n_reembed": cnt.get("reembed", 0), "n_check": cnt.get("check", 0), "n_queries": NQ})
 step(f"queries: {NQ:,} ({cnt})")
 if CAP_QUERIES and cnt.get("new", 0) >= MAX_QUERIES:
-    step(f"capped at the newest {MAX_QUERIES:,} new works; the rest wait for the next run")
+    step(f"capped at {MAX_QUERIES:,} new works (with an abstract first, then newest); the rest wait for the next run")
 if not CAP_QUERIES and NQ > MAX_QUERIES:
     raise RuntimeError(f"{NQ:,} queries > max_queries={MAX_QUERIES:,}: refusing unattended; re-run with a larger max_queries if intended")
 
