@@ -757,3 +757,64 @@ def test_reask_new_names_behaviour():
     left = sorted(con.execute('SELECT name_key, context_key, decider FROM dev_funder_name_answers').fetchall())
     assert left == [('not tonight', '*', 'none'), ('reviewed', '*', 'held_reviewed'), ('sentence', 's:abc', 'none'),
                     ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
+
+
+def test_reviewed_ror_mints_cell():
+    """oxjob #667: reviewed_ror_mints is a temp view of ROR records a person approved as funders of their own (ZD 27161: Global Water
+    Futures Observatories, ROR 028n22487, typed 'education', whose name holds every word of our Global Water Futures). It is built and
+    checked after the edits mirror and before upsert_sources, writes nothing, and each row is a well-formed ROR id with its review."""
+    i = cell('-- reviewed_ror_mints (oxjob #667)')
+    assert cell('-- registry_edits:') < i < cell('-- upsert_sources') < cell('-- decide')
+    s = CELLS[i]
+    assert not registry_writes(s) and not WRITE.search(s)
+    assert 'CREATE OR REPLACE TEMP VIEW reviewed_ror_mints AS SELECT * FROM VALUES' in s and 'AS t(rid, reviewed);' in s
+    assert s.index('AS t(rid, reviewed);') < s.index('-- reviewed_ror_mints_check') < s.index('assert_true(')
+    rows = re.findall(r"^  \('([^']*)', '([^']*)'\)$", s, re.M)
+    assert rows and len({r for r, _ in rows}) == len(rows), rows
+    assert all(re.fullmatch(r'0[0-9a-z]{8}', r) and len(why) > 20 for r, why in rows), rows
+    assert ('028n22487' in dict(rows)) and ';' not in ''.join(why for _, why in rows)
+    assert "r.rid IN (SELECT rid FROM reviewed_ror_mints)" in CELLS[cell('-- upsert_sources')]
+
+
+def test_reviewed_mint_lifts_only_the_type_and_near_name_holds():
+    """oxjob #667: decide's CASE, transpiled to DuckDB on toy rows. A reviewed record that ROR does not type 'funder' mints, and so does
+    one with a near name; unreviewed, the same records are ignored or held as before. A reviewed record is still held by every other
+    rule (exact-name candidates, a withdrawn funder's name, an alternate name, no name or country, an id collision)."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    s = CELLS[cell('-- decide')]
+    assert "  LEFT JOIN reviewed_ror_mints rm ON rm.rid = r1.rid\n)" in s and 'rm.rid IS NOT NULL reviewed_mint' in s
+    assert "'reviewed_mint', reviewed_mint)) evidence" in s
+    case = s[s.index('    CASE\n'):s.index(' END action') + len(' END')]
+    assert case.count('rm.rid') == 2                                    # the type hold and the near-name hold, nothing else
+    assert "WHEN NOT r1.is_funder AND rm.rid IS NULL THEN 'IGNORE'" in case
+    assert "WHEN size(coalesce(rnn.ids, array())) > 0 AND rm.rid IS NULL THEN 'NO_ATTACH_NEAR_NAME'" in case
+    case = re.sub(r'--[^\n]*', '', case)
+    q = sqlglot.parse_one('SELECT ' + case + ' AS action FROM r1 LEFT JOIN g ON g.k = r1.k LEFT JOIN fn ON fn.k = r1.k '
+                          'LEFT JOIN rw ON rw.k = r1.k LEFT JOIN ra ON ra.k = r1.k LEFT JOIN rnn ON rnn.k = r1.k '
+                          'LEFT JOIN e ON e.k = r1.k LEFT JOIN rm ON rm.k = r1.k', read='spark').sql(dialect='duckdb')
+    con = duckdb.connect()
+
+    def action(is_funder=False, reviewed=False, cands=None, free=None, n_rors=None, withdrawn=None, alias=None, near=None,
+               name='Global Water Futures Observatories', country='CA', collision=False):
+        con.execute('CREATE OR REPLACE TABLE r1 AS SELECT 1 k, ?::BOOLEAN is_funder, ?::VARCHAR name, ?::VARCHAR country', [is_funder, name, country])
+        con.execute('CREATE OR REPLACE TABLE g AS SELECT 1 k, ?::BIGINT[] cands, ?::BIGINT[] cands_free', [cands, free])
+        con.execute('CREATE OR REPLACE TABLE fn AS SELECT 1 k, ?::BIGINT n_rors', [n_rors])
+        for t, v in (('rw', withdrawn), ('ra', alias), ('rnn', near)):
+            con.execute(f'CREATE OR REPLACE TABLE {t} AS SELECT 1 k, ?::BIGINT[] ids', [v])
+        con.execute('CREATE OR REPLACE TABLE e AS SELECT 1 k, ?::BIGINT funder_id', [7 if collision else None])
+        con.execute('CREATE OR REPLACE TABLE rm AS SELECT 1 k, ?::VARCHAR rid', ['028n22487' if reviewed else None])
+        return con.execute(q).fetchone()[0]
+
+    gwf = [4320336032]
+    assert action() == 'IGNORE' and action(reviewed=True) == 'MINT_ROR'                      # typed 'education' by ROR
+    assert action(near=gwf) == 'IGNORE' and action(near=gwf, reviewed=True) == 'MINT_ROR'    # ZD 27161's record
+    assert action(is_funder=True, near=gwf) == 'NO_ATTACH_NEAR_NAME' and action(is_funder=True, near=gwf, reviewed=True) == 'MINT_ROR'
+    assert action(is_funder=True) == 'MINT_ROR'                                              # unchanged: a funder-typed record mints
+    for held, want in ((dict(cands=[1, 2], free=[1, 2]), 'NO_ATTACH_NAME_MULTI_FUNDER'), (dict(cands=[1], free=[]), 'NO_ATTACH_FUNDER_HAS_OTHER_ROR'),
+                       (dict(cands=[1], free=[1], n_rors=2), 'NO_ATTACH_FUNDER_MULTI_ROR'), (dict(cands=[1], free=[1], n_rors=1), 'ATTACH_ROR'),
+                       (dict(withdrawn=[5]), 'NO_ATTACH_NAME_OF_WITHDRAWN'), (dict(alias=gwf), 'NO_ATTACH_ALIAS_ONLY_MATCH'),
+                       (dict(country=None), 'NO_ATTACH_MINT_INCOMPLETE'), (dict(name=None), 'NO_ATTACH_MINT_INCOMPLETE'),
+                       (dict(collision=True), 'NO_ATTACH_ID_COLLISION')):
+        assert action(reviewed=True, near=gwf, **held) == want, held
+        assert action(is_funder=True, **held) == want, held

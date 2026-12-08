@@ -28,6 +28,9 @@ reads that.
 **Funders (ROR becomes the funder registry).**
 - ROR is the only source of new funders. The job reads `openalex.institutions.ror`, mints or updates funders, and writes
   one `funder_decision` row per decision. Its last cell counts the night's decisions by source and action.
+- It mints only ROR records typed `funder`, and holds a record for a person when one of our funders has a near name. A
+  record a person has approved as a funder anyway goes in the `reviewed_ror_mints` list in `CreateOrUpdateFunders` (who
+  approved it, when, why). The job then mints it the next night, if no other hold applies (oxjob #667).
 - When funders merge, it moves the loser's rows onto the winner in the tables that hold funder ids.
 - Guards: nothing is written if the ROR copy looks short or undated. A night that would mint an unusual number of funders
   stops for a person.
