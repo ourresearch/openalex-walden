@@ -11,15 +11,16 @@ Data Source: https://open.canada.ca/data/en/dataset/c1b0f627-8c29-427c-ab73-3396
 Output: s3://openalex-ingest/awards/nserc/
 
 What this script does:
-1. Downloads NSERC award files for fiscal years 1991-2024
-2. Downloads Co-Applicants and Partners files for each year
+1. Downloads NSERC award files for fiscal years 1991-2025 (FY2010-2019 use NSERC's other file names)
+2. Downloads Co-Applicants and Partners files for each year; stops if any year is missing
 3. Combines all years into single dataframes per file type
-4. Deduplicates awards by ApplicationID (keeping most recent fiscal year)
+4. Keeps every fiscal-year row: NSERC publishes one row per award per fiscal year, and
+   notebooks/awards/CreateNSERCAwards sums them into one award per ApplicationID (oxjob #2587)
 5. Converts to parquet format
 6. Uploads to S3
 
 Output Files:
-- nserc_awards.parquet (~3M records)
+- nserc_awards.parquet (~746K fiscal-year rows, ~366K ApplicationIDs, FY1991-2025)
 - nserc_coapplicants.parquet
 - nserc_partners.parquet
 
@@ -92,7 +93,7 @@ if _sys_utf8.platform == "win32":
 
 # Fiscal years to download (NSERC has data from 1991 onwards)
 START_YEAR = 1991
-END_YEAR = 2024
+END_YEAR = 2025
 
 # S3 destination
 S3_BUCKET = "openalex-ingest"
@@ -101,19 +102,20 @@ S3_PREFIX = "awards/nserc"
 # Base URL for NSERC open data
 NSERC_BASE_URL = "https://www.nserc-crsng.gc.ca/opendata"
 
-# File types and their URL patterns
-# Pattern varies by year range
+# File types and their URL patterns, tried in order. The names vary by year range: FY2010-2019 are
+# nserc_grt_fyr{year}_award/_partner/_co_applicant.csv, and FY2025's co-applicants file is "Co-APP"
+# (the dataset's resource list: https://open.canada.ca/data/api/action/package_show?id=c1b0f627-8c29-427c-ab73-33968ad9176e).
 FILE_TYPES = {
     "awards": {
-        "url_pattern": "NSERC_FY{year}_Expenditures",
+        "url_patterns": ["NSERC_FY{year}_Expenditures", "nserc_grt_fyr{year}_award"],
         "output_name": "nserc_awards.parquet",
     },
     "coapplicants": {
-        "url_pattern": "NSERC_FY{year}_CO-APP",
+        "url_patterns": ["NSERC_FY{year}_CO-APP", "NSERC_FY{year}_Co-APP", "nserc_grt_fyr{year}_co_applicant"],
         "output_name": "nserc_coapplicants.parquet",
     },
     "partners": {
-        "url_pattern": "NSERC_FY{year}_PARTNER",
+        "url_patterns": ["NSERC_FY{year}_PARTNER", "nserc_grt_fyr{year}_partner"],
         "output_name": "nserc_partners.parquet",
     },
 }
@@ -128,6 +130,13 @@ if not SSL_VERIFY:
 # =============================================================================
 # Download Functions
 # =============================================================================
+
+def year_of_file(path) -> int:
+    """The fiscal year in an NSERC file name (NSERC_FY2023_..., nserc_grt_fyr2015_...)."""
+    import re
+    match = re.search(r"(?:FY|fyr)(\d{4})", Path(path).name, re.IGNORECASE)
+    return int(match.group(1)) if match else -1
+
 
 def download_file(url: str, output_path: Path, timeout: int = 120) -> bool:
     """
@@ -166,20 +175,19 @@ def download_year_file(year: int, file_type: str, output_dir: Path) -> Optional[
         Path to downloaded file, or None if download failed
     """
     config = FILE_TYPES[file_type]
-    base_name = config["url_pattern"].format(year=year)
+    for pattern in config["url_patterns"]:
+        base_name = pattern.format(year=year)
+        for ext in (".csv", ".xlsx"):
+            url = f"{NSERC_BASE_URL}/{base_name}{ext}"
+            output_path = output_dir / f"{base_name}{ext}"
 
-    # Try different extensions based on year
-    extensions = [".xlsx", ".csv"] if year >= 2024 else [".csv", ".xlsx"]
+            if output_path.exists():
+                return output_path
 
-    for ext in extensions:
-        url = f"{NSERC_BASE_URL}/{base_name}{ext}"
-        output_path = output_dir / f"{base_name}{ext}"
-
-        if output_path.exists():
-            return output_path
-
-        if download_file(url, output_path):
-            return output_path
+            if download_file(url, output_path):
+                return output_path
+            if output_path.exists():
+                output_path.unlink()  # don't leave a partial or error page behind
 
     return None
 
@@ -226,6 +234,17 @@ def download_all_files(output_dir: Path, max_workers: int = 5) -> dict[str, list
     for file_type, paths in downloaded.items():
         print(f"\nDownloaded {len(paths)} {file_type} files")
 
+    # A missing year would silently drop every award whose instalments sit in it (the January run lost
+    # FY1991-94, FY2010-19 and FY2024 this way, oxjob #2587), so stop instead.
+    # NSERC's own FY1992 co-applicants link is dead (404 on 7 Dec 2026), so a missing co-applicants file
+    # only warns.
+    missing = [(year, ft) for year, ft in tasks if not any(year_of_file(p) == year for p in downloaded[ft])]
+    if missing:
+        print(f"\n[WARN] Missing {len(missing)} files: {', '.join(f'FY{y} {ft}' for y, ft in sorted(missing))}")
+    if any(ft != "coapplicants" for _, ft in missing):
+        print("[ERROR] An awards or partners year is missing: stopping before anything is written.")
+        sys.exit(1)
+
     return downloaded
 
 
@@ -246,8 +265,9 @@ def read_data_file(path: Path) -> pd.DataFrame:
     if path.suffix.lower() == '.xlsx':
         return pd.read_excel(path, dtype=str)
     else:
-        # Try different encodings
-        for encoding in ['utf-8', 'utf-8-sig', 'latin-1', 'cp1252']:
+        # Try different encodings. utf-8-sig first: it also reads plain UTF-8, and plain 'utf-8' would keep
+        # the byte-order mark in the first header ('\ufeffapplicationid'), losing every row's ApplicationID.
+        for encoding in ['utf-8-sig', 'cp1252', 'latin-1']:
             try:
                 return pd.read_csv(path, dtype=str, encoding=encoding)
             except UnicodeDecodeError:
@@ -266,6 +286,8 @@ def clean_column_names(df: pd.DataFrame) -> pd.DataFrame:
         DataFrame with cleaned column names
     """
     df.columns = (df.columns
+                  .str.replace('\ufeff', '')
+                  .str.replace('"', '')
                   .str.strip()
                   .str.lower()
                   .str.replace(' ', '_')
@@ -297,14 +319,31 @@ def combine_files(file_paths: list[Path], file_type: str, output_dir: Path) -> O
     print(f"{'='*60}")
 
     dfs = []
-    for path in sorted(file_paths):
+    for path in sorted(file_paths, key=year_of_file):
         print(f"  [READ] {path.name}")
         try:
             df = read_data_file(path)
             df = clean_column_names(df)
-            dfs.append(df)
         except Exception as e:
             print(f"  [ERROR] Failed to read {path.name}: {e}")
+            sys.exit(1)
+        if "applicationid" not in df.columns:
+            print(f"  [ERROR] {path.name} has no ApplicationID column: {list(df.columns)[:5]}")
+            sys.exit(1)
+        df["applicationid"] = df["applicationid"].str.strip()
+        # Every row carries its file's fiscal year: a blank fiscal year is filled from the file name, and
+        # a row that names another year stops the run.
+        file_year = str(year_of_file(path))
+        fy_col = "fiscalyear_exercice_financier"
+        if fy_col not in df.columns:
+            df[fy_col] = None
+        fy = df[fy_col].fillna("").astype(str).str.strip()
+        wrong = (fy != "") & (fy != file_year)
+        if wrong.any():
+            print(f"  [ERROR] {path.name}: {int(wrong.sum())} rows name a fiscal year other than {file_year}")
+            sys.exit(1)
+        df[fy_col] = file_year
+        dfs.append(df)
 
     if not dfs:
         return None
@@ -313,22 +352,10 @@ def combine_files(file_paths: list[Path], file_type: str, output_dir: Path) -> O
     combined = pd.concat(dfs, ignore_index=True)
     print(f"  Total records: {len(combined):,}")
 
-    # Deduplicate awards by applicationid, keeping most recent fiscal year
-    if file_type == "awards" and "applicationid" in combined.columns:
-        print(f"\n  [DEDUPE] Deduplicating by applicationid...")
-
-        # Convert fiscal year to numeric for sorting
-        fy_col = next((c for c in combined.columns if 'fiscalyear' in c or 'fiscal_year' in c), None)
-        if fy_col:
-            combined['_fy_numeric'] = pd.to_numeric(
-                combined[fy_col].astype(str).str.extract(r'(\d+)')[0],
-                errors='coerce'
-            )
-            combined = combined.sort_values('_fy_numeric', ascending=False)
-            combined = combined.drop(columns=['_fy_numeric'])
-
-        combined = combined.drop_duplicates(subset=['applicationid'], keep='first')
-        print(f"  Unique awards: {len(combined):,}")
+    # No dedupe: every fiscal-year row stays. CreateNSERCAwards sums an application's rows into one
+    # award (amount = every instalment published so far; dates span its first to last fiscal year).
+    if file_type == "awards":
+        print(f"  ApplicationIDs: {combined['applicationid'].nunique():,}")
 
     # Save to parquet
     output_name = FILE_TYPES[file_type]["output_name"]
@@ -440,11 +467,11 @@ def main():
     # Step 1: Download
     if args.skip_download:
         # Find existing files
-        downloaded = {ft: list(args.output_dir.glob(f"NSERC_FY*_{ft.upper()}*"))
-                      for ft in FILE_TYPES}
-        downloaded["awards"] = list(args.output_dir.glob("NSERC_FY*_Expenditures*"))
-        downloaded["coapplicants"] = list(args.output_dir.glob("NSERC_FY*_CO-APP*"))
-        downloaded["partners"] = list(args.output_dir.glob("NSERC_FY*_PARTNER*"))
+        downloaded = {
+            ft: sorted({p for pattern in config["url_patterns"]
+                        for p in args.output_dir.glob(pattern.replace("{year}", "*") + ".*")}, key=year_of_file)
+            for ft, config in FILE_TYPES.items()
+        }
     else:
         downloaded = download_all_files(args.output_dir)
 
