@@ -761,11 +761,13 @@ def _link_conservation(c, cls, a, gate):
     c.artifact(a + "applied", award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(cls)}", "target_id"))
     wm = award_relations.top_relation(c, r + "work_matches")   # producers on the award their links land on
     # equality joins only: an IN(a,b) join against 60M links runs as a near cross product (dev 10-01: timed out at 9,000 s)
-    c.artifact(a + "award_ids", f"""SELECT DISTINCT award_id FROM (SELECT {g.format('loser_id')} award_id FROM {r}{a}applied
-      UNION ALL SELECT {g.format('target_id')} FROM {r}{a}applied)""")
-    c.artifact(a + "links_before", f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
+    ids = award_relations.with_parts(c, f"""SELECT {g.format('loser_id')} award_id FROM {r}{a}applied
+      UNION ALL SELECT {g.format('target_id')} FROM {r}{a}applied""", r + a + "applied")   # and, with parts on, the targets' parts
+    c.artifact(a + "award_ids", f"SELECT DISTINCT award_id FROM ({ids})")
+    # parts: last night's link on a part (the first night with parts on) is read on its top-level award, where it is tonight
+    c.artifact(a + "links_before", award_relations.to_top(c, f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
       JOIN {r}{a}award_ids i ON i.award_id=w.award.id
-      LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id""")
+      LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id""", url="award_id"))
     c.artifact(a + "candidate_edges", f"""SELECT DISTINCT w.work_id,w.award.id award_id FROM {r}work_awards_candidate w
       JOIN {r}{a}award_ids i ON i.award_id=w.award.id""")
     c.zero(gate + "NO_LOSER_LINKS", f"SELECT e.* FROM {r}{a}candidate_edges e JOIN {r}{a}applied m ON e.award_id={g.format('m.loser_id')}")

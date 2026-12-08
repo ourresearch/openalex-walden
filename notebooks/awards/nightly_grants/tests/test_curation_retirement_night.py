@@ -13,8 +13,10 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "lib"))
+import funder_twin  # noqa: E402
 import nih_fold  # noqa: E402
 import registry_twin  # noqa: E402
+import title_lead_twin  # noqa: E402
 import uk_lineage  # noqa: E402
 
 duckdb = pytest.importorskip("duckdb")
@@ -152,18 +154,34 @@ def eu(c):
     nih_fold.link_conservation(c)
 
 
-PART_GATES = GATES + [(nih_fold.NIH_CLASS, nih, "NIH_MAPPED_LINKS_PRESERVED"), (nih_fold.EU_CLASS, eu, "EU_MAPPED_LINKS_PRESERVED")]
+def doi(c):
+    """DOI twins (registry_twin shape 2, every night): tonight's retirement as a doi_twins pair instead of a manifest row."""
+    c.counts["doi_twin_pairs"] = 1
+    c.db.execute(f"INSERT INTO retirement_sources SELECT old_id, canonical_id, '{registry_twin.DOI_TWIN_SOURCE}' FROM retirements_manifest")
+    registry_twin.link_conservation(c)
+
+
+PART_GATES = GATES + [(nih_fold.NIH_CLASS, nih, "NIH_MAPPED_LINKS_PRESERVED"), (nih_fold.EU_CLASS, eu, "EU_MAPPED_LINKS_PRESERVED"),
+                     (funder_twin.FUNDER_TWIN_CLASS, funder_twin.link_conservation, "FUNDER_TWIN_MAPPED_LINKS_PRESERVED"),
+                     (title_lead_twin.TITLE_LEAD_TWIN_CLASS, title_lead_twin.link_conservation, "TITLE_LEAD_TWIN_MAPPED_LINKS_PRESERVED"),
+                     (registry_twin.DOI_TWIN_SOURCE, doi, "DOI_TWIN_MAPPED_LINKS_PRESERVED")]
 APPLIED = {uk_lineage.LINEAGE_TWIN_CLASS: "uk_applied", registry_twin.REGISTRY_TWIN_CLASS: "rt_applied",
-           nih_fold.NIH_CLASS: "nih_applied", nih_fold.EU_CLASS: "eu_applied"}
+           nih_fold.NIH_CLASS: "nih_applied", nih_fold.EU_CLASS: "eu_applied", funder_twin.FUNDER_TWIN_CLASS: "ft_applied",
+           title_lead_twin.TITLE_LEAD_TWIN_CLASS: "tl_applied", registry_twin.DOI_TWIN_SOURCE: "dt_applied"}
 TARGET_GATE = {uk_lineage.LINEAGE_TWIN_CLASS: "UK_LINEAGE_TARGET_LINKS_PRESERVED", registry_twin.REGISTRY_TWIN_CLASS:
-               "REGISTRY_TWIN_TARGET_LINKS_PRESERVED", nih_fold.EU_CLASS: "EU_TARGET_LINKS_PRESERVED"}
+               "REGISTRY_TWIN_TARGET_LINKS_PRESERVED", nih_fold.EU_CLASS: "EU_TARGET_LINKS_PRESERVED",
+               funder_twin.FUNDER_TWIN_CLASS: "FUNDER_TWIN_TARGET_LINKS_PRESERVED",
+               title_lead_twin.TITLE_LEAD_TWIN_CLASS: "TITLE_LEAD_TWIN_TARGET_LINKS_PRESERVED",
+               registry_twin.DOI_TWIN_SOURCE: "DOI_TWIN_TARGET_LINKS_PRESERVED"}
+INTO = pytest.mark.parametrize("into", [TARGET, CENTRE], ids=["retires into the part", "retires into its centre"])
 
 
-def parts_night(evidence_class, tonight_links):
-    """night()'s retirement 100 -> 200, where 200 is a part of 300 (relations_roll_up, parts on). Last night (before parts were
-    on) paper 3 linked 200 itself; tonight's producers still name 200 on papers 2 and 3, and the links are served on 300."""
+def parts_night(evidence_class, tonight_links, into=TARGET):
+    """night()'s retirement 100 -> `into`: 200, a part of 300 (relations_roll_up, parts on), or 300 itself. Last night (before
+    parts were on) paper 3 linked 200 itself; tonight's producers still name 200 on papers 2 and 3, and the links are served on 300."""
     c = night(evidence_class, ("c1", "ADD", None), tonight_links)
     c.config = {"parts": {"roll_up_sources": ["nih_exporter_components"]}}
+    c.db.execute(f"UPDATE retirements_manifest SET canonical_id = {into}")
     c.db.execute(f"INSERT INTO live_work_awards VALUES ({TARGET_WORK}, {{'id': '{G}{TARGET}'}})")
     c.db.execute(f"INSERT INTO work_matches VALUES ({TARGET_WORK}, {TARGET}, 'matcher')")
     table(c.db, "relations_roll_up", "child_id BIGINT, parent_id BIGINT", [(TARGET, CENTRE)])
@@ -173,11 +191,12 @@ def parts_night(evidence_class, tonight_links):
 ON_CENTRE = [(PERSON_WORK, CENTRE), (COMPUTED_WORK, CENTRE), (TARGET_WORK, CENTRE)]
 
 
+@INTO
 @pytest.mark.parametrize("evidence_class,conserve,gate", PART_GATES)
-def test_parts_a_retirement_into_a_part_expects_its_links_on_the_top_level_award(evidence_class, conserve, gate):
+def test_parts_a_retirement_into_a_part_expects_its_links_on_the_top_level_award(evidence_class, conserve, gate, into):
     """Review F2: the loser's links and the target's own links are on the centre tonight, where work_awards puts a part's
     links; the gates expect them there instead of stopping the night."""
-    c = parts_night(evidence_class, ON_CENTRE)
+    c = parts_night(evidence_class, ON_CENTRE, into)
     conserve(c)
     assert c.checks[gate] and all(c.checks.values()), c.checks
     assert c.db.execute(f"SELECT loser_id, target_id FROM {APPLIED[evidence_class]}").fetchall() == [(LOSER, CENTRE)]
@@ -197,3 +216,36 @@ def test_parts_a_target_link_really_lost_from_the_top_level_award_still_stops_th
     c.db.execute(f"UPDATE live_work_awards SET award = {{'id': '{G}{CENTRE}'}} WHERE work_id = {TARGET_WORK}")   # on 300 last night
     with pytest.raises(RuntimeError, match=TARGET_GATE[evidence_class]):
         conserve(c)
+
+
+@INTO
+@pytest.mark.parametrize("evidence_class,conserve", [(cls, f) for cls, f, _ in PART_GATES if cls in TARGET_GATE])
+def test_parts_last_nights_link_on_a_part_lost_tonight_still_stops_the_night(evidence_class, conserve, into):
+    """Re-check residual: on the first night with parts on, last night's link on the part (paper 3 on 200) is the centre's link
+    tonight. Lost from the centre while a producer still makes it, it stops the night, as a lost target link does on main."""
+    c = parts_night(evidence_class, [(PERSON_WORK, CENTRE), (COMPUTED_WORK, CENTRE)], into)    # paper 3's link is gone
+    with pytest.raises(RuntimeError, match=TARGET_GATE[evidence_class]):
+        conserve(c)
+
+
+SIBLING, SIBLING_WORK = 201, 4    # another part of the centre 300
+
+
+@INTO
+@pytest.mark.parametrize("lost", [True, False], ids=["lost tonight", "on the centre tonight"])
+@pytest.mark.parametrize("evidence_class,conserve", [(cls, f) for cls, f, _ in PART_GATES if cls in TARGET_GATE])
+def test_parts_last_nights_link_on_a_sibling_part_is_guarded_on_the_centre(evidence_class, conserve, into, lost):
+    """Review 8 Dec F2: last night paper 4 linked 201, another part of the target's centre 300, and tonight its producer still
+    names 201, so the link belongs on 300. The gates read last night's links of every part of the centre (with_parts): lost
+    from 300, it stops the night; on 300, the night goes on."""
+    tonight = ON_CENTRE + ([] if lost else [(SIBLING_WORK, CENTRE)])
+    c = parts_night(evidence_class, tonight, into)
+    c.db.execute(f"INSERT INTO relations_roll_up VALUES ({SIBLING}, {CENTRE})")
+    c.db.execute(f"INSERT INTO live_work_awards VALUES ({SIBLING_WORK}, {{'id': '{G}{SIBLING}'}})")
+    c.db.execute(f"INSERT INTO work_matches VALUES ({SIBLING_WORK}, {SIBLING}, 'matcher')")
+    if lost:
+        with pytest.raises(RuntimeError, match=TARGET_GATE[evidence_class]):
+            conserve(c)
+    else:
+        conserve(c)
+        assert all(c.checks.values()), c.checks

@@ -77,9 +77,10 @@ def link_conservation(c):
     c.artifact('uk_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}", 'target_id'))
     # Last night's links, with each paper mapped to its surviving paper (the job moves links off merged papers the same night).
     # A link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs).
-    c.artifact('uk_links_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
+    # Parts: last night's link on a part (the first night with parts on) is read on its top-level award, where it is tonight.
+    c.artifact('uk_links_before', award_relations.to_top(c, f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
       LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id
-      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""")
+      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""", url='award_id'))
     c.artifact('uk_candidate_edges', f"SELECT DISTINCT work_id,award.id award_id FROM {r}work_awards_candidate")
     c.artifact('uk_links_expected', f"""SELECT DISTINCT work_id,award_id FROM (
         SELECT b.work_id,concat('https://openalex.org/G',m.target_id) award_id FROM {r}uk_links_before b JOIN {r}uk_applied m ON b.award_id=concat('https://openalex.org/G',m.loser_id)

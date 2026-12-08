@@ -66,6 +66,15 @@ def top_relation(c, rel, col="stable_id"):
     return f"({to_top(c, f'SELECT * FROM {rel}', col)})" if parts(c)[1] else rel
 
 
+def with_parts(c, urls, rel, col="target_id"):
+    """`urls` (a SELECT of award URLs) and, with parts on, the URL of every part whose top-level award is `rel`.`col`: last
+    night's links on those parts are on that award tonight, so a gate that reads last night's links by award reads theirs too.
+    Parts off: `urls` itself."""
+    if not parts(c)[1]:
+        return urls
+    return f"{urls}\n      UNION ALL SELECT {G.format('p.child_id')} FROM {rel} m JOIN {c.r}relations_roll_up p ON p.parent_id=m.{col}"
+
+
 def link_sql(c):
     if not parts(c)[0]:
         return LINK

@@ -189,11 +189,12 @@ def link_conservation(c):
     G = "concat('https://openalex.org/G',{})"
     c.artifact('ft_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(FUNDER_TWIN_CLASS)}", 'target_id'))   # a target that is a part: its top-level award
     # equality joins on the class's own award ids (an IN(a,b) join against every link runs as a near cross product)
-    c.artifact('ft_award_ids', f"""SELECT DISTINCT award_id FROM (SELECT {G.format('loser_id')} award_id FROM {r}ft_applied
-      UNION ALL SELECT {G.format('target_id')} FROM {r}ft_applied)""")
-    c.artifact('ft_links_all_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id
+    ids = award_relations.with_parts(c, f"""SELECT {G.format('loser_id')} award_id FROM {r}ft_applied
+      UNION ALL SELECT {G.format('target_id')} FROM {r}ft_applied""", r + 'ft_applied')   # and, with parts on, the targets' parts
+    c.artifact('ft_award_ids', f"SELECT DISTINCT award_id FROM ({ids})")
+    c.artifact('ft_links_all_before', award_relations.to_top(c, f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id
       FROM {c.outputs['work_awards']} w JOIN {r}ft_award_ids i ON i.award_id=w.award.id LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id
-      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""")   # as registry_twin: a person's add that no longer applies
+      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""", url='award_id'))   # as registry_twin: a person's add that no longer applies; parts on the top-level award
     c.artifact('ft_edges_all', f"""SELECT DISTINCT w.work_id,w.award.id award_id FROM {r}work_awards_candidate w
       JOIN {r}ft_award_ids i ON i.award_id=w.award.id""")
     registry_twin._conserve(c, 'ft', 'FUNDER_TWIN', strict=True, before='ft_links_all_before', edges='ft_edges_all')

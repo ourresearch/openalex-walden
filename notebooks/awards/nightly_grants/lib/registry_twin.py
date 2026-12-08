@@ -233,10 +233,11 @@ def link_conservation(c):
         return
     live = c.outputs['work_awards']
     # yesterday's served links (on surviving works) and tonight's candidate links: shared by both shapes
-    # a link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs)
-    c.artifact('twin_links_before', f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
+    # a link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs);
+    # parts: last night's link on a part (the first night with parts on) is read on its top-level award, where it is tonight
+    c.artifact('twin_links_before', award_relations.to_top(c, f"""SELECT DISTINCT coalesce(sv.survivor_work_id,w.work_id) work_id,w.award.id award_id FROM {live} w
       LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id
-      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""")
+      EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""", url='award_id'))
     c.artifact('twin_candidate_edges', f"SELECT DISTINCT work_id,award.id award_id FROM {r}work_awards_candidate")
     if enabled(c):
         c.artifact('rt_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(REGISTRY_TWIN_CLASS)}", 'target_id'))
