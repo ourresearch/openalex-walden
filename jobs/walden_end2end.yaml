@@ -975,6 +975,18 @@ resources:
               job_run_id: "{{job.run_id}}"
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+        # oxjob #3128: re-checks real records past fixes made right (openalex.common.regression_tests) on the published
+        # works table; one row per test to openalex.common.regression_test_runs. Warning only: a failing test never fails
+        # this task, and nothing depends on it. Serverless notebook (Python), seconds of work.
+        - task_key: Regression_Tests
+          timeout_seconds: 900
+          depends_on:
+            - task_key: Optimize_Works_Enriched
+          notebook_task:
+            notebook_path: notebooks/end2end/RegressionTests
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+            source: GIT
         - task_key: Wunpaywall
           timeout_seconds: 1200
           depends_on:
