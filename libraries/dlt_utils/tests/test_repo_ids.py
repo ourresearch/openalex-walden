@@ -135,3 +135,32 @@ def test_a_full_doi_followed_by_text_is_unchanged():
 def test_doi_prefixed_native_id_rule_is_unchanged_by_the_cut_rule():
     r = extract_ids([], "doi:10.57451/lhd.a.cxsmap7_nustar.101329.1")
     assert _ids(r, "doi") == ["10.57451/lhd.a.cxsmap7_nustar.101329.1"]
+
+
+def test_hal_style_ids_are_read():
+    # oxjob #2925: HAL writes its record's other ids as "KIND: value" in dc:identifier
+    r = extract_ids(["hal-04502501", "https://hal.science/hal-04502501", "ARXIV: 2403.11564",
+                     "PUBMED: 32138274", "PUBMEDCENTRAL: PMC7146278", "DOI: 10.1214/24-ejs2325"],
+                    "oai:HAL:hal-04502501v2")
+    assert _ids(r, "arxiv") == ["arXiv:2403.11564"]
+    assert _ids(r, "pmid") == ["32138274"]
+    assert _ids(r, "pmcid") == ["PMC7146278"]
+    assert _ids(r, "doi") == ["10.1214/24-ejs2325"]
+    assert all(x["relationship"] is None for x in r if x["namespace"] in ("arxiv", "pmid", "pmcid"))
+
+
+def test_hal_style_arxiv_shapes():
+    def ax(v):
+        return _ids(extract_ids([v], "oai:HAL:x-1v1"), "arxiv")
+    assert ax("ARXIV: 2403.11564v2") == ["arXiv:2403.11564"]
+    assert ax("ARXIV: hep-th/9901001") == ["arXiv:hep-th/9901001"]
+    assert ax("ARXIV: cs.AI/0003018") == ["arXiv:cs/0003018"]
+    assert ax("ARXIV: arXiv:2007.15706") == ["arXiv:2007.15706"]
+    assert ax("ARXIV: submit/7697839") == []
+    assert ax("ARXIV: xx") == []
+
+
+def test_hal_style_pubmed_rejects_wos_ids_and_bare_numbers():
+    assert _ids(extract_ids(["PUBMED: 000080238500003"], "oai:HAL:x-1v1"), "pmid") == []
+    # a bare number is not read as a PMID
+    assert _ids(extract_ids(["32138274"], "oai:HAL:x-1v1"), "pmid") == []

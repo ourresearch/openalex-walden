@@ -59,7 +59,15 @@ def extract_ids(identifiers, native_id):
            # pmc.ncbi.nlm.nih.gov/articles/PMC<n>/); PMC's OAI endpoint lists only those forms since 8 Dec 2025, so
            # 1,193,313 PMC records got neither id and Repo.py never built their PMC URL. Both forms are read.
            'pmid': (r"(?:/pubmed/|pubmed\.ncbi\.nlm\.nih\.gov/)(\d+)", 1),
-           'pmcid': (r"(?:/pmc/articles/|pmc\.ncbi\.nlm\.nih\.gov/articles/)(PMC\d+)", 1)
+           'pmcid': (r"(?:/pmc/articles/|pmc\.ncbi\.nlm\.nih\.gov/articles/)(PMC\d+)", 1),
+           # oxjob #2925: HAL lists a record's other ids as "ARXIV: 2403.11564", "PUBMED: 32138274" and
+           # "PUBMEDCENTRAL: PMC7146278" (its oai_dc; HalTei.py writes the TEI's the same way). None of the URL patterns
+           # read them, so HAL records matched by DOI or title only: on 8 Dec 2,683 live HAL-only works duplicated the
+           # arXiv paper their own HAL record names. Anchored on HAL's prefix; a PMID is at most 9 digits (HAL's pubmed
+           # field sometimes holds a 15-digit WoS id) and arXiv's 'submit/' numbers are not paper ids.
+           'arxiv_hal': (r"^ARXIV:\s*(?:(?i:arxiv):)?((?!submit/)[A-Za-z][A-Za-z.\-]*/\d{7}|\d{4}\.\d{4,5})(?:v\d+)?\s*$", 1),
+           'pmid_hal': (r"^PUBMED:\s*(\d{1,9})\s*$", 1),
+           'pmcid_hal': (r"^PUBMEDCENTRAL:\s*(PMC\d+)\s*$", 1)
        }
        
        results = []
@@ -87,7 +95,11 @@ def extract_ids(identifiers, native_id):
                            relationship = None
                            
                            if namespace.startswith('arxiv'):
-                               id_value = "arXiv:" + match.group(group)  # prepend arXiv:
+                               raw = match.group(group)
+                               if namespace == 'arxiv_hal':
+                                   # arXiv's own old-style ids carry no subject class: cs.AI/0003018 is cs/0003018
+                                   raw = re.sub(r"^([a-z\-]+)\.[a-z]{2}/", r"\1/", raw.lower())
+                               id_value = "arXiv:" + raw  # prepend arXiv:
                                
                                # check if this is an arxiv ID and compare with native_id
                                if arxiv_id_from_native:
