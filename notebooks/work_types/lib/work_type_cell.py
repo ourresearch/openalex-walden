@@ -1,21 +1,24 @@
-"""The work-type cell of CreateWorksEnriched (oxjob #1976, worktype-student-v2, 2026-11-09): the topics-shape re-cut.
+"""The work-type decision of End 2 End (oxjob #1976, worktype-student-v2, 2026-11-09): the topics-shape re-cut.
 
-CreateWorksEnriched runs on a SQL warehouse, so the cell is SQL: one compound statement, placed right after cell 3
-(the build aside), generated here from the shipped policy files (lib/policy_*.json), so every shipped policy is
-selectable by a parameter and nothing is typed in by hand. It reads:
+The decision is its own End 2 End task, Decide_Work_Types (oxjob #2198, Dec 2026; until then a cell of
+CreateWorksEnriched): it needs only openalex_works_base, so it runs right after Works_Base, off the critical path. Its
+notebook, notebooks/work_types/DecideWorkTypes, runs on a SQL warehouse: one compound statement, generated here from the
+shipped policy files (lib/policy_*.json), so every shipped policy is selectable by a parameter and nothing is typed in
+by hand. It reads:
   openalex.works.work_type_scores    the latest-seen score row per work for the policy's model (with the pack's stage-0
                                      signals), written by our job Classify_Work_Types after each End 2 End
-  openalex.works.openalex_works_build  tonight's cascade type (CreateWorksBase), the primary location
+  openalex.works.openalex_works_base  tonight's cascade type (CreateWorksBase), the primary location
   openalex.works.openalex_works      last night's published row: its type_decision (to explain each flip) and its type
   openalex.common.work_types         the live vocabulary
-and sets on the build:
-  type_decision   a struct: the decision (type, outcome, ...), its basis, the flip reason against last night, served/held
-  type           the decision's type, only where the switch serves (the Works_Enriched task parameters wt_*), and
-                 last night's type where the decision flipped for no reason (held)
-If anything in it fails, its handler copies last night's type_decision and served types instead, and End 2 End
-publishes as usual; Classify_Work_Types' Check_Flips task then fails loud (decided_on is not today).
+and writes openalex.works.work_type_decisions, one row per decided work:
+  type_decision  a struct: the decision (type, outcome, ...), its basis, the flip reason against last night, served/held
+  served_type    the decision's type where the switch serves (lib/work_type_switch.json), and last night's type where
+                 the decision flipped for no reason (held); NULL where the work keeps tonight's cascade type
+If anything in it fails, its handler writes last night's type_decision and served types instead, and End 2 End
+publishes as usual; Classify_Work_Types' Check_Flips task then fails loud (decided_on is not today). CreateWorksEnriched
+adds the type_decision column to the build and joins the table on (the cells generated here, enriched_cells()).
 
-decide_query() is the one SELECT the cell MERGEs from; the tests run the same text on DuckDB (dialect="duckdb").
+decide_query() is the one SELECT the step writes from; the tests run the same text on DuckDB (dialect="duckdb").
 """
 from __future__ import annotations
 
@@ -39,9 +42,12 @@ PARAMS = ("wt_policy_id", "wt_served", "wt_n_buckets", "wt_start_buckets", "wt_s
 DEFAULTS = {"wt_policy_id": "pol5-4ed2aed64c8e", "wt_served": "rules", "wt_n_buckets": "4", "wt_start_buckets": "0",
             "wt_step": "1", "wt_switch_date": "2026-11-01"}       # the shadow: go-line 1's switch
 SWITCH_FILE = HERE / "work_type_switch.json"
-SPARK_TABLES = {"scores": "openalex.works.work_type_scores", "build": "openalex.works.openalex_works_build",
+SPARK_TABLES = {"scores": "openalex.works.work_type_scores", "base": "openalex.works.openalex_works_base",
                 "works": "openalex.works.openalex_works", "types": "openalex.common.work_types",
-                "deleted": "openalex.works.deleted_works", "locs": "openalex.works.locations_w_types"}
+                "deleted": "openalex.works.deleted_works", "locs": "openalex.works.locations_w_types",
+                "decisions": "openalex.works.work_type_decisions", "build": "openalex.works.openalex_works_build"}
+DECIDE_NOTEBOOK = HERE.parent / "DecideWorkTypes.ipynb"
+ENRICHED_NOTEBOOK = HERE.parents[1] / "end2end" / "CreateWorksEnriched.ipynb"
 FLIPS = ("new", "policy", "model", "vocabulary", "input", "stage0-list", "today_type", "unexplained")
 
 
@@ -122,7 +128,7 @@ def relations(policy_ids, dialect: str = "spark", docs: dict | None = None) -> t
 
 def _prm_sql(d: "_D", values: dict | None) -> str:
     """The switch as one row (policy_id, served, n_buckets, start_buckets, step, switch_date): literals, or on Spark the
-    :wt_* parameter markers (unused by the cell, which carries lib/work_type_switch.json's values)."""
+    :wt_* parameter markers (unused by the step, which carries lib/work_type_switch.json's values)."""
     if values is None:
         if not d.spark:
             raise T.TemplateError("DuckDB needs literal values")
@@ -137,7 +143,7 @@ def _prm_sql(d: "_D", values: dict | None) -> str:
 
 
 def switch_check_query(policy_ids=None, dialect: str = "spark", values: dict | None = None, docs: dict | None = None) -> str:
-    """The cell's first statement: one row, always evaluated, that fails on an unknown policy or a bad switch value. The
+    """The step's first statement: one row, always evaluated, that fails on an unknown policy or a bad switch value. The
     guard inside the decision is evaluated per row, and an unknown policy leaves no row to evaluate it on: Spark then
     decided nothing and raised nothing (the hub's dry run, 11-09), so it never reached the handler."""
     d = _D(dialect)
@@ -151,7 +157,7 @@ def switch_check_query(policy_ids=None, dialect: str = "spark", values: dict | N
 
 def decide_query(policy_ids=None, dialect: str = "spark", values: dict | None = None, today: str | None = None,
                  tables: dict | None = None, docs: dict | None = None, prev: bool = True) -> str:
-    """The SELECT the cell MERGEs from: one row per decided work (work_id, serve_type, v2). On Spark the switch comes
+    """The SELECT the step writes from: one row per decided work (work_id, serve_type, v2). On Spark the switch comes
     from the notebook's parameters (:wt_*); the tests pass `values` (literals) and a fixed `today`. prev=False: the first
     night, before openalex_works has type_decision (every decision is 'new')."""
     d = _D(dialect)
@@ -178,7 +184,7 @@ def decide_query(policy_ids=None, dialect: str = "spark", values: dict | None = 
 WITH prm AS ({prm_sql}),
 pol AS (SELECT p.* FROM ({pol_rows}) p JOIN prm ON p.policy_id = prm.policy_id),
 -- the switch (rule 6): buckets served tonight = clamp(start + step * days since switch_date, 0, N); a bad parameter or an
--- unknown policy fails the statement, and the cell's handler keeps last night's decisions and types
+-- unknown policy fails the statement, and the step's handler keeps last night's decisions and types
 sw AS (
   SELECT prm.served, prm.n_buckets,
          CASE WHEN (SELECT count(*) FROM pol) = 1 AND prm.served IN ('rules', prm.policy_id) AND prm.n_buckets >= 1
@@ -203,7 +209,7 @@ sc AS (
 bw AS (
   SELECT id AS work_id, type AS build_type, primary_location.provenance AS pl_prov, primary_location.native_id AS pl_nid,
          lower(regexp_replace(regexp_replace(type, {rx1}, ''), {rx2}, '')) AS x
-  FROM {tb['build']}
+  FROM {tb['base']}
   WHERE NOT coalesce(is_xpac, false)
 ),
 j AS (
@@ -335,7 +341,7 @@ FROM sv
 
 
 def switch() -> dict:
-    """The switch (lib/work_type_switch.json), inlined into the cell as literals when the kit is cut: the policy decided,
+    """The switch (lib/work_type_switch.json), inlined into the step as literals when the kit is cut: the policy decided,
     and what is served ('rules' = nothing; the policy id = its decisions, on the ramp). Changing it is a kit re-cut and a
     Walden push, as a parameter of the bundle-owned End 2 End job would be; literals need no widgets in Jason's notebook."""
     v = json.loads(SWITCH_FILE.read_text())
@@ -350,74 +356,175 @@ def switch() -> dict:
     return v
 
 
-def cell_sql(policy_ids=None, values: dict | None = None, tables: dict | None = None) -> str:
-    """The cell: one compound statement (cell 32's pattern), with a handler that keeps last night's state on any error.
-    It writes openalex_works_build only (Walden CI: scripts/check_works_enriched_publish.py), so the first night, when
-    the published table has no type_decision yet, decides without last night's (every row 'new'); the publish then takes
-    its slow path once (~20 min) and is fast again from night 2 (the column is appended last, the same type every night)."""
+def _has(full: str) -> str:
+    cat, sch, tab = full.split(".")
+    return (f"(SELECT count(*) FROM {cat}.information_schema.columns WHERE table_schema = '{sch}' "
+            f"AND table_name = '{tab}' AND column_name = 'type_decision') > 0")
+
+
+def _header(pids, values) -> list[str]:
+    return ["-- GENERATED by notebooks/work_types/lib/work_type_cell.py from the shipped policies (" + ", ".join(pids) + ");",
+            "-- edit the generator or the switch file, never this cell. Switch (lib/work_type_switch.json): "
+            + ", ".join(f"{k} {values[k]}" for k in PARAMS) + "."]
+
+
+def decide_step_sql(policy_ids=None, values: dict | None = None, tables: dict | None = None) -> str:
+    """Decide_Work_Types' one cell: one compound statement, with a handler that writes last night's decisions on any
+    error, so the step leaves a table for Works_Enriched to join every night (the job's gate runs Works_Enriched even if
+    the task itself dies). The first night, when the published table has no type_decision yet, it decides without last
+    night's (every row 'new')."""
     pids = list(policy_ids or shipped_policies())
     values = values or switch()
     tb = dict(SPARK_TABLES, **(tables or {}))           # `tables`: a dev dry run's stand-ins (goline1.py cell-dryrun)
-    BUILD, WORKS = tb["build"], tb["works"]
-
-    def has(full):
-        cat, sch, tab = full.split(".")
-        return (f"(SELECT count(*) FROM {cat}.information_schema.columns WHERE table_schema = '{sch}' "
-                f"AND table_name = '{tab}' AND column_name = 'type_decision') > 0")
-    add_col = (f"    IF NOT {has(BUILD)} THEN\n"
-               f"      ALTER TABLE {BUILD} ADD COLUMNS (type_decision {V2_TYPE});\n"
-               f"    END IF;")
+    WORKS, DEC = tb["works"], tb["decisions"]
+    comment = ("COMMENT 'oxjob #1976, #2198: tonight''s work-type decision per scored work (type_decision) and, where the "
+               "switch serves it, the type the work serves (served_type; NULL = the cascade type stays). Written by End 2 "
+               "End''s Decide_Work_Types (notebooks/work_types/lib/work_type_cell.py); joined onto the build by "
+               "Works_Enriched.'")
     check = switch_check_query(pids, values=values).replace("\n", "\n  ")
-    merge = lambda q: (f"MERGE INTO {BUILD} AS t\n    USING (\n{q}\n    ) AS s\n"  # noqa: E731
-                       f"    ON t.id = s.work_id\n    WHEN MATCHED THEN UPDATE SET t.type_decision = s.v2,\n"
-                       f"      t.type = CASE WHEN s.v2.served THEN s.serve_type ELSE t.type END;")
-    head = [
-        "-- Work types v2 (oxjob #1976): the decision beside type, and type itself only where the switch serves.",
-        "-- GENERATED by notebooks/work_types/lib/work_type_cell.py from the shipped policies (" + ", ".join(pids) + ");",
-        "-- edit the generator or the switch file, never this cell. Switch (lib/work_type_switch.json): "
-        + ", ".join(f"{k} {values[k]}" for k in PARAMS) + ".",
-        "-- Reads work_type_scores (our job writes it after",
-        "-- each End 2 End), tonight's build (the cascade's type), last night's openalex_works (to explain flips) and",
-        "-- common.work_types; writes openalex_works_build only. Any error: the handler keeps last night's type_decision and",
-        "-- served types, End 2 End publishes as usual, and Classify_Work_Types' Check_Flips fails loud the same day. Runs before",
-        "-- FWCI (cell 12) and the content hash (cell 26), which read type; type_decision is not hashed, so the shadow alone",
-        "-- re-stamps nothing.",
-    ]
+    write = lambda q: (f"CREATE OR REPLACE TABLE {DEC}\n    {comment}\n    AS\n"  # noqa: E731
+                       f"    SELECT work_id, v2 AS type_decision, CASE WHEN v2.served THEN serve_type END AS served_type\n"
+                       f"    FROM (\n{q}\n    );")
+    head = ["-- oxjob #2198: work types v2 (oxjob #1976), tonight's decision for every scored work, and the type it serves where",
+            "-- the switch serves it.", *_header(pids, values),
+            "-- End 2 End task Decide_Work_Types, right after Works_Base (oxjob #2198: off the critical path; a cell of",
+            "-- CreateWorksEnriched until Dec 2026). Reads work_type_scores (our job writes it after each End 2 End), tonight's",
+            "-- openalex_works_base (the cascade's type), last night's openalex_works (to explain flips), common.work_types,",
+            "-- locations_w_types and deleted_works; writes openalex.works.work_type_decisions only, which Works_Enriched joins",
+            "-- onto the build. Any error: the handler writes last night's type_decision and served types instead, End 2 End",
+            "-- publishes as usual, and Classify_Work_Types' Check_Flips fails loud the same day. type_decision is not hashed,",
+            "-- so the shadow alone re-stamps nothing."]
     return "\n".join(head) + f"""
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
-      SELECT 'work types: the decision and its fallback both failed; no type_decision tonight' AS work_types;
-{add_col}
-    IF {has(WORKS)} THEN
-      MERGE INTO {BUILD} AS t
-      USING (SELECT id, type, type_decision FROM {WORKS} WHERE type_decision IS NOT NULL) AS p
-      ON t.id = p.id
-      WHEN MATCHED THEN UPDATE SET t.type_decision = p.type_decision,
-        t.type = CASE WHEN p.type_decision.served THEN p.type ELSE t.type END;
+      SELECT 'work types: the decision and its fallback both failed; work_type_decisions keeps its last rows' AS work_types;
+    IF {_has(WORKS)} THEN
+      CREATE OR REPLACE TABLE {DEC}
+      {comment}
+      AS
+      SELECT id AS work_id, type_decision, CASE WHEN type_decision.served THEN type END AS served_type
+      FROM {WORKS} WHERE type_decision IS NOT NULL;
+    ELSE
+      CREATE OR REPLACE TABLE {DEC} (work_id BIGINT, type_decision {V2_TYPE}, served_type STRING)
+      {comment};
     END IF;
     SELECT 'work types: the decision failed; last night''s decisions and served types kept' AS work_types;
   END;
   -- the switch, checked in a statement of its own (one row, always evaluated): a bad value fails here, into the handler
   {check};
-{add_col}
-  IF {has(WORKS)} THEN
-    {merge(decide_query(pids, values=values, tables=tables))}
+  IF {_has(WORKS)} THEN
+    {write(decide_query(pids, values=values, tables=tables))}
   ELSE
     -- the first night: nothing published to compare with yet
-    {merge(decide_query(pids, values=values, tables=tables, prev=False))}
+    {write(decide_query(pids, values=values, tables=tables, prev=False))}
   END IF;
+  -- Works_Enriched takes one decision per work: a work decided twice fails here, into the handler
+  SELECT CASE WHEN count(*) = count(DISTINCT work_id) THEN 'work types: decided'
+              ELSE raise_error('work types: a work has two decisions') END AS work_types
+  FROM {DEC};
 END"""
 
 
-def notebook_cell(policy_ids=None) -> dict:
-    """The cell as an .ipynb code cell (the notebook's language is SQL)."""
-    src = cell_sql(policy_ids)
+ENRICHED_COLUMN_HEAD = "-- oxjob #2198: the type_decision column of work types v2 (oxjob #1976)."
+ENRICHED_JOIN_HEAD = "-- oxjob #2198: work types v2 (oxjob #1976), tonight's decisions from the Decide_Work_Types task."
+
+
+def enriched_cells(tables: dict | None = None) -> list[str]:
+    """CreateWorksEnriched's two work-type cells, in order: the column, then the join. The column is appended first of
+    the build's added columns (openalex_works keeps its column order); the join runs before FWCI and the content hash,
+    which read type."""
+    tb = dict(SPARK_TABLES, **(tables or {}))
+    BUILD, DEC = tb["build"], tb["decisions"]
+    column = "\n".join([
+        ENRICHED_COLUMN_HEAD + " GENERATED by notebooks/work_types/lib/work_type_cell.py;",
+        "-- edit the generator, never this cell. openalex_works_base does not carry it; it is added to the build here, the",
+        "-- first of the columns the build appends.",
+        f"ALTER TABLE {BUILD} ADD COLUMNS (type_decision {V2_TYPE})"])
+    join = "\n".join([
+        ENRICHED_JOIN_HEAD + " GENERATED",
+        "-- by notebooks/work_types/lib/work_type_cell.py; edit the generator, never this cell. type changes only where the",
+        "-- switch serves the decision (served_type).",
+        f"MERGE INTO {BUILD} AS t",
+        f"USING {DEC} AS s",
+        "ON t.id = s.work_id",
+        "WHEN MATCHED THEN UPDATE SET t.type_decision = s.type_decision,",
+        "  t.type = CASE WHEN s.type_decision.served THEN s.served_type ELSE t.type END"])
+    return [column, join]
+
+
+def _source(src: str) -> list[str]:
     lines = src.split("\n")
-    return {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [],
-            "source": [ln + "\n" for ln in lines[:-1]] + [lines[-1]]}
+    return [ln + "\n" for ln in lines[:-1]] + [lines[-1]]
+
+
+def _code_cell(src: str, nuid: str) -> dict:
+    return {"cell_type": "code", "execution_count": None,
+            "metadata": {"application/vnd.databricks.v1+cell": {"cellMetadata": {}, "inputWidgets": {}, "nuid": nuid,
+                                                                 "showTitle": False, "tableResultSettingsMap": {}, "title": ""}},
+            "outputs": [], "source": _source(src)}
+
+
+def decide_notebook() -> dict:
+    """notebooks/work_types/DecideWorkTypes.ipynb: a SQL notebook (the task runs on a SQL warehouse) holding the step."""
+    md = ("# Decide work types (oxjob #1976, #2198)\n\nEnd 2 End task `Decide_Work_Types`, right after `Works_Base`: "
+          "tonight's work-type decisions into `openalex.works.work_type_decisions`, which `Works_Enriched` joins onto the "
+          "build. GENERATED by `notebooks/work_types/lib/work_type_cell.py` (`python3 notebooks/work_types/lib/"
+          "work_type_cell.py --write`); edit the generator or the switch file, never this notebook.")
+    cells = [{"cell_type": "markdown",
+              "metadata": {"application/vnd.databricks.v1+cell": {"cellMetadata": {}, "inputWidgets": {},
+                                                                   "nuid": "5e0c2a1e-1976-4198-a000-000000000001",
+                                                                   "showTitle": False, "tableResultSettingsMap": {}, "title": ""}},
+              "source": _source(md)},
+             _code_cell(decide_step_sql(), "5e0c2a1e-1976-4198-a000-000000000002")]
+    return {"cells": cells,
+            "metadata": {"application/vnd.databricks.v1+notebook": {
+                "computePreferences": None, "dashboards": [], "environmentMetadata": {"base_environment": "", "environment_version": "2"},
+                "inputWidgetPreferences": None, "language": "sql", "notebookMetadata": {"pythonIndentUnit": 4},
+                "notebookName": "DecideWorkTypes", "widgets": None}, "language_info": {"name": "sql"}},
+            "nbformat": 4, "nbformat_minor": 0}
+
+
+def _dump(nb: dict) -> str:
+    return json.dumps(nb, indent=1, ensure_ascii=False)
+
+
+def _cell_text(c: dict) -> str:
+    return "".join(c["source"]) if isinstance(c["source"], list) else c["source"]
+
+
+def regenerate(write: bool = False) -> list[str]:
+    """The generated text against the notebooks: DecideWorkTypes.ipynb's cell, and CreateWorksEnriched's work-type cells
+    (found by their first lines). Returns the differences; write=True rewrites them instead."""
+    out = []
+    want = decide_notebook()
+    have = json.loads(DECIDE_NOTEBOOK.read_text()) if DECIDE_NOTEBOOK.exists() else None
+    if have is None or [_cell_text(c) for c in have["cells"]] != [_cell_text(c) for c in want["cells"]]:
+        out.append(f"{DECIDE_NOTEBOOK.name}: not the generated step")
+        if write:
+            DECIDE_NOTEBOOK.write_text(_dump(want))
+    nb = json.loads(ENRICHED_NOTEBOOK.read_text())
+    for head, src in zip((ENRICHED_COLUMN_HEAD, ENRICHED_JOIN_HEAD), enriched_cells()):
+        cells = [c for c in nb["cells"] if c["cell_type"] == "code" and _cell_text(c).startswith(head)]
+        if len(cells) != 1:
+            out.append(f"{ENRICHED_NOTEBOOK.name}: {len(cells)} cells start {head!r}, want 1")
+        elif _cell_text(cells[0]) != src:
+            out.append(f"{ENRICHED_NOTEBOOK.name}: the cell starting {head!r} is not the generated one")
+            if write:
+                cells[0]["source"] = _source(src)
+    if write and any(o.startswith(ENRICHED_NOTEBOOK.name) and "is not the generated" in o for o in out):
+        ENRICHED_NOTEBOOK.write_text(_dump(nb))
+    return out
 
 
 if __name__ == "__main__":
-    print(json.dumps({"policies": shipped_policies(), "chars": len(cell_sql())}))
+    import sys
+    if sys.argv[1:] == ["--write"]:
+        print("\n".join(regenerate(write=True)) or "up to date")
+    elif sys.argv[1:] == ["--check"]:
+        diffs = regenerate()
+        print("\n".join(diffs) or "OK: the notebooks hold the generated work-type SQL")
+        sys.exit(1 if diffs else 0)
+    else:
+        print(json.dumps({"policies": shipped_policies(), "chars": len(decide_step_sql())}))

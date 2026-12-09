@@ -1,8 +1,8 @@
 # Work types v2, nightly: the topics nightly's shape (worktype-student-v2 + worktype-stage2, oxjob #1976, re-cut 2026-11-09;
-# staged, not deployed). Runs after End 2 End; End 2 End itself only runs the work-type cell in CreateWorksEnriched, which
-# decides type_v2 from the scores this job writes (and, where the switch in its task parameters serves, the type).
+# staged, not deployed). Runs after End 2 End; End 2 End itself only runs the work-type step Decide_Work_Types (oxjob #2198),
+# which decides type_v2 from the scores this job writes (and, where the switch serves, the type) for Works_Enriched to join.
 #   Check_Flips   CheckWorkTypeFlips: last night's decisions on openalex_works; fails loud (this job's email) when the
-#                 End 2 End cell fell back or a decision flipped for no reason. Read-only; the other tasks don't wait on it.
+#                 End 2 End step fell back or a decision flipped for no reason. Read-only; the other tasks don't wait on it.
 #   Build_Queue   BuildWorkTypeQueue: works whose pack inputs changed since their score (or with none) -> their s2r3 texts ->
 #                 openalex.transient.work_type_queue (rebuilt each build)
 #   Score_Queue   ScoreWorkTypeQueue: the queue on Modal (app openalex-worktypes-nightly, the v6c scorer, <= 8 H100s) ->
@@ -17,7 +17,7 @@ resources:
       description: |
         Keeps openalex.works.work_type_scores current: every live non-xpac work whose pack inputs changed since its score (or
         that has none) is packed, scored on Modal (worktype-stage2's app openalex-worktypes-nightly, the v6c model) and loaded
-        once per text. The End 2 End cell in CreateWorksEnriched decides type_decision from these scores the next night. Policy
+        once per text. End 2 End's Decide_Work_Types decides type_decision from these scores the next night. Policy
         default pol5-4ed2aed64c8e (v6c + 3 source lists + the reference-entry cut); its model picks the scorer. Two tables:
         openalex.transient.work_type_queue and openalex.works.work_type_scores.
       email_notifications:
