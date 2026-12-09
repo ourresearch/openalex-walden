@@ -2,8 +2,9 @@
 # Author_Affiliations + Author_Rematch (tonight's #649 worklist + nulls, so rematch seats are in the cards) + Topics and before
 # Author_Matching; MatchAuthors LEFT JOINs openalex.authors.vector_match_decisions
 # for today's run_date, so if any task here fails, Author_Matching simply runs on the name cascade alone (the E2E gate is ALL_DONE).
-#   Cards (seats MatchAuthors will match tonight) -> Embed (GPU, seat-base-v2 + e5, #1342's PCA bases) -> Pool (candidate profiles'
-#   stored seats) -> Decide (band small 0.93 / medium 0.95 + hub-pref + centroid) -> Zone cards -> (zone seats: name cascade).
+#   Cards (seats MatchAuthors will match tonight) -> Embed (GPU, seat-base-v2 + e5, #1342's PCA bases) beside Pool (candidate profiles'
+#   stored seats) -> Night (tonight's seats + vectors) -> Decide (band small 0.93 / medium 0.95 + hub-pref + centroid) -> Zone cards
+#   -> (zone seats: name cascade). oxjob #2198: Start_Embed_Node and Start_Decide_Node bring both machines up when the job starts.
 #   Mega blocks stay on the cascade.
 # The Sonnet zone judge ran 2026-09-28/29 only; removed 2026-09-29 while the matching strategy is rethought.
 resources:
@@ -17,6 +18,26 @@ resources:
       timeout_seconds: 9000
       max_concurrent_runs: 1
       tasks:
+        # oxjob #2198: start the GPU node (4-17 min: g5.12xlarge is short in every zone at this hour) and the Decide node (~3.5 min) with the
+        # job, beside Vector_Cards, instead of when their task is reached. Embed and Decide wait for them, so a node that can't start fails
+        # its task as before (Embed -> Vector_Embed_Fallback; Decide -> the name cascade alone).
+        - task_key: Start_Embed_Node
+          spark_python_task:
+            python_file: notebooks/end2end/vector_match/start_node.py
+            source: GIT
+          job_cluster_key: vector_gpu
+          libraries:   # installed now, so Vector_Embed finds it on the node
+            - pypi:
+                package: "sentence-transformers==6.2.0"
+          timeout_seconds: 3600
+        - task_key: Start_Decide_Node
+          spark_python_task:
+            python_file: notebooks/end2end/vector_match/start_node.py
+            source: GIT
+          job_cluster_key: vector_cpu
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          timeout_seconds: 1800
         # SQL tasks run on their own warehouse (vector-matcher, serverless Medium, 1-2 clusters, CAN_USE for this job's SP only; oxjob #1348):
         # on the shared serverless warehouse Vector_Cards sat in the overload queue and never ran on 1, 8 (HTTP 503) and 10 Oct,
         # so those nights wrote no vector assignments. Cards takes 1-4 min on a normal night, but it reads every work re-stamped since
@@ -35,6 +56,7 @@ resources:
         - task_key: Vector_Embed
           depends_on:
             - task_key: Vector_Cards
+            - task_key: Start_Embed_Node
           spark_python_task:
             python_file: notebooks/end2end/vector_match/nightly_embed_dbx.py
             source: GIT
@@ -72,13 +94,12 @@ resources:
             - pypi:
                 package: "sentence-transformers==6.2.0"
           timeout_seconds: 3600
+        # oxjob #2198: the pool excludes tonight's works, so it needs no vector of tonight's and runs beside the embed
         - task_key: Vector_Pool
           depends_on:
-            - task_key: Vector_Embed
-            - task_key: Vector_Embed_Fallback
-          run_if: AT_LEAST_ONE_SUCCESS
+            - task_key: Vector_Cards
           sql_task:
-            warehouse_id: a34475cc19d133a4   # vector-matcher (oxjob 1348); ~3-6 min
+            warehouse_id: a34475cc19d133a4   # vector-matcher (oxjob 1348); ~3-5 min
             file:
               path: notebooks/end2end/vector_match/vector_pool.sql
               source: GIT
@@ -86,9 +107,25 @@ resources:
           max_retries: 1
           min_retry_interval_millis: 60000
           retry_on_timeout: true
+        - task_key: Vector_Night
+          depends_on:
+            - task_key: Vector_Embed
+            - task_key: Vector_Embed_Fallback
+          run_if: AT_LEAST_ONE_SUCCESS
+          sql_task:
+            warehouse_id: a34475cc19d133a4   # vector-matcher (oxjob 1348); ~30 s
+            file:
+              path: notebooks/end2end/vector_match/vector_night.sql
+              source: GIT
+          timeout_seconds: 600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         - task_key: Vector_Decide
           depends_on:
+            - task_key: Vector_Night
             - task_key: Vector_Pool
+            - task_key: Start_Decide_Node
           spark_python_task:
             python_file: notebooks/end2end/vector_match/nightly_decide.py
             source: GIT
