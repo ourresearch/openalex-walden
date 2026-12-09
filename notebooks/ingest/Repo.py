@@ -692,6 +692,16 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # URL is this record's own page. oai:eprints.lancs.ac.uk:11007 -> host, local id.
     # oxjob #1407: from the RAW id, so a re-keyed record's dc:relation handling is unchanged.
     .withColumn("_oai_host", F.regexp_extract(F.col("oai_identifier"), r"^oai:([^:]+):", 1))
+    # oxjob #1226 (ZD 28773, Digital Commons Data UniCatt): an id with no second colon, oai:<host>/<local>
+    # (oai:unicatt.digitalcommonsdata.com/6mgwyshjs5.1), got no host above, and its dc:relation landing page
+    # (https://unicatt.digitalcommonsdata.com/datasets/6mgwyshjs5) lacks the local id, so every such record was
+    # dropped. Its host is then the part before the first '/'. Only ids the rule above leaves hostless change: of the
+    # 10.75M repo_items records of this shape (8 Dec 2026: PhilPapers, PhilArchive, UNCG, Dove Press, ASEE, ECU),
+    # none gains a URL (all but ASEE's 13,745 have a dc:identifier URL; ASEE's dc:relation has none on its host).
+    .withColumn("_oai_host", F.when(
+        F.col("_oai_host") == "",
+        F.regexp_extract(F.col("oai_identifier"), r"^oai:([^:/]+)/", 1)
+    ).otherwise(F.col("_oai_host")))
     .withColumn("_oai_local", F.regexp_extract(F.col("oai_identifier"), r"([^:]+)$", 1))
     .withColumn(
         "_identifier_urls",
