@@ -23,6 +23,8 @@ NEARTITLE = 'openalex.awards.funder_reported_neartitle_picks'   # MatchNearTitle
 OVERRIDES = 'openalex.awards.funder_reported_links_gate_overrides'   # a dated, per-source pass of shrink and growth
 CORDIS_DELIVERABLES = 'openalex.repo.cordis_deliverables_parsed'   # EU project deliverables loaded as works (#2943)
 MERGED = 'openalex.works.merged_work_ids'   # a refmatch pick merged away moves to its survivor   # the reference matcher's decisions (MatchListedOutputs.py)
+HELPERS = ('openalex.awards._funder_reported_input_versions', 'openalex.awards._funder_reported_listed_ids',
+           'openalex.awards._funder_reported_candidates')   # step 2's helper tables, in the order built (oxjob #3100)
 SOURCES = ('nwopen', 'fwf_open_api', 'anr_opendata', 'kaken', 'hakai_publications', 'nsf_award_search')
 CREDIT_CHECKED = (('nsf_award_search', 'nsf'), ('cordis', 'eu'), ('erc', 'eu'))   # (source, family): their identifier links must
 # also agree with the paper's own credit, and not show a grant the work shows already (step 3)
@@ -60,6 +62,19 @@ def cell(needle):
 
 def squash(s):
     return ' '.join(s.split())
+
+
+def step2_sql():
+    # oxjob #3100: step 2 is its helper tables and the statement that reads them, whose head has comment lines before WITH
+    own = [c for c in CELLS if f'CREATE OR REPLACE TABLE {MATCHES} USING delta AS\nWITH' in code(c)]
+    assert len(own) == 1, len(own)
+    return squash(code('\n'.join([cell(f'CREATE OR REPLACE TABLE {h} AS') for h in HELPERS] + own)))
+
+
+def rows_read(text):
+    # oxjob #3100: the input-version guard reads each input's history, not its rows: not counted as a read of the table
+    return re.sub(r"(?:UNION ALL )?SELECT '([\w.]+)'(?: AS tbl)?, max\(version\)(?: AS v)? FROM \(DESCRIBE HISTORY \1\)", '',
+                  squash(text))
 
 
 # ---------------------------------------------------------------- contract
@@ -102,7 +117,7 @@ def test_one_matching_path_with_no_per_source_code():
 def test_tables_read_and_written():
     tables = set(re.findall(r'\bopenalex\.\w+\.\w+', code(SQL)))
     assert tables == {MATCHES, LINKS, REFMATCH, NEARTITLE, OVERRIDES, HAL, KAKEN_OLD, 'openalex.awards.openalex_awards_raw', 'openalex.works.openalex_works',
-                      'openalex.works.location_work_match_keys', MERGED, HAL_LOCS, CORDIS_DELIVERABLES} | CREDIT_EVIDENCE, tables
+                      'openalex.works.location_work_match_keys', MERGED, HAL_LOCS, CORDIS_DELIVERABLES} | CREDIT_EVIDENCE | set(HELPERS), tables
     step3 = code(cell('DECLARE EXIT HANDLER FOR SQLEXCEPTION'))
     assert CREDIT_EVIDENCE == set(re.findall(r'\bopenalex\.\w+\.\w+', step3)) - {MATCHES, 'openalex.awards.openalex_awards_raw'}   # read there only
     assert code(SQL).count(f'FROM {HAL_LOCS}') == 2   # one view reads HAL, one CORDIS's deliverables (#2943); cordis and erc read both
@@ -112,18 +127,20 @@ def test_tables_read_and_written():
     writes = re.findall(r'\b(CREATE TABLE IF NOT EXISTS|CREATE OR REPLACE TABLE|INSERT INTO|MERGE INTO|DELETE FROM|UPDATE)\s+(\w+\.\w+\.\w+)',
                         code(SQL))
     # the matches table holds what each source lists (read once), then those outputs with their candidates; one write to the links
-    # (a third write of the matches table adds each link's credit columns: step 3)
+    # (a third write of the matches table adds each link's credit columns: step 3); step 2 builds its helper tables first (#3100)
     assert writes == [('CREATE TABLE IF NOT EXISTS', LINKS), ('CREATE TABLE IF NOT EXISTS', OVERRIDES), ('CREATE TABLE IF NOT EXISTS', REFMATCH), ('CREATE TABLE IF NOT EXISTS', NEARTITLE), ('CREATE OR REPLACE TABLE', MATCHES),
+                      *[('CREATE OR REPLACE TABLE', h) for h in HELPERS],
                       ('CREATE OR REPLACE TABLE', MATCHES), ('CREATE OR REPLACE TABLE', MATCHES), ('CREATE OR REPLACE TABLE', MATCHES), ('MERGE INTO', LINKS)], writes   # step 3 twice: its write and its handler's
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {LINKS}') < SQL.index('LINKS_REGEX_MODE')   # its readers always have their input
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {REFMATCH}') < SQL.index('LINKS_REGEX_MODE')
-    assert code(SQL).count(REFMATCH) == 2   # created if missing, then read once (refmatch_picks); only the matcher writes it
+    # created if missing, then read by refmatch_picks (in the listed_ids helper and in step 2: #3100); only the matcher writes it
+    assert rows_read(code(SQL)).count(REFMATCH) == 3
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {NEARTITLE}') < SQL.index('LINKS_REGEX_MODE')
-    assert code(SQL).count(NEARTITLE) == 2   # created if missing, then read once (neartitle_picks); only MatchNearTitles writes it
+    assert rows_read(code(SQL)).count(NEARTITLE) == 2   # created if missing, then read once (neartitle_picks); only MatchNearTitles writes it
     # one read for every source's candidates, and KAKEN's 8 Jul links dropped on a paper with no DOI now
-    assert code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')).count('openalex.works.openalex_works') == 1
+    assert rows_read(step2_sql()).count('openalex.works.openalex_works') == 1
     assert code(cell('CREATE OR REPLACE TEMP VIEW kaken_listed')).count('openalex.works.openalex_works') == 1
-    assert code(SQL).count('openalex.works.openalex_works') == 2
+    assert rows_read(code(SQL)).count('openalex.works.openalex_works') == 2
 
 
 def test_hal_sources_read_the_text_verified_links_once_and_only_grants_raw_holds():
@@ -161,7 +178,7 @@ def test_cordis_publication_lists_link_by_doi_beside_the_other_branches_and_neve
         # near-title matcher (they take only outputs with one) never see these rows
         assert ('title, CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), surnames, object '
                 f"FROM cordis_publications_listed WHERE source = '{s}'") in mapping, s
-    step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
+    step2 = step2_sql()
     # under title_or_author a work link (HAL, the deliverables) is taken as given: the list names the work, nothing to compare
     assert "ELSE x.check = 'none' OR x.tier = 'work' OR coalesce(CASE x.tier" in step2
 
@@ -190,14 +207,15 @@ def test_refmatch_is_a_last_tier_that_needs_the_title_guard():
     sources = re.findall(r"\('(\w+)', '([a-z,]+)', '(\w+)'\)", cell('CREATE OR REPLACE TEMP VIEW link_sources'))
     tiers = {s: t.split(',') for s, t, _ in sources}
     assert not any('refmatch' in t for t in tiers.values())   # one setting, not a per-source list: on for every source,
-    step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
-    # after every identifier tier; only a source's neartitle (oxjob #2632) comes after it
-    assert ("concat(filter(split(s.tiers, ','), t -> t <> 'neartitle'), array('refmatch'), "
-            "filter(split(s.tiers, ','), t -> t = 'neartitle')) AS tiers") in step2
-    assert ('refmatch_picks AS ( SELECT p.source, p.listed_key, p.guard_key, coalesce(m.winner_work_id, p.work_id) AS work_id, p.score '
-            'FROM (SELECT * FROM ' + REFMATCH + ' WHERE linked QUALIFY row_number() OVER (PARTITION BY source, listed_key ORDER BY '
-            'decided_at DESC) = 1) p LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS winner_work_id FROM ' + MERGED
-            + ' GROUP BY 1) m ON m.loser_work_id = p.work_id )') in step2
+    step2 = step2_sql()
+    # after every identifier tier; only a source's neartitle (oxjob #2632) comes after it. Both CTEs below are in the
+    # listed_ids helper and again in step 2's own statement (#3100): each copy must hold the rule
+    assert step2.count("concat(filter(split(s.tiers, ','), t -> t <> 'neartitle'), array('refmatch'), "
+                       "filter(split(s.tiers, ','), t -> t = 'neartitle')) AS tiers") == 2
+    assert step2.count('refmatch_picks AS ( SELECT p.source, p.listed_key, p.guard_key, coalesce(m.winner_work_id, p.work_id) AS work_id, p.score '
+                       'FROM (SELECT * FROM ' + REFMATCH + ' WHERE linked QUALIFY row_number() OVER (PARTITION BY source, listed_key ORDER BY '
+                       'decided_at DESC) = 1) p LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS winner_work_id FROM ' + MERGED
+                       + ' GROUP BY 1) m ON m.loser_work_id = p.work_id )') == 2
     # a pick is keyed by the output as listed (title and surnames; FWF renumbers its output ids), and accepted only when the
     # work's title is the listed one (the guard)
     assert 'JOIN refmatch_picks p ON p.source = l.source AND p.listed_key = listed_key(l.title, l.surnames)' in step2
@@ -229,7 +247,7 @@ def test_neartitle_is_after_refmatch_for_a_source_that_sets_it_and_reads_one_pic
     sources = re.findall(r"\('(\w+)', '([a-z,]+)', '(\w+)'\)", cell('CREATE OR REPLACE TEMP VIEW link_sources'))
     assert [s for s, t, _ in sources if 'neartitle' in t.split(',')] == ['nwopen', 'fwf_open_api', 'kaken']
     assert all(t.split(',')[-1] == 'neartitle' for s, t, _ in sources if 'neartitle' in t)   # a source's last listed tier
-    step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
+    step2 = step2_sql()
     assert ('neartitle_picks AS ( SELECT p.source, p.title_key, p.year, coalesce(m.winner_work_id, p.work_id) AS work_id '
             "FROM (SELECT * FROM " + NEARTITLE + " WHERE status = 'linked' QUALIFY row_number() OVER (PARTITION BY source, "
             'title_key, year ORDER BY decided_at DESC) = 1) p LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS '
@@ -293,7 +311,7 @@ def spark():
     dc = pytest.importorskip('databricks.connect')
     s = dc.DatabricksSession.builder.profile(os.environ['DATABRICKS_CONFIG_PROFILE']).serverless(True).getOrCreate()
     yield s
-    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE):
+    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE, *T_HELPERS.values()):
         s.sql(f'DROP TABLE IF EXISTS {t}')
 
 
@@ -301,6 +319,7 @@ SCHEMA = os.environ.get('LINKS_TEST_SCHEMA', 'scratch')
 T_MATCHES, T_LINKS, T_REFMATCH = f'{SCHEMA}.frl_test_matches', f'{SCHEMA}.frl_test_links', f'{SCHEMA}.frl_test_refmatch'
 T_OVERRIDES = f'{SCHEMA}.frl_test_overrides'   # never the production table
 T_NEARTITLE = f'{SCHEMA}.frl_test_neartitle'
+T_HELPERS = {h: f'{SCHEMA}.frl_test' + h.split('_funder_reported', 1)[1] for h in HELPERS}   # step 2's helper tables (#3100), never prod
 NWO_F, FWF_F, ANR_F, KAKEN_F, HAKAI_F = 4320321800, 4320321181, 4320320883, 4320334764, 4320334031
 T = lambda k: f'{k} of the colloidal glass transition in long range systems'
 ART, BOOK, PATENT, OTHER = 'Wetenschappelijk artikel', 'Boek', 'Octrooi', 'Overige Output'
@@ -632,7 +651,7 @@ def sub(sql, drop_source=None):
                         ('openalex.awards.funder_reported_work_funders', 't_leg_none'), ('openalex.mid.work_funder', 't_leg_mag'),
                         ('openalex.pdf.grobid_award_matches', 't_leg_fulltext'), ('openalex.pdf.grobid_funder_sections', 't_sections'),
                         ('openalex.funders.funders', 't_funders'), ('openalex.awards.work_funding_links', 't_served'),
-                        ('system.information_schema.tables', 't_tables')):
+                        ('system.information_schema.tables', 't_tables')) + tuple(T_HELPERS.items()):
         sql = re.sub(re.escape(table) + r'(?!\w)', name, sql)   # whole names only: LINKS is a prefix of OVERRIDES
     if drop_source:
         sql = re.sub(r",\n  \('%s',[^\n]*\)" % drop_source, '', sql)
@@ -647,7 +666,7 @@ def run_notebook(spark, drop_source=None):
 
 
 def fresh(spark, links=(), refmatch=REFMATCH_ROWS, neartitle=NEARTITLE_ROWS):
-    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE):
+    for t in (T_MATCHES, T_LINKS, T_REFMATCH, T_OVERRIDES, T_NEARTITLE, *T_HELPERS.values()):
         spark.sql(f'DROP TABLE IF EXISTS {t}')
     spark.createDataFrame(list(neartitle), 'source string, title_key string, year int, work_id bigint, distance double, extends boolean, '
                           'n_best bigint, status string, decided_at timestamp, run_id string').write.saveAsTable(T_NEARTITLE)

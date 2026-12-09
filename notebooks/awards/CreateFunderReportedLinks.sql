@@ -654,7 +654,7 @@ SELECT x.source, x.award_id, x.output_key, x.funder_id, x.doi, x.pmid, x.title, 
 FROM linked x CROSS JOIN rules r
 -- oxjob #3100: the helper tables were built from the input versions this statement reads
 WHERE (SELECT CASE WHEN count_if(p.v <=> c.v) = 6 THEN true
-          ELSE raise_error('INPUTS_CHANGED: an input of the funder-reported helper tables changed while the notebook ran; nothing written') END
+          ELSE raise_error('INPUTS_CHANGED: an input of the funder-reported helper tables changed while the notebook ran, nothing written') END
    FROM openalex.awards._funder_reported_input_versions p JOIN input_versions_now c ON c.tbl = p.tbl);
 
 -- COMMAND ----------
