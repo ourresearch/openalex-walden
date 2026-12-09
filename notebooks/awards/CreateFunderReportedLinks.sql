@@ -406,8 +406,24 @@ FROM link_listed l LEFT SEMI JOIN link_sources s ON s.source = l.source;
 
 -- COMMAND ----------
 
--- 2. Which works each listed output is. The table is replaced by its listed outputs with their candidates and evidence.
-CREATE OR REPLACE TABLE openalex.awards.funder_reported_link_matches USING delta AS
+-- oxjob #3100: the version of each table the helper table(s) below read. The rewritten statement after them
+-- refuses to run (nothing written) if any of them changed in between, so the notebook never mixes two versions
+-- of an input, as the single statement it replaces could not.
+CREATE OR REPLACE TABLE openalex.awards._funder_reported_input_versions AS
+SELECT 'openalex.awards.funder_reported_link_matches' AS tbl, max(version) AS v FROM (DESCRIBE HISTORY openalex.awards.funder_reported_link_matches)
+UNION ALL SELECT 'openalex.awards.funder_reported_neartitle_picks', max(version) FROM (DESCRIBE HISTORY openalex.awards.funder_reported_neartitle_picks)
+UNION ALL SELECT 'openalex.awards.funder_reported_refmatch_picks', max(version) FROM (DESCRIBE HISTORY openalex.awards.funder_reported_refmatch_picks)
+UNION ALL SELECT 'openalex.works.location_work_match_keys', max(version) FROM (DESCRIBE HISTORY openalex.works.location_work_match_keys)
+UNION ALL SELECT 'openalex.works.merged_work_ids', max(version) FROM (DESCRIBE HISTORY openalex.works.merged_work_ids)
+UNION ALL SELECT 'openalex.works.openalex_works', max(version) FROM (DESCRIBE HISTORY openalex.works.openalex_works)
+
+-- COMMAND ----------
+
+-- oxjob #3100: helper table for the rewritten statement below
+-- funder_reported prelude (oxjob #3100): listed_ids and candidates computed once, as in the statement (CTEs verbatim but
+-- the works filter, see below). The statement evaluated listed_ids/works/candidates once per reference (4 scans and
+-- 3 full shuffles of openalex_works).
+CREATE OR REPLACE TABLE openalex.awards._funder_reported_listed_ids AS
 WITH
 rules AS (
   SELECT 20 AS min_title_chars, 1 AS max_year_gap, 50 AS max_same_title_works, 0.2 AS max_title_distance, 100 AS max_authors_checked,
@@ -471,17 +487,35 @@ listed_ids AS (
   SELECT l.source, l.award_id, l.output_key, l.check, l.tiers, 'neartitle', CAST(p.work_id AS STRING), array('neartitle')
   FROM listed l JOIN neartitle_picks p ON p.source = l.source AND p.title_key = l.title_key AND p.year <=> l.year
   WHERE array_contains(l.tiers, 'neartitle')
+)
+SELECT * FROM listed_ids
+
+-- COMMAND ----------
+
+-- oxjob #3100: helper table for the rewritten statement below
+CREATE OR REPLACE TABLE openalex.awards._funder_reported_candidates AS
+WITH
+rules AS (
+  SELECT 20 AS min_title_chars, 1 AS max_year_gap, 50 AS max_same_title_works, 0.2 AS max_title_distance, 100 AS max_authors_checked,
+    array('dataset', 'paratext', 'erratum', 'retraction', 'peer-review', 'supplementary-materials', 'conference-abstract') AS held_work_types
 ),
+listed_ids AS (SELECT * FROM openalex.awards._funder_reported_listed_ids),
 works AS (
   -- openalex_works, read once: the works an identifier or title points at, under each key they can be found by
   SELECT w.id AS work_id, k.tier, k.id, match_text(w.title) AS title_key, w.type, w.publication_year AS year,
     nullif(regexp_extract(w.biblio.volume, '(\\d+)', 1), '') AS volume, nullif(regexp_extract(w.biblio.first_page, '(\\d+)', 1), '') AS first_page,
-    IF(size(w.authorships) <= r.max_authors_checked, w.authorships.author.display_name, NULL) AS author_names
-  FROM (SELECT id, doi, regexp_extract(ids['pmid'], '(\\d+)$', 1) AS pmid, title, type, publication_year, biblio, authorships
-        FROM openalex.works.openalex_works
-        WHERE lower(doi) IN (SELECT id FROM listed_ids WHERE tier = 'doi')
-           OR regexp_extract(ids['pmid'], '(\\d+)$', 1) IN (SELECT id FROM listed_ids WHERE tier = 'pmid')
-           OR id IN (SELECT CAST(id AS BIGINT) FROM listed_ids WHERE tier IN ('title', 'work', 'refmatch', 'neartitle'))) w
+    IF(size(w.author_names_all) <= r.max_authors_checked, w.author_names_all, NULL) AS author_names
+  -- oxjob #3100: the three IN filters as LEFT JOINs to the DISTINCT key sets (broadcast), one pass over openalex_works with no
+  -- shuffle of it; a row is kept iff one of its keys equals a (non-NULL) listed key, as with IN in a WHERE.
+  FROM (SELECT /*+ BROADCAST(kd, kp, ki) */ w0.id, w0.doi, w0.pmid, w0.title, w0.type, w0.publication_year, w0.biblio, w0.author_names_all
+        FROM (SELECT id, doi, regexp_extract(ids['pmid'], '(\\d+)$', 1) AS pmid, title, type, publication_year, biblio,
+                     authorships.author.display_name AS author_names_all
+              FROM openalex.works.openalex_works) w0
+        LEFT JOIN (SELECT DISTINCT id AS k FROM listed_ids WHERE tier = 'doi') kd ON kd.k = lower(w0.doi)
+        LEFT JOIN (SELECT DISTINCT id AS k FROM listed_ids WHERE tier = 'pmid') kp ON kp.k = w0.pmid
+        LEFT JOIN (SELECT DISTINCT CAST(id AS BIGINT) AS k FROM listed_ids WHERE tier IN ('title', 'work', 'refmatch', 'neartitle')) ki
+          ON ki.k = w0.id
+        WHERE kd.k IS NOT NULL OR kp.k IS NOT NULL OR ki.k IS NOT NULL) w
   CROSS JOIN rules r
   LATERAL VIEW explode(array(named_struct('tier', 'doi', 'id', lower(w.doi)), named_struct('tier', 'pmid', 'id', w.pmid),
     named_struct('tier', 'title', 'id', CAST(w.id AS STRING)), named_struct('tier', 'work', 'id', CAST(w.id AS STRING)),
@@ -493,7 +527,46 @@ candidates AS (
     w.title_key, w.type, w.year, w.volume, w.first_page, w.author_names
   FROM listed_ids i LEFT JOIN works w ON w.tier = i.tier AND w.id = i.id
   WHERE w.work_id IS NOT NULL OR i.tier = 'work'
+)
+SELECT * FROM candidates
+
+-- COMMAND ----------
+
+-- 2. Which works each listed output is. The table is replaced by its listed outputs with their candidates and evidence.
+CREATE OR REPLACE TABLE openalex.awards.funder_reported_link_matches USING delta AS
+-- oxjob #3100: same rows as the earlier statement, with fewer shuffles and scans; identical tables
+-- on frozen and live inputs. Revert: git revert the commit that added this line.
+WITH
+-- oxjob #3100: the helper tables' input versions now (the guard in the last WHERE compares them)
+input_versions_now AS (
+  SELECT 'openalex.awards.funder_reported_link_matches' AS tbl, max(version) AS v FROM (DESCRIBE HISTORY openalex.awards.funder_reported_link_matches)
+  UNION ALL SELECT 'openalex.awards.funder_reported_neartitle_picks', max(version) FROM (DESCRIBE HISTORY openalex.awards.funder_reported_neartitle_picks)
+  UNION ALL SELECT 'openalex.awards.funder_reported_refmatch_picks', max(version) FROM (DESCRIBE HISTORY openalex.awards.funder_reported_refmatch_picks)
+  UNION ALL SELECT 'openalex.works.location_work_match_keys', max(version) FROM (DESCRIBE HISTORY openalex.works.location_work_match_keys)
+  UNION ALL SELECT 'openalex.works.merged_work_ids', max(version) FROM (DESCRIBE HISTORY openalex.works.merged_work_ids)
+  UNION ALL SELECT 'openalex.works.openalex_works', max(version) FROM (DESCRIBE HISTORY openalex.works.openalex_works)
 ),
+rules AS (
+  SELECT 20 AS min_title_chars, 1 AS max_year_gap, 50 AS max_same_title_works, 0.2 AS max_title_distance, 100 AS max_authors_checked,
+    array('dataset', 'paratext', 'erratum', 'retraction', 'peer-review', 'supplementary-materials', 'conference-abstract') AS held_work_types
+),
+listed AS (
+  -- refmatch: on for every source, after its identifier tiers; neartitle (a source that sets it) after refmatch
+  SELECT m.*, s.check, concat(filter(split(s.tiers, ','), t -> t <> 'neartitle'), array('refmatch'),
+    filter(split(s.tiers, ','), t -> t = 'neartitle')) AS tiers,
+    nullif(regexp_extract(lower(regexp_replace(m.doi, '\\s+', '')), '(10\\.[0-9]{2,}/[^\\s"<>]+)', 1), '') AS doi_salvaged
+  FROM openalex.awards.funder_reported_link_matches m JOIN link_sources s ON s.source = m.source
+),
+refmatch_picks AS (
+  -- the matcher's linked pick for each output as listed (the latest, if it decided it twice); a pick merged into another
+  -- work since moves to the survivor, which must still pass the title guard
+  SELECT p.source, p.listed_key, p.guard_key, coalesce(m.winner_work_id, p.work_id) AS work_id, p.score
+  FROM (SELECT * FROM openalex.awards.funder_reported_refmatch_picks WHERE linked
+        QUALIFY row_number() OVER (PARTITION BY source, listed_key ORDER BY decided_at DESC) = 1) p
+  LEFT JOIN (SELECT loser_work_id, max(winner_work_id) AS winner_work_id FROM openalex.works.merged_work_ids GROUP BY 1) m
+    ON m.loser_work_id = p.work_id
+),
+candidates AS (SELECT * FROM openalex.awards._funder_reported_candidates),
 listed_names AS (
   -- the last word of each listed surname ('van der Linden' -> linden)
   SELECT DISTINCT source, award_id, output_key, name
@@ -578,7 +651,11 @@ SELECT x.source, x.award_id, x.output_key, x.funder_id, x.doi, x.pmid, x.title, 
     WHEN 'title' THEN x.title_equal AND x.author_on_work AND x.year_or_numbers_agree
       AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), false))
     ELSE x.title_distance <= r.max_title_distance OR x.author_on_work END, false) END AS accepted
-FROM linked x CROSS JOIN rules r;
+FROM linked x CROSS JOIN rules r
+-- oxjob #3100: the helper tables were built from the input versions this statement reads
+WHERE (SELECT CASE WHEN count_if(p.v <=> c.v) = 6 THEN true
+          ELSE raise_error('INPUTS_CHANGED: an input of the funder-reported helper tables changed while the notebook ran; nothing written') END
+   FROM openalex.awards._funder_reported_input_versions p JOIN input_versions_now c ON c.tbl = p.tbl);
 
 -- COMMAND ----------
 
