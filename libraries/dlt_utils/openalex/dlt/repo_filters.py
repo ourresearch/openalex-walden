@@ -105,6 +105,28 @@ ENDPOINT_SETSPEC_DELETE = {
     "7bc56f87fb0e7f4ae9b": ("publication:tnh_archive", "publication:aerial"),
     # Portal to Texas History: the CAH map-sheet partner set.
     "4c3c0d4c422b7f8c3fc": ("partner:CAH",),
+    # Duquesne Scholarship Collection (dsc.duq.edu, Digital Commons; oxjob #2306, ZD 29576, 9 Dec 2026): a new
+    # endpoint, registered whole like every Digital Commons feed, with the heritage sets its holder already split
+    # off carved per the 6 Nov heritage ruling (#1647). Read whole on 9 Dec: 17,645 records, 3,295 carved here,
+    # 14,350 kept (faculty articles, ETDs, the law, phenomenology and Spiritan journals). Records carry their parent
+    # collections' sets too, so a prefix here never names a parent that holds a kept journal (spiritan-collection,
+    # law, dcli-special stay).
+    "br61ggwmw4netdhyyxsi": (
+        # university and law-school archives, photographs, video, exhibits, event pamphlets
+        "publication:archives", "publication:university-archives", "publication:rotc", "publication:dcli-archives",
+        "publication:jfk-", "publication:sacred-music", "publication:organ-", "publication:exhibit-",
+        "publication:wis-outreach-gallery", "publication:law-misc-pamphlets",
+        # oral histories
+        "publication:oral-history", "publication:vohp", "publication:sohp", "publication:duoph",
+        # newsletters and house magazines
+        "publication:tempo", "publication:creativenonfiction-icymi", "publication:cssp-",
+        "publication:spiritan-news-", "publication:id-animauna", "publication:cor-unum", "publication:spiritan-tc",
+        # the Spiritan congregation's archive: historical documents (Spiritana Monumenta Historica, Angola), rules
+        # and constitutions, general chapter documents, superiors general's reports. Kept: the Libermann collection
+        # (studies of the founder) and the Spiritan Memorial books.
+        "publication:spiritana-monumenta-historica", "publication:angolavol",
+        "publication:spiritan-rc", "publication:spiritan-rlcd", "publication:spiritan-gc", "publication:spiritan-gr",
+    ),
 }
 
 

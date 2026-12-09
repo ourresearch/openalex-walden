@@ -274,3 +274,23 @@ def test_heritage_set_keys_are_endpoint_scoped():
     keys = rf.heritage_set_keys()
     assert keys == sorted(keys)
     assert all("|" in k and len(k.split("|", 1)[0]) in (19, 20) for k in keys)
+
+
+def test_duquesne_carves_heritage_and_keeps_scholarship():
+    # oxjob #2306 (ZD 29576): Duquesne Scholarship Collection, a Digital Commons feed registered whole. Records carry
+    # their parent collections' sets, so a prefix that matched a parent would carve the journals under it.
+    duq = rf.ENDPOINT_SETSPEC_DELETE["br61ggwmw4netdhyyxsi"]
+    assert "br61ggwmw4netdhyyxsi" not in rf.ENDPOINTS_TO_DELETE
+    for heritage in ("publication:university-archives", "publication:rotc", "publication:jfk-photos",
+                     "publication:organ-photos", "publication:exhibit-libermann", "publication:vohp",
+                     "publication:cssp-news-spiritan-news", "publication:spiritan-news-fr", "publication:id-animauna",
+                     "publication:angolavol3", "publication:spiritana-monumenta-historica", "publication:spiritan-tc"):
+        assert any(heritage.startswith(p) for p in duq), heritage
+    for kept in ("publication:faculty", "publication:etd", "publication:dlr", "publication:law",
+                 "publication:spiritan-collection", "publication:spiritan-horizons", "publication:memoire-spiritaine",
+                 "publication:missao-espiritana", "publication:dsp", "publication:beth", "publication:gf",
+                 "publication:dcli-special", "publication:law-faculty-scholarship", "publication:id",
+                 "publication:spiritan-books", "publication:spiritan-papers", "publication:creative-nonfiction",
+                 "publication:libermann-collection", "publication:spiritan-sm"):
+        # publication:id (I/D bulletin, English) is carved through its parent id-animauna, never by its own name
+        assert not any(kept.startswith(p) for p in duq), kept
