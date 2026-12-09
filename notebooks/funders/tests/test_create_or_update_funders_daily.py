@@ -136,6 +136,34 @@ def test_nih_recheck_after_registry_writes_before_propagation():
     assert 'registry_prev_funder' in s and 'nih_guard_ids' in s and not registry_writes(s)
 
 
+def nih_guard_merges():
+    m = re.search(r'CREATE OR REPLACE TEMP VIEW nih_guard_merges AS SELECT \* FROM VALUES ((?:\(\d+L,\d+L\),?)+) AS t\(funder_id,merged_into_id\);',
+                  CELLS[cell('-- nih_identity_guard')])
+    return [(int(a), int(b)) for a, b in re.findall(r'\((\d+)L,(\d+)L\)', m.group(1))] if m else []
+
+
+def test_nih_guard_allows_exactly_the_reviewed_merges_of_pinned_ids():
+    """oxjob #2373, 8 Dec: an NIH institute's old record merges into its current record through edits.csv. The guard allows exactly
+    those merges (a pinned loser into its own survivor, nothing else about it changing) and every other pinned check stays."""
+    import csv
+    edits = list(csv.DictReader((ROOT / 'notebooks/funders/edits.csv').open(newline='', encoding='utf-8')))
+    pinned = sorted((int(r['funder_id']), int(r['target'])) for r in edits if r['action'] == 'merge' and int(r['funder_id']) in NIH_IDS)
+    allowed = nih_guard_merges()
+    assert sorted(allowed) == pinned and len(set(a for a, _ in allowed)) == len(allowed)
+    assert all(w in NIH_IDS and w != l for l, w in allowed)
+    guard, recheck = CELLS[cell('-- nih_identity_guard')], CELLS[cell('-- nih_identity_recheck')]
+    if allowed:
+        # the allowance is used by the before/stage counts, the change check and the recheck, always as a whole merge into its survivor
+        assert guard.count('LEFT JOIN nih_guard_merges m ON m.funder_id=') == 3
+        assert guard.count("(f.status='merged' AND f.merged_into_id=m.merged_into_id)") == 1
+        assert guard.count("(s.status='merged' AND s.merged_into_id=m.merged_into_id)") == 1
+        assert "AND NOT coalesce(s.status='merged' AND s.merged_into_id=m.merged_into_id AND s.ror_id <=> f.ror_id, false))=0" in guard
+        assert 'LEFT JOIN nih_guard_merges m ON m.funder_id=f.funder_id' in recheck
+        assert "AND NOT coalesce(f.status='merged' AND f.merged_into_id=m.merged_into_id AND f.ror_id <=> p.ror_id, false);" in recheck
+    else:
+        assert 'nih_guard_merges' not in guard and 'nih_guard_merges' not in recheck
+
+
 def test_pin_reads_lookup_only_through_execute_immediate():
     s = CELLS[cell('-- name_lookup_resign_pin:')]
     assert not registry_writes(s)
