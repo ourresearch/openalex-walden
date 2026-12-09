@@ -620,13 +620,24 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         ),
     )
     .withColumn("language", normalize_language_code_udf(F.col("`ns0:metadata`.`ns1:dc`.`dc:language`")))
+    # oxjob #2939 (9 Dec 2026): the University of Padua's thesis repository (oai:thesis.unipd.it:...) gives only the deposit
+    # date in dc:date (2022-12-21 for most theses its 2022 migration moved: on 9 Dec 2026, 74.2K of 101.4K records a year
+    # off, 23.4K two to 65 years off); the thesis's own date (the degree session: '2021', '2015-05-15') is the dc:relation
+    # value that is a year or a date. Those values join dc:date for these records, so the earliest (the session) wins.
+    # Checked 9 Dec on the warehouse: every Padua record gets a date; a 0.05% sample of repo_items (683,500 records of
+    # other feeds) gets the same date as before. Revert: back to `ns0:metadata`.`ns1:dc`.`dc:date` alone below.
     .withColumn(
         "published_date",
         F.expr("""
             array_min(
                 filter(
                     transform(
-                        `ns0:metadata`.`ns1:dc`.`dc:date`,
+                        concat(
+                            coalesce(`ns0:metadata`.`ns1:dc`.`dc:date`, CAST(array() AS ARRAY<STRING>)),
+                            CASE WHEN native_id LIKE 'oai:thesis.unipd.it:%'
+                                 THEN filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                                             x -> trim(x) RLIKE '^(1[0-9]|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$')
+                                 ELSE CAST(array() AS ARRAY<STRING>) END),
                         date_str -> coalesce(
                             -- ISO format with timezone
                             to_date(to_timestamp(date_str, "yyyy-MM-dd'T'HH:mm:ss'Z'")),
