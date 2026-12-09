@@ -1,0 +1,34 @@
+# oxjob #3157: author email addresses per seat, weekly (Sundays 12:00 UTC, clear of End 2 End at 03:00 UTC).
+#   Seat_Emails (notebooks/authors/SeatEmails.sql): reads the headers of GROBID TEIs parsed in the last tei_lookback_days
+#   that the store doesn't hold yet, then rebuilds openalex.authors.seat_emails from raw affiliation strings, the TEI store
+#   and PDF correspondence lines. INTERNAL ONLY: nothing End 2 End syncs reads these tables. Fails before replacing the
+#   table if it would shrink over 3% (allow_large_change = true passes a planned drop). Cost ~$2.5-3 a run (~$150 a year).
+resources:
+  jobs:
+    Seat_Emails_Weekly:
+      name: Seat Emails Weekly (oxjob 3157)
+      schedule:
+        quartz_cron_expression: 0 0 12 ? * SUN
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      parameters:
+        - name: tei_lookback_days
+          default: "14"
+        - name: allow_large_change
+          default: "false"
+      tasks:
+        - task_key: Seat_Emails
+          timeout_seconds: 3600
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmails
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3   # jobs-xl: every statement took seconds to ~2 min on an X-Large (desk-default)
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      tags:
+        oxjob: "3157"
+      queue:
+        enabled: true
