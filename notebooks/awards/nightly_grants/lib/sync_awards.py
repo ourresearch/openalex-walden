@@ -14,6 +14,7 @@ import json
 from stable_award_ids import literal
 import number_years
 from nih_fold import ALTERNATE_IDS
+from award_proposals import FIELD as PROPOSALS
 
 PARTITIONS = 96
 
@@ -93,6 +94,10 @@ BASIS_MAPPING = {"start_year_basis": {"type": "keyword"}}
 # funder_award_id is mapped): the API's funder_award_id filter reads the `.lower` copy, so the `lower` normalizer is required too.
 # Dynamic mapping would make the numbers text with no `.lower`. Required only once config alternate_ids (top-level) is on.
 ALTERNATE_IDS_FIELD_MAPPINGS = {ALTERNATE_IDS: {"type": "keyword"}, ALTERNATE_IDS + ".lower": {"type": "keyword", "normalizer": "lower"}}
+# funded proposals' public text (oxjob #2933; notebooks/elastic/PatchAwardProposalsMapping.py maps the list as an object of keywords):
+# the API's has_proposal filter is an exists query on proposals.url. Dynamic mapping would make each leaf text. Required only once
+# config award_proposals (top-level) is on.
+PROPOSALS_FIELD_MAPPINGS = {f"{PROPOSALS}.{leaf}": {"type": "keyword"} for leaf in ("url", "work_id", "source", "asserted_by")}
 
 
 # each award link's link_type (award_relations.py, config parts.link_type; notebooks/elastic/PatchAwardLinkTypeMapping.py): the
@@ -102,12 +107,13 @@ LINK_TYPE_FIELD_MAPPINGS = {f"{arr}.link_type": {"type": "keyword"}
 
 
 def required_mappings(config):
-    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields, the old-number fields and
-    the link types when each is on."""
+    """The fields the sync refuses to write without: AWARD_FIELD_MAPPINGS, plus the by-year fields, the old-number fields, the
+    link types and the proposal fields when each is on."""
     nih = config.get("nih_fold") or {}
     return {**AWARD_FIELD_MAPPINGS, **(BY_YEAR_FIELD_MAPPINGS if nih.get("by_year") else {}),
             **(ALTERNATE_IDS_FIELD_MAPPINGS if config.get("alternate_ids") else {}),
-            **(LINK_TYPE_FIELD_MAPPINGS if (config.get("parts") or {}).get("link_type") else {})}
+            **(LINK_TYPE_FIELD_MAPPINGS if (config.get("parts") or {}).get("link_type") else {}),
+            **(PROPOSALS_FIELD_MAPPINGS if config.get("award_proposals") else {})}
 
 
 def mapping_mismatches(field_mapping_response, index, required=None):

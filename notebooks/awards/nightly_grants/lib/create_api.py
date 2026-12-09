@@ -3,6 +3,7 @@ from pathlib import Path
 from stable_award_ids import ident
 import award_country
 import award_investigators
+import award_proposals
 import award_research_scope
 import nih_fold
 import number_years
@@ -40,6 +41,7 @@ BY_YEAR_COLUMN='amounts_by_year'   # amounts by year (nih_fold.by_year_relation,
 BASIS_COLUMN='start_year_basis'   # number_years.py with "mark": 'grant_number' where the start year was read from the number
 YEAR_ANCHOR='oa.start_year, oa.end_year,'
 ALTERNATE_IDS_COLUMN=nih_fold.ALTERNATE_IDS   # an NIH project's old numbers (nih_fold.alternate_ids_relation, oxjob #2326, IAMHRF ask 3)
+PROPOSALS_COLUMN=award_proposals.FIELD   # funded proposals' public text (proposals/award_proposals.csv, oxjob #2933)
 
 
 def hash_expression(base, cols):
@@ -60,6 +62,9 @@ def hash_expression(base, cols):
     if ALTERNATE_IDS_COLUMN in cols:   # likewise an empty list of old numbers: only the NIH projects that gain one are resent
         old = (f"CASE WHEN coalesce(size({ALTERNATE_IDS_COLUMN}),0)=0 THEN {old} "
                f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json({ALTERNATE_IDS_COLUMN}))) END")
+    if PROPOSALS_COLUMN in cols:   # likewise no proposal: only the awards that gain a link are resent (oxjob #2933)
+        old = (f"CASE WHEN coalesce(size({PROPOSALS_COLUMN}),0)=0 THEN {old} "
+               f"ELSE xxhash64(concat_ws('|',CAST(({old}) AS STRING),to_json({PROPOSALS_COLUMN}))) END")
     return old
 
 
@@ -107,6 +112,7 @@ def run(c):
     if basis:   # the mark (number_years.py) rides next to the year it explains
         c.require(template.count(YEAR_ANCHOR)==1,'API_PAYLOAD_YEAR_ANCHOR')
         template=template.replace(YEAR_ANCHOR,YEAR_ANCHOR+' oa.'+BASIS_COLUMN+',')
+    template=award_proposals.attach(template,award_proposals.relation(c))   # oxjob #2933: the reviewed crosswalk while switched on, else []
     c.artifact('api_payload',with_alternate_ids(template,nih_fold.alternate_ids_relation(c)))
     award_research_scope.run(c,'api_payload')          # research flag reads the matched institutions (Kyle's 10-08 rule): after the payload
     prev='previous_api_v'   # yesterday's published awards_api, bound at run start (was the release's api_final pin)
@@ -119,7 +125,7 @@ def run(c):
     c.artifact('previous_api_hash',f'SELECT id,updated_date,{hash_expression(base,prev_cols)} content_hash FROM {previous_sorted(prev,prev_cols)}')
     c.zero('PREVIOUS_API_HASH_UNIQUE',f'SELECT id FROM {r}previous_api_hash GROUP BY id HAVING count(*)<>1')
     cols=prev_cols-{BASIS_COLUMN}|({BASIS_COLUMN} if basis else set())   # tonight's payload has the basis only while marked
-    expression=hash_expression(base,cols|set(LINK_COLUMNS)|set(FLOW_COLUMNS)|{'recipients_full'}|set(ENRICH_COLUMNS)|{BY_YEAR_COLUMN,ALTERNATE_IDS_COLUMN})
+    expression=hash_expression(base,cols|set(LINK_COLUMNS)|set(FLOW_COLUMNS)|{'recipients_full'}|set(ENRICH_COLUMNS)|{BY_YEAR_COLUMN,ALTERNATE_IDS_COLUMN,PROPOSALS_COLUMN})
     c.artifact('new_api_hash',f'SELECT id,{expression} content_hash FROM {r}api_payload')
     c.artifact('api_candidate',f"""SELECT a.* EXCEPT(updated_date),
       CASE WHEN p.id IS NULL OR NOT(n.content_hash <=> p.content_hash) THEN date_trunc('SECOND',CAST(:ts AS TIMESTAMP)) ELSE p.updated_date END updated_date

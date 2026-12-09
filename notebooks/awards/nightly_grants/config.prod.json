@@ -84,6 +84,7 @@
     "bare_funders": [4320321181]
   },
   "alternate_ids": true,
+  "award_proposals": false,
   "extra_inputs": {
     "award_relations_raw": "openalex.awards.award_relations_raw",
     "migration_manifest": "openalex.awards.award_migration_manifest",
