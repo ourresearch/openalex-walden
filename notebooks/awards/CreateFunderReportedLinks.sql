@@ -13,8 +13,9 @@
 -- MAGIC **Rule.** The first tier, in the source's order, with a candidate decides. `doi`, `pmid`: every work holding the
 -- MAGIC identifier. `work`: the OpenAlex work the list names, as given. `title`: the same normalized title (at least 20
 -- MAGIC characters, year within 1, at most 50 works share it), and one such work or one that shares a listed author. A
--- MAGIC `title_or_author` source accepts an identifier link when the titles are close or a listed surname is an author's last
--- MAGIC name (`Wolf, M.` and `M. Wolf`: wolf; over 100 authors: the title decides), and a title link when the title is equal,
+-- MAGIC `title_or_author` source accepts a DOI or PMID link when the titles are close or a listed surname is an author's last
+-- MAGIC name (`Wolf, M.` and `M. Wolf`: wolf; over 100 authors: the title decides), a `work` link as given (the list names the
+-- MAGIC work itself: nothing to compare), and a title link when the title is equal,
 -- MAGIC a listed surname is an author's last name, the work is not a dataset-like record while the funder lists an article,
 -- MAGIC book or thesis, and the year, volume or first page agrees. A link naming a grant is kept only when the grant is an award
 -- MAGIC in `openalex_awards_raw` under provenance = source, and takes that award's `funder_id`.
@@ -39,6 +40,10 @@
 -- MAGIC
 -- MAGIC **CORDIS deliverables** (oxjob #2943): the public deliverables of EU projects, loaded as works by
 -- MAGIC `notebooks/ingest/CordisDeliverables.py`, each linked to its project's `cordis` or `erc` award (tier `work`).
+-- MAGIC
+-- MAGIC **CORDIS publication lists** (oxjob #2951): the publications each Horizon 2020 and Horizon Europe project reported to the
+-- MAGIC Commission (`scripts/local/cordis_publications_to_s3.py`), as `cordis` or `erc` awards: tier `doi`, check `title_or_author`
+-- MAGIC (the DOI's work has the listed title or one of the listed authors; beneficiaries type these lists).
 -- MAGIC
 -- MAGIC **NSF** (oxjob #2711): the journal papers each NSF award's PI reported, from the NSF Award API (`jrnl`, fed by NSF's
 -- MAGIC Public Access Repository; `scripts/local/nsf_par_links_to_s3.py`), as `nsf_award_search` awards: tiers `doi` (no title links: they graded under the bar, 3 Dec), check
@@ -123,25 +128,30 @@ CREATE OR REPLACE TEMPORARY FUNCTION cjk_key(k STRING) RETURNS STRING RETURN
 -- notebook's links): it names the listed grant or a collaborative sibling of it, or it credits the funder (or a
 -- directorate or division of it) and names none of the funder's grants. Graded against the papers' own funding text
 -- (oxjob #2711, 28 Nov 2026): papers with no NSF credit, ~70% named NSF; papers naming other NSF grants, 1 in 18 named the
--- listed one.
+-- listed one. The EU's publication lists are as wide (oxjob #2951, blind of 7 Dec: of the listed papers OpenAlex links to
+-- no record of the grant, 51% named it, 71% named it or credited the EU without a number).
 CREATE OR REPLACE TEMP VIEW link_sources AS SELECT * FROM VALUES
   ('nwopen', 'doi,title,neartitle', 'title_or_author'),
   ('fwf_open_api', 'doi,pmid,neartitle', 'title_or_author'),
   ('anr_opendata', 'doi,work', 'none'),
   ('kaken', 'doi,work,neartitle', 'none'),
   ('hakai_publications', 'doi', 'none'),
-  ('cordis', 'work', 'none'),
-  ('erc', 'work', 'none'),
+  ('cordis', 'work,doi', 'title_or_author'),   -- work: HAL deposits and deliverables, doi: the publication lists (#2951)
+  ('erc', 'work,doi', 'title_or_author'),
   ('nsf_award_search', 'doi', 'title_or_author')   -- DOI links only: its title links graded 21 of 24 (3 Dec), its DOI links 90 of 91
 AS t(source, tiers, check);
 
 -- COMMAND ----------
 
--- The sources whose links must also agree with the paper's own credit (step 3). A list of its own, so link_sources keeps
--- the three columns MatchListedOutputs and MatchNearTitles read.
+-- The sources whose links must also agree with the paper's own credit (step 3), each with its funder family (step 3's
+-- credit_families). A list of its own, so link_sources keeps the three columns MatchListedOutputs and MatchNearTitles read.
+-- Only links by an identifier or title are checked: a work link (HAL deposits, CORDIS deliverables) is the funder naming the
+-- work itself.
 CREATE OR REPLACE TEMP VIEW credit_checked_sources AS SELECT * FROM VALUES
-  ('nsf_award_search')
-AS t(source);
+  ('nsf_award_search', 'nsf'),
+  ('cordis', 'eu'),
+  ('erc', 'eu')
+AS t(source, family);
 
 -- COMMAND ----------
 
@@ -291,8 +301,37 @@ JOIN works w ON w.native_id = d.native_id;
 
 -- COMMAND ----------
 
--- European projects a HAL deposit declares and its text names, and CORDIS's own project deliverables (#2943), as CORDIS grants
--- (FP7, H2020, Horizon Europe outside the ERC).
+-- CORDIS's publication lists (oxjob #2951): the publications each Horizon 2020 and Horizon Europe project reported to the
+-- Commission (projectPublications, scripts/local/cordis_publications_to_s3.py), by DOI, as the project's cordis or erc award.
+-- A project number counts only when raw holds it as a cordis or erc award. Beneficiaries type these lists, so a DOI link
+-- must look like the listed publication (check title_or_author): its title, or a listed author on the work. CORDIS gives the
+-- authors as one free-text field in no fixed form ('Bauer, M., Heretsch, P.', 'Frederic Blum; Johann-Mattis List'), so every
+-- word of it counts as a surname. No output type: DOI links only, never the reference matcher's (a fifth of the list has no
+-- DOI; matching those by title is its own graded step).
+CREATE OR REPLACE TEMP VIEW cordis_publications_listed AS
+WITH objects AS (
+  SELECT output_key, project_id, doi, title, authors, _metadata
+  FROM read_files('s3://openalex-ingest/awards/cordis_publications/*.parquet', format => 'parquet')
+),
+listed AS (
+  SELECT trim(output_key) AS output_key, trim(project_id) AS award_id, doi, title,
+    filter(split(authors, '[^\\p{L}\\p{N}]+'), w -> length(w) >= 2) AS surnames, _metadata.file_path AS object
+  FROM objects
+  WHERE _metadata.file_path = (SELECT max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) FROM objects)
+    AND doi IS NOT NULL
+),
+awards AS (
+  SELECT DISTINCT provenance AS source, funder_award_id AS award_id FROM openalex.awards.openalex_awards_raw
+  WHERE provenance IN ('cordis', 'erc')
+)
+SELECT a.source, l.award_id, l.output_key, l.doi, l.title, l.surnames, l.object
+FROM listed l
+JOIN awards a ON a.award_id = l.award_id;
+
+-- COMMAND ----------
+
+-- European projects a HAL deposit declares and its text names, CORDIS's own project deliverables (#2943), and the
+-- publications projects reported to the Commission (#2951), as CORDIS grants (FP7, H2020, Horizon Europe outside the ERC).
 CREATE OR REPLACE TEMP VIEW cordis_listed AS
 SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
   CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
@@ -301,11 +340,16 @@ FROM hal_eu_listed WHERE source = 'cordis'
 UNION ALL
 SELECT award_id, CAST(NULL AS BIGINT), output_key, CAST(NULL AS STRING), CAST(NULL AS STRING), work_id, CAST(NULL AS STRING),
   CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS ARRAY<STRING>), object
-FROM cordis_deliverables_listed WHERE source = 'cordis';
+FROM cordis_deliverables_listed WHERE source = 'cordis'
+UNION ALL
+SELECT award_id, CAST(NULL AS BIGINT), output_key, doi, CAST(NULL AS STRING), CAST(NULL AS BIGINT), title, CAST(NULL AS INT),
+  CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), surnames, object
+FROM cordis_publications_listed WHERE source = 'cordis';
 
 -- COMMAND ----------
 
--- European projects a HAL deposit declares and its text names, and CORDIS's own project deliverables (#2943), as ERC grants.
+-- European projects a HAL deposit declares and its text names, CORDIS's own project deliverables (#2943), and the
+-- publications projects reported to the Commission (#2951), as ERC grants.
 CREATE OR REPLACE TEMP VIEW erc_listed AS
 SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
   CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
@@ -314,7 +358,11 @@ FROM hal_eu_listed WHERE source = 'erc'
 UNION ALL
 SELECT award_id, CAST(NULL AS BIGINT), output_key, CAST(NULL AS STRING), CAST(NULL AS STRING), work_id, CAST(NULL AS STRING),
   CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS ARRAY<STRING>), object
-FROM cordis_deliverables_listed WHERE source = 'erc';
+FROM cordis_deliverables_listed WHERE source = 'erc'
+UNION ALL
+SELECT award_id, CAST(NULL AS BIGINT), output_key, doi, CAST(NULL AS STRING), CAST(NULL AS BIGINT), title, CAST(NULL AS INT),
+  CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), surnames, object
+FROM cordis_publications_listed WHERE source = 'erc';
 
 -- COMMAND ----------
 
@@ -525,7 +573,8 @@ SELECT x.source, x.award_id, x.output_key, x.funder_id, x.doi, x.pmid, x.title, 
     -- them on the work; a book listed without authors is held as above
     WHEN x.tier = 'neartitle' THEN NOT coalesce(array_contains(r.held_work_types, x.work_type), false)
       AND (size(coalesce(x.surnames, array())) = 0 OR x.author_on_work) AND NOT x.authorless_book_held
-    ELSE x.check = 'none' OR coalesce(CASE x.tier
+    -- a work link: the list names the work itself, so there is no listed title or author to compare
+    ELSE x.check = 'none' OR x.tier = 'work' OR coalesce(CASE x.tier
     WHEN 'title' THEN x.title_equal AND x.author_on_work AND x.year_or_numbers_agree
       AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), false))
     ELSE x.title_distance <= r.max_title_distance OR x.author_on_work END, false) END AS accepted
@@ -533,12 +582,18 @@ FROM linked x CROSS JOIN rules r;
 
 -- COMMAND ----------
 
--- 3. A source in credit_checked_sources keeps a link only where the work's own credit agrees. The evidence is
--- read from the other funder legs and the work's own funding text, never from this notebook's links, so a link never
--- stands on itself; only works such a source links are looked at.
--- The matches table is written again here with each link's three credit columns and its final accepted.
--- If the check fails (an evidence table gone or unreadable), the handler writes the table without it, the gates below keep
--- every credit-checked source's links as they were, the other sources are written as usual, and the run fails at the end.
+-- 3. A source in credit_checked_sources keeps a link by an identifier or title only where the work's own credit agrees.
+-- The evidence is read from the other funder legs and the work's own funding text, never from this notebook's links, so a
+-- link never stands on itself; only works such a source links are looked at.
+-- Nor is such a link added where the work already shows the same grant number on another award record of the funder's
+-- family and not on the grant's own (shown_elsewhere): a paper-side copy (a deposit's 'CLOVER (734832)') that no fold has
+-- merged into the grant, so the grant's own record would show it twice. When a fold retires the copy, the link comes in by
+-- itself; a link the work is already served through is never taken back by this. Read from yesterday's Nightly Grants
+-- (work_funding_links): over 48 hours old, the check stops.
+-- The matches table is written again here with each link's four credit columns and its final accepted.
+-- If the check fails (an evidence table gone, unreadable or stale), the handler writes the table without it, the gates
+-- below keep every credit-checked source's links as they were, the other sources are written as usual, and the run fails
+-- at the end.
 DECLARE OR REPLACE VARIABLE credit_check_error STRING;
 
 -- COMMAND ----------
@@ -551,18 +606,23 @@ BEGIN
   SET session.credit_check_error = coalesce(left(msg, 300), 'no message');
   CREATE OR REPLACE TABLE openalex.awards.funder_reported_link_matches USING delta AS
   SELECT m.* EXCEPT (accepted), CAST(NULL AS BOOLEAN) AS funder_on_work, CAST(NULL AS BIGINT) AS named_grants,
-    CAST(NULL AS BOOLEAN) AS credit_agrees, m.accepted AND s.source IS NULL AS accepted
+    CAST(NULL AS BOOLEAN) AS credit_agrees, CAST(NULL AS BOOLEAN) AS shown_elsewhere, m.accepted AND s.source IS NULL AS accepted
   FROM openalex.awards.funder_reported_link_matches m LEFT JOIN credit_checked_sources s ON s.source = m.source;
 END;
+IF (SELECT coalesce(max(last_altered), TIMESTAMP '1970-01-01') < current_timestamp() - INTERVAL 48 HOURS
+    FROM system.information_schema.tables
+    WHERE table_catalog = 'openalex' AND table_schema = 'awards' AND table_name = 'work_funding_links') THEN
+  SELECT raise_error('openalex.awards.work_funding_links is missing or over 48 hours old: the works'' served grants are unknown');
+END IF;
 CREATE OR REPLACE TABLE openalex.awards.funder_reported_link_matches USING delta AS WITH
-funder_family AS (
-  -- a work credits NSF when it credits NSF or one of its directorates, divisions or programs, which OpenAlex keeps as
+credit_families AS (
+  -- NSF: a work credits NSF when it credits NSF or one of its directorates, divisions or programs, which OpenAlex keeps as
   -- funders of their own: these 85 funder records, by OpenAlex funder id (NSF and the 84 records below it in its
   -- published hierarchy, read 28 Nov 2026); a record merged since counts with its survivor. Not by ROR lineage: that
   -- family differs by 38 records (NSF-sponsored centres in, NSF offices out) and is not the rule graded. text_pattern:
-  -- the funder named in a funding text.
-  SELECT 4320306076 AS funder_id, array_union(collect_set(f.funder_id), collect_set(f.merge_into_id)) AS family_ids,
-    '(?i)national\\s+science\\s+foundation|\\bnsf\\b' AS text_pattern
+  -- the funder named in a funding text. number: a grant number of the family, as it is found in a longer string.
+  SELECT 'nsf' AS family, array_union(collect_set(f.funder_id), collect_set(f.merge_into_id)) AS family_ids,
+    '(?i)national\\s+science\\s+foundation|\\bnsf\\b' AS text_pattern, '(?<![0-9])([0-9]{7})(?![0-9])' AS number
   FROM openalex.funders.funders f
   WHERE f.funder_id IN (
     4320306076, 4320332167, 4320332168, 4320332169, 4320332170, 4320332171, 4320332172, 4320332173, 4320332174,
@@ -575,14 +635,36 @@ funder_family AS (
     4320337447, 4320337448, 4320337457, 4320337535, 4320337559, 4320337562, 4320337563, 4320338007, 4320338052,
     4320338054, 4320338274, 4320338275, 4320338276, 4320338277, 4320338283, 4320338300, 4562087700, 6287026040,
     6966262553, 7346063001, 7807636480, 7908371197)
+  UNION ALL
+  -- the EU: its 86 programme funders (those of the ERC call-code guard) and three EU bodies whose grants carry its numbers
+  -- (Euratom, IMI, ECSEL): the family of the EU grant fold (nightly_grants/lib/nih_fold.py EU_FAMILY,
+  -- oxjob #690); a number is a grant agreement number, six digits (FP7, Horizon 2020) or 101 and six (late Horizon 2020,
+  -- Horizon Europe): nih_fold.EU_NUMBER
+  SELECT 'eu', array_union(collect_set(f.funder_id), collect_set(f.merge_into_id)),
+    '(?i)european\\s+(union|commission|research\\s+council)|horizon\\s*(2020|europe)|\\bh2020\\b|\\bERC\\b|sk.odowska|marie\\s+curie|seventh\\s+framework|\\bfp7\\b|grant\\s+agreement',
+    '(?<![0-9])((?:101)?[0-9]{6})(?![0-9])'
+  FROM openalex.funders.funders f
+  WHERE f.funder_id IN (4320314745, 4320320300, 4320326631, 4320327207, 4320332999, 4320333065, 4320334322, 4320334323, 4320334678, 4320334960,
+    4320335254, 4320337662, 4320337663, 4320337664, 4320337665, 4320337668, 4320337669, 4320337670, 4320337671, 4320337755,
+    4320337994, 4320337995, 4320337996, 4320337998, 4320338014, 4320338015, 4320338016, 4320338017, 4320338018, 4320338019,
+    4320338020, 4320338335, 4320338336, 4320338337, 4320338338, 4320338339, 4320338340, 4320338341, 4320338342, 4320338343,
+    4320338344, 4320338345, 4320338348, 4320338349, 4320338350, 4320338351, 4320338352, 4320338353, 4320338357, 4320338358,
+    4320338359, 4320338360, 4320338361, 4320338362, 4320338364, 4320338365, 4320338366, 4320338367, 4320338368, 4320338369,
+    4320338370, 4320338371, 4320338372, 4320338373, 4320338374, 4320338375, 4320338376, 4320338377, 4320338438, 4320338439,
+    4320338440, 4320338441, 4320338442, 4320338444, 4320338445, 4320338446, 4320338447, 4320338448, 4320338449, 4320338450,
+    4320338451, 4320338452, 4320338453, 4320338475, 4320338476, 4320338477, 4320338480, 4320338481, 4320338482)
 ),
 family AS (
-  SELECT funder_id, explode(array_union(array(funder_id), family_ids)) AS member_id FROM funder_family
+  SELECT family, explode(family_ids) AS member_id FROM credit_families
+),
+checked AS (
+  -- the links step 3 judges: a credit-checked source's links by an identifier or title (a work link names the work itself)
+  SELECT m.*, s.family
+  FROM openalex.awards.funder_reported_link_matches m JOIN credit_checked_sources s ON s.source = m.source
+  WHERE m.work_id IS NOT NULL AND m.funder_id IS NOT NULL AND m.tier <> 'work'
 ),
 credit_works AS (
-  SELECT DISTINCT m.source, m.work_id, m.funder_id
-  FROM openalex.awards.funder_reported_link_matches m LEFT SEMI JOIN credit_checked_sources s ON s.source = m.source
-  WHERE m.work_id IS NOT NULL AND m.funder_id IS NOT NULL
+  SELECT DISTINCT source, family, work_id FROM checked
 ),
 leg_rows AS (
   -- the work's own credit for the funder, from every funder leg except the funders' lists: publisher deposits (Crossref,
@@ -604,37 +686,42 @@ leg_rows AS (
 ),
 work_credit AS (
   SELECT DISTINCT c.source, c.work_id, r.award_ids
-  FROM credit_works c JOIN family f ON f.funder_id = c.funder_id JOIN leg_rows r ON r.work_id = c.work_id AND r.funder_id = f.member_id
+  FROM credit_works c JOIN family f ON f.family = c.family JOIN leg_rows r ON r.work_id = c.work_id AND r.funder_id = f.member_id
 ),
 funding_texts AS (
   -- the work's own funding text (GROBID's acknowledgement and funding sections), where it names the funder
   SELECT DISTINCT c.source, c.work_id, concat_ws(' ', g.acknowledgement, g.funding) AS txt
-  FROM credit_works c JOIN funder_family f ON f.funder_id = c.funder_id
+  FROM credit_works c JOIN credit_families f ON f.family = c.family
   JOIN openalex.pdf.grobid_funder_sections g ON g.work_id = c.work_id
   WHERE concat_ws(' ', g.acknowledgement, g.funding) RLIKE f.text_pattern
 ),
 named AS (
-  -- the grant numbers the work names: in its legs (as written, and the 7-digit number inside 'DMS-1234567') and in its text
-  -- credited: a seven-digit number in a credit to the funder itself
-  SELECT x.source, x.work_id, k.award_key, k.award_key RLIKE '^[0-9]{7}$' AS credited
-  FROM (SELECT source, work_id, explode(award_ids) AS a FROM work_credit) x
+  -- the grant numbers the work names: in its legs (as written, and the number inside 'DMS-1234567' or 'CLOVER (734832)')
+  -- and in its text. credited: a number of the family's shape in a credit to the funder itself
+  SELECT x.source, x.work_id, k.award_key, k.award_key RLIKE concat('^', x.number, '$') AS credited
+  FROM (SELECT w.source, w.work_id, f.number, explode(w.award_ids) AS a
+        FROM work_credit w JOIN credit_checked_sources s ON s.source = w.source JOIN credit_families f ON f.family = s.family) x
   -- 'PHY-14-01574' is 1401574: the digits are also read with a hyphen or space between two digits closed up
-  LATERAL VIEW explode(concat(array(lower(trim(x.a))), regexp_extract_all(lower(x.a), '(?<![0-9])([0-9]{7})(?![0-9])', 1),
-    regexp_extract_all(regexp_replace(x.a, '(?<=[0-9])[-\\s](?=[0-9])', ''), '(?<![0-9])([0-9]{7})(?![0-9])', 1))) k AS award_key
+  LATERAL VIEW explode(concat(array(lower(trim(x.a))), regexp_extract_all(lower(x.a), x.number, 1),
+    regexp_extract_all(regexp_replace(x.a, '(?<=[0-9])[-\\s](?=[0-9])', ''), x.number, 1))) k AS award_key
   UNION
   SELECT t.source, t.work_id, k.award_key, false
-  FROM funding_texts t LATERAL VIEW explode(concat(regexp_extract_all(t.txt, '(?<![0-9])([0-9]{7})(?![0-9])', 1),
-    regexp_extract_all(regexp_replace(t.txt, '(?<=[0-9])-(?=[0-9])', ''), '(?<![0-9])([0-9]{7})(?![0-9])', 1))) k AS award_key
+  FROM (SELECT t.*, f.number FROM funding_texts t JOIN credit_checked_sources s ON s.source = t.source
+        JOIN credit_families f ON f.family = s.family) t
+  LATERAL VIEW explode(concat(regexp_extract_all(t.txt, t.number, 1),
+    regexp_extract_all(regexp_replace(t.txt, '(?<=[0-9])-(?=[0-9])', ''), t.number, 1))) k AS award_key
 ),
 named_grants AS (
-  -- of those, the source's own awards in raw, and any seven-digit number a leg credits to the funder: a paper whose
-  -- deposit says NSF 'DMS-1742881' names an NSF grant even when that award is not among this source's (blind check, 3 Dec:
-  -- 4 of 40 kept links were such papers, read as "credits NSF, names no grant"). A seven-digit number in running text
-  -- may be anyone's, so text numbers still count only when they are this source's awards.
+  -- of those, the family's awards in raw (any credit-checked source of the same family: an ERC paper that names a CORDIS
+  -- grant names an EU grant), and any number a leg credits to the funder: a paper whose deposit says NSF 'DMS-1742881'
+  -- names an NSF grant even when that award is not among this source's (blind check, 3 Dec: 4 of 40 kept links were such
+  -- papers, read as "credits NSF, names no grant"). A number in running text may be anyone's, so text numbers still count
+  -- only when they are the family's awards.
   SELECT DISTINCT n.source, n.work_id, n.award_key
-  FROM named n LEFT JOIN (SELECT DISTINCT provenance AS source, lower(funder_award_id) AS award_key FROM openalex.awards.openalex_awards_raw
-                          WHERE provenance IN (SELECT source FROM credit_checked_sources)) a
-    ON a.source = n.source AND a.award_key = n.award_key
+  FROM named n JOIN credit_checked_sources s ON s.source = n.source
+  LEFT JOIN (SELECT DISTINCT c.family, lower(r.funder_award_id) AS award_key FROM openalex.awards.openalex_awards_raw r
+             JOIN credit_checked_sources c ON c.source = r.provenance) a
+    ON a.family = s.family AND a.award_key = n.award_key
   WHERE a.award_key IS NOT NULL OR n.credited
 ),
 credited_works AS (
@@ -654,20 +741,46 @@ collaborative AS (
   FROM named_grants g
   JOIN awards_titled ta ON ta.source = g.source AND ta.award_key = g.award_key
   JOIN awards_titled tb ON tb.source = ta.source AND tb.title_key = ta.title_key
+),
+served_records AS (
+  -- the award records each judged work is served with (yesterday's Nightly Grants) under a funder of the family, with the
+  -- family's numbers in each: a deposit's 'CLOVER (734832)' holds 734832
+  SELECT DISTINCT c.source, c.work_id, r.provenance, lower(r.funder_award_id) AS record_award, k.num
+  FROM credit_works c
+  JOIN openalex.awards.work_funding_links w ON w.work_id = c.work_id AND w.target = 'award' AND w.status = 'served'
+  JOIN openalex.awards.openalex_awards_raw r ON r.id = w.award_id
+  JOIN family f ON f.family = c.family AND f.member_id = r.funder_id
+  JOIN credit_families cf ON cf.family = c.family
+  LATERAL VIEW explode(regexp_extract_all(r.funder_award_id, cf.number, 1)) k AS num
+),
+shown_elsewhere AS (
+  -- a judged link whose number the work already shows on another record of the family, and not on the grant's own
+  SELECT c.source, c.work_id, c.award_id
+  FROM (SELECT DISTINCT source, work_id, lower(award_id) AS award_id FROM checked) c
+  JOIN served_records r ON r.source = c.source AND r.work_id = c.work_id AND r.num = c.award_id
+  GROUP BY c.source, c.work_id, c.award_id
+  HAVING NOT max(r.provenance = c.source AND r.record_award = c.award_id)
+),
+judged AS (
+  -- judged: a credit-checked source's link by an identifier or title, or a listed output no work was found for
+  SELECT m.*, s.source IS NOT NULL AND coalesce(m.tier, '') <> 'work' AS judged
+  FROM openalex.awards.funder_reported_link_matches m LEFT JOIN credit_checked_sources s ON s.source = m.source
 )
-SELECT m.* EXCEPT (accepted),
-  -- the three credit columns are NULL for a source that is not credit-checked: nothing was looked up for it
-  IF(s.source IS NULL, NULL, cw.work_id IS NOT NULL) AS funder_on_work, IF(s.source IS NULL, NULL, coalesce(o.n, 0)) AS named_grants,
+SELECT m.* EXCEPT (accepted, judged),
+  -- the credit columns are NULL for a row that is not judged: nothing was looked up for it
+  IF(m.judged, cw.work_id IS NOT NULL, NULL) AS funder_on_work, IF(m.judged, coalesce(o.n, 0), NULL) AS named_grants,
   -- the work names the listed grant or a collaborative sibling of it, or it credits the funder and names none of its grants
-  IF(s.source IS NULL, NULL, coalesce(nb.award_key IS NOT NULL OR k.award_key IS NOT NULL OR (cw.work_id IS NOT NULL AND o.n IS NULL), false)) AS credit_agrees,
-  m.accepted AND (s.source IS NULL OR coalesce(nb.award_key IS NOT NULL OR k.award_key IS NOT NULL OR (cw.work_id IS NOT NULL AND o.n IS NULL), false))
-    AS accepted
-FROM openalex.awards.funder_reported_link_matches m
-LEFT JOIN credit_checked_sources s ON s.source = m.source
+  IF(m.judged, coalesce(nb.award_key IS NOT NULL OR k.award_key IS NOT NULL OR (cw.work_id IS NOT NULL AND o.n IS NULL), false), NULL)
+    AS credit_agrees,
+  IF(m.judged, e.work_id IS NOT NULL, NULL) AS shown_elsewhere,
+  m.accepted AND (NOT m.judged OR (coalesce(nb.award_key IS NOT NULL OR k.award_key IS NOT NULL OR (cw.work_id IS NOT NULL AND o.n IS NULL), false)
+    AND e.work_id IS NULL)) AS accepted
+FROM judged m
 LEFT JOIN credited_works cw ON cw.source = m.source AND cw.work_id = m.work_id
 LEFT JOIN named_grants nb ON nb.source = m.source AND nb.work_id = m.work_id AND nb.award_key = lower(m.award_id)
 LEFT JOIN (SELECT source, work_id, count(*) AS n FROM named_grants GROUP BY 1, 2) o ON o.source = m.source AND o.work_id = m.work_id
-LEFT JOIN collaborative k ON k.source = m.source AND k.work_id = m.work_id AND k.award_key = lower(m.award_id);
+LEFT JOIN collaborative k ON k.source = m.source AND k.work_id = m.work_id AND k.award_key = lower(m.award_id)
+LEFT JOIN shown_elsewhere e ON e.source = m.source AND e.work_id = m.work_id AND e.award_id = lower(m.award_id);
 END;
 
 -- COMMAND ----------

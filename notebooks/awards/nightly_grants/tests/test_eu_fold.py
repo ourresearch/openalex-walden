@@ -3,6 +3,7 @@
 Without EU pairs the build (build_awards + nih_fold, NIH pairs listed or not) and the NIH link gates render exactly as the committed
 code at git HEAD does; with them, every hook the class needs is on, each held reason is in the proof, and the EU class never gets
 the NIH bare-number exemption from the direct-target gates."""
+import functools
 import importlib.util
 import json
 import pathlib
@@ -242,14 +243,16 @@ def test_link_conservation_per_class():
 
 
 def test_eu_family_is_the_call_code_guards_family():
-    fam = nih_fold.EU_FAMILY
+    fam = nih_fold.EU_PROGRAMME
     assert len(fam) == 86 and len(set(fam)) == 86 and list(fam) == sorted(fam)
+    # the family is the programme funders plus the EU bodies outside their names (oxjob #2951)
+    assert not set(fam) & set(nih_fold.EU_BODIES) and nih_fold.EU_FAMILY == tuple(sorted(fam + nih_fold.EU_BODIES))
     guard = (ROOT.parent / "tests" / "test_erc_call_code_guard.py").read_text()
     assert f"FAMILY = r'{nih_fold.EU_FAMILY_RLIKE}'" in guard
     for name, member in [("European Research Council", True), ("H2020 European Research Council", True), ("European Commission", True),
                          ("HORIZON EUROPE Health", True), ("European Resuscitation Council", False), ("Wellcome Trust", False)]:
         assert bool(re.search(nih_fold.EU_FAMILY_RLIKE, name)) is member
-    assert not set(fam) & set(nih_fold.NIH_FAMILY)
+    assert not set(nih_fold.EU_FAMILY) & set(nih_fold.NIH_FAMILY)
 
 
 @pytest.mark.parametrize("number,ok", [("101002724", True), ("609823", True), ("101000790", True), ("1010027245", False),
@@ -271,10 +274,14 @@ def test_flag_reads_strict():
 def test_without_b_rows_build_renders_as_head(listed):
     """EU rows listed, none with a doi (production since night 2026-11-24): every statement is the one main renders (the probes
     aside), so the B code changes nothing until a B batch loads."""
-    old = _render(HEAD / "build_awards.py", _head_fold(), listed)
+    head = _head_fold()
+    old = _render(HEAD / "build_awards.py", head, listed)
     new = _render(ROOT / "lib" / "build_awards.py", nih_fold, listed)
+    # the family's members are not the B code's: a change to EU_FAMILY (oxjob #2951) renders as main's here
+    fams = sorted({head.EU_FAMILY_SQL, nih_fold.EU_FAMILY_SQL, "(" + ",".join(str(f) for f in nih_fold.EU_PROGRAMME) + ")"}, key=len, reverse=True)
+    fam = lambda s: (s[0], functools.reduce(lambda t, f: t.replace(f, "(EU_FAMILY)"), fams, s[1])) if isinstance(s[1], str) else s
     # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
-    own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
+    own = lambda c: [no_lineage(fam(s)) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
     assert own(new) == own(old)
     assert new.checks.keys() - CREATED_DATE_STATEMENTS == old.checks.keys() - CREATED_DATE_STATEMENTS and new.eu_b is False
 

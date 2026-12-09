@@ -38,10 +38,11 @@ from stable_award_ids import literal, norm_doi_sql
 EU_CLASS = "EU_GRANT_FAMILY_FOLD"
 # The 86 EU programme funders: openalex.funders.funders whose display_name matches EU_FAMILY_RLIKE (frozen 2026-11-23, the same
 # family as the ERC call-code guard, notebooks/awards/tests/test_erc_call_code_guard.py). It holds the canonical ids of its three
-# merged names (Horizon 2020 -> Horizon 2020 Framework Programme, Seventh Framework Programme twin, EIT).
+# merged names (Horizon 2020 -> Horizon 2020 Framework Programme, Seventh Framework Programme twin, EIT). EU_FAMILY adds EU_BODIES,
+# EU bodies outside those names whose grants carry EU grant agreement numbers (oxjob #2951).
 EU_FAMILY_RLIKE = ("^(European Commission|European Research Council|Seventh Framework Programme|Horizon 2020( Framework Programme)?"
                    "|(FP7|H2020|HORIZON EUROPE) .+)$")
-EU_FAMILY = (4320314745, 4320320300, 4320332999, 4320333065, 4320334322, 4320334678, 4320334960, 4320335254, 4320337662, 4320337663,
+EU_PROGRAMME = (4320314745, 4320320300, 4320332999, 4320333065, 4320334322, 4320334678, 4320334960, 4320335254, 4320337662, 4320337663,
              4320337664, 4320337665, 4320337668, 4320337669, 4320337670, 4320337671, 4320337755, 4320337994, 4320337995, 4320337996,
              4320337998, 4320338014, 4320338015, 4320338016, 4320338017, 4320338018, 4320338019, 4320338020, 4320338335, 4320338336,
              4320338337, 4320338338, 4320338339, 4320338340, 4320338341, 4320338342, 4320338343, 4320338344, 4320338345, 4320338348,
@@ -50,6 +51,10 @@ EU_FAMILY = (4320314745, 4320320300, 4320332999, 4320333065, 4320334322, 4320334
              4320338373, 4320338374, 4320338375, 4320338376, 4320338377, 4320338438, 4320338439, 4320338440, 4320338441, 4320338442,
              4320338444, 4320338445, 4320338446, 4320338447, 4320338448, 4320338449, 4320338450, 4320338451, 4320338452, 4320338453,
              4320338475, 4320338476, 4320338477, 4320338480, 4320338481, 4320338482)
+EU_BODIES = (4320326631,   # Innovative Medicines Initiative (joint undertaking; its grants are in CORDIS)
+             4320327207,   # Electronic Components and Systems for European Leadership (joint undertaking)
+             4320334323)   # Euratom Research and Training Programme
+EU_FAMILY = tuple(sorted(EU_PROGRAMME + EU_BODIES))
 EU_FAMILY_SQL = "(" + ",".join(str(f) for f in EU_FAMILY) + ")"
 EU_NUMBER = "^([0-9]{6}|101[0-9]{6})$"   # an EU grant agreement number: FP7/H2020 6 digits, late H2020 and Horizon Europe 101 + 6
 EU_REGISTRIES = ("erc", "cordis")
@@ -587,8 +592,9 @@ def _eu_published(c):
     # the frozen family against tonight's funders table: a new EU programme funder is outside the fold until EU_FAMILY lists it
     # (counted, never a stop: such a pair is only held, NOT_IN_FAMILY)
     named = f"SELECT funder_id FROM funders_v WHERE coalesce(display_name,'') RLIKE '{EU_FAMILY_RLIKE}'"
-    c.count("eu_family_drift", f"""(({named} EXCEPT SELECT explode(array{EU_FAMILY_SQL}))
-      UNION ALL (SELECT explode(array{EU_FAMILY_SQL}) EXCEPT {named})) x""")
+    programme = "(" + ",".join(str(f) for f in EU_PROGRAMME) + ")"
+    c.count("eu_family_drift", f"""(({named} EXCEPT SELECT explode(array{programme}))
+      UNION ALL (SELECT explode(array{programme}) EXCEPT {named})) x""")
 
 
 def _nih_project(c):

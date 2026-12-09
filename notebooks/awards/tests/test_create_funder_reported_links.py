@@ -8,6 +8,7 @@ import csv
 import json
 import os
 import re
+import zlib
 from pathlib import Path
 
 import pytest
@@ -23,7 +24,8 @@ OVERRIDES = 'openalex.awards.funder_reported_links_gate_overrides'   # a dated, 
 CORDIS_DELIVERABLES = 'openalex.repo.cordis_deliverables_parsed'   # EU project deliverables loaded as works (#2943)
 MERGED = 'openalex.works.merged_work_ids'   # a refmatch pick merged away moves to its survivor   # the reference matcher's decisions (MatchListedOutputs.py)
 SOURCES = ('nwopen', 'fwf_open_api', 'anr_opendata', 'kaken', 'hakai_publications', 'nsf_award_search')
-CREDIT_CHECKED = ('nsf_award_search',)   # their links must also agree with the paper's own credit (step 3)
+CREDIT_CHECKED = (('nsf_award_search', 'nsf'), ('cordis', 'eu'), ('erc', 'eu'))   # (source, family): their identifier links must
+# also agree with the paper's own credit, and not show a grant the work shows already (step 3)
 OBJECTS = {  # the object each mapping reads: a prefix's newest *.parquet, or one object
     'nwopen': 's3://openalex-ingest/awards/nwopen/*.parquet',
     'fwf_open_api': 's3://openalex-ingest/awards/fwf_open_api/*.parquet',
@@ -35,10 +37,12 @@ OBJECTS = {  # the object each mapping reads: a prefix's newest *.parquet, or on
 # what step 3 reads to learn a paper's own credit: every funder leg except the funders' lists, and its parsed funding text
 CREDIT_EVIDENCE = {'openalex.awards.crossref_work_funders', 'openalex.awards.datacite_work_funders', 'openalex.awards.europepmc_work_funders',
                    'openalex.awards.pubmed_work_funders', 'openalex.mid.work_funder', 'openalex.pdf.grobid_award_matches',
-                   'openalex.awards.funder_reported_work_funders', 'openalex.pdf.grobid_funder_sections', 'openalex.funders.funders'}
+                   'openalex.awards.funder_reported_work_funders', 'openalex.pdf.grobid_funder_sections', 'openalex.funders.funders',
+                   'openalex.awards.work_funding_links'}   # and the grants each work is served with (yesterday's Nightly Grants)
 HAL, KAKEN_OLD = 'openalex.awards.hal_anr_work_links', 'openalex.awards.kaken_work_funders'
 HAL_EU, HAL_LOCS = 's3://openalex-ingest/awards/hal_eu/*.parquet', 'openalex.works.location_work_ids'   # HAL EU links its text confirms (#2594)
 HAL_SOURCES = ('cordis', 'erc')   # European project numbers a HAL deposit declares: grants under these provenances in raw
+CORDIS_PUBS = 's3://openalex-ingest/awards/cordis_publications/*.parquet'   # the publications EU projects reported (#2951)
 COLUMNS = ['award_id', 'funder_id', 'output_key', 'doi', 'pmid', 'work_id', 'title', 'year', 'volume', 'first_page', 'output_type',
            'surnames', 'object']
 
@@ -78,7 +82,8 @@ def test_each_source_has_one_mapping_reading_its_path():
         if OBJECTS[s].endswith('/*.parquet'):   # a prefix: its newest object, the Awards job's pin
             assert f'WHERE _metadata.file_path = (SELECT {PIN} FROM objects)' in mapping, s
         assert f"SELECT '{s}'" in union and f'FROM {s}_listed' in union, s
-    assert code(SQL).count('read_files(') == len(SOURCES) + 1   # and HAL's verified European links, read once for cordis and erc
+    assert code(SQL).count('read_files(') == len(SOURCES) + 2   # and HAL's verified European links and CORDIS's publication
+    # lists (#2951), each read once for cordis and erc
 
 
 def test_reads_the_newest_object_like_the_awards_job():
@@ -130,7 +135,8 @@ def test_hal_sources_read_the_text_verified_links_once_and_only_grants_raw_holds
     sources = squash(code(cell('CREATE OR REPLACE TEMP VIEW link_sources AS')))
     union = squash(code(cell('CREATE OR REPLACE TEMP VIEW link_listed')))
     for s in HAL_SOURCES:
-        assert f"('{s}', 'work', 'none')" in sources, s   # the deposit names its work; its text names the grant
+        # the deposit names its work (as given); its text names the grant. A DOI the project listed must look like it (#2951)
+        assert f"('{s}', 'work,doi', 'title_or_author')" in sources, s
         mapping = squash(code(cell(f'CREATE OR REPLACE TEMP VIEW {s}_listed AS')))
         assert f"FROM hal_eu_listed WHERE source = '{s}'" in mapping and 'surnames, object FROM' in mapping, s
         assert f"SELECT '{s}', * FROM {s}_listed" in union, s
@@ -140,9 +146,29 @@ def test_hal_sources_read_the_text_verified_links_once_and_only_grants_raw_holds
     assert 'hal_tei' not in SQL   # HAL's declared projects alone are not links (66/100 graded right, 25 Nov)
 
 
+def test_cordis_publication_lists_link_by_doi_beside_the_other_branches_and_never_reach_the_matchers():
+    view = squash(code(cell('CREATE OR REPLACE TEMP VIEW cordis_publications_listed AS')))
+    assert re.findall(r"read_files\('([^']+)'", view) == [CORDIS_PUBS]
+    assert f'WHERE _metadata.file_path = (SELECT {PIN} FROM objects)' in view   # the newest object, as every source
+    assert 'AND doi IS NOT NULL' in view   # DOI links only
+    assert "FROM openalex.awards.openalex_awards_raw WHERE provenance IN ('cordis', 'erc')" in view   # grants raw holds
+    for s in HAL_SOURCES:
+        mapping = squash(code(cell(f'CREATE OR REPLACE TEMP VIEW {s}_listed AS')))
+        # its own branch beside HAL's (#2594) and the deliverables' (#2943), not instead of them
+        for branch in ('hal_eu_listed', 'cordis_deliverables_listed', 'cordis_publications_listed'):
+            assert f"FROM {branch} WHERE source = '{s}'" in mapping, (s, branch)
+        # the listed title and author words for the title_or_author check; no output type, so the reference matcher and the
+        # near-title matcher (they take only outputs with one) never see these rows
+        assert ('title, CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), surnames, object '
+                f"FROM cordis_publications_listed WHERE source = '{s}'") in mapping, s
+    step2 = squash(code(cell('CREATE OR REPLACE TABLE ' + MATCHES + ' USING delta AS\nWITH')))
+    # under title_or_author a work link (HAL, the deliverables) is taken as given: the list names the work, nothing to compare
+    assert "ELSE x.check = 'none' OR x.tier = 'work' OR coalesce(CASE x.tier" in step2
+
+
 def test_gates_are_frozen_before_the_one_merge_and_the_run_fails_after_it():
     order = ['LINKS_REGEX_MODE', f'CREATE OR REPLACE TABLE {MATCHES}', 'SET VAR link_results', 'SELECT inline(session.link_results)',
-             f'MERGE INTO {LINKS}', 'raise_error(']
+             f'MERGE INTO {LINKS}', "raise_error('LINKS_GATES"]
     assert [SQL.index(x) for x in order] == sorted(SQL.index(x) for x in order)
     gates = squash(code(cell('SET VAR link_results')))
     for rule in ("WHEN listed = 0 OR award_ids_in_raw < 0.99 * award_ids THEN 'kept: coverage'",
@@ -191,7 +217,7 @@ def test_refmatch_is_a_last_tier_that_needs_the_title_guard():
             "AND NOT x.authorless_book_held "
             "WHEN x.tier = 'neartitle' THEN NOT coalesce(array_contains(r.held_work_types, x.work_type), false) "
             "AND (size(coalesce(x.surnames, array())) = 0 OR x.author_on_work) AND NOT x.authorless_book_held "
-            "ELSE x.check = 'none' OR coalesce(CASE x.tier") in step2   # the title tier's held records; never NULL
+            "ELSE x.check = 'none' OR x.tier = 'work' OR coalesce(CASE x.tier") in step2   # the title tier's held records; never NULL
     assert ("AND NOT (array_contains(r.held_work_types, x.work_type) AND coalesce(x.output_type IN ('article', 'book', 'thesis'), "
             "false))") in step2   # the title tier's own rule, unchanged
     # FWF marks its publications, the only outputs the matcher decides
@@ -363,7 +389,8 @@ NSF_ROWS = [  # award_id, output_key, doi, title, year, volume, pages, surnames:
     (G, 'n-9', None, J('nine'), 2021, None, None, ['Linden']),             # no DOI: not linked, though work 609 has that title and names the grant
     (G, 'n-10', '10.5000/n.10', J('eleven'), 2021, None, None, ['Linden']),  # another NSF grant, deposited as 'PHY-76-54321': dropped
     (G, 'n-11', '10.5000/n.11', J('thirteen'), 2021, None, None, ['Linden']),
-    (G, 'n-12', '10.5000/n.12', J('fourteen'), 2021, None, None, ['Linden'])]  # NSF credited; its text has another funder's digits, no award of ours: kept  # an NSF number that is not one of this source's awards: dropped
+    (G, 'n-12', '10.5000/n.12', J('fourteen'), 2021, None, None, ['Linden']),
+    (G, 'n-13', '10.5000/n.13', J('fifteen'), 2021, None, None, ['Linden'])]   # names the grant; shown through a copy only: held  # NSF credited; its text has another funder's digits, no award of ours: kept  # an NSF number that is not one of this source's awards: dropped
 RAW_TITLES = {G: 'Collaborative Research: Glass dynamics, far from equilibrium', SIBLING: 'CAREER: Collaborative Research: Glass dynamics far from equilibrium',
               OTHER_GRANT: 'Another project altogether'}
 LEG_ROWS = [(601, NSF_F, ['DMS-1234567']), (602, NSF_F, []), (612, NSF_F, []),
@@ -372,7 +399,18 @@ LEG_ROWS = [(601, NSF_F, ['DMS-1234567']), (602, NSF_F, []), (612, NSF_F, []),
 SECTION_ROWS = [(606, 'We thank the National Science Foundation (grant DMS-1234567).', None),
                 (607, None, 'Supported by the National Natural Science Foundation of China (1234567).'),
                 (612, None, 'Supported by the NSF and by the U.S. Department of Energy under DE-SC0012704.')]
-FUNDER_ROWS = [(NSF_F, None), (NSF_DIVISION_F, None), (NWO_F, None)]
+FUNDER_ROWS = [(NSF_F, None), (NSF_DIVISION_F, None), (NWO_F, None), (EC_F, None), (ERC_F, None), (4320332999, None)]   # the last: Horizon 2020
+EU_LEG_ROWS = [(701, EC_F, ['CLOVER (231940)']),   # the deposit names the listed grant inside a longer string
+               (702, ERC_F, []),                   # credits the ERC, names no number
+               (704, EC_F, ['231940']),            # names it, but the work is served it only through a copy (SERVED): held
+               (705, EC_F, ['633053']),            # another EU grant only: dropped
+               (613, NSF_DIVISION_F, ['DMS-1234567'])]   # NSF: names the grant, shown through a copy only: held
+COPIES = [('CLOVER (231940)', 'crossref_work_funders', EC_F), ('DMS-1234567', 'crossref_work_funders', NSF_DIVISION_F),
+          ('231940', 'crossref_work', 4320332999)]   # paper-side records of the same grants that no fold has merged
+SERVED = [(701, '231940', 'cordis'), (701, 'CLOVER (231940)', 'crossref_work_funders'),   # its own record too: shows once already
+          (704, '231940', 'crossref_work'), (613, 'DMS-1234567', 'crossref_work_funders'),
+          (601, G, 'nsf_award_search'), (601, 'DMS-1234567', 'crossref_work_funders')]     # (work_id, funder_award_id, provenance)
+rid = lambda award, provenance: zlib.crc32(f'{award}|{provenance}'.encode())   # an award record's id, stable whatever raw is passed
 
 
 HAL_EU_ROWS = [  # hal_id, grant_number, object (file name), as hal_eu_links_to_s3.py writes them
@@ -383,6 +421,18 @@ HAL_EU_ROWS = [  # hal_id, grant_number, object (file name), as hal_eu_links_to_
     ('hal-e8', '231940', 'hal_eu_links_2026-11-25.parquet'),     # its only pin has no work yet: not linked
     ('hal-e2', 'ERC-340770', 'hal_eu_links_2026-11-25.parquet'),  # not a grant agreement number: not read
     ('hal-e9', '231940', 'hal_eu_links_2026-11-18.parquet')]     # an older object only: not read
+CORDIS_PUB_ROWS = [  # output_key, project_id, doi, title, authors, object (file name), as cordis_publications_to_s3.py writes them
+    ('231940_1_PUBLI', '231940', '10.6000/c.1', 'Robots that learn to grasp', 'Doe, J., Roe, R.', 'cordis_publications_2026-12-07.parquet'),
+    ('231940_7_PUBLI', '231940', '10.6000/c.1', 'Robots that learn to grasp', 'J. Doe', 'cordis_publications_2026-12-07.parquet'),   # listed twice: one link
+    ('340770_2_PUBLI', '340770', '10.6000/c.2', 'Protein folding at scale', 'Anna Smith; Bo Li', 'cordis_publications_2026-12-07.parquet'),
+    ('231940_3_PUBLI', '231940', '10.6000/c.3', 'Robots that walk on ice', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('999999_4_PUBLI', '999999', '10.6000/c.1', 'Robots that learn to grasp', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('231940_5_PUBLI', '231940', None, 'A paper with no DOI listed', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('340770_8_PUBLI', '340770', '10.6000/c.404', 'Not in OpenAlex', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('231940_6_PUBLI', '231940', '10.6000/c.6', 'Listed in an older object only', 'Doe, J.', 'cordis_publications_2026-11-05.parquet'),
+    ('231940_9_PUBLI', '231940', '10.6000/c.4', 'Robots that learn to swim', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('231940_10_PUBLI', '231940', '10.6000/c.5', 'Robots that learn to fly', 'Doe, J.', 'cordis_publications_2026-12-07.parquet'),
+    ('340770_11_PUBLI', '340770', '10.6000/c.7', 'Protein folding in silence', 'Anna Smith', 'cordis_publications_2026-12-07.parquet')]
 HAL_LOC_ROWS = [('oai:HAL:hal-e1v2', 'repo', 501), ('oai:HAL:hal-e1v1', 'repo_backfill', 501),   # two versions, one work: one link
                 ('oai:HAL:hal-e2v1', 'repo', 502), ('oai:HAL:hal-e4v1', 'repo', 504), ('oai:HAL:hal-e9v1', 'repo', 509),
                 ('oai:HAL:hal-e8v1', 'repo', None),               # a pin with no work yet: never read
@@ -444,12 +494,20 @@ WORKS = [  # id, doi, pmid, type, title, year, volume, first page, author names
     (502, None, None, 'article', 'A HAL paper on proteins', 2016, None, None, ['A. B']),
     (504, None, None, 'article', 'Unknown project', 2016, None, None, ['A. B']),
     (509, None, None, 'article', 'Listed last week only', 2016, None, None, ['A. B']),
+    (701, '10.6000/c.1', None, 'article', 'Robots that learn to grasp', 2020, None, None, ['J. Doe', 'R. Roe']),
+    (702, '10.6000/c.2', None, 'article', 'Folding proteins: a different title', 2021, None, None, ['Anna Smith']),
+    (703, '10.6000/c.3', None, 'book', 'Proceedings of the robotics congress', 2019, None, None, ['Q. Editor']),
+    (706, '10.6000/c.6', None, 'article', 'Listed in an older object only', 2019, None, None, ['J. Doe']),
+    (704, '10.6000/c.4', None, 'article', 'Robots that learn to swim', 2020, None, None, ['J. Doe']),
+    (705, '10.6000/c.5', None, 'article', 'Robots that learn to fly', 2020, None, None, ['J. Doe']),
+    (707, '10.6000/c.7', None, 'article', 'Protein folding in silence', 2021, None, None, ['Anna Smith']),
 ] + [(600 + k, f'10.5000/n.{k}', None, 'article', J(w), 2021, None, None, ['M. Linden'])
      for k, w in enumerate(('one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight'), 1)] + [
     (609, None, None, 'article', J('nine'), 2021, None, None, ['M. Linden']),
     (610, '10.5000/n.10', None, 'article', J('eleven'), 2021, None, None, ['M. Linden']),
     (611, '10.5000/n.11', None, 'article', J('thirteen'), 2021, None, None, ['M. Linden']),
     (612, '10.5000/n.12', None, 'article', J('fourteen'), 2021, None, None, ['M. Linden']),
+    (613, '10.5000/n.13', None, 'article', J('fifteen'), 2021, None, None, ['M. Linden']),
 ]
 RAW = ([('P1', 'nwopen', NWO_F), ('F1', 'fwf_open_api', FWF_F), ('ANR-1', 'anr_opendata', ANR_F), ('ANR-2', 'anr_opendata', ANR_F),
         ('ANR-X', 'crossref_work', ANR_F), ('K1', 'kaken', KAKEN_F),   # ANR-X: another source's award
@@ -465,8 +523,8 @@ LINKED = {  # source -> {(work_id, funder_id): award_ids}
                      (99999, ANR_F): ['ANR-2'], (206, ANR_F): ['ANR-1'], (207, ANR_F): ['ANR-2']},
     'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1'], (320, KAKEN_F): ['K1']},
     'hakai_publications': {(401, HAKAI_F): []},
-    'cordis': {(501, EC_F): ['231940']},
-    'erc': {(502, ERC_F): ['340770']},
+    'cordis': {(501, EC_F): ['231940'], (701, EC_F): ['231940']},   # 501: a HAL deposit (a work link: not credit-checked)
+    'erc': {(502, ERC_F): ['340770'], (702, ERC_F): ['340770']},
     'nsf_award_search': {(w, NSF_F): [G] for w in (601, 602, 605, 606, 608, 612)},   # the links the paper's own credit agrees with
 }
 
@@ -507,7 +565,7 @@ REFMATCH_ROWS = [pick('o-6', T('Glass relaxation'), 165, at='2026-11-30 03:00:00
                  pick('6', CHAPTER_BOOK, 313, surnames=(), source='kaken')]   # decided as 'Heid' on work 199, since merged into 169
 
 
-def views(spark, raw=RAW):
+def views(spark, raw=RAW, served_age_hours=6):
     meta = 'struct<file_path:string,file_modification_time:timestamp>'
     import datetime
     old, new = datetime.datetime(2026, 11, 2), datetime.datetime(2026, 11, 9)
@@ -527,14 +585,18 @@ def views(spark, raw=RAW):
                           f'doi string, funder_id string, provenance string, _metadata {meta}').createOrReplaceTempView('t_hakai')
     spark.createDataFrame([r + ('hal_tei_text_verified', old) for r in HAL_ROWS], 'work_id bigint, funder_id bigint, funder_award_id string, '
                           'hal_id string, provenance string, created_at timestamp').createOrReplaceTempView('t_hal')
-    spark.createDataFrame([r + (RAW_TITLES.get(r[0]),) for r in raw],
-                          'funder_award_id string, provenance string, funder_id bigint, display_name string').createOrReplaceTempView('t_raw')
+    spark.createDataFrame([(rid(r[0], r[1]),) + r + (RAW_TITLES.get(r[0]),) for r in list(raw) + COPIES],
+                          'id bigint, funder_award_id string, provenance string, funder_id bigint, display_name string').createOrReplaceTempView('t_raw')
+    spark.createDataFrame([(w, 'award', rid(a, p), 'served') for w, a, p in SERVED],
+                          'work_id bigint, target string, award_id bigint, status string').createOrReplaceTempView('t_served')
+    spark.sql(f"SELECT 'openalex' AS table_catalog, 'awards' AS table_schema, 'work_funding_links' AS table_name, "
+              f"current_timestamp() - INTERVAL {served_age_hours} HOURS AS last_altered").createOrReplaceTempView('t_tables')
     spark.createDataFrame([r + (meta_of('nsf_award_search', '2026-11-28.parquet'),) for r in NSF_ROWS],
                           'award_id string, output_key string, doi string, title string, year int, volume string, pages string, '
                           f'surnames array<string>, _metadata {meta}').createOrReplaceTempView('t_nsf')
     # the papers' own credit, as step 3 reads it: one leg holds the fixture's rows, the others are empty
     leg = 'work_id bigint, funder_id bigint, award_ids array<string>'
-    spark.createDataFrame(LEG_ROWS, leg).createOrReplaceTempView('t_leg_crossref')
+    spark.createDataFrame(LEG_ROWS + EU_LEG_ROWS, leg).createOrReplaceTempView('t_leg_crossref')
     spark.createDataFrame([], leg).createOrReplaceTempView('t_leg_none')
     spark.createDataFrame([(603, NSF_F, ['NSF-7654321'])], 'paper_id bigint, funder_id bigint, award_ids array<string>').createOrReplaceTempView('t_leg_mag')
     spark.createDataFrame([(605, NSF_F, SIBLING)], 'paper_id bigint, funder_id bigint, funder_award_id string').createOrReplaceTempView('t_leg_fulltext')
@@ -543,6 +605,10 @@ def views(spark, raw=RAW):
     hal_meta = lambda name: (HAL_EU.replace('*.parquet', name), new if name.endswith('25.parquet') else old)
     spark.createDataFrame([(h, n, hal_meta(f)) for h, n, f in HAL_EU_ROWS],
                           f'hal_id string, grant_number string, _metadata {meta}').createOrReplaceTempView('t_hal_eu')
+    pubs_meta = lambda name: (CORDIS_PUBS.replace('*.parquet', name), new if name.endswith('12-07.parquet') else old)
+    spark.createDataFrame([r[:5] + (pubs_meta(r[5]),) for r in CORDIS_PUB_ROWS],
+                          f'output_key string, project_id string, doi string, title string, authors string, _metadata {meta}'
+                          ).createOrReplaceTempView('t_cordis_pubs')
     spark.createDataFrame(HAL_LOC_ROWS, 'native_id string, provenance string, work_id bigint') \
         .selectExpr('*', 'CAST(NULL AS STRING) AS native_id_namespace').createOrReplaceTempView('t_hal_locs')   # as the table has it (#2943's view reads it)
     spark.createDataFrame([(w[0], w[5], nt(w[4])) for w in WORKS], 'id bigint, yr int, nt string').createOrReplaceTempView('t_keys')
@@ -556,7 +622,7 @@ def views(spark, raw=RAW):
 
 
 def sub(sql, drop_source=None):
-    names = {OBJECTS[s]: v for s, v in zip(SOURCES, ('t_nwopen', 't_fwf', 't_anr', 't_kaken', 't_hakai', 't_nsf'))} | {HAL_EU: 't_hal_eu'}
+    names = {OBJECTS[s]: v for s, v in zip(SOURCES, ('t_nwopen', 't_fwf', 't_anr', 't_kaken', 't_hakai', 't_nsf'))} | {HAL_EU: 't_hal_eu', CORDIS_PUBS: 't_cordis_pubs'}
     sql = re.sub(r"read_files\('([^']+)'[^)]*\)", lambda m: names[m.group(1)], sql)
     for table, name in ((HAL, 't_hal'), (HAL_LOCS, 't_hal_locs'), (KAKEN_OLD, 't_kaken_old'), ('openalex.awards.openalex_awards_raw', 't_raw'), ('openalex.works.openalex_works', 't_works'),
                         ('openalex.works.location_work_match_keys', 't_keys'), (MATCHES, T_MATCHES), (LINKS, T_LINKS),
@@ -565,7 +631,8 @@ def sub(sql, drop_source=None):
                         ('openalex.awards.europepmc_work_funders', 't_leg_none'), ('openalex.awards.pubmed_work_funders', 't_leg_none'),
                         ('openalex.awards.funder_reported_work_funders', 't_leg_none'), ('openalex.mid.work_funder', 't_leg_mag'),
                         ('openalex.pdf.grobid_award_matches', 't_leg_fulltext'), ('openalex.pdf.grobid_funder_sections', 't_sections'),
-                        ('openalex.funders.funders', 't_funders')):
+                        ('openalex.funders.funders', 't_funders'), ('openalex.awards.work_funding_links', 't_served'),
+                        ('system.information_schema.tables', 't_tables')):
         sql = re.sub(re.escape(table) + r'(?!\w)', name, sql)   # whole names only: LINKS is a prefix of OVERRIDES
     if drop_source:
         sql = re.sub(r",\n  \('%s',[^\n]*\)" % drop_source, '', sql)
@@ -615,9 +682,32 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
     run_notebook(spark)
     for s in SOURCES + HAL_SOURCES:
         assert spark.table(f'{s}_listed').columns == COLUMNS, s
-    for s in HAL_SOURCES:   # never refmatch's: no title, no output type, decided by the work tier only
-        assert spark.sql(f'SELECT count(*) n FROM {s}_listed WHERE title IS NOT NULL OR output_type IS NOT NULL').first().n == 0, s
-        assert {tier for tier, _, _ in matches(spark, s).values()} <= {'work', None}, s
+    for s in HAL_SOURCES:   # never refmatch's: no output type; HAL and the deliverables by work, the publication lists by DOI
+        assert spark.sql(f'SELECT count(*) n FROM {s}_listed WHERE output_type IS NOT NULL OR (title IS NOT NULL AND doi IS NULL)').first().n == 0, s
+        assert {tier for tier, _, _ in matches(spark, s).values()} <= {'work', 'doi', None}, s
+    eu = matches(spark, 'cordis') | matches(spark, 'erc')
+    assert {k: v for k, v in eu.items() if '_PUBLI' in k[1]} == {
+        ('231940', '231940_1_PUBLI', 701): ('doi', ['cleaned', 'salvaged'], True),    # the listed title
+        ('231940', '231940_7_PUBLI', 701): ('doi', ['cleaned', 'salvaged'], True),    # listed again: the same link
+        ('340770', '340770_2_PUBLI', 702): ('doi', ['cleaned', 'salvaged'], True),    # another title, a listed author on the work
+        ('231940', '231940_3_PUBLI', 703): ('doi', ['cleaned', 'salvaged'], False),   # a proceedings volume's DOI: neither
+        ('340770', '340770_8_PUBLI', None): (None, None, False),                     # no work holds the DOI: listed, unresolved
+        ('231940', '231940_9_PUBLI', 704): ('doi', ['cleaned', 'salvaged'], False),   # step 3: the work shows it through a copy
+        ('231940', '231940_10_PUBLI', 705): ('doi', ['cleaned', 'salvaged'], False),  # step 3: another EU grant only
+        ('340770', '340770_11_PUBLI', 707): ('doi', ['cleaned', 'salvaged'], False),  # step 3: no EU credit at all
+    }   # 999999 is no award in raw, 5 lists no DOI, 6 is in an older object only: none listed
+    # step 3 on the EU's identifier links: the paper's own credit, and no grant shown twice; its work links are not judged
+    eu_credit = {r.output_key: (r.funder_on_work, r.named_grants, r.credit_agrees, r.shown_elsewhere, r.accepted)
+                 for r in spark.sql(f"SELECT * FROM {T_MATCHES} WHERE source IN ('cordis', 'erc') AND work_id IS NOT NULL").collect()}
+    assert {k: v for k, v in eu_credit.items() if '_PUBLI' in k} == {
+        '231940_1_PUBLI': (True, 1, True, False, True),     # the deposit's 'CLOVER (231940)' names it; its own record is served too
+        '231940_7_PUBLI': (True, 1, True, False, True),
+        '340770_2_PUBLI': (True, 0, True, False, True),     # credits the ERC, names no EU grant
+        '231940_3_PUBLI': (False, 0, False, False, False),
+        '231940_9_PUBLI': (True, 1, True, True, False),     # names it, but the work shows 231940 only on a paper-side record
+        '231940_10_PUBLI': (True, 1, False, False, False),  # names 633053 only
+        '340770_11_PUBLI': (False, 0, False, False, False)}
+    assert {v for k, v in eu_credit.items() if '_PUBLI' not in k} == {(None, None, None, None, True)}   # HAL: a work link, as given
     assert matches(spark, 'nwopen') == {
         ('P1', '0', 1): ('doi', ['cleaned', 'salvaged'], True),   # DOI salvaged from a link with a space in it
         ('P1', '1', 2): ('doi', ['cleaned', 'salvaged'], False),  # another title, none of the listed authors
@@ -694,15 +784,19 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
         'n-9': (None, None, False, 0, False, False),   # NSF's lists link by DOI only (its title links graded under the bar, 3 Dec)
         'n-10': ('doi', 610, True, 1, False, False),
         'n-11': ('doi', 611, True, 1, False, False),
-        'n-12': ('doi', 612, True, 0, True, True)}    # 0012704 in the text is DOE's: a text number counts only when it is an NSF award of ours   # 9999999 is credited to NSF: a named grant, though no award of ours ('HRD-12345' is no number)   # 'PHY-76-54321' is 7654321, another NSF grant (blind check, 3 Dec)
+        'n-12': ('doi', 612, True, 0, True, True),
+        'n-13': ('doi', 613, True, 1, True, False)}   # agrees, but 1234567 shows on the work through a copy only: not added    # 0012704 in the text is DOE's: a text number counts only when it is an NSF award of ours   # 9999999 is credited to NSF: a named grant, though no award of ours ('HRD-12345' is no number)   # 'PHY-76-54321' is 7654321, another NSF grant (blind check, 3 Dec)
     # the other sources are not credit-checked: their accepted links are as step 2 left them (asserted above), credit_agrees aside
     assert spark.sql(f"SELECT count(*) n FROM {T_MATCHES} WHERE source = 'nsf_award_search' AND output_type IS NOT NULL").first().n == 0
     # step 3 adds columns, never rows: one row per listed output and candidate work, as step 2 left them
     shape = spark.sql(f"SELECT count(*) n, count(DISTINCT source, coalesce(award_id, '-'), output_key, coalesce(work_id, -1)) d FROM {T_MATCHES}").first()
     assert shape.n == shape.d and shape.n > 0
-    # a source that is not credit-checked carries no credit columns
-    assert spark.sql(f"SELECT count(*) n FROM {T_MATCHES} WHERE source <> 'nsf_award_search' AND "
-                     "(funder_on_work IS NOT NULL OR named_grants IS NOT NULL OR credit_agrees IS NOT NULL)").first().n == 0
+    shown = {r.output_key for r in spark.sql(f"SELECT output_key FROM {T_MATCHES} WHERE source = 'nsf_award_search' AND shown_elsewhere").collect()}
+    assert shown == {'n-13'}   # 601 shows 1234567 on a copy too, but also on its own record: kept, as it was
+    # a row that is not judged (its source is not credit-checked, or a work link) carries no credit columns
+    assert spark.sql(f"SELECT count(*) n FROM {T_MATCHES} WHERE (source NOT IN ('nsf_award_search', 'cordis', 'erc') OR tier = 'work') AND "
+                     "(funder_on_work IS NOT NULL OR named_grants IS NOT NULL OR credit_agrees IS NOT NULL OR shown_elsewhere IS NOT NULL)"
+                     ).first().n == 0
     assert links(spark) == LINKED
     assert spark.sql("SELECT state FROM (SELECT inline(session.link_results)) WHERE state <> 'written'").collect() == []
 
@@ -733,15 +827,29 @@ def test_a_failing_credit_check_keeps_its_sources_links_while_the_others_are_wri
     spark.sql(f'DROP TABLE IF EXISTS {T_OVERRIDES}')
     spark.sql(f'CREATE TABLE {T_OVERRIDES} (source STRING, run_date DATE, reason STRING, by STRING) USING delta')
     spark.sql(f"INSERT INTO {T_OVERRIDES} VALUES ('nsf_award_search', current_date(), 'an override never writes unchecked links', 'test')")
-    with pytest.raises(Exception, match=r'LINKS_GATES: nsf_award_search kept: credit check failed\..*Credit check failed: .*t_sections'):
+    with pytest.raises(Exception, match=r'LINKS_GATES: cordis kept: credit check failed, erc kept: credit check failed, '
+                                        r'nsf_award_search kept: credit check failed\..*Credit check failed: .*t_sections'):
         run_notebook(spark)
     spark.sql(f'DROP TABLE IF EXISTS {T_OVERRIDES}')
     got = links(spark)
     assert got['nsf_award_search'] == {(999, NSF_F): ['0000001']}                       # as they were
-    assert {s: got[s] for s in LINKED if s != 'nsf_award_search'} == {s: LINKED[s] for s in LINKED if s != 'nsf_award_search'}
+    assert 'cordis' not in got and 'erc' not in got                                     # as they were: none (their work links too)
+    rest = [s for s in LINKED if s not in ('nsf_award_search', 'cordis', 'erc')]
+    assert {s: got[s] for s in rest} == {s: LINKED[s] for s in rest}
     shape = spark.sql(f"SELECT count(*) n, count_if(accepted) kept, count_if(credit_agrees IS NOT NULL) checked FROM {T_MATCHES} "
                       "WHERE source = 'nsf_award_search'").first()
     assert shape.n > 0 and shape.kept == 0 and shape.checked == 0                       # no unchecked link is accepted
+
+
+def test_a_stale_served_table_fails_the_credit_check_closed(spark):
+    views(spark, served_age_hours=50)   # Nightly Grants has not rebuilt work_funding_links for two days
+    fresh(spark)
+    with pytest.raises(Exception, match=r'LINKS_GATES: cordis kept: credit check failed, erc kept: credit check failed, '
+                                        r'nsf_award_search kept: credit check failed\..*over 48 hours old'):
+        run_notebook(spark)
+    got = links(spark)
+    assert not {'cordis', 'erc', 'nsf_award_search'} & set(got)                        # nothing added on a stale view
+    assert {s: got[s] for s in ('kaken', 'hakai_publications')} == {s: LINKED[s] for s in ('kaken', 'hakai_publications')}
 
 
 def test_an_override_row_lets_one_source_through_shrink_for_the_day(spark):
@@ -767,15 +875,17 @@ def test_a_dropped_link_is_deleted_and_a_source_removed_from_the_config_loses_it
                  + [('anr_opendata', 207, ANR_F, ['ANR-2'])])
     run_notebook(spark)                                # ANR no longer lists 999, and lists two grants on 201
     assert links(spark) == LINKED
-    assert last_merge(spark) == {'numTargetRowsInserted': 32, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links + 2 books + 2 near titles + a year apart + NSF's 6
+    assert last_merge(spark) == {'numTargetRowsInserted': 34, 'numTargetRowsUpdated': 1, 'numTargetRowsDeleted': 1}   # 19 + HAL's CORDIS and ERC links + 2 books + 2 near titles + a year apart + NSF's 6 + CORDIS's 2 listed
     run_notebook(spark, drop_source='hakai_publications')
     assert links(spark) == {s: v for s, v in LINKED.items() if s != 'hakai_publications'}
 
 
 def test_credit_checked_sources_is_a_list_of_sources_and_the_links_view_is_as_before():
     sources = [x for x, _, _ in re.findall(r"\('(\w+)', '([a-z,]+)', '(\w+)'\)", cell('CREATE OR REPLACE TEMP VIEW link_sources'))]
-    listed = tuple(re.findall(r"\('(\w+)'\)", code(cell('CREATE OR REPLACE TEMP VIEW credit_checked_sources'))))
-    assert listed == CREDIT_CHECKED and set(listed) <= set(sources) and len(set(listed)) == len(listed)
+    listed = tuple(re.findall(r"\('(\w+)', '(\w+)'\)", code(cell('CREATE OR REPLACE TEMP VIEW credit_checked_sources'))))
+    assert listed == CREDIT_CHECKED and {s for s, _ in listed} <= set(sources) and len({s for s, _ in listed}) == len(listed)
+    families = squash(code(cell('credit_families AS (')))
+    assert {f for _, f in listed} == set(re.findall(r"SELECT '(\w+)'(?: AS family)?,", families))   # each family is defined once
     rows = squash(code(cell('CREATE OR REPLACE TEMP VIEW link_rows')))
     assert rows.endswith('SELECT source, work_id, funder_id, array_sort(collect_set(award_id)) AS award_ids '
                          'FROM openalex.awards.funder_reported_link_matches WHERE accepted GROUP BY source, work_id, funder_id;')
@@ -783,11 +893,26 @@ def test_credit_checked_sources_is_a_list_of_sources_and_the_links_view_is_as_be
 
 def test_nsf_family_is_its_85_funder_records_by_our_own_ids():
     # #2373: no funder is matched by its registry id. NSF's family is its 85 funder records by OpenAlex id (the rule graded)
-    body = code(cell('funder_family AS ('))
-    fam = body[body.index('funder_family AS ('):body.index('\nfamily AS (')]
-    ids = [int(x) for x in re.findall(r'\b[0-9]{10}\b', fam.split('WHERE f.funder_id IN (')[1])]
+    body = code(cell('credit_families AS ('))
+    fam = body[body.index('credit_families AS ('):body.index('\nfamily AS (')]
+    ids = [int(x) for x in re.findall(r'\b[0-9]{10}\b', fam.split('WHERE f.funder_id IN (')[1].split('UNION ALL')[0])]
     assert len(ids) == len(set(ids)) == 85 and {NSF_F, NSF_DIVISION_F} <= set(ids), len(ids)
     assert 'crossref' not in fam.lower() and 'merge_into_id' in fam   # a record merged since counts with its survivor
+
+
+def test_eu_family_and_number_are_the_eu_folds():
+    # the EU family is #690's EU_FAMILY (also the ERC call-code guard's), its grant number nih_fold.EU_NUMBER
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'nightly_grants' / 'lib'))
+    import nih_fold
+    body = code(cell('credit_families AS ('))
+    eu = body[body.index("SELECT 'eu',"):body.index('\nfamily AS (')]
+    ids = [int(x) for x in re.findall(r'\b[0-9]{10}\b', eu)]
+    assert len(ids) == len(set(ids)) and set(ids) == set(nih_fold.EU_FAMILY), set(ids) ^ set(nih_fold.EU_FAMILY)
+    number = '(?<![0-9])((?:101)?[0-9]{6})(?![0-9])'
+    assert f"'{number}'" in eu
+    probe = lambda n: bool(re.fullmatch(number.replace('(?<![0-9])', '').replace('(?![0-9])', ''), n))
+    assert all(probe(n) == bool(re.fullmatch(nih_fold.EU_NUMBER.strip('^$'), n)) for n in ('231940', '101012345', '1012345', '101012', '1234567'))
 
 
 def test_nsf_stays_out_of_the_reference_matcher_until_graded_there():
