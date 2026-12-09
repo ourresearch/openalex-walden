@@ -635,8 +635,9 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                         concat(
                             coalesce(`ns0:metadata`.`ns1:dc`.`dc:date`, CAST(array() AS ARRAY<STRING>)),
                             CASE WHEN native_id LIKE 'oai:thesis.unipd.it:%'
-                                 THEN filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
-                                             x -> trim(x) RLIKE '^(1[0-9]|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$')
+                                 THEN transform(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                                                       x -> trim(x) RLIKE '^(19|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$'),
+                                                x -> trim(x))
                                  ELSE CAST(array() AS ARRAY<STRING>) END),
                         date_str -> coalesce(
                             -- ISO format with timezone
