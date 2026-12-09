@@ -48,11 +48,15 @@ def test_job_order():
     assert 'Decide_Work_Types_Gate' in deps('Works_Enriched')
 
 
-def test_enriched_reads_the_table_once():
+def test_enriched_joins_the_table_in_its_one_merge():
     nb = json.loads((ROOT / 'notebooks' / 'end2end' / 'CreateWorksEnriched.ipynb').read_text())
     code = ["".join(c['source']) if isinstance(c['source'], list) else c['source']
             for c in nb['cells'] if c['cell_type'] == 'code']
-    assert sum('openalex.works.work_type_decisions' in c for c in code) == 1
+    readers = [c for c in code if 'openalex.works.work_type_decisions' in c]
+    assert len(readers) == 1 and readers[0].startswith('-- oxjob #2198: the ready joins, in one MERGE')
+    assert len(re.findall(r'^WHEN MATCHED', readers[0], re.M)) == 2
+    for assignment in C.ENRICHED_JOIN:
+        assert readers[0].count(assignment) == 2, assignment
     assert not any('openalex.works.work_type_scores' in c for c in code)
 
 

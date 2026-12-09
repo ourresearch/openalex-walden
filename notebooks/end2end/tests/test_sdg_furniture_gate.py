@@ -67,7 +67,9 @@ def test_both_clauses_carry_the_same_gate():
     assert len(a) == 2 and a[0] == a[1]
     assert "WHEN source.sustainable_development_goals IS NULL THEN target.sustainable_development_goals" in a[0]
     assert "COALESCE(source.topics_not_classifiable, FALSE)" in a[0]
-    assert "target.type IN ('paratext', 'erratum', 'retraction')" in a[0]
+    # oxjob #2198: the MERGE that sets the gate also sets type from tonight's work-type decisions; the gate reads that type
+    assert ("((CASE WHEN source.type_decision.served THEN source.served_type ELSE target.type END) IN ('paratext', "
+            "'erratum', 'retraction')") in a[0]
     assert "THEN FILTER(source.sustainable_development_goals, x -> FALSE)" in a[0]
     assert 'not_classifiable AS topics_not_classifiable' in sql
     assert 'COALESCE(source.sustainable_development_goals, target.sustainable_development_goals)' not in sql

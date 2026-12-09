@@ -282,10 +282,11 @@ def test_enriched_notebook_order_and_hash():
     srcs = ["".join(c["source"]) for c in nb["cells"]]
     first = lambda prefix: next(i for i, s in enumerate(srcs) if s.startswith(prefix))  # noqa: E731
     column, strip = first(ENRICHED_COLUMN_CELL), first(ENRICHED_STRIP_CELL)
-    alt_merge = first("-- oxjob #1610: before the hash cell")
+    alt_column = first("-- oxjob #1610: openalex_works_base does not carry alternate_titles")
+    joins = first("-- oxjob #2198: the ready joins, in one MERGE")  # sets type
     fulltext = first("-------- Merge related_works + fulltext")
     hashed = first("-- Per-run scratch (recreated every run")
-    assert alt_merge < column < strip < fulltext < hashed  # type is final, the fulltext MERGE stays last, then the hash
+    assert alt_column < column < joins < strip < fulltext < hashed  # type is final, the fulltext MERGE stays last, then the hash
     assert "CASE WHEN title_abstract_number IS NOT NULL THEN CONCAT('title_abstract_number:', title_abstract_number) END" \
         in srcs[hashed]
 
