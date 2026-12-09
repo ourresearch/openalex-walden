@@ -599,16 +599,38 @@ WHEN MATCHED AND t.title_author <> g.title_author THEN UPDATE SET t.title_author
 -- without). routing_key_unseen keeps the plain key's value, so a re-keyed record births an alias or suppresses a title mint
 -- exactly when its plain key would have. Only namespace zbmath changes; keys the title tier can't use (<= 20 characters) are
 -- left alone, as in Guard A. Set after the first pass, like Guard A, so title_pick and the matcher's inputs keep the plain key.
+-- v4 (oxjob #2938, 2026-12-09): the first page comes from zbMATH's own citation first (book parts and older records print their
+-- pages only there), and the key also carries the venue, its volume and a translation mark (venue and volume not for books),
+-- so a Russian original and its cover-to-cover
+-- translation that print the same pages, or one paper's note in one journal and its full version in another, mint apart. On
+-- night 12-09's wave B, 4 of 30 read pools that v3 kept together were different publications (two papers 243-248 / 249-253 in
+-- one proceedings, another venue twice, an original with its translation); v4 splits all 4 and 1 of 23 right ones.
 MERGE INTO __VERDICTS__ AS t
 USING (
   WITH c AS (
     SELECT v.provenance, v.native_id_namespace, v.native_id, v.title_author, year(l.published_date) AS yr,
-           -- first page as printed, case- and leading-zero-folded; '0' and punctuation-only placeholders count as none
-           CASE WHEN regexp_replace(lower(trim(l.first_page)), '^0+', '') RLIKE '[a-z0-9]'
-                THEN regexp_replace(lower(trim(l.first_page)), '^0+', '') END AS fp
+           -- v4 (2026-12-09): the record's own publication from its zbMATH citation (zb_source with any "; translation from /
+           -- in ..." and "(to appear)" cut): first page of its "a-b (year)" range, the venue (letters before the first digit,
+           -- accents folded, hashed) and the first number after it (volume or year; venue and number not for books, whose
+           -- imprint strings vary between double records and whose first number is an ISBN) and whether the record
+           -- is itself a translation; the structured first page only where the citation prints none (on a "translation from"
+           -- record the structured fields carry the original's pages)
+           lower(coalesce(z.zb_source, '')) LIKE '%translation from%' AS transl,
+           coalesce(z.raw_native_type = 'book', false) AS is_book,
+           substr(md5(nullif(regexp_replace(translate(lower(regexp_extract(z.h, '^([^0-9]*)', 1)),
+             'áàâäãåéèêëíìîïóòôöõúùûüçñşţșțčšžřěůýłńśźżőű', 'aaaaaaeeeeiiiiooooouuuucnststcszreuylnszzou'), '[^a-z]', ''), '')), 1, 16) AS venue,
+           nullif(regexp_extract(z.h, '^[^0-9]*(\\d+)', 1), '') AS vol,
+           coalesce(CAST(try_cast(nullif(regexp_extract(z.h, ', (\\d{1,6})-\\d{1,6} \\(', 1), '') AS BIGINT) AS STRING),
+                    -- first page as printed, case- and leading-zero-folded; '0' and punctuation-only placeholders count as none
+                    CASE WHEN regexp_replace(lower(trim(l.first_page)), '^0+', '') RLIKE '[a-z0-9]'
+                         THEN regexp_replace(lower(trim(l.first_page)), '^0+', '') END) AS fp
     FROM __VERDICTS__ v
     JOIN __LOCATIONS__ l
       ON l.provenance = v.provenance AND l.native_id_namespace = v.native_id_namespace AND l.native_id = v.native_id
+    LEFT JOIN (SELECT native_id, zb_source, raw_native_type,
+                      regexp_replace(regexp_replace(zb_source, '(?i);\\s*translation (from|in)\\b.*$', ''),
+                                     '(?i)\\(?(to appear|in press)\\)?', '') AS h
+               FROM openalex.repo.zbmath_parsed) z ON z.native_id = v.native_id
     WHERE v.provenance IN ('repo', 'repo_backfill') AND v.native_id_namespace = 'zbmath' AND NOT v.is_retry
       AND v.work_id IS NULL AND v.title_author IS NOT NULL AND instr(v.title_author, '@') = 0
       AND length(v.title_author) > 20 AND v.doi IS NULL AND v.pmid IS NULL AND v.arxiv IS NULL
@@ -616,7 +638,12 @@ USING (
                                ORDER BY l.updated_date DESC, l.first_page DESC NULLS LAST,
                                         l.published_date DESC NULLS LAST) = 1
   ),
-  s AS (SELECT c.*, coalesce(concat('p', fp), concat('y', CAST(yr AS STRING)), concat('id', native_id)) AS sfx FROM c),
+  s AS (
+    SELECT c.*, coalesce(concat('p', fp), concat('y', CAST(yr AS STRING)), concat('id', native_id))
+                || CASE WHEN is_book THEN '' ELSE concat('v', coalesce(venue, ''), 'n', coalesce(vol, '')) END
+                || CASE WHEN transl THEN 't' ELSE '' END AS sfx
+    FROM c
+  ),
   k AS (
     SELECT s.*, min(sfx) OVER (PARTITION BY title_author) AS min_sfx, max(sfx) OVER (PARTITION BY title_author) AS max_sfx
     FROM s
