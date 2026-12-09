@@ -696,6 +696,13 @@ def crossref_parsed():
     def extract_isbn_id_by_type(id_type):
         return F.expr(f"filter(`isbn-type`, x -> x.type = '{id_type}').value")
 
+    def isbn_ids(id_type, namespace):
+        # oxjob #3173: one id per distinct ISBN of this kind ([] when none; a NULL would null the whole concat)
+        return F.transform(
+            F.array_distinct(F.coalesce(extract_isbn_id_by_type(id_type), F.array().cast("array<string>"))),
+            lambda v: F.struct(v.alias("id"), F.lit(namespace).alias("namespace"),
+                               F.lit(None).cast("string").alias("relationship")))
+
     def extract_license_by_type(content_version):
         return F.expr(
             f"filter(license, x -> x.`content-version` != '{content_version}').URL"
@@ -769,7 +776,7 @@ def crossref_parsed():
         .withColumn(
             "ids",
             F.concat(F.filter(
-                F.array(
+                F.concat(F.array(
                     F.struct(
                         F.when(F.isnull(F.get(extract_issn_id_by_type("print"), 0)), None)
                         .otherwise(F.get(extract_issn_id_by_type("print"), 0))
@@ -784,29 +791,20 @@ def crossref_parsed():
                         F.lit("eissn").alias("namespace"),
                         F.lit(None).cast("string").alias("relationship")
                     ),
-                    F.struct(
-                        F.when(F.isnull(F.get(extract_isbn_id_by_type("print"), 0)), None)
-                        .otherwise(F.get(extract_isbn_id_by_type("print"), 0))
-                        .alias("id"),
-                        F.lit("pisbn").alias("namespace"),
-                        F.lit(None).cast("string").alias("relationship")
-                    ),
-                    F.struct(
-                        F.when(
-                            F.isnull(F.get(extract_isbn_id_by_type("electronic"), 0)),
-                            None
-                        )
-                        .otherwise(F.get(extract_isbn_id_by_type("electronic"), 0))
-                        .alias("id"),
-                        F.lit("eisbn").alias("namespace"),
-                        F.lit(None).cast("string").alias("relationship")
-                    ),
+                ),
+                # oxjob #3173: every print and every electronic ISBN of the record, in its order (was the first of each):
+                # 94K Crossref book records state more (a set's volumes, hardback and paperback), 133K ISBNs once
+                # normalised (9 Dec 2026). CreateWorksBase's work_isbns serves them as a book's ids.isbn. Existence is
+                # unchanged (a record with any ISBN of a kind still carries one), so CreateLocationsWithTypes' cr_isbn is too.
+                isbn_ids("print", "pisbn"),
+                isbn_ids("electronic", "eisbn"),
+                F.array(
                     F.struct(
                         F.when(F.isnull(F.col("native_id")), None).otherwise(F.col("native_id")).alias("id"),
                         F.lit("doi").alias("namespace"),
                         F.lit("self").alias("relationship")
                     )
-                ),
+                )),
                 lambda x: x.id != ""
             ), preprint_relation_ids())  # Filter out empty ids
         )

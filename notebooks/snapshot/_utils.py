@@ -538,7 +538,8 @@ def export_partitioned_parquet(spark, dbutils, df: DataFrame, date_str: str, ent
 
 def export_partitioned_all_formats(spark, dbutils, df: DataFrame, date_str: str, entity: str,
                                     salt: bool = False,
-                                    records_per_file: int = 400_000):
+                                    records_per_file: int = 400_000,
+                                    jsonl_view=None):
     """Export `df` to JSONL and parquet in parallel, write per-entity meta.
 
     Use salt=True only for large entities (works, authors). For other entities the
@@ -550,6 +551,8 @@ def export_partitioned_all_formats(spark, dbutils, df: DataFrame, date_str: str,
 
     `abstract_inverted_index`, when present and stored as a JSON string, is parsed
     to a MapType for the JSONL writer.
+    `jsonl_view` (optional, DataFrame -> DataFrame) reshapes the JSONL copy only, where
+    the API's shape holds what the typed table can't (works: ids.isbn, oxjob #3173).
     Parquet keeps the raw schema unchanged.
     """
     if "_rescued_data" in df.columns:
@@ -586,6 +589,8 @@ def export_partitioned_all_formats(spark, dbutils, df: DataFrame, date_str: str,
                 MapType(StringType(), ArrayType(IntegerType())),
             ),
         )
+    if jsonl_view is not None:
+        df_jsonl = jsonl_view(df_jsonl)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
         futs = [
