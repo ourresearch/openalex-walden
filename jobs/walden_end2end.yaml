@@ -316,12 +316,39 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkVolumes
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2198 (Casey 9 Dec): the tables Works_Base's main statement reads are built in two tasks side by side, then
+        # Works_Base runs the main statement alone (night 12-09: 40 side statements one after another took 18.3 of its 33.5
+        # min). Works_Base_Bylines: author, byline and affiliation-line tables; Works_Base_Inputs: every other side table. The
+        # cells moved verbatim; no table is read across the two (CreateWorksBase*'s header says where a new one goes).
+        # Revert: git revert this commit (the cells go back into CreateWorksBase).
+        - task_key: Works_Base_Bylines
+          timeout_seconds: 1800
+          depends_on:
+            - task_key: Apply_Location_Curations
+            - task_key: Sync_Work_Field_Curations
+            - task_key: Work_Volumes
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorksBaseBylines
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
+        - task_key: Works_Base_Inputs
+          timeout_seconds: 1800
+          depends_on:
+            - task_key: Apply_Location_Curations
+            - task_key: Sync_Work_Field_Curations
+            - task_key: Work_Volumes
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorksBaseInputs
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         - task_key: Works_Base
           timeout_seconds: 3000
           depends_on:
             - task_key: Apply_Location_Curations
             - task_key: Sync_Work_Field_Curations
             - task_key: Work_Volumes
+            - task_key: Works_Base_Bylines
+            - task_key: Works_Base_Inputs
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksBase
             source: GIT

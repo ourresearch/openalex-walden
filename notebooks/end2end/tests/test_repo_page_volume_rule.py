@@ -12,12 +12,13 @@ import json
 import re
 from pathlib import Path
 
-NB = Path(__file__).resolve().parents[1] / 'CreateWorksBase.ipynb'
+NBS = [Path(__file__).resolve().parents[1] / f for f in
+       ('CreateWorksBaseInputs.ipynb', 'CreateWorksBaseBylines.ipynb', 'CreateWorksBase.ipynb')]   # #2198: Works_Base split in three
 TABLE = 'openalex.works.repo_page_volumes'
 
 
 def cells():
-    return [''.join(c['source']) for c in json.loads(NB.read_text())['cells']]
+    return [''.join(c['source']) for nb in NBS for c in json.loads(nb.read_text())['cells']]
 
 
 def table_cell():
