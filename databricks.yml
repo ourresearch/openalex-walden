@@ -78,6 +78,7 @@ include:
   - jobs/work_references_refresh.yaml
   - jobs/taxicab_crossref.yaml
   - jobs/taxicab_datacite.yaml  # oxjob #2531
+  - jobs/taxicab_ra.yaml  # oxjob #3144
   - jobs/taxicab_repos.yaml
   - jobs/taxicab_landing_page_pdfs.yaml
   - jobs/taxicab_rescrape.yaml
