@@ -126,7 +126,7 @@ def prepare(c):
         c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
-    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id'); bare_raw=(' WHERE TRUE'+kn) if kn else ''   # rule 2
+    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x')); bare_raw=(' WHERE TRUE'+kn) if kn else ''   # rule 2
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,

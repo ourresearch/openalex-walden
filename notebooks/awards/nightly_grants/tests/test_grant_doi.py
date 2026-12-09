@@ -1,8 +1,9 @@
-"""grant_doi.py (oxjob #2373): a grant DOI names the funder's own grant (rule 1), a bare DOI prefix is no grant (rule 2), an
-aggregator's copy with the funder's DOI retires into the funder's record (rule 3). Off unless config grant_doi. Offline: the rendered
-SQL, and the two patterns run in DuckDB."""
+"""grant_doi.py (oxjob #2373): a grant DOI names the funder's own grant (rule 1), a bare DOI prefix or a number #2952's rules call no
+grant is no grant (rule 2), an aggregator's copy with the funder's DOI retires into the funder's record (rule 3). Off unless config
+grant_doi. Offline: the rendered SQL, and the two patterns run in DuckDB (#2952's cases: test_not_a_grant_cases.py)."""
 import pathlib
 import re
+import types
 
 import duckdb
 import pytest
@@ -13,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 FWF = 4320321181
 ON = {"grant_doi": {"bare_funders": [FWF]}}
 ALL = {"grant_doi": {"bare_funders": "all"}}
+PROD = {"grant_doi": {"bare_funders": "all", "not_a_grant": "all"}}
 gd = load("gd_t", ROOT / "lib" / "grant_doi.py")
 
 
@@ -77,8 +79,55 @@ def test_rule2_scope_fwf_then_all():
     assert f"RLIKE '{gd.BARE}',false))" in work(ALL)["work_observations"] and "source_funder_id IN" not in work(ALL)["work_observations"]
 
 
+def kn(config, direct=None):
+    return gd.keep_number(types.SimpleNamespace(config=config), "x.n", "x.f", direct)
+
+
+def test_keep_number_unchanged_without_not_a_grant():
+    """As before not_a_grant: the clause is the bare prefix's alone (the pre-#2952 text)."""
+    assert kn({}) == "" and kn({"grant_doi": {}}) == "" and kn({"grant_doi": {"not_a_grant": []}}) == ""
+    assert kn({"grant_doi": {"bare_funders": "all"}}) == f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false))"
+    assert kn({"grant_doi": {"bare_funders": [7, "8"]}}) == (
+        f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false) AND x.f IN (7,8))")
+
+
+def test_keep_number_drops_not_a_grant_by_scope():
+    bare, nag = f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false))", gd.not_a_grant("x.n")
+    assert kn({"grant_doi": {"not_a_grant": "all"}}) == f" AND NOT (coalesce({nag},false))"
+    assert kn({"grant_doi": {"bare_funders": "all", "not_a_grant": [FWF]}}) == bare + f" AND NOT (coalesce({nag},false) AND x.f IN ({FWF}))"
+    assert nag == "(" + " OR ".join(f"({gd.not_a_grant('x.n', r)})" for r in gd.NOT_A_GRANT) + ")"
+    _, q = build(PROD)
+    raw = f"AND NOT (coalesce({gd.not_a_grant('x.funder_award_id')},false) AND NOT coalesce((x.priority>=3 OR "
+    assert raw in q["raw_observations"], "raw, every funder; a grant's own record (ranks 1-3) is kept (Neon review, 9 Dec)"
+    assert f"AND NOT (coalesce({gd.not_a_grant('o.award_key')},false))" in work(PROD)["work_observations"], "papers, every funder"
+    assert kn(PROD, direct="d") == bare + f" AND NOT (coalesce({nag},false) AND NOT coalesce(d,false))", "not the bare prefix's"
+    _, q = build(ALL)
+    assert "13039" not in q["raw_observations"] and "13039" not in work(ALL)["work_observations"], "off without not_a_grant"
+
+
 def test_rule3_aggregator_copies_join_shape_2():
     _, q = build(ON)
     assert "b.source_rank=3 AND x.best=3" in q["dt_sides"], "an aggregator copy is a loser side"
     assert "a.funder_id IS NOT NULL AND a.funder_id=b.funder_id" in q["dt_candidates"], "same funder, as shape 2"
     assert "NOT_ONE_TO_ONE" in q["dt_held"]
+
+
+def test_keep_number_keeps_allowlisted_numbers():
+    """Neon review item 7 (8 Dec): with extra input award_id_allowlist, a number on the allowlist is never dropped by rule 2, as in
+    is_usable_award_id (the allowlist comes before the rules there)."""
+    allowed = gd.ALLOWED.format(k="x.n")
+    cfg = {"grant_doi": {"bare_funders": "all", "not_a_grant": [FWF]}, "extra_inputs": {gd.ALLOWLIST: "openalex.common.funder_award_id_allowlist"}}
+    assert kn(cfg) == (f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false) AND NOT {allowed})"
+                       f" AND NOT (coalesce({gd.not_a_grant('x.n')},false) AND x.f IN ({FWF}) AND NOT {allowed})")
+    assert "award_id_allowlist_v" in allowed and "trim(x.n)" in allowed
+    assert kn({"grant_doi": {"not_a_grant": "all"}, "extra_inputs": {"other": "t"}}) == f" AND NOT (coalesce({gd.not_a_grant('x.n')},false))"
+
+
+def test_prod_extra_inputs_are_known():
+    """Every extra input config.prod.json binds is one bind_inputs accepts (else the night stops at UNKNOWN_EXTRA_INPUT)."""
+    import json, pathlib, re
+    root = pathlib.Path(gd.__file__).resolve().parents[1]
+    known = re.search(r"self\.require\(view in \(([^)]*)\)", (root / "lib" / "nightly_runtime.py").read_text()).group(1)
+    known = set(re.findall(r'"([a-z_]+)"', known))
+    extra = set(json.loads((root / "config.prod.json").read_text())["extra_inputs"])
+    assert gd.ALLOWLIST in extra and extra <= known, sorted(extra - known)

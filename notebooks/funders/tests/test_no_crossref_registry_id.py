@@ -81,6 +81,8 @@ ALLOW = {
     "notebooks/awards/TagPdfAwardsIncremental.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
     "notebooks/awards/BackfillPdfAwardMatches.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
     "notebooks/awards/nightly_grants/lib/pdf_backfill.py": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
+    "notebooks/awards/IsUsableAwardId.sql": (3, "E6", "a grant number that is only a funder DOI or registry id is no grant (#2952 rule A; FUNDREF is a word it strips)"),
+    "notebooks/awards/nightly_grants/lib/grant_doi.py": (1, "E6", "the same rule in Nightly Grants, grant_doi.A_WORDS"),
     "notebooks/sources/CreateSources.ipynb": (1, "D8", "crossref_id here is a journal's Crossref id, not a funder's"),
 }
 CHECKSUM = re.compile(r"xxhash64\(funder_id")   # the C4 line inside the two readers, which also hold class A lines

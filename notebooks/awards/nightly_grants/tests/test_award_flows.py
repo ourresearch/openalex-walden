@@ -330,7 +330,7 @@ def test_config_binds_the_three_inputs_and_runtime_allows_them():
     assert cfg["extra_inputs"]["award_classifications_raw"] == "openalex.awards.award_classifications_raw"
     runtime = (ROOT / "lib/nightly_runtime.py").read_text()
     for name in ("award_recipients_raw", "award_classifications_raw", "exchange_rates", "exchange_rates_annual"):
-        assert f'"{name}"' in runtime[runtime.index("UNKNOWN_EXTRA_INPUT") - 400:runtime.index("UNKNOWN_EXTRA_INPUT")]
+        assert f'"{name}"' in runtime[runtime.index("UNKNOWN_EXTRA_INPUT") - 600:runtime.index("UNKNOWN_EXTRA_INPUT")]   # the allowed-names tuple
 
 
 # ---------- loss gates and rollback (Codex review 10-07, findings 1 and 2) ----------

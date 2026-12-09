@@ -81,11 +81,13 @@
     "by_year": "s3://openalex-ingest/awards/nih_reporter/"
   },
   "grant_doi": {
-    "bare_funders": [4320321181]
+    "bare_funders": "all",
+    "not_a_grant": "all"
   },
   "alternate_ids": true,
   "award_proposals": false,
   "extra_inputs": {
+    "award_id_allowlist": "openalex.common.funder_award_id_allowlist",
     "award_relations_raw": "openalex.awards.award_relations_raw",
     "migration_manifest": "openalex.awards.award_migration_manifest",
     "affiliation_answers": "openalex.institutions.affiliation_matcher_answers",

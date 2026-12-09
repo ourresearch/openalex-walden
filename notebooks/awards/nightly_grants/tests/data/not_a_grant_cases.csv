@@ -1,0 +1,334 @@
+funder_award_id,funder_id,expect_usable,rule,note,funder_name,live_links
+2016YFC1303904,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,108
+RP130397,4320308129,true,,13039 inside a real number: keep,Cancer Prevention and Research Institute of Texas,104
+2016YFC1303904,4320329814,true,,13039 inside a real number: keep,Kadoorie Charitable Foundation,80
+2022YFA1303900,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,80
+61961130391,4320321001,true,,13039 inside a real number: keep,National Natural Science Foundation of China,72
+2016YFC0900500 / 2016YFC0900501 / 2016YFC0900504 / 2016YFC1303904,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,58
+RP130397,4320332161,true,,13039 inside a real number: keep,National Institutes of Health,56
+101130395,4320338448,true,,13039 inside a real number: keep,HORIZON EUROPE European Innovation Council,49
+2016YFC1303900,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,45
+2016YFC1303904,4320321540,true,,13039 inside a real number: keep,Ministry of Science and Technology of the People's Republic of China,45
+26713039,4320334764,true,,13039 inside a real number: keep,Japan Society for the Promotion of Science,44
+2016YFC1303904,4320321001,true,,13039 inside a real number: keep,National Natural Science Foundation of China,40
+EP/R513039/1,4320334627,true,,13039 inside a real number: keep,Engineering and Physical Sciences Research Council,40
+R01AI130398,4320337355,true,,13039 inside a real number: keep,National Institute of Allergy and Infectious Diseases,40
+K22HL113039,4320337338,true,,13039 inside a real number: keep,"National Heart, Lung, and Blood Institute",39
+17013039,4320334764,true,,13039 inside a real number: keep,Japan Society for the Promotion of Science,31
+2016YFC1303903,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,30
+R35GM130399,4320337354,true,,13039 inside a real number: keep,National Institute of General Medical Sciences,30
+R01DK113039,4320337357,true,,13039 inside a real number: keep,National Institute of Diabetes and Digestive and Kidney Diseases,29
+61961130393,4320321001,true,,13039 inside a real number: keep,National Natural Science Foundation of China,27
+R35GM130395,4320337354,true,,13039 inside a real number: keep,National Institute of General Medical Sciences,26
+R35GM130393,4320337354,true,,13039 inside a real number: keep,National Institute of General Medical Sciences,24
+UC2HD113039,4320337611,true,,13039 inside a real number: keep,Eunice Kennedy Shriver National Institute of Child Health and Human Development,24
+2016YFC1303900,4320321001,true,,13039 inside a real number: keep,National Natural Science Foundation of China,23
+2023YFF1303903,4320335777,true,,13039 inside a real number: keep,National Key Research and Development Program of China,22
+6196113039,4320321001,true,,13039 inside a real number: keep,National Natural Science Foundation of China,22
+2016YFC1303904,4320311904,true,,13039 inside a real number: keep,Wellcome Trust,21
+DESC0013039,4320306084,true,,13039 inside a real number: keep,U.S. Department of Energy,21
+2016YFC1303904,4320323137,true,,13039 inside a real number: keep,Chinese Academy of Medical Sciences,20
+25713039,4320334764,true,,13039 inside a real number: keep,Japan Society for the Promotion of Science,20
+CEX2023-0001290-S funded by MCIN/AEI/10.13039/501100011033,4320315803,true,,real grant + DOI suffix: keep (cleaning kit),Centres de Recerca de Catalunya,157
+CEX2021-001142-S/MICIN / AEI/10.13039/501100011033,4320328444,true,,real grant + DOI suffix: keep (cleaning kit),Basque Center for Applied Mathematics,137
+CEX2021- 001142-S/MICIN/AEI/10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,106
+CEX2019-000910-S/10.13039/501100011033,4320320300,true,,real grant + DOI suffix: keep (cleaning kit),European Commission,102
+PID2019–106099RB-C43/AEI/10.13039/501100011033,4320335322,true,,real grant + DOI suffix: keep (cleaning kit),European Regional Development Fund,82
+"CEX2020-001049-S, MCIN/AEI /10.13039/501100011033",4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,67
+CEX2019-000910-S/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,64
+PID2019-106099RBC43/AEI/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,61
+PID2019-105602GBI00/10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,56
+CEX2020-001024-S/AEI/10.13039/501100011033,4320310210,true,,real grant + DOI suffix: keep (cleaning kit),Fundación Cellex,53
+CEX2020-001105-M/AEI/10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,53
+PID2019- 104739GB-100/AEI/10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,51
+CEX2021-001142-S / MICIN / AEI / 10.13039/501100011033,4320321705,true,,real grant + DOI suffix: keep (cleaning kit),Eusko Jaurlaritza,49
+PID2019-106433GB-I00 / AEI / 10.13039/501100011033),4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,49
+CEX2020-001010/AEI/10.13039/501100011033,4320321705,true,,real grant + DOI suffix: keep (cleaning kit),Eusko Jaurlaritza,46
+BCAM Severo Ochoa accreditation CEX2021-001142-S / MICIN / AEI / 10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,45
+PGC20180910.13039 / 501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,45
+CEX2020-001105-M/AEI/ 10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,43
+PID2019-103880RB-I00/AEI/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,42
+PID2019-104863RB-I00/AEI/10.13039/501100011033,4320315062,true,,real grant + DOI suffix: keep (cleaning kit),"Ministerio de Ciencia, Innovación y Universidades",42
+CEX2019-000910-S/10.13039/501100011033,4320317175,true,,real grant + DOI suffix: keep (cleaning kit),Institut de Ciències Fotòniques,41
+PGC2018-0910.13039/501100011033,4320317175,true,,real grant + DOI suffix: keep (cleaning kit),Institut de Ciències Fotòniques,41
+PID2019-106802GB-I00 /AEI/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,41
+PID2022- 136563NB-I00/10.13039/501100011033,4320335322,true,,real grant + DOI suffix: keep (cleaning kit),European Regional Development Fund,41
+María de Maeztu Excellence Unit CEX2023-001303-M funded by MCIN/AEI/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,39
+PCI2019-111828-2/10.13039/501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,39
+PID2019-106901GB-I00/10.13039 / 501100011033,4320335598,true,,real grant + DOI suffix: keep (cleaning kit),Agencia Estatal de Investigación,39
+CEX2019000910-S/10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,37
+PID2019- 107115GB-C21 / AEI / 10.13039/501100011033,4320322930,true,,real grant + DOI suffix: keep (cleaning kit),Ministerio de Ciencia e Innovación,37
+PID2022-136563NB-I00/10.13039/501100011033,4320315062,true,,real grant + DOI suffix: keep (cleaning kit),"Ministerio de Ciencia, Innovación y Universidades",37
+13039,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,56273
+501100011033,4320335598,false,A_registry_id,A catches,Agencia Estatal de Investigación,45858
+.13039/501100011033,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,44399
+10.13039,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,39096
+10.13039/501100011033,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,32318
+501100011033,4320335322,false,A_registry_id,A catches,European Regional Development Fund,29619
+AEI//10.13039/501100011033/,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,29174
+13039/501100011033,4320335322,false,A_registry_doi,A catches,European Regional Development Fund,29038
+10.13039/501100011033,4320335322,false,A_registry_doi,A catches,European Regional Development Fund,27400
+501100011033,4320322930,false,A_registry_id,A catches,Ministerio de Ciencia e Innovación,23541
+.13039/501100011033,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,22994
+/AEI/10.13039/501100011033,4320320300,false,A_registry_doi,A catches,European Commission,22097
+10.13039/501100011033/,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,21713
+MCIN/AEI/10.13039/501 100 011 033,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,19938
+AEI/10.13039/501100011033,4320335322,false,A_registry_doi,A catches,European Regional Development Fund,19717
+/AEI/10.13039/ 501100011033,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,19119
+501100011033,4320320300,false,A_registry_id,A catches,European Commission,16769
+13039/501100011033,4320320300,false,A_registry_doi,A catches,European Commission,16208
+MCIN/ AEI/ 10.13039/501100011033,4320335322,false,A_registry_doi,A catches,European Regional Development Fund,15946
+13039/501100011033,7311471023,false,A_registry_doi,A catches,NextGenerationEU,15901
+10.13039/501100011033,7311471023,false,A_registry_doi,A catches,NextGenerationEU,15825
+"MCIN/AEI/10.13039/501100011033,",4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,13101
+501100011033,4320315062,false,A_registry_id,A catches,"Ministerio de Ciencia, Innovación y Universidades",13090
+AEI/10.13039/501100011033,7311471023,false,A_registry_doi,A catches,NextGenerationEU,13060
+.13039/501100011033,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",12770
+10.13039.501100011033,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",12014
+10.13039/501100011033,4320320300,false,A_registry_doi,A catches,European Commission,11816
+/ AEI10.13039/501100011033,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",10399
+MCIN/AEI/10.13039/5011 00011033,7311471023,false,A_registry_doi,A catches,NextGenerationEU,9374
+501100011033,4320338080,false,A_registry_id,A catches,European Social Fund,8104
+13039/501100011033,4320321505,false,A_registry_doi,A catches,Generalitat de Catalunya,7596
+MCIN /AEI/ 10.13039/501100011033,4320320300,false,A_registry_doi,A catches,European Commission,7473
+MICIU/ AEI /10.13039/501100011033,4320335322,false,A_registry_doi,A catches,European Regional Development Fund,6135
+AEI/10.13039/501100011033,4320338080,false,A_registry_doi,A catches,European Social Fund,6013
+501100011033,4320321864,false,A_registry_id,A catches,Generalitat Valenciana,5653
+13039,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,5582
+MCIN/AEI/ 10.13039/501100011033,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",4768
+10.13039/501100011033,4320321505,false,A_registry_doi,A catches,Generalitat de Catalunya,4467
+AEI/10.13039/501100011033,4320321505,false,A_registry_doi,A catches,Generalitat de Catalunya,4416
+10.13039,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,4377
+501100011033,4320321505,false,A_registry_id,A catches,Generalitat de Catalunya,3892
+13039/501100011033,4320334830,false,A_registry_doi,A catches,Agència de Gestió d'Ajuts Universitaris i de Recerca,3768
+MCIN/AEI/10.13039/ 501100011033,4320338080,false,A_registry_doi,A catches,European Social Fund,3654
+13039,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",3599
+'/fundedbyMCIN/AEI/10.13039/501100011033',4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,3513
+10.13039/501100011033,4320321864,false,A_registry_doi,A catches,Generalitat Valenciana,3405
+13039/501100011033,4320321864,false,A_registry_doi,A catches,Generalitat Valenciana,3309
+"MICIU/AEI/ 10.13039/501,100,011,033 /",4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",3283
+501100011033/FEDER,4320335598,false,A_registry_id,A catches,Agencia Estatal de Investigación,3245
+MICIU/AEI /10.13039/501100011033,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,3136
+MCIN /AEI /10.13039,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,3056
+13039/501100011033,4320321705,false,A_registry_doi,A catches,Eusko Jaurlaritza,3027
+AEI/10.13039/501100011033,4320321864,false,A_registry_doi,A catches,Generalitat Valenciana,2966
+10.13039,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",2912
+13039/501100011033,4320321837,false,A_registry_doi,A catches,Ministerio de Economía y Competitividad,2879
+MCIN /AEI/10.13039/501100011033,4320321505,false,A_registry_doi,A catches,Generalitat de Catalunya,2725
+10.13039/501100011033,4320326754,false,A_registry_doi,A catches,Junta de Andalucía,2715
+by MCIN/AEI/10.13039/501100011033,4320335598,false,A_registry_doi,A catches,Agencia Estatal de Investigación,2660
+501100011033,7296444849,false,A_registry_id,A catches,Ministerio de Universidades,2557
+10.13039/501100011033,7296444849,false,A_registry_doi,A catches,Ministerio de Universidades,2487
+MCIU/AEI/ 10.13039/501100011033,4320315062,false,A_registry_doi,A catches,"Ministerio de Ciencia, Innovación y Universidades",2354
+10.13039/501100011033,4320321837,false,A_registry_doi,A catches,Ministerio de Economía y Competitividad,2333
+MICIU/ AEI /10.13039/501100011033,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,2317
+AEI/ 10.13039/501100011033,4320321837,false,A_registry_doi,A catches,Ministerio de Economía y Competitividad,2306
+13039/501100011033,4320332999,false,A_registry_doi,A catches,Horizon 2020 Framework Programme,2294
+501100011033,4320321705,false,A_registry_id,A catches,Eusko Jaurlaritza,2257
+AEI/10.13039/501100011033,7296444849,false,A_registry_doi,A catches,Ministerio de Universidades,1976
+10.13039/501100011033,4320332999,false,A_registry_doi,A catches,Horizon 2020 Framework Programme,1868
+MCIN/AEI/10.13039/501100011033/,4320321864,false,A_registry_doi,A catches,Generalitat Valenciana,1860
+AEI/10.13039/501100011033,4320321705,false,A_registry_doi,A catches,Eusko Jaurlaritza,1832
+10.13039/501100011033,4320334830,false,A_registry_doi,A catches,Agència de Gestió d'Ajuts Universitaris i de Recerca,1790
+AEI/10.13039/501100011033,4320334830,false,A_registry_doi,A catches,Agència de Gestió d'Ajuts Universitaris i de Recerca,1737
+I00/AEI/10.13039,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,1733
+MICIU/AEI/10.13039/501100011033,4320338080,false,A_registry_doi,A catches,European Social Fund,1727
+13039/501100011033/FEDER,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,1689
+501100011033,4320315803,false,A_registry_id,A catches,Centres de Recerca de Catalunya,1587
+13039,4320334764,false,A_registry_doi,A catches,Japan Society for the Promotion of Science,1570
+MCIN/AEI/10.13039/501100011033,4320332999,false,A_registry_doi,A catches,Horizon 2020 Framework Programme,1476
+10.13039/501100011033/FEDER,4320322930,false,A_registry_doi,A catches,Ministerio de Ciencia e Innovación,1468
+MCIN/ AEI/ 10.13039/ 501100011033,4320321837,false,A_registry_doi,A catches,Ministerio de Economía y Competitividad,1435
+2014/14,4320320997,true,,YYYY/YY: keep (ISF/ICRC style),Fundação de Amparo à Pesquisa do Estado de São Paulo,482
+1937/12,4320335016,true,,YYYY/YY: keep (ISF/ICRC style),Israeli Centers for Research Excellence,332
+2014/13,4320320997,true,,YYYY/YY: keep (ISF/ICRC style),Fundação de Amparo à Pesquisa do Estado de São Paulo,301
+1937/12,4320335375,true,,YYYY/YY: keep (ISF/ICRC style),Planning and Budgeting Committee of the Council for Higher Education of Israel,281
+2010/63,4320320300,true,,YYYY/YY: keep (ISF/ICRC style),European Commission,180
+2018/11,4320309951,true,,YYYY/YY: keep (ISF/ICRC style),Stiftelsen för Miljöstrategisk Forskning,127
+2014/13,4320321912,true,,YYYY/YY: keep (ISF/ICRC style),Ministry of Education and Science of the Russian Federation,114
+1902/12,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,103
+2010/15,4320323054,true,,YYYY/YY: keep (ISF/ICRC style),Associazione Italiana per la Ricerca sul Cancro,99
+2018/11,4320326655,true,,YYYY/YY: keep (ISF/ICRC style),Xunta de Galicia,99
+2021/22,4320320875,true,,YYYY/YY: keep (ISF/ICRC style),Deutscher Akademischer Austauschdienst,88
+2019/20,4320320875,true,,YYYY/YY: keep (ISF/ICRC style),Deutscher Akademischer Austauschdienst,86
+2074/19,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,86
+1989/14,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,78
+2021/22,4320326655,true,,YYYY/YY: keep (ISF/ICRC style),Xunta de Galicia,78
+1902/12,4320335016,true,,YYYY/YY: keep (ISF/ICRC style),Israeli Centers for Research Excellence,64
+2014/16,4320309951,true,,YYYY/YY: keep (ISF/ICRC style),Stiftelsen för Miljöstrategisk Forskning,59
+2022/23,4320322942,true,,YYYY/YY: keep (ISF/ICRC style),Chinese University of Hong Kong,59
+2007/16,4320312041,true,,YYYY/YY: keep (ISF/ICRC style),Health Research Board,56
+1916/12,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,53
+1924/21,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,53
+2018/19,4320322942,true,,YYYY/YY: keep (ISF/ICRC style),Chinese University of Hong Kong,51
+2019/20,4320321001,true,,YYYY/YY: keep (ISF/ICRC style),National Natural Science Foundation of China,51
+2020/20,4320323722,true,,YYYY/YY: keep (ISF/ICRC style),Taif University,51
+2020/39,4320323722,true,,YYYY/YY: keep (ISF/ICRC style),Taif University,51
+2012/17,4320312421,true,,YYYY/YY: keep (ISF/ICRC style),Edinburgh and Lothians Health Foundation,50
+2020/21,4320320875,true,,YYYY/YY: keep (ISF/ICRC style),Deutscher Akademischer Austauschdienst,50
+1994/20,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,49
+2015/16,4320320875,true,,YYYY/YY: keep (ISF/ICRC style),Deutscher Akademischer Austauschdienst,49
+2095/15,4320322252,true,,YYYY/YY: keep (ISF/ICRC style),Israel Science Foundation,48
+2020-00,4320322025,true,,not caught by A/B (fragment rule pending),Conselho Nacional de Desenvolvimento Científico e Tecnológico,2048
+2020-00,4320321091,true,,not caught by A/B (fragment rule pending),Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,1650
+2018-00,4320321091,true,,not caught by A/B (fragment rule pending),Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,1477
+2019-01,4320321001,true,,not caught by A/B (fragment rule pending),National Natural Science Foundation of China,951
+2021-00,4320321091,true,,not caught by A/B (fragment rule pending),Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,929
+2021-01,4320321001,true,,not caught by A/B (fragment rule pending),National Natural Science Foundation of China,760
+2014-01,4320321091,true,,not caught by A/B (fragment rule pending),Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,650
+2020-02,4320335777,true,,not caught by A/B (fragment rule pending),National Key Research and Development Program of China,489
+2015-01,4320321739,true,,not caught by A/B (fragment rule pending),"Secretaría de Ciencia, Humanidades, Tecnología e Innovación",475
+2017-01,4320322025,true,,not caught by A/B (fragment rule pending),Conselho Nacional de Desenvolvimento Científico e Tecnológico,431
+2023-00,4320321091,true,,not caught by A/B (fragment rule pending),Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,406
+2020-02,4320321133,true,,not caught by A/B (fragment rule pending),Chinese Academy of Sciences,390
+2021-01,4320335777,true,,not caught by A/B (fragment rule pending),National Key Research and Development Program of China,370
+2020-04,4320321001,true,,not caught by A/B (fragment rule pending),National Natural Science Foundation of China,367
+2018-01,4320321001,true,,not caught by A/B (fragment rule pending),National Natural Science Foundation of China,336
+2007–2013,4320320300,false,B_year_span,B catches,European Commission,30255
+2007 – 2013,4320335322,false,B_year_span,B catches,European Regional Development Fund,7631
+2018–2022,4320317295,false,B_year_span,B catches,Dipartimenti di Eccellenza,4282
+2023-2027,4320317295,false,B_year_span,B catches,Dipartimenti di Eccellenza,3504
+2021 2027,4320335322,false,B_year_span,B catches,European Regional Development Fund,3452
+2007–2013,4320338080,false,B_year_span,B catches,European Social Fund,3440
+2014-2020,4320337753,false,B_year_span,B catches,Interreg,2953
+2014-2018,4320334323,false,B_year_span,B catches,Euratom Research and Training Programme,2918
+2007–2013,4320321873,false,B_year_span,B catches,"Ministero dell’Istruzione, dell’Università e della Ricerca",2293
+2021–2027,4320320300,false,B_year_span,B catches,European Commission,1687
+2010-2011,4320321873,false,B_year_span,B catches,"Ministero dell’Istruzione, dell’Università e della Ricerca",1591
+2013-2016,4320334923,false,B_year_span,B catches,Instituto de Salud Carlos III,1455
+2014-2020,4320321873,false,B_year_span,B catches,"Ministero dell’Istruzione, dell’Università e della Ricerca",1198
+2014-2020,4320326754,false,B_year_span,B catches,Junta de Andalucía,1150
+2019-2022,4320335322,false,B_year_span,B catches,European Regional Development Fund,1079
+2023/2027,4320321873,false,B_year_span,B catches,"Ministero dell’Istruzione, dell’Università e della Ricerca",1069
+2013-2016,4320335322,false,B_year_span,B catches,European Regional Development Fund,1026
+2019-2022,4320326655,false,B_year_span,B catches,Xunta de Galicia,948
+2022-2025,4320321705,false,B_year_span,B catches,Eusko Jaurlaritza,880
+2008-2011,4320334923,false,B_year_span,B catches,Instituto de Salud Carlos III,855
+2020-2022,4320322690,false,B_year_span,B catches,Università di Catania,854
+2021/2027,4320334322,false,B_year_span,B catches,HORIZON EUROPE Framework Programme,799
+2019–2022,4320320300,false,B_year_span,B catches,European Commission,763
+2021-2027,4320337753,false,B_year_span,B catches,Interreg,757
+2021-2028,4320322892,false,B_year_span,B catches,Centre National de la Recherche Scientifique,746
+2013-2016,4320320300,false,B_year_span,B catches,European Commission,724
+2014-2018,4320335327,false,B_year_span,B catches,Krajowy Naukowy Osrodek Wiodacy,714
+2019–2023,4320322930,false,B_year_span,B catches,Ministerio de Ciencia e Innovación,710
+2014-2020,4320322930,false,B_year_span,B catches,Ministerio de Ciencia e Innovación,695
+2019-2022,4320330134,false,B_year_span,B catches,Centro Singular de Investigación de Galicia,694
+2021-2023,4320321594,false,B_year_span,B catches,Consejo Nacional de Investigaciones Científicas y Técnicas,690
+2007–2013,4320334626,false,B_year_span,B catches,Medical Research Council,669
+2008–2011,4320323089,false,B_year_span,B catches,"Centro de Investigación Biomédica en Red en Bioingeniería, Biomateriales y Nanomedicina",645
+2016-2019,4320335322,false,B_year_span,B catches,European Regional Development Fund,628
+2021–2023,4320321001,false,B_year_span,B catches,National Natural Science Foundation of China,563
+2007-2013,4320338368,false,B_year_span,B catches,FP7 People: Marie-Curie Actions,559
+2016-2018,4320322690,false,B_year_span,B catches,Università di Catania,535
+2022-2025,4320320300,false,B_year_span,B catches,European Commission,513
+2014-2021,4320320300,false,B_year_span,B catches,European Commission,495
+2019–2023,4320320300,false,B_year_span,B catches,European Commission,485
+AEI/10,4320335598,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Agencia Estatal de Investigación,43997
+/ AEI/10,4320322930,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Ministerio de Ciencia e Innovación,8722
+MCIN / AEI/10,4320335598,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Agencia Estatal de Investigación,8271
+MCIN/AEI/10,4320335322,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,European Regional Development Fund,8045
+MICIU/AEI/10,4320335322,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,European Regional Development Fund,3690
+MCIN/AEI/10,4320322930,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Ministerio de Ciencia e Innovación,3235
+MCIN / AEI/10,4320320300,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,European Commission,2693
+MCIN/AEI/10.,4320321837,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Ministerio de Economía y Competitividad,621
+MICIU/AEI/10,4320321505,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Generalitat de Catalunya,354
+MICIU/AEI /10,4320335598,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Agencia Estatal de Investigación,287
+MICIU/AEI/10,4320315062,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,"Ministerio de Ciencia, Innovación y Universidades",276
+DOI 10,4320321181,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Austrian Science Fund,244
+MCIN/AEI/10,4320334905,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Universitat Politècnica de València,213
+MICIU/AEI/10,4320322930,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Ministerio de Ciencia e Innovación,197
+MICIU/AEI/10,4320334857,false,A_agency_truncated,agency + truncated registry DOI (AEI/10): never a grant,Consejo Superior de Investigaciones Científicas,123
+FP7/2007,4320320300,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Commission,23431
+FP7/2007,4320321001,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,National Natural Science Foundation of China,452
+FP7/2007,4320334960,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Seventh Framework Programme,125
+FP7/2012,4320320300,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Commission,123
+FSE 2014,4320338080,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Social Fund,72
+FP7/2010,4320320300,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Commission,51
+PO2020,4320332999,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Horizon 2020 Framework Programme,20
+FP7-2009,4320320300,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Commission,15
+FP7/2013,4320334960,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Seventh Framework Programme,11
+FSE-2020,4320326082,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Regione Puglia,9
+FP/2014,4320334678,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Research Council,4
+FP7/2017,4320323834,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Universidad de Granada,4
+FP72011,4320334960,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Seventh Framework Programme,3
+EEA 2023,4320331457,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,Suomen Pankki,2
+FP-2003,4320320300,false,B_programme_start_year,programme label + its start year (FP7/2007): never a grant,European Commission,2
+FP7 2007-2013,4320320300,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Commission,22910
+2014-2020’,4320335322,false,B_year_span,"programme period with a label, quote or stray punctuation: never a grant",European Regional Development Fund,22372
+FP/2007/2013,4320320300,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Commission,4401
+FP7/2007 - 2013,4320334960,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",Seventh Framework Programme,3455
+NSRF 2014–2020,4320335322,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Regional Development Fund,2388
+NSRF 2014-2020,4320320300,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Commission,1185
+FP7/2007-2013,4320332999,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",Horizon 2020 Framework Programme,989
+-2014-2015,4320332999,false,B_year_span,"programme period with a label, quote or stray punctuation: never a grant",Horizon 2020 Framework Programme,694
+FP/2007 2013,4320334960,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",Seventh Framework Programme,669
+FP7/2007–2013,4320319990,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",National Institute for Health and Care Research,604
+FP7/2007-2013,4320338080,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Social Fund,589
+FP7/2007/2013,4320334678,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Research Council,514
+FP7/2007-2011,4320320300,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Commission,444
+ERDF 2014-2020,4320335322,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",European Regional Development Fund,381
+FP7 2007-2013,4320321800,false,B_year_span_wrapped,"programme period with a label, quote or stray punctuation: never a grant",Nederlandse Organisatie voor Wetenschappelijk Onderzoek,375
+/2017,4320334779,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",Fundação para a Ciência e a Tecnologia,22157
+/2009,4320334779,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",Fundação para a Ciência e a Tecnologia,8590
+-2022,4320335777,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",National Key Research and Development Program of China,3666
+/2012,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1980
+2014.,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1841
+-2022,4320334593,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",Natural Sciences and Engineering Research Council of Canada,1283
+/2018,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1278
+/2017,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1252
+/2021,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1106
+/2010,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,1051
+/2018,4320335039,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",Narodowe Centrum Badań i Rozwoju,1037
+/2007,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,978
+2019.,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,869
+/2022,4320320767,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",University Grants Commission,833
+.2019,4320324099,true,,"bare year fragment (/2017): not this kit (fragment, #2176 per-grant review)",Russian Science Foundation,727
+FP/2007-2013)/ERC,4320320300,true,,longer code after a label and a year: rule leaves it,European Commission,1725
+FP7/2007‐2013,4320335322,false,B_year_span_wrapped,label + period variant: never a grant,European Regional Development Fund,1588
+FP7/20072013,4320334626,false,B_year_span_glued,label + period variant: never a grant,Medical Research Council,1157
+FP7/20072013,4320314178,false,B_year_span_glued,label + period variant: never a grant,European Federation of Pharmaceutical Industries and Associations,1075
+FP7/2007‐2013,4320326631,false,B_year_span_wrapped,label + period variant: never a grant,Innovative Medicines Initiative,1009
+FP7/2007‐2013/,4320338368,false,B_year_span_wrapped,label + period variant: never a grant,FP7 People: Marie-Curie Actions,456
+FP7/20072013,4320338370,false,B_year_span_glued,label + period variant: never a grant,FP7 Information and Communication Technologies,214
+FP7/2007–2013/ERC,4320320300,true,,longer code after a label and a year: rule leaves it,European Commission,170
+FP7/2007e2013,4320320300,true,,longer code after a label and a year: rule leaves it,European Commission,163
+FP/2014‐2020,4320332999,false,B_year_span_wrapped,label + period variant: never a grant,Horizon 2020 Framework Programme,116
+FSE-2014-06-249795,4320321739,true,,longer code after a label and a year: rule leaves it,"Secretaría de Ciencia, Humanidades, Tecnología e Innovación",103
+FP2007‐2013,4320338352,false,B_year_span_wrapped,label + period variant: never a grant,FP7 Ideas: European Research Council,57
+FSE 20072013,4320327216,false,B_year_span_glued,label + period variant: never a grant,Junta de Comunidades de Castilla-La Mancha,37
+FP7.2009-1,4320320300,true,,longer code after a label and a year: rule leaves it,European Commission,36
+FP7/2007-206,4320321505,true,,longer code after a label and a year: rule leaves it,Generalitat de Catalunya,31
+2020/2094,7311471023,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,NextGenerationEU,324
+2020/2094,4320320300,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,European Commission,200
+2020/2094,4320322930,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Ministerio de Ciencia e Innovación,120
+2019/2046,4320321806,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Lunds Universitet,89
+2020/2094,4320334857,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Consejo Superior de Investigaciones Científicas,85
+2020/2094,4320315062,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,"Ministerio de Ciencia, Innovación y Universidades",64
+2007-1962,4320321032,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Forskningsrådet för Arbetsliv och Socialvetenskap,44
+2020/2081,4320320543,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Cancer Institute NSW,44
+2019/1953,4320334633,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,World Cancer Research Fund,38
+2017-2070,4320321499,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Fondazione Cariplo,33
+2017-2070,4320326078,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Regione Lombardia,33
+2036/2013,4320322025,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Conselho Nacional de Desenvolvimento Científico e Tecnológico,29
+1951/2025,4320323351,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Fundação de Apoio à Pesquisa do Estado da Paraíba,28
+1989/2014,4320321091,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,28
+2036/2013,4320321091,true,,YYYY/NNNN beyond 15 years is a grant or regulation number: rule leaves it,Coordenação de Aperfeiçoamento de Pessoal de Nível Superior,27
+2014‐2020,4320320300,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,European Commission,10696
+2018‐2021,4320321705,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,Eusko Jaurlaritza,734
+2007‐2013,4320334960,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,Seventh Framework Programme,691
+2013−2017,4320320912,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,"Ministry of Education, Culture, Sports, Science and Technology",504
+2023‐2027,4320331528,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,Ministero dell'Università e della Ricerca,503
+2016‐2019,4320326655,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,Xunta de Galicia,413
+2015‐2019,4320320912,false,B_year_span,programme period with a Unicode hyphen or minus: never a grant,"Ministry of Education, Culture, Sports, Science and Technology",384
+FEDER 20142020,4320321595,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Federación Española de Enfermedades Raras,2
+NSRF 20142020,4320317004,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Thompson Family Foundation,1
+FSE 20072013,4320333267,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,"College of Environmental Science and Forestry, State University of New York",1
+FSE 20072013,4320334779,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Fundação para a Ciência e a Tecnologia,1
+FSE 20072013,4320321505,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Generalitat de Catalunya,1
+FSE 20072013,4320322930,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Ministerio de Ciencia e Innovación,1
+NSRF 20142020,4320321799,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,"Ministerie van Onderwijs, Cultuur en Wetenschap",1
+FP7/20072013,4320338368,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,FP7 People: Marie-Curie Actions,0
+FP7/20072013,4320338352,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,FP7 Ideas: European Research Council,0
+FP/20072013,4320334960,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,Seventh Framework Programme,0
+FP/20072013,4320334678,false,B_year_span_glued,programme label + glued years (FP7/20072013): never a grant,European Research Council,0
