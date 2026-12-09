@@ -62,17 +62,29 @@ END
 
 -- COMMAND ----------
 
-INSERT INTO openalex.works.reference_matcher_links
-  (citing_work_id, native_id, ref_ind, text_hash, cited_work_id, score, in_band, linked_by, run_id, decided_at)
+-- oxjob #3100: the version of each table the helper table(s) below read. The rewritten statement after them
+-- refuses to run (nothing written) if any of them changed in between, so the notebook never mixes two versions
+-- of an input, as the single statement it replaces could not.
+CREATE OR REPLACE TABLE openalex.works._title_second_pass_input_versions AS
+SELECT 'openalex.works.openalex_works' AS tbl, max(version) AS v FROM (DESCRIBE HISTORY openalex.works.openalex_works)
+UNION ALL SELECT 'openalex.works.work_reference_lists', max(version) FROM (DESCRIBE HISTORY openalex.works.work_reference_lists)
+UNION ALL SELECT 'openalex.works.work_references', max(version) FROM (DESCRIBE HISTORY openalex.works.work_references)
+
+-- COMMAND ----------
+
+-- oxjob #3100: helper table for the rewritten statement below
+-- title_second_pass prelude: the scope / lines / lines2 CTEs of the statement, computed once (the single
+-- statement evaluated them four times: segs, its self-join and cand each re-read work_references and openalex_works)
+CREATE OR REPLACE TABLE openalex.works._title_second_pass_lines2 AS
 WITH scope AS (
-  SELECT DISTINCT l.citing_work_id, w.publication_year AS citing_year
+  SELECT /*+ BROADCAST(l) */ DISTINCT l.citing_work_id, w.publication_year AS citing_year
   FROM openalex.works.work_reference_lists l
   JOIN openalex.works.openalex_works w ON w.id = l.citing_work_id
   WHERE l.filed_at >= tp_from AND l.filed_at <= tp_to
     AND exists(w.locations, x -> x.source.id = 'https://openalex.org/S4306400194')
 ),
 lines AS (
-  SELECT wr.citing_work_id, s.citing_year, wr.native_id, wr.ref_ind, wr.raw,
+  SELECT /*+ BROADCAST(s) */ wr.citing_work_id, s.citing_year, wr.native_id, wr.ref_ind, wr.raw,
          -- the matcher's text key, from the same row the match reads (the same expression as parse_referenced_works)
          xxhash64(left(trim(regexp_replace(regexp_replace(coalesce(nullif(trim(wr.raw), ''), concat_ws('. ', wr.authors, wr.year, wr.title)), '(?i)(https?://)?(dx\\.)?(doi\\.org/|doi:?\\s*)?10\\.\\d{4,9}/\\S+', ' '), '(?i)https?://\\S+|www\\.\\S+', ' ')), 1000)) AS text_hash,
          -- PDF line breaks split words as "bottle- neck": join them for matching (backreferences via chr(36): a job run
@@ -80,14 +92,17 @@ lines AS (
          regexp_replace(wr.raw, '(\\p{L})- (\\p{L})', concat(chr(36), '1', chr(36), '2')) AS raw_j
   FROM openalex.works.work_references wr
   JOIN scope s ON s.citing_work_id = wr.citing_work_id
+  -- oxjob #3100: the three RLIKE tests read `AND (s.citing_year IS NULL OR s.citing_year IS NOT NULL)` (always TRUE; it names the
+  -- scope side) so they are evaluated after the scope join, on the scope's lines only, instead of in the scan of all of
+  -- work_references
   WHERE wr.cited_work_id IS NULL AND nullif(trim(wr.raw), '') IS NOT NULL
     AND nullif(trim(wr.doi), '') IS NULL AND wr.parsed_doi IS NULL AND wr.pmid IS NULL AND wr.arxiv IS NULL
     -- a printed DOI or arXiv id the parser missed: the id path owns the line, not a title match
-    AND NOT wr.raw RLIKE '(?i)10\\.\\d{4,9}/|arxiv[:\\s/]*([a-z\\-]+/)?\\d{4}\\.?\\d{3,5}'
+    AND NOT (wr.raw RLIKE '(?i)10\\.\\d{4,9}/|arxiv[:\\s/]*([a-z\\-]+/)?\\d{4}\\.?\\d{3,5}' AND (s.citing_year IS NULL OR s.citing_year IS NOT NULL))
     -- an erratum or corrigendum cites the correction notice, not the work its title names
-    AND NOT wr.raw RLIKE '(?i)erratum|corrigendum|correction to|addendum'
+    AND NOT (wr.raw RLIKE '(?i)erratum|corrigendum|correction to|addendum' AND (s.citing_year IS NULL OR s.citing_year IS NOT NULL))
     -- a thesis: its same-titled article or preprint is a different work, and dissertations aren't in the ship set
-    AND NOT wr.raw RLIKE '(?i)thesis|dissertation|ph\\.?\\s?d\\b|doctoral|habilitation'
+    AND NOT (wr.raw RLIKE '(?i)thesis|dissertation|ph\\.?\\s?d\\b|doctoral|habilitation' AND (s.citing_year IS NULL OR s.citing_year IS NOT NULL))
 ),
 lines2 AS (
   SELECT *,
@@ -100,6 +115,21 @@ lines2 AS (
          -- venue evidence comes from the line without its URLs (the title is removed per candidate below)
          trim(regexp_replace(lower(regexp_replace(raw_j, '(?i)https?://\\S+|www\\.\\S+', ' ')), '[^\\p{L}\\p{N}]+', ' ')) AS words_nourl
   FROM lines
+)
+SELECT * FROM lines2
+
+-- COMMAND ----------
+
+INSERT INTO openalex.works.reference_matcher_links
+  (citing_work_id, native_id, ref_ind, text_hash, cited_work_id, score, in_band, linked_by, run_id, decided_at)
+-- oxjob #3100: same rows as the earlier statement, with fewer shuffles and scans; identical tables
+-- on frozen and live inputs. Revert: git revert the commit that added this line.
+WITH lines2 AS (SELECT * FROM openalex.works._title_second_pass_lines2),
+-- oxjob #3100: the helper table's input versions now (the guard in the last WHERE compares them)
+input_versions_now AS (
+  SELECT 'openalex.works.openalex_works' AS tbl, max(version) AS v FROM (DESCRIBE HISTORY openalex.works.openalex_works)
+  UNION ALL SELECT 'openalex.works.work_reference_lists', max(version) FROM (DESCRIBE HISTORY openalex.works.work_reference_lists)
+  UNION ALL SELECT 'openalex.works.work_references', max(version) FROM (DESCRIBE HISTORY openalex.works.work_references)
 ),
 segs AS (  -- title-sized pieces: text between sentence marks or quotes, and each piece joined with the next
   SELECT citing_work_id, native_id, ref_ind, posexplode(split(raw_j, '[.?!]\\s+|["“”«»]')) AS (pos, seg) FROM lines2
@@ -116,6 +146,15 @@ keys AS (
   FROM segs2
   WHERE length(regexp_replace(lower(seg), '[^\\p{L}\\p{N}]', '')) >= 25
 ),
+works_k AS (
+  -- the ids of the works whose title key is one of the lines' keys, from a narrow scan (no authorships / biblio)
+  -- (no broadcast hint: a catch-up day can bring millions of keys; the join picks a broadcast when they are few)
+  SELECT w.id
+  FROM openalex.works.openalex_works w
+  LEFT SEMI JOIN (SELECT DISTINCT k FROM keys) kk ON kk.k = regexp_replace(lower(w.title), '[^\\p{L}\\p{N}]', '')
+  WHERE w.title IS NOT NULL AND NOT coalesce(w.is_paratext, false)
+    AND w.type NOT IN ('erratum', 'retraction', 'paratext', 'book-review', 'peer-review', 'supplementary-materials')
+),
 works AS (
   SELECT id, title, publication_year, type, cited_by_count,
          try_cast(biblio.first_page AS INT) AS fp, try_cast(biblio.last_page AS INT) AS lp, biblio.volume AS vol,
@@ -124,7 +163,9 @@ works AS (
          lower(element_at(split(trim(regexp_replace(coalesce(get(authorships, 0).author.display_name,
                                                              get(authorships, 0).raw_author_name, ''),
                                                     '[^\\p{L}\\p{N} ]+', ' ')), '\\s+'), -1)) AS surname
-  FROM openalex.works.openalex_works
+  FROM openalex.works.openalex_works w0
+  -- only rows whose id has a row with a matching key: every row the join on k below keeps is among them
+  LEFT SEMI JOIN (SELECT DISTINCT id FROM works_k) wk ON wk.id = w0.id
   WHERE title IS NOT NULL AND NOT coalesce(is_paratext, false)
     AND type NOT IN ('erratum', 'retraction', 'paratext', 'book-review', 'peer-review', 'supplementary-materials')
 ),
@@ -136,8 +177,11 @@ cand AS (
   FROM keys k
   JOIN works w ON w.k = k.k
   JOIN lines2 l ON l.citing_work_id = k.citing_work_id AND l.native_id = k.native_id AND l.ref_ind = k.ref_ind
-  WHERE size(split(w.title_words, ' ')) >= 4 AND length(w.k) >= 25 AND w.id <> l.citing_work_id
-    AND length(w.surname) >= 2
+  -- oxjob #3100: the three tests on w alone are wrapped with an always-TRUE term on l (NOT (NOT x AND TRUE) = x, NULL too) so
+  -- they run on the joined candidates, not (pushed down) with three regexes on every row of the openalex_works scan
+  WHERE NOT (NOT (size(split(w.title_words, ' ')) >= 4 AND length(w.k) >= 25 AND length(w.surname) >= 2)
+             AND (l.citing_year IS NULL OR l.citing_year IS NOT NULL))
+    AND w.id <> l.citing_work_id
     -- never a work two or more years newer than the citing work (eligibility, before ranking)
     AND w.publication_year <= coalesce(l.citing_year, 9999) + 1
     -- the line starts with the first author: the surname is in the line's first name chunk (else its first four words)
@@ -220,6 +264,10 @@ FROM out
 -- the 24 Nov backlog of every arXiv work was 3.95M.
 WHERE CASE WHEN total_n > 300000 THEN raise_error('TOO_MANY_LINKS: over 300,000 lines in one daily run; nothing written')
            ELSE true END
+  -- oxjob #3100: the helper table was built from the input versions this statement reads (else a retry rebuilds it)
+  AND (SELECT CASE WHEN count_if(p.v <=> c.v) = 3 THEN true
+          ELSE raise_error('INPUTS_CHANGED: an input of the title second pass helper table changed while the notebook ran; nothing written') END
+   FROM openalex.works._title_second_pass_input_versions p JOIN input_versions_now c ON c.tbl = p.tbl)
 
 -- COMMAND ----------
 
