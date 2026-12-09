@@ -714,7 +714,8 @@ resources:
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
         # oxjob #2198: Authorships' affiliation prep (the work_author_affiliations_mv refresh, 4-6 min, and #1803's
-        # seat_namesake_bare_drops), moved verbatim out of CreateWorkAuthorships so it runs beside Vector_Matcher. It needs
+        # seat_namesake_bare_drops), moved verbatim out of CreateWorkAuthorships so it runs beside Vector_Matcher. Since
+        # 9 Dec also #1912's name cleaner and the works-base names it cleans (work_byline_base_names, ~6.5 min). It needs
         # tonight's work_authors affiliation strings (final after Author_Rematch; Author_Matching changes only author ids and
         # names) and Frontfill's string -> institution view. Revert: the two cells back into CreateWorkAuthorships, drop this
         # task and Authorships' depends_on line naming it.
@@ -753,7 +754,7 @@ resources:
             - task_key: Apply_Work_Author_Curations
             - task_key: Language_Copies  # oxjob #2186 step 5b-F
             - task_key: Author_Types_Gate  # oxjob #2437: author type per seat (passes even when the typing failed)
-            - task_key: Authorships_Prep  # oxjob #2198: the affiliation MV refresh + #1803 table, built earlier
+            - task_key: Authorships_Prep  # oxjob #2198: the affiliation MV refresh, #1803 table and #1912's works-base names, built earlier
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorkAuthorships
             source: GIT
