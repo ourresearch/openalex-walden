@@ -49,13 +49,16 @@ PY_MARK = re.compile(r"#\s*DOI_RA\b")
 # Unmarked pairs that must stay Crossref/DataCite only: {path: (count, why)}. Counted per file, so line moves don't matter.
 CROSSREF_DATACITE_ONLY = {
     "notebooks/end2end/CreateWorksBase.ipynb": (
-        3, "late re-post / late twin rules (#1573 family): Crossref posted-content and DataCite re-posts of a DOI suffix; "
-           "and the host_type WHEN for the agencies other than Crossref and DataCite (#2955 C3), which have their own"),
+        6, "late re-post / late twin rules (#1573 family): Crossref posted-content and DataCite re-posts of a DOI suffix; "
+           "the host_type WHEN for the agencies other than Crossref and DataCite (#2955 C3), which have their own; and "
+           "#3223's two rules for those agencies' records (an unplaced one sorts last; its generic 'article' type keeps "
+           "the work's specific one, read from the first location that is not such a record)"),
     "notebooks/end2end/MergeDeclaredLinks.ipynb": (
         3, "declared preprint links and DataCite IsPartOf/HasPart declarations (#2122), typed by Crossref and DataCite "
            "types; revisit if an RA declares such links (JaLC relation_list)"),
     "notebooks/end2end/CreateSuperLocations.ipynb": (
-        1, "ra_superlocations (#2955 C2) takes the agencies other than Crossref and DataCite, which have their own arms"),
+        2, "ra_superlocations (#2955 C2) takes the agencies other than Crossref and DataCite, which have their own arms; "
+           "ra_doi_licences (#3223) reads the licences of those agencies' DOIs only"),
     "notebooks/ingest/RegistrationAgencyWorks.py": (
         1, "the agency loader (#2955 M5) refuses Crossref and DataCite, which have their own ingests"),
     "notebooks/location_matching/sql/frame.sql": (
