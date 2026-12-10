@@ -36,7 +36,7 @@ SELECT
   w.primary_location.source.id AS source_id,
   w.cited_by_count,
   array_compact(transform(coalesce(w.funders, array()), f -> f.id)) AS funder_ids,
-  w.fulltext IS NOT NULL AS has_fulltext,
+  w.has_fulltext,
   w.has_abstract,
   w.primary_location.license_id AS license_id,
   abs(hash(concat('https://openalex.org/W', e.work_id))) % 10 AS batch_id
