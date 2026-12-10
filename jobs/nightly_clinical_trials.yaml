@@ -127,7 +127,7 @@ resources:
             notebook_path: notebooks/clinical_trials/index/CheckTrialsFreshness
             source: GIT
             base_parameters:
-              job_start: "{{job.start_time.iso_datetime}}"
+              databricks_run_id: "{{job.run_id}}"
           environment_key: stdlib
       environments:
         - environment_key: stdlib

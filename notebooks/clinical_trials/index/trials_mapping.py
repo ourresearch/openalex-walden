@@ -5,13 +5,16 @@ working/clinical-trials-schema/contract/fields.json. Jason checks the schema bef
 mapping is never hand-written: change the contract, copy it here, regenerate, rebuild (615K docs, minutes).
 
 Rules (each one a line below, so a review reads them in one place):
-- The root is `dynamic: false`: a field the contract doesn't name is kept in `_source` but never indexed, so a
-  dynamic guess (strings become `text`, which breaks the API's term filters) can't happen. The sync refuses to write
-  to an index whose `_meta.contract_sha256` differs from the contract it builds documents from.
+- The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
+  any depth, so nothing outside the contract (sponsor prose above all) can reach `_source`, and no dynamic guess
+  (strings become `text`, which breaks the API's term filters) can happen. The sync also checks gold's schema against
+  the contract before it writes, and refuses an index whose `_meta.contract_sha256` differs from gold's contract.
 - `ids` is the one open object: each registry's key (`nct`, `eudract`, `isrctn`, ...) maps by a template, so a new
   registry needs no mapping change.
 - A string the API filters, groups or sorts on: `keyword` with a `lower` copy (the house shape; the API's TermField
-  and OpenAlexIDField query `<path>.lower`, group_by reads the bare keyword).
+  and OpenAlexIDField query `<path>.lower`, group_by reads the bare keyword). Every keyword has `ignore_above`, so a
+  registrant's oversized value is kept in `_source` but not indexed, instead of failing the document (Lucene's term
+  limit is 32,766 bytes).
 - A string the API searches: `text` (standard analyzer, as awards' display_name), with `keyword` for sort and, when
   it is also a filter, `lower`. The unflagged label leaves of a searched list of objects (outcome measures,
   intervention names) are text too; its codes (`interventions.type.id`) stay keywords.
@@ -31,13 +34,13 @@ import os
 HERE = os.path.dirname(os.path.abspath(__file__))
 FIELDS_PATH = os.path.join(HERE, "fields.json")
 
-LOWER = {"type": "keyword", "normalizer": "lower"}
-KEYWORD_LOWER = {"type": "keyword", "fields": {"lower": LOWER}}
+LOWER = {"type": "keyword", "normalizer": "lower", "ignore_above": 1024}
+KEYWORD_LOWER = {"type": "keyword", "ignore_above": 1024, "fields": {"lower": LOWER}}
 SETTINGS = {
     "number_of_shards": 1,                       # ~615K docs, ~10 GB: one shard (awards: 53M docs on 2)
     "number_of_replicas": 1,
     "refresh_interval": "60s",
-    "mapping": {"nested_objects": {"limit": 100000}},   # EMPA-REG alone has 615 sites; the sync reports the largest doc
+    "mapping": {"nested_objects": {"limit": 100000}},   # EMPA-REG alone has 615 sites (the v1 build prints the largest)
     "analysis": {"normalizer": {"lower": {"type": "custom", "filter": ["lowercase"]}}},
 }
 _TOPIC = {"properties": {"id": KEYWORD_LOWER, "display_name": {"type": "keyword"},
@@ -154,7 +157,7 @@ def build_mapping(fields, sha):
             if twin is None:
                 raise ValueError(f"CONTRACT_OBJECT_WITHOUT_LEAVES {p}: add its leaves to the contract or a WORKS_TWINS shape")
             node["properties"] = copy.deepcopy(twin["properties"])
-    root["dynamic"] = False
+    root["dynamic"] = "strict"
     root["dynamic_templates"] = [{"registry_ids": {"path_match": "ids.*", "match_mapping_type": "string",
                                                    "mapping": copy.deepcopy(KEYWORD_LOWER)}}]
     root["_meta"] = {"contract_sha256": sha, "contract_generated": fields.get("generated"),
@@ -230,13 +233,48 @@ def mapping_diff(live_mappings, expected_mappings):
         if p.startswith("ids.") and p.count(".") == 1 and m == KEYWORD_LOWER:
             continue
         out.append((p, None, m))
-    for k in ("dynamic", "_meta"):
+    for k in ("dynamic", "_meta", "dynamic_templates"):
         e, l = expected_mappings.get(k), live_mappings.get(k)
         if k == "dynamic":
             e, l = str(e).lower(), str(l).lower()
         if e != l:
             out.append((k, e, l))
     return out
+
+
+def settings_diff(live_settings, expected_settings):
+    """The settings the mapping depends on (the `lower` normalizer), live vs generated: [] when they agree."""
+    e = expected_settings["analysis"]["normalizer"]["lower"]
+    l = ((live_settings.get("index") or live_settings).get("analysis") or {}).get("normalizer", {}).get("lower")
+    return [] if l == e else [("analysis.normalizer.lower", e, l)]
+
+
+def gold_schema_paths(schema, top_fields):
+    """Every path of gold's schema under the contract's top-level fields, as ES paths (`a.b`, no `[]`). `schema` is a
+    Spark StructType or its jsonValue(); map-typed columns (`ids`) are left out (the registry template's job)."""
+    schema = schema.jsonValue() if hasattr(schema, "jsonValue") else schema
+
+    def walk(t, p):
+        while isinstance(t, dict) and t.get("type") == "array":
+            t = t["elementType"]
+        out = [p]
+        if isinstance(t, dict) and t.get("type") == "struct":
+            for f in t["fields"]:
+                out += walk(f["type"], f"{p}.{f['name']}")
+        return out
+    out = []
+    for f in schema["fields"]:
+        t = f["type"]
+        if f["name"] in top_fields and f["name"] != "ids" and not (isinstance(t, dict) and t.get("type") == "map"):
+            out += walk(t, f["name"])
+    return out
+
+
+def schema_outside_contract(spark_schema, fields):
+    """Gold paths the contract doesn't name (each would be refused by the strict mapping, or leak if it weren't)."""
+    known = set(merged_entries(fields)) | {"id"}
+    return sorted(p for p in gold_schema_paths(spark_schema, top_level_fields(fields))
+                  if p not in known and not p.startswith("ids."))
 
 
 if __name__ == "__main__":

@@ -2,9 +2,11 @@
 # MAGIC %md
 # MAGIC # Sync test on the golden trials (oxjob #3261)
 # MAGIC Runs `sync_clinical_trials` end to end against test tables built from the 51 golden trials and a throwaway test
-# MAGIC index, through every path: first load, no change, a one-record change (sends one doc), an authorized delete, an
-# MAGIC unauthorized delete (refused), a canary in a document (refused), a wrong contract (refused), a drifted mapping
-# MAGIC (refused). Writes only `openalex.oxjobs.ct3261_*` tables and the `*-synctest` indices, all dropped at the end.
+# MAGIC index, through every path: first load; no change; a one-record change whose title says "Canary Islands" (sends one
+# MAGIC doc, not a canary); a payload change that forgot to move updated_date (still sends); an authorized delete; an
+# MAGIC unauthorized delete, the canary in an unchanged doc, a wrong contract, a redirect to no trial, an extra nested
+# MAGIC column in gold, a drifted mapping (each refused before any write). Writes only `openalex.oxjobs.ct3261_*` tables
+# MAGIC and the `*-synctest` indices, all dropped at the end.
 
 # COMMAND ----------
 
@@ -26,7 +28,8 @@ host = dbutils.secrets.get(scope="elastic", key="elastic_url")
 es = Elasticsearch(hosts=[host], request_timeout=180)
 fields, SHA = tm.load_fields()
 CFG = {"mode": "elasticsearch", "api_table": T + "api", "aliases_table": T + "aliases", "entities_table": T + "entities",
-       "runs_table": T + "sync_runs", "work_prefix": T + "sync_", "read_alias": ALIAS, "redirect_index": REDIRECTS,
+       "runs_table": T + "sync_runs", "ledger_table": T + "ledger", "work_prefix": T + "sync_", "read_alias": ALIAS,
+       "redirect_index": REDIRECTS, "write_redirects": True, "gold_run_id": "test",
        "secret_scope": "elastic", "secret_key": "elastic_url", "first_watermark": "2026-12-05 00:00:00",
        "delete_fuse": 0.05, "canary": "OPENALEX-CANARY-3257", "canary_nct": "NCT04381936"}
 assert INDEX.endswith("-synctest") and REDIRECTS.endswith("-synctest")
@@ -43,6 +46,7 @@ spark.sql(f"CREATE OR REPLACE TABLE {T}entities AS SELECT id stable_id, 'ACTIVE'
           f"UNION ALL SELECT 999, 'REDIRECTED', 3")
 spark.sql(f"CREATE OR REPLACE TABLE {T}aliases AS SELECT CAST(999 AS BIGINT) old_id, CAST(3 AS BIGINT) canonical_id")
 spark.sql(f"DROP TABLE IF EXISTS {T}sync_runs")
+spark.sql(f"DROP TABLE IF EXISTS {T}ledger")
 for i in (INDEX, REDIRECTS):
     if es.indices.exists(index=i):
         es.indices.delete(index=i)
@@ -73,28 +77,39 @@ def doc(rid):
     return es.get(index=INDEX, id=f"https://openalex.org/R{rid}")["_source"]
 
 c = step("1 first load")
-assert c["upserts"] == 51 and c["stale"] == 0 and c["redirects"] == 1 and c["index_docs"] == 51
+assert c["upserts"] == 51 and c["stale"] == 0 and c["redirects"] == 1 and c["index_docs"] == 51, c
 c = step("2 no change")
 assert c["upserts"] == 0, c
-spark.sql(f"UPDATE {T}api SET display_name = concat(display_name, ' (changed)'), updated_date = current_timestamp() WHERE id = 5")
-c = step("3 one record changed")
-assert c["upserts"] == 1 and doc(5)["display_name"].endswith("(changed)"), c
+spark.sql(f"UPDATE {T}api SET display_name = concat(display_name, ' (changed, Canary Islands)'), updated_date = current_timestamp() WHERE id = 5")
+c = step("3 one record changed, a legitimate 'canary' word")
+assert c["upserts"] == 1 and doc(5)["display_name"].endswith("Canary Islands)"), c
+spark.sql(f"UPDATE {T}api SET acronym = 'TESTACRONYM' WHERE id = 6")
+c = step("4 payload changed without updated_date: still sent")
+assert c["upserts"] == 1 and doc(6)["acronym"] == "TESTACRONYM", c
 spark.sql(f"DELETE FROM {T}api WHERE id = 7")
 spark.sql(f"UPDATE {T}entities SET status = 'GONE' WHERE stable_id = 7")
-c = step("4 authorized delete")
+c = step("5 authorized delete")
 assert c["stale"] == 1 and c["index_docs"] == 50 and not es.exists(index=INDEX, id="https://openalex.org/R7"), c
 spark.sql(f"CREATE OR REPLACE TABLE {T}api_8 AS SELECT * FROM {T}api WHERE id = 8")
 spark.sql(f"DELETE FROM {T}api WHERE id = 8")
-step("5 unauthorized delete refused", expect_error="PUBLIC_REVERSE_GATE", mode="observe")
+step("6 unauthorized delete refused", expect_error="PUBLIC_REVERSE_GATE", mode="observe")
 spark.sql(f"INSERT INTO {T}api SELECT * FROM {T}api_8")
-spark.sql(f"UPDATE {T}api SET display_name = concat(display_name, ' OPENALEX-CANARY-3257'), updated_date = current_timestamp() WHERE id = 9")
-step("6 canary in a document refused", expect_error="CANARY_IN_DOCUMENTS", mode="observe")
-spark.sql(f"UPDATE {T}api SET display_name = replace(display_name, ' OPENALEX-CANARY-3257', '') WHERE id = 9")
-step("7 wrong contract refused", expect_error="CONTRACT_MISMATCH", mode="observe", sha="0" * 64)
-c = step("8 back to normal")
-assert c["upserts"] == 1 and c["index_docs"] == 50, c   # R7 stays deleted
+spark.sql(f"UPDATE {T}api SET display_name = concat(display_name, ' openalex-canary-3257') WHERE id = 9")
+step("7 canary in an unchanged doc refused", expect_error="CANARY_IN_DOCUMENTS", mode="observe")
+spark.sql(f"UPDATE {T}api SET display_name = replace(display_name, ' openalex-canary-3257', '') WHERE id = 9")
+step("8 wrong contract refused", expect_error="CONTRACT_MISMATCH", mode="observe", sha="0" * 64)
+spark.sql(f"INSERT INTO {T}aliases VALUES (998, 99999)")
+spark.sql(f"INSERT INTO {T}entities VALUES (998, 'REDIRECTED', 99999)")
+step("9 redirect to no trial refused", expect_error="REDIRECT_TARGET_NOT_ACTIVE", mode="observe")
+spark.sql(f"DELETE FROM {T}aliases WHERE old_id = 998")
+spark.sql(f"DELETE FROM {T}entities WHERE stable_id = 998")
+spark.sql(f"CREATE OR REPLACE TABLE {T}api_bad AS SELECT * FROM {T}api")
+spark.sql(f"ALTER TABLE {T}api_bad ADD COLUMNS (lead_sponsor.description STRING)")
+step("10 sponsor prose column in gold refused", expect_error="GOLD_SCHEMA_OUTSIDE_CONTRACT", mode="observe", api_table=T + "api_bad")
+c = step("11 back to normal")
+assert c["upserts"] == 0 and c["index_docs"] == 50, c   # R7 stays deleted; R9 is back to what was sent
 es.indices.put_mapping(index=INDEX, properties={"surprise": {"type": "text"}})
-step("9 drifted mapping refused", expect_error="INDEX_MAPPING_NOT_CONTRACT", mode="observe")
+step("12 drifted mapping refused", expect_error="INDEX_MAPPING_NOT_CONTRACT", mode="observe")
 display(spark.sql(f"SELECT run_id, status, mode, counts, left(error, 120) error FROM {T}sync_runs ORDER BY started_at"))
 
 # COMMAND ----------
@@ -102,7 +117,7 @@ display(spark.sql(f"SELECT run_id, status, mode, counts, left(error, 120) error 
 # clean up, then fail the run if any step failed
 for i in (INDEX, REDIRECTS):
     es.indices.delete(index=i)
-for t in ("api", "api_8", "entities", "aliases", "sync_runs"):
+for t in ("api", "api_8", "api_bad", "entities", "aliases", "sync_runs", "ledger"):
     spark.sql(f"DROP TABLE IF EXISTS {T}{t}")
 for t in spark.sql("SHOW TABLES IN openalex.oxjobs LIKE 'ct3261_sync_*'").collect():
     spark.sql(f"DROP TABLE IF EXISTS openalex.oxjobs.{t.tableName}")

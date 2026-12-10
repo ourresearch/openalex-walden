@@ -10,8 +10,10 @@
  "redirect_index": "merge-clinical-trials",
  "secret_scope": "elastic",
  "secret_key": "elastic_url",
- "first_watermark": "2026-12-01 00:00:00",
+ "first_watermark": "1970-01-01 00:00:00",
  "delete_fuse": 0.05,
  "canary": "OPENALEX-CANARY-3257",
- "canary_nct": "NCT00000102"
+ "canary_nct": "NCT00000102",
+ "ledger_table": "openalex.clinical_trials.trial_sync_ledger",
+ "write_redirects": true
 }

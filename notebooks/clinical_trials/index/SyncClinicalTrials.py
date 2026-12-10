@@ -25,13 +25,18 @@ assert cfg["mode"] in ("observe", "elasticsearch"), "SYNC_MODE"
 
 import sync_clinical_trials as sct
 
-build = spark.sql(f"""SELECT run_id, api_table_version, contract_sha256 FROM {cfg['build_runs_table']}
-                      WHERE status = 'SUCCEEDED' ORDER BY finished_at DESC LIMIT 1""").collect()
+build = spark.sql(f"""SELECT * FROM {cfg['build_runs_table']} WHERE status = 'SUCCEEDED' ORDER BY finished_at DESC LIMIT 1""").collect()
 assert build, "NO_SUCCEEDED_GOLD_BUILD"
-contract_sha = cfg.get("contract_sha256_override") or build[0].contract_sha256
-if build[0].api_table_version is not None and not cfg.get("api_table_unpinned"):
-    cfg["api_table"] = f"{cfg['api_table']} VERSION AS OF {int(build[0].api_table_version)}"   # gold as that build wrote it
-print("gold run", build[0].run_id, "version", build[0].api_table_version, "contract", contract_sha[:12], "mode", cfg["mode"])
+b = build[0].asDict()
+contract_sha = cfg.get("contract_sha256_override") or b["contract_sha256"]
+cfg["gold_run_id"] = str(b["run_id"])
+# gold's inputs at the versions its build wrote them (entities and aliases too, once the build records them; until then
+# the sync pins the version current at its start)
+for key in ("api", "entities", "aliases"):
+    if cfg.get(f"{key}_version") is None and b.get(f"{key}_table_version") is not None:
+        cfg[f"{key}_version"] = int(b[f"{key}_table_version"])
+print("gold run", b["run_id"], "versions", {k: cfg.get(f"{k}_version") for k in ("api", "entities", "aliases")},
+      "contract", contract_sha[:12], "mode", cfg["mode"])
 
 # COMMAND ----------
 

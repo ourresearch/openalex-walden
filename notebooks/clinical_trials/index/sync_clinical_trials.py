@@ -9,9 +9,17 @@ and full verification after each write.
 Added for trials:
 - The index is the one the read alias `clinical-trials` points at, so a rebuild (v2) moves the alias and the sync
   follows with no code change.
-- The sync refuses to write unless the live mapping equals the one generated from the contract (trials_mapping.py)
-  and the index's `_meta.contract_sha256` is the contract gold was projected from.
-- A canary (prohibited text planted in bronze) must not be in any document it sends, nor in the index afterwards.
+- The sync refuses to write unless the live mapping and settings equal the ones generated from the contract
+  (trials_mapping.py), the index's `_meta.contract_sha256` is the contract gold was projected from, and gold's schema
+  names nothing the contract doesn't (the mapping is also `dynamic: strict`, so Elasticsearch refuses such a field).
+- Gold's api, entity and alias tables are read at one pinned version each, so a delete or redirect is authorized by
+  the same generation the documents come from.
+- A document is sent when it is new, its updated_date moved, or its payload hash differs from the one last sent to
+  this index (a ledger), so a change that forgot to move updated_date still goes out.
+- A canary (prohibited text planted in bronze) must not be in any projected document (literal, case-insensitive,
+  every document every night, before any write), nor in the canary trial's stored document afterwards.
+- Redirects are checked before any write: one target per old id, never itself, never another old id, always a trial
+  in this generation, and no old id is also a live trial.
 
 Modes: 'observe' (scan, stage, check; write nothing to search) and 'elasticsearch'.
 """
@@ -19,7 +27,7 @@ import json
 
 import trials_mapping as tm
 
-PARTITIONS = 32
+PARTITIONS = 8                                   # one primary shard: few concurrent bulk streams
 ID_PREFIX = "https://openalex.org/R"
 
 
@@ -37,7 +45,7 @@ def partition_writer(host, index, mode, deleting=False):
     def write(rows):
         from elasticsearch import Elasticsearch, helpers
         import json as _json
-        client = Elasticsearch(hosts=[host], request_timeout=180, max_retries=3)
+        client = Elasticsearch(hosts=[host], request_timeout=180, max_retries=3, retry_on_timeout=True)
         submitted = [0]
 
         def actions():
@@ -54,8 +62,10 @@ def partition_writer(host, index, mode, deleting=False):
                 submitted[0] += 1
                 yield a
         acknowledged = 0
+        # max_retries: documents refused with 429 (a busy shard) are retried with backoff before anything counts as failed
         for ok, info in helpers.streaming_bulk(client, actions(), chunk_size=200, raise_on_error=False,
-                                               raise_on_exception=True, max_chunk_bytes=50 * 1024 * 1024):
+                                               raise_on_exception=True, max_chunk_bytes=20 * 1024 * 1024,
+                                               max_retries=5, initial_backoff=2, max_backoff=60):
             op = next(iter(info.values()))
             if not ok and not (deleting and op.get("status") == 404):
                 raise RuntimeError("BULK_FAILED: " + repr(info)[:2000])
@@ -66,24 +76,42 @@ def partition_writer(host, index, mode, deleting=False):
 
 
 class Sync:
-    """One run. cfg keys: api_table, aliases_table, entities_table, runs_table, work_prefix (artifact tables, replaced each
-    run), read_alias, redirect_index, secret_scope, secret_key, mode, first_watermark, delete_fuse (share), canary,
-    canary_nct (the real trial whose bronze prose carries the canary)."""
+    """One run. cfg keys: api_table, aliases_table, entities_table (bare names), api_version, entities_version,
+    aliases_version (Delta versions to pin; None = the version current at the start), runs_table, ledger_table,
+    work_prefix (artifact tables, replaced each run; a build uses its own), read_alias, redirect_index,
+    write_redirects (False for a rebuild: only the nightly writes redirects), secret_scope, secret_key, mode,
+    first_watermark, delete_fuse (share), canary, canary_nct (the real trial whose bronze prose carries the canary),
+    gold_run_id."""
 
     def __init__(self, spark, dbutils, cfg, run_id):
         from elasticsearch import Elasticsearch, helpers
         self.spark, self.cfg, self.run_id, self.helpers = spark, cfg, run_id, helpers
         self.host = dbutils.secrets.get(scope=cfg["secret_scope"], key=cfg["secret_key"])
-        self.client = Elasticsearch(hosts=[self.host], request_timeout=180, max_retries=3)
+        self.client = Elasticsearch(hosts=[self.host], request_timeout=180, max_retries=3, retry_on_timeout=True)
         self.w = cfg["work_prefix"]                       # artifact tables, replaced every run
-        self.counts = {}
-        spark.sql(f"""CREATE TABLE IF NOT EXISTS {cfg['runs_table']} (run_id STRING, index_name STRING, started_at TIMESTAMP,
-            finished_at TIMESTAMP, status STRING, mode STRING, watermark STRING, counts STRING, error STRING)""")
-        aliased = list(self.client.indices.get_alias(name=cfg["read_alias"]).keys())
-        require(len(aliased) == 1, f"READ_ALIAS_NOT_ONE_INDEX: {cfg['read_alias']} -> {aliased}")
-        self.index = aliased[0]
+        self.counts, self.versions = {}, {}
+        spark.sql(f"""CREATE TABLE IF NOT EXISTS {cfg['runs_table']} (run_id STRING, index_name STRING, read_alias STRING,
+            started_at TIMESTAMP, finished_at TIMESTAMP, status STRING, mode STRING, watermark STRING, gold_run_id STRING,
+            api_table_version BIGINT, entities_table_version BIGINT, aliases_table_version BIGINT, contract_sha256 STRING,
+            counts STRING, error STRING)""")
+        spark.sql(f"CREATE TABLE IF NOT EXISTS {cfg['ledger_table']} (index_name STRING, id STRING, doc_hash BIGINT)")
+        self.index = self.alias_target()
+        for key in ("api", "entities", "aliases"):        # pin every gold input once, for the whole run
+            v = cfg.get(f"{key}_version")
+            if v is None:
+                v = spark.sql(f"DESCRIBE HISTORY {cfg[key + '_table']} LIMIT 1").collect()[0].version
+            self.versions[key] = int(v)
 
     # -- helpers ---------------------------------------------------------------------------------------------------
+    def t(self, key):
+        """A gold input at its pinned version."""
+        return f"{self.cfg[key + '_table']} VERSION AS OF {self.versions[key]}"
+
+    def alias_target(self):
+        aliased = list(self.client.indices.get_alias(name=self.cfg["read_alias"]).keys())
+        require(len(aliased) == 1, f"READ_ALIAS_NOT_ONE_INDEX: {self.cfg['read_alias']} -> {aliased}")
+        return aliased[0]
+
     def sql(self, q):
         return self.spark.sql(q)
 
@@ -135,114 +163,153 @@ class Sync:
 
     # -- the run ---------------------------------------------------------------------------------------------------
     def check_index(self, contract_sha):
-        """The live mapping must be exactly the generated one, built from the contract gold was projected from."""
+        """The live mapping and settings must be exactly the generated ones, built from the contract gold was projected
+        from, and gold's schema must name nothing the contract doesn't."""
         fields, sha = tm.load_fields()
         require(sha == contract_sha, f"CONTRACT_MISMATCH: repo {sha[:12]} gold {str(contract_sha)[:12]}")
-        expected = tm.build_mapping(fields, sha)["mappings"]
+        body = tm.build_mapping(fields, sha)
         live = self.client.indices.get_mapping(index=self.index)[self.index]["mappings"]
-        diff = tm.mapping_diff(live, expected)
+        diff = tm.mapping_diff(live, body["mappings"])
         require(not diff, f"INDEX_MAPPING_NOT_CONTRACT: {diff[:5]}")
-        props = self.client.indices.get_mapping(index=self.cfg["redirect_index"])[self.cfg["redirect_index"]]["mappings"]["properties"]
-        require(all(props.get(k, {}).get("type") == "keyword" for k in ("id", "merge_into_id")), "REDIRECT_MAPPING_NOT_PROVISIONED")
+        settings = self.client.indices.get_settings(index=self.index)[self.index]["settings"]
+        sdiff = tm.settings_diff(settings, body["settings"])
+        require(not sdiff, f"INDEX_SETTINGS_NOT_CONTRACT: {sdiff}")
+        outside = tm.schema_outside_contract(self.sql(f"SELECT * FROM {self.t('api')} LIMIT 0").schema, fields)
+        require(not outside, f"GOLD_SCHEMA_OUTSIDE_CONTRACT: {outside[:10]}")
+        if self.cfg.get("write_redirects", True):
+            ri = self.cfg["redirect_index"]
+            props = self.client.indices.get_mapping(index=ri)[ri]["mappings"]["properties"]
+            require(all(props.get(k, {}).get("type") == "keyword" for k in ("id", "merge_into_id")), "REDIRECT_MAPPING_NOT_PROVISIONED")
 
     def stage(self):
-        """Decide what to send and prove every delete is authorized. Writes nothing to search. The document is projected
-        from the contract's top-level fields, in contract order (an allowlist: gold's other columns, such as
-        content_hash, never reach the index)."""
-        c, a = self.cfg, self.cfg["api_table"]
+        """Decide what to send and prove every delete and redirect is authorized. Writes nothing to search. The document
+        is projected from the contract's top-level fields, in contract order (an allowlist: gold's other columns, such
+        as content_hash, never reach the index; nested leaves are held to the contract by check_index and the strict
+        mapping)."""
+        c = self.cfg
         cols = ", ".join(f"a.`{f}`" for f in tm.top_level_fields(tm.load_fields()[0]) if f != "id")
-        exp = self.table("expected", f"SELECT concat('{ID_PREFIX}', id) id, updated_date FROM {a}")
+        docs = self.table("docs", f"""SELECT *, xxhash64(document_json) doc_hash FROM (
+            SELECT concat('{ID_PREFIX}', a.id) id, a.updated_date, a.registration_number,
+                   to_json(struct(concat('{ID_PREFIX}', a.id) AS id, {cols}), map('ignoreNullFields', 'false')) document_json
+            FROM {self.t('api')} a)""")
+        exp = self.table("expected", f"SELECT id, updated_date, doc_hash FROM {docs}")
         require(self.count("expected", exp) > 0, "SEARCH_INPUT_EMPTY")
+        self.zero("EXPECTED_ID_NULL", f"SELECT * FROM {exp} WHERE id IS NULL OR updated_date IS NULL")
         self.zero("EXPECTED_ID_DUPLICATE", f"SELECT id FROM {exp} GROUP BY id HAVING count(*) > 1")
-        cur = self.table("current_before", f"SELECT id, CAST(updated_date AS TIMESTAMP) updated_date FROM {self.observe(self.index, 'docs')}")
-        wm = self.sql(f"SELECT max(started_at) w FROM {c['runs_table']} WHERE status='SUCCEEDED' AND index_name='{self.index}'").collect()[0].w
-        self.watermark = str(wm) if wm is not None else c["first_watermark"]
-        up = self.table("upserts", f"""SELECT concat('{ID_PREFIX}', a.id) id,
-              to_json(struct(concat('{ID_PREFIX}', a.id) AS id, {cols}), map('ignoreNullFields', 'false')) document_json
-            FROM {a} a LEFT JOIN {cur} s ON s.id = concat('{ID_PREFIX}', a.id)
-            WHERE s.id IS NULL OR a.updated_date >= CAST('{self.watermark}' AS TIMESTAMP)
-               OR NOT (date_trunc('SECOND', s.updated_date) <=> date_trunc('SECOND', a.updated_date))""")
         if c.get("canary"):
-            self.zero("CANARY_IN_DOCUMENTS", f"SELECT id FROM {up} WHERE instr(document_json, '{c['canary']}') > 0")
+            self.zero("CANARY_IN_DOCUMENTS", f"SELECT id FROM {docs} WHERE instr(lower(document_json), lower('{c['canary']}')) > 0")
+        cur = self.table("current_before", f"SELECT id, CAST(updated_date AS TIMESTAMP) updated_date FROM {self.observe(self.index, 'docs')}")
+        wm = self.sql(f"""SELECT max(started_at) w FROM {c['runs_table']}
+                          WHERE status = 'SUCCEEDED' AND index_name = '{self.index}'""").collect()[0].w
+        self.watermark = str(wm) if wm is not None else c["first_watermark"]
+        ledger = f"(SELECT id, doc_hash FROM {c['ledger_table']} WHERE index_name = '{self.index}')"
+        self.table("upserts", f"""SELECT d.id, d.document_json FROM {docs} d
+            LEFT JOIN {cur} s ON s.id = d.id LEFT JOIN {ledger} l ON l.id = d.id
+            WHERE s.id IS NULL OR d.updated_date >= CAST('{self.watermark}' AS TIMESTAMP)
+               OR NOT (date_trunc('SECOND', s.updated_date) <=> date_trunc('SECOND', d.updated_date))
+               OR NOT (l.doc_hash <=> d.doc_hash)""")
         stale = self.table("stale", f"SELECT id FROM {cur} EXCEPT SELECT id FROM {exp}")
         # a doc leaves the index only when gold's entity table says GONE (ClinicalTrials.gov removed it, or a split
         # took it) or REDIRECTED with its alias written
         self.table("stale_dispositions", f"""SELECT s.id, st.status,
               CASE WHEN st.status = 'GONE' THEN 'GONE'
                    WHEN st.status = 'REDIRECTED' AND x.canonical_id IS NOT NULL THEN 'REDIRECTED' ELSE 'UNAUTHORIZED' END disposition
-            FROM {stale} s LEFT JOIN {c['entities_table']} st ON s.id = concat('{ID_PREFIX}', st.stable_id)
-            LEFT JOIN {c['aliases_table']} x ON s.id = concat('{ID_PREFIX}', x.old_id)""")
+            FROM {stale} s LEFT JOIN {self.t('entities')} st ON s.id = concat('{ID_PREFIX}', st.stable_id)
+            LEFT JOIN {self.t('aliases')} x ON s.id = concat('{ID_PREFIX}', x.old_id)""")
         self.zero("PUBLIC_REVERSE_GATE", f"SELECT * FROM {self.w}stale_dispositions WHERE disposition = 'UNAUTHORIZED'")
         n_stale, n_exp = self.count("stale", stale), self.counts["expected"]
         require(n_stale <= float(c.get("delete_fuse", 0.05)) * n_exp, f"DELETE_FUSE: {n_stale} stale of {n_exp}")
-        self.table("redirects", f"""SELECT concat('{ID_PREFIX}', old_id) id, concat('{ID_PREFIX}', canonical_id) merge_into_id
-            FROM {c['aliases_table']}""")
+        red = self.table("redirects", f"""SELECT concat('{ID_PREFIX}', old_id) id, concat('{ID_PREFIX}', canonical_id) merge_into_id
+            FROM {self.t('aliases')}""")
+        self.zero("REDIRECT_NULL", f"SELECT * FROM {red} WHERE id IS NULL OR merge_into_id IS NULL")
+        self.zero("REDIRECT_DUPLICATE", f"SELECT id FROM {red} GROUP BY id HAVING count(*) > 1")
+        self.zero("REDIRECT_TO_SELF", f"SELECT * FROM {red} WHERE id = merge_into_id")
+        self.zero("REDIRECT_CHAIN", f"SELECT r.* FROM {red} r JOIN {red} r2 ON r2.id = r.merge_into_id")
+        self.zero("REDIRECT_TARGET_NOT_ACTIVE", f"SELECT r.* FROM {red} r LEFT JOIN {exp} e ON e.id = r.merge_into_id WHERE e.id IS NULL")
+        self.zero("REDIRECTED_ID_STILL_ACTIVE", f"SELECT r.* FROM {red} r JOIN {exp} e ON e.id = r.id")
         for name in ("current_before", "upserts", "redirects"):
             self.count(name, self.w + name)
 
-    def publish(self):
-        """Documents, then redirects (verified exactly), then deletes (verified)."""
+    def publish(self, contract_sha):
+        """Documents, then redirects (verified exactly), then deletes (verified); then the mapping, the alias and the
+        canary trial are checked again, and the ledger records what this index now holds."""
         w, c = self.w, self.cfg
-        self.write(f"SELECT id, document_json FROM {w}upserts", self.index, "docs")
-        self.refresh(self.index)
-        after = self.observe(self.index, "docs")
+        after = self.w + "current_before"
+        if self.counts["upserts"]:
+            self.write(f"SELECT id, document_json FROM {w}upserts", self.index, "docs")
+            self.refresh(self.index)
+            after = self.observe(self.index, "docs")
         self.zero("EXPECTED_DOC_MISSING", f"SELECT id FROM {w}expected EXCEPT SELECT id FROM {after}")
         self.zero("DOC_GENERATION", f"""SELECT e.id FROM {w}expected e JOIN {after} s USING (id)
             WHERE NOT (date_trunc('SECOND', CAST(s.updated_date AS TIMESTAMP)) <=> date_trunc('SECOND', e.updated_date))""")
-        ri = c["redirect_index"]
-        self.write(f"SELECT id, merge_into_id FROM {w}redirects", ri, "redirects")
-        self.refresh(ri)
-        red = self.observe(ri, "redirects")
-        # an un-merge (an id ACTIVE again) leaves a redirect behind: delete exactly those
-        unmerged = self.table("redirects_unmerged", f"SELECT id FROM {red} EXCEPT SELECT id FROM {w}redirects")
-        if self.count("redirects_unmerged", unmerged):
-            self.zero("UNMERGE_NOT_ACTIVE", f"SELECT u.id FROM {unmerged} u LEFT JOIN {w}expected e USING (id) WHERE e.id IS NULL")
-            self.write(f"SELECT id FROM {unmerged}", ri, "delete", deleting=True)
+        if c.get("write_redirects", True):
+            ri = c["redirect_index"]
+            self.write(f"SELECT id, merge_into_id FROM {w}redirects", ri, "redirects")
             self.refresh(ri)
             red = self.observe(ri, "redirects")
-        self.zero("REDIRECT_MAPPING_MISMATCH", f"""(SELECT id, merge_into_id FROM {w}redirects EXCEPT SELECT id, merge_into_id FROM {red})
-            UNION ALL (SELECT id, merge_into_id FROM {red} EXCEPT SELECT id, merge_into_id FROM {w}redirects)""")
-        self.write(f"SELECT id FROM {w}stale", self.index, "delete", deleting=True)
-        self.refresh(self.index)
-        final = self.observe(self.index, "docs")
+            # an un-merge (an id ACTIVE again) leaves a redirect behind: delete exactly those
+            unmerged = self.table("redirects_unmerged", f"SELECT id FROM {red} EXCEPT SELECT id FROM {w}redirects")
+            if self.count("redirects_unmerged", unmerged):
+                self.zero("UNMERGE_NOT_ACTIVE", f"SELECT u.id FROM {unmerged} u LEFT JOIN {w}expected e USING (id) WHERE e.id IS NULL")
+                self.write(f"SELECT id FROM {unmerged}", ri, "delete", deleting=True)
+                self.refresh(ri)
+                red = self.observe(ri, "redirects")
+            self.zero("REDIRECT_MAPPING_MISMATCH", f"""(SELECT id, merge_into_id FROM {w}redirects EXCEPT SELECT id, merge_into_id FROM {red})
+                UNION ALL (SELECT id, merge_into_id FROM {red} EXCEPT SELECT id, merge_into_id FROM {w}redirects)""")
+        final = after
+        if self.counts["stale"]:
+            self.write(f"SELECT id FROM {w}stale", self.index, "delete", deleting=True)
+            self.refresh(self.index)
+            final = self.observe(self.index, "docs")
         self.zero("DELETIONS_VERIFIED", f"SELECT id FROM {final} INTERSECT SELECT id FROM {w}stale")
         self.zero("EXPECTED_DOCS_VERIFIED", f"""(SELECT id FROM {w}expected EXCEPT SELECT id FROM {final})
             UNION ALL (SELECT id FROM {final} EXCEPT SELECT id FROM {w}expected)""")
+        self.check_index(contract_sha)                    # nothing the writes did changed the mapping
+        require(self.alias_target() == self.index, "READ_ALIAS_MOVED_DURING_SYNC")
         if c.get("canary"):
-            self.check_canary_in_index()
+            self.check_canary_trial()
+        self.spark.table(w + "expected").selectExpr(f"'{self.index}' index_name", "id", "doc_hash") \
+            .write.mode("overwrite").option("replaceWhere", f"index_name = '{self.index}'").saveAsTable(c["ledger_table"])
         self.counts["index_docs"] = self.client.count(index=self.index)["count"]
 
-    def check_canary_in_index(self):
-        """The canary trial is in the index with its facts, and the canary text is in no indexed field and not in its
-        stored document (prose fields are unmapped, so only the _source shows a leak there)."""
+    def check_canary_trial(self):
+        """The canary trial (its bronze prose carries the canary) is in the index once, with its facts, and the canary
+        is not in its stored document. Skipped, with a note, when gold no longer has that trial."""
         c = self.cfg
-        hits = self.client.count(index=self.index, query={"multi_match": {"query": c["canary"], "fields": ["*"], "lenient": True}})["count"]
-        require(hits == 0, f"CANARY_IN_INDEX: {hits} docs match")
+        n = self.sql(f"SELECT count(*) n FROM {self.w}docs WHERE registration_number = '{c['canary_nct']}'").collect()[0].n
+        if not n:
+            print(f"canary trial {c['canary_nct']} is not in gold; its stored-document check is skipped")
+            return
         res = self.client.search(index=self.index, query={"term": {"ids.nct.lower": c["canary_nct"].lower()}}, size=2)
         docs = res["hits"]["hits"]
         require(len(docs) == 1, f"CANARY_TRIAL_NOT_ONE_DOC: {len(docs)}")
-        require(c["canary"] not in json.dumps(docs[0]["_source"]), "CANARY_IN_STORED_DOCUMENT")
+        require(c["canary"].lower() not in json.dumps(docs[0]["_source"]).lower(), "CANARY_IN_STORED_DOCUMENT")
 
-    def record(self, started_at, status, error=None):
+    def record(self, started_at, status, contract_sha, error=None):
+        c = self.cfg
         self.spark.createDataFrame(
-            [(str(self.run_id), self.index, started_at, status, self.cfg["mode"], getattr(self, "watermark", None),
-              json.dumps(self.counts), (error or "")[:4000])],
-            "run_id STRING, index_name STRING, started_at TIMESTAMP, status STRING, mode STRING, watermark STRING, counts STRING, error STRING",
-        ).selectExpr("run_id", "index_name", "started_at", "current_timestamp() finished_at", "status", "mode", "watermark",
-                     "counts", "error").write.mode("append").saveAsTable(self.cfg["runs_table"])
+            [(str(self.run_id), self.index, c["read_alias"], started_at, status, c["mode"], getattr(self, "watermark", None),
+              c.get("gold_run_id"), self.versions.get("api"), self.versions.get("entities"), self.versions.get("aliases"),
+              contract_sha, json.dumps(self.counts), (error or "")[:4000])],
+            "run_id STRING, index_name STRING, read_alias STRING, started_at TIMESTAMP, status STRING, mode STRING, "
+            "watermark STRING, gold_run_id STRING, api_table_version BIGINT, entities_table_version BIGINT, "
+            "aliases_table_version BIGINT, contract_sha256 STRING, counts STRING, error STRING",
+        ).selectExpr("run_id", "index_name", "read_alias", "started_at", "current_timestamp() finished_at", "status", "mode",
+                     "watermark", "gold_run_id", "api_table_version", "entities_table_version", "aliases_table_version",
+                     "contract_sha256", "counts", "error").write.mode("append").saveAsTable(c["runs_table"])
 
 
 def run(spark, dbutils, cfg, run_id, contract_sha):
-    """One sync. A run in 'observe' mode is recorded as OBSERVED and never advances the watermark."""
+    """One sync. A run in 'observe' mode is recorded as OBSERVED and never advances the watermark or the ledger."""
     started_at = spark.sql("SELECT current_timestamp() t").collect()[0].t
     s = Sync(spark, dbutils, cfg, run_id)
     try:
         s.check_index(contract_sha)
         s.stage()
         if cfg["mode"] == "elasticsearch":
-            s.publish()
-        s.record(started_at, "SUCCEEDED" if cfg["mode"] == "elasticsearch" else "OBSERVED")
+            s.publish(contract_sha)
+        s.record(started_at, "SUCCEEDED" if cfg["mode"] == "elasticsearch" else "OBSERVED", contract_sha)
     except Exception as e:
-        s.record(started_at, "FAILED", f"{type(e).__name__}: {e}")
+        s.record(started_at, "FAILED", contract_sha, f"{type(e).__name__}: {e}")
         raise
     return s.index, s.counts

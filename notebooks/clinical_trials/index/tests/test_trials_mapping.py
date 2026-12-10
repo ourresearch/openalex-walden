@@ -40,7 +40,8 @@ def test_types():
     assert FLAT["sites"] == {"type": "nested", "include_in_root": True}
     assert FLAT["investigators.institutions"] == {}                    # lists inside an entry: plain objects
     assert FLAT["topics.domain.id"] == tm.KEYWORD_LOWER                 # leafless contract object: works' shape
-    assert BODY["mappings"]["dynamic"] is False and BODY["mappings"]["_meta"]["contract_sha256"] == SHA
+    assert BODY["mappings"]["dynamic"] == "strict" and BODY["mappings"]["_meta"]["contract_sha256"] == SHA
+    assert all(m.get("ignore_above") for m in FLAT.values() if m.get("type") == "keyword")   # no Lucene term-limit failure
 
 
 def test_generation_is_deterministic():
@@ -49,15 +50,31 @@ def test_generation_is_deterministic():
 
 def test_diff_catches_drift():
     live = copy.deepcopy(BODY["mappings"])
-    live["dynamic"] = "false"
+    live["dynamic"] = "strict"
     live["properties"]["ids"]["dynamic"] = "true"                       # ES echoes these as strings
     live["properties"]["ids"]["properties"]["nct"] = tm.KEYWORD_LOWER   # added by the template: allowed
     assert tm.mapping_diff(live, BODY["mappings"]) == []
     live["properties"]["status"]["properties"]["id"] = {"type": "text"}
     live["properties"]["surprise"] = {"type": "text"}
-    assert {d[0] for d in tm.mapping_diff(live, BODY["mappings"])} == {"status.id", "surprise"}
+    live["dynamic_templates"] = []
+    assert {d[0] for d in tm.mapping_diff(live, BODY["mappings"])} == {"status.id", "surprise", "dynamic_templates"}
 
 
-def test_works_side():
-    w = tm.works_side_mapping(FIELDS)["properties"]
-    assert w["clinical_trials"]["type"] == "nested" and w["clinical_trials"]["properties"]["link_type"] == tm.KEYWORD_LOWER
+def test_settings_diff():
+    assert tm.settings_diff({"index": copy.deepcopy(BODY["settings"])}, BODY["settings"]) == []
+    assert tm.settings_diff({"index": {"analysis": {}}}, BODY["settings"]) != []
+
+
+def test_gold_schema_outside_contract():
+    def struct(**kw):
+        return {"type": "struct", "fields": [{"name": k, "type": v} for k, v in kw.items()]}
+    arr = lambda t: {"type": "array", "elementType": t}
+    inst = struct(id="string", display_name="string", ror="string", country_code="string", type="string", lineage=arr("string"))
+    sponsor = struct(institution=inst, raw_institution_name="string")
+    ok = struct(id="long", lead_sponsor=sponsor, ids={"type": "map", "keyType": "string", "valueType": "string"},
+                content_hash="string")
+    assert tm.schema_outside_contract(ok, FIELDS) == []
+    prose = struct(institution=inst, raw_institution_name="string", description="string")
+    bad = struct(lead_sponsor=prose, sites=arr(struct(institution=inst, contacts="string")))
+    out = tm.schema_outside_contract(bad, FIELDS)
+    assert "lead_sponsor.description" in out and "sites.contacts" in out and len(out) == 2
