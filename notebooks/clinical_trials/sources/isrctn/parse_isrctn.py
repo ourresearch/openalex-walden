@@ -12,14 +12,17 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
   intervention text, outcome measures, results, publication plan and IPD statement under CC BY: none of them is read
   here, so outcomes and arms stay empty. Intervention types and drug/device names are separate fields, metadata by
   the same terms, so `interventions` carries them (#3255, 10 Dec 2026; CARRY_INTERVENTIONS turns them off).
-- Status: ISRCTN stores none (it shows one computed from the dates), so `status` is null unless an editor set an
-  override (Stopped, Suspended, Enrolling by invitation), which maps in and is kept in `raw_status`.
+- Status: ISRCTN stores none; it shows one computed from the recruitment and end dates unless an editor set one
+  (Stopped, Suspended, Enrolling by invitation). `status` follows what ISRCTN shows on the day the record is parsed
+  (the nightly re-parse moves it), with ISRCTN's words in `raw_status`. Stopped becomes terminated when a final
+  enrolment above zero is reported, else null: ISRCTN prints 0 until a final count is given, so 0 is not "none".
 - Dates are day precision; ISRCTN doesn't say whether they are planned or actual, so `*_is_estimated` is null,
   except a start marked "Anticipated". Enrollment: the final count when given (not estimated), else the target.
 - Sponsors are listed as equals: the first is the lead sponsor, the rest collaborators.
 - Investigators: contacts typed principal investigator or scientific contact whose details ISRCTN shows publicly;
   public-only contacts (trial administrators) are left out. Their ORCID goes to `raw_orcid`, never `author.orcid`.
 """
+import datetime as dt
 import re
 import xml.etree.ElementTree as ET
 
@@ -31,13 +34,13 @@ PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["ph
           "Phase III/IV": ["phase-3", "phase-4"]}
 PHASE_NAME = {"early-phase-1": "Early Phase 1", "phase-1": "Phase 1", "phase-2": "Phase 2", "phase-3": "Phase 3",
               "phase-4": "Phase 4"}
-STATUS_OVERRIDE = {"Stopped": "terminated", "Suspended": "suspended", "Enrolling by invitation": "enrolling-by-invitation"}
+STATUS_OVERRIDE = {"Suspended": "suspended", "Enrolling by invitation": "enrolling-by-invitation"}   # Stopped: status()
 STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
                "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
                "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
 ITYPE = {"Drug": "drug", "Device": "device", "Biological/Vaccine": "biological", "Procedure/Surgery": "procedure",
          "Behavioural": "behavioral", "Supplement": "dietary-supplement", "Genetic": "genetic",
-         "Radiotherapy": "radiation", "Drug/Device": "combination-product", "Mixed": "other", "Other": "other"}
+         "Radiotherapy": "radiation", "Drug/Device": "combination-product", "Other": "other"}   # Mixed: no type
 SPONSOR_TYPE = {"Industry": "company", "Government": "government", "University/education": "education",
                 "Hospital/treatment centre": "healthcare", "Charity": "nonprofit"}
 ROLE = {"Principal investigator": "principal-investigator", "Scientific": "scientific-contact"}
@@ -99,6 +102,13 @@ COUNTRY = {
     'Virgin Islands, U.S.': 'VI', 'Wales': 'GB', 'Wallis and Futuna': 'WF', 'Western Sahara': 'EH', 'Yemen': 'YE',
     'Zambia': 'ZM', 'Zimbabwe': 'ZW',
 }
+
+# Spellings trial centres use beyond the list above.
+COUNTRY.update({"Türkiye": "TR", "Czechia": "CZ", "North Macedonia": "MK", "Eswatini": "SZ", "Cabo Verde": "CV",
+                "United States": "US", "USA": "US", "UK": "GB", "Korea, Republic of": "KR", "South Korea": "KR",
+                "Russia": "RU", "Vietnam": "VN", "Iran, Islamic Republic of": "IR", "Tanzania, United Republic of": "TZ",
+                "Bolivia, Plurinational State of": "BO", "Venezuela, Bolivarian Republic of": "VE",
+                "Moldova, Republic of": "MD", "Hong Kong SAR": "HK", "Palestine": "PS", "State of Palestine": "PS"})
 
 # Other registries' numbers, by pattern (ISRCTN's number types are free text: "nct", "ctis", "Protocol number"...).
 # The same keys and patterns as the ClinicalTrials.gov parser, so a number reads the same from either side.
@@ -212,6 +222,24 @@ def registry_ids(candidates):
     return out
 
 
+def status(override, recruit_start, recruit_end, end, final, today):
+    """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings)."""
+    if override == "Stopped":
+        return ("terminated" if final else None), override
+    if override in STATUS_OVERRIDE:
+        return STATUS_OVERRIDE[override], override
+    d = today.isoformat()
+    if end and d > end:
+        return "completed", "Completed"
+    if recruit_start and d < recruit_start:
+        return "not-yet-recruiting", "Not yet recruiting"
+    if recruit_end and d > recruit_end:
+        return "active-not-recruiting", "No longer recruiting"
+    if recruit_start:
+        return "recruiting", "Recruiting"
+    return None, None
+
+
 def _parse(raw):
     root = ET.fromstring(raw)
     if root.tag != N + "fullTrial":
@@ -279,8 +307,12 @@ def _eligibility(p):
             "minimum_age_years": amin, "maximum_age_years": amax, "raw_minimum_age": rmin, "raw_maximum_age": rmax}
 
 
-def render(raw):
-    """The trial record for one ISRCTN registration (contract shape), or None for a record the entity leaves out."""
+def render(raw, today=None):
+    """The trial record for one ISRCTN registration (contract shape), or None for a record the entity leaves out.
+
+    `today` (a date, default today in UTC) fixes the day the status is read for; tests pass one.
+    """
+    today = today or dt.datetime.now(dt.timezone.utc).date()
     root, t, num, contacts, sponsors, _funders = _parse(raw)
     if t.get("isPublished") == "false":
         return None
@@ -307,16 +339,17 @@ def render(raw):
                 phase_slugs.append(s)
     phases = [vocab("trial-phases", s, PHASE_NAME[s]) for s in sorted(phase_slugs, key=list(PHASE_NAME).index)]
 
-    override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
-    stslug = STATUS_OVERRIDE.get(override)
-    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
 
     reg_date = day((t.find(N + "isrctn").get("dateAssigned")) or t.get("publicIdentifierDateAssigned"))
     sd_ = day(txt(p, "recruitmentStart"))
     se_ = True if sd_ and txt(p, "recruitmentStartStatusOverride") == "Anticipated" else None
     cd_ = day(txt(design, "overallEndDate"))
     final, target = number(txt(p, "totalFinalEnrolment")), number(txt(p, "targetEnrolment"))
+    final = final or None   # ISRCTN prints 0 until a final count is reported
     enrollment, enr_est = (final, False) if final is not None else ((target, True) if target is not None else (None, None))
+    override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
+    stslug, raw_status = status(override, sd_, day(txt(p, "recruitmentEnd")), cd_, final, today)
+    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
     results = sorted(day(o.get("dateCreated")) for o in all_of(t, "outputs/output")
                      if o.get("outputType") == "basicresults" and day(o.get("dateCreated")))
     rp_ = results[0] if results else None
@@ -356,7 +389,7 @@ def render(raw):
     reg = {k: None for k in REG_KEYS}
     reg.update(id=f"isrctn:{num}", source=ISRCTN_SOURCE, registration_number=num,
                landing_page_url=f"https://www.isrctn.com/{num}", doi=doi, display_name=title, status=st_obj,
-               raw_status=override, registration_date=reg_date,
+               raw_status=raw_status, registration_date=reg_date, first_posted_date=reg_date,
                start_date=sd_, start_date_precision="day" if sd_ else None, start_date_is_estimated=se_,
                completion_date=cd_, completion_date_precision="day" if cd_ else None,
                enrollment=enrollment, enrollment_is_estimated=enr_est, results_posted_date=rp_, last_updated_date=lu_)

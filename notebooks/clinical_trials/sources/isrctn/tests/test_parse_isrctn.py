@@ -1,0 +1,94 @@
+"""Offline tests for the ISRCTN harvester and parser (oxjob #3265), on a synthetic record."""
+import datetime as dt
+import os
+import sys
+import xml.etree.ElementTree as ET
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import isrctn_harvest as h  # noqa: E402
+import parse_isrctn as p  # noqa: E402
+
+RAW = """<fullTrial xmlns="http://www.67bricks.com/isrctn">
+  <trial lastUpdated="2026-06-29T14:57:07.56784678Z" version="3" isPublished="true">
+    <isrctn dateAssigned="2020-04-02T09:33:50.660Z">12345678</isrctn>
+    <trialDescription><title>A trial</title><scientificTitle>A trial, in full</scientificTitle><acronym>AT</acronym>
+      <primaryOutcome>prose that must never be read</primaryOutcome></trialDescription>
+    <externalRefs><doi>10.1186/ISRCTN12345678</doi><eudraCTNumber>2020-001113-21</eudraCTNumber>
+      <clinicalTrialsGovNumber>nct04381936</clinicalTrialsGovNumber><irasNumber>281712</irasNumber>
+      <secondaryNumbers><secondaryNumber numberType="ctis" canonicalSecondaryNumber="2020-001113-21">CTIS2020-001113-21</secondaryNumber>
+        <secondaryNumber numberType="Grant Code">MR/X123</secondaryNumber></secondaryNumbers></externalRefs>
+    <trialDesign><primaryStudyDesign>Interventional</primaryStudyDesign>
+      <secondaryStudyDesign>Randomised controlled trial</secondaryStudyDesign>
+      <overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate></trialDesign>
+    <participants><recruitmentCountries><country>England</country><country>Viet Nam</country></recruitmentCountries>
+      <trialCentres><trialCentre id="c1"><name>Site A</name><city>Oxford</city><country>England</country></trialCentre>
+        <trialCentre id="c2"><name></name><city>Hanoi</city><country>Viet Nam</country></trialCentre></trialCentres>
+      <gender>Female</gender><lowerAgeLimit value="6" unit="months"/><healthyVolunteersAllowed>false</healthyVolunteersAllowed>
+      <targetEnrolment>500</targetEnrolment><totalFinalEnrolment>0</totalFinalEnrolment>
+      <recruitmentStart>2020-03-19T00:00:00.000Z</recruitmentStart><recruitmentEnd>2027-03-31T00:00:00.000Z</recruitmentEnd>
+      <recruitmentStatusOverride/></participants>
+    <conditions><condition><description>Pneumonia</description></condition></conditions>
+    <interventions><intervention><interventionType>Drug</interventionType><phase>Phase II/III</phase>
+      <drugNames>Dexamethasone</drugNames><description>prose</description></intervention></interventions>
+    <outputs><output outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z"/>
+      <output outputType="resultsarticle" dateCreated="2021-02-25T00:00:00.000Z"><externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/></output></outputs>
+    <parties><contactId>p1</contactId><contactId>p2</contactId><sponsorId>s1</sponsorId><sponsorId>s2</sponsorId><funderId>f1</funderId></parties>
+  </trial>
+  <contact id="p1"><forename>Ada</forename><surname>Lovelace</surname><orcid>https://orcid.org/0000-0002-9822-1586</orcid>
+    <contactTypes><contactType>Principal investigator</contactType><contactType>Scientific</contactType></contactTypes>
+    <contactDetails><address>1 Road</address><city>Oxford</city><email>a@b.c</email><telephone>1</telephone></contactDetails><privacy>Public</privacy></contact>
+  <contact id="p2"><forename>Pat</forename><surname>Public</surname><contactTypes><contactType>Public</contactType></contactTypes><privacy>Public</privacy></contact>
+  <sponsor id="s1"><organisation>University of Oxford</organisation><sponsorType>University/education</sponsorType><rorId>https://ror.org/052gg0110</rorId></sponsor>
+  <sponsor id="s2"><organisation>Some Company</organisation><sponsorType>Industry</sponsorType></sponsor>
+  <funder id="f1"><name>Wellcome Trust</name><fundRef>http://dx.doi.org/10.13039/100004440</fundRef></funder>
+</fullTrial>"""
+TODAY = dt.date(2026, 12, 10)
+
+
+def test_render_facts():
+    r = p.render(RAW, today=TODAY)
+    assert r["registration_number"] == "ISRCTN12345678"
+    assert r["doi"] == r["ids"]["doi"] == "https://doi.org/10.1186/ISRCTN12345678"
+    assert r["ids"]["nct"] == "NCT04381936" and r["ids"]["eudract"] == "2020-001113-21"
+    assert r["ids"]["ctis"] == "2020-001113-21-00" and "iras" not in r["ids"]
+    assert [d["id"].rsplit("/", 1)[1] for d in r["study_designs"]] == ["randomized-controlled-trial", "clinical-trial"]
+    assert [x["id"].rsplit("/", 1)[1] for x in r["phases"]] == ["phase-2", "phase-3"]
+    assert r["status"]["id"].endswith("/recruiting") and r["primary_registration"]["raw_status"] == "Recruiting"
+    assert (r["enrollment"], r["enrollment_is_estimated"]) == (500, True)   # a final count of 0 isn't reported yet
+    assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
+    assert r["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
+    assert r["lead_sponsor"]["institution"]["type"] == "education" and r["lead_sponsor"]["institution"]["ror"] is None
+    assert [c["institution"]["type"] for c in r["collaborators"]] == ["company"]
+    inv = r["investigators"]
+    assert len(inv) == 1 and inv[0]["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586"
+    assert [x["id"].rsplit("/", 1)[1] for x in inv[0]["contributor_roles"]] == ["principal-investigator", "scientific-contact"]
+    e = r["eligibility"]
+    assert (e["accepts_female"], e["accepts_male"], e["minimum_age_years"], e["accepts_children"]) == (True, False, 0.5, True)
+    assert r["interventions"] == [{"display_name": "Dexamethasone", "type": {"id": "https://openalex.org/intervention-types/drug", "display_name": "Drug"}, "other_names": []}]
+    assert r["primary_outcomes"] == [] and "prose" not in str(r)
+    assert r["results_posted_date"] == "2024-05-01" and r["primary_registration"]["first_posted_date"] == "2020-04-02"
+
+
+def test_status_by_day_and_override():
+    assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2020, 1, 1))[0] == "not-yet-recruiting"
+    assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2027, 6, 1))[0] == "active-not-recruiting"
+    assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2029, 1, 1)) == ("completed", "Completed")
+    assert p.status("Stopped", "2020-03-19", None, None, 12, TODAY) == ("terminated", "Stopped")
+    assert p.status("Stopped", "2020-03-19", None, None, None, TODAY) == (None, "Stopped")
+
+
+def test_extras_and_privacy():
+    x = p.extras(RAW)
+    assert x["references"][0]["pmid"] == "32678530" and x["grant_ids"] == [{"id": "MR/X123", "type": "Grant Code"}]
+    assert x["sponsors"][0]["ror"] == "https://ror.org/052gg0110"
+    assert x["funders"] == [{"name": "Wellcome Trust", "fundref": "http://dx.doi.org/10.13039/100004440"}]
+    stripped = ET.tostring(h.strip_personal(ET.fromstring(RAW)), encoding="unicode")
+    assert "a@b.c" not in stripped and "1 Road" not in stripped and "Oxford" in stripped
+
+
+def test_harvest_row():
+    trial = ET.fromstring(RAW)
+    row = h.row(trial, "cc0", dt.datetime(2026, 12, 10), "run1")
+    assert row["registration_number"] == "ISRCTN12345678" and row["rights"] == "cc0"
+    assert row["registry_last_updated"] == dt.datetime(2026, 6, 29, 14, 57, 7, 567846)
+    assert "a@b.c" not in row["raw"] and len(row["content_hash"]) == 64
