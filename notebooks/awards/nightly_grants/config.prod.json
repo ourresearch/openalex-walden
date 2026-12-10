@@ -88,7 +88,7 @@
     "aliases_on": ["DK"]
   },
   "alternate_ids": true,
-  "award_proposals": false,
+  "award_proposals": true,
   "extra_inputs": {
     "award_id_allowlist": "openalex.common.funder_award_id_allowlist",
     "award_relations_raw": "openalex.awards.award_relations_raw",
