@@ -148,10 +148,10 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
         if use_matches:
             ctes += [f"""ti AS (SELECT registry, registration_number,
                    to_json(collect_list(struct(*))) inst_rows
-                 FROM {at('trial_institutions')} GROUP BY 1, 2)""",
+                 FROM {at('trial_institutions')} GROUP BY registry, registration_number)""",
                      f"""ta AS (SELECT registry, registration_number,
                    to_json(collect_list(struct(*))) auth_rows
-                 FROM {at('trial_authorships')} GROUP BY 1, 2)""",
+                 FROM {at('trial_authorships')} GROUP BY registry, registration_number)""",
                      f"aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')})",
                      f"fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})"]
             cols += ["ti.inst_rows", "ta.auth_rows", "aw.awards", "fu.funders"]
