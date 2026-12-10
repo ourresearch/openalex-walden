@@ -1,0 +1,69 @@
+code,status,parts,name
+AJS,fwf,0,International – Joint Seminars
+APL,fwf,0,International Research Initiatives
+AR,fwf,0,Arts-Based Research
+ART,fwf,0,Arts-Based Research
+AST,fwf,0,FWF ASTRA Awards
+CM,fwf,1,#ConnectingMinds – Projects
+CMD,fwf,0,#ConnectingMinds – Projects
+CMW,fwf,0,#ConnectingMinds – Workshops
+COE,fwf,0,Clusters of Excellence
+CSP,fwf,0,Top Citizen Science
+D,fwf,0,Stand-Alone Publications
+DFH,fwf,0,doc.funds.connect
+DOC,fwf,0,doc.funds
+E,fwf,0,Impulse Projects
+EFP,fwf,0,Emerging Fields
+ESP,fwf,0,ESPRIT
+F,fwf,1,Special Research Areas
+FG,fwf,1,Research Groups
+GRW,fwf,0,Graduate Research Opportunities Worldwide (GROW)
+H,fwf,0,Charlotte Bühler
+I,fwf,0,International Programs
+J,fwf,0,Erwin Schrödinger
+KIN,fwf,0,International – Multilateral Initiatives
+KLI,fwf,0,Clinical Research
+KLP,fwf,0,Clinical Research
+L,fwf,0,Translational Research
+M,fwf,0,Lise Meitner
+N,fwf,0,Nano-Initiative
+OAJ,fwf,0,Open-Access Journals
+ORD,fwf,0,Open Research Data
+P,fwf,0,Principal Investigator Projects
+PAT,fwf,0,Principal Investigator Projects
+PIN,fwf,0,Principal Investigator Projects International
+PIR,fwf,0,Partnership in Research
+PRV,fwf,0,proVISION
+PUB,fwf,0,Book Publications
+PUD,fwf,0,Digital Publications
+PUZ,fwf,0,Academic Journals
+Q,fwf,0,Quantum Research and Technology
+R,fwf,0,Erwin Schrödinger – Return Phase
+RIC,fwf,0,Elise Richter
+S,fwf,1,National Research Networks
+SCP,fwf,0,Science Communication
+SFG,fwf,0,Specialized Research Groups
+STA,fwf,0,FWF START Awards
+T,fwf,0,Hertha Firnberg
+TAI,fwf,0,1000 Ideas
+TCS,fwf,0,Top Citizen Science
+TRP,fwf,0,Translational Research
+U,fwf,0,EURYI Awards
+UEB,fwf,0,Translation and Foreign-Language Editing Costs
+V,fwf,0,Elise Richter
+W,fwf,0,Doctoral Programs
+WIT,fwf,0,FWF Wittgenstein Award
+WKP,fwf,0,Science Communication
+Y,fwf,0,FWF START Awards
+Z,fwf,0,FWF Wittgenstein Award
+ZK,fwf,1,Young Independent Researcher Groups
+RIE,fwf,0,RISE Europe
+LAP,not_fwf,0,"connected to an F award, but not funded by FWF"
+BAS,not_fwf,0,evaluated by FWF for another funder
+COM,not_fwf,0,evaluated by FWF for another funder
+DL,not_fwf,0,evaluated by FWF for another funder
+IPN,not_fwf,0,evaluated by FWF for another funder
+K,not_fwf,0,evaluated by FWF for another funder
+NFG,not_fwf,0,evaluated by FWF for another funder
+OOE,not_fwf,0,evaluated by FWF for another funder
+TST,not_fwf,0,evaluated by FWF for another funder

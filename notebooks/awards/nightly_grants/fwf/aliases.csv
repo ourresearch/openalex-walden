@@ -1,0 +1,7 @@
+word,pattern,scheme,on,source
+SFB,SFB,F,1,FWF guide: SFB for F
+START,START,Y,1,FWF guide: START for STA or Y
+START,START,STA,1,FWF guide: START for STA or Y
+DOC.fund,DOC[ .-]?FUNDS?,DOC,1,FWF guide: DOC.fund or DocFund for DOC
+ESPRIT,ESPRIT,ESP,1,FWF guide: ESPRIT for ESP
+DK,DK,W,0,"not in FWF guide: Doktoratskolleg, the older name of the doctoral programmes (W); off until Rohan says yes"

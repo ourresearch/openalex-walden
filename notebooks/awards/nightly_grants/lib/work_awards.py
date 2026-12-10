@@ -10,6 +10,7 @@ import award_relations
 import list_legs
 import nih_fold
 import funder_moved
+import fwf_ids
 import grant_doi
 from stable_award_ids import generic_sql
 
@@ -42,8 +43,9 @@ def leg_sql():
 
 
 def observations_sql(c,r):
-    """Every paper's grant numbers, test members' works out; a bare DOI prefix is no grant number (grant_doi.py rule 2)."""
-    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')
+    """Every paper's grant numbers, test members' works out; a bare DOI prefix is no grant number (grant_doi.py rule 2), nor is a
+    number on a scheme FWF doesn't fund (fwf_ids.py rule 1)."""
+    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')
     return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
             +(f" WHERE TRUE{kn}" if kn else ''))
 

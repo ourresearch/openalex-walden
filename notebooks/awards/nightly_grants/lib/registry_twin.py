@@ -34,6 +34,7 @@ redirect (decision 4, 19 Nov; grant_doi.py rule 3).
 """
 import award_relations
 import award_source_rank
+import fwf_ids
 import grant_doi
 import list_legs
 from stable_award_ids import literal, norm_doi_sql
@@ -136,7 +137,7 @@ def doi_twins(c, manifest):
     c.artifact('dt_sides', f"""WITH best AS (SELECT stable_id,min(source_rank) best FROM {r}bindings GROUP BY stable_id)
       SELECT DISTINCT 'L' side,b.stable_id,b.source_record_id doi FROM {r}bindings b JOIN best x USING(stable_id)
         WHERE b.source_rank=2 AND x.best=2 AND b.source_record_id IS NOT NULL
-      UNION SELECT DISTINCT 'T',b.stable_id,{ndoi} FROM {r}bindings b WHERE b.source_rank=1 AND {ndoi} IS NOT NULL{grant_doi.aggregator_sides(c, r, 'best')}""")
+      UNION SELECT DISTINCT 'T',b.stable_id,{ndoi} FROM {r}bindings b WHERE b.source_rank=1 AND {ndoi} IS NOT NULL{grant_doi.aggregator_sides(c, r, 'best')}{fwf_ids.twin_sides(c, r)}""")
     c.artifact('dt_candidates', f"""SELECT l.stable_id loser_id,t.stable_id target_id,l.doi FROM {r}dt_sides l
       JOIN {r}dt_sides t ON t.side='T' AND t.doi=l.doi AND t.stable_id<>l.stable_id
       JOIN {r}ownership_plan a ON a.stable_id=l.stable_id JOIN {r}ownership_plan b ON b.stable_id=t.stable_id

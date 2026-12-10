@@ -15,6 +15,7 @@ PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWI
 import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefixes are no grant (grant_doi.py)
+import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes out, FWF's spellings fold (fwf_ids.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
@@ -126,7 +127,8 @@ def prepare(c):
         c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
-    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x')); bare_raw=(' WHERE TRUE'+kn) if kn else ''   # rule 2
+    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x'))+fwf_ids.keep_number(c,'x.funder_award_id','x.funder_id')   # grant_doi rule 2, fwf_ids rule 1
+    bare_raw=(' WHERE TRUE'+kn) if kn else ''
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
@@ -337,16 +339,21 @@ def plan(c):
     doi_case=" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND coalesce(dr.n,0)=1 THEN dr.target_id" if route else ''
     doi_col=",coalesce(dr.n,0) doi_targets" if route else ''
     doi_join=" LEFT JOIN doi dr USING(observation_key)" if route else ''
+    fwf=fwf_ids.route(c,'shells',nih_fold.unpinned(c,'resolved_observations'))   # fwf_ids rule 2: FWF's spellings, last route
+    fwf_cte=f",\n      fwf AS ({fwf})" if fwf else ''
+    fwf_case=(" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+" AND coalesce(fr.n,0)=1 THEN fr.target_id") if fwf else ''
+    fwf_col=",coalesce(fr.n,0) fwf_targets" if fwf else ''
+    fwf_join=" LEFT JOIN fwf fr USING(observation_key)" if fwf else ''
     c.artifact('shell_targets',f"""WITH direct AS (SELECT DISTINCT stable_id,funder_id,nk,sk FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE is_direct),
       shells AS (SELECT * FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE NOT is_direct),
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
         JOIN direct d ON s.funder_id=d.funder_id AND s.nk=d.nk WHERE s.nk IS NOT NULL GROUP BY s.observation_key),
       sharp AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
-        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}
+        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}{fwf_cte}
       SELECT s.observation_key,s.stable_id shell_id,
-        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case} END proposed_target,
-        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}
-      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}""")
+        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case}{fwf_case} END proposed_target,
+        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}{fwf_col}
+      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}{fwf_join}""")
     c.artifact('retirements_rule_proposed',f"""SELECT s.shell_id old_id,min(s.proposed_target) canonical_id
       FROM {r}shell_targets s JOIN {r}entities_allocated e ON e.stable_id=s.shell_id
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
