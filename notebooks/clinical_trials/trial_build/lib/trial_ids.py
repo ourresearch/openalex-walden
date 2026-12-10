@@ -65,7 +65,8 @@ def _zero(spark, name, sql):
 def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     """bootstrap_registry + bootstrap_max lift that one registry's new-trial fuse for its first mint only: refused
     when the registry already has trials, so a parameter left on fails loud the next night. No other fuse moves."""
-    if not re.fullmatch(r"[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]*", S) or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id):
+    if (not re.fullmatch(r"[A-Za-z0-9_]+\.[A-Za-z0-9_]+\.[A-Za-z0-9_]*", S) or not re.fullmatch(r"[A-Za-z0-9_-]+", run_id)
+            or not re.fullmatch(r"[a-z0-9_]*", bootstrap_registry)):
         raise ValueError(f"bad schema prefix or run id: {S!r} {run_id!r}")
     for stmt in DDL.format(S=S, first=FIRST_ID).split(";"):
         if stmt.strip():
@@ -86,11 +87,13 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     per_reg = spark.sql(f"""SELECT n.registry, count(*) new, coalesce(max(k.trials), 0) trials FROM {NEW} n
       LEFT JOIN (SELECT registry, count(*) trials FROM {S}trial_keys GROUP BY 1) k USING (registry) GROUP BY 1""").collect()
     boot_note = ""
+    if bootstrap_registry and int(bootstrap_max) > 0:  # a parameter left on fails loud, new registrations or not
+        had = _one(spark, f"SELECT count(*) n FROM {S}trial_keys WHERE registry = '{bootstrap_registry}'").n
+        if had:
+            raise RuntimeError(f"BOOTSTRAP_REFUSED: {bootstrap_registry} already has {had} trials; clear bootstrap_registry")
     for r in per_reg:
         fuse = max(STEADY_FLOOR, int(0.01 * r.trials))
         if r.registry == bootstrap_registry and int(bootstrap_max) > 0:
-            if r.trials:
-                raise RuntimeError(f"BOOTSTRAP_REFUSED: {r.registry} already has {r.trials} trials; clear bootstrap_registry")
             fuse = int(bootstrap_max)
             boot_note = f" (bootstrap of {r.registry}, max {bootstrap_max})"
         if r.new > fuse:
