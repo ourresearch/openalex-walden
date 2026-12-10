@@ -41,14 +41,14 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     if pending_nested:
         print(f"gold: nested paths whose step hasn't run (served empty, as processed-no-match): {pending_nested}")
 
-    # 1. one record per ACTIVE trial, typed by the contract, R ID filled in
+    # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), typed, R ID filled in
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_src AS
-      SELECT e.stable_id id, e.created_at, r.registration_id,
+      SELECT m.stable_id id, e.created_at, r.registration_id,
         from_json(r.record, '{ddl.replace("'", "''")}', map('mode', 'FAILFAST')) rec
-      FROM {S}trial_entities e
-      JOIN {S}trial_keys k ON k.stable_id = e.stable_id AND k.role = 'FOUNDING'
-      JOIN {S}registrations r ON r.registry = k.registry AND r.registration_number = k.registration_number
-      WHERE e.status = 'ACTIVE' AND r.in_entity AND r.source_removed_at IS NULL""")
+      FROM {S}trial_members m
+      JOIN {S}trial_entities e ON e.stable_id = m.stable_id
+      JOIN {S}registrations r ON r.registry = m.registry AND r.registration_number = m.registration_number
+      WHERE m.role = 'FOUNDING'""")  # day one a trial is its founding registration; grouping renders members together
     url = "concat('https://openalex.org/R', CAST(id AS STRING))"
     cols = ",\n        ".join(
         f"map_concat(map('openalex', {url}), map_filter(rec.`ids`, (k, v) -> k <> 'openalex')) `ids`" if n == "ids"
