@@ -16,7 +16,7 @@ import subprocess
 import time
 
 HERE = os.path.dirname(__file__)
-NAMES = ("_PG_ITEM", "_PG_RANGE", "_PG_COMPOUND", "page_range_sql")
+NAMES = ("_PG_ITEM", "_PG_RANGE", "_PG_COMPOUND", "_PG_PREFIXED_PAIR", "_PG_PREFIXED_ONE", "_PG_ROMAN", "page_range_sql")
 WAREHOUSE = os.environ.get("DATABRICKS_SQL_WAREHOUSE_ID", "ab72acf2b2d1ef92")
 
 
@@ -95,6 +95,30 @@ CASES = [
     ("412, 414", "412", "414"),
     ("204-209,319", "204", "319"),
     ("1-10 CONTD", "1", "10"),
+    # oxjob #3239: a letter prefix joined by a hyphen is part of the page; a lone one states no end (#2859's "201-")
+    ("S-418", "S-418", None),                         # W2802474975 / 10.1016/s0016-5085(18)31673-1 (served S / 418)
+    ("S-57-S-58", "S-57", "S-58"),                    # W2025625413 / 10.1016/s0016-5085(14)60200-6
+    ("B-142-B-167", "B-142", "B-167"),                # W2071688927 / 10.1287/mnsc.13.4.b142
+    ("A-408", "A-408", None),                         # W1970801788 / 10.1097/00000542-200009001-00408
+    ("e-76718", "e-76718", None),                     # W2965374314 / 10.4220/sykepleiens.2019.76718
+    ("s-0036-1583135-s-0036-1583135", "s-0036-1583135", "s-0036-1583135"),  # W2522694973 / 10.1055/s-0036-1583135
+    ("P-T-363-P-T-363", "P-T-363", "P-T-363"),        # W2327535527 / 10.1111/j.1538-7836.2007.tb02120.x
+    ("SYM-W-49-SYM-W-73", "SYM-W-49", "SYM-W-73"),
+    ("C-1-1-C-1-161", "C-1-1", "C-1-161"),
+    ("II-1-II-1", "II-1", "II-1"),                    # a roman prefix on both sides is still a prefix
+    ("s-97-S-99", "s-97", "S-99"),
+    ("Cover-2", "Cover-2", None),
+    ("C-851", "C-851", None),
+    ("LB-001", "LB-001", None),
+    # roman numeral prefixes keep the old split: front matter running into the text, or a part number
+    ("x-48", "x", "48"),                              # 10.1093/acprof:oso/9780198184904.003.0001, an introduction
+    ("xxxviii-69", "xxxviii", "69"),
+    ("II-461", "II", "461"),
+    ("xlv-12", "xlv", "12"),
+    # different prefixes on the two sides, or shapes left as they were
+    ("P-1-A-114", "P", "1"),
+    ("bcr-2012-006186", "bcr", "2012"),
+    ("A-10,A-11", "A", "10,A"),
     ("", "", ""),
     (None, None, None),
 ]

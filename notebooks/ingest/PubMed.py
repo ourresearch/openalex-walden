@@ -305,6 +305,14 @@ PUBMED_DATE_FALLBACK_SQL = medline_date_fallback_sql(
 _PG_ITEM = "^[A-Za-z]*[0-9]+(-[A-Za-z]*[0-9]+)?$"
 _PG_RANGE = "^([A-Za-z]*)([0-9]+)-([A-Za-z]*)([0-9]+)$"
 _PG_COMPOUND = "^([A-Za-z]*[0-9]+-[0-9]+)-([A-Za-z]*[0-9]+-[0-9]+)$"
+# oxjob #3239: a page token whose letter prefix is joined by a hyphen ("S-418", "B-142", "P-T-363", Thieme's
+# "s-0036-1583135") was split at that hyphen: first_page "S", last_page "418" (~94K Crossref works). Two such tokens with
+# the same prefix are a range ("S-57-S-58" is S-57 to S-58); a lone token is one start page with no stated end (Jason,
+# 4 Dec 2026, #2859: "201-"), unless its prefix is a roman numeral ("x-48", "II-461": front matter running into the
+# text, or a part number) and keeps the old split. Only strings that nothing above reads change.
+_PG_PREFIXED_PAIR = "^((?:[A-Za-z]+-)+[0-9]+(?:-[0-9]+)?)-((?:[A-Za-z]+-)+[0-9]+(?:-[0-9]+)?)$"
+_PG_PREFIXED_ONE = "^([A-Za-z]+)-[0-9]+$"
+_PG_ROMAN = "(?i)^(xl|l?x{0,3})(ix|iv|v?i{0,3})$"
 
 
 def page_range_sql(page):
@@ -326,9 +334,15 @@ def page_range_sql(page):
     compound = (f"CASE WHEN pg_s RLIKE '{_PG_COMPOUND}' THEN named_struct("
                 f"'first_page', regexp_extract(pg_s, '{_PG_COMPOUND}', 1), "
                 f"'last_page', regexp_extract(pg_s, '{_PG_COMPOUND}', 2)) END")
+    pair = [f"regexp_extract(pg_s, '{_PG_PREFIXED_PAIR}', {i})" for i in (1, 2)]
+    prefix = [f"lower(regexp_extract({x}, '^((?:[A-Za-z]+-)+)', 1))" for x in pair]
+    prefixed = (f"CASE WHEN pg_s RLIKE '{_PG_PREFIXED_PAIR}' AND {prefix[0]} = {prefix[1]} THEN named_struct("
+                f"'first_page', {pair[0]}, 'last_page', {pair[1]}) "
+                f"WHEN pg_s RLIKE '{_PG_PREFIXED_ONE}' AND regexp_extract(pg_s, '{_PG_PREFIXED_ONE}', 1) NOT RLIKE '{_PG_ROMAN}' "
+                f"THEN named_struct('first_page', pg_s, 'last_page', CAST(NULL AS STRING)) END")
     old_first = f"get(split({page}, '-'), 0)"
     old = f"named_struct('first_page', {old_first}, 'last_page', coalesce(get(split({page}, '-'), 1), {old_first}))"
-    return f"get(transform(array(trim({page})), pg_s -> coalesce({compound}, {read}, {old})), 0)"
+    return f"get(transform(array(trim({page})), pg_s -> coalesce({compound}, {read}, {prefixed}, {old})), 0)"
 
 
 PUBMED_PAGES_SQL = page_range_sql("MedlineCitation.Article.Pagination.MedlinePgn")
