@@ -1,11 +1,16 @@
 """Parse one ISRCTN record (the bronze `raw` XML) into the clinical-trials contract shape (oxjob #3265).
 
-render(raw) -> dict | None: the trial record built from this one registration, as the ClinicalTrials.gov parser
-builds it from one study (id R_TBD, every match field null, links empty; the build mints, matches, groups and links).
-extras(raw) -> dict: silver-only facts other lanes use (secondary numbers, typed publication links, grant codes,
+render(raw, m) -> dict | None: the trial record built from this one registration, as the ClinicalTrials.gov parser
+builds it from one study (id R_TBD, links empty; the build mints, matches, groups and links). `m` is the build's
+match rows, the same shape the ClinicalTrials.gov renderer takes (sponsors / sites / investigators by printed name,
+ids, extra_registrations, works lists, awards, funders, ...), so `ctgov_parse.matches` builds it for both.
+parse(raw) -> (study, record, slots): the silver build's interface, as `ctgov_parse.parse`: study is the record's
+XML after the fetch's allowlist (isrctn_harvest.clean) runs again, so nothing outside it reaches silver.
+slots(study) -> dict: silver's typed facts for the matching and link lanes, in `silver.SLOTS_SCHEMA`'s shape.
+extras(raw) -> dict: further facts other lanes use (secondary numbers, typed publication links, grant codes,
 funders with Crossref funder IDs, sponsor ROR IDs, contacts' ORCIDs).
 
-Self-contained (stdlib only) so the silver build can import it by path.
+Stdlib only, so it runs in a Spark UDF; the silver build bundles this file with isrctn_harvest.py.
 
 What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials schema, oxjob #3244):
 - Facts only. ISRCTN's terms (https://www.isrctn.com/page/terms) put the plain English summary, study objectives,
@@ -29,6 +34,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 N = "{http://www.67bricks.com/isrctn}"
+PARSER_VERSION = "isrctn-1"   # bump when a change moves any parsed value
 CARRY_INTERVENTIONS = True
 
 PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["phase-2"], "Phase III": ["phase-3"],
@@ -305,7 +311,8 @@ def _secondary(t):
     return [(v, ty) for v, ty in pairs if v]
 
 
-def _investigators(contacts, sponsor_names):
+def _investigators(contacts, sponsor_names, m=None):
+    m = m or {}
     out = []
     for c in contacts:
         if (c.findtext(N + "privacy") or "").strip() != "Public":
@@ -316,11 +323,15 @@ def _investigators(contacts, sponsor_names):
         name = person_name(txt(c, "forename"), txt(c, "surname"))
         if not roles or not name or name.lower() in sponsor_names:
             continue  # public contacts only (administrators), or an organization named as a contact
-        out.append({"author": {"id": None, "display_name": name, "type": None, "orcid": None, "observed_orcids": []},
-                    "institutions": [], "countries": [],
+        mm = (m.get("investigators") or {}).get(name) or {}
+        insts = mm.get("institutions", [])
+        out.append({"author": mm.get("author") or {"id": None, "display_name": name, "type": None, "orcid": None,
+                                                   "observed_orcids": []},
+                    "institutions": insts,
+                    "countries": sorted({i["country_code"] for i in insts if i.get("country_code")}),
                     "contributor_roles": [vocab("contributor-roles", r, ROLE_NAME[r]) for r in roles],
                     "raw_author_name": name, "raw_affiliation_strings": [], "raw_orcid": orcid(txt(c, "orcid")),
-                    "affiliations": []})
+                    "affiliations": []})   # ISRCTN gives a contact's address, never an affiliation
     return out
 
 
@@ -355,11 +366,13 @@ def _eligibility(p):
             "minimum_age_years": amin, "maximum_age_years": amax, "raw_minimum_age": rmin, "raw_maximum_age": rmax}
 
 
-def render(raw, today=None):
+def render(raw, m=None, today=None):
     """The trial record for one ISRCTN registration (contract shape), or None for a record the entity leaves out.
 
+    `m`: the build's match rows (see the module docstring); none gives the registration alone.
     `today` (a date, default today in UTC) fixes the day the status is read for; tests pass one.
     """
+    m = m or {}
     today = today or dt.datetime.now(dt.timezone.utc).date()
     root, t, num, contacts, sponsors, _funders = _parse(raw)
     if t.get("isPublished") == "false":
@@ -412,19 +425,21 @@ def render(raw, today=None):
     def org(s):
         name = txt(s, "organisation")
         cc = COUNTRY.get(txt(s, "contactDetails/country"))
-        return {"institution": unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc),
-                "raw_institution_name": name} if name else None
+        inst = (m.get("sponsors") or {}).get(name) or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc)
+        return {"institution": inst, "raw_institution_name": name} if name else None
     orgs = [o for o in (org(s) for s in sponsors) if o]
     lead_sponsor, collaborators = (orgs[0] if orgs else None), orgs[1:]
-    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs})
+    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs}, m)
 
     sites = []
     for c in all_of(t, "participants/trialCentres/trialCentre"):
         name, cc = txt(c, "name"), COUNTRY.get(txt(c, "country"))
-        sites.append({"institution": unmatched_institution(name, None, cc) if name else None,
+        inst = ((m.get("sites") or {}).get(name) or unmatched_institution(name, None, cc)) if name else None
+        sites.append({"institution": inst,
                       "raw_institution_name": name, "city": txt(c, "city"), "country_code": cc})
     countries = sorted({COUNTRY[x.text.strip()] for x in all_of(t, "participants/recruitmentCountries/country")
-                        if x.text and x.text.strip() in COUNTRY} | {s["country_code"] for s in sites if s["country_code"]})
+                        if x.text and x.text.strip() in COUNTRY} | {s["country_code"] for s in sites if s["country_code"]}
+                       | set(m.get("extra_countries", [])))
 
     interventions, seen = [], set()
     for i in interventions_el if CARRY_INTERVENTIONS else []:
@@ -445,22 +460,55 @@ def render(raw, today=None):
                start_date=sd_, start_date_precision="day" if sd_ else None, start_date_is_estimated=se_,
                completion_date=cd_, completion_date_precision="day" if cd_ else None,
                enrollment=enrollment, enrollment_is_estimated=enr_est, results_posted_date=rp_, last_updated_date=lu_)
-    ids = {"openalex": "https://openalex.org/R_TBD"}
-    if doi:
-        ids["doi"] = doi
-    ids["isrctn"] = num
+    regs = [reg] + sorted(({**{k: None for k in REG_KEYS}, **r} for r in m.get("extra_registrations", [])),
+                          key=lambda r: (r.get("registration_date") or "9999", r["id"]))
+    ids = {"openalex": m.get("id", "https://openalex.org/R_TBD"), "isrctn": num}
     ids.update({k: v for k, v in registry_ids(_secondary(t)).items() if k != "isrctn" or v == num})
+    ids.update(m.get("ids", {}))
+    # The trial's DOI: the primary registration's, else the earliest other registration's that has one.
+    tdoi = next((r["doi"] for r in regs if r.get("doi")), None)
+    if tdoi:  # works order: openalex, then doi
+        ids = {"openalex": ids["openalex"], "doi": tdoi, **{k: v for k, v in ids.items() if k not in ("openalex", "doi")}}
+    first_reg = min((r["registration_date"] for r in regs if r.get("registration_date")), default=None)
+    first_results = min((r["results_posted_date"] for r in regs if r.get("results_posted_date")), default=None)
+    shown = {_norm(title), _norm(sci)}
+    alt = list(m.get("alternate_titles", []))
+    for r in regs[1:]:
+        at = r.get("display_name")
+        na = _norm(at)
+        if at and not any(na.startswith(x) or x.startswith(na) for x in shown | {_norm(a) for a in alt} if x):
+            alt.append(at)
+
+    institutions = {}
+
+    def add_inst(inst, role):
+        if inst and inst.get("id"):
+            e = institutions.setdefault(inst["id"], dict(inst, roles=[]))
+            if role not in e["roles"]:
+                e["roles"].append(role)
+    if lead_sponsor:
+        add_inst(lead_sponsor["institution"], "lead-sponsor")
+    for c in collaborators:
+        add_inst(c["institution"], "collaborator")
+    for inv in investigators:
+        for i in inv["institutions"]:
+            add_inst(i, "investigator")
+    for s in sites:  # last, so a list view that caps institutions at 100 drops only site-only ones
+        add_inst(s["institution"], "site")
+    by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
+    rw, pw, gw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "registration_works",
+                                                       "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
     return {
         "id": ids["openalex"],
-        "doi": doi,
+        "doi": tdoi,
         "registration_number": num,
         "display_name": clean_title(title),
         "scientific_title": clean_title(sci),
-        "acronym": txt(desc, "acronym"),
-        "alternate_titles": [],
-        "registration_year": y(reg_date),
-        "registration_date": reg_date,
+        "acronym": txt(desc, "acronym") or m.get("acronym"),
+        "alternate_titles": alt,
+        "registration_year": y(first_reg),
+        "registration_date": first_reg,
         "ids": ids,
         "primary_registration": reg,
         "study_designs": sd,
@@ -474,7 +522,7 @@ def render(raw, today=None):
         "primary_completion_date_precision": None, "primary_completion_date_is_estimated": None,
         "completion_year": y(cd_), "completion_date": cd_, "completion_date_precision": reg["completion_date_precision"],
         "completion_date_is_estimated": None,
-        "results_posted_year": y(rp_), "results_posted_date": rp_,
+        "results_posted_year": y(first_results), "results_posted_date": first_results,
         "enrollment": enrollment,
         "enrollment_is_estimated": enr_est,
         "investigators_count": len(investigators),
@@ -483,10 +531,10 @@ def render(raw, today=None):
         "collaborators": collaborators,
         "sites_count": len(sites),
         "sites": sites,
-        "institutions": [],
+        "institutions": list(institutions.values()),
         "countries": countries,
         "countries_distinct_count": len(countries),
-        "institutions_distinct_count": 0,
+        "institutions_distinct_count": len(institutions),
         "conditions": [c for c in (txt(x, "description") for x in all_of(t, "conditions/condition")) if c],
         "interventions": interventions,
         "arms": [],
@@ -497,21 +545,81 @@ def render(raw, today=None):
         "other_outcomes_count": 0,
         "other_outcomes": [],
         "eligibility": _eligibility(p),
-        "cited_by_count": 0,
+        "cited_by_count": m.get("cited_by_count", 0),
         "primary_topic": None, "topics": [], "keywords": [],
         "mesh": [],
-        "registrations_count": 1,
-        "registrations": [reg],
+        "registrations_count": len(regs),
+        "registrations": regs,
         "sustainable_development_goals": [],
-        "awards": [],
-        "funders": [],
-        "results_works_count": 0, "results_works": [],
-        "protocol_works_count": 0, "protocol_works": [],
-        "registration_works_count": 0, "registration_works": [],
-        "referenced_works_count": 0, "referenced_works": [],
-        "counts_by_year": [],
+        "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
+        "funders": sorted(m.get("funders", []), key=lambda f: f["id"]),
+        "results_works_count": len(rw), "results_works": rw,
+        "protocol_works_count": len(pw), "protocol_works": pw,
+        "registration_works_count": len(gw), "registration_works": gw,
+        "referenced_works_count": len(refw), "referenced_works": refw,
+        "counts_by_year": m.get("counts_by_year", []),
         "updated_date": "2027-01-15T03:00:00",
         "created_date": "2027-01-15",
+    }
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+
+
+def parse(raw_text, m=None, today=None):
+    """One bronze row's raw XML to (study, record or None, slots), as ctgov_parse.parse: the silver build's interface.
+    The study is the record after the fetch's allowlist runs again (fail closed on anything new)."""
+    import isrctn_harvest   # beside this file, here and on Spark workers (silver bundles both)
+    study = ET.tostring(isrctn_harvest.clean(ET.fromstring(raw_text)), encoding="unicode")
+    return study, render(study, m, today=today), slots(study)
+
+
+def slots(study):
+    """Silver's typed facts for the matching and link lanes (silver.SLOTS_SCHEMA), positions as ISRCTN prints them.
+    record_index: the item's place in the rendered record's list (None when the record leaves it out)."""
+    root, t, num, contacts, sponsors, _funders = _parse(study)
+    named = [s for s in sponsors if txt(s, "organisation")]
+    lead = named[0] if named else None
+    sponsor_names = {txt(s, "organisation").lower() for s in named}
+    officials, kept = [], 0
+    for i, c in enumerate(contacts):
+        roles = [x.text.strip() for x in all_of(c, "contactTypes/contactType") if x.text and x.text.strip() in ROLE]
+        name = person_name(txt(c, "forename"), txt(c, "surname"))
+        keep = (txt(c, "privacy") == "Public" and bool(roles) and bool(name) and name.lower() not in sponsor_names)
+        if not name or txt(c, "privacy") != "Public":
+            continue   # a contact ISRCTN keeps private never reaches silver
+        officials.append({"position": i, "raw_author_name": name, "role": ", ".join(sorted(set(roles))) or None,
+                          "affiliation": None, "record_index": kept if keep else None})
+        kept += keep
+    sites = []
+    for i, c in enumerate(all_of(t, "participants/trialCentres/trialCentre")):
+        sites.append({"position": i, "raw_institution_name": txt(c, "name"), "city": txt(c, "city"),
+                      "state": txt(c, "state"), "zip": None, "country": txt(c, "country"),
+                      "country_code": COUNTRY.get(txt(c, "country")), "lat": None, "lon": None,
+                      "recruitment_status": None})
+    secondary = []
+    for v, ty in _secondary(t):
+        got = registry_ids([(v, ty)]) if not GRANT_TYPE.search(ty or "") else {}
+        k, n = next(iter(got.items())) if got else (None, None)
+        secondary.append({"id": v, "type": ty, "domain": None, "link": None, "registry": k, "number": n})
+    refs = []
+    for o in all_of(t, "outputs/output"):
+        link = o.find(N + "externalLink")
+        pmid, doi = _link(link.get("url")) if link is not None and link.get("url") else (None, None)
+        if pmid or doi:
+            refs.append({"pmid": pmid, "doi": doi, "type": o.get("outputType"), "citation": None})
+    return {
+        "study_type": txt(t, "trialDesign/primaryStudyDesign"),
+        "lead_sponsor": ({"raw_institution_name": txt(lead, "organisation"), "class": txt(lead, "sponsorType")}
+                         if lead is not None else None),
+        "collaborators": [{"position": i, "raw_institution_name": txt(s, "organisation"), "class": txt(s, "sponsorType"),
+                           "record_index": i - 1} for i, s in enumerate(named) if i > 0],
+        "officials": officials,
+        "sites": sites,
+        "secondary_ids": secondary,
+        "references": refs,
+        "has_results": any(o.get("outputType") == "basicresults" for o in all_of(t, "outputs/output")),   # as results_posted_date
     }
 
 
