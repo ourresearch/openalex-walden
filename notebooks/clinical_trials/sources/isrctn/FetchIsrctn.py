@@ -107,7 +107,9 @@ finally:
 # push it a little over; anything short means a window was missed, and the run ends here without a manifest).
 # An incremental run can only gain records while it runs (an edit moves a record into its range), so it must hold
 # at least what ISRCTN counted; its manifest leaves expected_records null, since the count moves with edits.
-if mode == "full" and not (expected <= n <= expected * 1.005 + 5):
+# Records can also leave ISRCTN during the run, so the bounds take ISRCTN's count at both ends.
+expected_end = h.count("lastEdited GE 1900-01-01T00:00:00") if mode == "full" else expected
+if mode == "full" and not (min(expected, expected_end) <= n <= max(expected, expected_end) * 1.005 + 5):
     raise RuntimeError(f"full run harvested {n} records, ISRCTN counted {expected}: no manifest written")
 if mode == "incremental" and n < expected:
     raise RuntimeError(f"incremental run harvested {n} records, ISRCTN counted {expected}: no manifest written")

@@ -23,6 +23,7 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
   public-only contacts (trial administrators) are left out. Their ORCID goes to `raw_orcid`, never `author.orcid`.
 """
 import datetime as dt
+import math
 import re
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -200,6 +201,8 @@ def years(value, unit):
         v = float(value) / AGE_DIV[unit]
     except ValueError:
         return None
+    if not math.isfinite(v) or v < 0:
+        return None
     return int(v) if v == int(v) else round(v, 4)
 
 
@@ -229,13 +232,16 @@ def clean_title(t):
     return t[:-1].rstrip() if t.endswith(".") and not t.endswith("..") else t
 
 
-def registry_ids(candidates):
-    """{registry key: number} from (value, number type) pairs: the first number of each registry wins."""
+def registry_ids(candidates, every=False):
+    """{registry key: number} from (value, number type) pairs: the first number of each registry wins.
+    every=True: {registry key: [every distinct number, in order]}, for grouping (a second number is a conflict)."""
     out = {}
     for value, ntype in candidates:
         if GRANT_TYPE.search(ntype or ""):
             continue   # a grant code shaped like a registry number isn't one
         raw = (value or "").strip().replace(" ", "")
+        if (ntype or "").lower() == "ctis" and raw.upper().startswith("CTIS"):
+            raw = raw[4:].lstrip(":#-")
         for key, rx in REGISTRY_ID:
             m = rx.match(raw)
             if not m:
@@ -246,7 +252,12 @@ def registry_ids(candidates):
                 k = "ctis"
             if k == "ctis" and v.count("-") == 2:
                 v += "-00"  # the full EU CT number, as CTIS and papers print it
-            out.setdefault(k, v)
+            if every:
+                out.setdefault(k, [])
+                if v not in out[k]:
+                    out[k].append(v)
+            else:
+                out.setdefault(k, v)
             break
     return out
 
@@ -320,7 +331,10 @@ def _eligibility(p):
     female = {"All": True, "Both": True, "Female": True, "Male": False}.get(sex)
     male = {"All": True, "Both": True, "Female": False, "Male": True}.get(sex)
     lo_el, hi_el = p.find(N + "lowerAgeLimit"), p.find(N + "upperAgeLimit")
-    raw = lambda e: f"{e.get('value')} {e.get('unit')}" if e is not None and e.get("value") else None  # noqa: E731
+    def raw(e):
+        v = (e.get("value") or "").strip() if e is not None else ""
+        u = (e.get("unit") or "").strip() if e is not None else ""
+        return None if v in ("", "-") else (f"{v} {u}" if u else v)
     amin = years(lo_el.get("value"), lo_el.get("unit")) if lo_el is not None else None
     amax = years(hi_el.get("value"), hi_el.get("unit")) if hi_el is not None else None
     rmin, rmax = raw(lo_el), raw(hi_el)
@@ -330,7 +344,7 @@ def _eligibility(p):
 
     if parsed:
         groups = [lo < b and hi >= a for a, b in ((0, 18), (18, 65), (65, 999))]
-    elif not stated:   # no limits given: ISRCTN's age range, where it names the groups (Mixed, Other: unknown)
+    elif amin is None and amax is None:   # no usable limit: ISRCTN's age range   # no limits given: ISRCTN's age range, where it names the groups (Mixed, Other: unknown)
         groups = AGE_RANGE.get(txt(p, "ageRange"), [None, None, None])
     else:
         groups = [None, None, None]
@@ -361,7 +375,7 @@ def render(raw, today=None):
             randomized = allocation.startswith("randomi")
         else:
             randomized = bool(re.search(r"\brandomi", secondary_design)) and not re.search(
-                r"\b(?:non|quasi|pseudo)[-\s]?randomi", secondary_design)
+                r"\b(?:non|quasi|pseudo)[-\s]?randomi|\bnot\s+randomi", secondary_design)
         if randomized:
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
@@ -507,15 +521,15 @@ def _link(url):
     host = (urllib.parse.urlparse(u).hostname or "").lower()
     pm = None
     if host == "ncbi.nlm.nih.gov" or host.endswith(".ncbi.nlm.nih.gov"):
-        pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|/pubmed/|[?&]term=)(\d{1,9})\b", u)
-    d = re.search(r"\b(10\.\d{4,9}/[^\s?#]+)", u)
+        pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|/pubmed/)(\d{1,9})(?:[/?#]|$)|[?&]term=(\d{5,9})(?:$|[&#\[])", u)
+    d = re.search(r"(?<![0-9.])(10\.\d{4,9}/[^\s?#]+)", u)
     doi = None
     if d:
         doi = d.group(1).rstrip("/.,;")
         while doi.endswith(")") and doi.count(")") > doi.count("("):   # a wrapper's ")", not the DOI's own
             doi = doi[:-1].rstrip("/.,;")
         doi = re.sub(r"/(?:full|abstract|pdf|epdf|fulltext|html)$", "", doi, flags=re.I).lower()
-    return (pm.group(1) if pm else None), doi
+    return (pm.group(1) or pm.group(2) if pm else None), doi
 
 
 def extras(raw):
@@ -535,6 +549,7 @@ def extras(raw):
     return {
         "secondary_ids": secondary,
         "registry_ids": registry_ids(_secondary(t)),
+        "registry_ids_all": registry_ids(_secondary(t), every=True),
         "grant_ids": [s for s in secondary if GRANT_TYPE.search(s["type"] or "")],
         "references": refs,
         "publication_stage": txt(t, "results/publicationStage"),

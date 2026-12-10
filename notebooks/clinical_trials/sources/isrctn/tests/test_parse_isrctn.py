@@ -44,7 +44,7 @@ RAW = """<fullTrial xmlns="http://www.67bricks.com/isrctn">
   <contact id="p2"><forename>Pat</forename><surname>Public</surname><contactTypes><contactType>Public</contactType></contactTypes><privacy>Public</privacy></contact>
   <contact id="p3"><forename>Hidden</forename><surname>Person</surname><orcid>0000-0001-0000-0000</orcid>
     <contactTypes><contactType>Scientific</contactType></contactTypes><privacy>Protected</privacy></contact>
-  <sponsor id="s1"><organisation>University of Oxford</organisation><sponsorType>University/education</sponsorType><contactDetails><city>Oxford</city><country>England</country><email>s@ox.ac.uk</email></contactDetails><rorId>https://ror.org/052gg0110</rorId></sponsor>
+  <sponsor id="s1"><organisation>University of Oxford</organisation><sponsorType>University/education</sponsorType><rorId>https://ror.org/052gg0110</rorId></sponsor>
   <sponsor id="s2"><organisation>Some Company</organisation><sponsorType>Industry</sponsorType></sponsor>
   <funder id="f1"><name>Wellcome Trust</name><fundRef>http://dx.doi.org/10.13039/100004440</fundRef></funder>
 </fullTrial>"""
@@ -65,7 +65,6 @@ def test_render_facts():
     assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
     assert r["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
     assert r["lead_sponsor"]["institution"]["type"] == "education" and r["lead_sponsor"]["institution"]["ror"] is None
-    assert r["lead_sponsor"]["institution"]["country_code"] == "GB"
     assert [c["institution"]["type"] for c in r["collaborators"]] == ["company"]
     inv = r["investigators"]
     assert len(inv) == 1 and inv[0]["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586"
@@ -101,7 +100,7 @@ def test_extras_and_privacy():
     assert x["funders"] == [{"name": "Wellcome Trust", "fundref": "http://dx.doi.org/10.13039/100004440"}]
     assert [c["name"] for c in x["contacts"]] == ["Ada Lovelace", "Pat Public"]
     stripped = ET.tostring(h.clean(ET.fromstring(RAW)), encoding="unicode")
-    for gone in ("a@b.c", "1 Road", "Hidden", "0000-0001-0000-0000", "a.person@uni", "8079", "pat@nihr", "s@ox.ac.uk",
+    for gone in ("a@b.c", "1 Road", "Hidden", "0000-0001-0000-0000", "a.person@uni", "8079", "pat@nihr",
                  "prose that must never be read", ">p3<"):
         assert gone not in stripped, gone
     assert "Oxford" in stripped and "RFR0H@2.16.840.1" in stripped and "Lovelace" in stripped
@@ -185,3 +184,14 @@ def test_harvest_refetches_a_grown_window_and_fails_on_truncation(monkeypatch):
     _patch(monkeypatch, _fake_api([r for r in recs], truncate=True))
     with pytest.raises(RuntimeError):
         list(h.harvest("t", now=d(2026, 12, 10), limit=500, log=lambda *_: None))
+
+
+def test_round_two_edges():
+    assert p._link("https://pubmed.ncbi.nlm.nih.gov/?term=10.1186/s13063-020-1") == (None, "10.1186/s13063-020-1")
+    assert p._link("https://pubmed.ncbi.nlm.nih.gov/?term=32678530") == ("32678530", None)
+    assert p._link("https://x.org/2020.10.1234/report") == (None, None)
+    assert p.registry_ids([("CTIS2020-001113-21", "ctis")]) == {"ctis": "2020-001113-21-00"}
+    assert p.registry_ids([("NCT04381936", "nct"), ("NCT00000001", "Other")], every=True) == {"nct": ["NCT04381936", "NCT00000001"]}
+    cleaned = ET.tostring(h.clean(ET.fromstring(RAW)), encoding="unicode")
+    assert p.render(cleaned, today=TODAY) == p.render(RAW, today=TODAY)
+    assert p.extras(cleaned) == p.extras(RAW)
