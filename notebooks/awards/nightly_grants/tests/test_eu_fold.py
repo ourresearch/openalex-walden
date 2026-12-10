@@ -79,6 +79,14 @@ def _render(build_path, fold, listed=(), extra=("migration_manifest",)):
 
 
 NIH_AMOUNT_STATEMENTS = {"nih_obs", "nih_year_cost", "nih_span"}
+# #2326 (new NIH year records, 9 Dec) adds the NIH pairs' LOSER_RULE_TARGET hold to nih_held; test_nih_years_append pins it
+NIH_LOSER_HOLD = re.compile(r" UNION ALL SELECT p\.loser_id,'LOSER_RULE_TARGET' FROM \S+nih_pairs p JOIN \S+retirements_rule t ON t\.canonical_id=p\.loser_id")
+
+
+def no_nih_loser_hold(s):
+    return (s[0], NIH_LOSER_HOLD.sub("", s[1])) if s[0] == "nih_held" else s
+
+
 # #2014's date guard owns the shell rule's retirement statements (proposals, the guard's three steps, the guarded rule, and the
 # two manifest checks that read the proposals); test_retirement_dates.py pins each of them
 DATE_GUARD_STATEMENTS = {"retirements_rule_proposed", "retirement_date_units", "retirement_date_papers", "retirement_date_held",
@@ -111,7 +119,7 @@ def test_without_eu_pairs_build_renders_as_head(listed, extra):
     new = _render(ROOT / "lib" / "build_awards.py", nih_fold, listed, extra)
     # #2326 (NIH project amounts) owns the sum's year-cost statements; test_funding_population and test_nih_fold pin them
     # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
-    own = lambda c: [no_lineage(s) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
+    own = lambda c: [no_lineage(no_nih_loser_hold(s)) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
     assert own(new) == own(old)
     assert new.checks.keys() - {"DOI_TWIN_FUSE"} - CREATED_DATE_STATEMENTS == old.checks.keys() - {"DOI_TWIN_FUSE"} - CREATED_DATE_STATEMENTS   # four tiers' one new check
 
@@ -281,7 +289,7 @@ def test_without_b_rows_build_renders_as_head(listed):
     fams = sorted({head.EU_FAMILY_SQL, nih_fold.EU_FAMILY_SQL, "(" + ",".join(str(f) for f in nih_fold.EU_PROGRAMME) + ")"}, key=len, reverse=True)
     fam = lambda s: (s[0], functools.reduce(lambda t, f: t.replace(f, "(EU_FAMILY)"), fams, s[1])) if isinstance(s[1], str) else s
     # the sub-funder fold (#2014) owns shell_targets' lineage pass; test_subfunder_fold pins it
-    own = lambda c: [no_lineage(fam(s)) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
+    own = lambda c: [no_lineage(no_nih_loser_hold(fam(s))) for s in _four_tier_free(c) if s[0] not in NIH_AMOUNT_STATEMENTS | DATE_GUARD_STATEMENTS | DIRECT_FUNDER_STATEMENTS]
     assert own(new) == own(old)
     assert new.checks.keys() - CREATED_DATE_STATEMENTS == old.checks.keys() - CREATED_DATE_STATEMENTS and new.eu_b is False
 

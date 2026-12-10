@@ -9,11 +9,15 @@
 # each fails closed before the one MERGE, so a deterministic failure just fails again. The run timeout (90 min) ends any 22:30 run
 # by 00:00 UTC, when Nightly Grants binds its inputs.
 # UNPAUSED since 2026-10-16 (Rohan, ccadb78a). pause_status below is what every bundle deploy applies; a UI pause is reset by it.
+# Second task (oxjob #2326, 9 Dec 2026), beside the first and independent of it: append_nih_years appends each NIH feed record of a
+# project the fold list already folds into one survivor to openalex.awards.award_migration_manifest as batch nih-years-<UTC date>
+# (notebooks/awards/nightly_grants/AppendNihYears; the builder and gates of the hand batches nih-years-00/-01). Same start window,
+# same lock check and the same one retry 45 min later; it writes before 23:40 UTC or not at all, and most days writes nothing.
 resources:
   jobs:
     Produce_Nih_Pubmed_Relinks:
       name: Produce NIH PubMed Relinks
-      description: Nightly incremental PubMed GrantList -> NIH project rows for award_relink_map (insert-only).
+      description: Nightly incremental PubMed GrantList -> NIH project rows for award_relink_map (insert-only); and the day's new NIH year records appended to the fold list (oxjob #2326).
       tags: {area: funding, stage: grants}
       schedule:
         quartz_cron_expression: "0 30 22 * * ?"
@@ -38,6 +42,19 @@ resources:
           timeout_seconds: 2700
           max_retries: 1
           min_retry_interval_millis: 2700000   # 45 min
+          retry_on_timeout: false
+        - task_key: append_nih_years
+          notebook_task:
+            notebook_path: notebooks/awards/nightly_grants/AppendNihYears
+            source: GIT
+            base_parameters:
+              manifest: openalex.awards.award_migration_manifest
+              max_rows: "50000"   # fuse: more rows in one day stops the task; nothing is written (5 Dec backlog 36,024)
+              dry_run: "false"
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 1
+          min_retry_interval_millis: 2700000   # 45 min: an afternoon check run holding the Nightly lock at 22:30, as the first task
           retry_on_timeout: false
       environments:
         - environment_key: Default

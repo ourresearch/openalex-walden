@@ -347,7 +347,10 @@ def _nih_filter(c, mm):
     """Each pending NIH pair is re-proved tonight: loser and target parse to the listed project number (or the loser names it by
     institute + serial / one embedded number, ic_serial_names_core, and that institute + serial is still one ExPORTER project's: oxjob
     #1875 phase 2b, Rohan 11-02); the target is one of the
-    project's non-supplement fiscal-year records (the newest one, chosen by the list) or, when the project has none, its bare number; both ends in the NIH family; the target is not being retired by a rule. Inputs move between nights, so a pair
+    project's non-supplement fiscal-year records (the newest one, chosen by the list) or, when the project has none, its bare number; both ends in the NIH family; the target is not being retired by a rule; the loser is not
+    tonight's target of a rule retirement (LOSER_RULE_TARGET, as the EU, registry-twin, funder-twin and title-lead classes hold it:
+    a shell the rule retires into a year record the list retires the same night would be a RETIREMENT_CHAIN and stop the run; the
+    pair waits a night instead, oxjob #2326). Inputs move between nights, so a pair
     that fails is HELD (not retired tonight, counted by reason, re-proved next night). NIH_HELD_FUSE stops the run if more than
     max(100, 1%) of pending NIH pairs fail. A list that disagrees with itself (two choices for one project) stops the run.
     Returns the pending relation with held NIH pairs removed."""
@@ -379,6 +382,7 @@ def _nih_filter(c, mm):
         UNION ALL SELECT loser_id,'NOT_IN_FAMILY' FROM {r}nih_pair_numbers
           WHERE NOT COALESCE(loser_funder_id IN {FAMILY_SQL} AND target_funder_id IN {FAMILY_SQL},false)
         UNION ALL SELECT p.loser_id,'TARGET_RETIRING' FROM {r}nih_pairs p JOIN {r}retirements_rule t ON t.old_id=p.target_id
+        UNION ALL SELECT p.loser_id,'LOSER_RULE_TARGET' FROM {r}nih_pairs p JOIN {r}retirements_rule t ON t.canonical_id=p.loser_id
         UNION ALL SELECT p.loser_id,'NOT_BOUND' FROM {r}nih_pairs p LEFT JOIN {r}nih_bound bl ON bl.stable_id=p.loser_id
           LEFT JOIN {r}nih_bound bt ON bt.stable_id=p.target_id WHERE bl.stable_id IS NULL OR bt.stable_id IS NULL
         UNION ALL SELECT p.loser_id,'NOT_ACTIVE' FROM {r}nih_pairs p LEFT JOIN {r}entities_allocated l ON l.stable_id=p.loser_id
@@ -821,3 +825,73 @@ def _link_conservation(c, cls, a, gate):
       SELECT (SELECT count(*) FROM {r}{a}applied) pairs,count_if(l=1 AND t=0) moved,count_if(l=1 AND t=1) deduplicated FROM e""").collect()[0]
     for k in ("pairs", "moved", "deduplicated"):
         c.counts[a + k] = int(row[k])
+
+
+# ---------- new year records of folded projects: the daily list batch (oxjob #2326; feeds-fix, 9 Dec 2026) ----------
+# The lists name the year records that existed when they were built, and the NIH feed adds each project's new year every week: on
+# 5 Dec 36,024 records sat outside their folded project (5r01dk133243-04 beside R01DK133243), attached by hand as batches nih-years-00
+# (6 Dec) and nih-years-01 (7 Dec). AppendNihYears (job Produce NIH PubMed Relinks, 22:30 UTC, before Nightly Grants binds the list)
+# builds the same batch every day and appends it as nih-years-<UTC date>: real list rows, re-proved and held by the night like any
+# batch, undone per batch by the one-batch undo. The night itself never writes the list (#1875: re-checked, never re-decided).
+YEARS_BATCH_PREFIX = "nih-years-"
+YEARS_MAX_ROWS = 50000                     # the append's fuse ceiling: a day with more stops, nothing written (5 Dec backlog 36,024)
+YEARS_SOURCE = "nih_fold.years_batch: an NIH feed record of a project the list folds, into that project (oxjob #2326)"
+YEARS_RELATIONS = {"manifest": "openalex.awards.award_migration_manifest", "awards": "openalex.awards.openalex_awards",
+                   "entities": "openalex.awards.award_entities", "transitions": "openalex.awards.award_state_transitions"}
+
+
+def years_batch_sql(batch_id, manifest=YEARS_RELATIONS["manifest"], awards=YEARS_RELATIONS["awards"],
+                    entities=YEARS_RELATIONS["entities"], transitions=YEARS_RELATIONS["transitions"]):
+    """The day's batch: each NIH feed record (provenance nih_exporter, NIH family, ACTIVE, served yesterday) whose number parses to a
+    project the list folds into exactly one survivor (one primary, one title year, one project funder, or one funder beside blanks),
+    as the reviewed batches nih-years-00 and -01 were built (#1875 work/build_skip_batch.py with the feed's own record as the loser).
+    Target, primary, title year and project funder are copied from the project's live rows, so the night's one-choice gate holds by
+    construction. Skipped: ids already on the list (either end), a record a one-batch undo reopened (an `undo:` journal row; it stays
+    its own record until someone lists it again), sub-project records (number:subproject) and texts naming several projects."""
+    return f"""WITH live AS (SELECT loser_id,target_id,evidence_json FROM {manifest} WHERE evidence_class={literal(NIH_CLASS)}),
+      t AS (SELECT get_json_object(evidence_json,'$.core') core,min(target_id) target_id,count(DISTINCT target_id) n_targets,
+          min(get_json_object(evidence_json,'$.primary_award_id')) primary_award_id,count(DISTINCT get_json_object(evidence_json,'$.primary_award_id')) n_primary,
+          min(get_json_object(evidence_json,'$.title_from')) title_from,count(DISTINCT coalesce(get_json_object(evidence_json,'$.title_from'),'')) n_title,
+          min(get_json_object(evidence_json,'$.project_funder_id')) project_funder_id,count(DISTINCT coalesce(get_json_object(evidence_json,'$.project_funder_id'),'')) n_pf,
+          count(DISTINCT get_json_object(evidence_json,'$.project_funder_id')) n_pf_real,
+          min(get_json_object(evidence_json,'$.target_funder_id')) target_funder_id
+        FROM live GROUP BY 1),
+      used AS (SELECT loser_id id FROM {manifest} UNION SELECT target_id FROM {manifest}),
+      undone AS (SELECT DISTINCT stable_id id FROM {transitions} WHERE run_id LIKE 'undo:%'),
+      a AS (SELECT o.id,o.funder_id,o.funder_award_id,{core('o.funder_award_id')} core
+        FROM {awards} o JOIN {entities} e ON e.stable_id=o.id AND e.status='ACTIVE'
+        WHERE o.funder_id IN {FAMILY_SQL} AND o.provenance='nih_exporter')
+      SELECT a.id loser_id,t.target_id,{literal(NIH_CLASS)} evidence_class,{literal(batch_id)} batch_id,
+        to_json(named_struct('core',t.core,'primary_award_id',t.primary_award_id,'title_from',t.title_from,
+          'loser_award_id',a.funder_award_id,'loser_class','year_record','loser_funder_id',a.funder_id,
+          'target_funder_id',CAST(t.target_funder_id AS BIGINT),'survivor_rule','newest','scope','all',
+          'project_funder_id',CAST(t.project_funder_id AS BIGINT),'source',{literal(YEARS_SOURCE)})) evidence_json
+      FROM a JOIN t ON t.core=a.core LEFT ANTI JOIN used u ON u.id=a.id LEFT ANTI JOIN undone x ON x.id=a.id
+      WHERE a.core<>'' AND t.n_targets=1 AND t.n_primary=1 AND t.n_title=1 AND (t.n_pf=1 OR (t.n_pf=2 AND t.n_pf_real=1))
+        AND NOT {multi('a.funder_award_id')} AND NOT coalesce(a.funder_award_id RLIKE ':',false)"""
+
+
+def years_batch_gates(batch, manifest=YEARS_RELATIONS["manifest"], awards=YEARS_RELATIONS["awards"],
+                      entities=YEARS_RELATIONS["entities"]):
+    """[(name, query)]: each query returns one row with n, and every n must be 0 before the batch is appended (the hand batches'
+    gates G1-G9, nih-per-year-1130/attach/sql/gates.sql and nih-part-of-1207/years01). G5, the live list's own funder variants,
+    was informational there and is not a gate; G9 compares only rows that carry a project funder (a blank one means the night pins
+    the survivor's current funder, as for the listed rows)."""
+    cls = literal(NIH_CLASS)
+    loser_no = "get_json_object(b.evidence_json,'$.loser_award_id')"
+    pf = "CAST(get_json_object(b.evidence_json,'$.project_funder_id') AS BIGINT)"
+    return [
+        ("ONE_ROW_PER_LOSER", f"SELECT count(*)-count(DISTINCT loser_id)+count_if(loser_id=target_id) n FROM {batch}"),
+        ("ALREADY_A_LOSER", f"""SELECT count(*) n FROM (SELECT b.loser_id FROM {batch} b JOIN {manifest} m ON m.loser_id=b.loser_id
+          UNION ALL SELECT b.loser_id FROM {batch} b JOIN {manifest} m ON m.loser_id=b.target_id) x"""),
+        ("LOSER_ALREADY_A_TARGET", f"SELECT count(*) n FROM {batch} b JOIN (SELECT DISTINCT target_id FROM {manifest}) m ON m.target_id=b.loser_id"),
+        ("TARGET_NOT_A_LISTED_NIH_SURVIVOR", f"""SELECT count(*) n FROM (SELECT DISTINCT target_id FROM {batch}) b
+          LEFT ANTI JOIN (SELECT DISTINCT target_id FROM {manifest} WHERE evidence_class={cls}) m ON m.target_id=b.target_id"""),
+        ("NOT_ACTIVE", f"""SELECT count(*) n FROM {batch} b LEFT JOIN {entities} t ON t.stable_id=b.target_id
+          LEFT JOIN {entities} l ON l.stable_id=b.loser_id WHERE NOT (t.status<=>'ACTIVE' AND l.status<=>'ACTIVE')"""),
+        ("NUMBER_NOT_THE_CORE", f"SELECT count(*) n FROM {batch} b WHERE NOT ({core(loser_no)}<=>get_json_object(b.evidence_json,'$.core'))"),
+        ("LOSER_NOT_THE_NIH_FEED", f"""SELECT count(*) n FROM {batch} b LEFT JOIN {awards} o ON o.id=b.loser_id
+          WHERE NOT coalesce(o.provenance='nih_exporter' AND o.funder_id IN {FAMILY_SQL},false)"""),
+        ("FUNDER_NOT_THE_TARGETS", f"""SELECT count(*) n FROM {batch} b JOIN {entities} e ON e.stable_id=b.target_id
+          WHERE {pf} IS NOT NULL AND NOT ({pf}<=>e.funder_id)"""),
+    ]
