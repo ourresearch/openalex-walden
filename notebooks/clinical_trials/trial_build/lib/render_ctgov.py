@@ -115,7 +115,16 @@ SECONDARY_ID = [
     ("jrct", re.compile(r"^(jRCT\w+)$")),
     ("umin", re.compile(r"^(UMIN\d{9})$", re.I)),
     ("irct", re.compile(r"^(IRCT\w+)$")),
-    ("ntr", re.compile(r"^(NTR\d+)$")),
+    ("ntr", re.compile(r"^(NTR\d+|NL\d{4,5})$")),
+    ("omon", re.compile(r"^(NL-OMON\d+)$", re.I)),
+    ("slctr", re.compile(r"^(SLCTR/\d{4}/\d+)$", re.I)),
+    ("repec", re.compile(r"^(PER-\d{3}-\d{2})$", re.I)),
+    ("lbctr", re.compile(r"^(LBCTR\d+)$", re.I)),
+    ("itmctr", re.compile(r"^(ITMCTR\d+)$", re.I)),
+    ("rpcec", re.compile(r"^(RPCEC\d+)$", re.I)),
+    ("japic", re.compile(r"^(JapicCTI-\d+)$", re.I)),
+    ("jma", re.compile(r"^(JMA-II[AB]\d+)$", re.I)),
+    ("chinadrugtrials", re.compile(r"^(CTR\d{8})$")),
     ("pactr", re.compile(r"^(PACTR\d+)$", re.I)),
     ("rebec", re.compile(r"^(RBR-\w+)$")),
     ("cris", re.compile(r"^(KCT\d{7})$")),
@@ -174,6 +183,15 @@ def registration(**kw):
 
 def norm_title(t):
     return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
+
+
+def clean_title(t):
+    """A trial's shown title: trimmed, one closing full stop dropped (ClinicalTrials.gov brief titles often end in
+    one; a title isn't a sentence). An ellipsis stays. Registrations keep the registry's own text."""
+    if not t:
+        return t
+    t = t.strip()
+    return t[:-1].rstrip() if t.endswith(".") and not t.endswith("..") else t
 
 
 def investigator(name, role_slug, affiliation, mm, raw_orcid=None):
@@ -366,8 +384,8 @@ def render(d, m):
         "id": ids["openalex"],
         "doi": doi,
         "registration_number": nct,
-        "display_name": ident.get("briefTitle"),
-        "scientific_title": ident.get("officialTitle"),
+        "display_name": clean_title(ident.get("briefTitle")),
+        "scientific_title": clean_title(ident.get("officialTitle")),
         "acronym": ident.get("acronym") or m.get("acronym"),
         "alternate_titles": alt,
         "registration_year": y(first_reg),
