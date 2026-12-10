@@ -140,6 +140,7 @@ include:
   - jobs/refresh_peer_review_borrowed_abstracts.yaml
   - jobs/sciencedirect_declared_types.yaml  # oxjob #2574
   - jobs/publisher_notice_labels.yaml  # oxjob #2728
+  - jobs/supplement_abstract_issues.yaml  # oxjob #1976
   - jobs/publisher_review_labels.yaml  # oxjob #2759
   - jobs/seed_work_id_map_digit_aliases.yaml
   - jobs/repoint_work_ids.yaml
