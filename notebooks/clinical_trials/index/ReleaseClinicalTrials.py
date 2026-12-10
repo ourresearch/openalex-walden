@@ -77,14 +77,14 @@ prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and p
 require(prev_links is None or n_links >= 0.5 * prev_links, f"LINKS_DROP_FUSE: {n_links} rows, last release {prev_links}")
 # The works the End 2 End re-stamps for trials are those whose links change; a bug that links millions of works would
 # re-stamp them all. So the number of works with a link or a citing trial may grow at most link_works_growth_fuse x a
-# night, and the first release may carry at most link_works_cap_first (#3259 measured ~844K, 10 Dec 2026). A refusal
-# keeps yesterday's release; raise the config value only for a growth you understand.
+# night. The first release has no cap of its own: nothing reads the links until Launch B, whose step
+# (PutWorksClinicalTrialsMapping) counts the re-stamps against #3259's count measured that day and refuses over 1.2x.
+# A refusal keeps yesterday's release; raise the fuse only for a growth you understand.
 link_works = one(f"""SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}
                      WHERE SIZE(clinical_trials) > 0 OR cited_by_clinical_trial_count > 0""").n
 prev_link_works = json.loads(prev.counts).get("link_works") if prev is not None and prev.counts else None
-cap = cfg["link_works_cap_first"] if prev_link_works is None else cfg["link_works_growth_fuse"] * prev_link_works
-require(link_works <= cap, f"LINK_WORKS_FUSE: {link_works} works with trial links, allowed {int(cap)} "
-                           f"(last release {prev_link_works})")
+require(prev_link_works is None or link_works <= cfg["link_works_growth_fuse"] * prev_link_works,
+        f"LINK_WORKS_FUSE: {link_works} works with trial links, last release {prev_link_works}")
 print("gold", gold["run_id"], "v", gold["api_table_version"], "| sync", sync.run_id, sync.index_name,
       "| links v", links.version, n_links, "rows")
 
