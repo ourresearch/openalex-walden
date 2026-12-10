@@ -93,7 +93,7 @@ CASES = [
     ("NTR1014", "abstract", None, "expression of ", None),
     ("NL7392", "fulltext", None, "registered at trialregister.nl (", ("ntr", "NL7392")),
     ("NL7392", "fulltext", None, "sample ", None),
-    ("NL-OMON12345", "fulltext", None, "", ("ntr", "NL-OMON12345")),
+    ("NL-OMON12345", "fulltext", None, "", ("omon", "NL-OMON12345")),
     ("1298", "structured", "ntr", "", ("ntr", "NTR1298")),
     # The rest
     ("PACTR201007000192283", "abstract", None, "", ("pactr", "PACTR201007000192283")),
@@ -110,7 +110,7 @@ CASES = [
     ("2011-003425-96", "abstract", None, "trial (European Union Drug Regulating Authorities Clinical Trials ",
      ("eudract", "2011-003425-96")),
     ("2019-004294-13", "abstract", None, "TRIAL REGISTRATION: ", ("eudract", "2019-004294-13")),
-    ("NTR4108", "abstract", None, "a multicenter randomized trial (", ("ntr", "NTR4108")),
+    ("NTR4108", "abstract", None, "a multicenter randomized trial (", None),  # "trial" alone is too weak
     ("KCT0007851", "abstract", None, "", ("cris", "KCT0007851")),
     ("KCT 0002846", "structured", "cris", "", ("cris", "KCT0002846")),
     ("TCTR20130904001", "abstract", None, "", ("tctr", "TCTR20130904001")),
@@ -124,6 +124,57 @@ CASES = [
     ("RPCEC00000366-En", "structured", "rpcec", "", ("rpcec", "RPCEC00000366")),
     ("CTR20182353", "structured", "nct", "", ("chinadrugtrials", "CTR20182353")),
 ]
+
+
+# Forms the outside reviews found missing (oxjob #3258 review, 10 Dec 2026), with the rule id each must get.
+# (token as printed, kind, hint, left context, right context) -> (registry, registration_number, rule) or None
+RULE_CASES = [
+    ("NCT\u00a001131676", "fulltext", None, "", "", ("nct", "NCT01131676", "nct")),
+    ("NCT 0113 1676", "fulltext", None, "", "", ("nct", "NCT01131676", "nct_gap")),
+    ("NCT number: 01131676", "abstract", None, "", "", ("nct", "NCT01131676", "nct")),
+    ("NCT No. 01131676", "abstract", None, "", "", ("nct", "NCT01131676", "nct")),
+    ("ClinicalTrials.gov identifier: 01131676", "abstract", None, "", "", ("nct", "NCT01131676", "nct_ctgov")),
+    ("NCTO1131676", "fulltext", None, "", "", ("nct", "NCT01131676", "nct_ocr")),
+    ("NCT00000000", "fulltext", None, "", "", None),
+    ("ISCRTN06180958", "abstract", None, "", "", ("isrctn", "ISRCTN06180958", "isrctn_typo")),
+    ("ISRCTN 5018 9673", "fulltext", None, "", "", ("isrctn", "ISRCTN50189673", "isrctn_gap")),
+    ("EudraCT 2009 \u2013 016178 \u2013 33", "fulltext", None, "", "", ("eudract", "2009-016178-33", "eudract_kw")),
+    ("2009-016178-33", "fulltext", None, "", " (EudraCT)", ("eudract", "2009-016178-33", "eudract")),
+    ("2010-024264-18", "abstract", None, "EudraCT: ", "", ("eudract", "2010-024264-18", "eudract")),
+    ("2010-524264-18", "abstract", None, "EudraCT: ", "", None),  # 5xxxxx sequences are CTIS's
+    ("CTIS2022-500014-26-00", "fulltext", None, "", "", ("ctis", "2022-500014-26-00", "ctis_kw")),
+    ("2022-500014-26", "abstract", None, "Trial registration: ", "", ("ctis", "2022-500014-26-00",
+                                                                       "ctis_nosuffix_regctx")),
+    ("jRCTs 031180051", "abstract", None, "", "", ("jrct", "jRCTs031180051", "jrct")),
+    ("jRCT-s031180051", "abstract", None, "", "", ("jrct", "jRCTs031180051", "jrct")),
+    ("IRCT-20180227038879N1", "abstract", None, "", "", ("irct", "IRCT20180227038879N1", "irct")),
+    ("PACTR-201007000192283", "abstract", None, "", "", ("pactr", "PACTR201007000192283", "pactr")),
+    ("Japic-CTI-101339", "abstract", None, "", "", ("japic", "JapicCTI-101339", "japic")),
+    ("JMA-IIA-00136", "abstract", None, "", "", ("jma", "JMA-IIA00136", "jma")),
+    ("JMA-IIB00012", "abstract", None, "", "", ("jma", "JMA-IIB00012", "jma")),
+    ("ChiCTR-TRC-00000123", "abstract", None, "", "", ("chictr", "ChiCTR-TRC-00000123", "chictr_old")),
+    ("OMON20092", "abstract", None, "", "", ("omon", "NL-OMON20092", "omon")),
+    ("NTR-1234", "fulltext", None, "Antibody catalog ", "", None),
+    ("NTR 2015", "fulltext", None, "Netherlands Twin Register (", ")", None),
+    ("NTR200", "fulltext", None, "Netherlands Trial Register ", "mg daily", None),
+    ("NL-2300", "fulltext", None, "registered in the Netherlands Trial Register; Leiden, ", " RC", None),
+    ("PER-017-18", "fulltext", None, "these proteins ", "", None),
+    ("04353156", "abstract", "isrctn", "", "", None),  # bare numbers count only in structured fields
+    ("U1111-1111-1111", "abstract", None, "", "", None),
+]
+
+
+@pytest.mark.parametrize("token,kind,hint,left,right,want", RULE_CASES)
+def test_rule_ids(token, kind, hint, left, right, want):
+    assert rp.classify(token, kind, hint, left, right) == want
+    if kind in rp.TEXT_KINDS and want:
+        text = left + token + right
+        assert any(token in c for c in rp.capture(text)), token
+
+
+def test_fingerprints_follow_the_rule():
+    assert rp.rule_fp("nct_gap") == rp.rule_fp("nct") + "g"
+    assert len(set(rp.RULE_FP.values())) == len(rp.RULES)
 
 
 @pytest.mark.parametrize("token,kind,hint,ctx,want", CASES)
@@ -140,6 +191,9 @@ TEXTS = [
     ("The ethics committee approved it (NL39647.048.12).", []),
     ("RBR-2dxshp, jRCTs031180051, UMIN000012524, IRCT20180227038879N1", ["RBR-2dxshp", "jRCTs031180051",
                                                                          "UMIN000012524", "IRCT20180227038879N1"]),
+    ("EudraCT: 2015-001234-56, 2016-002345-67, 2017-003456-78.", ["EudraCT: 2015-001234-56", "2016-002345-67",
+                                                                  "2017-003456-78"]),
+    ("Ensayo NCT\u00a001131676 y ISRCTN\u202f50189673.", ["NCT\u00a001131676", "ISRCTN\u202f50189673"]),
 ]
 
 
@@ -153,14 +207,15 @@ def test_every_case_is_captured_from_text():
     for token, kind, hint, ctx, want in CASES:
         if kind in rp.TEXT_KINDS and want:
             text = ctx + token + "."
-            got = [rp.classify(t, kind, None, text[:text.index(t)]) for t in rp.capture(text)]
+            got = []
+            for m in __import__("re").finditer(rp.CAPTURE, text):
+                got.append(rp.classify(m.group(0), kind, None, text[:m.start()], text[m.end():]))
             assert [g[:2] for g in got if g] == [want], token
 
 
 def test_keys_are_the_contracts_or_proposed():
     keys = {r.key for r in rp.RULES}
-    assert keys <= set(rp.CONTRACT_KEYS) | set(rp.PROPOSED_KEYS)
-    assert set(rp.CONTRACT_KEYS) - {"utn"} <= keys | {"ctis"}
+    assert keys == set(rp.CONTRACT_KEYS)
 
 
 @pytest.mark.skipif(not os.path.exists(CONTRACT), reason="oxjobs checkout not on this machine")
@@ -168,10 +223,10 @@ def test_contract_keys_match_fields_json():
     fields = json.load(open(CONTRACT))["fields"]
     note = next(f["note"] for f in fields if f["path"] == "ids.<registry>")
     keys = note.split("keys:")[1].split(";")[0]
-    assert tuple(k.strip() for k in keys.split(",")) == rp.CONTRACT_KEYS
+    assert tuple(k.split("(")[0].strip() for k in keys.split(",")) == rp.CONTRACT_KEYS
 
 
 def test_sql_renders_every_rule():
-    sql = rp.classify_sql(rp.clean_sql("tok"), "kind", "hint", "ctx", "tok")
+    sql = rp.classify_sql(rp.clean_sql("tok"), "kind", "hint", "lctx", "rctx")
     assert sql.count(" WHEN ") == len(rp.RULES)
     assert "'" not in rp.CAPTURE

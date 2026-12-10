@@ -2,16 +2,24 @@
 
 Tables, all in one schema (default `openalex.clinical_trials`):
 
-- `registry_number_candidates`: every token CAPTURE found in a text source (title, abstract, full text), with 120
-  characters on each side. Internal only: it holds pieces of papers' text and is never served. It is what makes a
-  pattern change a cheap re-read instead of a 1.5 TB rescan.
-- `work_registry_mention_sources`: one row per (found_in, work_id, registry, registration_number), the number
-  canonical, the rule that read it, and the first date this pipeline saw it. Partitioned by `found_in`; each source
-  replaces only its own partition (the awards funder-mention stages do the same).
+- `registry_number_candidates`: every token CAPTURE found in a text source (title, abstract, full text), with its
+  character offset, the text's length, 120 characters on each side taken from the text itself, and the CAPTURE
+  fingerprint it was found with. Internal only: it holds pieces of papers' text and is never served. A rule change
+  re-reads it; a CAPTURE change needs a rescan (the notebook refuses an incremental run on stale candidates).
+- `work_registry_mention_sources`: one row per (found_in, work_id, registry, registration_number, rule): the number
+  canonical, the rule that read it and its fingerprint, how many times the source names it and where (relative
+  position in the text: a number only in a full text's last part is likely in its references), and the first date
+  this pipeline saw it. Partitioned by `found_in`; each source replaces only its own partition.
 - `work_registry_mentions`: what other lanes read. One row per (work_id, registry, registration_number), with
-  `found_in` (every source that names it) and `crossref_types` (Crossref's preResults / results / postResults
-  hint, if any). A mention says the paper names the number; it is not a link type (#3259 types links).
+  `found_in` (every source that names it), `rules`, and `crossref_types` (Crossref's preResults / results /
+  postResults hint, if any). Built from approved (found_in, rule) pairs only: a pair is approved when its
+  independently judged sample passed the bar (approved_rules.json, with the rule's fingerprint; a changed rule
+  drops out until judged again). A mention says the paper names the number; it is not a link type (#3259 types
+  links).
 """
+
+import json
+import os
 
 import registry_patterns as rp
 
@@ -19,35 +27,42 @@ SCHEMA = "openalex.clinical_trials"
 
 FOUND_IN = ("pubmed_databank", "crossref_clinical_trial_number", "europepmc", "title", "abstract", "fulltext")
 
-# Sources staged for measuring coverage only, never in work_registry_mentions: Europe PMC's text-mined numbers until
-# their licence is known (oxjob #3258 README).
+# Sources staged for measuring recall only, never in work_registry_mentions: Europe PMC's text-mined numbers (their
+# terms aren't stated; oxjob #3258 README).
 MEASURE_ONLY = {"europepmc"}
 
 # Europe PMC's weekly text-mined accession files (https://ftp.ebi.ac.uk/pub/databases/pmc/TextMinedTerms/), copied
-# to a volume: nct.csv and eudract.csv (columns: the number, PMCID, EXTID, SOURCE).
+# to a volume as nct_<YYYY-MM-DD>.csv and eudract_<YYYY-MM-DD>.csv (columns: the number, PMCID, EXTID, SOURCE).
 EUROPEPMC_FILES = {"nct": "nct_*.csv", "eudract": "eudract_*.csv"}
 EUROPEPMC_DIR = "/Volumes/openalex/oxjobs/data/clinical-trials-registry-numbers-in-papers/europepmc"
 
-# (found_in, rule id) pairs held out of work_registry_mentions because their measured precision is under the bar
-# (ACCEPTANCE.md, 98%). Filled from the hand-checked samples; empty until the first ones are judged.
-SUPPRESSED = set()
+APPROVED_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "approved_rules.json")
 
 CONTEXT_KEEP = 120  # characters kept on each side of a candidate
+
+
+def approved():
+    """{"<found_in>/<rule>": {"fp": ..., ...}} from the judged samples (missing file: nothing approved)."""
+    if not os.path.exists(APPROVED_FILE):
+        return {}
+    return json.load(open(APPROVED_FILE))["approved"]
 
 
 def ddl(schema=SCHEMA):
     return [
         f"CREATE SCHEMA IF NOT EXISTS {schema}",
         f"""CREATE TABLE IF NOT EXISTS {schema}.registry_number_candidates (
-  work_id BIGINT, found_in STRING, idx INT, token STRING, left_ctx STRING, right_ctx STRING, scanned_at TIMESTAMP)
-USING delta PARTITIONED BY (found_in)""",
+  work_id BIGINT, found_in STRING, idx INT, token STRING, char_offset INT, text_length INT, left_ctx STRING,
+  right_ctx STRING, capture_fp STRING, scanned_at TIMESTAMP)
+USING delta CLUSTER BY (found_in, work_id)""",
         f"""CREATE TABLE IF NOT EXISTS {schema}.work_registry_mention_sources (
-  work_id BIGINT, registry STRING, registration_number STRING, found_in STRING, record_id STRING, raw STRING,
-  rule STRING, hint STRING, pattern_version STRING, first_seen_date DATE, updated_at TIMESTAMP)
+  work_id BIGINT, registry STRING, registration_number STRING, found_in STRING, rule STRING, rule_fp STRING,
+  record_id STRING, raw STRING, hint STRING, occurrences INT, min_rel_pos DOUBLE, max_rel_pos DOUBLE,
+  pattern_version STRING, first_seen_date DATE, updated_at TIMESTAMP)
 USING delta PARTITIONED BY (found_in)""",
         f"""CREATE TABLE IF NOT EXISTS {schema}.work_registry_mentions (
-  work_id BIGINT, registry STRING, registration_number STRING, found_in ARRAY<STRING>, crossref_types ARRAY<STRING>,
-  first_seen_date DATE, updated_at TIMESTAMP)
+  work_id BIGINT, registry STRING, registration_number STRING, found_in ARRAY<STRING>, rules ARRAY<STRING>,
+  crossref_types ARRAY<STRING>, first_seen_date DATE, updated_at TIMESTAMP)
 USING delta""",
         f"""CREATE TABLE IF NOT EXISTS {schema}.registry_mention_watermarks (
   found_in STRING, done_through TIMESTAMP, run_started TIMESTAMP, rows_scanned BIGINT, candidates BIGINT)
@@ -56,40 +71,53 @@ USING delta""",
 
 
 def _hint_case(expr, mapping):
-    whens = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in sorted(mapping.items()))
+    whens = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in sorted(mapping.items()) if v)
     return f"CASE {expr} {whens} END"
 
 
 def _tokens(raw):
-    """Tokens of a structured value: every CAPTURE match, or the whole value when nothing matches (a bare number)."""
+    """Tokens of a structured value: every CAPTURE match, or the whole value when nothing matches (a bare number).
+    shortcut: a value mixing a prefixed and a bare number (NCT01131676; 04353156) keeps only the prefixed one."""
     caps = f"regexp_extract_all({raw}, {rp.CAPTURE_SQL}, 0)"
     return f"explode(CASE WHEN size({caps}) > 0 THEN {caps} ELSE array(trim({raw})) END)"
 
 
 def _stage_insert(schema, found_in, body):
-    """Replace one source's partition, keeping first_seen_date for rows seen before."""
+    """Replace one source's partition: one row per (work, number, rule), keeping first_seen_date for numbers seen
+    before. `body` yields work_id, registry, registration_number, rule, record_id, raw, hint, rel_pos."""
     return f"""INSERT INTO {schema}.work_registry_mention_sources REPLACE WHERE found_in = '{found_in}'
 WITH new AS (
 {body}
 ), one AS (
-  SELECT work_id, registry, registration_number, min(record_id) record_id, min(raw) raw, min(rule) rule,
+  SELECT work_id, registry, registration_number, rule, min(struct(record_id, raw)) ev, count(*) occurrences,
+    min(rel_pos) min_rel_pos, max(rel_pos) max_rel_pos,
     nullif(concat_ws(',', array_sort(collect_set(hint))), '') hint
   FROM new WHERE work_id IS NOT NULL AND registry IS NOT NULL
+  GROUP BY work_id, registry, registration_number, rule
+), seen AS (
+  SELECT work_id, registry, registration_number, min(first_seen_date) first_seen_date
+  FROM {schema}.work_registry_mention_sources WHERE found_in = '{found_in}'
   GROUP BY work_id, registry, registration_number
 )
-SELECT o.work_id, o.registry, o.registration_number, '{found_in}' found_in, o.record_id, o.raw, o.rule, o.hint,
-  '{rp.PATTERN_VERSION}' pattern_version, coalesce(s.first_seen_date, current_date()) first_seen_date,
+SELECT o.work_id, o.registry, o.registration_number, '{found_in}' found_in, o.rule, {rp.rule_fp_sql("o.rule")} rule_fp,
+  o.ev.record_id record_id, o.ev.raw raw, o.hint, CAST(o.occurrences AS INT) occurrences, o.min_rel_pos,
+  o.max_rel_pos, '{rp.PATTERN_VERSION}' pattern_version, coalesce(s.first_seen_date, current_date()) first_seen_date,
   current_timestamp() updated_at
-FROM one o LEFT JOIN (SELECT work_id, registry, registration_number, first_seen_date
-                      FROM {schema}.work_registry_mention_sources WHERE found_in = '{found_in}') s
-  USING (work_id, registry, registration_number)"""
+FROM one o LEFT JOIN seen s USING (work_id, registry, registration_number)"""
 
 
 def _classified(src):
-    """Classify `token` (with kind, hint, left_ctx columns) from the relation `src`."""
-    c = rp.clean_sql("token")
-    return f"""  SELECT *, {rp.classify_sql("tok_clean", "kind", "hint", "left_ctx", "token")} cls
-  FROM (SELECT *, {c} tok_clean FROM {src})"""
+    """Classify `token` (with kind, hint, left_ctx, right_ctx columns) from the relation `src`, into `cls`."""
+    cls0 = rp.classify_sql("tok_clean", "kind", "hint", "left_ctx", "right_ctx")
+    return f"""  SELECT *, {rp.finish_sql("cls0", "token")} cls
+  FROM (SELECT *, {cls0} cls0 FROM (SELECT *, {rp.clean_sql("token")} tok_clean FROM {src}))"""
+
+
+def _structured(src_id, hint_col):
+    """The rows a structured source stages, keyed on the work of `src_id` (classified relation `keyed`)."""
+    return f"""  SELECT work_id, cls.registry, cls.registration_number, cls.rule rule, {src_id} record_id, raw,
+    {hint_col} hint, CAST(NULL AS DOUBLE) rel_pos
+  FROM keyed"""
 
 
 def stage_pubmed(schema=SCHEMA):
@@ -100,52 +128,58 @@ def stage_pubmed(schema=SCHEMA):
     FROM openalex.pubmed.pubmed_items WHERE MedlineCitation.PMID._VALUE IS NOT NULL
     QUALIFY row_number() OVER (PARTITION BY MedlineCitation.PMID._VALUE ORDER BY ingested_at DESC) = 1
   ), acc AS (
-    SELECT l.pmid, b.DataBankName bank, a raw
+    SELECT l.pmid, b.DataBankName bank, lower(trim(b.DataBankName)) bank_key, a raw
     FROM latest l LATERAL VIEW explode(l.banks) e AS b LATERAL VIEW explode(b.AccessionNumberList.AccessionNumber) x AS a
-    WHERE b.DataBankName IN ({banks}) AND trim(coalesce(a, '')) <> ''
+    WHERE lower(trim(b.DataBankName)) IN ({banks}) AND trim(coalesce(a, '')) <> ''
   ), tok AS (
     SELECT pmid, bank, raw, {_tokens("raw")} AS token, 'structured' kind,
-      {_hint_case("bank", rp.PUBMED_DATABANKS)} hint, '' left_ctx
+      {_hint_case("bank_key", rp.PUBMED_DATABANKS)} hint, '' left_ctx, '' right_ctx
     FROM acc
   ), classified AS (
 {_classified("tok")}
+  ), keyed AS (
+    SELECT c.*, lm.work_id FROM classified c
+    JOIN openalex.works.locations_mapped lm ON lm.provenance = 'pubmed' AND lm.native_id = c.pmid
+    WHERE c.cls IS NOT NULL
   )
-  SELECT lm.work_id, c.cls.registry, c.cls.registration_number, c.pmid record_id, c.raw, c.cls.rule rule,
-    c.bank hint
-  FROM classified c JOIN openalex.works.locations_mapped lm ON lm.provenance = 'pubmed' AND lm.native_id = c.pmid
-  WHERE c.cls IS NOT NULL"""
+{_structured("pmid", "bank")}"""
     return _stage_insert(schema, "pubmed_databank", body)
 
 
 def stage_crossref(schema=SCHEMA):
-    """Crossref's clinical-trial-number on each DOI's latest deposit, keyed on the work its DOI belongs to."""
-    body = f"""  WITH latest AS (
-    SELECT lower(native_id) doi, `clinical-trial-number` ctn
-    FROM openalex.crossref.crossref_exploded WHERE size(`clinical-trial-number`) > 0
-    QUALIFY row_number() OVER (PARTITION BY lower(native_id) ORDER BY ingested_at DESC, indexed_date DESC) = 1
+    """Crossref's clinical-trial-number on each DOI's latest deposit, keyed on the work its DOI belongs to. The latest
+    deposit is chosen before its trial numbers are read, so numbers a later deposit removed drop out."""
+    body = f"""  WITH dois AS (
+    SELECT DISTINCT lower(native_id) doi FROM openalex.crossref.crossref_exploded WHERE size(`clinical-trial-number`) > 0
+  ), latest AS (
+    SELECT lower(x.native_id) doi, x.`clinical-trial-number` ctn
+    FROM openalex.crossref.crossref_exploded x JOIN dois d ON lower(x.native_id) = d.doi
+    QUALIFY row_number() OVER (PARTITION BY lower(x.native_id) ORDER BY x.ingested_at DESC, x.indexed_date DESC) = 1
   ), acc AS (
-    SELECT l.doi, lower(trim(t.registry)) reg, t.type typ, t.`clinical-trial-number` raw
+    SELECT l.doi, regexp_replace(lower(trim(t.registry)), {rp.sql_str("^https?://(dx\\.)?doi\\.org/")}, '') reg,
+      t.type typ, t.`clinical-trial-number` raw
     FROM latest l LATERAL VIEW explode(l.ctn) e AS t WHERE trim(coalesce(t.`clinical-trial-number`, '')) <> ''
   ), tok AS (
     SELECT doi, typ, raw, {_tokens("raw")} AS token, 'structured' kind,
-      {_hint_case("reg", rp.CROSSREF_REGISTRIES)} hint, '' left_ctx
+      {_hint_case("reg", rp.CROSSREF_REGISTRIES)} hint, '' left_ctx, '' right_ctx
     FROM acc
   ), classified AS (
 {_classified("tok")}
+  ), keyed AS (
+    SELECT c.*, lm.work_id FROM classified c
+    JOIN openalex.works.locations_mapped lm ON lm.provenance = 'crossref' AND lower(lm.native_id) = c.doi
+    WHERE c.cls IS NOT NULL
   )
-  SELECT lm.work_id, c.cls.registry, c.cls.registration_number, c.doi record_id, c.raw, c.cls.rule rule,
-    c.typ hint
-  FROM classified c JOIN openalex.works.locations_mapped lm ON lm.provenance = 'crossref' AND lower(lm.native_id) = c.doi
-  WHERE c.cls IS NOT NULL"""
+{_structured("doi", "typ")}"""
     return _stage_insert(schema, "crossref_clinical_trial_number", body)
 
 
 def stage_europepmc(schema=SCHEMA, folder=EUROPEPMC_DIR):
     """Europe PMC's text-mined NCT and EudraCT numbers on PubMed records (SOURCE MED; ~98% of its rows), keyed on the
-    work the PMID belongs to. The newest file of each kind wins. Measure-only (MEASURE_ONLY)."""
+    work the PMID belongs to. The newest file of each kind wins (names end in an ISO date). Measure-only."""
     parts = []
     for col, pattern in sorted(EUROPEPMC_FILES.items()):
-        parts.append(f"""    SELECT `{col}` raw, '{col}' hint, EXTID pmid, _metadata.file_name f
+        parts.append(f"""    SELECT `{col}` raw, '{col}' hint, EXTID pmid
     FROM read_files('{folder}/{pattern}', format => 'csv', header => true)
     WHERE SOURCE = 'MED'
     QUALIFY dense_rank() OVER (ORDER BY _metadata.file_name DESC) = 1""")
@@ -153,28 +187,46 @@ def stage_europepmc(schema=SCHEMA, folder=EUROPEPMC_DIR):
     body = f"""  WITH acc AS (
 {union}
   ), tok AS (
-    SELECT pmid, raw, hint, {_tokens("raw")} AS token, 'structured' kind, '' left_ctx FROM acc
+    SELECT pmid, raw, hint, {_tokens("raw")} AS token, 'structured' kind, '' left_ctx, '' right_ctx FROM acc
   ), classified AS (
 {_classified("tok")}
+  ), keyed AS (
+    SELECT c.*, lm.work_id FROM classified c
+    JOIN openalex.works.locations_mapped lm ON lm.provenance = 'pubmed' AND lm.native_id = c.pmid
+    WHERE c.cls IS NOT NULL
   )
-  SELECT lm.work_id, c.cls.registry, c.cls.registration_number, c.pmid record_id, c.raw, c.cls.rule rule,
-    CAST(NULL AS STRING) hint
-  FROM classified c JOIN openalex.works.locations_mapped lm ON lm.provenance = 'pubmed' AND lm.native_id = c.pmid
-  WHERE c.cls IS NOT NULL"""
+{_structured("pmid", "hint")}"""
     return _stage_insert(schema, "europepmc", body)
 
 
-def scan_text(src_sql, replace_where, schema=SCHEMA):
-    """Write CAPTURE's tokens from the (work_id, found_in, text) rows of `src_sql` into the candidates table,
-    replacing the candidates `replace_where` names (a whole found_in partition for a backfill, a window of works for
-    the nightly)."""
-    return f"""INSERT INTO {schema}.registry_number_candidates REPLACE WHERE {replace_where}
+def scan_text(src_sql, replace_where=None, schema=SCHEMA):
+    """Write CAPTURE's tokens from the (work_id, found_in, text) rows of `src_sql` into the candidates table.
+
+    Each token's offset is the summed lengths of the pieces before it (split() and regexp_extract_all() walk the same
+    matches), and its context is cut from the text itself, so a list of numbers keeps the registry name before it.
+    shortcut: offsets are O(n^2) in a text's token count; fine up to a few thousand tokens a text.
+    replace_where: the candidates this scan replaces (a whole source for a backfill); None appends (the incremental
+    scan deletes its window's candidates first).
+    """
+    head = (f"INSERT INTO {schema}.registry_number_candidates REPLACE WHERE {replace_where}" if replace_where
+            else f"INSERT INTO {schema}.registry_number_candidates")
+    k = CONTEXT_KEEP
+    return f"""{head}
 WITH t AS ({src_sql}),
 m AS (SELECT work_id, found_in, text, regexp_extract_all(text, {rp.CAPTURE_SQL}, 0) toks FROM t WHERE text IS NOT NULL),
-h AS (SELECT work_id, found_in, toks, split(text, {rp.CAPTURE_SQL}, -1) segs FROM m WHERE size(toks) > 0)
-SELECT work_id, found_in, i idx, tok token, right(segs[i], {CONTEXT_KEEP}) left_ctx,
-  left(segs[i + 1], {CONTEXT_KEEP}) right_ctx, current_timestamp() scanned_at
-FROM h LATERAL VIEW posexplode(toks) p AS i, tok"""
+h AS (SELECT work_id, found_in, text, toks, split(text, {rp.CAPTURE_SQL}, -1) segs FROM m WHERE size(toks) > 0),
+o AS (SELECT work_id, found_in, text, toks,
+  transform(sequence(0, size(toks) - 1), i -> aggregate(slice(segs, 1, i + 1), 0, (a, s) -> a + length(s))
+    + aggregate(slice(toks, 1, i), 0, (a, s) -> a + length(s))) starts
+  FROM h),
+p AS (SELECT work_id, found_in, length(text) text_length,
+  transform(sequence(0, size(toks) - 1), i -> named_struct('idx', i, 'token', toks[i], 'char_offset', starts[i],
+    'left_ctx', substring(text, greatest(starts[i] - {k - 1}, 1), starts[i] - greatest(starts[i] - {k - 1}, 1) + 1),
+    'right_ctx', substring(text, starts[i] + length(toks[i]) + 1, {k}))) occ
+  FROM o)
+SELECT work_id, found_in, c.idx, c.token, c.char_offset, text_length, c.left_ctx, c.right_ctx,
+  '{rp.CAPTURE_FP}' capture_fp, current_timestamp() scanned_at
+FROM p LATERAL VIEW explode(occ) e AS c"""
 
 
 def titles_abstracts_sql(where="true"):
@@ -189,30 +241,92 @@ def fulltext_sql(where="true"):
     return f"SELECT work_id, 'fulltext' found_in, fulltext text FROM openalex.works.work_fulltext WHERE {where}"
 
 
+# Text scans: key -> (the found_in values it writes, its source, the source's table, id and change-time columns).
+TEXT_SCANS = {
+    "title_abstract": (("title", "abstract"), titles_abstracts_sql, "openalex.works.openalex_works", "id", "updated_date"),
+    "fulltext": (("fulltext",), fulltext_sql, "openalex.works.work_fulltext", "work_id", "updated_at"),
+}
+# Incremental windows reach this far back before the watermark, so rows committed late with an earlier change time
+# are still read; rescans replace by work, so the overlap costs only reading.
+OVERLAP = "INTERVAL 2 DAYS"
+
+
+def _in(values):
+    return "(" + ", ".join(f"'{v}'" for v in values) + ")"
+
+
+def scan_full(key, schema=SCHEMA):
+    found, src, _, _, _ = TEXT_SCANS[key]
+    return [scan_text(src(), f"found_in IN {_in(found)}", schema)]
+
+
+def scan_window(key, since, until, schema=SCHEMA):
+    """Rescan the works whose text changed in (since - OVERLAP, until]: drop their candidates, then add the new ones."""
+    found, src, table, id_col, ts_col = TEXT_SCANS[key]
+    where = f"{ts_col} > TIMESTAMP'{since}' - {OVERLAP} AND {ts_col} <= TIMESTAMP'{until}'"
+    return [f"""DELETE FROM {schema}.registry_number_candidates
+WHERE found_in IN {_in(found)} AND work_id IN (SELECT {id_col} FROM {table} WHERE {where})""",
+            scan_text(src(where), None, schema)]
+
+
+def stale_candidates_sql(schema=SCHEMA):
+    """Candidates found with another CAPTURE than today's: nonzero means a full rescan is due."""
+    return f"SELECT count(*) n FROM {schema}.registry_number_candidates WHERE capture_fp <> '{rp.CAPTURE_FP}'"
+
+
+def advance_watermark(key, until, schema=SCHEMA):
+    return f"""MERGE INTO {schema}.registry_mention_watermarks w
+USING (SELECT '{key}' found_in, TIMESTAMP'{until}' done_through) s ON w.found_in = s.found_in
+WHEN MATCHED THEN UPDATE SET done_through = s.done_through, run_started = current_timestamp()
+WHEN NOT MATCHED THEN INSERT (found_in, done_through, run_started) VALUES (s.found_in, s.done_through, current_timestamp())"""
+
+
 def stage_text(found_in, schema=SCHEMA):
     """Classify a text source's candidates into its partition of the sources table."""
     body = f"""  WITH tok AS (
-    SELECT work_id, token, '{found_in}' kind, CAST(NULL AS STRING) hint, left_ctx
+    SELECT work_id, token, '{found_in}' kind, CAST(NULL AS STRING) hint, left_ctx, right_ctx,
+      char_offset / greatest(text_length, 1) rel_pos
     FROM {schema}.registry_number_candidates WHERE found_in = '{found_in}'
   ), classified AS (
 {_classified("tok")}
   )
-  SELECT work_id, cls.registry, cls.registration_number, concat('W', work_id) record_id, token raw, cls.rule rule,
-    CAST(NULL AS STRING) hint
+  SELECT work_id, cls.registry, cls.registration_number, cls.rule rule, concat('W', work_id) record_id, token raw,
+    CAST(NULL AS STRING) hint, rel_pos
   FROM classified WHERE cls IS NOT NULL"""
     return _stage_insert(schema, found_in, body)
 
 
-def build_final(schema=SCHEMA):
-    """work_registry_mentions from every source's partition, less MEASURE_ONLY sources and SUPPRESSED pairs."""
-    held = [f"found_in = '{f}'" for f in sorted(MEASURE_ONLY)]
-    held += [f"(found_in = '{f}' AND rule = '{r}')" for f, r in sorted(SUPPRESSED)]
-    keep = " AND ".join(f"NOT {h}" for h in held) or "true"
+def build_final(schema=SCHEMA, gate="approved"):
+    """work_registry_mentions from the sources table: approved (found_in, rule, fingerprint) only, or with
+    gate='all' every pair but the MEASURE_ONLY sources (a development build, never for the nightly)."""
+    held = " AND ".join(f"found_in <> '{f}'" for f in sorted(MEASURE_ONLY))
+    if gate == "approved":
+        ok = sorted(f"{k}/{v['fp']}" for k, v in approved().items())
+        keep = f"concat_ws('/', found_in, rule, rule_fp) IN ({', '.join(repr(x) for x in ok) or 'NULL'})"
+    elif gate == "all":
+        keep = "true"
+    else:
+        raise ValueError(gate)
     return f"""INSERT OVERWRITE {schema}.work_registry_mentions
 SELECT work_id, registry, registration_number, array_sort(collect_set(found_in)) found_in,
+  array_sort(collect_set(rule)) rules,
   array_sort(array_distinct(flatten(collect_list(CASE WHEN found_in = 'crossref_clinical_trial_number' AND hint IS NOT NULL
     THEN split(hint, ',') ELSE array() END)))) crossref_types,
   min(first_seen_date) first_seen_date, current_timestamp() updated_at
 FROM {schema}.work_registry_mention_sources
-WHERE {keep}
+WHERE {held} AND {keep}
 GROUP BY work_id, registry, registration_number"""
+
+
+def checks(schema=SCHEMA, rows_before=0):
+    """Assertions on the built table: one row per key, no measure-only source, and no sudden shrink (a 5% fuse)."""
+    held = " OR ".join(f"array_contains(found_in, '{f}')" for f in sorted(MEASURE_ONLY)) or "false"
+    return [
+        f"""SELECT assert_true(count(*) = count(DISTINCT work_id, registry, registration_number),
+  'work_registry_mentions: a (work_id, registry, registration_number) appears twice') FROM {schema}.work_registry_mentions""",
+        f"""SELECT assert_true(count_if({held}) = 0, 'work_registry_mentions holds a measure-only source')
+FROM {schema}.work_registry_mentions""",
+        f"""SELECT assert_true({rows_before} = 0 OR count(*) >= {rows_before} * 0.95,
+  concat('work_registry_mentions shrank from {rows_before} to ', count(*), ' rows: more than the 5% fuse'))
+FROM {schema}.work_registry_mentions""",
+    ]
