@@ -138,9 +138,12 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       SELECT e.stable_id, CASE WHEN e.status = 'ACTIVE' THEN 'GONE' ELSE 'ACTIVE' END new_status
       FROM {S}trial_entities e LEFT JOIN {LIVE} l USING (stable_id)
       WHERE (e.status = 'ACTIVE' AND l.stable_id IS NULL) OR (e.status = 'GONE' AND l.stable_id IS NOT NULL)""")
-    going = spark.sql(f"""SELECT f.registry, count_if(g.stable_id IS NOT NULL) going, count(*) active FROM
-      (SELECT DISTINCT k.registry, k.stable_id FROM {S}trial_keys k JOIN {S}trial_entities e USING (stable_id) WHERE e.status = 'ACTIVE') f
-      LEFT JOIN (SELECT stable_id FROM {FLIPS} WHERE new_status = 'GONE') g USING (stable_id) GROUP BY ROLLUP (f.registry)""").collect()
+    going = spark.sql(f"""WITH f AS (
+        SELECT DISTINCT k.registry, k.stable_id, g.stable_id IS NOT NULL is_going
+        FROM {S}trial_keys k JOIN {S}trial_entities e ON e.stable_id = k.stable_id AND e.status = 'ACTIVE'
+        LEFT JOIN (SELECT stable_id FROM {FLIPS} WHERE new_status = 'GONE') g ON g.stable_id = k.stable_id)
+      SELECT registry, count_if(is_going) going, count(*) active FROM f GROUP BY registry
+      UNION ALL SELECT NULL, count_if(is_going), count(*) FROM (SELECT DISTINCT stable_id, is_going FROM f)""").collect()
     for g in going:
         if g.active >= 100 and g.going > GONE_SHARE * g.active:
             raise RuntimeError(f"GONE_FUSE: {g.going} of {g.active} active trials of {g.registry or 'all registries'} would retire")
