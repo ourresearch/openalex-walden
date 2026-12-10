@@ -83,14 +83,14 @@ def _string_mapping(path, e, searched_parent):
     # a searched list's unflagged labels are searched with it (outcome measures); its codes stay keywords
     searched = bool(e.get("search")) or (searched_parent and not flagged and e.get("class") == "label")
     if searched:
-        fields = {"keyword": {"type": "keyword", "ignore_above": 256}}
+        fields = {"keyword": {"type": "keyword", "ignore_above": 1024}}   # whole titles (ClinicalTrials.gov: up to 600)
         if flagged:
-            fields["lower"] = {**LOWER, "ignore_above": 256}
+            fields["lower"] = copy.deepcopy(LOWER)
         return {"type": "text", "fields": fields}
     if flagged:
         return copy.deepcopy(KEYWORD_LOWER)
     if e.get("class") == "label":
-        return {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}}
+        return {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 1024}}}
     return {"type": "keyword", "ignore_above": 1024}
 
 
