@@ -17,7 +17,9 @@ def m(**kw):
 
 def test_sources_csv_reads():
     rows = lr.read_sources(os.path.join(HERE, "..", "sources.csv"))
-    assert [r["registry"] for r in rows] == ["nct"] and rows[0]["served"] and rows[0]["row_floor_pct"] == 98
+    by = {r["registry"]: r for r in rows}
+    assert by["nct"]["served"] and by["nct"]["row_floor_pct"] == 98
+    assert by["isrctn"]["enabled"] and not by["isrctn"]["served"] and by["isrctn"]["rights_cleared"] == ["cc0"]
 
 
 def test_an_interrupted_pull_is_refused():

@@ -198,6 +198,9 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
             raise RuntimeError(f"{name}: {n}")
     zero("ONE_ROW_PER_TRIAL", f"SELECT id FROM {S}gold_stage GROUP BY id HAVING count(*) > 1")
     zero("EVERY_ACTIVE_TRIAL", f"SELECT stable_id FROM {S}trial_entities WHERE status = 'ACTIVE' EXCEPT SELECT id FROM {S}gold_stage")
+    zero("NO_PLACEHOLDER_DATES", f"""SELECT 1 FROM {S}gold_stage WHERE created_date = DATE'2027-01-15'
+      OR updated_date = TIMESTAMP'2027-01-15 03:00:00' OR created_date > current_date()
+      OR updated_date > current_timestamp()""")  # the renderer's sample dates, or any date in the future
     zero("NO_CANARY", f"SELECT 1 FROM {S}gold_stage WHERE contains(to_json(struct(* EXCEPT (_changed))), '{CANARY}')")
     for n in ("display_name", "registration_number", "primary_registration"):
         if n in served:

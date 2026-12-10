@@ -103,6 +103,12 @@ for src in sources:
     runs = [(m, p) for m, p in landed_runs(src["folder"]) if m["run_id"] not in known]
     print(f"{reg}: {len(runs)} new landed runs")
     for manifest, path in runs:
+        if not manifest.get("files") and not manifest.get("records") and manifest.get("mode") != "full":
+            # an incremental run that found nothing (manual runs): nothing to merge, and it moves no watermark
+            print(f"  EMPTY {manifest['run_id']}: no files, no records")
+            record(manifest, path, "EMPTY", "no records", {"distinct": 0, "inserted": 0, "updated": 0, "removed": 0})
+            known.add(manifest["run_id"])
+            continue
         df = spark.read.parquet(path + "*.parquet").select(*COLS)
         df.createOrReplaceTempView("landed")
         stats = spark.sql("""SELECT count(*) n, count(DISTINCT registration_number) d,
