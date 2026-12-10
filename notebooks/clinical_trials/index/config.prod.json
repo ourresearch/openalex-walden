@@ -1,0 +1,17 @@
+{
+ "mode": "elasticsearch",
+ "api_table": "openalex.clinical_trials.clinical_trials_api",
+ "aliases_table": "openalex.clinical_trials.trial_id_aliases",
+ "entities_table": "openalex.clinical_trials.trial_entities",
+ "build_runs_table": "openalex.clinical_trials.trial_build_runs",
+ "runs_table": "openalex.clinical_trials.trial_sync_runs",
+ "work_prefix": "openalex.clinical_trials.sync_",
+ "read_alias": "clinical-trials",
+ "redirect_index": "merge-clinical-trials",
+ "secret_scope": "elastic",
+ "secret_key": "elastic_url",
+ "first_watermark": "2026-12-01 00:00:00",
+ "delete_fuse": 0.05,
+ "canary": "OPENALEX-CANARY-3257",
+ "canary_nct": "NCT00000102"
+}
