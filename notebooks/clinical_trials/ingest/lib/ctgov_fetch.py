@@ -24,6 +24,18 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
 EMAIL_REMOVED = "[email removed]"
 
 
+def redact_emails(x):
+    """Every email address in every string value, replaced. On the parsed record, never the JSON text: a match there
+    can start inside an escape (the n of \\n, the hex of \\u00e9) and leave an invalid one behind."""
+    if isinstance(x, str):
+        return EMAIL.sub(EMAIL_REMOVED, x)
+    if isinstance(x, list):
+        return [redact_emails(v) for v in x]
+    if isinstance(x, dict):
+        return {k: redact_emails(v) for k, v in x.items()}
+    return x
+
+
 def get(path, params=None, tries=8, timeout=180):
     url = f"{API}/{path}" + ("?" + urllib.parse.urlencode(params) if params else "")
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/json",
@@ -90,7 +102,7 @@ def last_updated(study):
 def bronze_row(study, fetched_at, run, source_object):
     study = strip_contacts(study)
     nct = study["protocolSection"]["identificationModule"]["nctId"]
-    raw = EMAIL.sub(EMAIL_REMOVED, json.dumps(study, ensure_ascii=False, separators=(",", ":")))
+    raw = json.dumps(redact_emails(study), ensure_ascii=False, separators=(",", ":"))
     return {"registry": "nct", "registration_number": nct, "raw_format": "json", "raw": raw,
             "registry_last_updated": last_updated(study), "registry_version": None, "rights": None,
             "fetched_at": fetched_at, "content_hash": sha256(raw), "source_object": source_object,

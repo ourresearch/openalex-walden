@@ -71,3 +71,12 @@ def test_write_parquet_roundtrip(tmp_path):
     t = pq.read_table(str(tmp_path / "p.parquet"))
     assert t.column_names == [k for k, _ in landing.BRONZE_COLUMNS]
     assert t.to_pylist()[0]["registration_number"] == "NCT00000001"
+
+
+def test_email_redaction_never_breaks_an_escape():
+    study = {"protocolSection": {"identificationModule": {"nctId": "NCT00000001"},
+             "descriptionModule": {"briefSummary": "line one\nsomeone@example.org, caf\u00e9x@example.org \"q\"@x.org"}}}
+    row = cf.bronze_row(study, landing.utcnow(), "nct-1", "page-00001.parquet")
+    back = json.loads(row["raw"])  # must parse
+    text = back["protocolSection"]["descriptionModule"]["briefSummary"]
+    assert "@example.org" not in text and text.startswith("line one\n[email removed]"), text
