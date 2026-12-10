@@ -219,6 +219,13 @@ def test_prod_job():
     assert job['tags'] == {'area': 'funding', 'stage': 'ingest'}   # the funding jobs' one tag scheme: area + stage (1 Dec; no source, 4 Dec)
     assert job['environments'][0]['spec']['client'] == '2'
     assert 'new_cluster' not in job['tasks'][0] and 'existing_cluster_id' not in job['tasks'][0]
+    # then CORDIS/ERC recipients from the object that run loaded (CreateCordisRecipients.py), its defaults the prod pair
+    cordis = job['tasks'][1]
+    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients']
+    assert cordis['depends_on'] == [{'task_key': 'create_or_update_awards'}] and cordis['max_retries'] == 0
+    assert cordis['notebook_task'] == {'notebook_path': 'notebooks/awards/CreateCordisRecipients', 'source': 'GIT'}
+    assert cordis['environment_key'] == 'Default' and 'new_cluster' not in cordis
+    assert job['timeout_seconds'] >= job['tasks'][0]['timeout_seconds'] and cordis['timeout_seconds'] <= 1800
 
 
 # A mapping may read one saved object of its own besides its input (declared here): grb_nstc_projects keeps the abstracts

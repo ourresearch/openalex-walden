@@ -28,6 +28,11 @@ import award_recipient_orgs
 KINDS = ("country", "region", "organisation")
 BASES = ("funder_reported", "place_of_performance", "organisation_location")
 ASSERTED_BY = ("funder", "openalex", "curated")
+# Organisation roles. CORDIS/ERC (CreateCordisRecipients.py) adds its own four next to lead/partner: third_party,
+# associated_partner, international_partner, partner_organisation (CORDIS thirdParty, associatedPartner,
+# internationalPartner and its MSCA `partner`).
+ORG_ROLES = ("lead", "partner", "implementing", "beneficiary", "host",
+             "third_party", "associated_partner", "international_partner", "partner_organisation")
 VOCABULARIES = {"1": "oecd_dac_region", "2": "un_m49"}        # anything else: the publisher's own list
 EMPTY_RAW = """SELECT CAST(NULL AS STRING) provenance,CAST(NULL AS STRING) funder_award_id,CAST(NULL AS BIGINT) staging_id,
   CAST(NULL AS BIGINT) funder_id,CAST(NULL AS STRING) award_key,CAST(NULL AS STRING) kind,CAST(NULL AS STRING) country_code,
@@ -87,7 +92,7 @@ def run(c):
       AND (share IS NULL OR (share BETWEEN 0 AND 1 AND NOT isnan(share)))
       AND CASE kind WHEN 'country' THEN country_code RLIKE '^[A-Z]{{2}}$' AND region_code IS NULL
                     WHEN 'region' THEN length(region_code)>0 AND length(region_vocabulary)>0 AND country_code IS NULL
-                    WHEN 'organisation' THEN length(trim(name))>0 AND role IN ('lead','partner','implementing','beneficiary','host')
+                    WHEN 'organisation' THEN length(trim(name))>0 AND role IN ({lit(ORG_ROLES)})
                       AND (country_code IS NULL OR country_code RLIKE '^[A-Z]{{2}}$')
                       AND region_code IS NULL AND region_vocabulary IS NULL
                       AND (ror IS NULL OR ror RLIKE '^https://ror.org/[0-9a-z]{{9}}$') END

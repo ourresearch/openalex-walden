@@ -124,6 +124,13 @@ The generic IATI adapter keeps role 2 (`partner`) and role 4 (`implementing`), i
 A publisher/extending agency's own role-2 row is not a recipient; an implementer that also co-funds remains a recipient.
 The other feeds use `lead`. USAspending rows explicitly typed Individual (business type P) do not become organisations. The original organisation country is normalised independently of landing countries.
 
+CORDIS and ERC organisations and countries come from `CreateCordisRecipients`, a task of the Awards job after every run, built from
+the newest CORDIS object's `organisations_json` (every organisation CORDIS lists on the project). Roles keep CORDIS's label:
+coordinator `lead`, participant `partner`, thirdParty `third_party`, associatedPartner `associated_partner`,
+internationalPartner `international_partner`, and CORDIS's own MSCA `partner` `partner_organisation`. Country rows and their
+EC-contribution shares come from the beneficiaries only (coordinator and participants). `institution_awarded` stays the
+coordinator's.
+
 `recipients[]` contains `{id, display_name, ror, country_code, role, share, basis, asserted_by}`.
 It is sorted deterministically, capped at 100 for display, and uncapped in `recipients_full` for filters and hashing.
 An unmatched organisation keeps its source name in `display_name`, with null `id` and `ror`.

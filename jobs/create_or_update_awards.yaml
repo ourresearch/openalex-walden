@@ -3,7 +3,7 @@ resources:
   jobs:
     Create_Or_Update_Awards:
       name: Awards
-      description: Refresh the award sources in notebooks/awards/sources.csv with SQL MERGE; preserve unchanged and absent rows.
+      description: Refresh the award sources in notebooks/awards/sources.csv with SQL MERGE; preserve unchanged and absent rows. Then CORDIS/ERC recipients.
       tags: {area: funding, stage: ingest}
       schedule:
         quartz_cron_expression: "0 30 21 * * ?"
@@ -25,6 +25,17 @@ resources:
               stage: prod
           environment_key: Default
           timeout_seconds: 7200
+          max_retries: 0
+        # CORDIS and ERC recipients (organisations with their CORDIS roles, and countries) from the CORDIS object this run
+        # just loaded, into award_recipients_raw before the Nightly reads it (oxjob #123.5).
+        - task_key: create_cordis_recipients
+          depends_on:
+            - task_key: create_or_update_awards
+          notebook_task:
+            notebook_path: notebooks/awards/CreateCordisRecipients
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 1800
           max_retries: 0
       environments:
         - environment_key: Default
