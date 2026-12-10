@@ -50,7 +50,8 @@ def test_function_defined_before_the_table_and_called_once_for_the_language():
     fn_at = sql.index('CREATE OR REPLACE FUNCTION title_script_guarded_language(')
     table_at = sql.index('OR REPLACE TABLE openalex.works.openalex_works_base')
     assert fn_at < table_at
-    call = ('title_script_guarded_language(s.title, s.abstract, s.language, s.language_is_curated, s.type) AS language,')
+    # oxjob #3220: the language it guards is set_fields' nlm_language (s.language after an NLM English declaration)
+    call = ('title_script_guarded_language(s.title, s.abstract, s.nlm_language, s.language_is_curated, s.type) AS language,')
     assert sql.count(call) == 1
     assert '\n    s.language,\n    s.publisher,' not in sql   # the bare column is gone from the final SELECT
 
