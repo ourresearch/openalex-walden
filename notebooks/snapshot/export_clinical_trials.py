@@ -29,10 +29,12 @@ assert release[0].contract_sha256 == sha, f"CONTRACT_MISMATCH: release {release[
 cols = tm.top_level_fields(fields)
 print("release", release[0].release_id, release[0].created_at, "| contract", sha[:12], "|", len(cols), "fields")
 
+outside = tm.schema_outside_contract(spark.read.table(SOURCE).schema, fields)
+assert not outside, f"GOLD_SCHEMA_OUTSIDE_CONTRACT: {outside[:10]}"   # nested leaves too: nothing the contract doesn't name
 df = (spark.read.table(SOURCE)
       .withColumn("id", F.concat(F.lit("https://openalex.org/R"), F.col("id")))
       .select(*cols))
-leaks = df.filter(F.instr(F.to_json(F.struct(*cols)), CANARY) > 0).limit(5).select("id").collect()
+leaks = df.filter(F.instr(F.lower(F.to_json(F.struct(*cols))), CANARY.lower()) > 0).limit(5).select("id").collect()
 assert not leaks, f"CANARY_IN_SNAPSHOT: {[r.id for r in leaks]}"
 df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable("openalex.clinical_trials.openalex_clinical_trials_snapshot")
 
