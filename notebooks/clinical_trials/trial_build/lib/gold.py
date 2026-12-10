@@ -86,7 +86,29 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
       COMMENT 'One row per ACTIVE trial, contract fields as typed columns (oxjob #3257); the ES doc id is https://openalex.org/R<id>.'
       AS SELECT id, {", ".join(f"`{n}`" for n in served)}, updated_date, created_date, content_hash FROM {S}gold_stage""")
     version = spark.sql(f"DESCRIBE HISTORY {S}clinical_trials_api LIMIT 1").first().version
+    vocab(spark, S)
     trials = spark.sql(f"SELECT count(*) n FROM {S}clinical_trials_api").first().n
     out = dict(trials=trials, restamped=changed, api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
     print("gold:", out)
     return out
+
+
+def vocab(spark, S):
+    """`trial_vocab`: every value of the trials' vocabularies (/trial-phases, /trial-statuses, /intervention-types,
+    and the values trials use of /study-designs and /contributor-roles) with how many trials carry it."""
+    spark.sql(f"""CREATE OR REPLACE TABLE {S}trial_vocab
+      COMMENT 'Vocabulary values used by clinical trials, with trial counts (oxjob #3257).' AS
+      WITH v AS (
+        SELECT 'trial-phases' vocabulary, id trial_id, p.id value_id, p.display_name FROM {S}clinical_trials LATERAL VIEW explode(phases) x AS p
+        UNION ALL SELECT 'trial-statuses', id, status.id, status.display_name FROM {S}clinical_trials WHERE status IS NOT NULL
+        UNION ALL SELECT 'trial-statuses', id, last_known_status.id, last_known_status.display_name FROM {S}clinical_trials WHERE last_known_status IS NOT NULL
+        UNION ALL SELECT 'intervention-types', id, i.type.id, i.type.display_name FROM {S}clinical_trials LATERAL VIEW explode(interventions) x AS i WHERE i.type IS NOT NULL
+        UNION ALL SELECT 'study-designs', id, d.id, d.display_name FROM {S}clinical_trials LATERAL VIEW explode(study_designs) x AS d
+        UNION ALL SELECT 'contributor-roles', id, r.id, r.display_name FROM {S}clinical_trials
+          LATERAL VIEW explode(investigators) x AS inv LATERAL VIEW explode(inv.contributor_roles) y AS r)
+      SELECT vocabulary, value_id id, min(display_name) display_name, count(DISTINCT display_name) names,
+        count(DISTINCT trial_id) trials_count
+      FROM v GROUP BY 1, 2""")
+    bad = spark.sql(f"SELECT count(*) n FROM {S}trial_vocab WHERE names <> 1").first().n
+    if bad:
+        raise RuntimeError(f"VOCAB_ONE_NAME: {bad} values carry two display names")
