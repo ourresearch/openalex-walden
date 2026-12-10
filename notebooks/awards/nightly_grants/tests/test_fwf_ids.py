@@ -54,6 +54,7 @@ def test_suffixes_ids_and_aliases():
     al = {(r["word"], r["scheme"]): r["on"] for r in rows("aliases.csv")}
     assert al == {("SFB", "F"): "1", ("START", "Y"): "1", ("START", "STA"): "1", ("DOC.fund", "DOC"): "1", ("ESPRIT", "ESP"): "1",
                   ("DK", "W"): "0"}, "DK stays off until Rohan says yes"
+    assert {r["word"] for r in rows("aliases.csv") if r["exact"] == "1"} == {"DK"}, "only DK (not in FWF's guide) reads tier 1 only"
     with pytest.raises(AssertionError):
         fi.Rules(ROOT, ["NOPE"])
 
@@ -151,8 +152,17 @@ def test_reader_is_strict(number, grant):
 def test_dk_only_when_its_row_is_turned_on():
     assert read(["DK W1205", "DK 1238", "DK-W1212", "Project DK9", "DK W11"]) == dict.fromkeys(
         ["DK W1205", "DK 1238", "DK-W1212", "Project DK9", "DK W11"])
-    assert read(["DK 1238", "DK-W1212", "Project DK9", "DK W11"], DK) == {
-        "DK 1238": "W1238", "DK-W1212": "W1212", "Project DK9": "W901", "DK W11": "W1101"}
+    # DK reads FWF's W id as written only (tier 1), never a named id: the 9 Dec census held out exactly these two
+    # ('Project DK9' is sub-project 9 of W1214, not W9 = W901). Plain W9/W11 still read as the guide's named ids.
+    assert read(["DK 1238", "DK-W1212", "FWF DK W 1238-N23", "Project DK9", "DK W11", "W9", "FWF/W9", "W11"], DK) == {
+        "DK 1238": "W1238", "DK-W1212": "W1212", "FWF DK W 1238-N23": "W1238", "Project DK9": None, "DK W11": None,
+        "W9": "W901", "FWF/W9": "W901", "W11": "W1101"}
+
+
+def test_exact_flag_renders_only_with_an_exact_alias_on():
+    on, dk = (fi.Rules(ROOT, c["fwf_ids"]["aliases_on"]) for c in (ON, DK))
+    assert "exact" not in fi.reads_sql("SELECT award_key FROM keys", on)   # DK off: the reader renders as before the column
+    assert fi.reads_sql("SELECT award_key FROM keys", dk).count("exact=0") == 3   # tiers 2, 3 and 4
 
 
 @pytest.mark.parametrize("number,out", [

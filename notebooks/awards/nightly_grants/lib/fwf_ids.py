@@ -11,7 +11,8 @@ no per-scheme code. Three rules, all for FWF (funder 4320321181) only:
    retires into it through the shell rule: shell_targets' last route, after generic, sharp and grant DOI. The reader:
    - takes off a DOI head (10.55776/), a lead-in ('FWF', 'Austrian Science Fund', 'Project No.') and end punctuation;
    - maps a scheme alias (SFB -> F, START -> Y or STA, DOC.fund -> DOC, ESPRIT -> ESP; a row with on=0 only when config
-     fwf_ids.aliases_on names its word);
+     fwf_ids.aliases_on names its word). A row with exact=1 (DK -> W, not in FWF's guide) reads only tier 1 below: its
+     reading must be FWF's id as written, never a named or main id ('Project DK9', sub-project 9 of W1214, is not W9 = W901);
    - reads letters, digits and an optional suffix; the letters must be an FWF scheme, the suffix one of FWF's 151 valid ones
      (B21, N, BBL, ...) or two digits, a dashed part (F50-06 = F5006).
    Candidates, in tiers; the lowest tier that hits an own record decides, and it must hit exactly one:
@@ -60,7 +61,7 @@ class Rules:
         unknown = want - {r['word'] for r in _read(root, 'aliases.csv')}
         assert not unknown, ('fwf_ids.aliases_on names no alias row', sorted(unknown))
         assert set(self.parts) <= set(self.fwf) and not set(self.fwf) & set(self.not_fwf)
-        assert all(r['scheme'] in self.fwf for r in self.aliases)
+        assert all(r['scheme'] in self.fwf and r['exact'] in ('0', '1') for r in self.aliases)
 
 
 def rules(c):
@@ -106,23 +107,27 @@ def reads_sql(keys, r):
     for a in r.aliases:
         test = f"^(?:{a['pattern']})[^A-Z0-9]*(?:{a['scheme']})?[^A-Z]*[0-9]"
         rest = f"^(?:{a['pattern']})[^A-Z0-9]*(?:{a['scheme']})?(.*)$"
-        alias_rows.append((_matches('s0', test), f"concat({_lit(a['scheme'])},regexp_extract(s0,{_lit(rest)},1))"))
-    none = ' AND '.join(f"NOT {t}" for t, _ in alias_rows) or 'TRUE'
-    heads = [f"SELECT award_key,s0 h FROM b WHERE {none}"] + [f"SELECT award_key,{h} FROM b WHERE {t}" for t, h in alias_rows]
+        alias_rows.append((_matches('s0', test), f"concat({_lit(a['scheme'])},regexp_extract(s0,{_lit(rest)},1))", a['exact']))
+    none = ' AND '.join(f"NOT {t}" for t, _, _ in alias_rows) or 'TRUE'
+    ex = any(e == '1' for _, _, e in alias_rows)   # an exact alias is on: carry the flag; else render exactly as without it
+    col, flag = (',exact', lambda e: f",{int(e == '1')} exact") if ex else ('', lambda e: '')
+    tier1 = lambda q: f" AND {q}exact=0" if ex else ''
+    heads = [f"SELECT award_key,s0 h{flag('0')} FROM b WHERE {none}"] + [
+        f"SELECT award_key,{h}{flag(e)} FROM b WHERE {t}" for t, h, e in alias_rows]
     part = f"x IN {_in(r.suffixes)} OR {_matches('x', '^[0-9]{2}$')}"
     parts = f"l IN {_in(r.parts)} AND length(d)>=3 AND CAST(right(d,2) AS INT)<=25"
     ids = 'SELECT * FROM (VALUES ' + ','.join(f"({_lit(w)},{_lit(g)})" for w, g in r.ids) + ') AS i(written,grant_id)'
     g = lambda n: f"coalesce(regexp_extract(h,{_lit(PARSE)},{n}),'')"
     return f"""WITH b AS (SELECT DISTINCT award_key,{head_sql('award_key')} s0 FROM ({keys}) k WHERE award_key IS NOT NULL),
       a AS ({' UNION ALL '.join(heads)}),
-      p AS (SELECT award_key,{g(1)} l,{g(2)} d,{g(3)} x FROM a),
-      q AS (SELECT award_key,l,CASE WHEN {_matches('x', '^[0-9]{2}$')} THEN concat(d,x) ELSE d END d FROM p
+      p AS (SELECT award_key,{g(1)} l,{g(2)} d,{g(3)} x{col} FROM a),
+      q AS (SELECT award_key,l,CASE WHEN {_matches('x', '^[0-9]{2}$')} THEN concat(d,x) ELSE d END d{col} FROM p
         WHERE l IN {_in(r.fwf)} AND (x='' OR {part})),
       nid AS ({ids}),
       c AS (SELECT award_key,1 tier,concat(l,d) fid FROM q
-        UNION ALL SELECT q.award_key,2,nid.grant_id FROM q JOIN nid ON nid.written=concat(q.l,q.d)
-        UNION ALL SELECT award_key,3,concat(l,left(d,length(d)-2)) FROM q WHERE {parts}
-        UNION ALL SELECT q.award_key,4,nid.grant_id FROM q JOIN nid ON nid.written=concat(q.l,left(q.d,length(q.d)-2)) WHERE {parts})
+        UNION ALL SELECT q.award_key,2,nid.grant_id FROM q JOIN nid ON nid.written=concat(q.l,q.d){(' WHERE q.exact=0') if ex else ''}
+        UNION ALL SELECT award_key,3,concat(l,left(d,length(d)-2)) FROM q WHERE {parts}{tier1('')}
+        UNION ALL SELECT q.award_key,4,nid.grant_id FROM q JOIN nid ON nid.written=concat(q.l,left(q.d,length(q.d)-2)) WHERE {parts}{tier1('q.')})
       SELECT DISTINCT award_key,tier,fid FROM c"""
 
 

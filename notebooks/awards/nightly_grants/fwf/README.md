@@ -11,6 +11,8 @@ forwarded 9 Dec 2026 "in case this is helpful context for the ingest pipelines".
 - `ids.csv`: ids the guide names: W9/W10/W11 for W901/W1001/W1101, and the 14 F/FG grants FWF registered with 00 (FG37 for FG3700).
 - `aliases.csv`: scheme names researchers write instead of the abbreviation (START for Y or STA, SFB for F, DOC.fund for DOC,
   ESPRIT for ESP). `pattern` is read at the number's start; `on` = 0 rows are read only when config `fwf_ids.aliases_on` names
-  their word. DK (Doktoratskolleg) is not in FWF's guide and stays 0 until Rohan says yes.
+  their word. DK (Doktoratskolleg) is not in FWF's guide and stays 0 until Rohan says yes. `exact` = 1 (DK only) reads the
+  alias's number as FWF's id as written, never through a named or main id: the 9 Dec census of all 88 DK records held out
+  exactly the two that went through ids.csv ('Project DK9', a sub-project of W1214, read as W9 = W901).
 
 A change here changes what the Nightly folds: keep each row traceable to FWF's guide, or say where it came from in `source`.
