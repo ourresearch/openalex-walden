@@ -1,0 +1,73 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # Build a clinical-trials index (oxjob #3261)
+# MAGIC Creates `clinical-trials-v<N>` with the mapping generated from the contract
+# MAGIC (`notebooks/clinical_trials/index/trials_mapping.py`) BEFORE any document, loads it from gold with the nightly
+# MAGIC sync itself (an empty index gets every document, verified), checks count, mapping and canary, then moves the read
+# MAGIC alias `clinical-trials` to it in one atomic call. The old index is left in place (revert: move the alias back);
+# MAGIC delete it by hand once the new one has served a night. The API reads the alias, so no deploy is needed.
+# MAGIC Widgets: `version` (N), `swap_alias` (true/false), `overrides_json` (merged into the sync config).
+
+# COMMAND ----------
+
+# MAGIC %pip install elasticsearch==8.19.0
+
+# COMMAND ----------
+
+import json, os, sys
+
+dbutils.widgets.text("version", "1")
+dbutils.widgets.text("swap_alias", "false")
+dbutils.widgets.text("overrides_json", "")
+PKG = os.path.join(os.path.dirname(os.getcwd()), "clinical_trials", "index")
+sys.path.insert(0, PKG)
+import trials_mapping as tm
+import sync_clinical_trials as sct
+from elasticsearch import Elasticsearch
+
+cfg = json.load(open(os.path.join(PKG, "config.prod.json")))
+cfg.update(json.loads(dbutils.widgets.get("overrides_json") or "{}"))
+version = int(dbutils.widgets.get("version"))
+INDEX, READ_ALIAS, BUILD_ALIAS = f"clinical-trials-v{version}", cfg["read_alias"], f"clinical-trials-build-v{version}"
+es = Elasticsearch(hosts=[dbutils.secrets.get(scope=cfg["secret_scope"], key=cfg["secret_key"])], request_timeout=180, max_retries=3)
+
+build = spark.sql(f"""SELECT run_id, api_table_version, contract_sha256 FROM {cfg['build_runs_table']}
+                      WHERE status = 'SUCCEEDED' ORDER BY finished_at DESC LIMIT 1""").collect()
+assert build, "NO_SUCCEEDED_GOLD_BUILD"
+fields, sha = tm.load_fields()
+assert build[0].contract_sha256 == sha, f"CONTRACT_MISMATCH: repo {sha[:12]} gold {build[0].contract_sha256[:12]}"
+cfg["api_table"] = f"{cfg['api_table']} VERSION AS OF {int(build[0].api_table_version)}"
+assert not es.indices.exists(index=INDEX), f"{INDEX} exists: pick the next version, or delete it by hand if it is a failed build"
+print("gold run", build[0].run_id, "version", build[0].api_table_version, "contract", sha[:12], "->", INDEX)
+
+# COMMAND ----------
+
+# the mapping first, from the contract; the redirect index once
+body = tm.build_mapping(fields, sha)
+es.indices.create(index=INDEX, settings=body["settings"], mappings=body["mappings"])
+if not es.indices.exists(index=cfg["redirect_index"]):
+    es.indices.create(index=cfg["redirect_index"], settings={"number_of_shards": 1, "number_of_replicas": 1},
+                      mappings={"dynamic": False, "properties": {"id": {"type": "keyword"}, "merge_into_id": {"type": "keyword"}}})
+es.indices.update_aliases(actions=[{"add": {"index": INDEX, "alias": BUILD_ALIAS}}])
+
+# COMMAND ----------
+
+# load with the nightly sync, pointed at the new index through its build alias
+index, counts = sct.run(spark, dbutils, {**cfg, "read_alias": BUILD_ALIAS}, f"build-v{version}", sha)
+gold_rows = spark.sql(f"SELECT count(*) n FROM {cfg['api_table']}").collect()[0].n
+assert index == INDEX and counts["index_docs"] == gold_rows, f"COUNT_MISMATCH: index {counts['index_docs']} gold {gold_rows}"
+largest = es.search(index=INDEX, size=1, sort=[{"sites_count": "desc"}], source=["registration_number", "sites_count"])["hits"]["hits"]
+print(json.dumps(counts), "largest by sites:", largest[0]["_source"] if largest else None)
+
+# COMMAND ----------
+
+# replicas on, then the read alias moves here in one call (the API reads the alias)
+es.indices.put_settings(index=INDEX, settings={"number_of_replicas": 1})
+es.indices.update_aliases(actions=[{"remove": {"index": INDEX, "alias": BUILD_ALIAS}}])
+if dbutils.widgets.get("swap_alias").lower() == "true":
+    current = list(es.indices.get_alias(name=READ_ALIAS).keys()) if es.indices.exists_alias(name=READ_ALIAS) else []
+    es.indices.update_aliases(actions=[{"remove": {"index": i, "alias": READ_ALIAS}} for i in current]
+                                      + [{"add": {"index": INDEX, "alias": READ_ALIAS}}])
+    print(f"{READ_ALIAS}: {current} -> {INDEX} (revert: move it back to {current})")
+else:
+    print(f"built {INDEX}; {READ_ALIAS} unchanged (swap_alias=false)")
