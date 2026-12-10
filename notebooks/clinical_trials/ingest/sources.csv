@@ -1,0 +1,2 @@
+registry,folder,fetcher,parser,cadence,row_floor_pct,enabled,served,rights_cleared
+nct,ctgov,notebooks/clinical_trials/ingest/FetchCtgov,ctgov_parse,daily,98,true,true,

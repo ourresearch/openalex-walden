@@ -1,0 +1,431 @@
+#!/Users/jasonpriem/.venvs/desk/bin/python3
+"""Render a ClinicalTrials.gov API v2 record in the proposed trial schema (oxjob #3244, design only).
+
+Usage: render_ctgov.py RAW.json [MATCHES.json] > OUT.json
+
+MATCHES.json (optional) holds what matching would add, keyed by field:
+  {"id": "https://openalex.org/R...", "sponsors": {"<raw name>": {institution object}},
+   "funders": [...], "awards": [...], "sites": {"<raw facility>": {institution object}},
+   "investigators": {"<raw name>": {author object, "institutions": [...]}},
+   "results_works": [...], "protocol_works": [...], "registration_works": [...],
+   "referenced_works": [...], "cited_by_count": N, "extra_registrations": [...], "ids": {...}}
+Nothing here touches production; it only shows the shape on a real record.
+"""
+import json
+import os
+import re
+import sys
+
+PHASE = {"EARLY_PHASE1": "early-phase-1", "PHASE1": "phase-1", "PHASE2": "phase-2", "PHASE3": "phase-3",
+         "PHASE4": "phase-4"}
+STATUS = {"NOT_YET_RECRUITING": "not-yet-recruiting", "RECRUITING": "recruiting",
+          "ENROLLING_BY_INVITATION": "enrolling-by-invitation", "ACTIVE_NOT_RECRUITING": "active-not-recruiting",
+          "SUSPENDED": "suspended", "TERMINATED": "terminated", "COMPLETED": "completed", "WITHDRAWN": "withdrawn"}
+ITYPE = {"DRUG": "drug", "DEVICE": "device", "BIOLOGICAL": "biological", "PROCEDURE": "procedure",
+         "RADIATION": "radiation", "BEHAVIORAL": "behavioral", "GENETIC": "genetic",
+         "DIETARY_SUPPLEMENT": "dietary-supplement", "COMBINATION_PRODUCT": "combination-product",
+         "DIAGNOSTIC_TEST": "diagnostic-test", "OTHER": "other"}
+STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
+               "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
+               "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
+ARM = {"EXPERIMENTAL": "experimental", "ACTIVE_COMPARATOR": "active-comparator",
+       "PLACEBO_COMPARATOR": "placebo-comparator", "SHAM_COMPARATOR": "sham-comparator",
+       "NO_INTERVENTION": "no-intervention", "OTHER": "other"}
+CLASS_TYPE = {"INDUSTRY": "company", "NIH": "government", "FED": "government", "OTHER_GOV": "government"}
+ROLE = {"PRINCIPAL_INVESTIGATOR": "principal-investigator", "STUDY_CHAIR": "study-chair",
+        "STUDY_DIRECTOR": "study-director", "SUB_INVESTIGATOR": "sub-investigator"}
+# New values for the existing /contributor-roles vocabulary (works' authorships use it; editor and translator
+# were added the same way).
+ROLE_NAME = {"principal-investigator": "Principal investigator", "study-chair": "Study chair",
+             "study-director": "Study director", "sub-investigator": "Sub-investigator",
+             "scientific-contact": "Scientific contact"}
+COUNTRY = {"United States": "US", "United Kingdom": "GB", "Germany": "DE", "France": "FR", "Canada": "CA",
+           "Argentina": "AR", "Australia": "AU", "Austria": "AT", "Belgium": "BE", "Brazil": "BR", "Colombia": "CO",
+           "Croatia": "HR", "Czechia": "CZ", "Czech Republic": "CZ", "Denmark": "DK", "Estonia": "EE",
+           "Georgia": "GE", "Greece": "GR", "Hong Kong": "HK", "Hungary": "HU", "India": "IN", "Indonesia": "ID",
+           "Israel": "IL", "Italy": "IT", "Japan": "JP", "Malaysia": "MY", "Mexico": "MX", "Netherlands": "NL",
+           "New Zealand": "NZ", "Norway": "NO", "Peru": "PE", "Philippines": "PH", "Poland": "PL",
+           "Portugal": "PT", "Romania": "RO", "Russia": "RU", "Russian Federation": "RU", "Singapore": "SG",
+           "South Africa": "ZA", "South Korea": "KR", "Korea, Republic of": "KR", "Spain": "ES",
+           "Sri Lanka": "LK", "Taiwan": "TW", "Thailand": "TH", "Ukraine": "UA", "China": "CN",
+           "Switzerland": "CH", "Sweden": "SE", "Finland": "FI", "Ireland": "IE", "Nepal": "NP", "Vietnam": "VN",
+           "Indonesia ": "ID", "Ghana": "GH", "Kenya": "KE", "Uganda": "UG", "Malawi": "MW", "Pakistan": "PK",
+           "Egypt": "EG", "Saudi Arabia": "SA", "Turkey": "TR", "Türkiye": "TR", "Chile": "CL", "Puerto Rico": "PR"}
+# Every country name OpenAlex knows, plus ClinicalTrials.gov's ISO spellings (work/country_names.json).
+COUNTRY.update(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "country_names.json"))))
+
+
+def vocab(kind, slug, name):
+    return {"id": f"https://openalex.org/{kind}/{slug}", "display_name": name}
+
+
+def date3(struct):
+    """(date, precision, is_estimated) from a ClinicalTrials.gov dateStruct or plain string."""
+    if not struct:
+        return None, None, None
+    if isinstance(struct, str):
+        raw, typ = struct, None
+    else:
+        raw, typ = struct.get("date"), struct.get("type")
+    if not raw:
+        return None, None, None
+    parts = raw.split("-")
+    precision = {1: "year", 2: "month", 3: "day"}[len(parts)]
+    padded = "-".join(parts + ["01"] * (3 - len(parts)))
+    est = None if typ is None else (typ == "ESTIMATED")
+    return padded, precision, est
+
+
+def years(raw):
+    if not raw or raw.upper() == "N/A":
+        return None
+    m = re.match(r"([\d.]+)\s*(Year|Month|Week|Day|Hour|Minute)", raw)
+    if not m:
+        return None
+    n, unit = float(m.group(1)), m.group(2)
+    div = {"Year": 1, "Month": 12, "Week": 52.1775, "Day": 365.25, "Hour": 8766, "Minute": 525960}[unit]
+    v = n / div
+    return int(v) if v == int(v) else round(v, 4)
+
+
+DEGREES = re.compile(r"[,\s]+((M\.?D\.?|Ph\.?D\.?|M\.?P\.?H\.?|M\.?S\.?|Dr\.?PH|MBBS|FRCPC?|RN)[,\s]*)+$", re.I)
+
+
+def person_name(raw):
+    """A registry official's name without degrees or stray commas ("Glenn Jaffe,, MD" -> "Glenn Jaffe")."""
+    return DEGREES.sub("", raw).strip(" ,")
+
+
+def unmatched_institution(name, cls=None, country=None):
+    return {"id": None, "display_name": name, "ror": None, "country_code": country,
+            "type": CLASS_TYPE.get(cls), "lineage": []}
+
+
+# Other registries' numbers, found by pattern in ClinicalTrials.gov's secondary IDs (their type labels are unreliable:
+# SCHEMA.md § 11). Keys are the registries' short names, as in `ids`.
+SECONDARY_ID = [
+    ("ctis", re.compile(r"^(?:CTIS)?(\d{4}-5\d{5}-\d{2}(?:-\d{2})?)$")),
+    ("ctis_transitioned", re.compile(r"^(?:CTIS)?(\d{4}-\d{6}-\d{2}-\d{2})$")),
+    ("eudract", re.compile(r"^(?:EudraCT[ :#-]*(?:No\.?|Number)?[ :]*)?(\d{4}-\d{6}-\d{2})$", re.I)),
+    ("isrctn", re.compile(r"^(ISRCTN\d{8})$", re.I)),
+    ("chictr", re.compile(r"^(ChiCTR[-\w]+)$", re.I)),
+    ("anzctr", re.compile(r"^(ACTRN\d{14})$", re.I)),
+    ("drks", re.compile(r"^(DRKS\d{8})$", re.I)),
+    ("ctri", re.compile(r"^(CTRI/\d{4}/\d+/\d+)$", re.I)),
+    ("jrct", re.compile(r"^(jRCT\w+)$")),
+    ("umin", re.compile(r"^(UMIN\d{9})$", re.I)),
+    ("irct", re.compile(r"^(IRCT\w+)$")),
+    ("ntr", re.compile(r"^(NTR\d+)$")),
+    ("pactr", re.compile(r"^(PACTR\d+)$", re.I)),
+    ("rebec", re.compile(r"^(RBR-\w+)$")),
+    ("cris", re.compile(r"^(KCT\d{7})$")),
+    ("tctr", re.compile(r"^(TCTR\d+)$")),
+    ("utn", re.compile(r"^(U\d{4}-\d{4}-\d{4})$")),
+]
+
+
+def ids_from_secondary(infos):
+    """Other registries' numbers ClinicalTrials.gov cites for the study: one per registry, the first one wins."""
+    out = {}
+    for info in infos or []:
+        raw = (info.get("id") or "").strip().replace(" ", "")
+        for key, rx in SECONDARY_ID:
+            mt = rx.match(raw)
+            if mt:
+                k = "ctis" if key == "ctis_transitioned" else key
+                v = mt.group(1).upper() if k in ("isrctn", "anzctr", "drks", "umin") else mt.group(1)
+                if key == "eudract" and info.get("type") == "CTIS":
+                    k = "ctis"
+                if k == "ctis" and v.count("-") == 2:
+                    v += "-00"  # the full EU CT number, as CTIS and papers print it
+                out.setdefault(k, v)
+                break
+    return out
+
+
+REDACTED = re.compile(r"^\[?redacted\]?$", re.I)
+
+
+def registry_source(sid, name):
+    """A registry as the dehydrated source a work's location carries (same keys as works)."""
+    return {"id": sid, "display_name": name, "issn_l": None, "issn": None, "is_oa": True, "is_in_doaj": False,
+            "is_core": False, "is_suspected_hijacked": False, "listed_in": [], "host_organization": None,
+            "host_organization_name": None, "host_organization_lineage": [], "host_organization_lineage_names": [],
+            "type": "repository"}
+
+
+# ClinicalTrials.gov is already source S4306506416 (typed "journal" today; the build retypes it repository).
+CTGOV_SOURCE = registry_source("https://openalex.org/S4306506416", "ClinicalTrials.gov")
+
+REG_KEYS = ["id", "source", "registration_number", "landing_page_url", "doi", "display_name", "status", "raw_status",
+            "registration_date", "first_posted_date", "start_date", "start_date_precision", "start_date_is_estimated",
+            "primary_completion_date", "primary_completion_date_precision", "primary_completion_date_is_estimated",
+            "completion_date", "completion_date_precision", "completion_date_is_estimated", "enrollment",
+            "enrollment_is_estimated", "results_posted_date", "last_updated_date"]
+
+
+def registration(**kw):
+    """One registry record, every key present, in one order."""
+    extra = set(kw) - set(REG_KEYS)
+    if extra:
+        raise ValueError(f"unknown registration keys: {extra}")
+    return {k: kw.get(k) for k in REG_KEYS}
+
+
+def norm_title(t):
+    return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
+
+
+def investigator(name, role_slug, affiliation, mm, raw_orcid=None):
+    """One investigator in the shape of a work's authorship (oxjob #3244: rhyme with Works)."""
+    author = mm.get("author") or {"id": None, "display_name": person_name(name), "type": None, "orcid": None,
+                                  "observed_orcids": []}
+    insts = mm.get("institutions", [])
+    raw_aff = [affiliation] if affiliation else []
+    return {"author": author,
+            "institutions": insts,
+            "countries": sorted({i["country_code"] for i in insts if i.get("country_code")}),
+            "contributor_roles": [vocab("contributor-roles", role_slug, ROLE_NAME[role_slug])] if role_slug else [],
+            "raw_author_name": name,
+            "raw_affiliation_strings": raw_aff,
+            "raw_orcid": raw_orcid,
+            "affiliations": [{"raw_affiliation_string": a,
+                              "institution_ids": [i["id"] for i in insts if i.get("id")]} for a in raw_aff]}
+
+
+def render(d, m):
+    """The trial record for one ClinicalTrials.gov study, or None for a record the entity leaves out."""
+    p = d["protocolSection"]
+    ident, status, spon = p["identificationModule"], p["statusModule"], p["sponsorCollaboratorsModule"]
+    design = p.get("designModule", {})
+    cond = p.get("conditionsModule", {})
+    ai = p.get("armsInterventionsModule", {})
+    outm = p.get("outcomesModule", {})
+    elig = p.get("eligibilityModule", {})
+    cl = p.get("contactsLocationsModule", {})
+    derived = d.get("derivedSection", {})
+    nct = ident["nctId"]
+    st = design.get("studyType")
+    if st == "EXPANDED_ACCESS":
+        return None  # not a study (SCHEMA § 11 Scope); papers naming it keep a clinical_trials entry with id null
+
+    sd = []
+    if st == "INTERVENTIONAL":
+        if (design.get("designInfo") or {}).get("allocation") == "RANDOMIZED":
+            sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
+        sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
+    elif st == "OBSERVATIONAL":
+        sd.append(vocab("study-designs", "observational-study", "Observational Study"))
+
+    PH_NAME = {"phase-1": "Phase 1", "phase-2": "Phase 2", "phase-3": "Phase 3", "phase-4": "Phase 4",
+               "early-phase-1": "Early Phase 1"}
+    phases = [vocab("trial-phases", PHASE[x], PH_NAME[PHASE[x]]) for x in design.get("phases", []) if x in PHASE]
+
+    raw_status = status.get("overallStatus")
+    stslug = STATUS.get(raw_status)  # UNKNOWN and WITHHELD map to null, never a literal "unknown"
+    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
+    lk = STATUS.get(status.get("lastKnownStatus")) if raw_status == "UNKNOWN" else stslug
+    last_known = vocab("trial-statuses", lk, STATUS_NAME[lk]) if lk else None
+
+    reg_date = status.get("studyFirstSubmitDate")
+    sd_, sp_, se_ = date3(status.get("startDateStruct"))
+    pd_, pp_, pe_ = date3(status.get("primaryCompletionDateStruct"))
+    cd_, cp_, ce_ = date3(status.get("completionDateStruct"))
+    rp_, _, _ = date3(status.get("resultsFirstPostDateStruct"))
+    sv_, svp_, _ = date3(status.get("statusVerifiedDate"))
+    lu_, _, _ = date3(status.get("lastUpdatePostDateStruct"))
+    enr = design.get("enrollmentInfo") or {}
+    enr_est = None if enr.get("type") is None else enr.get("type") == "ESTIMATED"
+
+    def org(s):
+        if s.get("class") == "INDIV":  # a person as sponsor (sponsor-investigator): not an institution
+            return {"institution": None, "raw_institution_name": s["name"]}
+        inst = (m.get("sponsors") or {}).get(s["name"]) or unmatched_institution(s["name"], s.get("class"))
+        return {"institution": inst, "raw_institution_name": s["name"]}
+    named = lambda s: s.get("name") and not REDACTED.match(s["name"].strip())  # noqa: E731 (WITHHELD records)
+    lead = spon.get("leadSponsor") or {}
+    lead_sponsor = org(lead) if named(lead) else None
+    collaborators = [org(c) for c in spon.get("collaborators", []) if named(c)]
+
+    sponsor_names = {s["name"].lower() for s in [lead] + spon.get("collaborators", [])
+                     if s.get("name") and s.get("class") != "INDIV"}  # a person sponsor may also be the PI
+    investigators = []
+    for o in cl.get("overallOfficials", []):
+        name = o.get("name", "")
+        if not name or name.lower() in sponsor_names or REDACTED.match(name.strip()):
+            continue  # an organization named as an official: the sponsor already says it
+        investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
+                                          (m.get("investigators") or {}).get(name) or {}))
+
+    sites = []
+    for loc in cl.get("locations", []):
+        cc = COUNTRY.get(loc.get("country"))
+        fac = loc.get("facility")
+        inst = ((m.get("sites") or {}).get(fac) or unmatched_institution(fac, None, cc)) if fac else None
+        sites.append({"institution": inst, "raw_institution_name": loc.get("facility"), "city": loc.get("city"),
+                      "country_code": cc})
+    countries = sorted({s["country_code"] for s in sites if s["country_code"]} | set(m.get("extra_countries", [])))
+    unmapped = sorted({loc.get("country") for loc in cl.get("locations", []) if loc.get("country") not in COUNTRY})
+
+    mesh = []
+    for mod in ("conditionBrowseModule", "interventionBrowseModule"):
+        for x in (derived.get(mod) or {}).get("meshes", []):
+            mesh.append({"descriptor_ui": x["id"], "descriptor_name": x["term"], "qualifier_ui": None,
+                         "qualifier_name": None, "is_major_topic": None})
+
+    interventions, seen = [], set()
+    for i in ai.get("interventions", []):
+        key = (i.get("type"), i.get("name"))
+        if key in seen:
+            continue
+        seen.add(key)
+        t = ITYPE.get(i.get("type"))
+        interventions.append({"display_name": i.get("name"),
+                              "type": vocab("intervention-types", t, t.replace("-", " ").capitalize()) if t else None,
+                              "other_names": i.get("otherNames", [])})
+    arms = [{"label": a.get("label"), "type": ARM.get(a.get("type")),
+             "intervention_names": [re.sub(r"^[A-Za-z ]+: ", "", n) for n in a.get("interventionNames", [])]}
+            for a in ai.get("armGroups", [])]
+    outs = {k: [{"measure": o.get("measure"), "time_frame": o.get("timeFrame")} for o in outm.get(k, [])]
+            for k in ("primaryOutcomes", "secondaryOutcomes", "otherOutcomes")}
+
+    eligibility = None  # the registry gives no eligibility (WITHHELD records): unknown, never "no limit"
+    if elig:
+        sex = elig.get("sex")
+        rmin, rmax = elig.get("minimumAge"), elig.get("maximumAge")
+        amin, amax = years(rmin), years(rmax)
+        stated = lambda r: r is not None and r.strip().upper() != "N/A"  # noqa: E731
+        parsed = not ((stated(rmin) and amin is None) or (stated(rmax) and amax is None))
+        lo, hi = (amin or 0), (amax if amax is not None else 999)
+
+        def group(a, b):  # does [lo, hi] reach into the age group [a, b)?
+            return (lo < b and hi >= a) if parsed else None
+        eligibility = {"accepts_female": None if sex is None else sex in ("ALL", "FEMALE"),
+                       "accepts_male": None if sex is None else sex in ("ALL", "MALE"),
+                       "accepts_children": group(0, 18), "accepts_adults": group(18, 65),
+                       "accepts_older_adults": group(65, 999),
+                       "accepts_healthy_volunteers": elig.get("healthyVolunteers"),
+                       "minimum_age_years": amin, "maximum_age_years": amax,
+                       "raw_minimum_age": rmin, "raw_maximum_age": rmax}
+
+    fp_, _, _ = date3(status.get("studyFirstPostDateStruct"))
+    reg = registration(
+        id=f"nct:{nct}", source=CTGOV_SOURCE, registration_number=nct,
+        landing_page_url=f"https://clinicaltrials.gov/study/{nct}", doi=None,
+        display_name=ident.get("briefTitle"), status=st_obj, raw_status=raw_status,
+        registration_date=reg_date, first_posted_date=fp_,
+        start_date=sd_, start_date_precision=sp_, start_date_is_estimated=se_,
+        primary_completion_date=pd_, primary_completion_date_precision=pp_, primary_completion_date_is_estimated=pe_,
+        completion_date=cd_, completion_date_precision=cp_, completion_date_is_estimated=ce_,
+        enrollment=enr.get("count"), enrollment_is_estimated=enr_est,
+        results_posted_date=rp_, last_updated_date=lu_)
+    regs = [reg] + [registration(**r) for r in m.get("extra_registrations", [])]
+    ids = {"openalex": m.get("id", "https://openalex.org/R_TBD"), "nct": nct}
+    ids.update(ids_from_secondary(ident.get("secondaryIdInfos")))
+    ids.update(m.get("ids", {}))
+    all_reg_dates = sorted(r["registration_date"] for r in regs if r.get("registration_date"))
+    all_results = sorted(r["results_posted_date"] for r in regs if r.get("results_posted_date"))
+    first_reg = all_reg_dates[0] if all_reg_dates else None
+    first_results = all_results[0] if all_results else None
+    # The trial's DOI: the primary registration's, else the earliest registration's that has one (as `ids`).
+    regs = [reg] + sorted(regs[1:], key=lambda r: (r.get("registration_date") or "9999", r["id"]))
+    by_date = regs[1:]
+    doi = next((r["doi"] for r in [reg] + by_date if r.get("doi")), None)
+    if doi:  # works order: openalex, then doi
+        ids = {"openalex": ids["openalex"], "doi": doi, **{k: v for k, v in ids.items() if k != "openalex"}}
+    # Other registrations' titles, when they differ from the two titles shown.
+    shown = {norm_title(ident.get("briefTitle")), norm_title(ident.get("officialTitle"))}
+    alt = list(m.get("alternate_titles", []))
+    for r in regs[1:]:
+        t = r.get("display_name")
+        nt = norm_title(t)
+        if t and not any(nt.startswith(x) or x.startswith(nt) for x in shown | {norm_title(a) for a in alt} if x):
+            alt.append(t)
+
+    institutions = {}
+    def add_inst(inst, role):
+        if inst and inst.get("id"):
+            e = institutions.setdefault(inst["id"], dict(inst, roles=[]))
+            if role not in e["roles"]:
+                e["roles"].append(role)
+    if lead_sponsor:
+        add_inst(lead_sponsor["institution"], "lead-sponsor")
+    for c in collaborators:
+        add_inst(c["institution"], "collaborator")
+    for inv in investigators:
+        for i in inv["institutions"]:
+            add_inst(i, "investigator")
+    for s in sites:  # last, so a list view that caps institutions at 100 drops only site-only ones
+        add_inst(s["institution"], "site")
+
+    by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
+    rw, pw, gw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "registration_works",
+                                                       "referenced_works"))
+    y = lambda d_: int(d_[:4]) if d_ else None
+    out = {
+        "id": ids["openalex"],
+        "doi": doi,
+        "registration_number": nct,
+        "display_name": ident.get("briefTitle"),
+        "scientific_title": ident.get("officialTitle"),
+        "acronym": ident.get("acronym") or m.get("acronym"),
+        "alternate_titles": alt,
+        "registration_year": y(first_reg),
+        "registration_date": first_reg,
+        "ids": ids,
+        "primary_registration": reg,
+        "study_designs": sd,
+        "phases": phases,
+        "status": st_obj,
+        "last_known_status": last_known,
+        "status_verified_date": sv_, "status_verified_date_precision": svp_,
+        "start_year": y(sd_), "start_date": sd_, "start_date_precision": sp_, "start_date_is_estimated": se_,
+        "primary_completion_year": y(pd_), "primary_completion_date": pd_,
+        "primary_completion_date_precision": pp_, "primary_completion_date_is_estimated": pe_,
+        "completion_year": y(cd_), "completion_date": cd_, "completion_date_precision": cp_,
+        "completion_date_is_estimated": ce_,
+        "results_posted_year": y(first_results), "results_posted_date": first_results,
+        "enrollment": enr.get("count"),
+        "enrollment_is_estimated": enr_est,
+        "investigators": investigators,
+        "lead_sponsor": lead_sponsor,
+        "collaborators": collaborators,
+        "sites_count": len(sites),
+        "sites": sites,
+        "institutions": list(institutions.values()),
+        "countries": countries,
+        "countries_distinct_count": len(countries),
+        "institutions_distinct_count": len(institutions),
+        "conditions": cond.get("conditions", []),
+        "interventions": interventions,
+        "arms": arms,
+        "primary_outcomes": outs["primaryOutcomes"],
+        "secondary_outcomes": outs["secondaryOutcomes"],
+        "other_outcomes": outs["otherOutcomes"],
+        "eligibility": eligibility,
+        "cited_by_count": m.get("cited_by_count", 0),
+        "primary_topic": None, "topics": [], "keywords": [],
+        "mesh": mesh,
+        "registrations_count": len(regs),
+        "registrations": regs,
+        "sustainable_development_goals": [],
+        "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
+        "funders": sorted(m.get("funders", []), key=lambda f: f["id"]),
+        "results_works_count": len(rw), "results_works": rw,
+        "protocol_works_count": len(pw), "protocol_works": pw,
+        "registration_works_count": len(gw), "registration_works": gw,
+        "referenced_works_count": len(refw), "referenced_works": refw,
+        "counts_by_year": m.get("counts_by_year", []),
+        "updated_date": "2027-01-15T03:00:00",
+        "created_date": "2027-01-15",
+    }
+    if unmapped:
+        sys.stderr.write(f"{nct}: unmapped countries: {unmapped}\n")
+    return out
+
+
+if __name__ == "__main__":
+    raw = json.load(open(sys.argv[1]))
+    matches = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else {}
+    json.dump(render(raw, matches), sys.stdout, indent=2, ensure_ascii=False)
+    sys.stdout.write("\n")
