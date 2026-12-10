@@ -101,6 +101,7 @@
   "results_posted_date": null,
   "enrollment": 394,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -335,12 +336,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "success or failure at 18 months FU visit",
       "time_frame": "18 months after treatment"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Safety endpoint",
@@ -359,6 +362,7 @@
       "time_frame": "D0 - D4 - D10"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

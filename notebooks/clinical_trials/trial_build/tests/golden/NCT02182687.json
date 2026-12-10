@@ -97,6 +97,7 @@
   "results_posted_date": "2024-03-05",
   "enrollment": 60,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -226,12 +227,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Freedom From Progression Over Time",
       "time_frame": "3, 6 and 12 Months"
     }
   ],
+  "secondary_outcomes_count": 5,
   "secondary_outcomes": [
     {
       "measure": "Toxicity To Compare Participants With Treatment-related Adverse Events as Assessed by CTCAE",
@@ -254,6 +257,7 @@
       "time_frame": "Baseline, 2 weeks post-treatment, 6 months post-treatment"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

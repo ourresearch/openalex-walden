@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 186,
   "enrollment_is_estimated": true,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -168,12 +169,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Overall Survival",
       "time_frame": "From enrollment to the end of treatment at 2 years"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Disease Progression and Survival Metrics",
@@ -192,6 +195,7 @@
       "time_frame": "From enrollment to the end of treatment, limited to 2 years"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

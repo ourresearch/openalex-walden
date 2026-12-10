@@ -92,6 +92,7 @@
   "results_posted_date": null,
   "enrollment": 46,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -269,12 +270,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Difference in proportions of ulcers completely healed for experimental group compared to control group.",
       "time_frame": "10 weeks"
     }
   ],
+  "secondary_outcomes_count": 9,
   "secondary_outcomes": [
     {
       "measure": "Difference in proportion of ulcers completely healed for experimental group compared to the control group",
@@ -313,6 +316,7 @@
       "time_frame": "Baseline to 14 weeks (whole study duration)"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

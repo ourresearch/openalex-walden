@@ -101,6 +101,7 @@
   "results_posted_date": null,
   "enrollment": 30,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -220,12 +221,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Urine drug screen",
       "time_frame": "12 weeks"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "subjective visual analogue scales of craving",
@@ -236,6 +239,7 @@
       "time_frame": "12 weeks"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

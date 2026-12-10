@@ -93,6 +93,7 @@
   "results_posted_date": "2020-08-21",
   "enrollment": 14,
   "enrollment_is_estimated": false,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -200,12 +201,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Change in Oxygen Saturation at End of Treatment Period Compared to Baseline",
       "time_frame": "Days 1 to 90"
     }
   ],
+  "secondary_outcomes_count": 7,
   "secondary_outcomes": [
     {
       "measure": "Change in Supplemental Oxygen Requirement at End of Treatment Period Compared to Baseline",
@@ -236,6 +239,7 @@
       "time_frame": "Day 1 (15 mins post-dose and 2-4h post-dose), Day 15 (pre-dose), Day 30 (pre-dose), Day 60 (pre-dose and 2-4h post-dose), Day 90 (pre-dose), Day 105 (during study visit), and Day 120 (during study visit)"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

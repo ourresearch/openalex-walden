@@ -98,6 +98,7 @@
   "results_posted_date": "2016-05-16",
   "enrollment": 7064,
   "enrollment_is_estimated": false,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -8231,12 +8232,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Time to the First Occurrence of Any of the Following Adjudicated Components of the Primary Composite Endpoint (3-point MACE): CV Death (Including Fatal Stroke and Fatal MI), Non-fatal MI (Excluding Silent MI), and Non-fatal Stroke.",
       "time_frame": "From randomisation to individual end of observation, up to 4.6 years"
     }
   ],
+  "secondary_outcomes_count": 6,
   "secondary_outcomes": [
     {
       "measure": "Percentage of Participants With the Composite of All Events Adjudicated (4-point MACE): CV Death (Including Fatal Stroke and Fatal MI), Non-fatal MI (Excluding Silent MI), Non-fatal Stroke and Hospitalization for Unstable Angina Pectoris",
@@ -8263,6 +8266,7 @@
       "time_frame": "From randomisation to individual end of observation, up to 4.6 years"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

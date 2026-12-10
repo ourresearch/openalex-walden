@@ -87,6 +87,7 @@
   "results_posted_date": null,
   "enrollment": 1,
   "enrollment_is_estimated": true,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -145,13 +146,16 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Ipsilateral breast tumor recurrence (IBTR)",
       "time_frame": "5 years"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

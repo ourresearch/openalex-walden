@@ -97,6 +97,7 @@
   "results_posted_date": "2017-11-17",
   "enrollment": 11,
   "enrollment_is_estimated": false,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -240,18 +241,21 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "BOLD Signal Measured by Functional MRI Scan to Functional Connectivity Measured by fMRI",
       "time_frame": "Baseline and 16 weeks"
     }
   ],
+  "secondary_outcomes_count": 1,
   "secondary_outcomes": [
     {
       "measure": "Neuropsychological Testing of Executive Function",
       "time_frame": "16 weeks"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

@@ -98,6 +98,7 @@
   "results_posted_date": null,
   "enrollment": 108,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -461,13 +462,16 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Intensity of injection site pain",
       "time_frame": "1 min after each injection (Day 1 and Day 2)"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 44,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -229,12 +230,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Change in fibroid devascularization as seen at contrast enhanced MRI performed several days after UAE and 3 months following the UAE between BeadBlock™ and Embosphere",
       "time_frame": "12 months"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Mean difference of change in fibroid devascularization CEMRI performed several days after UAE and 6 months following the UAE between BeadBlock™ and Embosphere.",
@@ -245,6 +248,7 @@
       "time_frame": "12 months"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

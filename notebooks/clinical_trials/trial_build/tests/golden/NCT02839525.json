@@ -92,6 +92,7 @@
   "results_posted_date": null,
   "enrollment": 2,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -219,12 +220,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Quadriceps muscle strength evaluation (Peak Torque)",
       "time_frame": "One Year"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Evaluation of quadriceps muscle pain (Muscle pain levels)",
@@ -235,6 +238,7 @@
       "time_frame": "One year"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

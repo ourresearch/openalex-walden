@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 15401,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -173,13 +174,16 @@
       "intervention_names": []
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Genome-wide association studies, environmental and somatic analyses",
       "time_frame": "Ongoing"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

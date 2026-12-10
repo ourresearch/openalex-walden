@@ -97,6 +97,7 @@
   "results_posted_date": "2012-08-30",
   "enrollment": 1208,
   "enrollment_is_estimated": false,
+  "investigators_count": 5,
   "investigators": [
     {
       "author": {
@@ -1094,12 +1095,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Change From Baseline in Visual-acuity Score (Continuous)",
       "time_frame": "Baseline and 1 Year"
     }
   ],
+  "secondary_outcomes_count": 15,
   "secondary_outcomes": [
     {
       "measure": "Change From Baseline Visual-acuity Score (Frequency)",
@@ -1162,6 +1165,7 @@
       "time_frame": "Baseline and 1 Year"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

@@ -102,6 +102,7 @@
   "results_posted_date": null,
   "enrollment": 504,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -673,6 +674,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 2,
   "primary_outcomes": [
     {
       "measure": "Phase II: monthly patient accrual rates",
@@ -683,6 +685,7 @@
       "time_frame": "From randomisation until recurrence or death from thyroid cancer"
     }
   ],
+  "secondary_outcomes_count": 8,
   "secondary_outcomes": [
     {
       "measure": "Phase III: Mortality (cause and date of death)",
@@ -717,6 +720,7 @@
       "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

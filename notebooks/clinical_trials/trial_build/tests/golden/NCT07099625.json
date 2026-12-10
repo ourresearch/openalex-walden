@@ -92,6 +92,7 @@
   "results_posted_date": null,
   "enrollment": 15,
   "enrollment_is_estimated": true,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -223,6 +224,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 7,
   "primary_outcomes": [
     {
       "measure": "Trunk Movement",
@@ -253,7 +255,9 @@
       "time_frame": "up to 4 weeks after enrollment"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

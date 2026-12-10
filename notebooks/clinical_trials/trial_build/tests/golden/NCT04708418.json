@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 60,
   "enrollment_is_estimated": true,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -2733,12 +2734,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Pathologic complete response rate",
       "time_frame": "Up to 15 years"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Radiographic response rate",
@@ -2757,6 +2760,7 @@
       "time_frame": "Up to 30 days after the last study drug administration"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

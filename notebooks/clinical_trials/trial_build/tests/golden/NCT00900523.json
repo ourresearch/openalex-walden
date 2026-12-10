@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 7,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -183,12 +184,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Prostaglandin E2 metabolite (PGE-M) levels in 24-hour urine samples",
       "time_frame": "Pre-surgical or chemotherapeutic treatment, over a 24-hour duration"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "COX-1 and COX-2 expression in ovarian tumor tissue and non-malignant tissue",
@@ -199,6 +202,7 @@
       "time_frame": "After patients' surgery"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

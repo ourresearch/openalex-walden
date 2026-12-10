@@ -101,6 +101,7 @@
   "results_posted_date": null,
   "enrollment": 60,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -226,12 +227,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Cognitive Training Score",
       "time_frame": "8 weeks"
     }
   ],
+  "secondary_outcomes_count": 3,
   "secondary_outcomes": [
     {
       "measure": "The Learning Rate",
@@ -246,6 +249,7 @@
       "time_frame": "8 weeks"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

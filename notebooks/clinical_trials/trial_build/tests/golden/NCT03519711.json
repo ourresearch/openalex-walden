@@ -101,6 +101,7 @@
   "results_posted_date": "2023-11-14",
   "enrollment": 8,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -236,12 +237,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Number of Participants With Treatment-Emergent Adverse Events (TEAEs)",
       "time_frame": "From first dose of study drug (Day 1) up to 30 (±3) days after last dose of study drug (up to 50 days)"
     }
   ],
+  "secondary_outcomes_count": 9,
   "secondary_outcomes": [
     {
       "measure": "Maximum Observed Plasma Concentration (Cmax) of PTC923 and Tetrahydrobiopterin (BH4)",
@@ -280,6 +283,7 @@
       "time_frame": "Day 7"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

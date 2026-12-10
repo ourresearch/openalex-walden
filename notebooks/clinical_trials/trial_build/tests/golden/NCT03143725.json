@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 12,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -204,6 +205,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 4,
   "primary_outcomes": [
     {
       "measure": "Assessment of the maximum observed plasma concentration of GLPG1972 after single oral doses",
@@ -222,6 +224,7 @@
       "time_frame": "on day 1 pre-dose and at 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 12, 16, 24 and 48 hours post doses"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "the number of subjects with adverse events",
@@ -240,6 +243,7 @@
       "time_frame": "at screening, pre-dose at date 1 and post-dose at 24 and 48 hours"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": false,

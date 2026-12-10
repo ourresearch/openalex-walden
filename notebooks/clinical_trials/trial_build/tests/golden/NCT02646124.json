@@ -101,6 +101,7 @@
   "results_posted_date": "2018-07-03",
   "enrollment": 114,
   "enrollment_is_estimated": false,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -185,12 +186,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Change in Functional Impairment as Measured by the Roland Morris Disability Questionnaire",
       "time_frame": "Between baseline and one week after emergency department discharge"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Number of Participants With Moderate or Severe Pain, as Measured on an Ordinal Scale",
@@ -209,6 +212,7 @@
       "time_frame": "1 week"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

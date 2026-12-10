@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 385,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -191,12 +192,14 @@
       "intervention_names": []
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Change in HIV/STI cumulative incidence over time",
       "time_frame": "Baseline, 6 month, 12 month, 18 month, 24 month visits."
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Sexual Risk Behaviors",
@@ -207,6 +210,7 @@
       "time_frame": "Baseline, 6 month, 12 month, 18 month visits."
     }
   ],
+  "other_outcomes_count": 3,
   "other_outcomes": [
     {
       "measure": "Implementation evaluation using SPARC Center client satisfaction surveys",

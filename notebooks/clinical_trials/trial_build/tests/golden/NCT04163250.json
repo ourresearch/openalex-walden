@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 194,
   "enrollment_is_estimated": false,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -145,12 +146,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Contrast-Associated Acute Kidney Injury",
       "time_frame": "up to 72 hours of exposure"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Mortality",
@@ -161,6 +164,7 @@
       "time_frame": "From exposure to contrasts to three months"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

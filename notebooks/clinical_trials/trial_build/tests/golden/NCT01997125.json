@@ -88,6 +88,7 @@
   "results_posted_date": "2021-07-09",
   "enrollment": 1,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -177,13 +178,16 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Number of Participants With Voluntary Movement",
       "time_frame": "9 months"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

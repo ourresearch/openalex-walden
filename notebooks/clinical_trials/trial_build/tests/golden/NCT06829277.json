@@ -92,6 +92,7 @@
   "results_posted_date": null,
   "enrollment": 84,
   "enrollment_is_estimated": false,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -251,6 +252,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 4,
   "primary_outcomes": [
     {
       "measure": "Dentin hypersensitivity",
@@ -269,7 +271,9 @@
       "time_frame": "Baseline - 15 minutes - 2 weeks- 1 month - 3 months"
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 600,
   "enrollment_is_estimated": false,
+  "investigators_count": 5,
   "investigators": [
     {
       "author": {
@@ -3734,13 +3735,16 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "disease-free survival",
       "time_frame": null
     }
   ],
+  "secondary_outcomes_count": 0,
   "secondary_outcomes": [],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

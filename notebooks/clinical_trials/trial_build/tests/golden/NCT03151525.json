@@ -91,6 +91,7 @@
   "results_posted_date": null,
   "enrollment": 100,
   "enrollment_is_estimated": true,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -175,12 +176,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Relapse rate",
       "time_frame": "12 months"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Relapse time",
@@ -199,6 +202,7 @@
       "time_frame": "12 months"
     }
   ],
+  "other_outcomes_count": 1,
   "other_outcomes": [
     {
       "measure": "Direct costs [Pharmacokinetics]",

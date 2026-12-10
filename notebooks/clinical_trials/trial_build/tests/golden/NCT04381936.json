@@ -99,6 +99,7 @@
   "results_posted_date": null,
   "enrollment": 70000,
   "enrollment_is_estimated": true,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -816,6 +817,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 3,
   "primary_outcomes": [
     {
       "measure": "Community-acquired pneumonia: All-cause mortality (with subsidiary analyses of cause of death and of death at various timepoints following discharge)",
@@ -830,6 +832,7 @@
       "time_frame": "Within the first 28-days"
     }
   ],
+  "secondary_outcomes_count": 3,
   "secondary_outcomes": [
     {
       "measure": "Community-acquired pneumonia: Duration of hospital stay",
@@ -844,6 +847,7 @@
       "time_frame": "Within 28 days and up to 6 months after the main randomisation"
     }
   ],
+  "other_outcomes_count": 3,
   "other_outcomes": [
     {
       "measure": "Need for (and duration of) ventilation",

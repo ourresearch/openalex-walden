@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 5764,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -1385,12 +1386,14 @@
   ],
   "interventions": [],
   "arms": [],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Sudden and/or arrhythmic cardiac death or resuscitated ventricular fibrillation.",
       "time_frame": "Median follow-up estimated to be 10.7 years"
     }
   ],
+  "secondary_outcomes_count": 5,
   "secondary_outcomes": [
     {
       "measure": "ICD Shock",
@@ -1413,6 +1416,7 @@
       "time_frame": "Median follow-up estimated to be 10.7 years"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

@@ -86,6 +86,7 @@
   "results_posted_date": null,
   "enrollment": 30,
   "enrollment_is_estimated": true,
+  "investigators_count": 0,
   "investigators": [],
   "lead_sponsor": {
     "institution": {
@@ -168,12 +169,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Pain intensity",
       "time_frame": "4 weeks"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Health status",
@@ -184,6 +187,7 @@
       "time_frame": "4 weeks"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

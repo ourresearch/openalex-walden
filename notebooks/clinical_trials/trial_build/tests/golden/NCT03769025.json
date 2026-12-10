@@ -101,6 +101,7 @@
   "results_posted_date": "2023-07-27",
   "enrollment": 16,
   "enrollment_is_estimated": false,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -244,18 +245,21 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Mean Urinary Buprenorphine Levels",
       "time_frame": "12 weeks"
     }
   ],
+  "secondary_outcomes_count": 1,
   "secondary_outcomes": [
     {
       "measure": "Percent of Urine Positive Drug Screens",
       "time_frame": "12 weeks"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

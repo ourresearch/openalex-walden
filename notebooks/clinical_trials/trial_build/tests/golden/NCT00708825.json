@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 7,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -175,18 +176,21 @@
       "intervention_names": []
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "functional event-free primary patency",
       "time_frame": "event-free time"
     }
   ],
+  "secondary_outcomes_count": 1,
   "secondary_outcomes": [
     {
       "measure": "Measures included hemodialysis function, duplex scan, procedural complications, and follow-up interventions.",
       "time_frame": "events (month)"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

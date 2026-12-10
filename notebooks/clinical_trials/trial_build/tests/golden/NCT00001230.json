@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 425,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -178,12 +179,14 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Define the determinants of the susceptibility to filarial infection, the development of filarial disease and the beneficial or adverse response to chemotherapy",
       "time_frame": "10 years"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "To identify clinical and biological markers of successful treatment in filarial-infected individuals",
@@ -202,6 +205,7 @@
       "time_frame": "10 years"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

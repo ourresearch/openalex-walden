@@ -97,6 +97,7 @@
   "results_posted_date": null,
   "enrollment": 500,
   "enrollment_is_estimated": true,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -253,6 +254,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 2,
   "primary_outcomes": [
     {
       "measure": "Average postoperative pain scores",
@@ -263,6 +265,7 @@
       "time_frame": "Postoperative 48 hours"
     }
   ],
+  "secondary_outcomes_count": 8,
   "secondary_outcomes": [
     {
       "measure": "Incidence of inpatient respiratory depression (RD)",
@@ -297,6 +300,7 @@
       "time_frame": "3-months post-surgery"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

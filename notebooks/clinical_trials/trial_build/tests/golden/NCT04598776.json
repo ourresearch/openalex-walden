@@ -88,6 +88,7 @@
   "results_posted_date": "2024-12-06",
   "enrollment": 98,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -158,12 +159,14 @@
   ],
   "interventions": [],
   "arms": [],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Number of Implants That Survived",
       "time_frame": "Baseline to 3 years"
     }
   ],
+  "secondary_outcomes_count": 4,
   "secondary_outcomes": [
     {
       "measure": "Number of Implants With Surgical Complications (SC)",
@@ -182,6 +185,7 @@
       "time_frame": "Baseline to 3 years"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

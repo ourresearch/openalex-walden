@@ -88,6 +88,7 @@
   "results_posted_date": null,
   "enrollment": 314,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -169,12 +170,14 @@
       "intervention_names": []
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Level of fasting plasma acyl ghrelin",
       "time_frame": "Baseline"
     }
   ],
+  "secondary_outcomes_count": 2,
   "secondary_outcomes": [
     {
       "measure": "Change of gastric mRNA ghrelin, leptin, TRPV1, NGF and GDNF expression and blood level of acyl ghrelin, leptin and serotonin",
@@ -185,6 +188,7 @@
       "time_frame": "Baseline"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

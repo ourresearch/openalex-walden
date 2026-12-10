@@ -82,6 +82,7 @@
   "results_posted_date": null,
   "enrollment": 32,
   "enrollment_is_estimated": false,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -179,6 +180,7 @@
       ]
     }
   ],
+  "primary_outcomes_count": 3,
   "primary_outcomes": [
     {
       "measure": "Clearance of beta-2 microglobulin",
@@ -193,6 +195,7 @@
       "time_frame": "At the start, after 15 minutes and at the end of each hemodialysis procedure."
     }
   ],
+  "secondary_outcomes_count": 5,
   "secondary_outcomes": [
     {
       "measure": "Clearance of urea",
@@ -215,6 +218,7 @@
       "time_frame": "At the start, after 15 minutes and at the end of each hemodialysis procedure."
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,

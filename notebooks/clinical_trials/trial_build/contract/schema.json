@@ -610,6 +610,10 @@
     "null"
    ]
   },
+  "investigators_count": {
+   "type": "integer",
+   "description": "whole count; list views show the first 100"
+  },
   "investigators": {
    "type": "array",
    "items": {
@@ -1232,6 +1236,18 @@
     ],
     "additionalProperties": false
    }
+  },
+  "primary_outcomes_count": {
+   "type": "integer",
+   "description": "whole count; list views show the first 100"
+  },
+  "secondary_outcomes_count": {
+   "type": "integer",
+   "description": "whole count; list views show the first 100"
+  },
+  "other_outcomes_count": {
+   "type": "integer",
+   "description": "whole count; list views show the first 100"
   },
   "primary_outcomes": {
    "type": "array",
@@ -2152,6 +2168,7 @@
   "results_posted_date",
   "enrollment",
   "enrollment_is_estimated",
+  "investigators_count",
   "investigators",
   "lead_sponsor",
   "collaborators",
@@ -2164,6 +2181,9 @@
   "conditions",
   "interventions",
   "arms",
+  "primary_outcomes_count",
+  "secondary_outcomes_count",
+  "other_outcomes_count",
   "primary_outcomes",
   "secondary_outcomes",
   "other_outcomes",

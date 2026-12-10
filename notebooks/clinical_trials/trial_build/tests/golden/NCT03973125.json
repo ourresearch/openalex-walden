@@ -87,6 +87,7 @@
   "results_posted_date": null,
   "enrollment": 50,
   "enrollment_is_estimated": true,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -173,18 +174,21 @@
       ]
     }
   ],
+  "primary_outcomes_count": 1,
   "primary_outcomes": [
     {
       "measure": "Best-corrected visual acuity",
       "time_frame": "half a year"
     }
   ],
+  "secondary_outcomes_count": 1,
   "secondary_outcomes": [
     {
       "measure": "Central foveal thickness",
       "time_frame": "half a year"
     }
   ],
+  "other_outcomes_count": 0,
   "other_outcomes": [],
   "eligibility": {
     "accepts_female": true,
