@@ -97,6 +97,7 @@ include:
   - jobs/vector_matcher_nightly.yaml
   - jobs/nightly_grants.yaml
   - jobs/award_investigator_authors.yaml
+  - jobs/clinical_trials_matching.yaml
   - jobs/produce_nih_pubmed_relinks.yaml
   - jobs/wunpaywall_weekly_data_feed.yaml
   - jobs/unpaywall_lakebase_stale_check.yaml

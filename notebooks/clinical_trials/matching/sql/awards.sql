@@ -19,8 +19,8 @@ aw AS (
     provenance RLIKE '(work_funders|work\\.grants|pdf|fulltext)' AS from_papers
   FROM openalex.awards.awards_api WHERE funder_award_id IS NOT NULL
 ),
-core AS (SELECT num, min(id) AS award_id, count(*) AS n FROM aw WHERE provenance = 'nih_exporter' GROUP BY 1),
-full AS (SELECT num, min(id) AS award_id, count(*) AS n FROM aw WHERE NOT from_papers GROUP BY 1),
+core_awards AS (SELECT num, min(id) AS award_id, count(*) AS n FROM aw WHERE provenance = 'nih_exporter' GROUP BY 1),
+full_awards AS (SELECT num, min(id) AS award_id, count(*) AS n FROM aw WHERE NOT from_papers GROUP BY 1),
 fname AS (   -- every funder name (display name + alternate titles), case folded, naming one funder only
   SELECT nm, min(id) AS funder_id FROM (
     SELECT id, lower(trim(display_name)) AS nm FROM openalex.funders.funders_api
@@ -39,8 +39,8 @@ m AS (
     fn.funder_id AS domain_funder,
     CASE WHEN fnum.n = 1 OR fnum.n_primary = 1 THEN fnum.award_id END AS funder_award
   FROM g
-  LEFT JOIN core c ON c.num = g.core
-  LEFT JOIN full f ON f.num = g.num
+  LEFT JOIN core_awards c ON c.num = g.core
+  LEFT JOIN full_awards f ON f.num = g.num
   LEFT JOIN fname fn ON fn.nm = g.dom
   LEFT JOIN fnum ON fnum.funder_id = fn.funder_id AND fnum.num = g.num
 )
@@ -54,3 +54,35 @@ SELECT registry, registration_number, position, raw_id, type, domain,
 FROM m
 ;
 SELECT type, status, method, count(*) AS n FROM __P__grant_decisions GROUP BY 1, 2, 3 ORDER BY 1, 4 DESC
+;
+-- Funders: each matched award's own funder (works serve one funder per explicit statement and add no ancestors), and
+-- the NIH institute an NIH number names (SCHEMA § 6: explicit even when OpenAlex holds no award for the number). The
+-- institute code (the core's 4th-5th letters: EY, HL, CA...) -> funder is read from the data: the funder of at least 95%
+-- of NIH RePORTER awards with that code. A merged funder is served as the one it merged into.
+CREATE OR REPLACE TABLE __P__funder_decisions CLUSTER BY (registration_number) AS
+WITH ic AS (
+  SELECT ic, max_by(funder_id, n) AS funder_id, max(n) / sum(n) AS share FROM (
+    SELECT substr(upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')), 4, 2) AS ic, funder_id, count(*) AS n
+    FROM openalex.awards.awards_api
+    WHERE provenance = 'nih_exporter' AND upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')) RLIKE '^[A-Z][A-Z0-9]{2}[A-Z]{2}[0-9]{6}$'
+    GROUP BY 1, 2)
+  GROUP BY 1 HAVING max(n) / sum(n) >= 0.95 AND sum(n) >= 20
+),
+fm AS (SELECT funder_id, coalesce(merge_into_id, funder_id) AS live_id FROM openalex.funders.funders),
+f AS (
+  SELECT d.registry, d.registration_number, a.funder_id, 'award' AS via, d.position
+  FROM __P__grant_decisions d JOIN openalex.awards.awards_api a ON a.id = d.award_id WHERE d.status = 'matched'
+  UNION ALL
+  SELECT g.registry, g.registration_number, ic.funder_id, 'nih_number', g.position
+  FROM (SELECT *, nullif(regexp_extract(upper(regexp_replace(raw_id, '[^A-Za-z0-9]', '')), '([A-Z][A-Z0-9]{2}[A-Z]{2}[0-9]{6})', 1), '') AS core
+        FROM __P__grant_slots WHERE type = 'NIH') g
+  JOIN ic ON ic.ic = substr(g.core, 4, 2)
+)
+SELECT f.registry, f.registration_number, coalesce(fm.live_id, f.funder_id) AS funder_id,
+  array_sort(collect_set(f.via)) AS via, array_sort(collect_set(f.position)) AS grant_positions
+FROM f LEFT JOIN fm ON fm.funder_id = f.funder_id
+JOIN openalex.funders.funders_api fa ON fa.id = coalesce(fm.live_id, f.funder_id)
+GROUP BY 1, 2, 3
+;
+SELECT count(DISTINCT registration_number) AS registrations, count(*) AS pairs, count_if(array_contains(via, 'award')) AS via_award,
+  count_if(NOT array_contains(via, 'award')) AS nih_number_only FROM __P__funder_decisions

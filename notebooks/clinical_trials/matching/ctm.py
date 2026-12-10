@@ -42,12 +42,33 @@ def check_params(p):
     assert 0 < float(p["max_change"]) <= 1, p["max_change"]
     on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
     assert all(t in TYPES for t in on), f"types_on: {on} (known: {TYPES})"
-    assert p["since_date"] == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
+    assert p["since_date"] in ("", "auto") or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
     return p
 
 
-def params(dbutils):
-    return check_params({k: dbutils.widgets.get(k).strip() for k in NAMES})
+FULL_EVERY_DAYS = 7   # an incremental run sees only changed registrations; a weekly full run takes up new matcher
+OVERLAP_DAYS = 2      # answers, awards and profiles for every trial. Incremental runs re-take two days before the last.
+
+
+def resolve_since(spark, p):
+    """since_date "auto" (the nightly): full when no full run finished in the last FULL_EVERY_DAYS days, else
+    incremental from the last finished run's date minus OVERLAP_DAYS. Reads the run log <prefix>runs (merge.sql)."""
+    if p["since_date"] != "auto":
+        return p
+    since = ""
+    if spark.catalog.tableExists(f"{p['prefix']}runs"):
+        r = spark.sql(f"""SELECT max(run_date) AS last_run, max(CASE WHEN since_date = '' THEN run_date END) AS last_full
+                          FROM {p['prefix']}runs""").first()
+        run = dt.date.fromisoformat(p["run_date"])
+        if r.last_full is not None and (run - r.last_full).days < FULL_EVERY_DAYS:
+            since = (r.last_run - dt.timedelta(days=OVERLAP_DAYS)).isoformat()
+    log(f"since_date auto -> {since or 'full run'}")
+    return dict(p, since_date=since)
+
+
+def params(dbutils, spark=None):
+    p = check_params({k: dbutils.widgets.get(k).strip() for k in NAMES})
+    return resolve_since(spark, p) if spark is not None else p
 
 
 # ---------- the contract: struct types and expressions from fields.json ----------
@@ -151,8 +172,26 @@ EXCLUSION_COLUMNS = ["name", "institution_id", "reason", "evidence"]
 # "1245.25.10043 Boehringer Ingelheim Investigational Site", "Novartis Investigative Site", "Research Site",
 # "Local Institution", "Site 0012", "For additional information regarding investigative sites ...".
 CODED_SITE_RE = (r"(?i)(^[0-9][0-9.\\-/ ]*[ ,]|investigat(ional|ive|or|ors)'?s? (site|center|centre)"
-                 r"|\\b(research|clinical|study|trial|local|medical) (site|institution)\\b|^site\\b"
+                 r"|\\b(research|clinical|study|trial|local|medical) (site|institution)\\b|^site *$"
                  r"|\\bsite (no\\.?|number|#)? ?[0-9]|for additional information)")
+
+
+# Officials: degrees, honours and credentials printed after a name ("Daniel F Martin, MD", "Jane Doe MD MPH"), dots removed
+DEGREES = ("MD", "PHD", "MPH", "MS", "MSC", "MBA", "MBBS", "MBCHB", "MBBCH", "FRCP", "FRCPC", "FRCS", "FRCSC", "FACS", "FACP",
+           "FACC", "FAAP", "FAHA", "FESC", "FRACP", "FRANZCP", "MRCP", "MRCPSYCH", "FRCOG", "FRCPATH", "RN", "NP", "BSN", "MSN",
+           "DNP", "PHARMD", "DO", "DDS", "DMD", "DVM", "MA", "BA", "BS", "BSC", "MHS", "MSCE", "MSCR", "MCR", "MMED", "MMSC",
+           "PSYD", "EDD", "OTD", "DPT", "PT", "CCRP", "CCRC", "CRC", "MPA", "MHSC", "DRPH", "DSC", "SCD", "MD-PHD", "MDPHD",
+           "PROF", "DR", "JR", "SR", "II", "III", "IV", "MSW", "LCSW", "LMSW", "CNM", "PA-C", "PAC", "RD", "LD", "CDE", "FNP",
+           "APRN", "ANP", "CRNP", "MPHIL", "DPHIL", "MRCS", "FRCR", "FFPM", "MFPM", "BPHARM", "MPHARM", "DMSC", "MSPH")
+# The same, as printed after a name with no comma: case-sensitive, so a short family name (Ma, Do) is never taken for one
+DEGREES_PRINTED = tuple(d for d in DEGREES if d not in ("MA", "DO", "MS", "PT", "PA-C", "MD-PHD")) + (
+    "PhD", "MSc", "PharmD", "DrPH", "ScD", "MPhil", "DPhil", "BSc", "MBChB", "MBBCh", "EdD", "PsyD", "DSc", "MMed", "MHSc",
+    "BPharm", "MPharm", "Dr", "Prof", "Jr", "Sr", "MD-PhD", "MD PhD", "PA-C")
+# Not a person: an organisation, office or role printed as an official
+NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|pharmaceuticals?|therapeutics|biotech|"
+                   r"university|hospital|institute|clinic|center|centre|foundation|group|department|dept|sponsor|"
+                   r"director|clinical trials?|medical monitor|call center|transparency|disclosure|study team|"
+                   r"information|contact)\\b|@|\\[redacted\\])")
 
 
 def sql_string(s):
@@ -181,11 +220,15 @@ def exclusions_sql(path=HERE / "institution_exclusions.csv"):
 # ---------- running SQL files ----------
 def pins(p, fields=None):
     on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
+    assert p["since_date"] != "auto", "resolve_since first"
     out = {"P": p["prefix"], "OUT": p["out"], "SRC": p["source"], "RUN": p["run_date"], "MAXCHG": p["max_change"],
            "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
     out.update({f"ON_{t.upper()}": "true" if t in on else "false" for t in TYPES})
     out.update(contract_pins(fields))
-    out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'")})
+    out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
+                "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
+                "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
+                "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'")})
     return out
 
 

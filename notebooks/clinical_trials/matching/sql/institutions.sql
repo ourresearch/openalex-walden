@@ -10,8 +10,8 @@
 --   sponsor, collaborator: the name as printed
 --   site: "facility, city, country" first, then "facility, city", then the facility alone (only with a city guard)
 --   official: the affiliation as printed
-CREATE TABLE IF NOT EXISTS __P__matcher_answers (raw_affiliation_string STRING, institution_ids ARRAY<BIGINT>, run_at TIMESTAMP)
-COMMENT 'oxjob #3260: the affiliation matcher''s answers for trial strings no stored answer covered (queue_table mode)'
+-- __P__matcher_answers: the affiliation matcher's answers for trial strings no stored answer covered (queue_table mode)
+CREATE TABLE IF NOT EXISTS __P__matcher_answers LIKE openalex.institutions.affiliation_matcher_answers
 ;
 CREATE OR REPLACE TABLE __P__org_forms CLUSTER BY (s) AS
 WITH o AS (SELECT * FROM __P__org_slots WHERE coalesce(class, '') <> 'INDIV' AND coalesce(raw_name, '') <> ''),
@@ -117,10 +117,11 @@ LEFT JOIN coded_sites cs USING (registry, registration_number, position)
 -- Officials' affiliations (an affiliation string may name several institutions, as on works: every live one is kept)
 CREATE OR REPLACE TABLE __P__affiliation_decisions CLUSTER BY (registration_number) AS
 WITH live AS (
-  SELECT x.s, array_sort(collect_set(i.id)) AS ids
-  FROM __P__string_answers x LATERAL VIEW explode(x.institution_ids) t AS iid
-  JOIN openalex.institutions.institutions_api i ON i.id = iid
-  WHERE x.s IN (SELECT affiliation FROM __P__official_slots) GROUP BY 1
+  SELECT e.s, array_sort(collect_set(i.id)) AS ids
+  FROM (SELECT x.s, iid FROM __P__string_answers x LATERAL VIEW explode(x.institution_ids) t AS iid
+        WHERE x.s IN (SELECT affiliation FROM __P__official_slots)) e
+  JOIN openalex.institutions.institutions_api i ON i.id = e.iid
+  GROUP BY 1
 )
 SELECT o.registry, o.registration_number, o.position, o.affiliation, coalesce(live.ids, array()) AS institution_ids,
   CASE WHEN o.affiliation IS NULL THEN 'none_printed' WHEN x.answered_by IS NULL THEN 'unanswered'
