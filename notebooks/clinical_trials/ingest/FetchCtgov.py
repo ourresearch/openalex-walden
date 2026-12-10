@@ -6,7 +6,8 @@
 # MAGIC bronze rows under `s3://openalex-ingest/clinical-trials/ctgov/<date>/<run_id>/`, then `_MANIFEST.json` last.
 # MAGIC `LoadRaw` merges complete runs into `openalex.clinical_trials.clinical_trials_raw`.
 # MAGIC
-# MAGIC - `mode=auto` (default): a full pull when no ClinicalTrials.gov run has been loaded yet, else every study whose
+# MAGIC - `mode=auto` (default): a full pull when no full ClinicalTrials.gov run was loaded in the last 7 days
+# MAGIC   (`full_every_days`; the weekly reconciliation that finds removed records), else every study whose
 # MAGIC   `LastUpdatePostDate` is on or after the last LOADED run's data date minus `overlap_days`. The watermark comes
 # MAGIC   only from runs the loader finished (`fetch_runs`), never from MAX over the raw table, so a partial load can't
 # MAGIC   move it. `since=YYYY-MM-DD` overrides it; `mode=full` pulls everything.
@@ -24,6 +25,7 @@ import time
 from datetime import date, timedelta
 
 dbutils.widgets.text("mode", "auto", "auto | full | incremental")
+dbutils.widgets.text("full_every_days", "7", "auto: pull everything when the last loaded full run is this old")
 dbutils.widgets.text("since", "", "incremental from this LastUpdatePostDate (YYYY-MM-DD); overrides the watermark")
 dbutils.widgets.text("overlap_days", "3", "days of overlap with the last loaded run")
 dbutils.widgets.text("max_pages", "0", "stop after this many pages (tests); 0 = all")
@@ -32,6 +34,7 @@ dbutils.widgets.text("runs_table", "openalex.clinical_trials.fetch_runs", "the l
 dbutils.widgets.text("staging", "/Volumes/openalex/clinical_trials/staging/fetch", "local staging (UC Volume)")
 MODE = dbutils.widgets.get("mode").strip()
 SINCE = dbutils.widgets.get("since").strip() or None
+FULL_EVERY_DAYS = int(dbutils.widgets.get("full_every_days") or 7)
 OVERLAP = int(dbutils.widgets.get("overlap_days"))
 MAX_PAGES = int(dbutils.widgets.get("max_pages"))
 PREFIX = dbutils.widgets.get("prefix").rstrip("/") + "/"
@@ -46,10 +49,11 @@ import landing
 # COMMAND ----------
 
 
-def last_loaded_date():
-    """The data date of the newest LOADED ClinicalTrials.gov run, or None (no table, or nothing loaded)."""
+def last_loaded_date(full_only=False):
+    """The data date of the newest LOADED ClinicalTrials.gov run (full runs only, if asked), or None."""
     try:
-        row = spark.sql(f"SELECT max(to_date(source_timestamp)) d FROM {RUNS} WHERE registry = 'nct' AND status = 'LOADED'").first()
+        row = spark.sql(f"""SELECT max(to_date(source_timestamp)) d FROM {RUNS} WHERE registry = 'nct'
+          AND status = 'LOADED' {"AND mode = 'full'" if full_only else ""}""").first()
         return row.d if row else None
     except Exception as e:
         if "TABLE_OR_VIEW_NOT_FOUND" in str(e):
@@ -57,7 +61,11 @@ def last_loaded_date():
         raise
 
 
-if MODE == "full":
+# Weekly, auto mode pulls everything: the loader's reconciliation needs a complete run to tell a record the
+# registry removed from one a page never returned (incrementals can't see removals).
+last_full = last_loaded_date(full_only=True) if MODE == "auto" and not SINCE else None
+full_due = MODE == "auto" and not SINCE and (last_full is None or date.today() - last_full >= timedelta(days=FULL_EVERY_DAYS))
+if MODE == "full" or full_due:
     since = None
 elif SINCE:
     since = date.fromisoformat(SINCE).isoformat()
