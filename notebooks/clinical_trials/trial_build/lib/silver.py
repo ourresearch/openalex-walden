@@ -78,9 +78,11 @@ def run(spark, S, sources, lib_dir):
     keep = " OR ".join(
         f"(registry = '{s['registry']}' AND (rights IS NULL"
         + "".join(f" OR rights = '{r}'" for r in s["rights_cleared"]) + "))" for s in served) or "false"
-    spark.conf.set("spark.sql.execution.arrow.maxRecordsPerBatch", "500")
     bronze = spark.sql(f"""SELECT registry, registration_number, raw, content_hash, registry_last_updated,
         source_removed_at, rights FROM {S}clinical_trials_raw WHERE {keep}""")
+    # ~1,000 records a partition keeps each Arrow batch near 20 MB of raw JSON (serverless can't set the batch size)
+    n = bronze.count()
+    bronze = bronze.repartition(max(8, n // 1000))
     parsed = bronze.mapInPandas(_parse_partitions(files, parsers), PARSED_SCHEMA)
     parsed.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{S}silver_parsed_stage")
     errs = spark.sql(f"""SELECT registry, count(*) n, count_if(error IS NOT NULL) bad, first(error, true) example
