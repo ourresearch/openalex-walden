@@ -30,7 +30,7 @@ PROJECTION = {
                                  "secondaryIdInfos": {"id": True, "type": True, "domain": True, "link": True}},
         "statusModule": {"overallStatus": True, "lastKnownStatus": True, "studyFirstSubmitDate": True,
                          "startDateStruct": True, "primaryCompletionDateStruct": True, "completionDateStruct": True,
-                         "resultsFirstPostDateStruct": True, "statusVerifiedDate": True,
+                         "resultsFirstPostDateStruct": True, "statusVerifiedDate": True, "studyFirstPostDateStruct": True,
                          "lastUpdatePostDateStruct": True},
         "sponsorCollaboratorsModule": {"leadSponsor": {"name": True, "class": True},
                                        "collaborators": {"name": True, "class": True}},
@@ -41,7 +41,8 @@ PROJECTION = {
                                     "armGroups": {"label": True, "type": True, "interventionNames": True}},
         "outcomesModule": {k: {"measure": True, "timeFrame": True}
                            for k in ("primaryOutcomes", "secondaryOutcomes", "otherOutcomes")},
-        "eligibilityModule": {"sex": True, "minimumAge": True, "maximumAge": True, "healthyVolunteers": True},
+        "eligibilityModule": {"sex": True, "minimumAge": True, "maximumAge": True, "healthyVolunteers": True,
+                              "stdAges": True},
         "contactsLocationsModule": {"overallOfficials": {"name": True, "role": True, "affiliation": True},
                                     "locations": {"facility": True, "city": True, "state": True, "zip": True,
                                                   "country": True, "geoPoint": True, "status": True}},
