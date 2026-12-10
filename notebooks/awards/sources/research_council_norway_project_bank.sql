@@ -1,5 +1,8 @@
 -- Mapping from CreateResearchCouncilNorwayAwards.ipynb (origin e22fdf7f): its awards-table SELECT over research_council_norway_project_bank_input (was the
 -- staging table read from s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet); created_date and updated_date are the run timestamp.
+-- Now read from openalex-ingest's monthly fetch (rcn_awards.py, awards/rcn_project_bank/), the laptop file's 28 columns. Its row
+-- floor is 96: Prosjektbanken has listed 1,687 fewer FORISS projects since the June file, mostly 2025-2026 starts it shows
+-- no allocation for; the Awards job keeps their rows as they were (no DELETE).
 WITH
  funder_resolved AS (
     SELECT funder_id, display_name, ror_id, doi
@@ -9,7 +12,9 @@ WITH
 raw_prepped AS (
     SELECT
         *,
-        TRY_CAST(total_funding AS DOUBLE) AS amount_double,
+        -- Prosjektbanken prints 0 for a project whose allocation it no longer shows (325814 had NOK 12.5M in June, 0 in
+        -- November): an unknown amount, so it is served blank, never as NOK 0
+        NULLIF(TRY_CAST(total_funding AS DOUBLE), 0) AS amount_double,
         CASE
             WHEN YEAR(TRY_TO_DATE(start_date, 'yyyy-MM-dd')) BETWEEN 1800 AND 2100
                 THEN TRY_TO_DATE(start_date, 'yyyy-MM-dd')

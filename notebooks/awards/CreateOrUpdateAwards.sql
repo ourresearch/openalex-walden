@@ -325,7 +325,7 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (282, 'prostate_cancer_uk', 275, 98, array(4320320292L), 'frozen', 3, 'prostate_cancer_uk', false),
  (283, 'radcliffe_fellowship', 165, 98, array(4320332388L), 'frozen', 3, 'radcliffe_fellowship', false),
  (284, 'ragnar_soderberg', 326, 98, array(4320309816L), 'frozen', 3, 'ragnar_soderberg', false),
- (285, 'research_council_norway_project_bank', 130, 98, array(4320323299L), 'frozen', 3, 'research_council_norway_project_bank', false),
+ (285, 'research_council_norway_project_bank', 130, 96, array(4320323299L), 'monthly', 3, 'research_council_norway_project_bank', false),
  (286, 'research_manitoba', 251, 98, array(4320310810L), 'frozen', 3, 'research_manitoba', false),
  (287, 'researchnb', 340, 98, array(4320314075L), 'frozen', 3, 'researchnb', false),
  (288, 'rgc_hk_project_enquiry', 198, 98, array(4320321592L), 'frozen', 3, 'rgc_hk_project_enquiry', false),
@@ -719,7 +719,6 @@ SELECT * FROM VALUES
  ('prostate_cancer_uk', 's3://openalex-ingest/awards/prostate_cancer_uk/prostate_cancer_uk_grants.parquet'),
  ('radcliffe_fellowship', 's3://openalex-ingest/awards/radcliffe/radcliffe_fellows.parquet'),
  ('ragnar_soderberg', 's3://openalex-ingest/awards/ragnar_soderberg/ragnar_soderberg_grants.parquet'),
- ('research_council_norway_project_bank', 's3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet'),
  ('research_manitoba', 's3://openalex-ingest/awards/research_manitoba/research_manitoba_grants.parquet'),
  ('researchnb', 's3://openalex-ingest/awards/researchnb/researchnb_grants.parquet'),
  ('rgc_hk_project_enquiry', 's3://openalex-ingest/awards/rgc_hk/rgc_hk_projects.parquet'),
@@ -841,6 +840,9 @@ SELECT 'arc' AS source, max_by(_metadata.file_path, struct(_metadata.file_modifi
 UNION ALL
 SELECT 'nwopen' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/nwopen/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'research_council_norway_project_bank' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/rcn_project_bank/*.parquet', format => 'parquet')
 UNION ALL
 SELECT 'trdizin_tubitak_projects' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/tubitak_trdizin/*.parquet', format => 'parquet')
@@ -32560,10 +32562,13 @@ SELECT * FROM incoming)
 UNION ALL
 -- Mapping from CreateResearchCouncilNorwayAwards.ipynb (origin e22fdf7f): its awards-table SELECT over research_council_norway_project_bank_input (was the
 -- staging table read from s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet); created_date and updated_date are the run timestamp.
--- research_council_norway_project_bank: priority 130, frozen fetch cadence (descriptive).
+-- Now read from openalex-ingest's monthly fetch (rcn_awards.py, awards/rcn_project_bank/), the laptop file's 28 columns. Its row
+-- floor is 96: Prosjektbanken has listed 1,687 fewer FORISS projects since the June file, mostly 2025-2026 starts it shows
+-- no allocation for; the Awards job keeps their rows as they were (no DELETE).
+-- research_council_norway_project_bank: priority 130, monthly fetch cadence (descriptive).
 SELECT 'research_council_norway_project_bank' AS _source, 'research_council_norway_project_bank' AS _prov, false AS _ak, * FROM (
 WITH research_council_norway_project_bank_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/rcn_project_bank/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'research_council_norway_project_bank')
 ),
 funder_resolved AS (
@@ -32574,7 +32579,9 @@ funder_resolved AS (
 raw_prepped AS (
     SELECT
         *,
-        TRY_CAST(total_funding AS DOUBLE) AS amount_double,
+        -- Prosjektbanken prints 0 for a project whose allocation it no longer shows (325814 had NOK 12.5M in June, 0 in
+        -- November): an unknown amount, so it is served blank, never as NOK 0
+        NULLIF(TRY_CAST(total_funding AS DOUBLE), 0) AS amount_double,
         CASE
             WHEN YEAR(TRY_TO_DATE(start_date, 'yyyy-MM-dd')) BETWEEN 1800 AND 2100
                 THEN TRY_TO_DATE(start_date, 'yyyy-MM-dd')

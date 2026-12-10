@@ -283,7 +283,7 @@ princess_asturias,77,F4320323780,s3://openalex-ingest/awards/princess_asturias/p
 prostate_cancer_uk,275,F4320320292,s3://openalex-ingest/awards/prostate_cancer_uk/prostate_cancer_uk_grants.parquet,frozen,98
 radcliffe_fellowship,165,F4320332388,s3://openalex-ingest/awards/radcliffe/radcliffe_fellows.parquet,frozen,98
 ragnar_soderberg,326,F4320309816,s3://openalex-ingest/awards/ragnar_soderberg/ragnar_soderberg_grants.parquet,frozen,98
-research_council_norway_project_bank,130,F4320323299,s3://openalex-ingest/awards/research_council_norway/research_council_norway_projects.parquet,frozen,98
+research_council_norway_project_bank,130,F4320323299,s3://openalex-ingest/awards/rcn_project_bank/,monthly,96
 research_manitoba,251,F4320310810,s3://openalex-ingest/awards/research_manitoba/research_manitoba_grants.parquet,frozen,98
 researchnb,340,F4320314075,s3://openalex-ingest/awards/researchnb/researchnb_grants.parquet,frozen,98
 rgc_hk_project_enquiry,198,F4320321592,s3://openalex-ingest/awards/rgc_hk/rgc_hk_projects.parquet,frozen,98
