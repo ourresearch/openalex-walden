@@ -35,10 +35,10 @@ def row(**kw):
 
 def test_the_shipped_crosswalk_validates():
     rows = award_proposals.read_rows(ROOT)
-    assert len(rows) == 152                                            # reviewed 7 Dec 2026, re-checked 8-9 Dec: 112 OGrants, 39 DataCite, 1 curated
+    assert len(rows) == 149                                            # reviewed 7 Dec 2026, re-checked 8-9 Dec: 110 OGrants, 38 DataCite, 1 curated (9 Dec: 3 gone links dropped)
     by_source = {s: sum(r["source"] == s for r in rows) for s in award_proposals.SOURCES}
-    assert by_source == {"ogrants": 112, "datacite_proposal": 39, "curated": 1}
-    assert len({(r["funder_id"], r["funder_award_id"].lower()) for r in rows}) == 151
+    assert by_source == {"ogrants": 110, "datacite_proposal": 38, "curated": 1}
+    assert len({(r["funder_id"], r["funder_award_id"].lower()) for r in rows}) == 148
     assert not any("grfp" in r["source_id"].lower() or "csgf" in r["source_id"].lower() for r in rows)
 
 
@@ -124,7 +124,7 @@ def test_the_shipped_crosswalk_runs_as_sql():
     duckdb = pytest.importorskip("duckdb")
     sqlglot = pytest.importorskip("sqlglot")
     sql = sqlglot.transpile(f"SELECT count(*), count(DISTINCT url) FROM {award_proposals.values_sql(ROOT)}", read="spark", write="duckdb")[0]
-    assert duckdb.connect().execute(sql).fetchone() == (152, 152)
+    assert duckdb.connect().execute(sql).fetchone() == (149, 149)
 
 
 # ---------- create_api, the hash and the sync ----------
