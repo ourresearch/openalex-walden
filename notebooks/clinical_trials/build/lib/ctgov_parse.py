@@ -12,11 +12,22 @@ re-port. This module adds what the build needs around it:
   matches(...)     match rows keyed by printed position -> the renderer's name-keyed `m`.
 """
 import json
+import os
 import re
 
 import render_ctgov as rc
 
-PARSER_VERSION = "ctgov-1@" + open(__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "..", "contract", "PINNED_COMMIT")).read().strip()
+
+def _pinned_commit():
+    """The contract commit: beside this file on Spark workers (silver bundles it), else in ../contract/."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for path in (os.path.join(here, "PINNED_COMMIT"), os.path.join(here, "..", "contract", "PINNED_COMMIT")):
+        if os.path.exists(path):
+            return open(path).read().strip()
+    raise FileNotFoundError("PINNED_COMMIT")
+
+
+PARSER_VERSION = "ctgov-1@" + _pinned_commit()
 COUNTRY = rc.COUNTRY
 render = rc.render
 registry_number_patterns = rc.SECONDARY_ID

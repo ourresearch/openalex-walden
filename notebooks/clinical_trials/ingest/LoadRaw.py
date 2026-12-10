@@ -39,9 +39,8 @@ sys.path.insert(0, os.path.join(HERE, "lib"))
 import load_rules as lr
 
 for stmt in open(os.path.join(HERE, "sql", "DDL.sql")).read().replace("{S}", S).split(";"):
-    if stmt.strip() and not stmt.strip().startswith("--") or "CREATE" in stmt:
-        if "CREATE" in stmt:
-            spark.sql(stmt)
+    if "CREATE" in stmt:
+        spark.sql(stmt)
 sources = [r for r in lr.read_sources(os.path.join(HERE, "sources.csv")) if r["enabled"] and (not ONLY or r["registry"] in ONLY)]
 print("sources:", [r["registry"] for r in sources], "->", RAW)
 
@@ -64,12 +63,12 @@ def landed_runs(folder):
         if not day.name.endswith("/"):
             continue
         for run in ls(day.path):
-            if run.name.endswith("/") and any(f.name == lr_manifest for f in ls(run.path)):
-                out.append((json.loads(dbutils.fs.head(run.path + lr_manifest, 10_000_000)), run.path))
+            if run.name.endswith("/") and any(f.name == MANIFEST for f in ls(run.path)):
+                out.append((json.loads(dbutils.fs.head(run.path + MANIFEST, 10_000_000)), run.path))
     return sorted(out, key=lambda x: x[0]["started_at"])
 
 
-lr_manifest = "_MANIFEST.json"
+MANIFEST = "_MANIFEST.json"  # written last by the fetcher: a folder without it is a fetch still running or one that died
 known = {r.run_id for r in spark.sql(f"SELECT run_id FROM {RUNS}").collect()}
 COLS = ["registry", "registration_number", "raw_format", "raw", "registry_last_updated", "registry_version", "rights",
         "fetched_at", "content_hash", "source_object", "fetch_run_id"]
