@@ -578,7 +578,7 @@ def parse(raw_text, m=None, today=None):
 def slots(study):
     """Silver's typed facts for the matching and link lanes (silver.SLOTS_SCHEMA), positions as ISRCTN prints them.
     record_index: the item's place in the rendered record's list (None when the record leaves it out)."""
-    root, t, num, contacts, sponsors, _funders = _parse(study)
+    root, t, num, contacts, sponsors, funders = _parse(study)
     named = [s for s in sponsors if txt(s, "organisation")]
     lead = named[0] if named else None
     sponsor_names = {txt(s, "organisation").lower() for s in named}
@@ -590,7 +590,8 @@ def slots(study):
         if not name or txt(c, "privacy") != "Public":
             continue   # a contact ISRCTN keeps private never reaches silver
         officials.append({"position": i, "raw_author_name": name, "role": ", ".join(sorted(set(roles))) or None,
-                          "affiliation": None, "record_index": kept if keep else None})
+                          "affiliation": None, "record_index": kept if keep else None,
+                          "raw_orcid": orcid(txt(c, "orcid"))})
         kept += keep
     sites = []
     for i, c in enumerate(all_of(t, "participants/trialCentres/trialCentre")):
@@ -611,16 +612,31 @@ def slots(study):
             refs.append({"pmid": pmid, "doi": doi, "type": o.get("outputType"), "citation": None})
     return {
         "study_type": txt(t, "trialDesign/primaryStudyDesign"),
-        "lead_sponsor": ({"raw_institution_name": txt(lead, "organisation"), "class": txt(lead, "sponsorType")}
-                         if lead is not None else None),
+        # ror / raw_orcid / funders: explicit ids ISRCTN gives (ClinicalTrials.gov gives none: null or empty there)
+        "lead_sponsor": ({"raw_institution_name": txt(lead, "organisation"), "class": txt(lead, "sponsorType"),
+                          "ror": _ror(txt(lead, "rorId"))} if lead is not None else None),
         "collaborators": [{"position": i, "raw_institution_name": txt(s, "organisation"), "class": txt(s, "sponsorType"),
-                           "record_index": i - 1} for i, s in enumerate(named) if i > 0],
+                           "record_index": i - 1, "ror": _ror(txt(s, "rorId"))} for i, s in enumerate(named) if i > 0],
+        "funders": [{"position": i, "raw_funder_name": txt(f, "name"), "crossref_funder_id": _fundref(txt(f, "fundRef"))}
+                    for i, f in enumerate(funders) if txt(f, "name")],
         "officials": officials,
         "sites": sites,
         "secondary_ids": secondary,
         "references": refs,
         "has_results": any(o.get("outputType") == "basicresults" for o in all_of(t, "outputs/output")),   # as results_posted_date
     }
+
+
+def _ror(s):
+    """ISRCTN's rorId as https://ror.org/<id>, or None."""
+    mt = re.search(r"(0[a-z0-9]{6}\d{2})\s*$", s or "")
+    return f"https://ror.org/{mt.group(1)}" if mt else None
+
+
+def _fundref(s):
+    """ISRCTN's fundRef (a Crossref Funder ID, usually as a DOI URL) as the bare 10.13039/... id, or None."""
+    mt = re.search(r"(10\.13039/\d+)", s or "")
+    return mt.group(1) if mt else None
 
 
 def _link(url):

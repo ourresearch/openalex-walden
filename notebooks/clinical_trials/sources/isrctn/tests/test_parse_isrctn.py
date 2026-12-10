@@ -198,7 +198,7 @@ def test_round_two_edges():
 
 
 SLOT_KEYS = {"study_type", "lead_sponsor", "collaborators", "officials", "sites", "secondary_ids", "references",
-             "has_results"}
+             "has_results", "funders"}
 
 
 def test_silver_interface():
