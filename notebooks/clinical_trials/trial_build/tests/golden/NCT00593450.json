@@ -1,0 +1,1272 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00593450",
+  "display_name": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial",
+  "scientific_title": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial (CATT)",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2008,
+  "registration_date": "2008-01-03",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00593450"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00593450",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00593450",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00593450",
+    "doi": null,
+    "display_name": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2008-01-03",
+    "first_posted_date": "2008-01-15",
+    "start_date": "2008-02-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2010-12-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2015-04-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 1208,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2012-08-30",
+    "last_updated_date": "2017-08-21"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2017-07-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2008,
+  "start_date": "2008-02-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2010,
+  "primary_completion_date": "2010-12-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2015,
+  "completion_date": "2015-04-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2012,
+  "results_posted_date": "2012-08-30",
+  "enrollment": 1208,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Daniel F Martin",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-chair",
+          "display_name": "Study chair"
+        }
+      ],
+      "raw_author_name": "Daniel F Martin, MD",
+      "raw_affiliation_strings": [
+        "The Cleveland Clinic"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "The Cleveland Clinic",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Stuart L Fine",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-chair",
+          "display_name": "Study chair"
+        }
+      ],
+      "raw_author_name": "Stuart L Fine, MD",
+      "raw_affiliation_strings": [
+        "Study Vice-Chair, University of Pennsylvania"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Study Vice-Chair, University of Pennsylvania",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Maureen G Maguire",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Maureen G Maguire, PhD",
+      "raw_affiliation_strings": [
+        "Director of Coordinating Center, University of Pennsylvania"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Director of Coordinating Center, University of Pennsylvania",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Glenn Jaffe",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Glenn Jaffe,, MD",
+      "raw_affiliation_strings": [
+        "Director of OCT Reading Center, Duke University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Director of OCT Reading Center, Duke University",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Juan E Grunwald",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Juan E Grunwald, MD",
+      "raw_affiliation_strings": [
+        "Principal Investigator of Photography Reading Center, Universisty of Pennsylvania"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Principal Investigator of Photography Reading Center, Universisty of Pennsylvania",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "University of Pennsylvania",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "University of Pennsylvania"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Eye Institute (NEI)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Eye Institute (NEI)"
+    }
+  ],
+  "sites_count": 59,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Consultants of Arizona",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Consultants of Arizona",
+      "city": "Mesa",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retinal Consultants of Arizona",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retinal Consultants of Arizona",
+      "city": "Phoenix",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Associates Southwest, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Associates Southwest, P.C.",
+      "city": "Tucson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "California Retina Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "California Retina Consultants",
+      "city": "Bakersfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina-Vitreous Associates Medical Group",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina-Vitreous Associates Medical Group",
+      "city": "Beverly Hills",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of California-Davis Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of California-Davis Medical Center",
+      "city": "Sacramento",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retinal Consultants Medical Group, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retinal Consultants Medical Group, Inc.",
+      "city": "Sacramento",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "West Coast Retina Medical Group, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "West Coast Retina Medical Group, Inc.",
+      "city": "San Francisco",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "California Retinal Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "California Retinal Consultants",
+      "city": "Santa Barbara",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "West Coast Retina Medical Group, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "West Coast Retina Medical Group, Inc.",
+      "city": "Walnut Creek",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Colorado Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Colorado Retina Associates",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Group of Florida",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Group of Florida",
+      "city": "Fort Lauderdale",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Ophthalmic Research Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "National Ophthalmic Research Institute",
+      "city": "Fort Myers",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Emory Eye Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Emory Eye Center",
+      "city": "Atlanta",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois Retina Associates",
+      "city": "Flossmoor",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Ingalls Memorial Hospital/Illinois Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Ingalls Memorial Hospital/Illinois Retina Associates",
+      "city": "Harvey",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois Retina Associates",
+      "city": "Joliet",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Midwest Eye Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Midwest Eye Institute",
+      "city": "Indianapolis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Iowa Hospitals and Clinics",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Iowa Hospitals and Clinics",
+      "city": "Iowa City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Associates of Kentucky",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Associates of Kentucky",
+      "city": "Lexington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Louisville School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Louisville School of Medicine",
+      "city": "Louisville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Elman Retina Group, P.A.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Elman Retina Group, P.A.",
+      "city": "Baltimore",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Retina Group of Washington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Retina Group of Washington",
+      "city": "Chevy Chase",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Specialists",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Specialists",
+      "city": "Towson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Massachusetts Eye & Ear Infirmary",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Massachusetts Eye & Ear Infirmary",
+      "city": "Boston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Opthalmic Consultants of Boston",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Opthalmic Consultants of Boston",
+      "city": "Boston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Harvard Vanguard Medical Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Harvard Vanguard Medical Associates",
+      "city": "Boston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vision Research Foundation/Associated Retinal Consultants, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vision Research Foundation/Associated Retinal Consultants, P.C.",
+      "city": "Grand Rapids",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vision Research Foundation/Associated Retinal Consultants, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vision Research Foundation/Associated Retinal Consultants, P.C.",
+      "city": "Royal Oak",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vision research Foundation/Associated Retinal Consultants. P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vision research Foundation/Associated Retinal Consultants. P.C.",
+      "city": "Traverse City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "VitreoRetinal Surgery",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "VitreoRetinal Surgery",
+      "city": "Edina",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mayo Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mayo Clinic",
+      "city": "Rochester",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Barnes Retina Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Barnes Retina Institute",
+      "city": "St Louis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Vitreous Center, PA",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Vitreous Center, PA",
+      "city": "New Brunswick",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Vitreous Center, PA",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Vitreous Center, PA",
+      "city": "Toms River",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Long Island Vitreoretinal Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Long Island Vitreoretinal Consultants",
+      "city": "Great Neck",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Long Island Vitreoretinal Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Long Island Vitreoretinal Consultants",
+      "city": "Riverhead",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of North Carolina at Chapel Hill",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of North Carolina at Chapel Hill",
+      "city": "Chapel Hill",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Charlotte Eye, Ear, nose & Throat Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Charlotte Eye, Ear, nose & Throat Associates",
+      "city": "Charlotte",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Duke University Eye Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Duke University Eye Center",
+      "city": "Durham",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Charlotte Eye,Ear, Nose & Throat Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Charlotte Eye,Ear, Nose & Throat Associates",
+      "city": "Monroe",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Associates of Cleveland",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Associates of Cleveland",
+      "city": "Beachwood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Ohio State University Eye Physicians & Surgeons-Retina Division",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Ohio State University Eye Physicians & Surgeons-Retina Division",
+      "city": "Dublin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Associates of Cleveland, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Associates of Cleveland, Inc.",
+      "city": "Lakewood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dean A. McGee Eye Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dean A. McGee Eye Institute",
+      "city": "Oklahoma City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Northwest, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Northwest, P.C.",
+      "city": "Portland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Casey Eye Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Casey Eye Institute",
+      "city": "Portland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Diagnostic and Treatment Associates, LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Diagnostic and Treatment Associates, LLC",
+      "city": "Philadelphia",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Vitreous Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Vitreous Consultants",
+      "city": "Pittsburgh",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Palmetto Retina Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Palmetto Retina Center",
+      "city": "West Columbia",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Southeastern Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Southeastern Retina Associates",
+      "city": "Knoxville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Southeastern Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Southeastern Retina Associates",
+      "city": "Knoxville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina Vitreous Associates, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina Vitreous Associates, P.C.",
+      "city": "Nashville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Texas Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Texas Retina Associates",
+      "city": "Arlington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Texas Retina Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Texas Retina Associates",
+      "city": "Dallas",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Retina and Vitreous of Texas",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Retina and Vitreous of Texas",
+      "city": "Houston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vitreoretinal Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vitreoretinal Consultants",
+      "city": "Houston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Retina Group of Washington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Retina Group of Washington",
+      "city": "Fairfax",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Wisconsin",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Wisconsin",
+      "city": "Madison",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Age Related Macular Degeneration"
+  ],
+  "interventions": [
+    {
+      "display_name": "ranibizumab",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Lucentis"
+      ]
+    },
+    {
+      "display_name": "bevacizumab",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Avastin"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "1",
+      "type": "active-comparator",
+      "intervention_names": [
+        "ranibizumab"
+      ]
+    },
+    {
+      "label": "2",
+      "type": "experimental",
+      "intervention_names": [
+        "bevacizumab"
+      ]
+    },
+    {
+      "label": "3",
+      "type": "experimental",
+      "intervention_names": [
+        "ranibizumab"
+      ]
+    },
+    {
+      "label": "4",
+      "type": "experimental",
+      "intervention_names": [
+        "bevacizumab"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Change From Baseline in Visual-acuity Score (Continuous)",
+      "time_frame": "Baseline and 1 Year"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Change From Baseline Visual-acuity Score (Frequency)",
+      "time_frame": "Baseline and 1 Year"
+    },
+    {
+      "measure": "Visual-acuity Score and Snellen Equivalent (Frequency)",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Visual-acuity Score and Snellen Equivalent (Continuous)",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Number of Treatments",
+      "time_frame": "1 Year"
+    },
+    {
+      "measure": "Average Cost of Drug/Patient",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Total Thickness at Fovea",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Total Thickness Change From Baseline at Fovea",
+      "time_frame": "Baseline and 1 Year"
+    },
+    {
+      "measure": "Retinal Thickness Plus Subfoveal-fluid Thickness at Fovea",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Retinal Thickness Plus Subfoveal-fluid Thickness Change From Baseline at Fovea",
+      "time_frame": "Baseline and 1 Year"
+    },
+    {
+      "measure": "Fluid on Optical Coherence Tomography",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Dye Leakage on Angiogram",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Area of Lesion",
+      "time_frame": "at 1 Year"
+    },
+    {
+      "measure": "Area of Lesion Change From Baseline",
+      "time_frame": "Baseline and 1 Year"
+    },
+    {
+      "measure": "Change in Systolic Blood Pressure From Baseline",
+      "time_frame": "Baseline and 1 Year"
+    },
+    {
+      "measure": "Change in Diastolic Blood Pressure From Baseline",
+      "time_frame": "Baseline and 1 Year"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 50,
+    "maximum_age_years": null,
+    "raw_minimum_age": "50 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D008268",
+      "descriptor_name": "Macular Degeneration",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D020256",
+      "descriptor_name": "Choroidal Neovascularization",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000069579",
+      "descriptor_name": "Ranibizumab",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000068258",
+      "descriptor_name": "Bevacizumab",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00593450",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00593450",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00593450",
+      "doi": null,
+      "display_name": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2008-01-03",
+      "first_posted_date": "2008-01-15",
+      "start_date": "2008-02-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2010-12-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2015-04-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 1208,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2012-08-30",
+      "last_updated_date": "2017-08-21"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

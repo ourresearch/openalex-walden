@@ -1,0 +1,288 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT06749925",
+  "display_name": "Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
+  "scientific_title": "Phase III Randomized, Double-Blind, Placebo-Controlled Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2024,
+  "registration_date": "2024-11-22",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT06749925"
+  },
+  "primary_registration": {
+    "id": "nct:NCT06749925",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT06749925",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT06749925",
+    "doi": null,
+    "display_name": "Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+      "display_name": "Not yet recruiting"
+    },
+    "raw_status": "NOT_YET_RECRUITING",
+    "registration_date": "2024-11-22",
+    "first_posted_date": "2024-12-27",
+    "start_date": "2026-01-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": true,
+    "primary_completion_date": "2028-01-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2029-01-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 186,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2025-04-01"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "status_verified_date": "2025-03-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2026,
+  "start_date": "2026-01-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": true,
+  "primary_completion_year": 2028,
+  "primary_completion_date": "2028-01-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2029,
+  "completion_date": "2029-01-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 186,
+  "enrollment_is_estimated": true,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "University of Sao Paulo General Hospital",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "University of Sao Paulo General Hospital"
+  },
+  "collaborators": [],
+  "sites_count": 0,
+  "sites": [],
+  "institutions": [],
+  "countries": [],
+  "countries_distinct_count": 0,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Glioblastoma"
+  ],
+  "interventions": [
+    {
+      "display_name": "Dendritic Cell Vaccine",
+      "type": {
+        "id": "https://openalex.org/intervention-types/biological",
+        "display_name": "Biological"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Pembrolizumab",
+      "type": {
+        "id": "https://openalex.org/intervention-types/combination-product",
+        "display_name": "Combination product"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Placebo",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "DC Vaccine Arm",
+      "type": "experimental",
+      "intervention_names": [
+        "Dendritic Cell Vaccine"
+      ]
+    },
+    {
+      "label": "DC Vaccine + Pembrolizumab Arm",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Pembrolizumab"
+      ]
+    },
+    {
+      "label": "Placebo Control Arm",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Placebo"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Overall Survival",
+      "time_frame": "From enrollment to the end of treatment at 2 years"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Disease Progression and Survival Metrics",
+      "time_frame": "From enrollment to the end of treatment, limited to 2 years"
+    },
+    {
+      "measure": "Quality of life and general health assessment",
+      "time_frame": "From enrollment to the end of treatment, limited to 2 years"
+    },
+    {
+      "measure": "Immunological Response",
+      "time_frame": "From enrollment to the end of treatment, limited to 2 years"
+    },
+    {
+      "measure": "Safety Profile",
+      "time_frame": "From enrollment to the end of treatment, limited to 2 years"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D005909",
+      "descriptor_name": "Glioblastoma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C582435",
+      "descriptor_name": "pembrolizumab",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT06749925",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT06749925",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT06749925",
+      "doi": null,
+      "display_name": "Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+        "display_name": "Not yet recruiting"
+      },
+      "raw_status": "NOT_YET_RECRUITING",
+      "registration_date": "2024-11-22",
+      "first_posted_date": "2024-12-27",
+      "start_date": "2026-01-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": true,
+      "primary_completion_date": "2028-01-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2029-01-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 186,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2025-04-01"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

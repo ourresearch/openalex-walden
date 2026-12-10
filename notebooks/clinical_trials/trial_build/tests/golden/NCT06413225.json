@@ -1,0 +1,305 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT06413225",
+  "display_name": "Multi-Centre Post-Market Data Collection",
+  "scientific_title": "Multi-centre Post-Market Data Collection Protocol to Evaluate the Performance of Synergy Spine Solutions Synergy Disc®",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2024,
+  "registration_date": "2024-04-22",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT06413225"
+  },
+  "primary_registration": {
+    "id": "nct:NCT06413225",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT06413225",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT06413225",
+    "doi": null,
+    "display_name": "Multi-Centre Post-Market Data Collection",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/withdrawn",
+      "display_name": "Withdrawn"
+    },
+    "raw_status": "WITHDRAWN",
+    "registration_date": "2024-04-22",
+    "first_posted_date": "2024-05-14",
+    "start_date": "2024-09-25",
+    "start_date_precision": "day",
+    "start_date_is_estimated": true,
+    "primary_completion_date": "2029-09-25",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2034-09-25",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 0,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2025-06-17"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/withdrawn",
+    "display_name": "Withdrawn"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/withdrawn",
+    "display_name": "Withdrawn"
+  },
+  "status_verified_date": "2025-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2024,
+  "start_date": "2024-09-25",
+  "start_date_precision": "day",
+  "start_date_is_estimated": true,
+  "primary_completion_year": 2029,
+  "primary_completion_date": "2029-09-25",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2034,
+  "completion_date": "2034-09-25",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 0,
+  "enrollment_is_estimated": false,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Synergy Spine Solutions",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "Synergy Spine Solutions"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "MCRA",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "MCRA"
+    }
+  ],
+  "sites_count": 2,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Royal Orthopedic Hospital",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Royal Orthopedic Hospital",
+      "city": "Birmingham",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Kings College Hospital",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Kings College Hospital",
+      "city": "London",
+      "country_code": "GB"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "GB"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Cervical Degenerative Disc Disease"
+  ],
+  "interventions": [
+    {
+      "display_name": "Synergy cervical disc system",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Prospective",
+      "type": null,
+      "intervention_names": [
+        "Synergy cervical disc system"
+      ]
+    },
+    {
+      "label": "Retrospective",
+      "type": null,
+      "intervention_names": [
+        "Synergy cervical disc system"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Neck Disability Index (NDI)",
+      "time_frame": "12 months"
+    },
+    {
+      "measure": "device Related or Device Procedure Related Adverse Events",
+      "time_frame": "12 months"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Visual Analog Scale Neck and Arm Pain Measurement",
+      "time_frame": "pre-operative, 6 week, 3 month, 6 month, 12 month, annually post-operatively"
+    },
+    {
+      "measure": "Patient Satisfaction",
+      "time_frame": "6 week, 3 month, 6 month, 12 month, annually post-operatively"
+    },
+    {
+      "measure": "Motor and Sensory Function in the Arm",
+      "time_frame": "pre-operative, 6 week, 3 month, 6 month, 12 month, annually post-operatively"
+    },
+    {
+      "measure": "Nurick's Criteria",
+      "time_frame": "pre-operative, 6 week, 3 month, 6 month, 12 month, annually post-operatively"
+    },
+    {
+      "measure": "Odom's criteria",
+      "time_frame": "6 week, 3 month, 6 month, 12 month, annually post-operatively"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 21,
+    "maximum_age_years": null,
+    "raw_minimum_age": "21 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D011843",
+      "descriptor_name": "Radiculopathy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013118",
+      "descriptor_name": "Spinal Cord Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT06413225",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT06413225",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT06413225",
+      "doi": null,
+      "display_name": "Multi-Centre Post-Market Data Collection",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/withdrawn",
+        "display_name": "Withdrawn"
+      },
+      "raw_status": "WITHDRAWN",
+      "registration_date": "2024-04-22",
+      "first_posted_date": "2024-05-14",
+      "start_date": "2024-09-25",
+      "start_date_precision": "day",
+      "start_date_is_estimated": true,
+      "primary_completion_date": "2029-09-25",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2034-09-25",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 0,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2025-06-17"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -1,0 +1,469 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01685827",
+  "display_name": "Pivotal Study of Fexinidazole for Human African Trypanosomiasis in Stage 2",
+  "scientific_title": "Efficacy and Safety of Fexinidazole Compared to Nifurtimox-Eflornithine Combination Therapy (NECT) in Patients With Late-stage Human African Trypanosomiasis (HAT) Due to T.b. Gambiense: Pivotal, Non-inferiority, Multicentre, Randomised, Open-label Study",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2012,
+  "registration_date": "2012-09-12",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01685827"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01685827",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01685827",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01685827",
+    "doi": null,
+    "display_name": "Pivotal Study of Fexinidazole for Human African Trypanosomiasis in Stage 2",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2012-09-12",
+    "first_posted_date": "2012-09-14",
+    "start_date": "2012-10-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2016-11-11",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2017-04-26",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 394,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2018-02-20"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2018-02-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2012,
+  "start_date": "2012-10-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2016,
+  "primary_completion_date": "2016-11-11",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2017,
+  "completion_date": "2017-04-26",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 394,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Victor KANDE",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Victor KANDE, MD",
+      "raw_affiliation_strings": [
+        "HAT National Control Program in DRC"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "HAT National Control Program in DRC",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Drugs for Neglected Diseases",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Drugs for Neglected Diseases"
+  },
+  "collaborators": [],
+  "sites_count": 10,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Batangafo",
+        "ror": null,
+        "country_code": "CF",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Batangafo",
+      "city": "Batangafo",
+      "country_code": "CF"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bagata Hospital",
+        "ror": null,
+        "country_code": "CD",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bagata Hospital",
+      "city": "Bagata",
+      "country_code": "CD"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Masi Manimba Hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Masi Manimba Hospital",
+      "city": "Masi Manimba",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vanga Hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vanga Hospital",
+      "city": "Vanga",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "HGR (General Reference Hospital) Bandundu",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "HGR (General Reference Hospital) Bandundu",
+      "city": "Bandundu",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "HGR Mushie hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "HGR Mushie hospital",
+      "city": "Mushie",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "CRT (Centre de Réference et de Traitement) Dipumba, Dipumba general hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "CRT (Centre de Réference et de Traitement) Dipumba, Dipumba general hospital",
+      "city": "Mbuji Mayi",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "HS Katanda hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "HS Katanda hospital",
+      "city": "Katanda",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "HGR ISANGI hospital",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "HGR ISANGI hospital",
+      "city": "Isangi",
+      "country_code": "CG"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dingila",
+        "ror": null,
+        "country_code": "CG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dingila",
+      "city": "Dingila",
+      "country_code": "CG"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "CD",
+    "CF",
+    "CG"
+  ],
+  "countries_distinct_count": 3,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Human African Trypanosomiasis (HAT)",
+    "Sleeping Sickness"
+  ],
+  "interventions": [
+    {
+      "display_name": "Fexinidazole",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Nifurtimox",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Lampit"
+      ]
+    },
+    {
+      "display_name": "Eflornithine",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Ornidyl"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "NECT (Nifurtimox Eflornithine Combination Therapy)",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Nifurtimox",
+        "Eflornithine"
+      ]
+    },
+    {
+      "label": "Fexinidazole",
+      "type": "experimental",
+      "intervention_names": [
+        "Fexinidazole"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "success or failure at 18 months FU visit",
+      "time_frame": "18 months after treatment"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Safety endpoint",
+      "time_frame": "18 days - observation period"
+    },
+    {
+      "measure": "Safety endpoint",
+      "time_frame": "24 months"
+    },
+    {
+      "measure": "Pharmacokinetics endpoint",
+      "time_frame": "from D8 to D12 after first dosing"
+    },
+    {
+      "measure": "QT evaluation",
+      "time_frame": "D0 - D4 - D10"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 15,
+    "maximum_age_years": null,
+    "raw_minimum_age": "15 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D014353",
+      "descriptor_name": "Trypanosomiasis, African",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C038307",
+      "descriptor_name": "fexinidazole",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009547",
+      "descriptor_name": "Nifurtimox",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000518",
+      "descriptor_name": "Eflornithine",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01685827",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01685827",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01685827",
+      "doi": null,
+      "display_name": "Pivotal Study of Fexinidazole for Human African Trypanosomiasis in Stage 2",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2012-09-12",
+      "first_posted_date": "2012-09-14",
+      "start_date": "2012-10-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2016-11-11",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2017-04-26",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 394,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2018-02-20"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

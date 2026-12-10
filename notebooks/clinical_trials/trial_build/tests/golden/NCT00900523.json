@@ -1,0 +1,309 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00900523",
+  "display_name": "Prostaglandin Metabolite in Urine Samples From Patients With Ovarian Cancer",
+  "scientific_title": "Urine Prostaglandin-M(PGE-M) in Ovarian Cancer",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2009,
+  "registration_date": "2009-05-09",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00900523"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00900523",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00900523",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00900523",
+    "doi": null,
+    "display_name": "Prostaglandin Metabolite in Urine Samples From Patients With Ovarian Cancer",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2009-05-09",
+    "first_posted_date": "2009-05-12",
+    "start_date": "2006-11-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2007-07-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2008-07-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 7,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2013-04-18"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2013-04-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2006,
+  "start_date": "2006-11-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2007,
+  "primary_completion_date": "2007-07-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2008,
+  "completion_date": "2008-07-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 7,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Marta Crispens",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Marta Crispens, MD",
+      "raw_affiliation_strings": [
+        "Vanderbilt-Ingram Cancer Center"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Vanderbilt-Ingram Cancer Center",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Vanderbilt-Ingram Cancer Center",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Vanderbilt-Ingram Cancer Center"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Cancer Institute (NCI)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Cancer Institute (NCI)"
+    }
+  ],
+  "sites_count": 0,
+  "sites": [],
+  "institutions": [],
+  "countries": [],
+  "countries_distinct_count": 0,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Ovarian Cancer"
+  ],
+  "interventions": [
+    {
+      "display_name": "protein expression analysis",
+      "type": {
+        "id": "https://openalex.org/intervention-types/genetic",
+        "display_name": "Genetic"
+      },
+      "other_names": [
+        "protein expression analysis for PGE-M"
+      ]
+    },
+    {
+      "display_name": "immunohistochemistry",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": [
+        "immunohistochemistry staining methods"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "Known or suspected ovarian cancer",
+      "type": null,
+      "intervention_names": [
+        "protein expression analysis",
+        "immunohistochemistry"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Prostaglandin E2 metabolite (PGE-M) levels in 24-hour urine samples",
+      "time_frame": "Pre-surgical or chemotherapeutic treatment, over a 24-hour duration"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "COX-1 and COX-2 expression in ovarian tumor tissue and non-malignant tissue",
+      "time_frame": "Day of surgery"
+    },
+    {
+      "measure": "Correlation of urine PGE-M levels with tissue COX-1 and COX-2 levels",
+      "time_frame": "After patients' surgery"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": false,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 17,
+    "maximum_age_years": null,
+    "raw_minimum_age": "17 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D010051",
+      "descriptor_name": "Ovarian Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000077216",
+      "descriptor_name": "Carcinoma, Ovarian Epithelial",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C060526",
+      "descriptor_name": "7-hydroxy-5,11-dioxotetranorprostane-1,16-dioic acid",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D007150",
+      "descriptor_name": "Immunohistochemistry",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00900523",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00900523",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00900523",
+      "doi": null,
+      "display_name": "Prostaglandin Metabolite in Urine Samples From Patients With Ovarian Cancer",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2009-05-09",
+      "first_posted_date": "2009-05-12",
+      "start_date": "2006-11-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2007-07-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2008-07-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 7,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2013-04-18"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

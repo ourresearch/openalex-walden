@@ -1,0 +1,70 @@
+# Databricks notebook source
+# MAGIC %md
+# MAGIC # Build clinical trials: bronze -> silver -> ids -> gold (oxjob #3257)
+# MAGIC
+# MAGIC The "Nightly Clinical Trials" job (#3261) runs this after `ingest/FetchCtgov` and `ingest/LoadRaw`.
+# MAGIC Stages (widget `stages`): `silver` parses every served, cleared registration into `registrations`; `ids` mints
+# MAGIC and retires R IDs (`trial_entities`, `trial_keys`, `trial_id_aliases`, `trial_lookup`); `gold` writes
+# MAGIC `clinical_trials` and `clinical_trials_api`, typed by the vendored contract. Each run leaves a row in
+# MAGIC `trial_build_runs` (the index sync reads the newest SUCCEEDED one: api_table_version, contract_sha256).
+
+# COMMAND ----------
+
+import json
+import os
+import sys
+
+dbutils.widgets.text("schema", "openalex.clinical_trials", "target schema")
+dbutils.widgets.text("table_prefix", "", "'' in prod; dev_ for a test")
+dbutils.widgets.text("stages", "silver,ids,gold", "comma-separated: silver,ids,gold")
+dbutils.widgets.text("bootstrap_max", "0", "ids: lift the new-trial fuse to this many, this run only (a registry's first mint)")
+dbutils.widgets.text("steps_done", "day-one,build", "gold: the fills steps that have run over every record")
+S = dbutils.widgets.get("schema").strip() + "." + dbutils.widgets.get("table_prefix").strip()
+STAGES = [x.strip() for x in dbutils.widgets.get("stages").split(",") if x.strip()]
+
+HERE = os.getcwd()
+LIB = os.path.join(HERE, "lib")
+sys.path.insert(0, LIB)
+sys.path.insert(0, os.path.join(HERE, "..", "ingest", "lib"))
+import datetime
+import ctgov_parse
+import gold
+import load_rules
+import silver
+import trial_ids
+
+for stage in STAGES:
+    if stage not in ("silver", "ids", "gold"):
+        raise ValueError(f"unknown stage {stage!r}")
+sources = load_rules.read_sources(os.path.join(HERE, "..", "ingest", "sources.csv"))
+RUN_ID = "ct-build-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+CONTRACT = os.path.join(HERE, "contract")
+_, _, CONTRACT_SHA = gold.contract(CONTRACT)
+spark.sql(f"""CREATE TABLE IF NOT EXISTS {S}trial_build_runs (run_id STRING, started_at TIMESTAMP, finished_at TIMESTAMP,
+  status STRING, stages STRING, api_table_version BIGINT, contract_sha256 STRING, parser_version STRING, details STRING)""")
+spark.sql(f"""INSERT INTO {S}trial_build_runs VALUES ('{RUN_ID}', current_timestamp(), NULL, 'RUNNING',
+  '{",".join(STAGES)}', NULL, '{CONTRACT_SHA}', '{ctgov_parse.PARSER_VERSION}', NULL)""")
+out = {"run_id": RUN_ID}
+
+
+def finish(status, details):
+    v = details.get("gold", {}).get("api_table_version")
+    spark.sql(f"""UPDATE {S}trial_build_runs SET finished_at = current_timestamp(), status = '{status}',
+      api_table_version = {v if v is not None else 'NULL'}, details = :d WHERE run_id = '{RUN_ID}'""",
+              args={"d": json.dumps(details, default=str)[:100000]})
+
+# COMMAND ----------
+
+try:
+    if "silver" in STAGES:
+        out["silver"] = silver.run(spark, S, sources, LIB)
+    if "ids" in STAGES:
+        out["ids"] = trial_ids.run(spark, S, RUN_ID, int(dbutils.widgets.get("bootstrap_max") or 0))
+    if "gold" in STAGES:
+        steps = [x.strip() for x in dbutils.widgets.get("steps_done").split(",") if x.strip()]
+        out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, steps)
+except Exception as e:
+    finish("FAILED", dict(out, error=f"{type(e).__name__}: {e}"[:5000]))
+    raise
+finish("SUCCEEDED", out)
+dbutils.notebook.exit(json.dumps(out, default=str))

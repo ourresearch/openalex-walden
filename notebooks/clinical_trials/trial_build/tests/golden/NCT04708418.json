@@ -1,0 +1,2881 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT04708418",
+  "display_name": "A Study Evaluating Whether Pembrolizumab Alone or in Combination With CMP-001 Improves Efficacy of Treatment in Patients With Operable Melanoma",
+  "scientific_title": "Phase II Randomized Study of Neoadjuvant Pembrolizumab Alone or in Combination With CMP-001 in Patients With Operable Melanoma: Efficacy and Biomarker Study",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2021,
+  "registration_date": "2021-01-13",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT04708418"
+  },
+  "primary_registration": {
+    "id": "nct:NCT04708418",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT04708418",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT04708418",
+    "doi": null,
+    "display_name": "A Study Evaluating Whether Pembrolizumab Alone or in Combination With CMP-001 Improves Efficacy of Treatment in Patients With Operable Melanoma",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+      "display_name": "Active, not recruiting"
+    },
+    "raw_status": "ACTIVE_NOT_RECRUITING",
+    "registration_date": "2021-01-13",
+    "first_posted_date": "2021-01-14",
+    "start_date": "2021-10-15",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2028-01-31",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2028-01-31",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 60,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2026-12-10"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "status_verified_date": "2026-12-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2021,
+  "start_date": "2021-10-15",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2028,
+  "primary_completion_date": "2028-01-31",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2028,
+  "completion_date": "2028-01-31",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 60,
+  "enrollment_is_estimated": true,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Ahmad Tarhini",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Ahmad Tarhini",
+      "raw_affiliation_strings": [
+        "ECOG-ACRIN Cancer Research Group"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "ECOG-ACRIN Cancer Research Group",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "National Cancer Institute (NCI)",
+      "ror": null,
+      "country_code": null,
+      "type": "government",
+      "lineage": []
+    },
+    "raw_institution_name": "National Cancer Institute (NCI)"
+  },
+  "collaborators": [],
+  "sites_count": 187,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Anchorage Associates in Radiation Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Anchorage Associates in Radiation Medicine",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Alaska Breast Care and Surgery LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Alaska Breast Care and Surgery LLC",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Alaska Oncology and Hematology LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Alaska Oncology and Hematology LLC",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Alaska Women's Cancer Care",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Alaska Women's Cancer Care",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Anchorage Oncology Centre",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Anchorage Oncology Centre",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Katmai Oncology Group",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Katmai Oncology Group",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Alaska Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Alaska Medical Center",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Fairbanks Memorial Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Fairbanks Memorial Hospital",
+      "city": "Fairbanks",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Banner University Medical Center - Tucson",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Banner University Medical Center - Tucson",
+      "city": "Tucson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Arizona Cancer Center-North Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Arizona Cancer Center-North Campus",
+      "city": "Tucson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital Fort Smith",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital Fort Smith",
+      "city": "Fort Smith",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Saint Joseph Medical Center/Disney Family Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Saint Joseph Medical Center/Disney Family Cancer Center",
+      "city": "Burbank",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Epic Care-Dublin",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Epic Care-Dublin",
+      "city": "Dublin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bay Area Breast Surgeons Inc",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bay Area Breast Surgeons Inc",
+      "city": "Emeryville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Epic Care Partners in Cancer Care",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Epic Care Partners in Cancer Care",
+      "city": "Emeryville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Contra Costa Regional Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Contra Costa Regional Medical Center",
+      "city": "Martinez",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Alta Bates Summit Medical Center - Summit Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Alta Bates Summit Medical Center - Summit Campus",
+      "city": "Oakland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bay Area Tumor Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bay Area Tumor Institute",
+      "city": "Oakland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Joseph Hospital - Orange",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Joseph Hospital - Orange",
+      "city": "Orange",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UC Irvine Health/Chao Family Comprehensive Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UC Irvine Health/Chao Family Comprehensive Cancer Center",
+      "city": "Orange",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Epic Care Cyberknife Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Epic Care Cyberknife Center",
+      "city": "Walnut Creek",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Aurora",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Aurora",
+      "city": "Aurora",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Medical Center of Aurora",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Medical Center of Aurora",
+      "city": "Aurora",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Boulder",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Boulder",
+      "city": "Boulder",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers - Centennial",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers - Centennial",
+      "city": "Centennial",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Presbyterian - Saint Lukes Medical Center - Health One",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Presbyterian - Saint Lukes Medical Center - Health One",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Midtown",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Midtown",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Rose",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Rose",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mountain Blue Cancer Care Center - Swedish",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mountain Blue Cancer Care Center - Swedish",
+      "city": "Englewood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers - Swedish",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers - Swedish",
+      "city": "Englewood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Swedish Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Swedish Medical Center",
+      "city": "Englewood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Melanoma and Skin Cancer Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Melanoma and Skin Cancer Institute",
+      "city": "Englewood",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Banner North Colorado Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Banner North Colorado Medical Center",
+      "city": "Greeley",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Littleton",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Littleton",
+      "city": "Littleton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Sky Ridge",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Sky Ridge",
+      "city": "Lone Tree",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sky Ridge Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Sky Ridge Medical Center",
+      "city": "Lone Tree",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Banner North Colorado Medical Center - Loveland Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Banner North Colorado Medical Center - Loveland Campus",
+      "city": "Loveland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Rocky Mountain Cancer Centers-Thornton",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Rocky Mountain Cancer Centers-Thornton",
+      "city": "Thornton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UM Sylvester Comprehensive Cancer Center at Aventura",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UM Sylvester Comprehensive Cancer Center at Aventura",
+      "city": "Aventura",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UM Sylvester Comprehensive Cancer Center at Coral Gables",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UM Sylvester Comprehensive Cancer Center at Coral Gables",
+      "city": "Coral Gables",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UM Sylvester Comprehensive Cancer Center at Deerfield Beach",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UM Sylvester Comprehensive Cancer Center at Deerfield Beach",
+      "city": "Deerfield Beach",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Miami Miller School of Medicine-Sylvester Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Miami Miller School of Medicine-Sylvester Cancer Center",
+      "city": "Miami",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UM Sylvester Comprehensive Cancer Center at Plantation",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UM Sylvester Comprehensive Cancer Center at Plantation",
+      "city": "Plantation",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Institute - Boise",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Institute - Boise",
+      "city": "Boise",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Institute - Fruitland",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Institute - Fruitland",
+      "city": "Fruitland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Institute - Meridian",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Institute - Meridian",
+      "city": "Meridian",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Institute - Nampa",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Institute - Nampa",
+      "city": "Nampa",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Institute - Twin Falls",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Institute - Twin Falls",
+      "city": "Twin Falls",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Bloomington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Bloomington",
+      "city": "Bloomington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Canton",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Canton",
+      "city": "Canton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Memorial Hospital of Carbondale",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Memorial Hospital of Carbondale",
+      "city": "Carbondale",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "SIH Cancer Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "SIH Cancer Institute",
+      "city": "Carterville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Carthage",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Carthage",
+      "city": "Carthage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Centralia Oncology Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Centralia Oncology Clinic",
+      "city": "Centralia",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Illinois",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Illinois",
+      "city": "Chicago",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cancer Care Specialists of Illinois - Decatur",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cancer Care Specialists of Illinois - Decatur",
+      "city": "Decatur",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Decatur Memorial Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Decatur Memorial Hospital",
+      "city": "Decatur",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Dixon",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Dixon",
+      "city": "Dixon",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Crossroads Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Crossroads Cancer Center",
+      "city": "Effingham",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Eureka",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Eureka",
+      "city": "Eureka",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Galesburg",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Galesburg",
+      "city": "Galesburg",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Western Illinois Cancer Treatment Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Western Illinois Cancer Treatment Center",
+      "city": "Galesburg",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Kewanee Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Kewanee Clinic",
+      "city": "Kewanee",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Macomb",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Macomb",
+      "city": "Macomb",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "SSM Health Good Samaritan",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "SSM Health Good Samaritan",
+      "city": "Mount Vernon",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cancer Care Center of O'Fallon",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cancer Care Center of O'Fallon",
+      "city": "O'Fallon",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Ottawa Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Ottawa Clinic",
+      "city": "Ottawa",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Pekin",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Pekin",
+      "city": "Pekin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Peoria",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Peoria",
+      "city": "Peoria",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Methodist Medical Center of Illinois",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Methodist Medical Center of Illinois",
+      "city": "Peoria",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Peru",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Peru",
+      "city": "Peru",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Valley Radiation Oncology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Valley Radiation Oncology",
+      "city": "Peru",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare-Princeton",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare-Princeton",
+      "city": "Princeton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Southern Illinois University School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Southern Illinois University School of Medicine",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Springfield Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Springfield Clinic",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Springfield Memorial Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Springfield Memorial Hospital",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois CancerCare - Washington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois CancerCare - Washington",
+      "city": "Washington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Reid Health",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Reid Health",
+      "city": "Richmond",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mary Greeley Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mary Greeley Medical Center",
+      "city": "Ames",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McFarland Clinic - Ames",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McFarland Clinic - Ames",
+      "city": "Ames",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McFarland Clinic - Boone",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McFarland Clinic - Boone",
+      "city": "Boone",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McFarland Clinic - Trinity Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McFarland Clinic - Trinity Cancer Center",
+      "city": "Fort Dodge",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McFarland Clinic - Jefferson",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McFarland Clinic - Jefferson",
+      "city": "Jefferson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McFarland Clinic - Marshalltown",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McFarland Clinic - Marshalltown",
+      "city": "Marshalltown",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Central Care Cancer Center - Garden City",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Central Care Cancer Center - Garden City",
+      "city": "Garden City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Central Care Cancer Center - Great Bend",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Central Care Cancer Center - Great Bend",
+      "city": "Great Bend",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Louisiana Hematology Oncology Associates LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Louisiana Hematology Oncology Associates LLC",
+      "city": "Baton Rouge",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mary Bird Perkins Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mary Bird Perkins Cancer Center",
+      "city": "Baton Rouge",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Terrebonne General Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Terrebonne General Medical Center",
+      "city": "Houma",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bronson Battle Creek",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bronson Battle Creek",
+      "city": "Battle Creek",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Grand Rapids Hospitals - Butterworth Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Grand Rapids Hospitals - Butterworth Hospital",
+      "city": "Grand Rapids",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Grand Rapids Hospitals - Helen DeVos Children's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Grand Rapids Hospitals - Helen DeVos Children's Hospital",
+      "city": "Grand Rapids",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Trinity Health Grand Rapids Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Trinity Health Grand Rapids Hospital",
+      "city": "Grand Rapids",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bronson Methodist Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bronson Methodist Hospital",
+      "city": "Kalamazoo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "West Michigan Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "West Michigan Cancer Center",
+      "city": "Kalamazoo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Beacon Kalamazoo Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Beacon Kalamazoo Cancer Center",
+      "city": "Kalamazoo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Beacon Kalamazoo",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Beacon Kalamazoo",
+      "city": "Kalamazoo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Trinity Health Muskegon Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Trinity Health Muskegon Hospital",
+      "city": "Muskegon",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Lakeland Hospitals - Niles Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Lakeland Hospitals - Niles Hospital",
+      "city": "Niles",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cancer and Hematology Centers of Western Michigan - Norton Shores",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cancer and Hematology Centers of Western Michigan - Norton Shores",
+      "city": "Norton Shores",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Reed City Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Reed City Hospital",
+      "city": "Reed City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Lakeland Hospitals - Marie Yeager Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Lakeland Hospitals - Marie Yeager Cancer Center",
+      "city": "Saint Joseph",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corewell Health Lakeland Hospitals - Saint Joseph Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corewell Health Lakeland Hospitals - Saint Joseph Hospital",
+      "city": "Saint Joseph",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Munson Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Munson Medical Center",
+      "city": "Traverse City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Michigan Health - West",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Michigan Health - West",
+      "city": "Wyoming",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Oncology and Hematology - Clayton-Clarkson",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Oncology and Hematology - Clayton-Clarkson",
+      "city": "Ballwin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Central Care Cancer Center - Bolivar",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Central Care Cancer Center - Bolivar",
+      "city": "Bolivar",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Cancer Center - Cape Girardeau",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Cancer Center - Cape Girardeau",
+      "city": "Cape Girardeau",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Francis Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Francis Medical Center",
+      "city": "Cape Girardeau",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Parkland Health Center - Farmington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Parkland Health Center - Farmington",
+      "city": "Farmington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "MU Health Care Goldschmidt Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "MU Health Care Goldschmidt Cancer Center",
+      "city": "Jefferson City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Freeman Health System",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Freeman Health System",
+      "city": "Joplin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital Joplin",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital Joplin",
+      "city": "Joplin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Clinic-Rolla-Cancer and Hematology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Clinic-Rolla-Cancer and Hematology",
+      "city": "Rolla",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Phelps Health Delbert Day Cancer Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Phelps Health Delbert Day Cancer Institute",
+      "city": "Rolla",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Heartland Regional Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Heartland Regional Medical Center",
+      "city": "Saint Joseph",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sainte Genevieve County Memorial Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Sainte Genevieve County Memorial Hospital",
+      "city": "Sainte Genevieve",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital Springfield",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital Springfield",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "CoxHealth South Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "CoxHealth South Hospital",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital South",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital South",
+      "city": "St Louis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Missouri Baptist Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Missouri Baptist Medical Center",
+      "city": "St Louis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital Saint Louis",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital Saint Louis",
+      "city": "St Louis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Missouri Baptist Sullivan Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Missouri Baptist Sullivan Hospital",
+      "city": "Sullivan",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Patrick Hospital - Community Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Patrick Hospital - Community Hospital",
+      "city": "Missoula",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Indu and Raj Soin Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Indu and Raj Soin Medical Center",
+      "city": "Beavercreek",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dayton Physicians LLC-Miami Valley South",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dayton Physicians LLC-Miami Valley South",
+      "city": "Centerville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Miami Valley Hospital South",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Miami Valley Hospital South",
+      "city": "Centerville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Oncology Hematology Care Inc-Kenwood",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Oncology Hematology Care Inc-Kenwood",
+      "city": "Cincinnati",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Miami Valley Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Miami Valley Hospital",
+      "city": "Dayton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dayton Physician LLC - Englewood",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dayton Physician LLC - Englewood",
+      "city": "Dayton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Miami Valley Hospital North",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Miami Valley Hospital North",
+      "city": "Dayton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Armes Family Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Armes Family Cancer Center",
+      "city": "Findlay",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Blanchard Valley Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Blanchard Valley Hospital",
+      "city": "Findlay",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Orion Cancer Care",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Orion Cancer Care",
+      "city": "Findlay",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Atrium Medical Center-Middletown Regional Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Atrium Medical Center-Middletown Regional Hospital",
+      "city": "Franklin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dayton Physicians LLC-Atrium",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dayton Physicians LLC-Atrium",
+      "city": "Franklin",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dayton Physicians LLC-Wayne",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dayton Physicians LLC-Wayne",
+      "city": "Greenville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Wayne Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Wayne Hospital",
+      "city": "Greenville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Greater Dayton Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Greater Dayton Cancer Center",
+      "city": "Kettering",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Kettering Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Kettering Medical Center",
+      "city": "Kettering",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Springfield Regional Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Springfield Regional Cancer Center",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Springfield Regional Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Springfield Regional Medical Center",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Dayton Physicians LLC - Troy",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Dayton Physicians LLC - Troy",
+      "city": "Troy",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Upper Valley Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Upper Valley Medical Center",
+      "city": "Troy",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Hospital Oklahoma City",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Hospital Oklahoma City",
+      "city": "Oklahoma City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Charles Health System",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Charles Health System",
+      "city": "Bend",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Clackamas Radiation Oncology Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Clackamas Radiation Oncology Center",
+      "city": "Clackamas",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Cancer Institute Clackamas Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Cancer Institute Clackamas Clinic",
+      "city": "Clackamas",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bay Area Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bay Area Hospital",
+      "city": "Coos Bay",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Newberg Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Newberg Medical Center",
+      "city": "Newberg",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Portland Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Portland Medical Center",
+      "city": "Portland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Saint Vincent Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Saint Vincent Medical Center",
+      "city": "Portland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Cancer Center - Allentown",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Cancer Center - Allentown",
+      "city": "Allentown",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's University Hospital-Bethlehem Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's University Hospital-Bethlehem Campus",
+      "city": "Bethlehem",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Hospital-Anderson Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Hospital-Anderson Campus",
+      "city": "Easton",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UPMC Hillman Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UPMC Hillman Cancer Center",
+      "city": "Pittsburgh",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Saint Luke's Hospital-Quakertown Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Saint Luke's Hospital-Quakertown Campus",
+      "city": "Quakertown",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Guthrie Medical Group PC-Robert Packer Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Guthrie Medical Group PC-Robert Packer Hospital",
+      "city": "Sayre",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Avera Cancer Institute-Aberdeen",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Avera Cancer Institute-Aberdeen",
+      "city": "Aberdeen",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Avera Cancer Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Avera Cancer Institute",
+      "city": "Sioux Falls",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Huntsman Cancer Institute/University of Utah",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Huntsman Cancer Institute/University of Utah",
+      "city": "Salt Lake City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Central Vermont Medical Center/National Life Cancer Treatment",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Central Vermont Medical Center/National Life Cancer Treatment",
+      "city": "Berlin Corners",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Vermont Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Vermont Medical Center",
+      "city": "Burlington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Virginia Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Virginia Cancer Center",
+      "city": "Charlottesville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "VCU Massey Comprehensive Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "VCU Massey Comprehensive Cancer Center",
+      "city": "Richmond",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Regional Cancer System-Aberdeen",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Regional Cancer System-Aberdeen",
+      "city": "Aberdeen",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "PeaceHealth Saint Joseph Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "PeaceHealth Saint Joseph Medical Center",
+      "city": "Bellingham",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Regional Cancer System-Centralia",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Regional Cancer System-Centralia",
+      "city": "Centralia",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Swedish Cancer Institute-Edmonds",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Swedish Cancer Institute-Edmonds",
+      "city": "Edmonds",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Regional Cancer Partnership",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Regional Cancer Partnership",
+      "city": "Everett",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Swedish Cancer Institute-Issaquah",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Swedish Cancer Institute-Issaquah",
+      "city": "Issaquah",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Kadlec Clinic Hematology and Oncology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Kadlec Clinic Hematology and Oncology",
+      "city": "Kennewick",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Regional Cancer System-Lacey",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Regional Cancer System-Lacey",
+      "city": "Lacey",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "PeaceHealth Saint John Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "PeaceHealth Saint John Medical Center",
+      "city": "Longview",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Jefferson Healthcare",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Jefferson Healthcare",
+      "city": "Port Townsend",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Swedish Medical Center-Ballard Campus",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Swedish Medical Center-Ballard Campus",
+      "city": "Seattle",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Swedish Medical Center-First Hill",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Swedish Medical Center-First Hill",
+      "city": "Seattle",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "PeaceHealth United General Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "PeaceHealth United General Medical Center",
+      "city": "Sedro-Woolley",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "PeaceHealth Southwest Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "PeaceHealth Southwest Medical Center",
+      "city": "Vancouver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Saint Mary Regional Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Saint Mary Regional Cancer Center",
+      "city": "Walla Walla",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center-EC Cancer Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center-EC Cancer Center",
+      "city": "Eau Claire",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center-Marshfield",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center-Marshfield",
+      "city": "Marshfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Medical College of Wisconsin",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Medical College of Wisconsin",
+      "city": "Milwaukee",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center - Minocqua",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center - Minocqua",
+      "city": "Minocqua",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center-Rice Lake",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center-Rice Lake",
+      "city": "Rice Lake",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center-River Region at Stevens Point",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center-River Region at Stevens Point",
+      "city": "Stevens Point",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marshfield Medical Center - Weston",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marshfield Medical Center - Weston",
+      "city": "Weston",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Clinical Stage III Cutaneous Melanoma AJCC v8",
+    "Melanoma of Unknown Primary",
+    "Recurrent Cutaneous Melanoma"
+  ],
+  "interventions": [
+    {
+      "display_name": "Biopsy Procedure",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "Biopsy",
+        "BIOPSY_TYPE",
+        "Bx"
+      ]
+    },
+    {
+      "display_name": "Biospecimen Collection",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "Biological Sample Collection",
+        "Biospecimen Collected",
+        "Sample Collection",
+        "Specimen Collection"
+      ]
+    },
+    {
+      "display_name": "Computed Tomography",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "CAT",
+        "CAT Scan",
+        "Computed Axial Tomography",
+        "Computerized Axial Tomography",
+        "Computerized axial tomography (procedure)",
+        "Computerized Tomography",
+        "Computerized Tomography (CT) scan",
+        "CT",
+        "CT Scan",
+        "Diagnostic CAT Scan",
+        "Diagnostic CAT Scan Service Type",
+        "tomography"
+      ]
+    },
+    {
+      "display_name": "Pembrolizumab",
+      "type": {
+        "id": "https://openalex.org/intervention-types/biological",
+        "display_name": "Biological"
+      },
+      "other_names": [
+        "BCD-201",
+        "GME 751",
+        "GME751",
+        "Keytruda",
+        "Lambrolizumab",
+        "MK 3475",
+        "MK-3475",
+        "MK3475",
+        "Pembrolizumab Biosimilar BCD-201",
+        "Pembrolizumab Biosimilar GME751",
+        "Pembrolizumab Biosimilar QL2107",
+        "Pembrolizumab Biosimilar RPH-075",
+        "Pembrolizumab Biosimilar SB27",
+        "QL2107",
+        "RPH 075",
+        "RPH-075",
+        "RPH075",
+        "SB 27",
+        "SB-27",
+        "SB27",
+        "SCH 900475",
+        "SCH-900475",
+        "SCH900475"
+      ]
+    },
+    {
+      "display_name": "Positron Emission Tomography",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "Medical Imaging, Positron Emission Tomography",
+        "PET",
+        "PET Scan",
+        "Positron emission tomography (procedure)",
+        "Positron Emission Tomography Scan",
+        "Positron-Emission Tomography",
+        "PT"
+      ]
+    },
+    {
+      "display_name": "Surgical Procedure",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "Operation",
+        "Surgery",
+        "Surgery Type",
+        "Surgery, NOS",
+        "Surgical",
+        "Surgical Intervention",
+        "Surgical Interventions",
+        "Surgical Procedures",
+        "Type of Surgery"
+      ]
+    },
+    {
+      "display_name": "VLP-encapsulated TLR9 Agonist CMP-001",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Arm A (pembrolizumab)",
+      "type": "experimental",
+      "intervention_names": [
+        "Biopsy Procedure",
+        "Biospecimen Collection",
+        "Computed Tomography",
+        "Pembrolizumab",
+        "Positron Emission Tomography",
+        "Surgical Procedure"
+      ]
+    },
+    {
+      "label": "Arm B (CMP-001, pembrolizumab)",
+      "type": "experimental",
+      "intervention_names": [
+        "Biopsy Procedure",
+        "Biospecimen Collection",
+        "Computed Tomography",
+        "Pembrolizumab",
+        "Positron Emission Tomography",
+        "Surgical Procedure",
+        "VLP-encapsulated TLR9 Agonist CMP-001"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Pathologic complete response rate",
+      "time_frame": "Up to 15 years"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Radiographic response rate",
+      "time_frame": "Up to 15 years"
+    },
+    {
+      "measure": "Relapse-free survival",
+      "time_frame": "From randomization to relapse or death (whichever occurs first), assessed up to 15 years"
+    },
+    {
+      "measure": "Overall survival",
+      "time_frame": "From randomization to death from any cause, assessed up to 15 years"
+    },
+    {
+      "measure": "Incidence of adverse events",
+      "time_frame": "Up to 30 days after the last study drug administration"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D008545",
+      "descriptor_name": "Melanoma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D001706",
+      "descriptor_name": "Biopsy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013048",
+      "descriptor_name": "Specimen Handling",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C582435",
+      "descriptor_name": "pembrolizumab",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009682",
+      "descriptor_name": "Magnetic Resonance Spectroscopy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013514",
+      "descriptor_name": "Surgical Procedures, Operative",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT04708418",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT04708418",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT04708418",
+      "doi": null,
+      "display_name": "A Study Evaluating Whether Pembrolizumab Alone or in Combination With CMP-001 Improves Efficacy of Treatment in Patients With Operable Melanoma",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+        "display_name": "Active, not recruiting"
+      },
+      "raw_status": "ACTIVE_NOT_RECRUITING",
+      "registration_date": "2021-01-13",
+      "first_posted_date": "2021-01-14",
+      "start_date": "2021-10-15",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2028-01-31",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2028-01-31",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 60,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2026-12-10"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

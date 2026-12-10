@@ -1,0 +1,324 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02839525",
+  "display_name": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
+  "scientific_title": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2016,
+  "registration_date": "2016-07-13",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02839525"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02839525",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02839525",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02839525",
+    "doi": null,
+    "display_name": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2016-07-13",
+    "first_posted_date": "2016-07-21",
+    "start_date": "2016-07-26",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2017-01-09",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2017-02-09",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 2,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2017-03-09"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2017-03-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2016,
+  "start_date": "2016-07-26",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2017,
+  "primary_completion_date": "2017-01-09",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2017,
+  "completion_date": "2017-02-09",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 2,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Claudia Dornelles Schneider, Doctor",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Claudia Dornelles Schneider, Doctor",
+      "raw_affiliation_strings": [
+        "Federal University of Health Science of Porto Alegre"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Federal University of Health Science of Porto Alegre",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Federal University of Health Science of Porto Alegre",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Federal University of Health Science of Porto Alegre"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UFCSPA",
+        "ror": null,
+        "country_code": "BR",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UFCSPA",
+      "city": "Porto Alegre",
+      "country_code": "BR"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "BR"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Muscle Damage"
+  ],
+  "interventions": [
+    {
+      "display_name": "Omega 3",
+      "type": {
+        "id": "https://openalex.org/intervention-types/dietary-supplement",
+        "display_name": "Dietary supplement"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Isolate whey protein",
+      "type": {
+        "id": "https://openalex.org/intervention-types/dietary-supplement",
+        "display_name": "Dietary supplement"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Omega 3 and Isolate whey protein",
+      "type": {
+        "id": "https://openalex.org/intervention-types/dietary-supplement",
+        "display_name": "Dietary supplement"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Eccentric exercise",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Omega 3",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Omega 3",
+        "Eccentric exercise"
+      ]
+    },
+    {
+      "label": "Isolate whey protein",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Isolate whey protein",
+        "Eccentric exercise"
+      ]
+    },
+    {
+      "label": "Omega 3 and Isolate whey protein",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Omega 3 and Isolate whey protein",
+        "Eccentric exercise"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Quadriceps muscle strength evaluation (Peak Torque)",
+      "time_frame": "One Year"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Evaluation of quadriceps muscle pain (Muscle pain levels)",
+      "time_frame": "One year"
+    },
+    {
+      "measure": "Vastus lateralis and rectus femoris echo intensity",
+      "time_frame": "One year"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": false,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": true,
+    "minimum_age_years": 18,
+    "maximum_age_years": 40,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "40 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D004281",
+      "descriptor_name": "Docosahexaenoic Acids",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02839525",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02839525",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02839525",
+      "doi": null,
+      "display_name": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2016-07-13",
+      "first_posted_date": "2016-07-21",
+      "start_date": "2016-07-26",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2017-01-09",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2017-02-09",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 2,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2017-03-09"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

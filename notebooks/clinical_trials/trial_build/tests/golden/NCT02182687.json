@@ -1,0 +1,371 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02182687",
+  "display_name": "Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) as Bridge to Liver Transplant",
+  "scientific_title": "A Randomized Phase II Study of Individualized Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) With DEBDOX Beads as a Bridge to Transplant in Hepatocellular Carcinoma.",
+  "acronym": "SBRTvsTACE",
+  "alternate_titles": [],
+  "registration_year": 2014,
+  "registration_date": "2014-06-23",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02182687"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02182687",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02182687",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02182687",
+    "doi": null,
+    "display_name": "Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) as Bridge to Liver Transplant",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2014-06-23",
+    "first_posted_date": "2014-07-08",
+    "start_date": "2014-06-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2021-10-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2021-10-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 60,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2024-03-05",
+    "last_updated_date": "2024-03-05"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2024-02-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2014,
+  "start_date": "2014-06-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2021,
+  "primary_completion_date": "2021-10-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2021,
+  "completion_date": "2021-10-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2024,
+  "results_posted_date": "2024-03-05",
+  "enrollment": 60,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Francis W Nugent",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Francis W Nugent, MD",
+      "raw_affiliation_strings": [
+        "Lahey Hospital & Medical Center"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Lahey Hospital & Medical Center",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Lahey Clinic",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Lahey Clinic"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Varian Medical Systems",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Varian Medical Systems"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Lahey Hospital & Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Lahey Hospital & Medical Center",
+      "city": "Burlington",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Hepatocellular Carcinoma",
+    "HCC"
+  ],
+  "interventions": [
+    {
+      "display_name": "Stereotactic Body Radiation Therapy (SBRT)",
+      "type": {
+        "id": "https://openalex.org/intervention-types/radiation",
+        "display_name": "Radiation"
+      },
+      "other_names": [
+        "Radiation Therapy"
+      ]
+    },
+    {
+      "display_name": "Trans-Arterial Chemoembolization (TACE)",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": [
+        "Chemoembolization"
+      ]
+    },
+    {
+      "display_name": "Doxorubin",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Doxorubin bead therapy"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "Arm A",
+      "type": "other",
+      "intervention_names": [
+        "Stereotactic Body Radiation Therapy (SBRT)"
+      ]
+    },
+    {
+      "label": "Arm B",
+      "type": "other",
+      "intervention_names": [
+        "Trans-Arterial Chemoembolization (TACE)",
+        "Doxorubin"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Freedom From Progression Over Time",
+      "time_frame": "3, 6 and 12 Months"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Toxicity To Compare Participants With Treatment-related Adverse Events as Assessed by CTCAE",
+      "time_frame": "At each treatment, 2 weeks post treatment, 2 months post treatment, 5 months post treatment, every 3 months until 24 months post treatment"
+    },
+    {
+      "measure": "Number of Participants Who Require Further Interventions Prior to Liver Transplant",
+      "time_frame": "2 weeks post treatment, 2 months post treatment, 5 months post treatment, every 3 months until 24 months post treatment"
+    },
+    {
+      "measure": "Pathologic Response of Treated Lesion(s)",
+      "time_frame": "At time of liver transplant"
+    },
+    {
+      "measure": "Radiologic Response of Treat Lesion(s)",
+      "time_frame": "Baseline, 3 months post-treatment, 6 months post-treatment, every 3 months thereafter until 2 years post treatment"
+    },
+    {
+      "measure": "Quality of Life - Questionnaires Include PIQ-6 and SF-36v2 Health Survey",
+      "time_frame": "Baseline, 2 weeks post-treatment, 6 months post-treatment"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D006528",
+      "descriptor_name": "Carcinoma, Hepatocellular",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D016634",
+      "descriptor_name": "Radiosurgery",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D011878",
+      "descriptor_name": "Radiotherapy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D016461",
+      "descriptor_name": "Chemoembolization, Therapeutic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D004317",
+      "descriptor_name": "Doxorubicin",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02182687",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02182687",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02182687",
+      "doi": null,
+      "display_name": "Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) as Bridge to Liver Transplant",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2014-06-23",
+      "first_posted_date": "2014-07-08",
+      "start_date": "2014-06-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2021-10-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2021-10-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 60,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2024-03-05",
+      "last_updated_date": "2024-03-05"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -51,7 +51,7 @@ def test_removals_over_the_fuse_are_refused():
 
 
 def test_canary_reaches_every_prose_field_and_keeps_the_facts():
-    raw = json.load(open(os.path.join(HERE, "..", "..", "build", "tests", "golden", "raw", "NCT01131676.json")))
+    raw = json.load(open(os.path.join(HERE, "..", "..", "trial_build", "tests", "golden", "raw", "NCT01131676.json")))
     planted = json.loads(lr.plant_canary(json.dumps(raw)))
     text = json.dumps(planted)
     assert text.count(lr.CANARY) >= 8

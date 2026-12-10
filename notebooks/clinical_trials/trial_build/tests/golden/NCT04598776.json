@@ -1,0 +1,271 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT04598776",
+  "display_name": "PMCF Study of CeraRoot Ceramic Implants One-piece: 3 Years Follow up",
+  "scientific_title": "Post Market Clinical Follow up Study of CeraRoot Ceramic Implants One-piece: 3 Years Follow up",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2020,
+  "registration_date": "2020-09-13",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT04598776"
+  },
+  "primary_registration": {
+    "id": "nct:NCT04598776",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT04598776",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT04598776",
+    "doi": null,
+    "display_name": "PMCF Study of CeraRoot Ceramic Implants One-piece: 3 Years Follow up",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2020-09-13",
+    "first_posted_date": "2020-10-22",
+    "start_date": "2020-08-27",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2023-12-04",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2023-12-31",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 98,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2024-12-06",
+    "last_updated_date": "2024-12-06"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2024-10-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2020,
+  "start_date": "2020-08-27",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2023,
+  "primary_completion_date": "2023-12-04",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2023,
+  "completion_date": "2023-12-31",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2024,
+  "results_posted_date": "2024-12-06",
+  "enrollment": 98,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "JOSEP OLIVA-OCHOA, MSC",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "JOSEP OLIVA-OCHOA, MSC",
+      "raw_affiliation_strings": [
+        "CeraRoot SL"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "CeraRoot SL",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "CeraRoot SL",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "CeraRoot SL"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "CeraRoot CLINIC",
+        "ror": null,
+        "country_code": "ES",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "CeraRoot CLINIC",
+      "city": "Les Franqueses del Vallès",
+      "country_code": "ES"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "ES"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Tooth Loss",
+    "Ceramic Implant"
+  ],
+  "interventions": [],
+  "arms": [],
+  "primary_outcomes": [
+    {
+      "measure": "Number of Implants That Survived",
+      "time_frame": "Baseline to 3 years"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Number of Implants With Surgical Complications (SC)",
+      "time_frame": "Baseline to 7 days"
+    },
+    {
+      "measure": "Number of Implants With Before Loading Implants Complications (BLIC)",
+      "time_frame": "7 days post operative to delivery of prosthesis"
+    },
+    {
+      "measure": "Number of Implants With After Loading Implants Complications (ALIC)",
+      "time_frame": "From delivery of prosthesis to two years later."
+    },
+    {
+      "measure": "Number of Units With Prosthetic Complications (PC)",
+      "time_frame": "Baseline to 3 years"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": true,
+    "minimum_age_years": 18,
+    "maximum_age_years": 80,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "80 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D016388",
+      "descriptor_name": "Tooth Loss",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT04598776",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT04598776",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT04598776",
+      "doi": null,
+      "display_name": "PMCF Study of CeraRoot Ceramic Implants One-piece: 3 Years Follow up",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2020-09-13",
+      "first_posted_date": "2020-10-22",
+      "start_date": "2020-08-27",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2023-12-04",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2023-12-31",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 98,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2024-12-06",
+      "last_updated_date": "2024-12-06"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

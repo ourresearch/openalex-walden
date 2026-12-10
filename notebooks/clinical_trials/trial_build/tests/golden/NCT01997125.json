@@ -1,0 +1,280 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01997125",
+  "display_name": "Reanimation in Tetraplegia",
+  "scientific_title": "Reanimation in Tetraplegia: Restoring Cortical Control of Functional Movement in Humans With Quadriplegia",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2013,
+  "registration_date": "2013-11-22",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01997125"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01997125",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01997125",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01997125",
+    "doi": null,
+    "display_name": "Reanimation in Tetraplegia",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2013-11-22",
+    "first_posted_date": "2013-11-27",
+    "start_date": "2013-11-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2019-06-13",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2019-06-13",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 1,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2021-07-09",
+    "last_updated_date": "2021-08-31"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2021-08-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2013,
+  "start_date": "2013-11-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2019,
+  "primary_completion_date": "2019-06-13",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2019,
+  "completion_date": "2019-06-13",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2021,
+  "results_posted_date": "2021-07-09",
+  "enrollment": 1,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Marcia Bockbrader",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Marcia Bockbrader, MD, PhD",
+      "raw_affiliation_strings": [
+        "Ohio State University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Ohio State University",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Marcia Bockbrader",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Marcia Bockbrader"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Ohio State University Wexner Medical Center - Center for Neuromodulation",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Ohio State University Wexner Medical Center - Center for Neuromodulation",
+      "city": "Columbus",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Spinal Cord Injury (Quadraplegia)"
+  ],
+  "interventions": [
+    {
+      "display_name": "Neural Bridge System",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": [
+        "Blackrock Microsystems Neuroport",
+        "Neuromuscular Stimulator"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "Open Label",
+      "type": "experimental",
+      "intervention_names": [
+        "Neural Bridge System"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Number of Participants With Voluntary Movement",
+      "time_frame": "9 months"
+    }
+  ],
+  "secondary_outcomes": [],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 21,
+    "maximum_age_years": 89,
+    "raw_minimum_age": "21 Years",
+    "raw_maximum_age": "89 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D013119",
+      "descriptor_name": "Spinal Cord Injuries",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D011782",
+      "descriptor_name": "Quadriplegia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01997125",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01997125",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01997125",
+      "doi": null,
+      "display_name": "Reanimation in Tetraplegia",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2013-11-22",
+      "first_posted_date": "2013-11-27",
+      "start_date": "2013-11-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2019-06-13",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2019-06-13",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 1,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2021-07-09",
+      "last_updated_date": "2021-08-31"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

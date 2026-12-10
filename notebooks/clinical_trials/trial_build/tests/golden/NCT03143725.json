@@ -1,0 +1,321 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT03143725",
+  "display_name": "Study to Compare Bioavailability of GLPG1972 Given as 2 Different Tablet Formulations Versus an Oral Solution",
+  "scientific_title": "Open-label Study to Compare the Bioavailability of an Oral Wet Granulation Tablet of GLPG1972 Relative to an Oral Solution and to an Oral Direct Compression Tablet After Single-dose Intake in Healthy Subjects, and to Evaluate the Effect of Food on the Bioavailability of an Oral Wet Granulation Tablet.",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2017,
+  "registration_date": "2017-05-04",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT03143725"
+  },
+  "primary_registration": {
+    "id": "nct:NCT03143725",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT03143725",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT03143725",
+    "doi": null,
+    "display_name": "Study to Compare Bioavailability of GLPG1972 Given as 2 Different Tablet Formulations Versus an Oral Solution",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2017-05-04",
+    "first_posted_date": "2017-05-08",
+    "start_date": "2017-04-14",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2017-06-06",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2017-06-06",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 12,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2017-06-20"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-1",
+      "display_name": "Phase 1"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2017-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2017,
+  "start_date": "2017-04-14",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2017,
+  "primary_completion_date": "2017-06-06",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2017,
+  "completion_date": "2017-06-06",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 12,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Ann Fieuw, MD MSc",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Ann Fieuw, MD MSc",
+      "raw_affiliation_strings": [
+        "Lakefront Biotherapeutics NV"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Lakefront Biotherapeutics NV",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Lakefront Biotherapeutics NV",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "Lakefront Biotherapeutics NV"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "SGS Belgium Life Sciences",
+        "ror": null,
+        "country_code": "BE",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "SGS Belgium Life Sciences",
+      "city": "Antwerp",
+      "country_code": "BE"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "BE"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Healthy"
+  ],
+  "interventions": [
+    {
+      "display_name": "GLPG1972",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Treatment A",
+      "type": "experimental",
+      "intervention_names": [
+        "GLPG1972"
+      ]
+    },
+    {
+      "label": "Treatment B",
+      "type": "experimental",
+      "intervention_names": [
+        "GLPG1972"
+      ]
+    },
+    {
+      "label": "Treatment C",
+      "type": "experimental",
+      "intervention_names": [
+        "GLPG1972"
+      ]
+    },
+    {
+      "label": "Treatment D",
+      "type": "experimental",
+      "intervention_names": [
+        "GLPG1972"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Assessment of the maximum observed plasma concentration of GLPG1972 after single oral doses",
+      "time_frame": "on day 1 pre-dose and at 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 12, 16, 24 and 48 hours post doses"
+    },
+    {
+      "measure": "Assessment of plasma concentration of GLPG1972 24hrs post-dose after single oral doses",
+      "time_frame": "At 24 hours post dose"
+    },
+    {
+      "measure": "Assessment of time to achieve the maximal plasma concentration of GLPG1972 after single oral doses",
+      "time_frame": "on day 1 pre-dose and at 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 12, 16, 24 and 48 hours post doses"
+    },
+    {
+      "measure": "Assessment of the last quantifiable plasma concentration of GLPG1972 after single oral doses",
+      "time_frame": "on day 1 pre-dose and at 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 12, 16, 24 and 48 hours post doses"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "the number of subjects with adverse events",
+      "time_frame": "at screening, pre-dose at date 1 and post-dose at 24 and 48 hours"
+    },
+    {
+      "measure": "the number of subjects with abnormal vital signs",
+      "time_frame": "at screening, pre-dose at date 1 and post-dose at 24 and 48 hours"
+    },
+    {
+      "measure": "the number of subjects with abnormal ECG",
+      "time_frame": "at screening, pre-dose at date 1 and post-dose at 24 and 48 hours"
+    },
+    {
+      "measure": "the number of subjects with abnormal laboratory assessments",
+      "time_frame": "at screening, pre-dose at date 1 and post-dose at 24 and 48 hours"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": false,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": true,
+    "minimum_age_years": 18,
+    "maximum_age_years": 50,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "50 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT03143725",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT03143725",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT03143725",
+      "doi": null,
+      "display_name": "Study to Compare Bioavailability of GLPG1972 Given as 2 Different Tablet Formulations Versus an Oral Solution",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2017-05-04",
+      "first_posted_date": "2017-05-08",
+      "start_date": "2017-04-14",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2017-06-06",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2017-06-06",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 12,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2017-06-20"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

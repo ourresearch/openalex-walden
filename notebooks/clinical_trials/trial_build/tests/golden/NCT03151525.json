@@ -1,0 +1,304 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT03151525",
+  "display_name": "Two Therapeutic Strategies for the Maintenance of Remission in Patients With Ulcerative Colitis",
+  "scientific_title": "Comparison Between Two Therapeutic Strategies for the Maintenance of Clinical and Endoscopic Remission in Patients With Ulcerative Colitis Treated by Infliximab",
+  "acronym": "SCILLA",
+  "alternate_titles": [],
+  "registration_year": 2017,
+  "registration_date": "2017-05-08",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT03151525"
+  },
+  "primary_registration": {
+    "id": "nct:NCT03151525",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT03151525",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT03151525",
+    "doi": null,
+    "display_name": "Two Therapeutic Strategies for the Maintenance of Remission in Patients With Ulcerative Colitis",
+    "status": null,
+    "raw_status": "UNKNOWN",
+    "registration_date": "2017-05-08",
+    "first_posted_date": "2017-05-12",
+    "start_date": "2017-05-08",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2019-10-03",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2020-04-03",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 100,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2017-05-12"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-4",
+      "display_name": "Phase 4"
+    }
+  ],
+  "status": null,
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "status_verified_date": "2017-05-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2017,
+  "start_date": "2017-05-08",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2019,
+  "primary_completion_date": "2019-10-03",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2020,
+  "completion_date": "2020-04-03",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 100,
+  "enrollment_is_estimated": true,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Istituto Clinico Humanitas",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Istituto Clinico Humanitas"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Agenzia Italiana del Farmaco",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "Agenzia Italiana del Farmaco"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "IBD Center",
+        "ror": null,
+        "country_code": "IT",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "IBD Center",
+      "city": "Rozzano",
+      "country_code": "IT"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "IT"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Colitis, Ulcerative"
+  ],
+  "interventions": [
+    {
+      "display_name": "Azathioprine",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Infliximab",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Azathioprine",
+      "type": "experimental",
+      "intervention_names": [
+        "Azathioprine"
+      ]
+    },
+    {
+      "label": "Infliximab",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Infliximab"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Relapse rate",
+      "time_frame": "12 months"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Relapse time",
+      "time_frame": "12 months"
+    },
+    {
+      "measure": "Number of adverse events [Safety and Tolerability]",
+      "time_frame": "12 months"
+    },
+    {
+      "measure": "Number of serious adverse events [Safety and Tolerability]",
+      "time_frame": "12 months"
+    },
+    {
+      "measure": "Identification of potential risk factors for relapse. Age, sex, smoking habits, histological healing of mucosa and each Mayo subscore at baseline will be examined",
+      "time_frame": "12 months"
+    }
+  ],
+  "other_outcomes": [
+    {
+      "measure": "Direct costs [Pharmacokinetics]",
+      "time_frame": "12 months"
+    }
+  ],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 65,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "65 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D003093",
+      "descriptor_name": "Colitis, Ulcerative",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D001379",
+      "descriptor_name": "Azathioprine",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000069285",
+      "descriptor_name": "Infliximab",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT03151525",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT03151525",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT03151525",
+      "doi": null,
+      "display_name": "Two Therapeutic Strategies for the Maintenance of Remission in Patients With Ulcerative Colitis",
+      "status": null,
+      "raw_status": "UNKNOWN",
+      "registration_date": "2017-05-08",
+      "first_posted_date": "2017-05-12",
+      "start_date": "2017-05-08",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2019-10-03",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2020-04-03",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 100,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2017-05-12"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -1,0 +1,348 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00361036",
+  "display_name": "Comparison Study in the Treatment of Uterine Fibroids Uterine Fibroid Embolization Using BeadBlock™ Embolic Agent",
+  "scientific_title": "Feasibility Evaluation of the Embolic Agent BeadBlock™ in the Treatment of Uterine Fibroids With Uterine Artery Embolization With Comparison of Study Endpoints to Embosphere®",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2006,
+  "registration_date": "2006-08-03",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00361036"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00361036",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00361036",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00361036",
+    "doi": null,
+    "display_name": "Comparison Study in the Treatment of Uterine Fibroids Uterine Fibroid Embolization Using BeadBlock™ Embolic Agent",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2006-08-03",
+    "first_posted_date": "2006-08-07",
+    "start_date": "2006-08-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2010-03-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2010-03-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 44,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2011-04-18"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-1",
+      "display_name": "Phase 1"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2011-04-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2006,
+  "start_date": "2006-08-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2010,
+  "primary_completion_date": "2010-03-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2010,
+  "completion_date": "2010-03-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 44,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Robert Worthington-Kirsch",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Robert Worthington-Kirsch, MD",
+      "raw_affiliation_strings": [
+        "Image Guided Surgery Associates"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Image Guided Surgery Associates",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": null,
+    "raw_institution_name": "Worthington-Kirsch, Robert L., M.D."
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Terumo Medical Corporation",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Terumo Medical Corporation"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Biocompatibles UK Ltd",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Biocompatibles UK Ltd"
+    }
+  ],
+  "sites_count": 2,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Albany Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Albany Medical Center",
+      "city": "Albany",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Image Guided Surgery Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Image Guided Surgery Associates",
+      "city": "Pottstown",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Leiomyoma",
+    "Leiomyomatosis",
+    "Uterine Neoplasms"
+  ],
+  "interventions": [
+    {
+      "display_name": "Uterine fibroid embolization BeadBlock™",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Uterine fibroid embolization Embosphere®",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "1",
+      "type": "experimental",
+      "intervention_names": [
+        "Uterine fibroid embolization BeadBlock™"
+      ]
+    },
+    {
+      "label": "2",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Uterine fibroid embolization Embosphere®"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Change in fibroid devascularization as seen at contrast enhanced MRI performed several days after UAE and 3 months following the UAE between BeadBlock™ and Embosphere",
+      "time_frame": "12 months"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Mean difference of change in fibroid devascularization CEMRI performed several days after UAE and 6 months following the UAE between BeadBlock™ and Embosphere.",
+      "time_frame": "12 months"
+    },
+    {
+      "measure": "assess the change from baseline in symptom severity (UFS-QOL)at 3, 6 and 12 months (+/- 15 days) follow-up",
+      "time_frame": "12 months"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": false,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 30,
+    "maximum_age_years": 50,
+    "raw_minimum_age": "30 Years",
+    "raw_maximum_age": "50 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D007889",
+      "descriptor_name": "Leiomyoma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D018231",
+      "descriptor_name": "Leiomyomatosis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D014594",
+      "descriptor_name": "Uterine Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00361036",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00361036",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00361036",
+      "doi": null,
+      "display_name": "Comparison Study in the Treatment of Uterine Fibroids Uterine Fibroid Embolization Using BeadBlock™ Embolic Agent",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2006-08-03",
+      "first_posted_date": "2006-08-07",
+      "start_date": "2006-08-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2010-03-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2010-03-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 44,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2011-04-18"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

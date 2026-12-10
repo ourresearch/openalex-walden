@@ -1,0 +1,276 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00341991",
+  "display_name": "Molecular Epidemiology of Cutaneous Malignant Melanoma",
+  "scientific_title": "Molecular Epidemiology of Cutaneous Malignant Melanoma",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2006,
+  "registration_date": "2006-06-19",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00341991"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00341991",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00341991",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00341991",
+    "doi": null,
+    "display_name": "Molecular Epidemiology of Cutaneous Malignant Melanoma",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2006-06-19",
+    "first_posted_date": "2006-06-21",
+    "start_date": "2001-11-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2007-09-26",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2020-06-26",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 15401,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2020-06-30"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2020-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2001,
+  "start_date": "2001-11-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2007,
+  "primary_completion_date": "2007-09-26",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2020,
+  "completion_date": "2020-06-26",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 15401,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Maria T Landi",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Maria T Landi, M.D.",
+      "raw_affiliation_strings": [
+        "National Cancer Institute (NCI)"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "National Cancer Institute (NCI)",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "National Cancer Institute (NCI)",
+      "ror": null,
+      "country_code": null,
+      "type": "government",
+      "lineage": []
+    },
+    "raw_institution_name": "National Cancer Institute (NCI)"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Cancer Institute (NCI), 9000 Rockville Pike",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "National Cancer Institute (NCI), 9000 Rockville Pike",
+      "city": "Bethesda",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Melanoma"
+  ],
+  "interventions": [],
+  "arms": [
+    {
+      "label": "1",
+      "type": null,
+      "intervention_names": []
+    },
+    {
+      "label": "2",
+      "type": null,
+      "intervention_names": []
+    },
+    {
+      "label": "3",
+      "type": null,
+      "intervention_names": []
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Genome-wide association studies, environmental and somatic analyses",
+      "time_frame": "Ongoing"
+    }
+  ],
+  "secondary_outcomes": [],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 100,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "100 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D008545",
+      "descriptor_name": "Melanoma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D012878",
+      "descriptor_name": "Skin Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00341991",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00341991",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00341991",
+      "doi": null,
+      "display_name": "Molecular Epidemiology of Cutaneous Malignant Melanoma",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2006-06-19",
+      "first_posted_date": "2006-06-21",
+      "start_date": "2001-11-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2007-09-26",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2020-06-26",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 15401,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2020-06-30"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

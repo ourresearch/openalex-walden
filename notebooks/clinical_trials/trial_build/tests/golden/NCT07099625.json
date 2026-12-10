@@ -1,0 +1,371 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT07099625",
+  "display_name": "Optimization of Adaptive Rowing Seating",
+  "scientific_title": "Optimization of Adaptive Rowing Seating (OARS)",
+  "acronym": "OARS",
+  "alternate_titles": [],
+  "registration_year": 2025,
+  "registration_date": "2025-07-07",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT07099625"
+  },
+  "primary_registration": {
+    "id": "nct:NCT07099625",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT07099625",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT07099625",
+    "doi": null,
+    "display_name": "Optimization of Adaptive Rowing Seating",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+      "display_name": "Not yet recruiting"
+    },
+    "raw_status": "NOT_YET_RECRUITING",
+    "registration_date": "2025-07-07",
+    "first_posted_date": "2025-08-01",
+    "start_date": "2027-02-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": true,
+    "primary_completion_date": "2027-12-31",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2028-12-31",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 15,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2026-11-17"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "status_verified_date": "2026-11-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2027,
+  "start_date": "2027-02-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": true,
+  "primary_completion_year": 2027,
+  "primary_completion_date": "2027-12-31",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2028,
+  "completion_date": "2028-12-31",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 15,
+  "enrollment_is_estimated": true,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "John M Looft",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "John M Looft, PhD",
+      "raw_affiliation_strings": [
+        "Minneapolis VA Health Care System, Minneapolis, MN"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Minneapolis VA Health Care System, Minneapolis, MN",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "VA Office of Research and Development",
+      "ror": null,
+      "country_code": null,
+      "type": "government",
+      "lineage": []
+    },
+    "raw_institution_name": "VA Office of Research and Development"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Louis Stokes VA Medical Center",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "Louis Stokes VA Medical Center"
+    }
+  ],
+  "sites_count": 2,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Minneapolis VA Health Care System, Minneapolis, MN",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Minneapolis VA Health Care System, Minneapolis, MN",
+      "city": "Minneapolis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Louis Stokes VA Medical Center, Cleveland, OH",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Louis Stokes VA Medical Center, Cleveland, OH",
+      "city": "Cleveland",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Spinal Cord Diseases",
+    "Spinal Cord Injuries",
+    "Neurodegenerative Disorders",
+    "Cerebrovascular Accident With Associated Sequelae"
+  ],
+  "interventions": [
+    {
+      "display_name": "Adaptive Indoor Rowing Seat",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": [
+        "AIRS V2"
+      ]
+    },
+    {
+      "display_name": "Paddle Sport adaptive seating system",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "AIRS V2",
+      "type": "experimental",
+      "intervention_names": [
+        "Adaptive Indoor Rowing Seat"
+      ]
+    },
+    {
+      "label": "Paddle Sport Adaptive Seating System",
+      "type": "experimental",
+      "intervention_names": [
+        "Paddle Sport adaptive seating system"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Trunk Movement",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "Rowing Stroke Length",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "Power (Watts)",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "Custom Usability Items",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "System Usability Score (SUS) [Brook (1996, 2013)]",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "User Experience Questionnaire (UEQ) [(Laugwitz et al 2006, 2008)]",
+      "time_frame": "up to 4 weeks after enrollment"
+    },
+    {
+      "measure": "Usability Metric for User Experience [(Finstad et al 2010)]",
+      "time_frame": "up to 4 weeks after enrollment"
+    }
+  ],
+  "secondary_outcomes": [],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": true,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D013118",
+      "descriptor_name": "Spinal Cord Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013119",
+      "descriptor_name": "Spinal Cord Injuries",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D019636",
+      "descriptor_name": "Neurodegenerative Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D010243",
+      "descriptor_name": "Paralysis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D010291",
+      "descriptor_name": "Paresis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT07099625",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT07099625",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT07099625",
+      "doi": null,
+      "display_name": "Optimization of Adaptive Rowing Seating",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+        "display_name": "Not yet recruiting"
+      },
+      "raw_status": "NOT_YET_RECRUITING",
+      "registration_date": "2025-07-07",
+      "first_posted_date": "2025-08-01",
+      "start_date": "2027-02-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": true,
+      "primary_completion_date": "2027-12-31",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2028-12-31",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 15,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2026-11-17"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

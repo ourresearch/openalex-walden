@@ -1,0 +1,378 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT06626503",
+  "display_name": "Evaluation of Analgesia for Spine Fusion Elective Surgery in Children",
+  "scientific_title": "Prospective Randomized Evaluation of Analgesia for Spine Fusion Elective Surgery in Children (PRECISE Spine Trial)",
+  "acronym": "PRECISE",
+  "alternate_titles": [],
+  "registration_year": 2024,
+  "registration_date": "2024-06-15",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT06626503"
+  },
+  "primary_registration": {
+    "id": "nct:NCT06626503",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT06626503",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT06626503",
+    "doi": null,
+    "display_name": "Evaluation of Analgesia for Spine Fusion Elective Surgery in Children",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/recruiting",
+      "display_name": "Recruiting"
+    },
+    "raw_status": "RECRUITING",
+    "registration_date": "2024-06-15",
+    "first_posted_date": "2024-10-04",
+    "start_date": "2025-10-30",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2029-01-31",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2029-08-31",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 500,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2026-10-07"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "status_verified_date": "2026-02-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2025,
+  "start_date": "2025-10-30",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2029,
+  "primary_completion_date": "2029-01-31",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2029,
+  "completion_date": "2029-08-31",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 500,
+  "enrollment_is_estimated": true,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Senthilkumar Sadhasivam",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Senthilkumar Sadhasivam, MD",
+      "raw_affiliation_strings": [
+        "University of Pittsburgh"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "University of Pittsburgh",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Senthil Sadhasivam",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Senthil Sadhasivam"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)"
+    }
+  ],
+  "sites_count": 4,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Riley Children's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Riley Children's Hospital",
+      "city": "Indianapolis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cincinnati Children's Hospital Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cincinnati Children's Hospital Medical Center",
+      "city": "Cincinnati",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UPMC Children's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UPMC Children's Hospital",
+      "city": "Pittsburgh",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Texas Children's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Texas Children's Hospital",
+      "city": "Houston",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Idiopathic Scoliosis"
+  ],
+  "interventions": [
+    {
+      "display_name": "Methadone based ERAS",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Methadone Based"
+      ]
+    },
+    {
+      "display_name": "Non-methadone based group",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Non-methadone"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "Methadone-Based ERAS Group",
+      "type": "experimental",
+      "intervention_names": [
+        "Methadone based ERAS"
+      ]
+    },
+    {
+      "label": "Non-Methadone-Based Group",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Non-methadone based group"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Average postoperative pain scores",
+      "time_frame": "Postoperative 48 hours"
+    },
+    {
+      "measure": "Total postoperative opioid use",
+      "time_frame": "Postoperative 48 hours"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Incidence of inpatient respiratory depression (RD)",
+      "time_frame": "Postoperative 120-hours"
+    },
+    {
+      "measure": "Incidence of Postoperative Nausea and Vomiting (PONV)",
+      "time_frame": "Postoperative 120-hours"
+    },
+    {
+      "measure": "Incidence of Inpatient Sedation",
+      "time_frame": "Postoperative 120-hours"
+    },
+    {
+      "measure": "QTc Prolongation",
+      "time_frame": "Postoperative 48-hours"
+    },
+    {
+      "measure": "Length of Hospital Stay (LOS)",
+      "time_frame": "Up to 30 days"
+    },
+    {
+      "measure": "Persistent opioid use",
+      "time_frame": "1-week, 1-month, and 3-months post-surgery"
+    },
+    {
+      "measure": "Presence of Chronic Postsurgical Pain (CPSP) at 3-months",
+      "time_frame": "3-months post-surgery"
+    },
+    {
+      "measure": "Presence of Opioid Dependence (OD) at 3-months",
+      "time_frame": "3-months post-surgery"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 10,
+    "maximum_age_years": 18,
+    "raw_minimum_age": "10 Years",
+    "raw_maximum_age": "18 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT06626503",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT06626503",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT06626503",
+      "doi": null,
+      "display_name": "Evaluation of Analgesia for Spine Fusion Elective Surgery in Children",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/recruiting",
+        "display_name": "Recruiting"
+      },
+      "raw_status": "RECRUITING",
+      "registration_date": "2024-06-15",
+      "first_posted_date": "2024-10-04",
+      "start_date": "2025-10-30",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2029-01-31",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2029-08-31",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 500,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2026-10-07"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

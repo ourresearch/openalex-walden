@@ -1,0 +1,2194 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "$id": "clinical-trial.schema.json",
+ "title": "OpenAlex clinical trial (working schema, oxjob #3244)",
+ "type": "object",
+ "properties": {
+  "id": {
+   "type": "string",
+   "description": "https://openalex.org/R…, minted by the build (golden files: R_TBD)"
+  },
+  "doi": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "the primary registration's DOI, else the earliest registration's that has one (ISRCTN gives DOIs; ClinicalTrials.gov doesn't); also in ids.doi"
+  },
+  "registration_number": {
+   "type": "string",
+   "description": "the primary registration's number, e.g. NCT01131676"
+  },
+  "display_name": {
+   "type": "string",
+   "description": "public (brief) title"
+  },
+  "scientific_title": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "WHO scientific title (ClinicalTrials.gov officialTitle)"
+  },
+  "acronym": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "alternate_titles": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "registration_year": {
+   "type": "integer",
+   "description": "earliest over registrations"
+  },
+  "registration_date": {
+   "type": "string",
+   "description": "earliest over registrations"
+  },
+  "ids": {
+   "type": "object",
+   "properties": {
+    "openalex": {
+     "type": "string"
+    },
+    "doi": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "same as doi"
+    }
+   },
+   "required": [
+    "openalex"
+   ],
+   "additionalProperties": {
+    "type": "string"
+   },
+   "description": "bare registry numbers, one per registry"
+  },
+  "primary_registration": {
+   "type": "object",
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "source": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "display_name": {
+       "type": "string"
+      },
+      "issn_l": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "issn": {
+       "type": [
+        "array",
+        "null"
+       ],
+       "items": {
+        "type": "string"
+       }
+      },
+      "is_oa": {
+       "type": "boolean"
+      },
+      "is_in_doaj": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "is_core": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "is_suspected_hijacked": {
+       "type": [
+        "boolean",
+        "null"
+       ]
+      },
+      "listed_in": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "host_organization": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "host_organization_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "host_organization_lineage": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "host_organization_lineage_names": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "type": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "display_name",
+      "issn_l",
+      "issn",
+      "is_oa",
+      "is_in_doaj",
+      "is_core",
+      "is_suspected_hijacked",
+      "listed_in",
+      "host_organization",
+      "host_organization_name",
+      "host_organization_lineage",
+      "host_organization_lineage_names",
+      "type"
+     ],
+     "additionalProperties": false
+    },
+    "registration_number": {
+     "type": "string"
+    },
+    "landing_page_url": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "doi": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "display_name": {
+     "type": "string"
+    },
+    "status": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "id": {
+       "type": "string",
+       "enum": [
+        "https://openalex.org/trial-statuses/not-yet-recruiting",
+        "https://openalex.org/trial-statuses/recruiting",
+        "https://openalex.org/trial-statuses/enrolling-by-invitation",
+        "https://openalex.org/trial-statuses/active-not-recruiting",
+        "https://openalex.org/trial-statuses/suspended",
+        "https://openalex.org/trial-statuses/terminated",
+        "https://openalex.org/trial-statuses/completed",
+        "https://openalex.org/trial-statuses/withdrawn"
+       ]
+      },
+      "display_name": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "display_name"
+     ],
+     "additionalProperties": false
+    },
+    "raw_status": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "registration_date": {
+     "type": "string"
+    },
+    "first_posted_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "start_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "start_date_precision": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "day",
+      "month",
+      "year",
+      null
+     ]
+    },
+    "start_date_is_estimated": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "primary_completion_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "primary_completion_date_precision": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "day",
+      "month",
+      "year",
+      null
+     ]
+    },
+    "primary_completion_date_is_estimated": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "completion_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "completion_date_precision": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "enum": [
+      "day",
+      "month",
+      "year",
+      null
+     ]
+    },
+    "completion_date_is_estimated": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "enrollment": {
+     "type": [
+      "integer",
+      "null"
+     ]
+    },
+    "enrollment_is_estimated": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "results_posted_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "last_updated_date": {
+     "type": [
+      "string",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "id",
+    "source",
+    "registration_number",
+    "landing_page_url",
+    "doi",
+    "display_name",
+    "status",
+    "raw_status",
+    "registration_date",
+    "first_posted_date",
+    "start_date",
+    "start_date_precision",
+    "start_date_is_estimated",
+    "primary_completion_date",
+    "primary_completion_date_precision",
+    "primary_completion_date_is_estimated",
+    "completion_date",
+    "completion_date_precision",
+    "completion_date_is_estimated",
+    "enrollment",
+    "enrollment_is_estimated",
+    "results_posted_date",
+    "last_updated_date"
+   ],
+   "additionalProperties": false,
+   "description": "the registration that leads"
+  },
+  "study_designs": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "https://openalex.org/study-designs/randomized-controlled-trial",
+       "https://openalex.org/study-designs/clinical-trial",
+       "https://openalex.org/study-designs/observational-study"
+      ]
+     },
+     "display_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "display_name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "phases": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "enum": [
+       "https://openalex.org/trial-phases/early-phase-1",
+       "https://openalex.org/trial-phases/phase-1",
+       "https://openalex.org/trial-phases/phase-2",
+       "https://openalex.org/trial-phases/phase-3",
+       "https://openalex.org/trial-phases/phase-4"
+      ]
+     },
+     "display_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "id",
+     "display_name"
+    ],
+    "additionalProperties": false
+   },
+   "description": "/trial-phases"
+  },
+  "status": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "enum": [
+      "https://openalex.org/trial-statuses/not-yet-recruiting",
+      "https://openalex.org/trial-statuses/recruiting",
+      "https://openalex.org/trial-statuses/enrolling-by-invitation",
+      "https://openalex.org/trial-statuses/active-not-recruiting",
+      "https://openalex.org/trial-statuses/suspended",
+      "https://openalex.org/trial-statuses/terminated",
+      "https://openalex.org/trial-statuses/completed",
+      "https://openalex.org/trial-statuses/withdrawn"
+     ]
+    },
+    "display_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "display_name"
+   ],
+   "additionalProperties": false,
+   "description": "/trial-statuses; null when the registry doesn't know (UNKNOWN, WITHHELD)"
+  },
+  "last_known_status": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "id": {
+     "type": "string",
+     "enum": [
+      "https://openalex.org/trial-statuses/not-yet-recruiting",
+      "https://openalex.org/trial-statuses/recruiting",
+      "https://openalex.org/trial-statuses/enrolling-by-invitation",
+      "https://openalex.org/trial-statuses/active-not-recruiting",
+      "https://openalex.org/trial-statuses/suspended",
+      "https://openalex.org/trial-statuses/terminated",
+      "https://openalex.org/trial-statuses/completed",
+      "https://openalex.org/trial-statuses/withdrawn"
+     ]
+    },
+    "display_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "id",
+    "display_name"
+   ],
+   "additionalProperties": false,
+   "description": "/trial-statuses"
+  },
+  "status_verified_date": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "status_verified_date_precision": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "day",
+    "month",
+    "year",
+    null
+   ],
+   "description": "day, month or year"
+  },
+  "start_year": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "start_date": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "start_date_precision": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "day",
+    "month",
+    "year",
+    null
+   ]
+  },
+  "start_date_is_estimated": {
+   "type": [
+    "boolean",
+    "null"
+   ],
+   "description": "null when the registry doesn't say"
+  },
+  "primary_completion_year": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "primary_completion_date": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "primary_completion_date_precision": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "day",
+    "month",
+    "year",
+    null
+   ]
+  },
+  "primary_completion_date_is_estimated": {
+   "type": [
+    "boolean",
+    "null"
+   ]
+  },
+  "completion_year": {
+   "type": [
+    "integer",
+    "null"
+   ]
+  },
+  "completion_date": {
+   "type": [
+    "string",
+    "null"
+   ]
+  },
+  "completion_date_precision": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "enum": [
+    "day",
+    "month",
+    "year",
+    null
+   ]
+  },
+  "completion_date_is_estimated": {
+   "type": [
+    "boolean",
+    "null"
+   ]
+  },
+  "results_posted_year": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "earliest over registrations"
+  },
+  "results_posted_date": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "earliest over registrations; filter has_posted_results"
+  },
+  "enrollment": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "the primary registration's"
+  },
+  "enrollment_is_estimated": {
+   "type": [
+    "boolean",
+    "null"
+   ]
+  },
+  "investigators": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "author": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": "string"
+       },
+       "type": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "orcid": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "observed_orcids": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "id",
+       "display_name",
+       "type",
+       "orcid",
+       "observed_orcids"
+      ],
+      "additionalProperties": false,
+      "description": "id null until matched"
+     },
+     "institutions": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string"
+        },
+        "display_name": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "ror": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "country_code": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "type": {
+         "type": [
+          "string",
+          "null"
+         ]
+        },
+        "lineage": {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       },
+       "required": [
+        "id",
+        "display_name",
+        "ror",
+        "country_code",
+        "type",
+        "lineage"
+       ],
+       "additionalProperties": false
+      }
+     },
+     "countries": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "contributor_roles": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "enum": [
+          "https://openalex.org/contributor-roles/principal-investigator",
+          "https://openalex.org/contributor-roles/study-chair",
+          "https://openalex.org/contributor-roles/study-director",
+          "https://openalex.org/contributor-roles/sub-investigator",
+          "https://openalex.org/contributor-roles/scientific-contact"
+         ]
+        },
+        "display_name": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "id",
+        "display_name"
+       ],
+       "additionalProperties": false
+      },
+      "description": "new /contributor-roles values: principal-investigator, study-chair, study-director, sub-investigator, scientific-contact"
+     },
+     "raw_author_name": {
+      "type": "string"
+     },
+     "raw_affiliation_strings": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "raw_orcid": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "the ORCID the registry gives (ISRCTN contacts); null for ClinicalTrials.gov"
+     },
+     "affiliations": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "raw_affiliation_string": {
+         "type": "string"
+        },
+        "institution_ids": {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "null"
+          ]
+         }
+        }
+       },
+       "required": [
+        "raw_affiliation_string",
+        "institution_ids"
+       ],
+       "additionalProperties": false
+      }
+     }
+    },
+    "required": [
+     "author",
+     "institutions",
+     "countries",
+     "contributor_roles",
+     "raw_author_name",
+     "raw_affiliation_strings",
+     "raw_orcid",
+     "affiliations"
+    ],
+    "additionalProperties": false
+   },
+   "description": "each entry has a work authorship's shape; filters match within one entry (nested)"
+  },
+  "lead_sponsor": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "institution": {
+     "type": [
+      "object",
+      "null"
+     ],
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "display_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "ror": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "country_code": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "type": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "lineage": {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      }
+     },
+     "required": [
+      "id",
+      "display_name",
+      "ror",
+      "country_code",
+      "type",
+      "lineage"
+     ],
+     "additionalProperties": false,
+     "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
+    },
+    "raw_institution_name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "institution",
+    "raw_institution_name"
+   ],
+   "additionalProperties": false,
+   "description": "null when the registry withholds it"
+  },
+  "collaborators": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "institution": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "ror": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "country_code": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "lineage": {
+        "type": "array",
+        "items": {
+         "type": [
+          "string",
+          "null"
+         ]
+        }
+       }
+      },
+      "required": [
+       "id",
+       "display_name",
+       "ror",
+       "country_code",
+       "type",
+       "lineage"
+      ],
+      "additionalProperties": false
+     },
+     "raw_institution_name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "institution",
+     "raw_institution_name"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "sites_count": {
+   "type": "integer"
+  },
+  "sites": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "institution": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "ror": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "country_code": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "type": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "lineage": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       }
+      },
+      "required": [
+       "id",
+       "display_name",
+       "ror",
+       "country_code",
+       "type",
+       "lineage"
+      ],
+      "additionalProperties": false
+     },
+     "raw_institution_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "city": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "country_code": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "institution",
+     "raw_institution_name",
+     "city",
+     "country_code"
+    ],
+    "additionalProperties": false
+   },
+   "description": "first 100 in lists of trials; all in the single record and snapshot"
+  },
+  "institutions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "ror": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "country_code": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "lineage": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "roles": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "enum": [
+        "lead-sponsor",
+        "collaborator",
+        "investigator",
+        "site"
+       ]
+      },
+      "description": "lead-sponsor, collaborator, site, investigator"
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "ror",
+     "country_code",
+     "type",
+     "lineage",
+     "roles"
+    ],
+    "additionalProperties": false
+   },
+   "description": "every matched institution once, any role"
+  },
+  "countries": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "countries of recruitment, ISO codes"
+  },
+  "countries_distinct_count": {
+   "type": "integer"
+  },
+  "institutions_distinct_count": {
+   "type": "integer"
+  },
+  "conditions": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "conditions.search"
+  },
+  "interventions": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "display_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "enum": [
+         "https://openalex.org/intervention-types/drug",
+         "https://openalex.org/intervention-types/device",
+         "https://openalex.org/intervention-types/biological",
+         "https://openalex.org/intervention-types/procedure",
+         "https://openalex.org/intervention-types/radiation",
+         "https://openalex.org/intervention-types/behavioral",
+         "https://openalex.org/intervention-types/genetic",
+         "https://openalex.org/intervention-types/dietary-supplement",
+         "https://openalex.org/intervention-types/combination-product",
+         "https://openalex.org/intervention-types/diagnostic-test",
+         "https://openalex.org/intervention-types/other"
+        ]
+       },
+       "display_name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "display_name"
+      ],
+      "additionalProperties": false,
+      "description": "/intervention-types"
+     },
+     "other_names": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "required": [
+     "display_name",
+     "type",
+     "other_names"
+    ],
+    "additionalProperties": false
+   },
+   "description": "interventions.search"
+  },
+  "arms": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "label": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "type": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "experimental",
+       "active-comparator",
+       "placebo-comparator",
+       "sham-comparator",
+       "no-intervention",
+       "other",
+       null
+      ],
+      "description": "plain string: experimental, active-comparator, placebo-comparator, sham-comparator, no-intervention, other"
+     },
+     "intervention_names": {
+      "type": "array",
+      "items": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     }
+    },
+    "required": [
+     "label",
+     "type",
+     "intervention_names"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "primary_outcomes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "measure": {
+      "type": "string",
+      "description": "long ones: licence check before launch (SCHEMA § 7)"
+     },
+     "time_frame": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "measure",
+     "time_frame"
+    ],
+    "additionalProperties": false
+   },
+   "description": "outcomes.search"
+  },
+  "secondary_outcomes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "measure": {
+      "type": "string"
+     },
+     "time_frame": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "measure",
+     "time_frame"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "other_outcomes": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "measure": {
+      "type": "string"
+     },
+     "time_frame": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "measure",
+     "time_frame"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "eligibility": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "accepts_female": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "accepts_male": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    },
+    "accepts_children": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "under 18 can join; null when a stated age bound doesn't parse"
+    },
+    "accepts_adults": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "18-64 can join"
+    },
+    "accepts_older_adults": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "65 or over can join"
+    },
+    "minimum_age_years": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "null = the registry states no lower limit (or it doesn't parse: then accepts_* are null)"
+    },
+    "maximum_age_years": {
+     "type": [
+      "number",
+      "null"
+     ],
+     "description": "null = the registry states no upper limit"
+    },
+    "raw_minimum_age": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "raw_maximum_age": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "accepts_healthy_volunteers": {
+     "type": [
+      "boolean",
+      "null"
+     ]
+    }
+   },
+   "required": [
+    "accepts_female",
+    "accepts_male",
+    "accepts_children",
+    "accepts_adults",
+    "accepts_older_adults",
+    "minimum_age_years",
+    "maximum_age_years",
+    "raw_minimum_age",
+    "raw_maximum_age",
+    "accepts_healthy_volunteers"
+   ],
+   "additionalProperties": false,
+   "description": "null when the registry gives no eligibility (unknown, never 'no limit')"
+  },
+  "cited_by_count": {
+   "type": "integer",
+   "description": "distinct works linked as citation, results or protocol (registry copies excluded)"
+  },
+  "primary_topic": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "id": {
+     "type": "string"
+    },
+    "display_name": {
+     "type": "string"
+    },
+    "score": {
+     "type": "number"
+    },
+    "subfield": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "display_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "display_name"
+     ],
+     "additionalProperties": false
+    },
+    "field": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "display_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "display_name"
+     ],
+     "additionalProperties": false
+    },
+    "domain": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": [
+        "string",
+        "null"
+       ]
+      },
+      "display_name": {
+       "type": [
+        "string",
+        "null"
+       ]
+      }
+     },
+     "required": [
+      "id",
+      "display_name"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "id",
+    "display_name",
+    "score",
+    "subfield",
+    "field",
+    "domain"
+   ],
+   "additionalProperties": false
+  },
+  "topics": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "score": {
+      "type": "number"
+     },
+     "subfield": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "display_name"
+      ],
+      "additionalProperties": false
+     },
+     "field": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "display_name"
+      ],
+      "additionalProperties": false
+     },
+     "domain": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "display_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       }
+      },
+      "required": [
+       "id",
+       "display_name"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "score",
+     "subfield",
+     "field",
+     "domain"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "keywords": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "display_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "score": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "score"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "mesh": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "descriptor_ui": {
+      "type": "string"
+     },
+     "descriptor_name": {
+      "type": "string"
+     },
+     "qualifier_ui": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "qualifier_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "is_major_topic": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "always null"
+     }
+    },
+    "required": [
+     "descriptor_ui",
+     "descriptor_name",
+     "qualifier_ui",
+     "qualifier_name",
+     "is_major_topic"
+    ],
+    "additionalProperties": false
+   },
+   "description": "conditions and interventions; drugs may be supplementary concepts (C…)"
+  },
+  "registrations_count": {
+   "type": "integer"
+  },
+  "registrations": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "source": {
+      "type": "object",
+      "properties": {
+       "id": {
+        "type": "string"
+       },
+       "display_name": {
+        "type": "string"
+       },
+       "issn_l": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "issn": {
+        "type": [
+         "array",
+         "null"
+        ],
+        "items": {
+         "type": "string"
+        }
+       },
+       "is_oa": {
+        "type": "boolean"
+       },
+       "is_in_doaj": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "is_core": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "is_suspected_hijacked": {
+        "type": [
+         "boolean",
+         "null"
+        ]
+       },
+       "listed_in": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "host_organization": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "host_organization_name": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "host_organization_lineage": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "host_organization_lineage_names": {
+        "type": "array",
+        "items": {
+         "type": "string"
+        }
+       },
+       "type": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "display_name",
+       "issn_l",
+       "issn",
+       "is_oa",
+       "is_in_doaj",
+       "is_core",
+       "is_suspected_hijacked",
+       "listed_in",
+       "host_organization",
+       "host_organization_name",
+       "host_organization_lineage",
+       "host_organization_lineage_names",
+       "type"
+      ],
+      "additionalProperties": false
+     },
+     "registration_number": {
+      "type": "string"
+     },
+     "landing_page_url": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "doi": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "status": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "properties": {
+       "id": {
+        "type": "string",
+        "enum": [
+         "https://openalex.org/trial-statuses/not-yet-recruiting",
+         "https://openalex.org/trial-statuses/recruiting",
+         "https://openalex.org/trial-statuses/enrolling-by-invitation",
+         "https://openalex.org/trial-statuses/active-not-recruiting",
+         "https://openalex.org/trial-statuses/suspended",
+         "https://openalex.org/trial-statuses/terminated",
+         "https://openalex.org/trial-statuses/completed",
+         "https://openalex.org/trial-statuses/withdrawn"
+        ]
+       },
+       "display_name": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "id",
+       "display_name"
+      ],
+      "additionalProperties": false
+     },
+     "raw_status": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "registration_date": {
+      "type": "string"
+     },
+     "first_posted_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "start_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "start_date_precision": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "day",
+       "month",
+       "year",
+       null
+      ]
+     },
+     "start_date_is_estimated": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "primary_completion_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "primary_completion_date_precision": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "day",
+       "month",
+       "year",
+       null
+      ]
+     },
+     "primary_completion_date_is_estimated": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "completion_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "completion_date_precision": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "day",
+       "month",
+       "year",
+       null
+      ]
+     },
+     "completion_date_is_estimated": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "enrollment": {
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "enrollment_is_estimated": {
+      "type": [
+       "boolean",
+       "null"
+      ]
+     },
+     "results_posted_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "last_updated_date": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "source",
+     "registration_number",
+     "landing_page_url",
+     "doi",
+     "display_name",
+     "status",
+     "raw_status",
+     "registration_date",
+     "first_posted_date",
+     "start_date",
+     "start_date_precision",
+     "start_date_is_estimated",
+     "primary_completion_date",
+     "primary_completion_date_precision",
+     "primary_completion_date_is_estimated",
+     "completion_date",
+     "completion_date_precision",
+     "completion_date_is_estimated",
+     "enrollment",
+     "enrollment_is_estimated",
+     "results_posted_date",
+     "last_updated_date"
+    ],
+    "additionalProperties": false
+   },
+   "description": "one per registry record OpenAlex harvested"
+  },
+  "sustainable_development_goals": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "display_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "score": {
+      "type": [
+       "number",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "score"
+    ],
+    "additionalProperties": false
+   }
+  },
+  "awards": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "display_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "funder_award_id": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "funder_id": {
+      "type": "string"
+     },
+     "funder_display_name": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "funder_award_id",
+     "funder_id",
+     "funder_display_name"
+    ],
+    "additionalProperties": false
+   },
+   "description": "{id, display_name, funder_award_id, funder_id, funder_display_name}"
+  },
+  "funders": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string"
+     },
+     "display_name": {
+      "type": "string"
+     },
+     "ror": {
+      "type": [
+       "string",
+       "null"
+      ]
+     }
+    },
+    "required": [
+     "id",
+     "display_name",
+     "ror"
+    ],
+    "additionalProperties": false
+   },
+   "description": "only from explicit funding statements and matched awards"
+  },
+  "results_works_count": {
+   "type": "integer"
+  },
+  "results_works": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "protocol_works_count": {
+   "type": "integer"
+  },
+  "protocol_works": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "registration_works_count": {
+   "type": "integer"
+  },
+  "registration_works": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   }
+  },
+  "referenced_works_count": {
+   "type": "integer"
+  },
+  "referenced_works": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "alias cites:W"
+  },
+  "counts_by_year": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "year": {
+      "type": "integer"
+     },
+     "results_works_count": {
+      "type": "integer"
+     },
+     "cited_by_count": {
+      "type": "integer"
+     }
+    },
+    "required": [
+     "year",
+     "results_works_count",
+     "cited_by_count"
+    ],
+    "additionalProperties": false
+   },
+   "description": "by year of the linked work"
+  },
+  "updated_date": {
+   "type": "string",
+   "description": "YYYY-MM-DDTHH:MM:SS (UTC, as works); moves only when the content hash changes; from_/to_updated_date plan-gated as on works"
+  },
+  "created_date": {
+   "type": "string",
+   "description": "YYYY-MM-DD, as works; from_/to_created_date plan-gated as on works"
+  }
+ },
+ "required": [
+  "id",
+  "doi",
+  "registration_number",
+  "display_name",
+  "scientific_title",
+  "acronym",
+  "alternate_titles",
+  "registration_year",
+  "registration_date",
+  "ids",
+  "primary_registration",
+  "study_designs",
+  "phases",
+  "status",
+  "last_known_status",
+  "status_verified_date",
+  "status_verified_date_precision",
+  "start_year",
+  "start_date",
+  "start_date_precision",
+  "start_date_is_estimated",
+  "primary_completion_year",
+  "primary_completion_date",
+  "primary_completion_date_precision",
+  "primary_completion_date_is_estimated",
+  "completion_year",
+  "completion_date",
+  "completion_date_precision",
+  "completion_date_is_estimated",
+  "results_posted_year",
+  "results_posted_date",
+  "enrollment",
+  "enrollment_is_estimated",
+  "investigators",
+  "lead_sponsor",
+  "collaborators",
+  "sites_count",
+  "sites",
+  "institutions",
+  "countries",
+  "countries_distinct_count",
+  "institutions_distinct_count",
+  "conditions",
+  "interventions",
+  "arms",
+  "primary_outcomes",
+  "secondary_outcomes",
+  "other_outcomes",
+  "eligibility",
+  "cited_by_count",
+  "primary_topic",
+  "topics",
+  "keywords",
+  "mesh",
+  "registrations_count",
+  "registrations",
+  "sustainable_development_goals",
+  "awards",
+  "funders",
+  "results_works_count",
+  "results_works",
+  "protocol_works_count",
+  "protocol_works",
+  "registration_works_count",
+  "registration_works",
+  "referenced_works_count",
+  "referenced_works",
+  "counts_by_year",
+  "updated_date",
+  "created_date"
+ ],
+ "additionalProperties": false
+}

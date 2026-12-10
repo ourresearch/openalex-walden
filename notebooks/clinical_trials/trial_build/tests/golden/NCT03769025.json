@@ -1,0 +1,345 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT03769025",
+  "display_name": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
+  "scientific_title": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2018,
+  "registration_date": "2018-11-27",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT03769025"
+  },
+  "primary_registration": {
+    "id": "nct:NCT03769025",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT03769025",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT03769025",
+    "doi": null,
+    "display_name": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2018-11-27",
+    "first_posted_date": "2018-12-07",
+    "start_date": "2019-04-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2022-05-31",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2022-07-01",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 16,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2023-07-27",
+    "last_updated_date": "2023-07-27"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-1",
+      "display_name": "Phase 1"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2023-07-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2019,
+  "start_date": "2019-04-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2022,
+  "primary_completion_date": "2022-05-31",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2022,
+  "completion_date": "2022-07-01",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2023,
+  "results_posted_date": "2023-07-27",
+  "enrollment": 16,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Kyle Kampman",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Kyle Kampman, MD",
+      "raw_affiliation_strings": [
+        "University of Pennsylvania"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "University of Pennsylvania",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Brenda Curtis",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Brenda Curtis, PhD",
+      "raw_affiliation_strings": [
+        "University of Pennsylvania"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "University of Pennsylvania",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "University of Pennsylvania",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "University of Pennsylvania"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Institute on Drug Abuse (NIDA)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Institute on Drug Abuse (NIDA)"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Pennsylvania Treatment Research Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Pennsylvania Treatment Research Center",
+      "city": "Philadelphia",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Opioid-use Disorder",
+    "Opioid Dependence",
+    "Opiate Dependence"
+  ],
+  "interventions": [
+    {
+      "display_name": "Suboxone Remote Observed Dosing",
+      "type": {
+        "id": "https://openalex.org/intervention-types/behavioral",
+        "display_name": "Behavioral"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Suboxone Attention Control",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Remote Observed Dosing",
+      "type": "experimental",
+      "intervention_names": [
+        "Suboxone Remote Observed Dosing"
+      ]
+    },
+    {
+      "label": "Attention Control",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Suboxone Attention Control"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Mean Urinary Buprenorphine Levels",
+      "time_frame": "12 weeks"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Percent of Urine Positive Drug Screens",
+      "time_frame": "12 weeks"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 45,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "45 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D009293",
+      "descriptor_name": "Opioid-Related Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT03769025",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT03769025",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT03769025",
+      "doi": null,
+      "display_name": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2018-11-27",
+      "first_posted_date": "2018-12-07",
+      "start_date": "2019-04-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2022-05-31",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2022-07-01",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 16,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2023-07-27",
+      "last_updated_date": "2023-07-27"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

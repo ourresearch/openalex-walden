@@ -1,0 +1,314 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00394576",
+  "display_name": "Assessing Novel Methods of Improving Patient Education of Nutrition",
+  "scientific_title": "Assessing Novel Methods of Improving Patient Education of Nutrition: eHealth, Health Literacy and Chronic Kidney Disease",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2006,
+  "registration_date": "2006-10-30",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00394576"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00394576",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00394576",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00394576",
+    "doi": null,
+    "display_name": "Assessing Novel Methods of Improving Patient Education of Nutrition",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2006-10-30",
+    "first_posted_date": "2006-11-01",
+    "start_date": "2006-11-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2009-06-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2009-06-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 54,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2019-05-06"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2019-05-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2006,
+  "start_date": "2006-11-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2009,
+  "primary_completion_date": "2009-06-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2009,
+  "completion_date": "2009-06-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 54,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Jonathan B Jaffery",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Jonathan B Jaffery, MD",
+      "raw_affiliation_strings": [
+        "School of Medicine and Public Health, University of Wisconsin"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "School of Medicine and Public Health, University of Wisconsin",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "University of Wisconsin, Madison",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "University of Wisconsin, Madison"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "UW Health Kidney Clinic and Wisconsin Dialysis",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "UW Health Kidney Clinic and Wisconsin Dialysis",
+      "city": "Madison",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Chronic Kidney Disease"
+  ],
+  "interventions": [
+    {
+      "display_name": "Internet-based nutrition module along with usual care",
+      "type": {
+        "id": "https://openalex.org/intervention-types/behavioral",
+        "display_name": "Behavioral"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "usual care",
+      "type": {
+        "id": "https://openalex.org/intervention-types/behavioral",
+        "display_name": "Behavioral"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "usual care plus Internet-based nutrition module",
+      "type": "experimental",
+      "intervention_names": [
+        "Internet-based nutrition module along with usual care"
+      ]
+    },
+    {
+      "label": "usual care",
+      "type": "active-comparator",
+      "intervention_names": [
+        "usual care"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Gain in phosphorus knowledge as assessed by the chronic kidney disease Knowledge Assessment Tool (CKDKAT) of nutrition.",
+      "time_frame": "4 to 8 weeks post intial questionnaire/survey"
+    },
+    {
+      "measure": "Compliance with dietary phosphorous will be measured by serum phosphorous level.",
+      "time_frame": "4 to 8 weeks after initial questionnaire/survey appointment"
+    },
+    {
+      "measure": "Compliance with dietary phosphorous will be measured by serum calcium level",
+      "time_frame": "4 to 8 weeks after initial questionaire/survey appointment"
+    },
+    {
+      "measure": "Compliance with dietary phosphorous will be measured by para thyroid hormone (PTH) level",
+      "time_frame": "4 to 8 weeks after initial questionnaire/survey appointment"
+    },
+    {
+      "measure": "Compliance with dietary phosphorous will be measured by serum calcium phosphorus product.",
+      "time_frame": "4 to 8 weeks after initial questionnaire/survey appointment"
+    },
+    {
+      "measure": "Compliance with dietary phosphorus intake will be measured by using 24 hour recall diary.",
+      "time_frame": "4 to 8 weeks after initial questionnaire/survey appointment"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Correlations between dietary phosphorus intake, serum phosphorous levels and circulating endothelial cells (CECs) in CKD",
+      "time_frame": "2 years"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 90,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "90 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D051436",
+      "descriptor_name": "Renal Insufficiency, Chronic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00394576",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00394576",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00394576",
+      "doi": null,
+      "display_name": "Assessing Novel Methods of Improving Patient Education of Nutrition",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2006-10-30",
+      "first_posted_date": "2006-11-01",
+      "start_date": "2006-11-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2009-06-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2009-06-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 54,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2019-05-06"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

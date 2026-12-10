@@ -1,0 +1,402 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT04178525",
+  "display_name": "Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
+  "scientific_title": "A Randomized, Parallel, Double Blind, Placebo Controlled, Multicentre, Two Arms Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
+  "acronym": "CHITOWOUND",
+  "alternate_titles": [],
+  "registration_year": 2019,
+  "registration_date": "2019-11-13",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT04178525"
+  },
+  "primary_registration": {
+    "id": "nct:NCT04178525",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT04178525",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT04178525",
+    "doi": null,
+    "display_name": "Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/terminated",
+      "display_name": "Terminated"
+    },
+    "raw_status": "TERMINATED",
+    "registration_date": "2019-11-13",
+    "first_posted_date": "2019-11-26",
+    "start_date": "2018-08-02",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2020-09-22",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2020-09-22",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 46,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2020-11-13"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/terminated",
+    "display_name": "Terminated"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/terminated",
+    "display_name": "Terminated"
+  },
+  "status_verified_date": "2020-11-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2018,
+  "start_date": "2018-08-02",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2020,
+  "primary_completion_date": "2020-09-22",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2020,
+  "completion_date": "2020-09-22",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 46,
+  "enrollment_is_estimated": false,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Maja Navodnik Preložnik",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Maja Navodnik Preložnik, MD",
+      "raw_affiliation_strings": [
+        "General Hospital Celje, Slovenia"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "General Hospital Celje, Slovenia",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Primex ehf",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "Primex ehf"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vizera d.o.o.",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Vizera d.o.o."
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Ljubljana",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Ljubljana"
+    }
+  ],
+  "sites_count": 5,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Clinic Vuk Vrhovac",
+        "ror": null,
+        "country_code": "HR",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Clinic Vuk Vrhovac",
+      "city": "Zagreb",
+      "country_code": "HR"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "General Hospital Celje",
+        "ror": null,
+        "country_code": "SI",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "General Hospital Celje",
+      "city": "Celje",
+      "country_code": "SI"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Clinic Golnik - Diabetic Clinic Kranj",
+        "ror": null,
+        "country_code": "SI",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Clinic Golnik - Diabetic Clinic Kranj",
+      "city": "Kranj",
+      "country_code": "SI"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospital Center Ljubljana",
+        "ror": null,
+        "country_code": "SI",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospital Center Ljubljana",
+      "city": "Ljubljana",
+      "country_code": "SI"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "General Hospital Murska Sobota",
+        "ror": null,
+        "country_code": "SI",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "General Hospital Murska Sobota",
+      "city": "Murska Sobota",
+      "country_code": "SI"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "HR",
+    "SI"
+  ],
+  "countries_distinct_count": 2,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Diabetic Foot Ulcer"
+  ],
+  "interventions": [
+    {
+      "display_name": "ChitoCare gel",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Placebo gel",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Arm A (Experimental group",
+      "type": "experimental",
+      "intervention_names": [
+        "ChitoCare gel"
+      ]
+    },
+    {
+      "label": "Arm B (Control group)",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Placebo gel"
+      ]
+    }
+  ],
+  "primary_outcomes": [
+    {
+      "measure": "Difference in proportions of ulcers completely healed for experimental group compared to control group.",
+      "time_frame": "10 weeks"
+    }
+  ],
+  "secondary_outcomes": [
+    {
+      "measure": "Difference in proportion of ulcers completely healed for experimental group compared to the control group",
+      "time_frame": "2, 4, 6 and 8 weeks"
+    },
+    {
+      "measure": "Difference in reduction of diabetic ulcer wound size for experimental group compared to control group.",
+      "time_frame": "2, 4, 6, 8, 10 and 14 weeks"
+    },
+    {
+      "measure": "Difference in time to complete healing for experimental group compared to control group.",
+      "time_frame": "Baseline to 14 weeks (whole study duration)"
+    },
+    {
+      "measure": "Difference in improved quality of life for experimental group compared to control group.",
+      "time_frame": "4 weeks and 10 weeks"
+    },
+    {
+      "measure": "Difference in improved state of the wound for experimental group compared to control group using Bates-Jensen wound assessment tool (BWAT).",
+      "time_frame": "2, 4, 6, 8, 10 and 14 weeks"
+    },
+    {
+      "measure": "Difference in improved state of the wound for experimental group compared to control group according to Wagner Ulcer Classification.",
+      "time_frame": "2, 4, 6, 8, 10 and 14 weeks"
+    },
+    {
+      "measure": "Secondary infections that may occur during the study for experimental group compared to control group.",
+      "time_frame": "Baseline to 14 weeks (whole study duration)"
+    },
+    {
+      "measure": "Incidence of treatment related adverse events for experimental group compared to control group.",
+      "time_frame": "Baseline to 14 weeks (whole study duration)"
+    },
+    {
+      "measure": "To track diabetic ulcer recurrence for experimental group compared to control group in patients whose wound completely healed.",
+      "time_frame": "Baseline to 14 weeks (whole study duration)"
+    }
+  ],
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D017719",
+      "descriptor_name": "Diabetic Foot",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT04178525",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT04178525",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT04178525",
+      "doi": null,
+      "display_name": "Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/terminated",
+        "display_name": "Terminated"
+      },
+      "raw_status": "TERMINATED",
+      "registration_date": "2019-11-13",
+      "first_posted_date": "2019-11-26",
+      "start_date": "2018-08-02",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2020-09-22",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2020-09-22",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 46,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2020-11-13"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}
