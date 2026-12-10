@@ -34,7 +34,7 @@ resources:
         - task_key: build_silver_ids
           depends_on: [{task_key: load_raw}]
           notebook_task:
-            notebook_path: notebooks/clinical_trials/build/BuildClinicalTrials
+            notebook_path: notebooks/clinical_trials/trial_build/BuildClinicalTrials
             source: GIT
             base_parameters: {stages: "silver,ids"}
           environment_key: stdlib
@@ -82,7 +82,7 @@ resources:
               trial_lookup: openalex.clinical_trials.trial_lookup
               verdicts: openalex.clinical_trials.trial_work_link_verdicts
               out_schema: openalex.clinical_trials
-              served_types: ""
+              # served link types live in notebooks/clinical_trials/links/config.json (#3259), not here
           environment_key: stdlib
         - task_key: build_links
           depends_on: [{task_key: type_links}]
@@ -94,9 +94,11 @@ resources:
         - task_key: build_gold
           depends_on: [{task_key: build_silver_ids}, {task_key: publish_matches}, {task_key: build_links}]
           notebook_task:
-            notebook_path: notebooks/clinical_trials/build/BuildClinicalTrials
+            notebook_path: notebooks/clinical_trials/trial_build/BuildClinicalTrials
             source: GIT
-            base_parameters: {stages: gold}
+            base_parameters:
+              stages: gold
+              steps_done: day-one,build,matching,links   # gold serves a field only once its fill step ran over every record
           environment_key: stdlib
         - task_key: sync_index
           depends_on: [{task_key: build_gold}]
