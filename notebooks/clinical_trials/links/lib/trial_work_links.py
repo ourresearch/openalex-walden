@@ -26,6 +26,18 @@ import datetime as dt
 LINK_TYPES = ("results", "protocol", "registration", "citation")
 QUESTION_VERSION = "jev-q1"  # the model question whose verdicts count; a new question re-queues every model pair
 
+# Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
+# from the paper's own record (PubMed's registry field), so the paper names it. `result` / `protocol`: the registry
+# (or its submitter) filed the paper as the trial's output: a hint only (ClinicalTrials.gov RESULT lists were 62.6%
+# precise, Huser and Cimino 2012), so the model decides. `background`: the registry cites the paper (trial-held
+# citation). Anything else (preprints, abstracts) is a candidate pair the model types like a listed result.
+REF_KINDS = {
+    "derived": ("ref_derived",),
+    "result": ("ref_result", "ref_resultsarticle", "ref_interimresults", "ref_preprint", "ref_abstract"),
+    "protocol": ("ref_protocolarticle",),
+    "background": ("ref_background", "ref_otherpublications"),
+}
+
 # The work's DOI is the registry record's copy (SCHEMA § 1: ~65K works).
 REGISTRATION_DOI_PREFIXES = {"nct": "10.31525/ct1-nct", "isrctn": "10.1186/isrctn"}
 
@@ -46,6 +58,8 @@ TRIAL_REPORT_DESIGNS = ("randomized-controlled-trial", "clinical-trial", "observ
 NOT_PRIMARY_WORK_TYPES = (
     "letter", "editorial", "erratum", "retraction", "paratext", "peer-review", "reference-entry", "review",
     "book-review", "supplementary-materials", "dataset", "grant")
+# Of those, types that are never results or protocol whatever MEDLINE tags the paper as.
+HARD_NOT_PRIMARY_WORK_TYPES = ("erratum", "retraction", "paratext", "peer-review")
 # Titles that name a protocol, analysis plan or design paper (SCHEMA § 5.1: "whenever it was published").
 PROTOCOL_TITLE = (r"(?i)(study protocol|trial protocol|protocol (for|of) (a|an|the)|: (a |the )?protocol|"
                   r"statistical analysis plan|rationale,? (and )?design|design,? (and )?rationale|design and methods|"
@@ -54,16 +68,17 @@ PROTOCOL_TITLE = (r"(?i)(study protocol|trial protocol|protocol (for|of) (a|an|t
 # Rules v1 (10 Dec 2026), tuned on the dev split, measured on the held-out split (#3259 EXPLORE.md). The first rule
 # that fires decides. The signal that carries most of it: how many trial numbers the work itself names (n_named;
 # registry BACKGROUND lists don't count, since fifty trials citing one landmark paper don't make it name fifty).
-# (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts.
+# (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts. `named` means a valid name: a
+# name match published before the trial's registration year is not one (SCHEMA § 5.3), even on a registry-listed pair.
 RULES = (
     ("R0_registration_doi", "registration", "registration_copy"),
-    ("G1_named_before_registration", "dropped",
-     "NOT listed_any AND reg_year IS NOT NULL AND year(publication_date) < reg_year"),
-    ("R3_not_primary_type", "citation_only", "(type_not_primary OR pt_not_primary) AND NOT pt_trial_report"),
+    ("G1_named_before_registration", "dropped", "named_any AND NOT named AND NOT listed_any"),
+    ("R3_not_primary_type", "citation_only",
+     "hard_not_primary OR ((type_not_primary OR pt_not_primary) AND NOT pt_trial_report)"),
     ("R1_pubtype_protocol", "protocol", "named AND n_named = 1 AND pt_protocol"),
-    ("R2_title_protocol", "protocol_if_model_agrees", "named AND n_named = 1 AND title_protocol AND NOT pt_trial_report"),
+    ("R2_title_protocol", "model", "named AND n_named = 1 AND title_protocol AND NOT pt_trial_report"),
     ("R5_before_start", "not_results",
-     "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol)"),
+     "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol OR listed_protocol)"),
     # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
     # OUTCOME") is the trial's protocol (boundary case 1): a protocol title with a trial type goes to the model
     ("M5_protocol_title_trial_type", "model", "named AND n_named = 1 AND title_protocol"),
@@ -82,18 +97,20 @@ def _list(xs):
 
 def _any_in(col, xs):
     """True when the array `col` holds any of `xs` (exists() with a lambda, which Spark and DuckDB both read)."""
-    return f"exists({col}, x -> x IN {_list(xs)})"
+    return f"coalesce(exists({col}, x -> x IN {_list(xs)}), FALSE)"
 
 
 def ref_pairs_sql(refs, pmid_work, doi_work):
-    """Registry-listed references -> works. `refs`: registry, registration_number, pmid (BIGINT), doi, ref_type
-    (BACKGROUND | RESULT | DERIVED). A reference with a PMID resolves by PMID only; one without, by its DOI."""
+    """Registry-listed references -> works. `refs`: registry, registration_number, pmid (BIGINT), doi, ref_type (the
+    registry's own type: ClinicalTrials.gov BACKGROUND | RESULT | DERIVED; ISRCTN resultsarticle | protocolarticle |
+    interimresults | otherpublications ...; REF_KINDS maps them). A reference resolves by its PMID, else by its DOI
+    (both sides as bare lower-case DOIs)."""
     return f"""
 SELECT r.registry, r.registration_number, coalesce(p.work_id, d.work_id) AS work_id,
-  concat('ctgov_', lower(r.ref_type)) AS way
+  concat('ref_', lower(r.ref_type)) AS way
 FROM {refs} r
 LEFT JOIN {pmid_work} p ON r.pmid IS NOT NULL AND p.pmid = r.pmid
-LEFT JOIN {doi_work} d ON r.pmid IS NULL AND d.doi = lower(r.doi)
+LEFT JOIN {doi_work} d ON d.doi = regexp_replace(lower(trim(r.doi)), '^https?://(dx[.])?doi[.]org/', '')
 WHERE coalesce(p.work_id, d.work_id) IS NOT NULL"""
 
 
@@ -135,15 +152,13 @@ WITH r AS (
   WHERE p.registration_number IS NOT NULL AND p.registration_number <> '' AND p.work_id IS NOT NULL),
 g AS (
   SELECT registry, registration_number, work_id, array_sort(collect_set(way)) AS ways,
-    max(CASE WHEN way = 'ctgov_derived' OR way LIKE 'mention_%' THEN 1 ELSE 0 END) = 1 AS named,
-    max(CASE WHEN way = 'ctgov_result' THEN 1 ELSE 0 END) = 1 AS listed_result,
-    max(CASE WHEN way = 'ctgov_background' THEN 1 ELSE 0 END) = 1 AS listed_background,
+    max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR way LIKE 'mention_%' THEN 1 ELSE 0 END) = 1 AS named_any,
+    max(CASE WHEN way IN {_list(REF_KINDS['result'] + REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_result,
+    max(CASE WHEN way IN {_list(REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_protocol,
+    max(CASE WHEN way IN {_list(REF_KINDS['background'])} THEN 1 ELSE 0 END) = 1 AS listed_background,
     max(CASE WHEN way = 'registration_doi' THEN 1 ELSE 0 END) = 1 AS registration_copy
-  FROM r GROUP BY registry, registration_number, work_id),
-nn AS (
-  SELECT work_id, count(DISTINCT concat(registry, ':', registration_number)) AS n_named FROM g WHERE named GROUP BY work_id)
-SELECT g.*, (listed_result OR listed_background) AS listed_any, coalesce(nn.n_named, 0) AS n_named
-FROM g LEFT JOIN nn ON nn.work_id = g.work_id"""
+  FROM r GROUP BY registry, registration_number, work_id)
+SELECT g.*, (listed_result OR listed_background) AS listed_any FROM g"""
 
 
 def features_sql(pairs, work_facts, pub_types, trial_facts):
@@ -151,12 +166,17 @@ def features_sql(pairs, work_facts, pub_types, trial_facts):
     (slugs), pmid. `pub_types`: pmid, pub_types (MEDLINE, latest version). `trial_facts`: registry,
     registration_number, start_date (DATE), registration_date (DATE)."""
     return f"""
-SELECT p.*, w.work_type, w.publication_date, w.title, coalesce(w.study_designs, array()) AS study_designs,
-  coalesce(t.pub_types, array()) AS pub_types, f.start_date, year(f.registration_date) AS reg_year
-FROM {pairs} p
-JOIN {work_facts} w ON w.work_id = p.work_id
-LEFT JOIN {pub_types} t ON t.pmid = w.pmid
-LEFT JOIN {trial_facts} f ON f.registry = p.registry AND f.registration_number = p.registration_number"""
+WITH x AS (
+  SELECT p.*, w.work_type, w.publication_date, w.title, coalesce(w.study_designs, array()) AS study_designs,
+    coalesce(t.pub_types, array()) AS pub_types, f.start_date, year(f.registration_date) AS reg_year,
+    p.named_any AND NOT coalesce(year(w.publication_date) < year(f.registration_date), FALSE) AS named
+  FROM {pairs} p
+  JOIN {work_facts} w ON w.work_id = p.work_id
+  LEFT JOIN {pub_types} t ON t.pmid = w.pmid
+  LEFT JOIN {trial_facts} f ON f.registry = p.registry AND f.registration_number = p.registration_number)
+SELECT x.*, size(collect_set(CASE WHEN named THEN concat(registry, ':', registration_number) END)
+  OVER (PARTITION BY work_id)) AS n_named
+FROM x"""
 
 
 def rule_sql(features):
@@ -167,7 +187,8 @@ def rule_sql(features):
   ({_any_in('pub_types', (PROTOCOL_PUB_TYPE,))} OR {_any_in('study_designs', ('study-protocol',))}) AS pt_protocol,
   {_any_in('study_designs', TRIAL_REPORT_DESIGNS)} AS sd_trial_report,
   coalesce(title RLIKE '{PROTOCOL_TITLE.replace("'", "''")}', FALSE) AS title_protocol,
-  coalesce(work_type IN {_list(NOT_PRIMARY_WORK_TYPES)}, FALSE) AS type_not_primary"""
+  coalesce(work_type IN {_list(NOT_PRIMARY_WORK_TYPES)}, FALSE) AS type_not_primary,
+  coalesce(work_type IN {_list(HARD_NOT_PRIMARY_WORK_TYPES)}, FALSE) AS hard_not_primary"""
     rid = "CASE " + " ".join(f"WHEN {c} THEN '{r}'" for r, _, c in RULES) + " END"
     rtype = "CASE rule_id " + " ".join(f"WHEN '{r}' THEN '{t}'" for r, t, _ in RULES) + " END"
     return f"""
@@ -176,10 +197,12 @@ r AS (SELECT *, {rid} AS rule_id FROM f)
 SELECT *, {rtype} AS rule_type FROM r"""
 
 
-def links_sql(typed, verdicts, served_types, question_version=QUESTION_VERSION):
+def links_sql(typed, verdicts, served_paths, question_version=QUESTION_VERSION):
     """One row per link. `verdicts`: registry, registration_number, work_id, relation, question_version, decided_at
-    (append-only; the latest for this question counts). `served_types`: the link types whose bar passed."""
-    served = _list(served_types) if served_types else "(NULL)"
+    (append-only; the latest for this question counts). `served_paths`: the pathways whose held-out bar passed, as
+    'link_type|held_by|decided_by' (decided_by names the rule, or the model question and class), so a pathway nobody
+    measured, or a new question version, is never served until it is measured and listed (config.json)."""
+    served = _list(served_paths) if served_paths else "(NULL)"
     return f"""
 WITH v AS (
   SELECT registry, registration_number, work_id, relation FROM (
@@ -198,15 +221,28 @@ l AS (
   UNION ALL
   SELECT registry, registration_number, work_id, 'protocol', 'work',
     CASE WHEN rule_type = 'protocol' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END, ways
-  FROM t WHERE rule_type = 'protocol'
-    OR (rule_type IN ('protocol_if_model_agrees', 'model') AND relation = 'protocol')
+  FROM t WHERE rule_type = 'protocol' OR (rule_type = 'model' AND relation = 'protocol')
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'work', 'names_number', ways
   FROM t WHERE named AND rule_type NOT IN ('registration', 'dropped')
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'trial', 'listed_background', ways
   FROM t WHERE listed_background AND rule_type <> 'registration')
-SELECT l.*, coalesce(link_type IN {served}, FALSE) AS served FROM l"""
+SELECT l.*, coalesce(concat(link_type, '|', held_by, '|', decided_by) IN {served}, FALSE) AS served FROM l"""
+
+
+def _served_resolved(links, trial_lookup):
+    """CTEs a (every link with its trial_id) and s (served links), where a work that is a copy of one of a trial's
+    registry records holds no citation to that trial through any of its numbers (boundary case 7, applied per trial:
+    a copy of record A that also prints number B of the same trial). Registration evidence counts served or not."""
+    return f"""a AS (
+  SELECT l.*, k.trial_id FROM {links} l
+  LEFT JOIN {trial_lookup} k ON k.registry = l.registry AND k.number = l.registration_number),
+reg AS (SELECT DISTINCT work_id, trial_id FROM a WHERE link_type = 'registration' AND trial_id IS NOT NULL),
+s AS (
+  SELECT a.* FROM a LEFT ANTI JOIN reg
+    ON reg.work_id = a.work_id AND reg.trial_id = a.trial_id AND a.link_type = 'citation' AND a.held_by = 'work'
+  WHERE a.served)"""
 
 
 def work_field_sql(links, trial_lookup, previous=None):
@@ -217,10 +253,7 @@ def work_field_sql(links, trial_lookup, previous=None):
     work. `previous`: last build's table, so a work whose links all went away keeps a row with [] and 0."""
     prev_ids = f"UNION SELECT work_id FROM {previous}" if previous else ""
     return f"""
-WITH s AS (
-  SELECT l.*, k.trial_id FROM {links} l
-  LEFT JOIN {trial_lookup} k ON k.registry = l.registry AND k.number = l.registration_number
-  WHERE l.served),
+WITH {_served_resolved(links, trial_lookup)},
 e AS (
   SELECT work_id, trial_id, link_type, array_sort(collect_set(registration_number)) AS numbers
   FROM s WHERE held_by = 'work' AND trial_id IS NOT NULL GROUP BY work_id, trial_id, link_type
@@ -248,11 +281,10 @@ def trial_counts_sql(links, trial_lookup, work_years):
     cited_by_count: distinct works linked as citation (work-held), results or protocol (registry copies excluded);
     counts_by_year (year of the linked work, newest first) sums to it, with results_works_count beside."""
     return f"""
-WITH s AS (
-  SELECT k.trial_id, l.work_id, l.link_type, l.held_by, y.year FROM {links} l
-  JOIN {trial_lookup} k ON k.registry = l.registry AND k.number = l.registration_number
-  LEFT JOIN {work_years} y ON y.work_id = l.work_id
-  WHERE l.served AND k.trial_id IS NOT NULL),
+WITH {_served_resolved(links, trial_lookup)},
+sy AS (
+  SELECT s.trial_id, s.work_id, s.link_type, s.held_by, y.year FROM s
+  LEFT JOIN {work_years} y ON y.work_id = s.work_id WHERE s.trial_id IS NOT NULL),
 lists AS (
   SELECT trial_id,
     array_sort(collect_set(CASE WHEN link_type = 'results' THEN work_id END)) AS results_works,
@@ -261,13 +293,13 @@ lists AS (
     array_sort(collect_set(CASE WHEN link_type = 'citation' AND held_by = 'trial' THEN work_id END)) AS referenced_works,
     count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type IN ('results', 'protocol')
       THEN work_id END) AS cited_by_count
-  FROM s GROUP BY trial_id),
+  FROM sy GROUP BY trial_id),
 yr AS (
   SELECT trial_id, year,
     count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type IN ('results', 'protocol')
       THEN work_id END) AS cited_by_count,
     count(DISTINCT CASE WHEN link_type = 'results' THEN work_id END) AS results_works_count
-  FROM s WHERE year IS NOT NULL GROUP BY trial_id, year),
+  FROM sy WHERE year IS NOT NULL GROUP BY trial_id, year),
 cby AS (
   SELECT trial_id, transform(array_sort(collect_list(struct(-year AS k, struct(year, cited_by_count, results_works_count) AS v))),
     x -> x.v) AS counts_by_year

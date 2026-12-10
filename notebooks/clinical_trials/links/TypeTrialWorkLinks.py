@@ -32,9 +32,16 @@ DRY = dbutils.widgets.get("dry_run") == "true"
 O = I["out_schema"] + "."
 WORKS = "openalex.works.openalex_works"
 
+def T(name):
+    """A step's relation: a table in out_schema, or in a dry run a temp view (a dry run writes nothing)."""
+    return name if DRY else O + name
+
 def ctas(name, q):
-    spark.sql(f"CREATE OR REPLACE TABLE {O}{name} AS {q}")
-    print(name, spark.table(O + name).count())
+    if DRY:
+        spark.sql(q).createOrReplaceTempView(name)
+    else:
+        spark.sql(f"CREATE OR REPLACE TABLE {O}{name} AS {q}")
+    print(name, spark.table(T(name)).count())
 
 # COMMAND ----------
 
@@ -44,7 +51,8 @@ SELECT registry, registration_number, CAST(ref.pmid AS BIGINT) AS pmid, lower(re
 FROM {I['registrations']} LATERAL VIEW explode(references) e AS ref""")
 spark.sql(f"""CREATE OR REPLACE TEMP VIEW trial_facts AS
 SELECT registry, registration_number, start_date, registration_date, display_name AS brief_title,
-  scientific_title AS official_title, acronym, study_type, phases, status, primary_completion_date, completion_date
+  scientific_title AS official_title, acronym, lead_sponsor.raw_institution_name AS sponsor, study_type, phases, status,
+  primary_completion_date, completion_date
 FROM {I['registrations']}""")
 spark.sql(f"""CREATE OR REPLACE TEMP VIEW pmid_work AS
 SELECT CAST(regexp_extract(ids['pmid'], '([0-9]+)$', 1) AS BIGINT) AS pmid, id AS work_id
@@ -54,51 +62,68 @@ SELECT lower(regexp_replace(doi, '^https://doi.org/', '')) AS doi, id AS work_id
 ctas("trial_work_link_survivors", twl.survivors_sql("openalex.works.merged_work_ids_map", WORKS))
 ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
     twl.ref_pairs_sql("refs", "pmid_work", "doi_work"), twl.mention_pairs_sql(I["mentions"]),
-    twl.registration_pairs_sql(WORKS)]) + ")", O + "trial_work_link_survivors"))
+    twl.registration_pairs_sql(WORKS)]) + ")", T("trial_work_link_survivors")))
 # the candidate works' facts, read once (never SELECT * from works: it carries fulltext)
 ctas("trial_work_link_work_facts", f"""
 SELECT w.id AS work_id, w.type AS work_type, to_date(w.publication_date) AS publication_date, w.title,
   transform(w.study_designs, s -> regexp_extract(s.id, '([^/]+)$', 1)) AS study_designs,
   CAST(regexp_extract(w.ids['pmid'], '([0-9]+)$', 1) AS BIGINT) AS pmid, left(w.abstract, 1800) AS abstract,
   w.primary_location.source.display_name AS journal, slice(transform(w.authorships, a -> a.author.display_name), 1, 4) AS first_authors
-FROM {WORKS} w LEFT SEMI JOIN {O}trial_work_link_pairs p ON p.work_id = w.id""")
+FROM {WORKS} w LEFT SEMI JOIN {T('trial_work_link_pairs')} p ON p.work_id = w.id""")
 # MEDLINE publication types, latest version of each candidate PMID (pubmed_works keeps only one type)
 # shortcut: scans pubmed_items each night; keep an incremental pmid -> types table past ~1 h
 ctas("trial_work_link_pub_types", f"""
 SELECT pmid, pub_types FROM (
   SELECT MedlineCitation.PMID._VALUE AS pmid,
     transform(MedlineCitation.Article.PublicationTypeList.PublicationType, p -> p._VALUE) AS pub_types,
-    row_number() OVER (PARTITION BY MedlineCitation.PMID._VALUE ORDER BY MedlineCitation.DateRevised.Year DESC NULLS LAST,
-      MedlineCitation.DateRevised.Month DESC NULLS LAST, MedlineCitation.DateRevised.Day DESC NULLS LAST, ingested_at DESC) AS rn
+    row_number() OVER (PARTITION BY MedlineCitation.PMID._VALUE ORDER BY
+      try_cast(MedlineCitation.DateRevised.Year AS INT) DESC NULLS LAST, try_cast(MedlineCitation.DateRevised.Month AS INT) DESC NULLS LAST,
+      try_cast(MedlineCitation.DateRevised.Day AS INT) DESC NULLS LAST, ingested_at DESC) AS rn
   FROM openalex.pubmed.pubmed_items i
-  LEFT SEMI JOIN {O}trial_work_link_work_facts f ON f.pmid = i.MedlineCitation.PMID._VALUE)
+  LEFT SEMI JOIN {T('trial_work_link_work_facts')} f ON f.pmid = i.MedlineCitation.PMID._VALUE)
 WHERE rn = 1""")
 ctas("trial_work_link_typed", twl.rule_sql("(" + twl.features_sql(
-    O + "trial_work_link_pairs", O + "trial_work_link_work_facts", O + "trial_work_link_pub_types", "trial_facts") + ")"))
-display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {O}trial_work_link_typed GROUP BY ALL ORDER BY 1"))
+    T("trial_work_link_pairs"), T("trial_work_link_work_facts"), T("trial_work_link_pub_types"), "trial_facts") + ")"))
+display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_work_link_typed')} GROUP BY ALL ORDER BY 1"))
 
 # COMMAND ----------
 
-# The queue: pairs only the model can type, with no verdict yet for this question.
-spark.sql(f"""CREATE TABLE IF NOT EXISTS {I['verdicts']} (registry STRING, registration_number STRING, work_id BIGINT,
-  relation STRING, confidence DOUBLE, probabilities MAP<STRING, DOUBLE>, question_version STRING, model STRING,
-  decided_at TIMESTAMP)""")
-queue = spark.sql(f"""
-SELECT t.registry, t.registration_number, t.work_id, t.n_named,
-  named_struct('registration_number', t.registration_number, 'brief_title', f.brief_title, 'official_title', f.official_title,
-    'acronym', f.acronym, 'study_type', f.study_type, 'phases', f.phases, 'status', f.status,
-    'start_date', CAST(f.start_date AS STRING), 'primary_completion_date', CAST(f.primary_completion_date AS STRING)) AS trial,
-  named_struct('title', w.title, 'type', w.work_type, 'journal', w.journal, 'publication_types', t.pub_types,
-    'first_authors', w.first_authors, 'abstract', w.abstract,
-    'publication_date', CAST(w.publication_date AS STRING)) AS work
-FROM {O}trial_work_link_typed t
-JOIN {O}trial_work_link_work_facts w ON w.work_id = t.work_id
-LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
+# The queue: pairs only the model can type, with no verdict yet for this question and this card (a changed abstract,
+# type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card. Materialized
+# before the loop, so appending verdicts can't change what is being read. Classes the rules trust most go first.
+VERDICT_COLS = ("registry STRING, registration_number STRING, work_id BIGINT, relation STRING, confidence DOUBLE, "
+                "probabilities MAP<STRING, DOUBLE>, question_version STRING, card_hash BIGINT, model STRING")
+ERRORS = I["verdicts"] + "_errors"
+if not DRY:
+    spark.sql(f"CREATE TABLE IF NOT EXISTS {I['verdicts']} ({VERDICT_COLS}, decided_at TIMESTAMP)")
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {ERRORS} (registry STRING, registration_number STRING, work_id BIGINT,
+      question_version STRING, card_hash BIGINT, status INT, error STRING, at TIMESTAMP)""")
+ctas("trial_work_link_queue", f"""
+WITH c AS (
+  SELECT t.registry, t.registration_number, t.work_id, t.n_named, t.rule_id,
+    named_struct('registration_number', t.registration_number, 'brief_title', f.brief_title, 'official_title', f.official_title,
+      'acronym', f.acronym, 'sponsor', f.sponsor, 'study_type', f.study_type, 'phases', f.phases, 'status', f.status,
+      'start_date', CAST(f.start_date AS STRING), 'primary_completion_date', CAST(f.primary_completion_date AS STRING)) AS trial,
+    named_struct('title', w.title, 'type', w.work_type, 'journal', w.journal, 'publication_types', t.pub_types,
+      'first_authors', w.first_authors, 'abstract', w.abstract,
+      'publication_date', CAST(w.publication_date AS STRING)) AS work
+  FROM {T('trial_work_link_typed')} t
+  JOIN {T('trial_work_link_work_facts')} w ON w.work_id = t.work_id
+  LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
+  WHERE t.rule_type = 'model'),
+h AS (SELECT c.*, xxhash64(to_json(trial), to_json(work), n_named) AS card_hash FROM c)
+SELECT h.* FROM h
 LEFT ANTI JOIN (SELECT * FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
-  ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id
-WHERE t.rule_type IN ('model', 'protocol_if_model_agrees')
+  ON v.registry = h.registry AND v.registration_number = h.registration_number AND v.work_id = h.work_id
+  AND v.card_hash = h.card_hash
+LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {ERRORS}
+  WHERE question_version = '{twl.QUESTION_VERSION}' GROUP BY ALL HAVING count(*) >= 3) e
+  ON e.registry = h.registry AND e.registration_number = h.registration_number AND e.work_id = h.work_id
+  AND e.card_hash = h.card_hash
+ORDER BY CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1
+  WHEN 'M1_names_one_trial' THEN 2 ELSE 3 END, xxhash64(registry, registration_number, work_id)
 LIMIT {MAX_PAIRS}""")
-n_queue = queue.count()
+n_queue = spark.table(T("trial_work_link_queue")).count()
 print(f"queue: {n_queue:,} pairs for {twl.QUESTION_VERSION}")
 if DRY or n_queue == 0:
     dbutils.notebook.exit(f"queue {n_queue}")
@@ -107,9 +132,10 @@ if DRY or n_queue == 0:
 
 client = sd.JevClient(dbutils.secrets.get(scope="typesafe", key="api_key"), concurrency=64, rps=200,
                       broker_token=sd.broker_token(dbutils), job="clinical_trial_links")
+CHOICES = set(twl.QUESTION["relation"]["criteria"])
 CHUNK = 20000
-rows_all = 0
-it = queue.toLocalIterator()
+rows_all = errs_all = 0
+it = spark.table(T("trial_work_link_queue")).toLocalIterator()
 done = False
 while not done:
     chunk = []
@@ -121,25 +147,33 @@ while not done:
         done = True
     if not chunk:
         break
-    rows = []
+    rows, errs = [], []
     with ThreadPoolExecutor(64) as ex:
         futs = {ex.submit(client.decide, twl.state(c), twl.QUESTION): c for c in chunk}
         for f in as_completed(futs):
             c = futs[f]
+            key = (c["registry"], c["registration_number"], int(c["work_id"]))
             try:
                 r = f.result()
                 a = (r.get("answers") or {}).get("relation") or {}
-                if not r.get("ok") or "choice" not in a:
-                    continue  # errors are never verdicts: the pair stays queued
-                rows.append((c["registry"], c["registration_number"], int(c["work_id"]), a["choice"],
-                             float(a.get("confidence") or 0), {k: float(v) for k, v in (a.get("probabilities") or {}).items()},
-                             twl.QUESTION_VERSION, r.get("model") or "jev"))
+                if not r.get("ok") or a.get("choice") not in CHOICES:
+                    errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), int(r.get("status") or -2),
+                                       str(r.get("error") or "malformed answer")[:300]))
+                    continue  # errors are never verdicts: the pair stays queued (3 strikes per card)
+                rows.append(key + (a["choice"], float(a.get("confidence") or 0),
+                                   {k: float(v) for k, v in (a.get("probabilities") or {}).items()},
+                                   twl.QUESTION_VERSION, int(c["card_hash"]), r.get("model") or "jev"))
             except Exception as e:  # never lose the chunk to one bad thread
-                print("error:", repr(e)[:200])
+                errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), -1, repr(e)[:300]))
     if rows:
-        (spark.createDataFrame(rows, "registry STRING, registration_number STRING, work_id BIGINT, relation STRING, "
-                               "confidence DOUBLE, probabilities MAP<STRING, DOUBLE>, question_version STRING, model STRING")
-         .selectExpr("*", "current_timestamp() AS decided_at").write.mode("append").saveAsTable(I["verdicts"]))
-    rows_all += len(rows)
-    print(f"{rows_all:,} verdicts, ${client.usd:.2f}", flush=True)
-print(f"done: {rows_all:,} verdicts appended, ${client.usd:.2f}")
+        (spark.createDataFrame(rows, VERDICT_COLS).selectExpr("*", "current_timestamp() AS decided_at")
+         .write.mode("append").saveAsTable(I["verdicts"]))
+    if errs:
+        (spark.createDataFrame(errs, "registry STRING, registration_number STRING, work_id BIGINT, question_version STRING, "
+                               "card_hash BIGINT, status INT, error STRING")
+         .selectExpr("*", "current_timestamp() AS at").write.mode("append").saveAsTable(ERRORS))
+    rows_all += len(rows); errs_all += len(errs)
+    print(f"{rows_all:,} verdicts, {errs_all:,} errors, ${client.usd:.2f}", flush=True)
+    if len(errs) > len(chunk) / 2:
+        raise RuntimeError(f"{len(errs):,} of {len(chunk):,} calls failed in one chunk (first: {errs[0][-1]}); stopping")
+print(f"done: {rows_all:,} verdicts appended, {errs_all:,} errors, ${client.usd:.2f}")
