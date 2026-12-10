@@ -5,7 +5,9 @@
 # "contributor-roles" (oxjob #2075) is the vocabulary behind works.authorships[].contributor_roles:
 # CRediT's 14 roles (ANSI/NISO Z39.104-2022, CC BY 4.0) plus `editor` (D11 round one, 22 Nov 2026) and `translator`
 # (oxjob #2512, 22 Nov 2026). The vocabulary lives in utils/contributor_roles.py (ROLES, DISPLAY_NAME, DESCRIPTION,
-# STANDARD_TERMS). Each record lists its standard_terms: the same role in other vocabularies (Crossref, JATS4R, ORCID;
+# STANDARD_TERMS), and the five clinical-trial roles (oxjob #3261: TRIAL_ROLES; only trials' investigators carry them, so
+# their works_count is 0 and they link to no works list; the API keeps them out of every list until trials launch).
+# Each record lists its standard_terms: the same role in other vocabularies (Crossref, JATS4R, ORCID;
 # for editor and translator also DataCite, JATS, MARC relators, CSL, schema.org, Wikidata), as /relationships and
 # /author-types do.
 
@@ -90,8 +92,10 @@ SELECT
     named_struct('openalex', CONCAT('{cr.ID_PREFIX}', v.slug), 'credit', v.credit_url) AS ids,
     COALESCE(c.works_count, 0) AS works_count,
     COALESCE(c.cited_by_count, 0) AS cited_by_count,
-    CONCAT('https://api.openalex.org/works?filter=authorships.contributor_roles.id:', v.slug) AS works_api_url,
-    TIMESTAMP '2026-11-19 00:00:00' AS created_date,
+    CASE WHEN v.slug IN ({", ".join(f"'{r}'" for r in cr.TRIAL_ROLES)}) THEN CAST(NULL AS STRING)
+         ELSE CONCAT('https://api.openalex.org/works?filter=authorships.contributor_roles.id:', v.slug) END AS works_api_url,
+    CASE WHEN v.slug IN ({", ".join(f"'{r}'" for r in cr.TRIAL_ROLES)}) THEN TIMESTAMP '2026-12-11 00:00:00'
+         ELSE TIMESTAMP '2026-11-19 00:00:00' END AS created_date,
     CAST(NULL AS TIMESTAMP) AS updated_date
 FROM contributor_role_vocab v
 LEFT JOIN counts c ON c.id = CONCAT('{cr.ID_PREFIX}', v.slug)
