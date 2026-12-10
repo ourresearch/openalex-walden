@@ -6,6 +6,9 @@
 # their shape still to be approved) build on it. Outside the End 2 End on purpose: it can't fail or slow a night.
 # The first run bootstraps (stores hashes, logs nothing). Re-runs on one night change nothing.
 # Revert: delete this file (or pause the trigger here) and drop the six tables.
+# Paused 10 Dec 2026: field-by-field sync not now (oxjob #2539; Jason and Kyle, 10 Dec). Resume = set pause_status:
+# UNPAUSED and deploy; the first run then logs everything since the pause as one night. The six tables stay (history
+# 23 Nov - 10 Dec; a resume skips the bootstrap).
 resources:
   jobs:
     Work_Field_Changes:
@@ -14,7 +17,7 @@ resources:
       max_concurrent_runs: 1
       timeout_seconds: 7200
       trigger:
-        pause_status: UNPAUSED
+        pause_status: PAUSED
         table_update:
           table_names:
             - openalex.works.openalex_works
