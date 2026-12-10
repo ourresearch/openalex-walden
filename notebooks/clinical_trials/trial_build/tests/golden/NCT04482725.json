@@ -98,37 +98,8 @@
   "results_posted_date": null,
   "enrollment": 108,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
-  "investigators": [
-    {
-      "author": {
-        "id": null,
-        "display_name": "Clinical Reporting Anchor and Disclosur (1452)",
-        "type": null,
-        "orcid": null,
-        "observed_orcids": []
-      },
-      "institutions": [],
-      "countries": [],
-      "contributor_roles": [
-        {
-          "id": "https://openalex.org/contributor-roles/study-director",
-          "display_name": "Study director"
-        }
-      ],
-      "raw_author_name": "Clinical Reporting Anchor and Disclosur (1452)",
-      "raw_affiliation_strings": [
-        "Novo Nordisk A/S"
-      ],
-      "raw_orcid": null,
-      "affiliations": [
-        {
-          "raw_affiliation_string": "Novo Nordisk A/S",
-          "institution_ids": []
-        }
-      ]
-    }
-  ],
+  "investigators_count": 0,
+  "investigators": [],
   "lead_sponsor": {
     "institution": {
       "id": null,

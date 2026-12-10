@@ -48,23 +48,42 @@ def _rerender(files):
             for r in b.itertuples(index=False):
                 study = j.loads(r.study)
                 sl = cp.slots(study)
-                site_names = {x["position"]: x["raw_institution_name"] for x in sl["sites"]}
-                off_names = {x["position"]: x["raw_author_name"] for x in sl["officials"]}
-                spon_names = {("lead-sponsor", 0): (sl["lead_sponsor"] or {}).get("raw_institution_name")}
-                spon_names.update({("collaborator", x["position"]): x["raw_institution_name"] for x in sl["collaborators"]})
+                reg_id = "nct:" + study["protocolSection"]["identificationModule"]["nctId"]
+                mk = cp.rc.match_key  # contract/match_keys.md: the join key with the matchers' rows
+                inst_rows, auth_rows = j.loads(r.inst_rows or "[]"), j.loads(r.auth_rows or "[]")
+                by_key = {x["match_key"]: x for x in inst_rows + auth_rows if x.get("match_key")}
                 sites, sponsors, invs = {}, {}, {}
-                for x in j.loads(r.inst_rows or "[]"):
-                    pos, name = x.get("position"), x.get("raw_institution_name")
-                    if x.get("role") == "site" and site_names.get(pos) == name:
-                        sites[pos] = (name, x.get("institution"))
-                    elif x.get("role") in ("lead-sponsor", "collaborator") and name and spon_names.get((x["role"], pos)) == name \
-                            and x.get("institution"):
-                        sponsors[name] = x["institution"]
-                for x in j.loads(r.auth_rows or "[]"):
-                    pos, name = x.get("position"), x.get("raw_author_name")
-                    if off_names.get(pos) == name:
-                        mm = {k: x[k] for k in ("author", "institutions") if x.get(k)}
-                        invs[pos] = (name, mm)
+                if by_key:  # keyed rows: a changed name or context is a new key, so a stale match can't stick
+                    for x in sl["sites"]:
+                        ctx = (x.get("city") or "") + ", " + (x.get("country") or "")
+                        row = by_key.get(mk(reg_id, "site", x["raw_institution_name"] or "", ctx))
+                        if row is not None and x["raw_institution_name"]:
+                            sites[x["position"]] = (x["raw_institution_name"], row.get("institution"))
+                    spon = [("lead_sponsor", sl["lead_sponsor"])] if sl["lead_sponsor"] else []
+                    for kind, x in spon + [("collaborator", c) for c in sl["collaborators"]]:
+                        row = by_key.get(mk(reg_id, kind, x.get("raw_institution_name") or "", ""))
+                        if row is not None and row.get("institution") and x.get("raw_institution_name"):
+                            sponsors[x["raw_institution_name"]] = row["institution"]
+                    for x in sl["officials"]:
+                        row = by_key.get(mk(reg_id, "investigator", x["raw_author_name"] or "", x.get("affiliation") or ""))
+                        if row is not None:
+                            invs[x["position"]] = (x["raw_author_name"], {k: row[k] for k in ("author", "institutions") if row.get(k)})
+                else:  # positional rows (#3260 before match keys): attach while the slot prints the same name
+                    site_names = {x["position"]: x["raw_institution_name"] for x in sl["sites"]}
+                    off_names = {x["position"]: x["raw_author_name"] for x in sl["officials"]}
+                    spon_names = {("lead-sponsor", 0): (sl["lead_sponsor"] or {}).get("raw_institution_name")}
+                    spon_names.update({("collaborator", x["position"]): x["raw_institution_name"] for x in sl["collaborators"]})
+                    for x in inst_rows:
+                        pos, name = x.get("position"), x.get("raw_institution_name")
+                        if x.get("role") == "site" and site_names.get(pos) == name:
+                            sites[pos] = (name, x.get("institution"))
+                        elif x.get("role") in ("lead-sponsor", "collaborator") and name \
+                                and spon_names.get((x["role"], pos)) == name and x.get("institution"):
+                            sponsors[name] = x["institution"]
+                    for x in auth_rows:
+                        pos, name = x.get("position"), x.get("raw_author_name")
+                        if off_names.get(pos) == name:
+                            invs[pos] = (name, {k: x[k] for k in ("author", "institutions") if x.get(k)})
                 rest = {}
                 if r.links:
                     lk = j.loads(r.links)
@@ -128,10 +147,10 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
         ctes, cols, joins = [f"b AS ({base})"], [], []
         if use_matches:
             ctes += [f"""ti AS (SELECT registry, registration_number,
-                   to_json(collect_list(struct(role, position, raw_institution_name, institution))) inst_rows
+                   to_json(collect_list(struct(*))) inst_rows
                  FROM {at('trial_institutions')} GROUP BY 1, 2)""",
                      f"""ta AS (SELECT registry, registration_number,
-                   to_json(collect_list(struct(position, raw_author_name, author, institutions))) auth_rows
+                   to_json(collect_list(struct(*))) auth_rows
                  FROM {at('trial_authorships')} GROUP BY 1, 2)""",
                      f"aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')})",
                      f"fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})"]

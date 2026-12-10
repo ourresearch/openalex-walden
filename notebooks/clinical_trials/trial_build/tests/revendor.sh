@@ -6,7 +6,7 @@ set -euo pipefail
 C=$1; R=~/ox/oxjobs; S=working/clinical-trials-schema; B=notebooks/clinical_trials/trial_build
 git -C $R show $C:$S/work/render_ctgov.py > $B/lib/render_ctgov.py
 git -C $R show $C:$S/work/country_names.json > $B/lib/country_names.json
-for f in fields.json schema.json CHANGELOG.md; do git -C $R show $C:$S/contract/$f > $B/contract/$f; done
+for f in fields.json schema.json CHANGELOG.md match_keys.md; do git -C $R show $C:$S/contract/$f > $B/contract/$f; done
 rm -f $B/tests/golden/*.json $B/tests/golden/*.md
 for f in $(git -C $R ls-tree --name-only $C $S/contract/golden/); do git -C $R show $C:$f > $B/tests/golden/$(basename $f); done
 cp ~/ox/oxdata/clinical-trials-schema/golden_raw/*.json $B/tests/golden/raw/

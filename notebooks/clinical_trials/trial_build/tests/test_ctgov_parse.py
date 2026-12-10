@@ -141,11 +141,13 @@ def test_projection_and_cleaning_change_only_phones_on_a_sample_page():
     for s in json.load(open(path))["studies"]:
         nct = s["protocolSection"]["identificationModule"]["nctId"]
         got, want = cp.parse(json.dumps(s))[1], ref.render(copy.deepcopy(s), {})
-        if got != want:  # the only intended difference: officials' names and affiliations, cleaned
-            assert [k for k in got if got[k] != want[k]] == ["investigators"], nct
-            for g, w in zip(got["investigators"], want["investigators"]):
-                assert g["contributor_roles"] == w["contributor_roles"], nct
-                assert len(g["raw_author_name"]) <= len(w["raw_author_name"]), nct
+        if got != want:  # the only intended difference: officials' names and affiliations, cleaned of phones
+            # and emails (a name the renderer dropped for its digits can come back as a person once cleaned)
+            assert set(k for k in got if got[k] != want[k]) <= {"investigators", "investigators_count"}, nct
+            if len(got["investigators"]) == len(want["investigators"]):
+                for g, w in zip(got["investigators"], want["investigators"]):
+                    assert g["contributor_roles"] == w["contributor_roles"], nct
+                    assert len(g["raw_author_name"]) <= len(w["raw_author_name"]), nct
 
 
 def test_vendored_renderer_is_the_pinned_reference():

@@ -52,6 +52,9 @@ COUNTRY = {"United States": "US", "United Kingdom": "GB", "Germany": "DE", "Fran
            "Indonesia ": "ID", "Ghana": "GH", "Kenya": "KE", "Uganda": "UG", "Malawi": "MW", "Pakistan": "PK",
            "Egypt": "EG", "Saudi Arabia": "SA", "Turkey": "TR", "Türkiye": "TR", "Chile": "CL", "Puerto Rico": "PR"}
 # Every country name OpenAlex knows, plus ClinicalTrials.gov's ISO spellings (work/country_names.json).
+# Countries that no longer exist and can't be split into today's: the site keeps country_code null.
+NO_COUNTRY = {"Serbia and Montenegro", "Former Serbia and Montenegro", "Yugoslavia", "Netherlands Antilles",
+              "Czechoslovakia", "USSR", "Soviet Union"}
 COUNTRY.update(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "country_names.json"))))
 
 
@@ -89,6 +92,47 @@ def years(raw):
 
 
 DEGREES = re.compile(r"[,\s]+((M\.?D\.?|Ph\.?D\.?|M\.?P\.?H\.?|M\.?S\.?|Dr\.?PH|MBBS|FRCPC?|RN)[,\s]*)+$", re.I)
+
+
+# Words that mark an official's name as an organization, a role or a contact desk rather than a person
+# ("Boehringer Ingelheim Study Coordinator", "Medical Director", "Clinical Trials Call Center"). A person's own
+# name never contains one of these as a whole word once titles and degrees are stripped. shortcut: a word list;
+# #3257 measures what it drops over all records and adds words that slip through.
+NOT_A_PERSON = re.compile(
+    r"\b(study|studies|coordinator|director|clinical|trials?|medical|monitor|team|department|call|cent(?:er|re)|"
+    r"research|pharma(?:ceuticals?)?|inc|llc|ltd|gmbh|ag|s\.?a|corp(?:oration)?|company|group|information|"
+    r"disclosure|transparency|sciences?|responsible|manager|support|office|sponsor|program(?:me)?|unit|"
+    r"hospital|university|institute|foundation|laboratories|biotech|therapeutics|operations|development|"
+    r"affairs|contact|helpline|registry|investigator|chair)\b", re.I)
+
+
+def is_person_official(name, sponsor_names=()):
+    """Keep an official in `investigators` only if the name is a person's (SCHEMA § 11): not empty, not
+    [Redacted], not an organization sponsor's name, no digits or @, at least two words, and no word from
+    NOT_A_PERSON once degrees are stripped."""
+    if not name or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
+        return False
+    bare = person_name(name)
+    if re.search(r"[\d@]", bare) or NOT_A_PERSON.search(bare):
+        return False
+    if re.fullmatch(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}", bare):
+        return True  # a Chinese, Japanese or Korean name, often written without spaces
+    return len(re.findall(r"[^\W\d_]{2,}|[^\W\d_]\.", bare)) >= 2
+
+
+def match_key(registration_id, kind, raw_name, context=""):
+    """The join key between a parsed record and the matchers' output (contract/match_keys.md): the registration
+    (`nct:NCT01131676`), what is matched (investigator, lead_sponsor, collaborator, site), the name as printed and
+    its context (an investigator's affiliation; a site's city and country), each normalized. Position and role are
+    left out, so a registry that reorders officials or changes a role keeps its matches; a changed name or
+    affiliation makes a new key, which the matcher matches afresh."""
+    import hashlib
+    import unicodedata
+
+    def norm(x):
+        return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", x or "")).strip(" ,.;").casefold()
+    raw = "\x1f".join([norm(registration_id), kind, norm(raw_name), norm(context)])
+    return hashlib.sha1(raw.encode()).hexdigest()
 
 
 def person_name(raw):
@@ -270,8 +314,8 @@ def render(d, m):
     investigators = []
     for o in cl.get("overallOfficials", []):
         name = o.get("name", "")
-        if not name or name.lower() in sponsor_names or REDACTED.match(name.strip()):
-            continue  # an organization named as an official: the sponsor already says it
+        if not is_person_official(name, sponsor_names):
+            continue  # an organization or a role named as an official: no person to credit
         investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
                                           (m.get("investigators") or {}).get(name) or {}))
 
@@ -283,7 +327,8 @@ def render(d, m):
         sites.append({"institution": inst, "raw_institution_name": loc.get("facility"), "city": loc.get("city"),
                       "country_code": cc})
     countries = sorted({s["country_code"] for s in sites if s["country_code"]} | set(m.get("extra_countries", [])))
-    unmapped = sorted({loc.get("country") for loc in cl.get("locations", []) if loc.get("country") not in COUNTRY})
+    unmapped = sorted({loc["country"] for loc in cl.get("locations", [])  # a site may give no country
+                       if loc.get("country") and loc["country"] not in COUNTRY and loc["country"] not in NO_COUNTRY})
 
     mesh = []
     for mod in ("conditionBrowseModule", "interventionBrowseModule"):

@@ -39,7 +39,7 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT05807191](NCT05807191.json) | Infants: maximum age under a year | Completed | none | 2 | 1 |
 | [NCT07095725](NCT07095725.json) | Female only | Recruiting | none | 1 | 4 |
 | [NCT03143725](NCT03143725.json) | Male only | Completed | Phase 1 | 1 | 1 |
-| [NCT04482725](NCT04482725.json) | Healthy volunteers | Completed | Phase 1 | 1 | 1 |
+| [NCT04482725](NCT04482725.json) | Healthy volunteers | Completed | Phase 1 | 1 | 0 |
 | [NCT01629823](NCT01629823.json) | Device intervention, sham comparator | Completed | none | 18 | 1 |
 | [NCT07175025](NCT07175025.json) | Behavioral intervention, no-intervention arm | Recruiting | none | 1 | 1 |
 | [NCT04139525](NCT04139525.json) | Biological intervention | null (last known: Active, not recruiting; raw UNKNOWN) | none | 1 | 1 |
