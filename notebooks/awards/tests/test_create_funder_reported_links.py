@@ -137,7 +137,7 @@ def test_tables_read_and_written():
     assert rows_read(code(SQL)).count(REFMATCH) == 3
     assert SQL.index(f'CREATE TABLE IF NOT EXISTS {NEARTITLE}') < SQL.index('LINKS_REGEX_MODE')
     assert rows_read(code(SQL)).count(NEARTITLE) == 2   # created if missing, then read once (neartitle_picks); only MatchNearTitles writes it
-    # one read for every source's candidates, and KAKEN's 8 Jul links dropped on a paper with no DOI now
+    # one read for every source's candidates, and one for KAKEN's 8 Jul links (dropped on a paper with no DOI now, or a PMID's copy)
     assert rows_read(step2_sql()).count('openalex.works.openalex_works') == 1
     assert code(cell('CREATE OR REPLACE TEMP VIEW kaken_listed')).count('openalex.works.openalex_works') == 1
     assert rows_read(code(SQL)).count('openalex.works.openalex_works') == 2
@@ -390,7 +390,10 @@ KAKEN = {'K1': [{'type': 'journal_article', 'doi': '10.3000/k.1'}, {'type': 'pre
 KAKEN_LEGACY = [(301, KAKEN_F, ['K1']),          # also in the API's list: one link
                 (302, KAKEN_F, ['K1']),          # the paper still has a DOI: kept
                 (303, KAKEN_F, ['K1']),          # the paper is in OpenAlex with no DOI now: dropped
-                (304, KAKEN_F, ['K1'])]          # merged away or gone: kept as named (Nightly moves it to the survivor)
+                (304, KAKEN_F, ['K1']),          # merged away or gone: kept as named (Nightly moves it to the survivor)
+                (305, KAKEN_F, ['K1']),          # an old work whose id is 306's PMID, a copy of 306's row: dropped (#2875)
+                (306, KAKEN_F, ['K1']),          # the paper whose PMID is 305: kept
+                (308, KAKEN_F, ['K1'])]          # its id is 309's PMID, but 309 has no 8 Jul row: kept
 HAKAI = ['https://doi.org/10.4000/h.1', 'https://doi.org/10.4000/unindexed']
 EC_F, ERC_F = 4320320300, 4320338335
 NSF_F, NSF_DIVISION_F = 4320306076, 4320337380   # NSF; its Division of Mathematical Sciences
@@ -508,6 +511,10 @@ WORKS = [  # id, doi, pmid, type, title, year, volume, first page, author names
     (301, '10.3000/k.1', None, 'article', 'KAKEN one', 2015, None, None, ['A. B']),
     (302, '10.3000/k.2', None, 'article', 'KAKEN two', 2015, None, None, ['A. B']),
     (303, None, None, 'article', 'A record that lost its DOI', 2015, None, None, ['A. B']),
+    (305, '10.3000/k.5', None, 'article', 'An old record whose id is a PMID', 1990, None, None, ['A. B']),
+    (306, '10.3000/k.6', '305', 'article', 'KAKEN six', 2015, None, None, ['A. B']),
+    (308, '10.3000/k.8', None, 'article', 'KAKEN eight', 2015, None, None, ['A. B']),
+    (309, '10.3000/k.9', '308', 'article', 'KAKEN nine', 2015, None, None, ['A. B']),
     (401, '10.4000/h.1', None, 'article', 'Hakai paper', 2015, None, None, ['A. B']),
     (501, None, None, 'conference-paper', 'A HAL talk on robots', 2012, None, None, ['A. B']),
     (502, None, None, 'article', 'A HAL paper on proteins', 2016, None, None, ['A. B']),
@@ -540,7 +547,8 @@ LINKED = {  # source -> {(work_id, funder_id): award_ids}
                      (169, FWF_F): ['F1'], (168, FWF_F): ['F1'], (321, FWF_F): ['F1']},
     'anr_opendata': {(201, ANR_F): ['ANR-1', 'ANR-2'], (202, ANR_F): ['ANR-1'], (203, ANR_F): ['ANR-1'], (205, ANR_F): ['ANR-1'],
                      (99999, ANR_F): ['ANR-2'], (206, ANR_F): ['ANR-1'], (207, ANR_F): ['ANR-2']},
-    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1'], (320, KAKEN_F): ['K1']},
+    'kaken': {(301, KAKEN_F): ['K1'], (302, KAKEN_F): ['K1'], (304, KAKEN_F): ['K1'], (306, KAKEN_F): ['K1'], (308, KAKEN_F): ['K1'],
+              (310, KAKEN_F): ['K1'], (311, KAKEN_F): ['K1'], (320, KAKEN_F): ['K1']},
     'hakai_publications': {(401, HAKAI_F): []},
     'cordis': {(501, EC_F): ['231940'], (701, EC_F): ['231940']},   # 501: a HAL deposit (a work link: not credit-checked)
     'erc': {(502, ERC_F): ['340770'], (702, ERC_F): ['340770']},
@@ -778,9 +786,11 @@ def test_each_tier_and_check_on_fixture_rows_and_a_rerun_writes_nothing(spark):
     assert anr[('ANR-1', ' 10.2000/D.4 ', 206)] == ('doi', ['cleaned', 'salvaged'], True)   # spaces and capitals dropped
     assert anr[('ANR-2', 'https://doi.org/10.2000/e.5', 207)] == ('doi', ['cleaned', 'salvaged'], True)   # resolver prefix
     assert matches(spark, 'kaken') == {   # the API's list, and the 8 Jul links except on a paper with no DOI now (303)
+        # and except a copy filed under the paper's PMID as a work id (305, oxjob #2875)
         ('K1', '0', 301): ('doi', ['cleaned', 'salvaged'], True), ('K1', '1', None): (None, None, False),
         ('K1', 'W301', 301): ('work', ['work'], True), ('K1', 'W302', 302): ('work', ['work'], True),
-        ('K1', 'W304', 304): ('work', ['work'], True),
+        ('K1', 'W304', 304): ('work', ['work'], True), ('K1', 'W306', 306): ('work', ['work'], True),
+        ('K1', 'W308', 308): ('work', ['work'], True),
         ('K1', '2', 310): ('refmatch', ['refmatch'], True),     # full-width listed, half-width keyed: cjk_key reads them equal
         ('K1', '3', 310): ('refmatch', ['refmatch'], False),    # one title, no surnames, the year 8 years off: not accepted
         ('K1', '4', 311): ('refmatch', ['refmatch'], True),     # a listed book, its book record

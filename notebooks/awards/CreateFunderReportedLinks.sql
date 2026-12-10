@@ -214,7 +214,10 @@ FROM openalex.awards.hal_anr_work_links;
 
 -- KAKEN: products_json lists each project's research products (the KAKEN API fetch): the DOI, and for the refmatch tier the
 -- title and year of journal articles and books (KAKEN lists no authors; other product types have no output_type, so are never
--- matched). Until the version-DOI fallback, the 8 Jul links are kept (their scrape is gone) except on a paper with no DOI now.
+-- matched). Until the version-DOI fallback, the 8 Jul links are kept (their scrape is gone) except on a paper with no DOI now,
+-- and except a PMID's copy (oxjob #2875): the 8 Jul list also filed some papers' rows under their PMID as the work id, so an
+-- exact copy of the paper's own row (same funder, same grants) sat on the unrelated old work, or merged-away id, whose id is
+-- that number (W22988483, a 2012 Russian economics paper, carried the grants of the 2012 paper whose PMID is 22988483).
 CREATE OR REPLACE TEMP VIEW kaken_listed AS
 WITH objects AS (
   SELECT project_id, products_json, _metadata FROM read_files('s3://openalex-ingest/awards/kaken_api/*.parquet', format => 'parquet')
@@ -223,6 +226,15 @@ products AS (
   SELECT project_id, _metadata.file_path AS object, posexplode(from_json(products_json, 'array<map<string,string>>')) AS (i, p)
   FROM objects
   WHERE _metadata.file_path = (SELECT max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) FROM objects)
+),
+works AS (   -- the one read of the works: which have no DOI now, and each paper's PMID
+  SELECT id, doi IS NULL AS no_doi, try_cast(regexp_extract(ids['pmid'], '(\\d+)$', 1) AS BIGINT) AS pmid
+  FROM openalex.works.openalex_works WHERE doi IS NULL OR ids['pmid'] IS NOT NULL
+),
+pmid_copies AS (   -- each 8 Jul row of a paper with a PMID, keyed by that PMID as a work id (never the paper's own id)
+  SELECT DISTINCT w.pmid AS work_id, p.funder_id, array_sort(array_distinct(p.award_ids)) AS award_ids
+  FROM openalex.awards.kaken_work_funders p JOIN works w ON w.id = p.work_id
+  WHERE w.pmid <> w.id
 )
 SELECT project_id AS award_id, CAST(NULL AS BIGINT) AS funder_id, CAST(i AS STRING) AS output_key, p['doi'] AS doi,
   CAST(NULL AS STRING) AS pmid, CAST(NULL AS BIGINT) AS work_id,
@@ -235,7 +247,9 @@ SELECT award_id, CAST(NULL AS BIGINT), concat('W', k.work_id), CAST(NULL AS STRI
   CAST(NULL AS INT), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS STRING), CAST(NULL AS ARRAY<STRING>),
   'openalex.awards.kaken_work_funders'
 FROM openalex.awards.kaken_work_funders k LATERAL VIEW explode(k.award_ids) t AS award_id
-WHERE NOT EXISTS (SELECT 1 FROM openalex.works.openalex_works w WHERE w.id = k.work_id AND w.doi IS NULL);
+WHERE NOT EXISTS (SELECT 1 FROM works w WHERE w.id = k.work_id AND w.no_doi)
+  AND NOT EXISTS (SELECT 1 FROM pmid_copies c WHERE c.work_id = k.work_id AND c.funder_id = k.funder_id
+                  AND c.award_ids = array_sort(array_distinct(k.award_ids)));
 
 -- COMMAND ----------
 
