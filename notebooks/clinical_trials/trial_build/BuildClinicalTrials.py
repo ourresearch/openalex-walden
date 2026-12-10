@@ -17,7 +17,8 @@ import sys
 dbutils.widgets.text("schema", "openalex.clinical_trials", "target schema")
 dbutils.widgets.text("table_prefix", "", "'' in prod; dev_ for a test")
 dbutils.widgets.text("stages", "silver,ids,gold", "comma-separated: silver,ids,gold")
-dbutils.widgets.text("bootstrap_max", "0", "ids: lift the new-trial fuse to this many, this run only (a registry's first mint)")
+dbutils.widgets.text("bootstrap_registry", "", "ids: the registry whose first mint this run is (refused once it has trials)")
+dbutils.widgets.text("bootstrap_max", "0", "ids: that registry's new-trial fuse for its first mint")
 dbutils.widgets.text("steps_done", "day-one,build", "gold: the fills steps that have run over every record")
 S = dbutils.widgets.get("schema").strip() + "." + dbutils.widgets.get("table_prefix").strip()
 STAGES = [x.strip() for x in dbutils.widgets.get("stages").split(",") if x.strip()]
@@ -59,7 +60,8 @@ try:
     if "silver" in STAGES:
         out["silver"] = silver.run(spark, S, sources, LIB)
     if "ids" in STAGES:
-        out["ids"] = trial_ids.run(spark, S, RUN_ID, int(dbutils.widgets.get("bootstrap_max") or 0))
+        out["ids"] = trial_ids.run(spark, S, RUN_ID, dbutils.widgets.get("bootstrap_registry").strip(),
+                                   int(dbutils.widgets.get("bootstrap_max") or 0))
     if "gold" in STAGES:
         steps = [x.strip() for x in dbutils.widgets.get("steps_done").split(",") if x.strip()]
         out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, steps)
