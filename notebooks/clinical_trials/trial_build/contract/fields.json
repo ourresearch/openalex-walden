@@ -2,7 +2,7 @@
  "entity": "clinical-trials",
  "contract_version": "v1",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-10T17:30 CT",
+ "generated": "2026-12-10T17:35 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",

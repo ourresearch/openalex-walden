@@ -100,24 +100,48 @@ DEGREES = re.compile(r"[,\s]+((M\.?D\.?|Ph\.?D\.?|M\.?P\.?H\.?|M\.?S\.?|Dr\.?PH|
 # #3257 measures what it drops over all records and adds words that slip through.
 NOT_A_PERSON = re.compile(
     r"\b(study|studies|coordinator|director|clinical|trials?|medical|monitor|team|department|call|cent(?:er|re)|"
-    r"research|pharma(?:ceuticals?)?|inc|llc|ltd|gmbh|ag|s\.?a|corp(?:oration)?|company|group|information|"
+    r"research|pharm[a-z]*|inc|llc|ltd|gmbh|ag|s\.?a|a/s|corp(?:oration)?|company|group|information|"
     r"disclosure|transparency|sciences?|responsible|manager|support|office|sponsor|program(?:me)?|unit|"
     r"hospital|university|institute|foundation|laboratories|biotech|therapeutics|operations|development|"
-    r"affairs|contact|helpline|registry|investigator|chair)\b", re.I)
+    r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|"
+    # company names that appear as officials without being the sponsor's exact name (#3257's check over all of
+    # silver). Surnames that are also company names (Roche, Janssen, Lilly, Otsuka, Takeda, Merck, Bayer) are left
+    # out on purpose: real investigators carry them.
+    r"novartis|astrazeneca|boehringer|biogen|idec|alcon|sanofi|glaxosmithkline|gsk|pfizer|amgen|"
+    r"genentech|astellas|daiichi|eisai|allergan|abbvie|bristol-myers|squibb|medtronic)\b", re.I)
+# A role or degree after the person's name ("Irene Cantarero Carmona, Study chair", "HALIT EKICI, MEDICAL DOCTOR",
+# "marco ferrari, clinical director"): when everything after the first comma is these words, keep the name before it.
+ROLE_TAIL = re.compile(
+    r"^(?:\s*(?:medical|doctor|study|chair|chairman|chairperson|director|clinical|principal|investigator|"
+    r"co-?investigator|coordinator|professor|prof\.?|head|chief|physician|consultant|surgeon|lead|scientific|"
+    r"senior|associate|assistant|of|and|the|md|m\.d\.|phd|ph\.d\.|mph|msc|ms|bsc|mbbs|mbchb|pharmd|rn|frcp|frcs|"
+    r"facc|do|dds|dmd)[\s,.;/&-]*)+$", re.I)
+CJK_NAME = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}")
+
+
+def _looks_like_person(bare):
+    if not bare or re.search(r"[\d@&]", bare) or NOT_A_PERSON.search(bare):  # "R&D Cassiopea"
+        return False
+    if CJK_NAME.fullmatch(bare):
+        return True  # a Chinese, Japanese or Korean name, often written without spaces
+    words = re.findall(r"[^\W\d_]{2,}", bare)  # words of two letters or more
+    initials = re.findall(r"(?<![^\W\d_])[^\W\d_](?![^\W\d_])", bare)  # single letters, with or without a dot
+    return len(words) >= 2 or (len(words) == 1 and len(initials) >= 1)  # "Kuritzkes D" is a person
 
 
 def is_person_official(name, sponsor_names=()):
     """Keep an official in `investigators` only if the name is a person's (SCHEMA § 11): not empty, not
-    [Redacted], not an organization sponsor's name, no digits or @, at least two words, and no word from
-    NOT_A_PERSON once degrees are stripped."""
+    [Redacted], not an organization sponsor's name; then, once degrees are stripped, no digits or @, no word from
+    NOT_A_PERSON, and two words or a surname with an initial. A role or degree after the first comma is set aside
+    first. Measured by #3257 over all 541,038 official rows (10 Dec 2026)."""
     if not name or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
         return False
     bare = person_name(name)
-    if re.search(r"[\d@]", bare) or NOT_A_PERSON.search(bare):
-        return False
-    if re.fullmatch(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}", bare):
-        return True  # a Chinese, Japanese or Korean name, often written without spaces
-    return len(re.findall(r"[^\W\d_]{2,}|[^\W\d_]\.", bare)) >= 2
+    if "," in bare:
+        head, tail = bare.split(",", 1)
+        if ROLE_TAIL.match(tail.strip()):
+            bare = head.strip()
+    return _looks_like_person(bare)
 
 
 def match_key(registration_id, kind, raw_name, context=""):
