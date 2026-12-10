@@ -44,13 +44,23 @@ NOT_A_GRANT = ('A_registry_doi', 'A_registry_id', 'B_year_span_wrapped', 'B_year
 # A: a registry DOI or registry id (5011 + 8 digits). Caught when the number, A_STRIP made a space, upper case, A_WORDS taken out,
 # leaves no digit or under 4 characters (A_LEFT; A_WORDS leaves only A-Z and 0-9). 13039 is a registry DOI only as one: after
 # '.' or '10.' ('MCIN/AEI/10.13039', '.13039/5011...'), before a registry id ('13039/501100011033'), or the whole number. In a
-# real number it is not: 23K13039 (JSPS), MC_PC_13039 (MRC), HL-13039, 13039X10, 01/13039-5 (Neon review, 9 Dec).
-A_REGISTRY_DOI = r'(?<![A-Za-z0-9_])(1?0\s*)?[.,]\s*13039(?![0-9])|^\s*13039\s*$|(?<![A-Za-z0-9_])13039\s*[/.,]?\s*(5011|1000)'
+# real number it is not: 23K13039 (JSPS), MC_PC_13039 (MRC), HL-13039, 13039X10, 01/13039-5 (Neon review, 9 Dec), nor before
+# a 1000 that starts no 9-digit registry id (01/13039/1000; GPT review, 9 Dec).
+A_REGISTRY_DOI = r'(?<![A-Za-z0-9_])(1?0\s*)?[.,]\s*13039(?![0-9])|^\s*13039\s*$|(?<![A-Za-z0-9_])13039\s*[/.,]?\s*(5011|1000[0-9]{5}(?![0-9]))'
 A_REGISTRY_ID = r'(?<![0-9])5011[0-9]{8}(?![0-9])'
-# The registry id after 13039 goes too: one run of digits, or at most 12 digits split by spaces or commas ('501 100 011 033'), so
-# a grant number after it stays ('10.13039/501100011033, 123456').
-A_STRIP = (r'(?i)((https?://)?(dx\.)?(doi\.org/)?(10\s*[.,]?\s*)?(?<![A-Za-z0-9_])13039(?![0-9])'
-           r'([\s/.,]*([0-9]([\s,]*[0-9]){0,11}(?![0-9])|[0-9]+))?)|(?<![0-9])5011[0-9]{8}(?![0-9])')
+# A_STRIP takes 13039 only where A_REGISTRY_DOI reads it as one: after '10.' not after a digit ('AEI10.13039' goes, '2020.13039'
+# stays), after a '.' at a word's edge, before
+# a registry id ('13039/5011...'; glued or after a space, only a whole one: '130395011' stays), or the whole number. So a real number beside a
+# registry DOI stays ('10.13039/501100011033, HL-13039'). The id after it goes too. After a '/' or '.': a whole registry id
+# (A_ID: 5011 + 8 digits, 1000 + 5) and no more, else one run of digits or at most 12 digits split by spaces or single commas
+# ('501 100 011 033', '501,100,011,033'). After only spaces or commas, glued or none: only a whole registry id. So a grant number
+# after it stays ('10.13039/501100011033, 123456', '10.13039, 4321', '10.13039/100000001 12 345'; GPT review, 9 Dec).
+A_ID = r'(5011[0-9]{8}|1000[0-9]{5})(?![0-9])'
+A_STRIP = (r'(?i)((https?://)?(dx\.)?(doi\.org/)?'
+           r'((?<![0-9])1?0\s*[.,]\s*13039(?![0-9])|(?<![A-Za-z0-9_])[.,]\s*13039(?![0-9])|^\s*13039\s*$'
+           r'|(?<![A-Za-z0-9_])13039(?=\s*[/.,]\s*(5011|1000[0-9]{5}(?![0-9]))|\s*' + A_ID + r'))'
+           r'(\s*[/.][\s/.]*(' + A_ID + r'|[0-9]((,|\s+)?[0-9]){0,11}(?![0-9])|[0-9]+)|[\s,]*' + A_ID + r')?)'
+           r'|(?<![0-9])5011[0-9]{8}(?![0-9])')
 A_WORDS = (r'\b(MCIN|MICINN|MICIN|MICIU|MINECO|MCIU|MEC|MECD|MICIIN|MINCIENCIAS|AEI|FEDER|ERDF|UE|EU|NEXTGENERATIONEU|NEXT|'
            r'GENERATION|PRTR|FSE|ESF|DOI|HTTPS|HTTP|ORG|DX|AND|Y|E|UNION|EUROPEA|EUROPEAN|UNIÓN|FUNDING|FUNDED|BY|GRANT|ISCIII|CDTI|'
            r'FONDOS|FONDO|A|WAY|OF|MAKING|EUROPE|CROSSREF|FUNDER|ID|FUNDREF|REGISTRY)\b|[^A-Z0-9]')

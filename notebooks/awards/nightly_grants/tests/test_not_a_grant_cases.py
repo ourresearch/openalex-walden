@@ -73,6 +73,12 @@ def test_each_case_caught_by_its_sub_rule_or_kept():
                                     "01/13039-5", "#13039",
                                     # a grant number after a registry DOI and id is not eaten with it
                                     "10.13039/501100011033, 123456", "10.13039/100000001, 2012345", "10.13039/501100011033 1234567",
+                                    # nor one after a bare prefix or beside the DOI (GPT review, 9 Dec)
+                                    "10.13039, 4321", "10.13039/100000001, 12 345", "10.13039 390685813",
+                                    "10.13039/501100001659, 390685813", "10.13039/501100011033, HL-13039",
+                                    "10.13039/501100011033, 13039", "01/13039/1000",
+                                    "130395011", "10.13039, 50112345", "10.13039/100000001 12 345",
+                                    "10.13039/501100011033, 2020.13039",
                                     # a bare period: Cariplo's grant 2008-2015
                                     "2008-2015", "2019–2021"])
 def test_still_a_grant(number):
@@ -82,7 +88,15 @@ def test_still_a_grant(number):
 @pytest.mark.parametrize("number,rule", [("13039", "A_registry_doi"), (".13039/501100011033", "A_registry_doi"),
                                          ("MCIN/AEI/10.13039/5011000011033", "A_registry_doi"),   # an id typed 13 digits long
                                          ("MCIN/AEI/10.13039/501 100 011 033", "A_registry_doi"), ("13039/50110001103", "A_registry_doi"),
-                                         ("MCIN/ EI/ 0.13039/0115 00011033", "A_registry_doi"), ("GS501100001809", "A_registry_id")])
+                                         ("MCIN/ EI/ 0.13039/0115 00011033", "A_registry_doi"), ("GS501100001809", "A_registry_id"),
+                                         # the id after the DOI: split, after a space, a second DOI, cut short (GPT review, 9 Dec)
+                                         ("10.13039/501,100,011,033", "A_registry_doi"), ("10.13039 7 501100011033", "A_registry_doi"),
+                                         ("10.13039 501100011033", "A_registry_doi"), ("13039/100000001", "A_registry_doi"),
+                                         ("10.13039/501100011033,10.13039/ 501100011033", "A_registry_doi"),
+                                         ("MCIN/AEI/10.13039/MCIN/AEI/10.13039/501100011033", "A_registry_doi"),
+                                         ("10.13039501100011033", "A_registry_doi"), ("MCIN/AEI/ 10 13039 501100011033", "A_registry_doi"),
+                                         ("ID 10 13039 100019599", "A_registry_doi"), ("INCa- DGOSInserm_10.13039/501100006364", "A_registry_doi"), ("0.13039/501", "A_registry_doi"),
+                                         ("https://doi.org/10.13039/501100011033", "A_registry_doi")])
 def test_registry_dois_still_caught(number, rule):
     assert caught_by(number) == rule
 
