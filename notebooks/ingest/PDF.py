@@ -459,7 +459,13 @@ def _front_matter_url(column):
     # table of contents / preface. Such rows pass as shells (no extraction) and
     # do NOT attest OA. Keep byte-identical with the mirror in
     # CreateSuperLocations (pdf_url selection requires is_oa). Oxjob #757.
-    return expr(f"lower({column}) LIKE '%link.springer.com/content/pdf/bfm%'")
+    # Taylor & Francis's type=googlepdf book link redirects to the book's Google
+    # preview (preview.pdf: blurb, front matter and a first chapter, 15-74 pages):
+    # 30 of 30 sampled were previews, CC-licensed books included. Oxjob #1152.
+    return expr(
+        f"(lower({column}) LIKE '%link.springer.com/content/pdf/bfm%'"
+        f" OR lower({column}) LIKE '%api.taylorfrancis.com/content/books/%type=googlepdf%')"
+    )
 
 
 @dlt.view
