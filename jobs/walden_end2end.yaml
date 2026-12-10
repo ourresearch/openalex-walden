@@ -907,7 +907,8 @@ resources:
           notebook_task:
             notebook_path: notebooks/end2end/StageWorksFulltextForSync
             source: GIT
-            warehouse_id: 3996dc0a9b183ce3
+            # jobs-3xl: ~1.5-2 min on a big night (12-10: 9.85M texts; X-Large 4.9 min, as long as the publish + Optimize)
+            warehouse_id: dbe304ffcfe49bf9
         - task_key: Optimize_Works_Enriched
           timeout_seconds: 1500
           depends_on:
