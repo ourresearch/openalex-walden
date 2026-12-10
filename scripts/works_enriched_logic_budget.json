@@ -1,0 +1,96 @@
+{
+ "_about": "oxjob #2198 (Casey, 10 Dec 2026): CreateWorksEnriched is a simple combination of prebuilt data. Cells that still hold logic, today's counts, and where the logic moves; scripts/check_works_enriched_simple.py fails if a count goes up or an unlisted cell gains logic. Lower or delete an entry when its move lands.",
+ "cells": {
+  "-- oxjob #2314: referenced_works comes from the citations ta": {
+   "case": 1,
+   "move": "citations freshness check: with the citations step (#2314)"
+  },
+  "-- oxjob #1610: the rule as a Python SQL UDF (source of trut": {
+   "function_call": 1,
+   "function_definition": 2,
+   "move": "alternate titles: built in a step after Works_Base (#1610)"
+  },
+  "-- oxjob #1610: one row per Crossref record with at least on": {
+   "function_call": 1,
+   "lambda": 3,
+   "move": "alternate titles: built in a step after Works_Base (#1610)"
+  },
+  "-- oxjob #2590: the VernacularTitle of each PubMed record, f": {
+   "lambda": 2,
+   "move": "alternate titles: built in a step after Works_Base (#2590, #1610)"
+  },
+  "-- oxjob #1610: per work, from the Crossref record whose DOI": {
+   "function_call": 1,
+   "lambda": 1,
+   "move": "alternate titles: built in a step after Works_Base (#1610)"
+  },
+  "-- oxjob #2198: the ready joins, in one MERGE (Casey, 9 Dec ": {
+   "regex": 4,
+   "window": 1,
+   "case": 37,
+   "lambda": 6,
+   "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step"
+  },
+  "-- Calculate and MERGE the citations": {
+   "regex": 1,
+   "function_call": 1,
+   "lambda": 1,
+   "move": "cited_by_count / counts_by_year: a per-work table built right after Citations (#2314, #3168)"
+  },
+  "-- oxjob #1156 / #1444: byline names as the work prints them": {
+   "regex": 7,
+   "case": 8,
+   "lambda": 17,
+   "move": "byline names: into Authorships, so authorships arrive finished (#1156, #1444, #3125)"
+  },
+  "-- FWCI + cohort percentile (pub+3 within pub_year/subfield_": {
+   "regex": 1,
+   "function_call": 2,
+   "window": 7,
+   "case": 5,
+   "move": "FWCI and percentiles: a per-work table built after Citations (with cited_by_count)"
+  },
+  "-- oxjob #2075: the CRediT roles each author played, as the ": {
+   "regex": 3,
+   "window": 1,
+   "case": 13,
+   "lambda": 23,
+   "move": "contributor roles table: built in a step after Works_Base (#2075)"
+  },
+  "-- oxjob #2075: lay the roles onto the build's authorships. ": {
+   "lambda": 2,
+   "move": "roles onto authorships: into Authorships (#2075)"
+  },
+  "-- oxjob #1162, ruling D7 (16 Nov 2026), step 4: the confere": {
+   "regex": 63,
+   "function_call": 4,
+   "case": 10,
+   "move": "title abstract number: a step after Works_Base, or title cleanup at ingest with [text upstream] (#1162)"
+  },
+  "-------- Merge related_works + fulltext --------": {
+   "lambda": 1,
+   "move": "stays: join of work_related_works + work_fulltext (full text out is on record)"
+  },
+  "-- Per-run scratch (recreated every run, standard CoR-interm": {
+   "regex": 3,
+   "window": 1,
+   "case": 10,
+   "lambda": 4,
+   "move": "stays: the content hash is Works_Enriched's own job"
+  },
+  "-- oxjob #1709: stop here, before anything is stamped, when ": {
+   "function_call": 1,
+   "case": 1,
+   "move": "stays: the precision guard before stamping (#1709)"
+  },
+  "-- Maintain the persistent hash table (oxjob #679): updated_": {
+   "function_call": 1,
+   "case": 1,
+   "move": "stays: updated_date ownership (#679)"
+  },
+  "-- oxjob #1873: normally a no-op (bootstrapped once). If the": {
+   "function_call": 1,
+   "move": "stays: created_date bootstrap (#1873)"
+  }
+ }
+}
