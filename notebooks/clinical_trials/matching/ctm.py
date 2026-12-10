@@ -1,0 +1,212 @@
+"""Clinical trials matching (oxjob #3260): the job's helpers.
+
+Matches what a trial registration prints to OpenAlex entities: sponsors, collaborators and sites to institutions,
+officials to authors (authorship-shaped), grant numbers to awards, and the funders of those awards. Copied from Awards:
+`notebooks/awards/investigator_authors/` (people -> routes -> decide -> tripwires -> one MERGE) and Nightly Grants'
+recipient matcher (`nightly_grants/lib/award_recipient_orgs.py`: stored matcher answers, unique match, country guard).
+
+run_sql_file fills __KEY__ pins from the job's parameters and runs one statement at a time (split on a line holding
+only `;`); a pin left unfilled stops the run.
+
+Every object the served tables carry is shaped by the schema contract (contract_fields.json, a copy of #3244's
+contract/fields.json): `struct_type` and `struct_expr` read the children of a contract path and fail loudly when the
+contract names a field this job has no source for, so a schema change is a new copy of the contract plus, at most, one
+line in a SOURCES map below.
+"""
+import datetime as dt
+import json
+import re
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+CONTRACT = HERE / "contract_fields.json"
+
+# The job's parameters (YAML). prefix: every work table is <prefix><name>; out: the served tables are <out><type>;
+# source: the silver registrations table; types_on: the match types served (each its own switch, #3255 release design);
+# since_date: an incremental run re-matches only registrations updated on or after it (empty = all).
+NAMES = ("prefix", "out", "source", "run_date", "max_change", "types_on", "since_date")
+TYPES = ("institutions", "authorships", "awards", "funders")
+NF = "openalex.awards.award_investigator_"   # the awards job's name functions and profile name keys, shared on purpose
+
+
+def log(msg):
+    print(f"{dt.datetime.utcnow():%Y-%m-%d %H:%M:%S} UTC  {msg}", flush=True)
+
+
+def check_params(p):
+    for k in ("prefix", "out"):
+        assert re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+_", p[k]), f"{k} must be catalog.schema.name_: {p[k]}"
+    assert re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+", p["source"]), p["source"]
+    assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["run_date"]), p["run_date"]
+    assert 0 < float(p["max_change"]) <= 1, p["max_change"]
+    on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
+    assert all(t in TYPES for t in on), f"types_on: {on} (known: {TYPES})"
+    assert p["since_date"] == "" or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
+    return p
+
+
+def params(dbutils):
+    return check_params({k: dbutils.widgets.get(k).strip() for k in NAMES})
+
+
+# ---------- the contract: struct types and expressions from fields.json ----------
+SQL_TYPE = {"string": "STRING", "integer": "BIGINT", "number": "DOUBLE", "boolean": "BOOLEAN"}
+
+
+def contract_fields(path=CONTRACT):
+    return json.loads(Path(path).read_text(encoding="utf-8"))["fields"]
+
+
+def children(parent, fields=None):
+    """[(name, type)] of the direct children of a contract path, in contract order ("lead_sponsor.institution" ->
+    id, display_name, ror, ...; a list's items are "<path>[]")."""
+    fields = contract_fields() if fields is None else fields
+    pre, out = parent + ".", []
+    for f in fields:
+        rest = f["path"][len(pre):] if f["path"].startswith(pre) else None
+        if rest and "." not in rest and not rest.endswith("[]"):
+            out.append((rest, f["type"]))
+    assert out, f"the contract has no fields under {parent}"
+    return out
+
+
+def sql_type(path, typ, fields=None):
+    if typ in SQL_TYPE:
+        return SQL_TYPE[typ]
+    m = re.fullmatch(r"list<(\w+)>", typ)
+    if m and m.group(1) in SQL_TYPE:
+        return f"ARRAY<{SQL_TYPE[m.group(1)]}>"
+    if typ == "object":
+        return struct_type(path, fields)
+    if typ == "list<object>":
+        return f"ARRAY<{struct_type(path + '[]', fields)}>"
+    raise AssertionError(f"contract type {typ!r} at {path}: add it to ctm.sql_type")
+
+
+def struct_type(parent, fields=None):
+    """STRUCT<...> DDL for a contract object path."""
+    return "STRUCT<" + ", ".join(f"{n}: {sql_type(f'{parent}.{n}', t, fields)}" for n, t in children(parent, fields)) + ">"
+
+
+def struct_expr(parent, sources, alias, fields=None):
+    """named_struct(...) for a contract object path, each child from sources[name] (a SQL template with {a} for the
+    alias), cast to its contract type. A contract field with no source fails the run: add it to the SOURCES map."""
+    kids = children(parent, fields)
+    missing = [n for n, _ in kids if n not in sources]
+    assert not missing, f"contract fields under {parent} with no source in ctm: {missing}"
+    return "named_struct(" + ", ".join(
+        f"'{n}', CAST({sources[n].format(a=alias)} AS {sql_type(f'{parent}.{n}', t, fields)})" for n, t in kids) + ")"
+
+
+# Sources, one entry per contract field name. {a} is the joined entity table's alias.
+INSTITUTION = {   # openalex.institutions.institutions_api (id BIGINT)
+    "id": "concat('https://openalex.org/I', {a}.id)", "display_name": "{a}.display_name", "ror": "{a}.ror",
+    "country_code": "{a}.country_code", "type": "{a}.type", "lineage": "coalesce({a}.lineage, array())"}
+AUTHOR = {        # openalex.authors.openalex_authors (id BIGINT), as CreateWorkAuthorships builds a seat's author: observed
+    # ORCIDs primary first; type stays null (works type a seat only when the seat typer stated it, and officials who are
+    # organizations are dropped before matching)
+    "id": "concat('https://openalex.org/A', {a}.id)", "display_name": "{a}.display_name", "type": "CAST(NULL AS STRING)",
+    "orcid": "{a}.orcid",
+    "observed_orcids": "CASE WHEN {a}.orcid IS NULL THEN coalesce({a}.observed_orcids, array()) ELSE concat(array({a}.orcid), "
+                       "filter(coalesce({a}.observed_orcids, array()), x -> x <> {a}.orcid)) END"}
+AWARD = {         # openalex.awards.awards_api (id BIGINT), as works' awards[]
+    "id": "concat('https://openalex.org/G', {a}.id)", "display_name": "{a}.display_name",
+    "funder_award_id": "{a}.funder_award_id", "funder_id": "concat('https://openalex.org/F', {a}.funder_id)",
+    "funder_display_name": "{a}.funder.display_name"}
+FUNDER = {        # openalex.funders.funders_api (id BIGINT), as works' funders[]
+    "id": "concat('https://openalex.org/F', {a}.id)", "display_name": "{a}.display_name", "ror": "{a}.ids.ror"}
+
+# The contract paths each served table carries (the object shapes gold copies as they are)
+INSTITUTION_PATH = "lead_sponsor.institution"          # collaborators[].institution and sites[].institution are the same
+INV_AUTHOR_PATH = "investigators[].author"
+INV_INSTITUTIONS_PATH = "investigators[].institutions"
+INV_AFFILIATIONS_PATH = "investigators[].affiliations"
+AWARDS_PATH = "awards"
+FUNDERS_PATH = "funders"
+
+
+def contract_pins(fields=None):
+    """The struct pins every SQL file may use."""
+    for same in ("collaborators[].institution", "sites[].institution"):
+        assert children(same, fields) == children(INSTITUTION_PATH, fields), f"{same} differs from {INSTITUTION_PATH}"
+    return {
+        "INST_T": struct_type(INSTITUTION_PATH, fields),
+        "INST_X": struct_expr(INSTITUTION_PATH, INSTITUTION, "i", fields),
+        "AUTHOR_T": struct_type(INV_AUTHOR_PATH, fields),
+        "AUTHOR_X": struct_expr(INV_AUTHOR_PATH, AUTHOR, "au", fields),
+        "INVINST_T": struct_type(INV_INSTITUTIONS_PATH + "[]", fields),
+        "INVINST_X": struct_expr(INV_INSTITUTIONS_PATH + "[]", INSTITUTION, "i", fields),
+        "AFF_T": struct_type(INV_AFFILIATIONS_PATH + "[]", fields),
+        "AWARD_T": struct_type(AWARDS_PATH + "[]", fields),
+        "AWARD_X": struct_expr(AWARDS_PATH + "[]", AWARD, "aw", fields),
+        "FUNDER_T": struct_type(FUNDERS_PATH + "[]", fields),
+        "FUNDER_X": struct_expr(FUNDERS_PATH + "[]", FUNDER, "fu", fields),
+    }
+
+
+# ---------- institutions: reviewed wrong pairs and coded site names ----------
+EXCLUSION_COLUMNS = ["name", "institution_id", "reason", "evidence"]
+# A site name an industry sponsor codes or leaves generic: never matched, the printed name stays (SCHEMA § 3.4).
+# "1245.25.10043 Boehringer Ingelheim Investigational Site", "Novartis Investigative Site", "Research Site",
+# "Local Institution", "Site 0012", "For additional information regarding investigative sites ...".
+CODED_SITE_RE = (r"(?i)(^[0-9][0-9.\\-/ ]*[ ,]|investigat(ional|ive|or|ors)'?s? (site|center|centre)"
+                 r"|\\b(research|clinical|study|trial|local|medical) (site|institution)\\b|^site\\b"
+                 r"|\\bsite (no\\.?|number|#)? ?[0-9]|for additional information)")
+
+
+def sql_string(s):
+    return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def exclusions_sql(path=HERE / "institution_exclusions.csv"):
+    """institution_exclusions.csv: reviewed wrong (printed name, institution) pairs, each with a reason and evidence;
+    never changes the shared matcher. As a relation (name lower-cased, institution_id)."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        assert reader.fieldnames == EXCLUSION_COLUMNS, f"EXCLUSION_COLUMNS: {reader.fieldnames}"
+        rows, seen = [], set()
+        for r in reader:
+            key = (r["name"].strip().lower(), r["institution_id"].strip())
+            assert key[0] and key[1].isdigit() and key not in seen and r["reason"].strip() and r["evidence"].strip(), \
+                f"EXCLUSION_ROW_INVALID: {r}"
+            seen.add(key)
+            rows.append(f"({sql_string(key[0])}, {int(key[1])})")
+    if not rows:
+        return "SELECT CAST(NULL AS STRING) AS name, CAST(NULL AS BIGINT) AS institution_id WHERE false"
+    return "SELECT * FROM VALUES " + ", ".join(rows) + " AS ex(name, institution_id)"
+
+
+# ---------- running SQL files ----------
+def pins(p, fields=None):
+    on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
+    out = {"P": p["prefix"], "OUT": p["out"], "SRC": p["source"], "RUN": p["run_date"], "MAXCHG": p["max_change"],
+           "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
+    out.update({f"ON_{t.upper()}": "true" if t in on else "false" for t in TYPES})
+    out.update(contract_pins(fields))
+    out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'")})
+    return out
+
+
+def fill(text, pins):
+    for k, v in sorted(pins.items(), key=lambda kv: -len(kv[0])):   # longest first: __INST_T__ before __INST__
+        text = text.replace(f"__{k}__", str(v))
+    left = re.findall(r"__[A-Z0-9_]+__", "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("--")))
+    assert not left, f"unfilled {sorted(set(left))}"
+    return text
+
+
+def statements(text):
+    return [s.strip() for s in text.split("\n;\n") if s.strip()]
+
+
+def run_sql_file(spark, name, pins):
+    """Run every statement of sql/<name> with its pins filled; print up to 60 rows of those that return any."""
+    for stmt in statements(fill((HERE / "sql" / name).read_text(encoding="utf-8"), pins)):
+        t = time.time()
+        rows = spark.sql(stmt).take(60)
+        body = "\n".join(l for l in stmt.splitlines() if not l.lstrip().startswith("--")).lstrip()
+        log(f"{time.time() - t:.0f}s  {body[:90]!r}")
+        for row in rows:
+            print("   ", row.asDict(), flush=True)
