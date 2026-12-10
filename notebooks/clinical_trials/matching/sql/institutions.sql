@@ -49,11 +49,14 @@ WHERE a.answered_by IS NULL AND f.rank = 1 AND NOT f.form = 'facility'
 ;
 -- One decision per slot. Coded or generic site names (an industry sponsor's site code, "Research Site", "Local
 -- Institution") are never matched: the printed name stays (SCHEMA § 3.4). A form's answer counts when it names exactly one live institution, in the slot's country
--- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city.
+-- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city;
+-- a site's answer counts only within __SITE_MAX_KM__ km of the site (the registry's coordinates vs the institution's),
+-- when both are known (a same-named hospital in another city is the commonest wrong site match).
 -- The slot takes the answer of its most specific counting form; forms that name a different institution make it
 -- 'conflict' (held, printed name stays).
 CREATE OR REPLACE TABLE __P__org_decisions CLUSTER BY (registration_number) AS
-WITH ins AS (SELECT id, country_code, lower(trim(geo.city)) AS city FROM openalex.institutions.institutions_api),
+WITH ins AS (SELECT id, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
+  try_cast(geo.longitude AS DOUBLE) AS lon FROM openalex.institutions.institutions_api),
 sovereign AS (SELECT * FROM VALUES   -- territories and their states, as Nightly Grants' api_payload.sql guards recipients
   ('PR', 'US'), ('VI', 'US'), ('GU', 'US'), ('AS', 'US'), ('MP', 'US'), ('UM', 'US'), ('PW', 'US'), ('FM', 'US'), ('MH', 'US'),
   ('GF', 'FR'), ('GP', 'FR'), ('MQ', 'FR'), ('RE', 'FR'), ('YT', 'FR'), ('NC', 'FR'), ('PF', 'FR'), ('PM', 'FR'), ('BL', 'FR'),
@@ -75,7 +78,9 @@ a AS (
   FROM __P__org_forms f JOIN __P__string_answers x ON x.s = f.s
 ),
 g AS (
-  SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city
+  SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city,
+    2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.lat) / 2), 2)
+      + cos(radians(sl.lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.lon) / 2), 2))) AS km
   FROM a LEFT JOIN __P__org_slots sl ON a.role <> 'investigator' AND sl.registry = a.registry
     AND sl.registration_number = a.registration_number AND sl.role = a.role AND sl.position = a.position
   LEFT JOIN ins i ON i.id = a.iid
@@ -85,6 +90,7 @@ c AS (
     g.iid IS NOT NULL AND g.live
     AND (g.slot_cc IS NULL OR g.inst_cc IS NULL OR coalesce(si.state, g.inst_cc) = coalesce(ss.state, g.slot_cc))
     AND (g.form <> 'facility' OR (g.slot_city IS NOT NULL AND g.inst_city = g.slot_city))
+    AND (g.role <> 'site' OR g.km IS NULL OR g.km <= __SITE_MAX_KM__)
     AND ex.name IS NULL AS counts
   FROM g LEFT JOIN sovereign si ON si.territory = g.inst_cc LEFT JOIN sovereign ss ON ss.territory = g.slot_cc
   LEFT JOIN ex ON ex.name = lower(trim(g.s)) AND ex.institution_id = g.iid
