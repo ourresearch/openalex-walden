@@ -2,7 +2,7 @@
  "entity": "clinical-trials",
  "contract_version": "v1",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-10T16:46 CT",
+ "generated": "2026-12-10T17:18 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -207,7 +207,7 @@
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "keys: nct, eudract, ctis, isrctn, chictr, anzctr, drks, ctri, jrct, umin, irct, ntr, pactr, rebec, cris, tctr, utn; filter ids.nct etc. CTIS numbers keep their suffix (2020-001113-21-00)",
+   "note": "keys: nct, eudract, ctis, isrctn, chictr, anzctr, drks, ctri, jrct, umin, irct, ntr (NTR and NL numbers), omon (NL-OMON), pactr, rebec, cris, tctr, slctr, repec, lbctr, itmctr, rpcec, japic (JapicCTI), jma (JMACCT), chinadrugtrials (CDE's CTR numbers), utn; filter ids.nct etc. CTIS numbers keep their suffix (2020-001113-21-00)",
    "ctgov_path": "identificationModule.secondaryIdInfos[].id (by pattern)"
   },
   {
@@ -4026,7 +4026,7 @@
    "twin": "works.funders",
    "note": "only from explicit funding statements and matched awards",
    "order": "by id",
-   "ctgov_path": "matched awards' funders and their ancestors"
+   "ctgov_path": "matched awards' funders; NIH grant numbers' institutes (one per explicit statement)"
   },
   {
    "path": "funders[].id",

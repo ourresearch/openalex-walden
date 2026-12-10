@@ -1,7 +1,7 @@
 """The clinical-trials Elasticsearch index, generated from the schema contract (oxjob #3261).
 
-The contract is `fields.json` beside this file, a pinned copy of oxjob #3244's
-working/clinical-trials-schema/contract/fields.json. Jason checks the schema before launch and may change it, so the
+The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from
+(`fields.json` beside this file until that copy reaches main). Jason checks the schema before launch and may change it, so the
 mapping is never hand-written: change the contract, copy it here, regenerate, rebuild (615K docs, minutes).
 
 Rules (each one a line below, so a review reads them in one place):
@@ -32,7 +32,10 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FIELDS_PATH = os.path.join(HERE, "fields.json")
+# One contract in the repo: the copy gold is built from (#3257 vendors it), so the index, the sync's contract check and
+# gold's contract_sha256 always name the same file. index/fields.json is only the fallback until that copy is on main.
+GOLD_FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
+FIELDS_PATH = GOLD_FIELDS_PATH if os.path.exists(GOLD_FIELDS_PATH) else os.path.join(HERE, "fields.json")
 
 LOWER = {"type": "keyword", "normalizer": "lower", "ignore_above": 1024}
 KEYWORD_LOWER = {"type": "keyword", "ignore_above": 1024, "fields": {"lower": LOWER}}
