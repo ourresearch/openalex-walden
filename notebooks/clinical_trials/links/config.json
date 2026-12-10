@@ -1,4 +1,4 @@
 {
-  "served_types": [],
-  "why": "A link type is served only after its held-out bar passes (oxjob #3259 EXPLORE.md); each flip lands in its own commit with the measured precision in the message."
+  "served": [],
+  "why": "Pathways served, as 'link_type|held_by|decided_by'. A pathway is listed only after its held-out precision bar passes (oxjob #3259 EXPLORE.md): each addition is its own commit, with the measured precision and interval in the message. A new rule or model question version is a new pathway and is not served until measured."
 }
