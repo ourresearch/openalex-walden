@@ -1,0 +1,68 @@
+resources:
+  jobs:
+    Clinical_Trials_Matching:
+      name: Clinical Trials Matching
+      tags: {area: clinical_trials, stage: detail}
+      description: |
+        Clinical trials (oxjob #3260): matches what each registration prints to OpenAlex entities and serves four tables
+        that the clinical trials gold build reads (one row per processed slot, keyed by registry, registration number and
+        position): <out>institutions (lead sponsor, collaborators, sites -> institutions, through the affiliation matcher's
+        stored answers), <out>authorships (officials -> authors, and their affiliations -> institutions), <out>awards
+        (grant numbers -> awards) and <out>funders (each matched award's funder, and the NIH institute an NIH number names).
+        Steps (notebooks/clinical_trials/matching/): inputs (this run's registrations and printed slots from silver) ->
+        institutions -> awards (and funders) -> authors -> publish (the served rows, shaped by contract_fields.json) ->
+        merge (tripwires, then one MERGE per table). A failed run leaves the served tables as they were.
+        Full run: since_date empty. Incremental (the Nightly Clinical Trials task): since_date = the last run's date.
+      schedule:
+        quartz_cron_expression: "0 0 23 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED   # run by hand until the match types pass their bars
+      timeout_seconds: 7200
+      max_concurrent_runs: 1
+      queue:
+        enabled: true
+      parameters:
+        # every working table is <prefix><name>; the served tables are <out><type>
+        - name: prefix
+          default: openalex.clinical_trials.matching_
+        - name: out
+          default: openalex.clinical_trials.trial_
+        - name: source
+          default: openalex.clinical_trials.registrations
+        - name: run_date
+          default: "{{job.start_time.iso_date}}"
+        # the largest share of served rows a full run may add, remove or change; 1.0 for the first run
+        - name: max_change
+          default: "0.05"
+        # match types served; a type left out keeps its statuses and serves null objects (its bar not yet passed)
+        - name: types_on
+          default: ""
+        # empty: a full run; a date: only registrations updated on or after it
+        - name: since_date
+          default: ""
+      tasks:
+        - task_key: match
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/matching/RunSql
+            base_parameters:
+              sql: inputs.sql,institutions.sql,awards.sql,authors.sql
+            source: GIT
+          environment_key: Default
+        - task_key: publish
+          depends_on:
+            - task_key: match
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/matching/RunSql
+            base_parameters:
+              sql: publish.sql,merge.sql
+            source: GIT
+          environment_key: Default
+      environments:
+        - environment_key: Default
+          spec:
+            client: "3"
+      performance_target: STANDARD
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main

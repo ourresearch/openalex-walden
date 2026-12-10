@@ -10,12 +10,18 @@
 -- Two routes naming different authors: held (route_conflict). One author named for two officials of a trial: held.
 --
 -- People: a printed name cleaned of degrees and titles. ClinicalTrials.gov prints "First M Last, MD, PhD" (dots, stray
--- commas: "Glenn Jaffe,, MD"); a few print "Last, First". Organisations and roles printed as officials are skipped.
+-- commas: "Glenn Jaffe,, MD"); a few print "Last, First" (read so only when the part before the comma is one word). Organisations and roles printed as officials are skipped.
 CREATE OR REPLACE TABLE __P__people CLUSTER BY (registration_number) AS
-WITH o AS (
-  SELECT s.*, coalesce(r.start_year, r.registration_year) AS y0,
+WITH orgs AS (   -- an official printed as the sponsor or a collaborator (an organisation, not a person; a person sponsor stays)
+  SELECT DISTINCT registry, registration_number, lower(raw_name) AS nm FROM __P__org_slots
+  WHERE role <> 'site' AND coalesce(class, '') <> 'INDIV' AND raw_name IS NOT NULL
+),
+o AS (
+  SELECT s.*, coalesce(r.start_year, r.registration_year) AS y0, og.nm IS NOT NULL AS is_org,
     transform(split(regexp_replace(coalesce(s.raw_author_name, ''), '[.]', ''), ','), x -> trim(x)) AS parts
   FROM __P__official_slots s JOIN __P__regs r USING (registry, registration_number)
+  LEFT JOIN orgs og ON og.registry = s.registry AND og.registration_number = s.registration_number
+    AND og.nm = lower(trim(s.raw_author_name))
 ),
 d AS (  -- a part after the first comma made only of degrees, honours or credentials (MD, PhD, MPH, FRCPC, RN...)
   SELECT o.*, filter(slice(parts, 2, greatest(size(parts) - 1, 1)), x -> x <> '' AND size(filter(split(x, '[ /&]+'), t -> t <> ''
@@ -24,13 +30,13 @@ d AS (  -- a part after the first comma made only of degrees, honours or credent
 ),
 n AS (
   SELECT d.*,
-    regexp_replace(get(parts, 0), '(?i)([ ]+(__DEGREES_RE__))+$', '') AS p0
+    regexp_replace(get(parts, 0), '([ ]+(__DEGREES_RE__))+$', '') AS p0
   FROM d
 ),
 k AS (
   SELECT n.*,
-    CASE WHEN size(name_rest) >= 1 AND size(split(p0, ' ')) <= 2 THEN p0 ELSE element_at(split(p0, ' +'), -1) END AS family_name,
-    CASE WHEN size(name_rest) >= 1 AND size(split(p0, ' ')) <= 2 THEN get(name_rest, 0)
+    CASE WHEN size(name_rest) >= 1 AND size(split(trim(p0), ' +')) = 1 THEN p0 ELSE element_at(split(p0, ' +'), -1) END AS family_name,
+    CASE WHEN size(name_rest) >= 1 AND size(split(trim(p0), ' +')) = 1 THEN get(name_rest, 0)
          ELSE array_join(slice(split(p0, ' +'), 1, greatest(size(split(p0, ' +')) - 1, 1)), ' ') END AS given_raw
   FROM n
 )
@@ -39,7 +45,7 @@ SELECT registry, registration_number, position, raw_author_name, role, affiliati
   __NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END) AS gt,
   __NF__name_tokens(family_name) AS ft, __NF__family_keys(family_name) AS fam_keys,
   get(__NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END), 0) AS given_key,
-  raw_author_name RLIKE '__NOT_A_PERSON_RE__' AS not_a_person,
+  is_org OR raw_author_name RLIKE '__NOT_A_PERSON_RE__' AS not_a_person,
   y0 - 3 AS lo, y0 + 5 AS hi
 FROM k
 ;
