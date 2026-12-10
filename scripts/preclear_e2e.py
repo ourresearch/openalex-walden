@@ -15,6 +15,9 @@ curation decline gates off. So name every planned change on the same command lin
     --max-loss works=N,abstracts=N,...   losses (each check's line is 2M works; citations 5%; curations 10 rows)
     --max-deleted N   works that may disappear (TrackDeletedWorks / delete_works); also names works=N on the
                       night's guardrails_override row (filed or raised in place for you)
+    --add-deleted N   your change's deletions (x1.2), added to the deleted_works row's cap inside the UPDATE itself (a new
+                      row starts at N); the night's works_total loss rises to at least the new cap. Prefer it to
+                      --raise --max-deleted, for the same reason as --add (#2871, 10 Dec 2026)
     --current-run     a repair of the run in progress: the row stays open until the next run starts
 
 Loss names (short or full): works (works_total), abstracts (both abstract checks), abstracts_any, abstracts_ii,
@@ -35,6 +38,7 @@ oversized feed; those have their own flags.
         --max-deleted 7.5M --max-loss abstracts=7M,affiliations=3M,institutions=3M --reason ... --by casey
     scripts/preclear_e2e.py --raise --max-changed 34M --max-loss abstracts=7.2M --reason "+ #1528 ..." --by jason
     scripts/preclear_e2e.py --raise --add 528K --reason "+ #952 ..." --by jason   # adds to whatever the row holds now
+    scripts/preclear_e2e.py --flags deleted_works_guard_override --add-deleted 21K --reason "+ #3117 ..." --by jason
     scripts/preclear_e2e.py --current-run --raise --max-loss works=2.5M --reason ... --by ...  # this morning's repair
     scripts/preclear_e2e.py --night 2026-09-24 --max-changed ... --reason ... --by ...  # CT evening date of a later run
     scripts/preclear_e2e.py --list                                     # rows whose window has not ended
@@ -42,10 +46,15 @@ oversized feed; those have their own flags.
     scripts/preclear_e2e.py --cancel --all                             # end every open window, every night
     add --dry-run to print the SQL instead of running it
 
+On a machine with ~/plexus/logs (desk), every write appends one line to ~/plexus/logs/preclear_writes.jsonl: the flag,
+the night, opened or raised, the oxjob, the stamp its reason segment carries, and the cap after (#2871: who filed what,
+exactly, instead of guessing from times).
+
 Needs the `databricks` CLI authenticated on this machine. Warehouse: $DATABRICKS_SQL_WAREHOUSE_ID
 or the serverless default.
 """
 import argparse
+import fcntl
 import json
 import os
 import re
@@ -169,6 +178,31 @@ def show_map(m):
     return ", ".join(f"{k} {v:,}" for k, v in sorted(m.items())) if m else "no loss named"
 
 
+WRITES_LOG = os.path.expanduser("~/plexus/logs/preclear_writes.jsonl")
+
+
+def log_write(a, flag, kind, start, created, stamp, cap_after):
+    """One line per write, for the readers that must know which job filed what (oxjob #2871: the pre-flight gate decides
+    #1642's own margin from it). Only where ~/plexus/logs exists (desk); a failure to log never fails the pre-clear."""
+    if a.dry_run or not os.path.isdir(os.path.dirname(WRITES_LOG)):
+        return
+    rec = {"at": datetime.now(CT).isoformat(timespec="seconds"), "stamp": stamp, "flag": flag, "kind": kind,
+           "night": (start - timedelta(days=1)).date().isoformat(), "run_start": start.isoformat(),
+           "row_created_at": created, "job": job_of(a), "by": a.by, "cap_after": cap_after,
+           "add": a.add if flag == "guardrails_override" else a.add_deleted if flag == "deleted_works_guard_override" else None,
+           "reason": (a.reason or "")[:300]}
+    try:
+        with open(WRITES_LOG, "a") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            f.write(json.dumps(rec) + "\n")
+    except OSError as e:
+        print(f"NOTE: could not log the write to {WRITES_LOG}: {e}")
+
+
+def job_of(a):
+    return a.job or next(iter(re.findall(r"#(\d+)", a.reason or "")), None)
+
+
 def checkout_fence(a):
     """One agent session per oxjob (oxjob #2407). On a machine where agent sessions hold oxjob checkouts
     (~/plexus/scripts/checkout.py), refuse a write unless this session holds the checkout of the job the change belongs
@@ -191,8 +225,7 @@ def outside_review_gate(a):
         return
     sys.path.insert(0, here)
     import review_gate
-    job = a.job or next(iter(re.findall(r"#(\d+)", a.reason or "")), None)
-    refusal = review_gate.gate("preclear", job, a.review_note)
+    refusal = review_gate.gate("preclear", job_of(a), a.review_note)
     if refusal:
         sys.exit(refusal)
 
@@ -213,6 +246,9 @@ def main():
                     help="guardrails_override: add N stamps to the row's cap in the UPDATE itself (no stale base); a new row "
                          "starts at the 7.5M line + N. Instead of --max-changed")
     ap.add_argument("--max-deleted", type=count, help="deleted_works_guard_override: works that may disappear; also names works=N")
+    ap.add_argument("--add-deleted", type=count,
+                    help="deleted_works_guard_override: add N deletions to the row's cap in the UPDATE itself (no stale base); "
+                         "a new row starts at N; works_total rises to at least the new cap. Instead of --max-deleted")
     ap.add_argument("--max-loss", type=losses, default={}, help="guardrails_override: losses by name, e.g. works=4.3M,abstracts=6M")
     ap.add_argument("--raise", dest="raise_", action="store_true",
                     help="raise the run's existing row in place to these totals, or file it if there is none "
@@ -307,10 +343,22 @@ def main():
         sys.exit("--max-loss names Guardrails' and the curation gates' losses, which ride guardrails_override; add it to --flags")
     if a.max_deleted is not None and "deleted_works_guard_override" not in flags:
         sys.exit("--max-deleted caps deleted_works_guard_override; add it to --flags")
+    # 9 Dec 2026 (#2871): --max-deleted is a total, so a rider's raise that lands between a reader's read and its write is
+    # lost (the 19 Nov stamps loss, on the deletions row). --add-deleted does the sum in the UPDATE, like --add.
+    if a.add_deleted is not None and a.max_deleted is not None:
+        sys.exit("--add-deleted and --max-deleted both set the deletions cap; give one (--add-deleted for a raise)")
+    if a.add_deleted is not None and "deleted_works_guard_override" not in flags:
+        sys.exit("--add-deleted raises deleted_works_guard_override's cap; add it to --flags")
+    if a.add_deleted is not None:
+        a.raise_ = True    # raise-or-file, as --add
 
     loss = dict(a.max_loss)
     implicit = set()          # flags this command files or raises on its own (raise-or-file, never refused)
-    works_from_deletions = False
+    works_from_deletions = a.add_deleted is not None   # works_total is set from the row's cap after the add, below
+    deleted_total = a.max_deleted
+    if a.add_deleted is not None and "guardrails_override" not in flags:
+        flags.insert(0, "guardrails_override")
+        implicit.add("guardrails_override")
     if a.max_deleted is not None:
         # Works deleted are works_total lost: the same number, named once, on the night's guardrails_override row too
         # (a deletion-only row would pass the deletion guard and then fail Guardrails' works-count check).
@@ -389,6 +437,8 @@ def main():
                              f"{show_map({k: int(old_loss[k]) for k in low})}; add yours to the row's numbers (--lower only "
                              "if a change was pulled out)")
         plan.append((f, existing[0] if existing else None))
+    if a.add_deleted is not None:
+        plan.sort(key=lambda p: p[0] != "deleted_works_guard_override")   # its new cap names works_total below
 
     for f, row in plan:
         row_loss = loss if f == "guardrails_override" else {}
@@ -397,33 +447,47 @@ def main():
             old_loss = json.loads(old_loss_json) if old_loss_json else {}
             new_loss = dict(old_loss)
             new_loss.update(row_loss)
-            if works_from_deletions and f == "guardrails_override":
+            if works_from_deletions and f == "guardrails_override" and deleted_total is not None:
                 # derived from --max-deleted (the night's deletions): never lower a works_total someone named for more
-                new_loss["works_total"] = max(int(old_loss.get("works_total", 0)), a.max_deleted)
+                new_loss["works_total"] = max(int(old_loss.get("works_total", 0)), deleted_total)
             sets = [f"max_loss = {map_sql(new_loss)}",
                     f"reason = concat(reason, {q(f' | RAISED {stamp} by {a.by}: {a.reason}')})"]
             if caps.get(f) is not None:
                 sets.insert(0, f"max_changed = {caps[f]}")
             elif f == "guardrails_override" and a.add is not None:
                 sets.insert(0, f"max_changed = coalesce(max_changed, {STAMPS_LINE}) + {a.add}")
+            elif f == "deleted_works_guard_override" and a.add_deleted is not None:
+                sets.insert(0, f"max_changed = max_changed + {a.add_deleted}")   # a NULL (uncapped) row stays uncapped
             write(f"UPDATE {TABLE} SET {', '.join(sets)} WHERE flag = {q(f)} AND created_at = TIMESTAMP '{created}'")
-            if f == "guardrails_override" and a.add is not None and not a.dry_run:
+            added = {"guardrails_override": a.add, "deleted_works_guard_override": a.add_deleted}.get(f)
+            if added is not None and not a.dry_run:
                 _, now_row = sql(f"SELECT max_changed FROM {TABLE} WHERE flag = {q(f)} AND created_at = TIMESTAMP '{created}'", wh)
-                print(f"raised {f} in place (row of {created} UTC): max_changed +{a.add:,} -> {int(now_row[0][0]):,}; "
-                      f"losses {show_map(new_loss)}")
+                after = int(now_row[0][0]) if now_row and now_row[0][0] is not None else None
+                if f == "deleted_works_guard_override":
+                    deleted_total = after
+                print(f"raised {f} in place (row of {created} UTC): max_changed +{added:,} -> "
+                      f"{f'{after:,}' if after is not None else 'NULL (uncapped)'}"
+                      + (f"; losses {show_map(new_loss)}" if f == "guardrails_override" else ""))
+                log_write(a, f, "raised", start, created, stamp, after)
                 continue
-            print(f"raised {f} in place (row of {created} UTC): max_changed {old_changed} -> "
-                  f"{caps.get(f) if caps.get(f) is not None else old_changed}; losses {show_map(new_loss)}")
+            after = caps.get(f) if caps.get(f) is not None else old_changed
+            print(f"raised {f} in place (row of {created} UTC): max_changed {old_changed} -> {after}; losses {show_map(new_loss)}")
+            log_write(a, f, "raised", start, created, stamp, int(after) if after is not None else None)
             continue
         cap = caps.get(f)
         if f == "guardrails_override" and cap is None:
             cap = STAMPS_LINE + (a.add or 0)     # a row names stamps explicitly; at the line it raises nothing (never NULL = uncapped)
+        if f == "deleted_works_guard_override" and a.add_deleted is not None:
+            cap = deleted_total = a.add_deleted
+        if f == "guardrails_override" and works_from_deletions and deleted_total is not None:
+            row_loss = dict(row_loss, works_total=max(int(row_loss.get("works_total", 0)), deleted_total))
         write(f"INSERT INTO {TABLE} (valid_from, valid_until, flag, reason, requested_by, created_at, max_changed, max_loss) "
               f"VALUES (TIMESTAMP '{start:%Y-%m-%d %H:%M:%S}', TIMESTAMP '{until:%Y-%m-%d %H:%M:%S}', {q(f)}, {q(a.reason)}, "
               f"{q(a.by)}, current_timestamp(), {cap if cap is not None else 'NULL'}, {map_sql(row_loss)})")
         named = f"stamps {cap:,}; {show_map(row_loss)}" if f == "guardrails_override" else (
             f"{cap:,} deletions" if cap is not None else "on")
         print(f"pre-cleared {f} ({named})")
+        log_write(a, f, "opened", start, None, stamp, cap)
 
     print(f"for the End 2 End run starting {start:%Y-%m-%d %H:%M} UTC ({start.astimezone(CT):%Y-%m-%d %H:%M} CT); "
           f"window {start:%H:%M} UTC to {until:%Y-%m-%d %H:%M} UTC"
