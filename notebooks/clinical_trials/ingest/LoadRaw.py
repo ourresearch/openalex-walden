@@ -38,8 +38,9 @@ HERE = os.getcwd()
 sys.path.insert(0, os.path.join(HERE, "lib"))
 import load_rules as lr
 
-for stmt in open(os.path.join(HERE, "sql", "DDL.sql")).read().replace("{S}", S).split(";"):
-    if "CREATE" in stmt:
+ddl = "\n".join(line for line in open(os.path.join(HERE, "sql", "DDL.sql")) if not line.lstrip().startswith("--"))
+for stmt in ddl.replace("{S}", S).split(";"):
+    if stmt.strip():
         spark.sql(stmt)
 sources = [r for r in lr.read_sources(os.path.join(HERE, "sources.csv")) if r["enabled"] and (not ONLY or r["registry"] in ONLY)]
 print("sources:", [r["registry"] for r in sources], "->", RAW)
