@@ -22,6 +22,13 @@ no per-scheme code. Three rules, all for FWF (funder 4320321181) only:
 3. 00 TWINS. FWF registered 14 grant DOIs without the 00 its API carries (10.55776/fg37 beside FG3700). registry_twin.doi_twins
    pairs them: FWF's own record also offers, as a T side, the DOI of each named id that maps to it (twin_sides).
 
+4. THE DOI AS AN ALTERNATE ID (DOI-ID-CARD option B, 10 Dec). FWF asks to be cited by its grant DOI (guide line 3: "We consider
+   the DOIs for our awards also as our award ids"). FWF's own record lists its DOI as alternate_funder_award_ids
+   (10.55776/P36672 beside the shown P36672, as FWF's Crossref deposit pairs them and as the 31 other grant-DOI funders keep the
+   number as the main id), so the API's funder_award_id filter finds it by either. Only when the DOI is exactly 10.55776/<the
+   shown number>, and only when no other served award shows that DOI as its number or DOI or in another alternate list (the
+   10.55776/F65 placeholders, #3124): a lookup finds one award. Config fwf_ids.doi_alternate, with the top-level alternate_ids.
+
 Off unless config fwf_ids (e.g. {"aliases_on": []}); with it absent every statement renders as before.
 Every pattern is anchored and the only many-place rewrite is translate(), so the same SQL runs on Spark and in DuckDB (tests).
 """
@@ -163,3 +170,36 @@ def twin_sides(c, r):
     ids = ','.join(f"({_lit('10.55776/' + w.lower())},{_lit(g)})" for w, g in rules(c).ids)
     return f"""
       UNION SELECT DISTINCT 'T',o.stable_id,i.doi FROM {r}fwf_own o JOIN (VALUES {ids}) AS i(doi,grant_id) ON i.grant_id=o.fid"""
+
+
+DOI_PREFIX = '10.55776/'
+
+
+def alternate_ids(c, others=()):
+    """Rule 4: [the list] of (id, alternate_funder_award_ids) for FWF's own records, or [] when off. `others`: tonight's other
+    alternate lists (nih_fold.alternate_ids_relation): a DOI must not collide with their values, and an award on one of them is
+    held (ALTERNATE_IDS_ONE_LIST would stop the run). Gate FWF_ALTERNATE_IDS_SHAPE; counts fwf_alternate_ids_records and
+    fwf_alternate_ids_held (a DOI another award also answers to, or an award listed already)."""
+    import nih_fold
+    from stable_award_ids import norm_doi_sql
+    if not (nih_fold.alternate_ids_on(c) and on(c) and (c.config.get('fwf_ids') or {}).get('doi_alternate')):
+        return []
+    r, col = c.r, nih_fold.ALTERNATE_IDS
+    keys = " UNION ALL ".join([f"SELECT id,lower(trim(funder_award_id)) k FROM {r}awards_candidate",
+                               f"SELECT id,{norm_doi_sql('doi')} k FROM {r}awards_candidate"]
+                              + [f"SELECT l.id,lower(trim(e)) k FROM {x} l LATERAL VIEW explode(l.{col}) t AS e" for x in others])
+    c.artifact('fwf_doi_own', f"""SELECT a.id,trim(a.funder_award_id) n,{norm_doi_sql('a.doi')} d FROM {r}awards_candidate a
+      JOIN (SELECT DISTINCT stable_id FROM {r}fwf_own) o ON o.stable_id=a.id
+      WHERE a.funder_id={FWF} AND {norm_doi_sql('a.doi')}='{DOI_PREFIX}'||lower(trim(a.funder_award_id))""")
+    listed = "".join(f" UNION SELECT o.id,o.d FROM {r}fwf_doi_own o JOIN {x} l ON l.id=o.id" for x in others)   # one list per award
+    c.artifact('fwf_doi_held', f"""SELECT DISTINCT o.id,o.d FROM {r}fwf_doi_own o JOIN ({keys}) k ON k.k=o.d AND k.id<>o.id{listed}""")
+    c.artifact('fwf_alternate_ids', f"""SELECT o.id,array('{DOI_PREFIX}'||o.n) {col} FROM {r}fwf_doi_own o
+      LEFT ANTI JOIN {r}fwf_doi_held h ON h.id=o.id""")
+    # by construction today; stops a later edit that lists another record, another value, or the shown number
+    c.zero('FWF_ALTERNATE_IDS_SHAPE', f"""SELECT l.id FROM {r}fwf_alternate_ids l LEFT JOIN {r}awards_candidate a ON a.id=l.id
+      LEFT JOIN (SELECT DISTINCT stable_id FROM {r}fwf_own) o ON o.stable_id=l.id
+      WHERE o.stable_id IS NULL OR a.funder_id IS NULL OR a.funder_id<>{FWF} OR size(l.{col})<>1
+        OR l.{col}[0]<>'{DOI_PREFIX}'||trim(a.funder_award_id) OR lower(l.{col}[0])<>{norm_doi_sql('a.doi')}""")
+    c.count('fwf_alternate_ids_records', r + 'fwf_alternate_ids')
+    c.count('fwf_alternate_ids_held', r + 'fwf_doi_held')
+    return [r + 'fwf_alternate_ids']

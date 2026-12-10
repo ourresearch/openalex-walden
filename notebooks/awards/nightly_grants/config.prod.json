@@ -85,7 +85,8 @@
     "not_a_grant": "all"
   },
   "fwf_ids": {
-    "aliases_on": ["DK"]
+    "aliases_on": ["DK"],
+    "doi_alternate": true
   },
   "alternate_ids": true,
   "award_proposals": true,

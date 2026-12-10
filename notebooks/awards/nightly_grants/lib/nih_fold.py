@@ -176,8 +176,10 @@ def alternate_ids_relation(c):
     (built in project()) and the records funder_twin copies retired into (built here: funder_twin.alternate_ids). An award on two
     lists would be served twice, so ALTERNATE_IDS_ONE_LIST stops the run instead."""
     import funder_twin
+    import fwf_ids
     lists = [c.r + "nih_alternate_ids"] if getattr(c, "nih", False) and alternate_ids_on(c) else []
     lists += funder_twin.alternate_ids(c)
+    lists += fwf_ids.alternate_ids(c, others=tuple(lists))   # FWF's own records: their grant DOI (fwf_ids rule 4)
     if len(lists) < 2:
         return lists[0] if lists else EMPTY_ALTERNATE_IDS
     union = " UNION ALL ".join(f"SELECT id,{ALTERNATE_IDS} FROM {x}" for x in lists)
