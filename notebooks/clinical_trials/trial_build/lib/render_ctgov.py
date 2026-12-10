@@ -103,8 +103,8 @@ NOT_A_PERSON = re.compile(
     r"research|pharm(?!d\b|acist|acolog|acy|acies)[a-z]*|inc|llc|ltd|gmbh|ag|s\.?a|a/s|corp(?:oration)?|company|group|information|"
     r"disclosure|transparency|sciences?|responsible|manager|support|office|sponsor|program(?:me)?|unit|"
     r"hospital|university|institute|foundation|laboratories|biotech|therapeutics|operations|development|"
-    r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|leader|president|vice|"
-    r"advis[eo]r|analyst|brand|planning|professor|college|"
+    r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|president|vice|"
+    r"advis[eo]r|analyst|project|planning|college|clinic|"
     # company names that appear as officials without being the sponsor's exact name (#3257's check over all of
     # silver). Surnames that are also company names (Roche, Janssen, Lilly, Otsuka, Takeda, Merck, Bayer) are left
     # out on purpose: real investigators carry them.
@@ -119,6 +119,12 @@ ROLE_WORD = re.compile(
     r"mbbs|mbchb|rn|frcp|frcs|facc|do|dds|dmd)\.?", re.I)
 DEGREE_TOKEN = re.compile(r"(?:[A-Z][A-Z.&]{1,9}|Ph\.?D\.?|Pharm\.?D\.?|M\.?Sc\.?|B\.?Sc\.?|MBChB|MBBCh|DrPH|Dr\.|"
                           r"Prof\.?|M\.?D\.?|[A-Z]\.)")
+# Titles anywhere in a name ("Professor Thomas Zeller", "A/Professor Victoria Atkinson", "Professor Dr. med. Sebastian
+# Stintzing"), set aside before the test. Words that are roles only as a name's first word ("Brand Lead"); later in
+# a name they are surnames ("Jennie Brand Miller", "Arthur Leader").
+TITLES = re.compile(r"(?<![^\W\d_])(?:(?:A/|Assoc(?:iate)?\.?\s+|Assist(?:ant)?\.?\s+|Emeritus\s+)?Prof(?:essor)?|"
+                    r"Dr(?:\.?\s+med)?|Doctor|(?-i:Mr|Mrs|Ms)|Sir|Dame)(?![^\W\d_])\.?", re.I)
+FIRST_WORD_ROLE = re.compile(r"^(?:brand|leader|lead)\b", re.I)
 CJK_NAME = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}")
 
 
@@ -134,8 +140,8 @@ def _is_credential(seg):
 
 
 def _looks_like_person(bare):
-    if not bare or re.search(r"[\d@&]", bare) or NOT_A_PERSON.search(bare):  # "R&D Cassiopea", "Head of R&D"
-        return False
+    if not bare or re.search(r"[\d@&]", bare) or NOT_A_PERSON.search(bare) or FIRST_WORD_ROLE.match(bare):
+        return False  # "R&D Cassiopea", "Head of R&D"
     if CJK_NAME.fullmatch(bare):
         return True  # a Chinese, Japanese or Korean name, often written without spaces
     words = re.findall(r"[^\W\d_]{2,}", bare)  # words of two letters or more
@@ -152,6 +158,7 @@ def is_person_official(name, sponsor_names=()):
     if not name or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
         return False
     bare = person_name(name)
+    bare = re.sub(r"\s+", " ", TITLES.sub(" ", bare)).strip(" ,.;/-")  # titles anywhere: "Yuquan Zhang Professor"
     if "," in bare:
         head, tail = bare.split(",", 1)
         head, first = head.strip(), tail.split(",")[0].strip()
