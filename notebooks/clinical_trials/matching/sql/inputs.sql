@@ -14,13 +14,14 @@ CREATE OR REPLACE TABLE __P__org_slots CLUSTER BY (registration_number) AS
 WITH r AS (SELECT s.* FROM __SRC__ s LEFT SEMI JOIN __P__regs g USING (registry, registration_number))
 SELECT registry, registration_number, 'lead-sponsor' AS role, 0 AS position, trim(lead_sponsor.raw_institution_name) AS raw_name,
   lead_sponsor.class AS class, CAST(NULL AS STRING) AS city, CAST(NULL AS STRING) AS state, CAST(NULL AS STRING) AS country,
-  CAST(NULL AS STRING) AS country_code
+  CAST(NULL AS STRING) AS country_code, CAST(NULL AS DOUBLE) AS lat, CAST(NULL AS DOUBLE) AS lon
 FROM r WHERE lead_sponsor IS NOT NULL
 UNION ALL
-SELECT registry, registration_number, 'collaborator', c.position, trim(c.raw_institution_name), c.class, NULL, NULL, NULL, NULL
+SELECT registry, registration_number, 'collaborator', c.position, trim(c.raw_institution_name), c.class, NULL, NULL, NULL, NULL, NULL, NULL
 FROM r LATERAL VIEW explode(collaborators) t AS c
 UNION ALL
-SELECT registry, registration_number, 'site', l.position, trim(l.raw_institution_name), NULL, trim(l.city), trim(l.state), trim(l.country), l.country_code
+SELECT registry, registration_number, 'site', l.position, trim(l.raw_institution_name), NULL, trim(l.city), trim(l.state), trim(l.country), l.country_code,
+  CAST(l.lat AS DOUBLE), CAST(l.lon AS DOUBLE)
 FROM r LATERAL VIEW explode(sites) t AS l
 ;
 -- Officials (overallOfficials): position = the index silver gives; the affiliation as printed.

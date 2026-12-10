@@ -26,7 +26,24 @@ CONTRACT = HERE / "contract_fields.json"
 # source: the silver registrations table; types_on: the match types served (each its own switch, #3255 release design);
 # since_date: an incremental run re-matches only registrations updated on or after it (empty = all).
 NAMES = ("prefix", "out", "source", "run_date", "max_change", "types_on", "since_date")
-TYPES = ("institutions", "authorships", "awards", "funders")
+TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders")
+# A type may serve only some of its methods: "sites:facility+facility_city" (the forms a site was matched on),
+# "authorships:linked_paper" (a route among the official's routes). The rest of the type serves nothing.
+METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
+
+
+def switches(types_on):
+    """types_on -> {TYPE: SQL boolean}: 'true', 'false', or a predicate on the decision row d for a method filter."""
+    out = {t: "false" for t in TYPES}
+    for tok in (t.strip() for t in types_on.split(",") if t.strip()):
+        t, _, methods = tok.partition(":")
+        assert t in TYPES, f"types_on: {t} (known: {TYPES})"
+        if not methods:
+            out[t] = "true"
+        else:
+            assert t in METHOD_FILTERS and re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", methods), f"types_on: {tok}"
+            out[t] = METHOD_FILTERS[t].format(", ".join(f"'{m}'" for m in methods.split("+")))
+    return out
 NF = "openalex.awards.award_investigator_"   # the awards job's name functions and profile name keys, shared on purpose
 
 
@@ -40,8 +57,7 @@ def check_params(p):
     assert re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+", p["source"]), p["source"]
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["run_date"]), p["run_date"]
     assert 0 < float(p["max_change"]) <= 1, p["max_change"]
-    on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
-    assert all(t in TYPES for t in on), f"types_on: {on} (known: {TYPES})"
+    switches(p["types_on"])
     assert p["since_date"] in ("", "auto") or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
     return p
 
@@ -194,6 +210,13 @@ NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|p
                    r"information|contact)\\b|@|\\[redacted\\])")
 
 
+# NIH institute codes -> funders (awards.sql): every code was judged (PREREG_bars.md, funders, 10 Dec); these two map by
+# majority to a funder that is not their institute (RG is the Center for Scientific Review; SC is no institute's code).
+IC_EXCLUDE = ("RG", "SC")
+SITE_MAX_KM = 50   # institutions.sql: a site's match must lie within this distance of the site (tuned on the dev half)
+NIH_FUNDER = 4320332161   # National Institutes of Health (the parent; a code mapped only to it names no institute)
+
+
 def sql_string(s):
     return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
@@ -219,16 +242,16 @@ def exclusions_sql(path=HERE / "institution_exclusions.csv"):
 
 # ---------- running SQL files ----------
 def pins(p, fields=None):
-    on = [t.strip() for t in p["types_on"].split(",") if t.strip()]
     assert p["since_date"] != "auto", "resolve_since first"
     out = {"P": p["prefix"], "OUT": p["out"], "SRC": p["source"], "RUN": p["run_date"], "MAXCHG": p["max_change"],
            "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
-    out.update({f"ON_{t.upper()}": "true" if t in on else "false" for t in TYPES})
+    out.update({f"ON_{t.upper()}": v for t, v in switches(p["types_on"]).items()})
     out.update(contract_pins(fields))
     out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
-                "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'")})
+                "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
+                "IC_EXCLUDE": ", ".join(f"'{c}'" for c in IC_EXCLUDE), "NIH_FUNDER": NIH_FUNDER, "SITE_MAX_KM": SITE_MAX_KM})
     return out
 
 

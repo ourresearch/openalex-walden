@@ -34,7 +34,8 @@ SELECT registry, registration_number, role, CAST(position AS INT) AS position, r
   DATE'__RUN__' AS run_date
 FROM (
   SELECT d.* EXCEPT (status), CASE WHEN d.status = 'matched' AND i.id IS NULL THEN 'target_gone' ELSE d.status END AS status,
-    CASE WHEN __ON_INSTITUTIONS__ AND d.status = 'matched' AND i.id IS NOT NULL THEN __INST_X__ END AS institution
+    CASE WHEN (CASE WHEN d.role = 'site' THEN __ON_SITES__ ELSE __ON_SPONSORS__ END) AND d.status = 'matched' AND i.id IS NOT NULL
+      THEN __INST_X__ END AS institution
   FROM __P__org_decisions d LEFT JOIN openalex.institutions.institutions_api i ON i.id = d.institution_id
 )
 ;
@@ -46,7 +47,7 @@ WITH inst AS (
   FROM (SELECT a.registry, a.registration_number, a.position, iid
         FROM __P__affiliation_decisions a LATERAL VIEW explode(a.institution_ids) t AS iid) a
   JOIN openalex.institutions.institutions_api i ON i.id = a.iid
-  WHERE __ON_INSTITUTIONS__ GROUP BY 1, 2, 3
+  WHERE __ON_AFFILIATIONS__ GROUP BY 1, 2, 3
 ),
 b AS (
   SELECT d.registry, d.registration_number, CAST(d.position AS INT) AS position, d.raw_author_name,

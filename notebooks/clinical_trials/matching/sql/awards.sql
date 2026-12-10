@@ -67,6 +67,8 @@ WITH ic AS (
     WHERE provenance = 'nih_exporter' AND upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')) RLIKE '^[A-Z][A-Z0-9]{2}[A-Z]{2}[0-9]{6}$'
     GROUP BY 1, 2)
   GROUP BY 1 HAVING max(n) / sum(n) >= 0.95 AND sum(n) >= 20
+    AND ic NOT IN (__IC_EXCLUDE__)              -- reviewed codes whose majority funder is not their institute
+    AND max_by(funder_id, n) <> __NIH_FUNDER__   -- a code that maps only to NIH itself names no institute
 ),
 fm AS (SELECT funder_id, coalesce(merge_into_id, funder_id) AS live_id FROM openalex.funders.funders),
 f AS (

@@ -10,7 +10,7 @@ sys.path.insert(0, str(HERE))
 import ctm  # noqa: E402
 
 P = {"prefix": "x.y.m_", "out": "x.y.out_", "source": "x.y.registrations", "run_date": "2026-12-10", "max_change": "0.05",
-     "types_on": "institutions,awards", "since_date": ""}
+     "types_on": "sponsors,sites:facility,awards", "since_date": ""}
 
 
 def test_contract_pins_are_the_works_shapes():
@@ -31,13 +31,15 @@ def test_every_sql_file_fills_every_pin():
 
 def test_switches_and_incremental():
     pins = ctm.pins(ctm.check_params(dict(P)))
-    assert pins["ON_INSTITUTIONS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
+    assert pins["ON_SPONSORS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
+    assert pins["ON_SITES"] == "split(d.method, ':')[1] IN ('facility')"
+    assert ctm.switches("authorships:linked_paper+both")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'both'))"
     assert pins["INCREMENTAL"] == "false"
     inc = ctm.pins(ctm.check_params(dict(P, since_date="2026-12-01")))
     assert inc["INCREMENTAL"] == "true" and inc["SINCE"] == "2026-12-01"
 
 
-@pytest.mark.parametrize("bad", [dict(types_on="sites"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
+@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
 def test_bad_params_fail(bad):
     with pytest.raises(AssertionError):
         ctm.check_params(dict(P, **bad))
