@@ -40,6 +40,8 @@ TYPES = {
     "concepts": ("c", "openalex.common.concepts_api"),
     "topics": ("t", "openalex.common.topics_api"),
     "awards": ("g", "openalex.awards.awards_api"),
+    # oxjob #3261: clinical trials (R ids), from the last trials release; built and loaded only from Launch A
+    "clinical_trials": ("r", "openalex.clinical_trials.clinical_trials_api_release"),
     "authors": ("a", "openalex.authors.openalex_authors"),
     # the front page's mixed tree: the six small types in one key space, each type capped per heavy node (#1504
     # edge-proto design: one compact tree ships to the browser, which then answers most keystrokes itself; mixing the
@@ -341,6 +343,54 @@ SELECT p, leaf, cnt, rn, e FROM r WHERE leaf OR rn <= {K}"""),
     ]
 
 
+# ---------------------------------------------------------------- clinical trials
+def trial_steps():
+    """Clinical trials (oxjob #3261), the awards way: an entry is [eid, title, number, tag, outputs, year, pop, 0] (the
+    awards entry, so the edge renders both alike), tag = the trial's acronym; outputs = works citing or reporting it;
+    labels = the title (12 word starts), the acronym and other titles (from the start), and every registry number,
+    bare ("nct04381936") and without its registry letters ("04381936")."""
+    typ = "clinical_trials"
+    return [
+        ("ent", f"""CREATE OR REPLACE TABLE {stg(typ, 'ent')} AS
+SELECT t.id AS eid, nullif(trim(t.display_name), '') AS title, t.registration_number AS num,
+       coalesce(nullif(trim(t.acronym), ''), '') AS tag, coalesce(t.cited_by_count, 0) AS outs, t.start_year AS yr,
+       log10(1 + coalesce(t.cited_by_count, 0)) + (coalesce(t.start_year, 1900) - 1900) / 1000 AS pop,
+       IF(t.display_name IS NULL, NULL, {norm_sql('t.display_name')}) AS ntitle,
+       filter(transform(concat(array(t.acronym), coalesce(t.alternate_titles, array())), z -> {norm_sql('z')}),
+              z -> z IS NOT NULL AND z <> '') AS nother,
+       filter(transform(transform(t.registrations, r -> r.registration_number), z -> {norm_sql('z')}),
+              z -> z IS NOT NULL AND z <> '') AS nnums
+FROM openalex.clinical_trials.clinical_trials_api_release t
+WHERE t.display_name IS NOT NULL OR t.registration_number IS NOT NULL"""),
+        ("lab", f"""CREATE OR REPLACE TABLE {stg(typ, 'lab')} AS
+SELECT eid, substr(ntitle, 1, 200) AS nlabel, 12 AS starts FROM {stg(typ, 'ent')} WHERE ntitle IS NOT NULL AND ntitle <> ''
+UNION ALL SELECT eid, substr(v, 1, 200), 1 FROM {stg(typ, 'ent')} LATERAL VIEW explode(nother) z AS v
+UNION ALL SELECT eid, substr(replace(v, ' ', ''), 1, 40), 1 FROM {stg(typ, 'ent')} LATERAL VIEW explode(nnums) z AS v
+UNION ALL SELECT eid, substr(regexp_replace(replace(v, ' ', ''), '^[a-z]+', ''), 1, 40), 1 FROM {stg(typ, 'ent')}
+          LATERAL VIEW explode(nnums) z AS v WHERE regexp_replace(replace(v, ' ', ''), '^[a-z]+', '') RLIKE '^[0-9]{{4,}}'"""),
+        ("sfx", f"""CREATE OR REPLACE TABLE {stg(typ, 'sfx')} AS
+WITH s AS (SELECT eid, starts, split(nlabel, ' ') AS w FROM {stg(typ, 'lab')} WHERE nlabel <> ''),
+sf AS (SELECT eid, array_join(slice(w, i, size(w)), ' ') || ' ' AS sx FROM s
+       LATERAL VIEW explode(sequence(1, least(size(w), starts))) z AS i WHERE i = 1 OR NOT array_contains({STOPSQL}, w[i - 1]))
+SELECT DISTINCT eid, substr(sx, 1, L) AS p FROM sf LATERAL VIEW explode(sequence(1, least(length(sx), {ACAP}))) z AS L"""),
+        ("cnt", f"CREATE OR REPLACE TABLE {stg(typ, 'cnt')} AS SELECT p, count(*) AS cnt FROM {stg(typ, 'sfx')} GROUP BY p"),
+        ("keys", f"""CREATE OR REPLACE TABLE {stg(typ, 'keys')} AS
+SELECT c.p, c.cnt, c.cnt <= {N} AS leaf
+FROM {stg(typ, 'cnt')} c LEFT JOIN {stg(typ, 'cnt')} par ON par.p = substr(c.p, 1, length(c.p) - 1)
+WHERE length(c.p) = 1 OR par.cnt > {N}"""),
+        ("mem", f"""CREATE OR REPLACE TABLE {stg(typ, 'mem')} AS
+WITH m AS (SELECT x.p, x.eid, k.leaf, k.cnt FROM {stg(typ, 'sfx')} x JOIN {stg(typ, 'keys')} k ON k.p = x.p),
+e AS (SELECT eid, pop AS rpop,
+             concat('[', {js('CAST(eid AS STRING)')}, ',', IF(title IS NULL, '0', {js('substr(title, 1, 160)')}), ',',
+                    IF(num IS NULL, '""', {js('substr(num, 1, 60)')}), ',', {js('tag')}, ',', outs, ',', coalesce(yr, 0), ',',
+                    CAST(round(100 * pop) AS INT), ',0]') AS e FROM {stg(typ, 'ent')}),
+r AS (SELECT m.p, m.leaf, m.cnt, e.e, row_number() OVER (PARTITION BY m.p ORDER BY e.rpop DESC, m.eid) AS rn
+      FROM m JOIN e ON e.eid = m.eid)
+SELECT p, leaf, cnt, rn, e FROM r WHERE leaf OR rn <= {K}"""),
+        ("nodes", _nodes_sql(typ, f"SELECT p, leaf, cnt, rn, e FROM {stg(typ, 'mem')}")),
+    ]
+
+
 # ---------------------------------------------------------------- authors
 def author_steps():
     typ = "authors"
@@ -401,6 +451,8 @@ def steps(typ):
         return small_steps(typ)
     if typ == "awards":
         return award_steps()
+    if typ == "clinical_trials":
+        return trial_steps()
     if typ == "authors":
         return author_steps()
     if typ == "front":
