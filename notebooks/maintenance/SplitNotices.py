@@ -36,6 +36,13 @@
 # MAGIC A record sharing a DOI / PMID with a `doi_stays_on_work` record on the same work is held `shares_key_with_held` too
 # MAGIC (4 more on the 4 Dec stage: a notice's PMC / Europe PMC / DataCite copies whose PubMed record stays).
 # MAGIC
+# MAGIC Since 2026-12-10 (S4a): a work whose primary record is a notice is not held `notice_owns_the_work` when its id is
+# MAGIC the article's: the work was created over a year before the notice was published, or a merge (`merges_table`,
+# MAGIC #1902's by default) folded a later-dated work from the notice's year into it. Its notice records move as on any
+# MAGIC other work; `article_owns_works` adds hand-checked ids neither tell sees. 10 Dec stage: 347 records move off 138
+# MAGIC works (303 stay held); with 5 hand-checked works, 359 off 143, 27 of the 43 works holding a retraction or EoC beside
+# MAGIC its article.
+# MAGIC
 # MAGIC - `stage`    build `target_table` (one row per record) and print the plan; refuses a target with executed rows.
 # MAGIC - `execute`  dry run; `confirm = yes`, outside 02:00-09:00 UTC: freeze `<target>_audit` and `<target>_map_audit`, then
 # MAGIC              delete the pins, delete the article work's map rows keyed by a moving DOI (or by a moving PMID on a row with
@@ -54,6 +61,10 @@ dbutils.widgets.text("confirm", "no")
 # a rehearsal points these at clones (MapWorkIds' own widgets take the same names)
 dbutils.widgets.text("reg", "openalex.works.location_work_ids")
 dbutils.widgets.text("map", "openalex.works.work_id_map")
+# a merge target (winner_work_id, winner_yr, loser_yr) whose later-dated losers tell a work id is the article's; "" = none
+dbutils.widgets.text("merges_table", "openalex.works.oxjob1902_merge_target")
+# hand-checked work ids (W numbers, comma-separated) whose id is the article's though neither tell says so (receipts: oxjob #2169)
+dbutils.widgets.text("article_owns_works", "")
 
 MODE = dbutils.widgets.get("mode")
 TARGET = dbutils.widgets.get("target_table").strip()
@@ -64,6 +75,10 @@ MAP_AUDIT = f"{TARGET}_map_audit"
 
 REGISTRY = dbutils.widgets.get("reg").strip()
 MAP = dbutils.widgets.get("map").strip()
+MERGES = dbutils.widgets.get("merges_table").strip()
+ARTICLE_OWNS = [x.strip().upper().lstrip("W") for x in dbutils.widgets.get("article_owns_works").split(",") if x.strip()]
+if not all(x.isdigit() for x in ARTICLE_OWNS):
+    raise Exception(f"article_owns_works takes W numbers only: {ARTICLE_OWNS}")
 LWT = "openalex.works.locations_w_types"
 PAIRS = "openalex.works.notice_link_pairs"
 REFS = "openalex.works.work_references"
@@ -78,7 +93,8 @@ NOTICE_TITLE = ("'(?i)^[^a-z0-9]*((author|publisher)[^ ]{0,3} +)?"
 import datetime
 import json
 
-print({"mode": MODE, "target": TARGET, "extra_pairs_sql": bool(EXTRA), "confirm": CONFIRM, "reg": REGISTRY, "map": MAP})
+print({"mode": MODE, "target": TARGET, "extra_pairs_sql": bool(EXTRA), "confirm": CONFIRM, "reg": REGISTRY, "map": MAP,
+       "merges_table": MERGES, "article_owns_works": ARTICLE_OWNS})
 
 
 def rows(sql):
@@ -99,6 +115,10 @@ if MODE == "stage":
     if spark.catalog.tableExists(TARGET) and one(f"SELECT COUNT(*) AS n FROM {TARGET} WHERE executed_at IS NOT NULL")["n"]:
         raise Exception(f"{TARGET} has executed rows; stage into a new target_table")
     extra = (f"UNION SELECT notice_ns, notice_id, target_ns, target_id, 'extra' FROM ({EXTRA})" if EXTRA else "")
+    merged_later = (f"""UNION
+        SELECT m.winner_work_id FROM {MERGES} m JOIN notice_dates n ON n.work_id = m.winner_work_id
+        WHERE m.loser_yr > m.winner_yr AND m.loser_yr = year(n.notice_date)""" if MERGES else "")
+    hand_owned = (f"UNION SELECT explode(array({', '.join(ARTICLE_OWNS)})) AS work_id" if ARTICLE_OWNS else "")
     spark.sql(f"""
       CREATE OR REPLACE TABLE {TARGET} AS
       WITH pairs AS (
@@ -247,10 +267,31 @@ if MODE == "stage":
         WHERE p.work_id IN (SELECT old_work_id FROM rec)
         GROUP BY p.work_id
       ),
+      -- (2026-12-10, oxjob #2169 S4a) a notice-primary work whose id is the article's: the notice is the side to move, so
+      -- the work is not held `notice_owns_the_work`. Two tells, each on the record of when the id came to be:
+      -- the work existed over a year before the notice's earliest record was published (W1977362098, a 2014 Dev Cell
+      -- article's MAG-era work, carries its 2026 EoC as its primary record), or a merge folded a later-dated work, from the
+      -- notice's year, into it (`merges_table`, #1902's: W1972950322, the 1999 JBC article, absorbed its 2013
+      -- withdrawal's own work W4231411380). Pin dates cannot tell: both sides are pinned at the 2016 or 2025-10-10 seed.
+      -- A year, not a month: a notice's date is often its print issue's (2018-03-01), months after the notice's own work
+      -- was created from its online record; on the 10 Dec stage 25 erratum works sat 34-171 days apart.
+      notice_dates AS (
+        SELECT r.old_work_id AS work_id, MIN(l.published_date) AS notice_date
+        FROM rec r JOIN live l USING (provenance, native_id_namespace, native_id)
+        GROUP BY 1
+      ),
+      article_owns AS (
+        SELECT w.id AS work_id
+        FROM {WORKS} w JOIN notice_dates n ON n.work_id = w.id
+        WHERE n.notice_date > date_add(w.created_date, 365)
+        {merged_later}
+        {hand_owned}
+      ),
       notice_owns AS (
         SELECT a.work_id FROM ages a
         WHERE a.work_id IN (SELECT id FROM notice_primary)
           AND (a.other_first IS NULL OR NOT a.other_first < a.notice_first)
+          AND NOT EXISTS (SELECT 1 FROM article_owns o WHERE o.work_id = a.work_id)
       ),
       t AS (
         SELECT r.provenance, r.native_id_namespace, r.native_id, IF(q.native_id IS NULL, l.doi_clean, NULL) AS doi_clean,
