@@ -77,7 +77,7 @@ SELECT
             EXISTS(a.raw_affiliation_strings, s -> s IS NOT NULL AND length(trim(s)) > 0))
        THEN 1 ELSE 0 END                                                             AS f_affil,
   CASE WHEN EXISTS(authorships, a -> a.is_corresponding) THEN 1 ELSE 0 END           AS f_corr,
-  CASE WHEN fulltext IS NOT NULL AND length(trim(fulltext)) > 0 THEN 1 ELSE 0 END    AS f_fulltext,
+  CASE WHEN {fulltext} THEN 1 ELSE 0 END                                             AS f_fulltext,
   CASE WHEN has_content.pdf THEN 1 ELSE 0 END                                        AS f_pdf,
   CASE WHEN has_content.grobid_xml THEN 1 ELSE 0 END                                 AS f_grobid,
   CASE WHEN referenced_works_count > 0 THEN 1 ELSE 0 END                             AS f_refs,
@@ -141,7 +141,10 @@ GROUPED_METRICS = {
 
 def compute_for(snapshot_date, asof_clause, version):
     """Return list of (snapshot_date, version, metric, dimension, value) rows."""
-    spark.sql(THIN_SQL.format(src=SRC_TABLE, asof=asof_clause, d=snapshot_date))
+    # oxjob #2198: has_fulltext since the text left openalex_works (it is in work_fulltext); older versions carry the text
+    cols = spark.sql(f"SELECT * FROM {SRC_TABLE} {asof_clause} LIMIT 0").columns
+    fulltext = "has_fulltext" if "has_fulltext" in cols else "fulltext IS NOT NULL AND length(trim(fulltext)) > 0"
+    spark.sql(THIN_SQL.format(src=SRC_TABLE, asof=asof_clause, d=snapshot_date, fulltext=fulltext))
     spark.sql("CACHE TABLE _thin")
     try:
         rows = []
