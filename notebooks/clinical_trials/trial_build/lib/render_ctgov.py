@@ -100,27 +100,41 @@ DEGREES = re.compile(r"[,\s]+((M\.?D\.?|Ph\.?D\.?|M\.?P\.?H\.?|M\.?S\.?|Dr\.?PH|
 # #3257 measures what it drops over all records and adds words that slip through.
 NOT_A_PERSON = re.compile(
     r"\b(study|studies|coordinator|director|clinical|trials?|medical|monitor|team|department|call|cent(?:er|re)|"
-    r"research|pharm[a-z]*|inc|llc|ltd|gmbh|ag|s\.?a|a/s|corp(?:oration)?|company|group|information|"
+    r"research|pharm(?!d\b|acist|acolog|acy|acies)[a-z]*|inc|llc|ltd|gmbh|ag|s\.?a|a/s|corp(?:oration)?|company|group|information|"
     r"disclosure|transparency|sciences?|responsible|manager|support|office|sponsor|program(?:me)?|unit|"
     r"hospital|university|institute|foundation|laboratories|biotech|therapeutics|operations|development|"
-    r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|"
+    r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|leader|president|vice|"
+    r"advis[eo]r|analyst|brand|planning|professor|college|"
     # company names that appear as officials without being the sponsor's exact name (#3257's check over all of
     # silver). Surnames that are also company names (Roche, Janssen, Lilly, Otsuka, Takeda, Merck, Bayer) are left
     # out on purpose: real investigators carry them.
     r"novartis|astrazeneca|boehringer|biogen|idec|alcon|sanofi|glaxosmithkline|gsk|pfizer|amgen|"
     r"genentech|astellas|daiichi|eisai|allergan|abbvie|bristol-myers|squibb|medtronic)\b", re.I)
-# A role or degree after the person's name ("Irene Cantarero Carmona, Study chair", "HALIT EKICI, MEDICAL DOCTOR",
-# "marco ferrari, clinical director"): when everything after the first comma is these words, keep the name before it.
-ROLE_TAIL = re.compile(
-    r"^(?:\s*(?:medical|doctor|study|chair|chairman|chairperson|director|clinical|principal|investigator|"
-    r"co-?investigator|coordinator|professor|prof\.?|head|chief|physician|consultant|surgeon|lead|scientific|"
-    r"senior|associate|assistant|of|and|the|md|m\.d\.|phd|ph\.d\.|mph|msc|ms|bsc|mbbs|mbchb|pharmd|rn|frcp|frcs|"
-    r"facc|do|dds|dmd)[\s,.;/&-]*)+$", re.I)
+# What may follow a person's name after a comma: degrees and roles ("HALIT EKICI, MEDICAL DOCTOR", "Joseph Bubalo,
+# PharmD, BCPS, BCOP", "Heng Mei, Ph.D&M.D", "Irene Cantarero Carmona, Study chair").
+ROLE_WORD = re.compile(
+    r"(?:medical|doctor|study|chair|chairman|chairperson|director|clinical|principal|investigator|co-?investigator|"
+    r"coordinator|professor|prof|head|chief|physician|consultant|surgeon|lead|scientific|senior|associate|"
+    r"assistant|of|and|the|occupational|therapy|therapist|nurse|pharmacist|dr|md|phd|pharmd|pharm|mph|msc|ms|bsc|"
+    r"mbbs|mbchb|rn|frcp|frcs|facc|do|dds|dmd)\.?", re.I)
+DEGREE_TOKEN = re.compile(r"(?:[A-Z][A-Z.&]{1,9}|Ph\.?D\.?|Pharm\.?D\.?|M\.?Sc\.?|B\.?Sc\.?|MBChB|MBBCh|DrPH|Dr\.|"
+                          r"Prof\.?|M\.?D\.?|[A-Z]\.)")
 CJK_NAME = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}")
 
 
+# After a comma, these mark the whole name as a company ("Janssen Korea, Ltd., Korea Clinical Trial",
+# "Revolution Medicines, Inc."): then the whole name is tested, not just the part before the comma.
+COMPANY_TAIL = re.compile(r"\b(?:inc|ltd|llc|gmbh|g\.m\.b\.h|s\.?p\.?a|n\.?v|plc|corp(?:oration)?|limited|"
+                          r"clinical trials?|r&d|development)\b", re.I)
+
+
+def _is_credential(seg):
+    toks = [t for t in re.split(r"[\s/&;,()-]+", seg.strip(" .")) if t]
+    return bool(toks) and all(ROLE_WORD.fullmatch(t) or DEGREE_TOKEN.fullmatch(t) for t in toks)
+
+
 def _looks_like_person(bare):
-    if not bare or re.search(r"[\d@&]", bare) or NOT_A_PERSON.search(bare):  # "R&D Cassiopea"
+    if not bare or re.search(r"[\d@&]", bare) or NOT_A_PERSON.search(bare):  # "R&D Cassiopea", "Head of R&D"
         return False
     if CJK_NAME.fullmatch(bare):
         return True  # a Chinese, Japanese or Korean name, often written without spaces
@@ -131,16 +145,23 @@ def _looks_like_person(bare):
 
 def is_person_official(name, sponsor_names=()):
     """Keep an official in `investigators` only if the name is a person's (SCHEMA § 11): not empty, not
-    [Redacted], not an organization sponsor's name; then, once degrees are stripped, no digits or @, no word from
-    NOT_A_PERSON, and two words or a surname with an initial. A role or degree after the first comma is set aside
-    first. Measured by #3257 over all 541,038 official rows (10 Dec 2026)."""
+    [Redacted], not an organization sponsor's name. Only the part before the first comma is tested (what follows is
+    degrees, roles or an employer), except that "Surname, Given names" is read whole. The tested part must have
+    no digits, @ or &, no word from NOT_A_PERSON, and two words or a surname with an initial. Measured by #3257
+    over all 541,038 ClinicalTrials.gov official rows (10 Dec 2026)."""
     if not name or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
         return False
     bare = person_name(name)
     if "," in bare:
         head, tail = bare.split(",", 1)
-        if ROLE_TAIL.match(tail.strip()):
-            bare = head.strip()
+        head, first = head.strip(), tail.split(",")[0].strip()
+        if COMPANY_TAIL.search(tail):
+            pass  # a company's name: test it whole
+        elif (len(re.findall(r"[^\W\d_]{2,}", head)) == 1 and first and not _is_credential(first)
+                and not NOT_A_PERSON.search(first)):
+            bare = f"{head} {first}"  # "Worthington-Kirsch, Robert L."
+        else:
+            bare = head
     return _looks_like_person(bare)
 
 

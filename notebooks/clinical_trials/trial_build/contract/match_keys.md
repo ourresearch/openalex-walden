@@ -14,7 +14,7 @@ norm(x) = NFKC, whitespace runs to one space, strip " ,.;" at both ends, casefol
 | `investigator` | `raw_author_name` as printed (degrees kept) | the raw affiliation string, or "" |
 | `lead_sponsor` | `raw_institution_name` | "" |
 | `collaborator` | `raw_institution_name` | "" |
-| `site` | `raw_institution_name` (the facility) | `city` + ", " + the registry's country name |
+| `site` | `raw_institution_name` (the facility) | exactly `(city or "") + ", " + (country or "")`, the registry's country name; never `concat_ws` (a site with no city gives `", United States"`, which `norm` turns into `united states`) |
 
 `registration_id` is the registration's `id` (`nct:NCT01131676`, `isrctn:ISRCTN50189673`).
 
@@ -25,5 +25,6 @@ match never sticks to a changed name. Two entries with the same name and context
 or place and share one match.
 
 **Output rows** (the matchers write, the ingest joins): `{match_key, kind, registration_id, raw_name, context,
-id, score, method, matched_at}`, one row per key; `id` null means "processed, no match cleared the bar" (SCHEMA
+id, score, method, matched_at}`, plus `institution_ids` for an investigator (the affiliation's institutions, beside
+the author), one row per key; `id` null means "processed, no match cleared the bar" (SCHEMA
 § 3.11). A key with no row has not been processed yet: the build doesn't serve the field until every key has a row.
