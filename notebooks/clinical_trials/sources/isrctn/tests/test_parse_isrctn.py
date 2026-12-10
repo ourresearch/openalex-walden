@@ -230,3 +230,19 @@ def test_render_with_matches():
     assert r["alternate_titles"] == ["Another title entirely"]
     assert r["results_works"] == ["https://openalex.org/W3", "https://openalex.org/W12"] and r["results_works_count"] == 2
     assert r["ids"]["nct"] == "NCT04381936" and list(r["ids"])[:2] == ["openalex", "doi"]
+
+
+def test_matches_by_match_key():
+    r0 = p.render(RAW, today=TODAY)
+    reg = r0["primary_registration"]["id"]
+    site = r0["sites"][0]
+    inst = {"id": "https://openalex.org/I1", "display_name": "X", "ror": None, "country_code": "GB", "type": None, "lineage": []}
+    root, t, num, *_ = p._parse(RAW)
+    c = p.all_of(t, "participants/trialCentres/trialCentre")[0]
+    key = p.match_key(reg, "site", site["raw_institution_name"], (p.txt(c, "city") or "") + ", " + (p.txt(c, "country") or ""))
+    r = p.render(RAW, {"sites": {key: inst}, "sponsors": {p.match_key(reg, "lead_sponsor", "University of Oxford"): inst}},
+                 today=TODAY)
+    assert r["sites"][0]["institution"]["id"] == "https://openalex.org/I1"
+    assert r["lead_sponsor"]["institution"]["id"] == "https://openalex.org/I1"
+    wrong_kind = p.render(RAW, {"sponsors": {p.match_key(reg, "collaborator", "University of Oxford"): inst}}, today=TODAY)
+    assert wrong_kind["lead_sponsor"]["institution"]["id"] is None
