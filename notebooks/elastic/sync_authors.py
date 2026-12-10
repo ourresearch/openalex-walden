@@ -30,8 +30,8 @@ sync_started_at = datetime.utcnow()
 
 # COMMAND ----------
 
-# index_name is a widget so a rebuild can load a fresh index beside the live one (oxjob #1531: authors-v20; #1617: authors-v21; #1565: authors-v22); the job yaml passes it.
-dbutils.widgets.text("index_name", "authors-v22")
+# index_name is a widget so a rebuild can load a fresh index beside the live one (oxjob #1531: authors-v20; #1617: authors-v21; #1565: authors-v22; #3166: authors-v23, x_concepts in the documented shape); the job yaml passes it.
+dbutils.widgets.text("index_name", "authors-v23")
 CONFIG = {
     "table_name": "openalex.authors.openalex_authors",
     "index_name": dbutils.widgets.get("index_name")
