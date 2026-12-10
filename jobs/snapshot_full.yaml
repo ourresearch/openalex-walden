@@ -110,6 +110,16 @@ resources:
           min_retry_interval_millis: 300000
           retry_on_timeout: true
           timeout_seconds: 3600
+        # oxjob #3261: clinical trials (R ids), from the last trials release; small (~616K), so it shares the awards cluster
+        - task_key: export_clinical_trials
+          job_cluster_key: snapshot_awards_cluster
+          notebook_task:
+            notebook_path: notebooks/snapshot/export_clinical_trials
+            source: GIT
+          max_retries: 1
+          min_retry_interval_millis: 300000
+          retry_on_timeout: true
+          timeout_seconds: 1800
         - task_key: export_keywords
           job_cluster_key: snapshot_keywords_cluster
           notebook_task:
@@ -164,6 +174,7 @@ resources:
             - task_key: export_topic_hierarchy
             - task_key: export_funders
             - task_key: export_awards
+            - task_key: export_clinical_trials
             - task_key: export_keywords
             - task_key: export_concepts
             - task_key: export_common_entities

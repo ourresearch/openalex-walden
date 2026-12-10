@@ -91,6 +91,7 @@ ENTITIES = [
     "publishers",
     "funders",
     "awards",
+    "clinical-trials",
     "keywords",
     "concepts",
     "topics",
