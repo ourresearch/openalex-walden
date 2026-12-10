@@ -27,6 +27,11 @@ resources:
           default: "openalex.works.location_work_ids"
         - name: map
           default: "openalex.works.work_id_map"
+        # oxjob #2169 S4a (10 Dec 2026): stage's article-owns tells (a merge target; hand-checked W numbers)
+        - name: merges_table
+          default: "openalex.works.oxjob1902_merge_target"
+        - name: article_owns_works
+          default: ""
       tasks:
         - task_key: split_notices
           notebook_task:
@@ -39,6 +44,8 @@ resources:
               confirm: "{{job.parameters.confirm}}"
               reg: "{{job.parameters.reg}}"
               map: "{{job.parameters.map}}"
+              merges_table: "{{job.parameters.merges_table}}"
+              article_owns_works: "{{job.parameters.article_owns_works}}"
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
