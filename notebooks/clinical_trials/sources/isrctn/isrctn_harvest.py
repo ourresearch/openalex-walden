@@ -10,11 +10,18 @@ Rights per record, from ISRCTN's terms (https://www.isrctn.com/page/terms): the 
 after 1 January 2019 is CC0; earlier records are covered by ISRCTN's permission for this use. The apply date is not in
 the XML, only queryable, so every window is cut at 2019-01-01 and a record's rights come from its window.
 
-Personal contact details (emails, phone numbers, postal addresses) are stripped as each record is read: they never
-reach S3 or bronze (clinical-trials schema § 7).
+What is stored is ISRCTN's record minus what OpenAlex never serves (`clean()`), removed as each record is read so it
+never reaches S3 or bronze (clinical-trials schema § 7):
+- contacts the trialist asked ISRCTN to keep private (privacy "Protected"), whole;
+- every other contact's details except city, state and country (no email, phone or postal address);
+- the sections ISRCTN licenses CC BY (plain English summary, study objectives, intervention text, outcome measures,
+  publication plan, IPD statement, basic results, additional files) and two unused free-text fields that carry
+  contact details (the ethics approval note, trial centres' postal addresses);
+- any email address left in the remaining text.
 """
 import datetime as dt
 import hashlib
+import re
 import time
 import urllib.parse
 import urllib.request
@@ -28,7 +35,13 @@ LIMIT = 500                  # records per request; a 500-record answer is ~10 M
 PAUSE = 1.0                  # seconds between requests
 CC0_FROM = dt.datetime(2019, 1, 1)
 EPOCH = dt.datetime(1990, 1, 1)   # no record was applied before this (count checked 10 Dec 2026: 0)
-STRIP = ("email", "telephone", "address", "zip")   # in every contactDetails element
+KEEP_CONTACT = ("city", "state", "country")    # of a contactDetails element
+DROP = ["trialDescription/plainEnglishSummary", "trialDescription/studyHypothesis", "trialDescription/primaryOutcome",
+        "trialDescription/primaryOutcomes", "trialDescription/secondaryOutcome", "trialDescription/secondaryOutcomes",
+        "trialDescription/ethicsApproval", "interventions/intervention/description", "results/publicationDetails",
+        "results/ipdSharingStatement", "results/basicReport", "attachedFiles",
+        "participants/trialCentres/trialCentre/address", "participants/trialCentres/trialCentre/zip"]
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")   # a TLD of letters: NIHR site OIDs (x@2.16...) stay
 
 ET.register_namespace("", NS)
 
@@ -80,13 +93,32 @@ def windows(field, lo, hi, extra="", limit=LIMIT, log=print):
         stack.append((a, mid))
 
 
-def strip_personal(trial):
-    """Remove people's contact details in place; keep city, state and country."""
-    for cd in trial.iter(N + "contactDetails"):
-        for tag in STRIP:
-            for el in cd.findall(N + tag):
-                cd.remove(el)
-    return trial
+def clean(full):
+    """Remove, in place, what the module docstring lists from one fullTrial element."""
+    trial = full.find(N + "trial")
+    private = [c for c in full.findall(N + "contact") if (c.findtext(N + "privacy") or "").strip() != "Public"]
+    ids = {c.get("id") for c in private}
+    for c in private:
+        full.remove(c)
+    parties = trial.find(N + "parties") if trial is not None else None
+    for ref in (parties.findall(N + "contactId") if parties is not None else []):
+        if (ref.text or "").strip() in ids:
+            parties.remove(ref)
+    for cd in full.iter(N + "contactDetails"):
+        for el in [e for e in cd if e.tag not in {N + k for k in KEEP_CONTACT}]:
+            cd.remove(el)
+    if trial is not None:
+        for path in DROP:
+            *up, last = path.split("/")
+            for parent in trial.findall("/".join(N + s for s in up)) if up else [trial]:
+                for el in parent.findall(N + last):
+                    parent.remove(el)
+    for el in full.iter():
+        if el.text and "@" in el.text:
+            el.text = EMAIL.sub("[email removed]", el.text)
+        if el.tail and "@" in el.tail:
+            el.tail = EMAIL.sub("[email removed]", el.tail)
+    return full
 
 
 def row(trial, rights, fetched_at, run_id):
@@ -95,7 +127,7 @@ def row(trial, rights, fetched_at, run_id):
     num = (t.findtext(N + "isrctn") or "").strip()
     if not num.isdigit():
         raise ValueError(f"record without an ISRCTN number: {t.attrib}")
-    strip_personal(trial)
+    clean(trial)
     raw = ET.tostring(trial, encoding="unicode")
     lu = t.get("lastUpdated")
     return {
@@ -129,7 +161,7 @@ def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
     Full runs window `dateApplied`; incremental runs window `lastEdited` and split each by the 2019 apply date so
     every record gets its rights. A record seen twice in one run (edited while the run was going) is yielded once.
     """
-    now = now or dt.datetime.utcnow()
+    now = now or dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
     end = (now + dt.timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
     seen, t0, n_done = set(), time.time(), 0
     if since is None:
@@ -143,9 +175,11 @@ def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
         for a, b, n in windows(field, lo, hi, extra, limit, log):
             q = f"{field} GE {_stamp(a)} AND {field} LT {_stamp(b)}" + extra
             total, trials = call(q, max(n, limit))
+            if len(trials) < total <= 5 * limit:   # records added to the window since it was counted
+                total, trials = call(q, total)
             if len(trials) != total:
                 raise RuntimeError(f"window {q!r}: {len(trials)} records returned of {total}")
-            fetched_at = dt.datetime.utcnow()
+            fetched_at = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
             for tr in trials:
                 r = row(tr, rights, fetched_at, run_id)
                 if r["registration_number"] in seen:

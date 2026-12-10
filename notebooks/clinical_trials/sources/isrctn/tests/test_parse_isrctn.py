@@ -11,7 +11,8 @@ import parse_isrctn as p  # noqa: E402
 RAW = """<fullTrial xmlns="http://www.67bricks.com/isrctn">
   <trial lastUpdated="2026-06-29T14:57:07.56784678Z" version="3" isPublished="true">
     <isrctn dateAssigned="2020-04-02T09:33:50.660Z">12345678</isrctn>
-    <trialDescription><title>A trial</title><scientificTitle>A trial, in full</scientificTitle><acronym>AT</acronym>
+    <trialDescription><title>A trial.</title><plainEnglishSummary>Contact a.person@uni.ac.uk</plainEnglishSummary>
+      <ethicsApproval>Committee, 0207 104 8079, x@nhs.net</ethicsApproval><scientificTitle>A trial, in full</scientificTitle><acronym>AT</acronym>
       <primaryOutcome>prose that must never be read</primaryOutcome></trialDescription>
     <externalRefs><doi>10.1186/ISRCTN12345678</doi><eudraCTNumber>2020-001113-21</eudraCTNumber>
       <clinicalTrialsGovNumber>nct04381936</clinicalTrialsGovNumber><irasNumber>281712</irasNumber>
@@ -21,7 +22,7 @@ RAW = """<fullTrial xmlns="http://www.67bricks.com/isrctn">
       <secondaryStudyDesign>Randomised controlled trial</secondaryStudyDesign>
       <overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate></trialDesign>
     <participants><recruitmentCountries><country>England</country><country>Viet Nam</country></recruitmentCountries>
-      <trialCentres><trialCentre id="c1"><name>Site A</name><city>Oxford</city><country>England</country></trialCentre>
+      <trialCentres><trialCentre id="c1"><name>Site A</name><address>C/O Pat, pat@nihr.ac.uk</address><city>Oxford</city><rtsId>RFR0H@2.16.840.1</rtsId><country>England</country></trialCentre>
         <trialCentre id="c2"><name></name><city>Hanoi</city><country>Viet Nam</country></trialCentre></trialCentres>
       <gender>Female</gender><lowerAgeLimit value="6" unit="months"/><healthyVolunteersAllowed>false</healthyVolunteersAllowed>
       <targetEnrolment>500</targetEnrolment><totalFinalEnrolment>0</totalFinalEnrolment>
@@ -32,13 +33,15 @@ RAW = """<fullTrial xmlns="http://www.67bricks.com/isrctn">
       <drugNames>Dexamethasone</drugNames><description>prose</description></intervention></interventions>
     <outputs><output outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z"/>
       <output outputType="resultsarticle" dateCreated="2021-02-25T00:00:00.000Z"><externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/></output></outputs>
-    <parties><contactId>p1</contactId><contactId>p2</contactId><sponsorId>s1</sponsorId><sponsorId>s2</sponsorId><funderId>f1</funderId></parties>
+    <parties><contactId>p1</contactId><contactId>p2</contactId><contactId>p3</contactId><sponsorId>s1</sponsorId><sponsorId>s2</sponsorId><funderId>f1</funderId></parties>
   </trial>
   <contact id="p1"><forename>Ada</forename><surname>Lovelace</surname><orcid>https://orcid.org/0000-0002-9822-1586</orcid>
     <contactTypes><contactType>Principal investigator</contactType><contactType>Scientific</contactType></contactTypes>
     <contactDetails><address>1 Road</address><city>Oxford</city><email>a@b.c</email><telephone>1</telephone></contactDetails><privacy>Public</privacy></contact>
   <contact id="p2"><forename>Pat</forename><surname>Public</surname><contactTypes><contactType>Public</contactType></contactTypes><privacy>Public</privacy></contact>
-  <sponsor id="s1"><organisation>University of Oxford</organisation><sponsorType>University/education</sponsorType><rorId>https://ror.org/052gg0110</rorId></sponsor>
+  <contact id="p3"><forename>Hidden</forename><surname>Person</surname><orcid>0000-0001-0000-0000</orcid>
+    <contactTypes><contactType>Scientific</contactType></contactTypes><privacy>Protected</privacy></contact>
+  <sponsor id="s1"><organisation>University of Oxford</organisation><sponsorType>University/education</sponsorType><contactDetails><city>Oxford</city><country>England</country><email>s@ox.ac.uk</email></contactDetails><rorId>https://ror.org/052gg0110</rorId></sponsor>
   <sponsor id="s2"><organisation>Some Company</organisation><sponsorType>Industry</sponsorType></sponsor>
   <funder id="f1"><name>Wellcome Trust</name><fundRef>http://dx.doi.org/10.13039/100004440</fundRef></funder>
 </fullTrial>"""
@@ -48,7 +51,8 @@ TODAY = dt.date(2026, 12, 10)
 def test_render_facts():
     r = p.render(RAW, today=TODAY)
     assert r["registration_number"] == "ISRCTN12345678"
-    assert r["doi"] == r["ids"]["doi"] == "https://doi.org/10.1186/ISRCTN12345678"
+    assert r["display_name"] == "A trial" and r["primary_registration"]["display_name"] == "A trial."
+    assert r["doi"] == r["ids"]["doi"] == "https://doi.org/10.1186/isrctn12345678"
     assert r["ids"]["nct"] == "NCT04381936" and r["ids"]["eudract"] == "2020-001113-21"
     assert r["ids"]["ctis"] == "2020-001113-21-00" and "iras" not in r["ids"]
     assert [d["id"].rsplit("/", 1)[1] for d in r["study_designs"]] == ["randomized-controlled-trial", "clinical-trial"]
@@ -58,6 +62,7 @@ def test_render_facts():
     assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
     assert r["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
     assert r["lead_sponsor"]["institution"]["type"] == "education" and r["lead_sponsor"]["institution"]["ror"] is None
+    assert r["lead_sponsor"]["institution"]["country_code"] == "GB"
     assert [c["institution"]["type"] for c in r["collaborators"]] == ["company"]
     inv = r["investigators"]
     assert len(inv) == 1 and inv[0]["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586"
@@ -75,6 +80,15 @@ def test_status_by_day_and_override():
     assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2029, 1, 1)) == ("completed", "Completed")
     assert p.status("Stopped", "2020-03-19", None, None, 12, TODAY) == ("terminated", "Stopped")
     assert p.status("Stopped", "2020-03-19", None, None, None, TODAY) == (None, "Stopped")
+    assert p.status("Enrolling by Invitation", "2020-03-19", None, "2028-09-30", None, TODAY)[0] == "enrolling-by-invitation"
+    assert p.status("Enrolling by Invitation", "2020-03-19", None, "2022-09-30", None, TODAY)[0] == "completed"
+
+
+def test_links_and_ages():
+    assert p._link("https://example.org/search?term=12345") == (None, None)
+    assert p._link("https://www.ncbi.nlm.nih.gov/pubmed/?term=32678530") == ("32678530", None)
+    assert p._link("https://doi.org/10.1002%2Fabc.123/full") == (None, "10.1002/abc.123")
+    assert p.years("6", "Months") == 0.5 and p.years("1", "year") == 1
 
 
 def test_extras_and_privacy():
@@ -82,8 +96,12 @@ def test_extras_and_privacy():
     assert x["references"][0]["pmid"] == "32678530" and x["grant_ids"] == [{"id": "MR/X123", "type": "Grant Code"}]
     assert x["sponsors"][0]["ror"] == "https://ror.org/052gg0110"
     assert x["funders"] == [{"name": "Wellcome Trust", "fundref": "http://dx.doi.org/10.13039/100004440"}]
-    stripped = ET.tostring(h.strip_personal(ET.fromstring(RAW)), encoding="unicode")
-    assert "a@b.c" not in stripped and "1 Road" not in stripped and "Oxford" in stripped
+    assert [c["name"] for c in x["contacts"]] == ["Ada Lovelace", "Pat Public"]
+    stripped = ET.tostring(h.clean(ET.fromstring(RAW)), encoding="unicode")
+    for gone in ("a@b.c", "1 Road", "Hidden", "0000-0001-0000-0000", "a.person@uni", "8079", "pat@nihr", "s@ox.ac.uk",
+                 "prose that must never be read", ">p3<"):
+        assert gone not in stripped, gone
+    assert "Oxford" in stripped and "RFR0H@2.16.840.1" in stripped and "Lovelace" in stripped
 
 
 def test_harvest_row():

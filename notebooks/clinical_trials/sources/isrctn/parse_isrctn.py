@@ -24,6 +24,7 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
 """
 import datetime as dt
 import re
+import urllib.parse
 import xml.etree.ElementTree as ET
 
 N = "{http://www.67bricks.com/isrctn}"
@@ -34,7 +35,6 @@ PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["ph
           "Phase III/IV": ["phase-3", "phase-4"]}
 PHASE_NAME = {"early-phase-1": "Early Phase 1", "phase-1": "Phase 1", "phase-2": "Phase 2", "phase-3": "Phase 3",
               "phase-4": "Phase 4"}
-STATUS_OVERRIDE = {"Suspended": "suspended", "Enrolling by invitation": "enrolling-by-invitation"}   # Stopped: status()
 STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
                "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
                "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
@@ -45,13 +45,15 @@ SPONSOR_TYPE = {"Industry": "company", "Government": "government", "University/e
                 "Hospital/treatment centre": "healthcare", "Charity": "nonprofit"}
 ROLE = {"Principal investigator": "principal-investigator", "Scientific": "scientific-contact"}
 ROLE_NAME = {"principal-investigator": "Principal investigator", "scientific-contact": "Scientific contact"}
+# ISRCTN's age range when no limits are given -> accepts (children, adults 18-64, older adults 65+). "Adult" may or
+# may not take people over 65, and "Senior" says nothing of younger adults: those stay unknown.
+AGE_RANGE = {"All": [True, True, True], "Neonate": [True, False, False], "Child": [True, False, False],
+             "Adult": [False, True, None], "Senior": [False, None, True]}
 AGE_DIV = {"years": 1, "months": 12, "weeks": 52.1775, "days": 365.25, "hours": 8766}
 
 # ISRCTN's recruitment-country list (its API documentation, v0.5) plus the UK nations it uses for trial centres.
 COUNTRY = {
     'Afghanistan': 'AF', 'Aland Islands': 'AX', 'Albania': 'AL', 'Algeria': 'DZ', 'American Samoa': 'AS',
-    'Andorra': 'AD', 'Angola': 'AO', 'Anguilla': 'AI', 'Antarctica': 'AQ', 'Antigua and Barbuda': 'AG',
-    'Argentina': 'AR', 'Armenia': 'AM', 'Aruba': 'AW', 'Australia': 'AU', 'Austria': 'AT', 'Azerbaijan': 'AZ',
     'Andorra': 'AD', 'Angola': 'AO', 'Anguilla': 'AI', 'Antarctica': 'AQ', 'Antigua and Barbuda': 'AG',
     'Argentina': 'AR', 'Armenia': 'AM', 'Aruba': 'AW', 'Australia': 'AU', 'Austria': 'AT', 'Azerbaijan': 'AZ',
     'Bahamas': 'BS', 'Bahrain': 'BH', 'Bangladesh': 'BD', 'Barbados': 'BB', 'Belarus': 'BY', 'Belgium': 'BE',
@@ -130,7 +132,16 @@ REGISTRY_ID = [
     ("jrct", re.compile(r"^(jRCT\w+)$")),
     ("umin", re.compile(r"^(UMIN\d{9})$", re.I)),
     ("irct", re.compile(r"^(IRCT\w+)$")),
-    ("ntr", re.compile(r"^(NTR\d+)$")),
+    ("ntr", re.compile(r"^(NTR\d+|NL\d{4,5})$")),
+    ("omon", re.compile(r"^(NL-OMON\d+)$", re.I)),
+    ("slctr", re.compile(r"^(SLCTR/\d{4}/\d+)$", re.I)),
+    ("repec", re.compile(r"^(PER-\d{3}-\d{2})$", re.I)),
+    ("lbctr", re.compile(r"^(LBCTR\d+)$", re.I)),
+    ("itmctr", re.compile(r"^(ITMCTR\d+)$", re.I)),
+    ("rpcec", re.compile(r"^(RPCEC\d+)$", re.I)),
+    ("japic", re.compile(r"^(JapicCTI-\d+)$", re.I)),
+    ("jma", re.compile(r"^(JMA-II[AB]\d+)$", re.I)),
+    ("chinadrugtrials", re.compile(r"^(CTR\d{8})$")),
     ("pactr", re.compile(r"^(PACTR\d+)$", re.I)),
     ("rebec", re.compile(r"^(RBR-\w+)$")),
     ("cris", re.compile(r"^(KCT\d{7})$")),
@@ -181,6 +192,8 @@ def day(ts):
 
 
 def years(value, unit):
+    unit = (unit or "").strip().lower()
+    unit = unit if unit in AGE_DIV else unit + "s"
     if value is None or unit not in AGE_DIV:
         return None
     try:
@@ -207,10 +220,21 @@ def unmatched_institution(name, typ=None, country=None):
     return {"id": None, "display_name": name, "ror": None, "country_code": country, "type": typ, "lineage": []}
 
 
+def clean_title(t):
+    """A trial's shown title: trimmed, one closing full stop dropped (a title isn't a sentence); an ellipsis stays.
+    The registration keeps ISRCTN's own text."""
+    if not t:
+        return t
+    t = t.strip()
+    return t[:-1].rstrip() if t.endswith(".") and not t.endswith("..") else t
+
+
 def registry_ids(candidates):
     """{registry key: number} from (value, number type) pairs: the first number of each registry wins."""
     out = {}
     for value, ntype in candidates:
+        if GRANT_TYPE.search(ntype or ""):
+            continue   # a grant code shaped like a registry number isn't one
         raw = (value or "").strip().replace(" ", "")
         for key, rx in REGISTRY_ID:
             m = rx.match(raw)
@@ -229,13 +253,16 @@ def registry_ids(candidates):
 
 def status(override, recruit_start, recruit_end, end, final, today):
     """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings)."""
-    if override == "Stopped":
+    key = (override or "").strip().lower()
+    if key == "stopped":
         return ("terminated" if final else None), override
-    if override in STATUS_OVERRIDE:
-        return STATUS_OVERRIDE[override], override
     d = today.isoformat()
+    if key == "suspended":
+        return "suspended", override
     if end and d > end:
         return "completed", "Completed"
+    if key == "enrolling by invitation":
+        return "enrolling-by-invitation", override
     if recruit_start and d < recruit_start:
         return "not-yet-recruiting", "Not yet recruiting"
     if recruit_end and d > recruit_end:
@@ -301,13 +328,15 @@ def _eligibility(p):
     parsed = stated and not ((rmin and amin is None) or (rmax and amax is None))
     lo, hi = (amin or 0), (amax if amax is not None else 999)
 
-    everyone = not stated and txt(p, "ageRange") == "All"
-
-    def group(a, b):  # does [lo, hi] reach into the age group [a, b)? Unknown when ISRCTN states no limit.
-        return True if everyone else ((lo < b and hi >= a) if parsed else None)
+    if parsed:
+        groups = [lo < b and hi >= a for a, b in ((0, 18), (18, 65), (65, 999))]
+    elif not stated:   # no limits given: ISRCTN's age range, where it names the groups (Mixed, Other: unknown)
+        groups = AGE_RANGE.get(txt(p, "ageRange"), [None, None, None])
+    else:
+        groups = [None, None, None]
     hv = txt(p, "healthyVolunteersAllowed")
     return {"accepts_female": female, "accepts_male": male,
-            "accepts_children": group(0, 18), "accepts_adults": group(18, 65), "accepts_older_adults": group(65, 999),
+            "accepts_children": groups[0], "accepts_adults": groups[1], "accepts_older_adults": groups[2],
             "accepts_healthy_volunteers": {"true": True, "false": False}.get(hv),
             "minimum_age_years": amin, "maximum_age_years": amax, "raw_minimum_age": rmin, "raw_maximum_age": rmax}
 
@@ -328,8 +357,11 @@ def render(raw, today=None):
     secondary_design = (txt(design, "secondaryStudyDesign") or "").lower()
     allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
     if primary_design == "Interventional":
-        randomized = allocation.startswith("randomi") or (
-            "randomi" in secondary_design and not secondary_design.startswith("non"))
+        if allocation:
+            randomized = allocation.startswith("randomi")
+        else:
+            randomized = bool(re.search(r"\brandomi", secondary_design)) and not re.search(
+                r"\b(?:non|quasi|pseudo)[-\s]?randomi", secondary_design)
         if randomized:
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
@@ -350,7 +382,7 @@ def render(raw, today=None):
     se_ = True if sd_ and txt(p, "recruitmentStartStatusOverride") == "Anticipated" else None
     cd_ = day(txt(design, "overallEndDate"))
     final, target = number(txt(p, "totalFinalEnrolment")), number(txt(p, "targetEnrolment"))
-    final = final or None   # ISRCTN prints 0 until a final count is reported
+    final, target = final or None, target or None   # ISRCTN prints 0 until a count is given
     enrollment, enr_est = (final, False) if final is not None else ((target, True) if target is not None else (None, None))
     override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
     stslug, raw_status = status(override, sd_, day(txt(p, "recruitmentEnd")), cd_, final, today)
@@ -360,12 +392,13 @@ def render(raw, today=None):
     rp_ = results[0] if results else None
     lu_ = day(t.get("lastUpdated"))
     doi_raw = txt(t, "externalRefs/doi")
-    doi = f"https://doi.org/{doi_raw}" if doi_raw and doi_raw.startswith("10.") else None
+    doi = f"https://doi.org/{doi_raw.lower()}" if doi_raw and doi_raw.startswith("10.") else None   # as works
     title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
 
     def org(s):
         name = txt(s, "organisation")
-        return {"institution": unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType"))),
+        cc = COUNTRY.get(txt(s, "contactDetails/country"))
+        return {"institution": unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc),
                 "raw_institution_name": name} if name else None
     orgs = [o for o in (org(s) for s in sponsors) if o]
     lead_sponsor, collaborators = (orgs[0] if orgs else None), orgs[1:]
@@ -408,8 +441,8 @@ def render(raw, today=None):
         "id": ids["openalex"],
         "doi": doi,
         "registration_number": num,
-        "display_name": title,
-        "scientific_title": sci,
+        "display_name": clean_title(title),
+        "scientific_title": clean_title(sci),
         "acronym": txt(desc, "acronym"),
         "alternate_titles": [],
         "registration_year": y(reg_date),
@@ -466,10 +499,16 @@ def render(raw, today=None):
 
 def _link(url):
     """(pmid, doi) named by a publication URL, either may be None."""
-    u = url or ""
-    pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|ncbi\.nlm\.nih\.gov/pubmed/|[?&]term=)(\d{1,9})\b", u)
+    u = urllib.parse.unquote(url or "")
+    host = urllib.parse.urlparse(u).netloc.lower()
+    pm = None
+    if host.endswith("ncbi.nlm.nih.gov"):
+        pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|/pubmed/|[?&]term=)(\d{1,9})\b", u)
     d = re.search(r"\b(10\.\d{4,9}/[^\s?#]+)", u)
-    return (pm.group(1) if pm else None), (d.group(1).rstrip(".") .lower() if d else None)
+    doi = None
+    if d:
+        doi = re.sub(r"/(?:full|abstract|pdf|epdf|fulltext|html)$", "", d.group(1).rstrip("/.,;)"), flags=re.I).lower()
+    return (pm.group(1) if pm else None), doi
 
 
 def extras(raw):
@@ -484,7 +523,8 @@ def extras(raw):
             continue
         pmid, doi = _link(url)
         refs.append({"type": o.get("outputType"), "url": url, "pmid": pmid, "doi": doi,
-                     "peer_reviewed": o.get("peerReviewed") == "true", "date": day(o.get("dateCreated"))})
+                     "peer_reviewed": {"true": True, "false": False}.get(o.get("peerReviewed")),
+                     "date": day(o.get("dateCreated"))})
     return {
         "secondary_ids": secondary,
         "registry_ids": registry_ids(_secondary(t)),
@@ -498,7 +538,7 @@ def extras(raw):
                    "country": txt(c, "country")} for c in all_of(t, "participants/trialCentres/trialCentre")],
         "contacts": [{"name": person_name(txt(c, "forename"), txt(c, "surname")), "orcid": orcid(txt(c, "orcid")),
                       "types": [x.text for x in all_of(c, "contactTypes/contactType") if x.text],
-                      "privacy": txt(c, "privacy")} for c in contacts],
+                      "privacy": txt(c, "privacy")} for c in contacts if txt(c, "privacy") == "Public"],
         "disease_class": [x for x in (txt(c, "diseaseClass1") for c in all_of(t, "conditions/condition")) if x],
         "primary_study_design": txt(t, "trialDesign/primaryStudyDesign"),
         "secondary_study_design": txt(t, "trialDesign/secondaryStudyDesign"),
