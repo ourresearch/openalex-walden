@@ -30,7 +30,9 @@ from stable_award_ids import norm_doi_sql
 
 # lower(trim(number)) of a bare prefix or fragment: '10.55776', '10.13039/', 'doi 10.55776', 'doi: 10.37807', 'doi 10',
 # 'grant-doi 10.54499'. Not '10.13' or '10.02' (a 4-9 digit prefix is needed without a 'doi' word): those can be real numbers.
-BARE = "^((grant[- ]?)?doi[: ]*10([.][0-9]{4,9})?|(grant[- ]?)?10[.][0-9]{4,9})/?$"
+# A DOI registrant code never starts with 0, so '10.0030' (Latvian Council of Science) and '10.002946' (Swiss FOPH) are grant
+# numbers, not prefixes: both were retired as prefixes on 9 Dec and come back ACTIVE (build_awards state_changes).
+BARE = "^((grant[- ]?)?doi[: ]*10([.][1-9][0-9]{3,8})?|(grant[- ]?)?10[.][1-9][0-9]{3,8})/?$"
 # The grant DOI inside a number, lower case, trailing punctuation off: 'grant-doi 10.55776/p36672.' -> '10.55776/p36672'. A number
 # naming two or more grant DOIs ('10.55776/p36812 and 10.55776/p25703', 45 of 715 on 5 Dec) names no single grant: NULL.
 DOI_IN = "'(10[.][0-9]{{4,9}}/[^ ,;]*[^ ,;.)])'"

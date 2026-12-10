@@ -34,7 +34,7 @@ def work(config):
     ("10.55776", True), ("doi 10.55776", True), ("doi: 10.37807", True), ("doi 10", True), ("grant-doi 10.54499", True),
     ("10.13039/", True), ("10.13039", True),
     ("10.13", False), ("10.02", False), ("10", False), ("p 36672", False), ("10.55776/p36672", False), ("1055776", False),
-    ("grant-doi 10.55776/p36672", False), ("10.000", False)])
+    ("grant-doi 10.55776/p36672", False), ("10.000", False), ("10.0030", False), ("10.002946", False), ("doi 10.0030", False)])
 def test_bare_prefix_pattern(number, bare):
     assert bool(re.search(gd.BARE, number)) is bare
     assert duckdb.sql(f"SELECT regexp_matches(lower(trim('{number}')), '{gd.BARE}')").fetchall()[0][0] is bare
