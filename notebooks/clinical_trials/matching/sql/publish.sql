@@ -7,13 +7,13 @@
 -- (merged or deleted since the matcher answered) serves nothing: status target_gone.
 CREATE TABLE IF NOT EXISTS __OUT__institutions (registry STRING, registration_number STRING, role STRING, position INT,
   raw_institution_name STRING, city STRING, country_code STRING, institution __INST_T__, status STRING, method STRING,
-  row_hash BIGINT, run_date DATE)
+  row_hash BIGINT, run_date DATE, match_key STRING)
 CLUSTER BY (registration_number)
 COMMENT 'oxjob #3260: trial sponsors, collaborators and sites -> institutions; one row per processed slot'
 ;
 CREATE TABLE IF NOT EXISTS __OUT__authorships (registry STRING, registration_number STRING, position INT, raw_author_name STRING,
   author __AUTHOR_T__, institutions ARRAY<__INVINST_T__>, countries ARRAY<STRING>, affiliations ARRAY<__AFF_T__>,
-  status STRING, affiliation_status STRING, method STRING, row_hash BIGINT, run_date DATE)
+  status STRING, affiliation_status STRING, method STRING, row_hash BIGINT, run_date DATE, match_key STRING)
 CLUSTER BY (registration_number)
 COMMENT 'oxjob #3260: trial officials -> authors and their affiliations -> institutions; one row per processed official'
 ;
@@ -21,6 +21,12 @@ CREATE TABLE IF NOT EXISTS __OUT__awards (registry STRING, registration_number S
   grant_ids_listed INT, grant_ids_matched INT, row_hash BIGINT, run_date DATE)
 CLUSTER BY (registration_number)
 COMMENT 'oxjob #3260: grant numbers a trial registration lists -> awards; one row per processed registration'
+;
+CREATE TABLE IF NOT EXISTS __OUT__matches (match_key STRING, kind STRING, registration_id STRING, raw_name STRING,
+  context STRING, id STRING, score DOUBLE, method STRING, status STRING, institution_ids ARRAY<STRING>, row_hash BIGINT,
+  matched_at TIMESTAMP)
+CLUSTER BY (match_key)
+COMMENT 'oxjob #3260: one row per match key (contract/match_keys.md): printed sponsors, sites and officials -> OpenAlex ids'
 ;
 CREATE TABLE IF NOT EXISTS __OUT__funders (registry STRING, registration_number STRING, funders ARRAY<__FUNDER_T__>,
   row_hash BIGINT, run_date DATE)
@@ -30,13 +36,16 @@ COMMENT 'oxjob #3260: funders a trial registration states (matched awards, NIH n
 -- What this run serves
 CREATE OR REPLACE TABLE __P__serve_institutions CLUSTER BY (registration_number) AS
 SELECT registry, registration_number, role, CAST(position AS INT) AS position, raw_institution_name, city, country_code, institution,
-  status, method, xxhash64(to_json(named_struct('n', raw_institution_name, 'i', institution, 's', status, 'm', method))) AS row_hash,
-  DATE'__RUN__' AS run_date
+  status, method, xxhash64(to_json(named_struct('n', raw_institution_name, 'i', institution, 's', status, 'm', method, 'k', match_key))) AS row_hash,
+  DATE'__RUN__' AS run_date, match_key
 FROM (
   SELECT d.* EXCEPT (status), CASE WHEN d.status = 'matched' AND i.id IS NULL THEN 'target_gone' ELSE d.status END AS status,
+    __P__match_key(g.registration_id, CASE d.role WHEN 'lead-sponsor' THEN 'lead_sponsor' ELSE d.role END, d.raw_institution_name,
+      CASE WHEN d.role = 'site' THEN concat(coalesce(s.city, ''), ', ', coalesce(s.country, '')) ELSE '' END) AS match_key,
     CASE WHEN (CASE WHEN d.role = 'site' THEN __ON_SITES__ ELSE __ON_SPONSORS__ END) AND d.status = 'matched' AND i.id IS NOT NULL
       THEN __INST_X__ END AS institution
   FROM __P__org_decisions d LEFT JOIN openalex.institutions.institutions_api i ON i.id = d.institution_id
+  JOIN __P__regs g USING (registry, registration_number) JOIN __P__org_slots s USING (registry, registration_number, role, position)
 )
 ;
 CREATE OR REPLACE TABLE __P__serve_authorships CLUSTER BY (registration_number) AS
@@ -56,14 +65,15 @@ b AS (
     CASE WHEN a.affiliation IS NULL THEN array() ELSE array(named_struct('raw_affiliation_string', a.affiliation,
       'institution_ids', transform(coalesce(inst.institutions, array()), x -> x.id))) END AS affiliations,
     CASE WHEN d.status = 'matched' AND au.id IS NULL THEN 'target_gone' ELSE d.status END AS status,
-    coalesce(a.status, 'none_printed') AS affiliation_status, array_join(d.methods, '+') AS method
-  FROM __P__official_decisions d
+    coalesce(a.status, 'none_printed') AS affiliation_status, array_join(d.methods, '+') AS method,
+    __P__match_key(g.registration_id, 'investigator', d.raw_author_name, coalesce(a.affiliation, '')) AS match_key
+  FROM __P__official_decisions d JOIN __P__regs g USING (registry, registration_number)
   LEFT JOIN openalex.authors.openalex_authors au ON au.id = d.author_id
   LEFT JOIN __P__affiliation_decisions a USING (registry, registration_number, position)
   LEFT JOIN inst USING (registry, registration_number, position)
 )
-SELECT b.*, xxhash64(to_json(named_struct('n', raw_author_name, 'a', author, 'i', institutions, 'f', affiliations, 's', status,
-  'as', affiliation_status, 'm', method))) AS row_hash, DATE'__RUN__' AS run_date
+SELECT b.* EXCEPT (match_key), xxhash64(to_json(named_struct('n', raw_author_name, 'a', author, 'i', institutions, 'f', affiliations, 's', status,
+  'as', affiliation_status, 'm', method, 'k', match_key))) AS row_hash, DATE'__RUN__' AS run_date, b.match_key
 FROM b
 ;
 CREATE OR REPLACE TABLE __P__serve_awards CLUSTER BY (registration_number) AS
@@ -90,3 +100,43 @@ WITH m AS (
 SELECT r.registry, r.registration_number, coalesce(m.funders, array()) AS funders,
   xxhash64(to_json(coalesce(m.funders, array()))) AS row_hash, DATE'__RUN__' AS run_date
 FROM __P__regs r LEFT JOIN m USING (registry, registration_number)
+
+;
+-- One row per match key (contract/match_keys.md): what gold joins on. kind lead_sponsor | collaborator | site |
+-- investigator; context = an investigator's printed affiliation, a site's "city, country", "" for sponsors. id null =
+-- processed, nothing served (status says why). Slots sharing a key (same name and context in one record) share a row:
+-- the matched decision wins. Investigators also carry the institutions of their affiliation (institution_ids).
+CREATE OR REPLACE TABLE __P__serve_matches CLUSTER BY (match_key) AS
+WITH o AS (
+  SELECT g.registration_id, CASE d.role WHEN 'lead-sponsor' THEN 'lead_sponsor' ELSE d.role END AS kind,
+    d.raw_institution_name AS raw_name, CASE WHEN d.role = 'site' THEN concat(coalesce(s.city, ''), ', ', coalesce(s.country, '')) ELSE '' END AS context,
+    CASE WHEN (CASE WHEN d.role = 'site' THEN __ON_SITES__ ELSE __ON_SPONSORS__ END) AND d.status = 'matched' AND i.id IS NOT NULL
+      THEN concat('https://openalex.org/I', d.institution_id) END AS id,
+    CASE WHEN d.status = 'matched' AND i.id IS NULL THEN 'target_gone' ELSE d.status END AS status, d.method,
+    CAST(NULL AS ARRAY<STRING>) AS institution_ids
+  FROM __P__org_decisions d JOIN __P__regs g USING (registry, registration_number)
+  JOIN __P__org_slots s USING (registry, registration_number, role, position)
+  LEFT JOIN openalex.institutions.institutions_api i ON i.id = d.institution_id
+),
+v AS (
+  SELECT g.registration_id, 'investigator' AS kind, d.raw_author_name AS raw_name, coalesce(sl.affiliation, '') AS context,
+    CASE WHEN __ON_AUTHORSHIPS__ AND d.status = 'matched' AND au.id IS NOT NULL THEN concat('https://openalex.org/A', d.author_id) END AS id,
+    CASE WHEN d.status = 'matched' AND au.id IS NULL THEN 'target_gone' ELSE d.status END AS status, array_join(d.methods, '+') AS method,
+    CASE WHEN __ON_AFFILIATIONS__ THEN transform(coalesce(a.institution_ids, array()), x -> concat('https://openalex.org/I', x)) END AS institution_ids
+  FROM __P__official_decisions d JOIN __P__regs g USING (registry, registration_number)
+  JOIN __P__official_slots sl USING (registry, registration_number, position)
+  LEFT JOIN openalex.authors.openalex_authors au ON au.id = d.author_id
+  LEFT JOIN __P__affiliation_decisions a USING (registry, registration_number, position)
+),
+k AS (
+  SELECT __P__match_key(registration_id, kind, raw_name, context) AS match_key, * FROM (SELECT * FROM o UNION ALL SELECT * FROM v)
+  WHERE raw_name IS NOT NULL AND registration_id IS NOT NULL
+)
+SELECT match_key, max_by(kind, (id IS NOT NULL, status)) AS kind, max_by(registration_id, (id IS NOT NULL, status)) AS registration_id,
+  max_by(raw_name, (id IS NOT NULL, status)) AS raw_name, max_by(context, (id IS NOT NULL, status)) AS context,
+  max_by(id, (id IS NOT NULL, status)) AS id, CAST(NULL AS DOUBLE) AS score,
+  max_by(method, (id IS NOT NULL, status)) AS method, max_by(status, (id IS NOT NULL, status)) AS status,
+  max_by(institution_ids, (id IS NOT NULL, status)) AS institution_ids,
+  xxhash64(to_json(max_by(named_struct('i', id, 's', status, 'm', method, 'x', institution_ids), (id IS NOT NULL, status)))) AS row_hash,
+  current_timestamp() AS matched_at
+FROM k GROUP BY match_key

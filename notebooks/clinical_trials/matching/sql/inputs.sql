@@ -1,12 +1,13 @@
 -- Clinical trials matching (oxjob #3260): this run's registrations and their printed slots, from silver (__SRC__,
 -- openalex.clinical_trials.registrations: one row per registration, keyed (registry, registration_number)).
--- An incremental run (since_date set) takes only registrations updated on or after it; a full run takes all.
+-- An incremental run (since_date set) takes only registrations the registry updated on or after it (registry_last_updated);
+-- a full run takes all (the weekly full run also catches parser changes, new matcher answers, awards and profiles).
 -- Positions are the indexes of the registry's printed lists, as silver gives them; gold joins on them.
 CREATE OR REPLACE TABLE __P__regs CLUSTER BY (registration_number) AS
-SELECT registry, registration_number, study_type,
-  try_cast(left(start_date, 4) AS INT) AS start_year, try_cast(left(registration_date, 4) AS INT) AS registration_year
+SELECT registry, registration_number, registration_id, study_type,
+  year(start_date) AS start_year, year(registration_date) AS registration_year
 FROM __SRC__
-WHERE registration_number IS NOT NULL AND (NOT __INCREMENTAL__ OR last_updated_date >= '__SINCE__')
+WHERE registration_number IS NOT NULL AND (NOT __INCREMENTAL__ OR registry_last_updated >= DATE'__SINCE__')
 ;
 -- Organisations: the lead sponsor (position 0), collaborators and sites. class is ClinicalTrials.gov's sponsor class
 -- (INDIV = a person: never matched to an institution).
