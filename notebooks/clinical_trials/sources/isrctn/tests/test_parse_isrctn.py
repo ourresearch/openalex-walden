@@ -195,3 +195,38 @@ def test_round_two_edges():
     cleaned = ET.tostring(h.clean(ET.fromstring(RAW)), encoding="unicode")
     assert p.render(cleaned, today=TODAY) == p.render(RAW, today=TODAY)
     assert p.extras(cleaned) == p.extras(RAW)
+
+
+SLOT_KEYS = {"study_type", "lead_sponsor", "collaborators", "officials", "sites", "secondary_ids", "references",
+             "has_results"}
+
+
+def test_silver_interface():
+    study, rec, sl = p.parse(RAW, today=TODAY)
+    assert "p3@" not in study and rec == p.render(RAW, today=TODAY)
+    assert set(sl) == SLOT_KEYS
+    assert sl["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
+    for o in sl["officials"]:
+        if o["record_index"] is not None:
+            assert rec["investigators"][o["record_index"]]["raw_author_name"] == o["raw_author_name"]
+    assert all(s["registry"] != "isrctn" or s["number"] for s in sl["secondary_ids"])
+    assert p.PARSER_VERSION.startswith("isrctn-")
+
+
+def test_render_with_matches():
+    inst = {"id": "https://openalex.org/I40120149", "display_name": "University of Oxford", "ror": "https://ror.org/052gg0110",
+            "country_code": "GB", "type": "education", "lineage": ["https://openalex.org/I40120149"]}
+    other = {k: None for k in p.REG_KEYS}
+    other.update(id="nct:NCT04381936", registration_number="NCT04381936", doi=None, display_name="Another title entirely",
+                 registration_date="2020-05-11")
+    m = {"id": "https://openalex.org/R1234567890", "sponsors": {"University of Oxford": inst},
+         "ids": {"nct": "NCT04381936"}, "extra_registrations": [other],
+         "results_works": ["https://openalex.org/W3", "https://openalex.org/W12"], "cited_by_count": 4}
+    r = p.render(RAW, m, today=TODAY)
+    assert r["id"] == r["ids"]["openalex"] == "https://openalex.org/R1234567890"
+    assert r["lead_sponsor"]["institution"]["id"] == inst["id"]
+    assert r["institutions"][0]["roles"] == ["lead-sponsor"] and r["institutions_distinct_count"] == 1
+    assert r["registrations_count"] == 2 and r["registrations"][1]["id"] == "nct:NCT04381936"
+    assert r["alternate_titles"] == ["Another title entirely"]
+    assert r["results_works"] == ["https://openalex.org/W3", "https://openalex.org/W12"] and r["results_works_count"] == 2
+    assert r["ids"]["nct"] == "NCT04381936" and list(r["ids"])[:2] == ["openalex", "doi"]
