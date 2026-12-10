@@ -311,8 +311,29 @@ def _secondary(t):
     return [(v, ty) for v, ty in pairs if v]
 
 
-def _investigators(contacts, sponsor_names, m=None):
-    m = m or {}
+def match_key(registration_id, kind, raw_name, context=""):
+    """The join key between a parsed record and the matchers' output: copied exactly from the contract's
+    render_ctgov.match_key (contract/match_keys.md), so both registries key their slots the same way."""
+    import hashlib
+    import unicodedata
+
+    def norm(x):
+        return re.sub(r"\s+", " ", unicodedata.normalize("NFKC", x or "")).strip(" ,.;").casefold()
+    raw = "\x1f".join([norm(registration_id), kind, norm(raw_name), norm(context)])
+    return hashlib.sha1(raw.encode()).hexdigest()
+
+
+def _matcher(m, reg_id):
+    def matched(table, kind, raw, context=""):
+        """A matcher's answer for one slot: by match_key, else by printed name (hand-made inputs)."""
+        tb = m.get(table) or {}
+        k = match_key(reg_id, kind, raw, context)
+        return tb[k] if k in tb else tb.get(raw)
+    return matched
+
+
+def _investigators(contacts, sponsor_names, m=None, reg_id=""):
+    matched = _matcher(m or {}, reg_id)
     out = []
     for c in contacts:
         if (c.findtext(N + "privacy") or "").strip() != "Public":
@@ -323,7 +344,7 @@ def _investigators(contacts, sponsor_names, m=None):
         name = person_name(txt(c, "forename"), txt(c, "surname"))
         if not roles or not name or name.lower() in sponsor_names:
             continue  # public contacts only (administrators), or an organization named as a contact
-        mm = (m.get("investigators") or {}).get(name) or {}
+        mm = matched("investigators", "investigator", name, "") or {}   # ISRCTN prints no affiliation
         insts = mm.get("institutions", [])
         out.append({"author": mm.get("author") or {"id": None, "display_name": name, "type": None, "orcid": None,
                                                    "observed_orcids": []},
@@ -422,19 +443,24 @@ def render(raw, m=None, today=None):
     doi = f"https://doi.org/{doi_raw.lower()}" if doi_raw and doi_raw.startswith("10.") else None   # as works
     title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
 
-    def org(s):
+    reg_id = f"isrctn:{num}"
+    matched = _matcher(m, reg_id)
+
+    def org(s, kind):
         name = txt(s, "organisation")
         cc = COUNTRY.get(txt(s, "contactDetails/country"))
-        inst = (m.get("sponsors") or {}).get(name) or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc)
-        return {"institution": inst, "raw_institution_name": name} if name else None
-    orgs = [o for o in (org(s) for s in sponsors) if o]
+        inst = matched("sponsors", kind, name) or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc)
+        return {"institution": inst, "raw_institution_name": name}
+    named = [s for s in sponsors if txt(s, "organisation")]
+    orgs = [org(s, "lead_sponsor" if k == 0 else "collaborator") for k, s in enumerate(named)]
     lead_sponsor, collaborators = (orgs[0] if orgs else None), orgs[1:]
-    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs}, m)
+    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs}, m, reg_id)
 
     sites = []
     for c in all_of(t, "participants/trialCentres/trialCentre"):
         name, cc = txt(c, "name"), COUNTRY.get(txt(c, "country"))
-        inst = ((m.get("sites") or {}).get(name) or unmatched_institution(name, None, cc)) if name else None
+        context = (txt(c, "city") or "") + ", " + (txt(c, "country") or "")   # the registry's country name
+        inst = (matched("sites", "site", name, context) or unmatched_institution(name, None, cc)) if name else None
         sites.append({"institution": inst,
                       "raw_institution_name": name, "city": txt(c, "city"), "country_code": cc})
     countries = sorted({COUNTRY[x.text.strip()] for x in all_of(t, "participants/recruitmentCountries/country")

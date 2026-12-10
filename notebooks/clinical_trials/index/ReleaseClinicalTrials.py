@@ -75,6 +75,16 @@ require(n_links > 0 and dups == 0, f"LINKS_EMPTY_OR_NOT_UNIQUE: {n_links} rows, 
 prev = one(f"SELECT counts FROM {RELEASE} ORDER BY created_at DESC LIMIT 1") if spark.catalog.tableExists(RELEASE) else None
 prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and prev.counts else None
 require(prev_links is None or n_links >= 0.5 * prev_links, f"LINKS_DROP_FUSE: {n_links} rows, last release {prev_links}")
+# The works the End 2 End re-stamps for trials are those whose links change; a bug that links millions of works would
+# re-stamp them all. So the number of works with a link or a citing trial may grow at most link_works_growth_fuse x a
+# night. The first release has no cap of its own: nothing reads the links until Launch B, whose step
+# (PutWorksClinicalTrialsMapping) counts the re-stamps against #3259's count measured that day and refuses over 1.2x.
+# A refusal keeps yesterday's release; raise the fuse only for a growth you understand.
+link_works = one(f"""SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}
+                     WHERE SIZE(clinical_trials) > 0 OR cited_by_clinical_trial_count > 0""").n
+prev_link_works = json.loads(prev.counts).get("link_works") if prev is not None and prev.counts else None
+require(prev_link_works is None or link_works <= cfg["link_works_growth_fuse"] * prev_link_works,
+        f"LINK_WORKS_FUSE: {link_works} works with trial links, last release {prev_link_works}")
 print("gold", gold["run_id"], "v", gold["api_table_version"], "| sync", sync.run_id, sync.index_name,
       "| links v", links.version, n_links, "rows")
 
@@ -100,7 +110,7 @@ try:
     commit = r.git_source.git_snapshot.used_commit if r.git_source and r.git_source.git_snapshot else None
 except Exception as e:                                    # a manual run has no job run id
     print("no git commit:", type(e).__name__)
-counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links}
+counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links, "link_works": link_works}
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {RELEASE} (release_id STRING, created_at TIMESTAMP, contract_sha256 STRING,
     gold_run_id STRING, api_table_version BIGINT, links_table_version BIGINT, api_release_version BIGINT,
     links_release_version BIGINT, index_name STRING, sync_run_id STRING, walden_commit STRING, counts STRING)""")
