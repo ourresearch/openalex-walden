@@ -51,12 +51,13 @@ resources:
             source: GIT
             base_parameters: {stages: "silver,ids"}
           environment_key: stdlib
-        # #3258: registry numbers in papers (task name, notebook and parameters to confirm with #3258)
+        # #3258: registry numbers in papers, incremental from its own watermarks (defaults mode=incremental,
+        # gate=approved); needs nothing upstream in this job and no End 2 End. Fails loudly on a missing watermark,
+        # stale-pattern candidates or a >5% shrink of work_registry_mentions.
         - task_key: find_mentions
           notebook_task:
-            notebook_path: notebooks/clinical_trials/mentions/FindRegistryMentions
+            notebook_path: notebooks/clinical_trials/mentions/StageRegistryMentions
             source: GIT
-            base_parameters: {since_date: auto}
           environment_key: stdlib
         # #3260: institutions, authors, awards and funders for changed trials
         - task_key: match
