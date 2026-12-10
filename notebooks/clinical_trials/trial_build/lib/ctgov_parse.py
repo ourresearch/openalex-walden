@@ -181,6 +181,7 @@ def slots(d):
         "secondary_ids": secondary,
         "references": refs,
         "has_results": bool(status.get("resultsFirstPostDateStruct")),
+        "funders": [],  # ClinicalTrials.gov names no funder ids; ISRCTN's slots fill this (#3265)
     }
 
 

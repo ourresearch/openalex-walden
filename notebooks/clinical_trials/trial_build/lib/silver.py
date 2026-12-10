@@ -13,9 +13,11 @@ import udf_modules
 CANARY = "OPENALEX-CANARY-3257"  # planted in bronze prose by ingest/LoadRaw.py; must never reach silver
 
 SLOTS_SCHEMA = """study_type STRING,
-  lead_sponsor STRUCT<raw_institution_name: STRING, class: STRING>,
-  collaborators ARRAY<STRUCT<position: INT, raw_institution_name: STRING, class: STRING, record_index: INT>>,
-  officials ARRAY<STRUCT<position: INT, raw_author_name: STRING, role: STRING, affiliation: STRING, record_index: INT>>,
+  lead_sponsor STRUCT<raw_institution_name: STRING, class: STRING, ror: STRING>,
+  collaborators ARRAY<STRUCT<position: INT, raw_institution_name: STRING, class: STRING, record_index: INT, ror: STRING>>,
+  officials ARRAY<STRUCT<position: INT, raw_author_name: STRING, role: STRING, affiliation: STRING, record_index: INT,
+    raw_orcid: STRING>>,
+  funders ARRAY<STRUCT<position: INT, raw_funder_name: STRING, crossref_funder_id: STRING>>,
   sites ARRAY<STRUCT<position: INT, raw_institution_name: STRING, city: STRING, state: STRING, zip: STRING,
     country: STRING, country_code: STRING, lat: DOUBLE, lon: DOUBLE, recruitment_status: STRING>>,
   secondary_ids ARRAY<STRUCT<id: STRING, type: STRING, domain: STRING, link: STRING, registry: STRING, number: STRING>>,
@@ -114,7 +116,7 @@ def run(spark, S, sources, lib_dir):
         get_json_object({r}, '$.completion_date_precision') completion_date_precision,
         to_date(get_json_object({r}, '$.results_posted_date')) results_posted_date,
         from_json(get_json_object({r}, '$.ids'), 'map<string,string>') ids,
-        s.lead_sponsor, s.collaborators, s.officials, s.sites, s.secondary_ids, s.`references`, s.has_results,
+        s.lead_sponsor, s.collaborators, s.officials, s.funders, s.sites, s.secondary_ids, s.`references`, s.has_results,
         study, {r} record, current_timestamp() parsed_at
       FROM p""")
     leak = spark.sql(f"SELECT count(*) n FROM {S}registrations WHERE contains(record, '{CANARY}') OR contains(to_json(struct(*)), '{CANARY}')").first().n
