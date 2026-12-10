@@ -1,0 +1,130 @@
+-- Clinical trials matching (oxjob #3260): sponsors, collaborators, sites and officials' affiliations -> institutions.
+-- Copied from Nightly Grants' recipient matcher (lib/award_recipient_orgs.py): reuse the affiliation matcher's stored
+-- answers (raw_affiliation_strings_institutions_mv, curations included), take a string's answer only when it names
+-- exactly one institution (a multi-institution answer is ambiguous for one organisation: the printed name stays),
+-- guard on country, and drop reviewed wrong pairs (institution_exclusions.csv, the pin __EXCLUSIONS__).
+-- Strings the matcher has never answered are queued (__P__matcher_queue) for the matcher's queue_table mode; its
+-- answers land in __P__matcher_answers and are read here on the next run.
+--
+-- The strings asked, per slot (the matcher reads affiliation strings, so a site is asked with its place):
+--   sponsor, collaborator: the name as printed
+--   site: "facility, city, country" first, then "facility, city", then the facility alone (only with a city guard)
+--   official: the affiliation as printed
+CREATE TABLE IF NOT EXISTS __P__matcher_answers (raw_affiliation_string STRING, institution_ids ARRAY<BIGINT>, run_at TIMESTAMP)
+COMMENT 'oxjob #3260: the affiliation matcher''s answers for trial strings no stored answer covered (queue_table mode)'
+;
+CREATE OR REPLACE TABLE __P__org_forms CLUSTER BY (s) AS
+WITH o AS (SELECT * FROM __P__org_slots WHERE coalesce(class, '') <> 'INDIV' AND coalesce(raw_name, '') <> ''),
+f AS (
+  SELECT registry, registration_number, role, position, 1 AS rank, 'name' AS form, raw_name AS s FROM o WHERE role <> 'site'
+  UNION ALL
+  SELECT registry, registration_number, role, position, 1, 'facility_city_country', concat_ws(', ', raw_name, city, country)
+  FROM o WHERE role = 'site' AND city IS NOT NULL AND country IS NOT NULL
+  UNION ALL
+  SELECT registry, registration_number, role, position, 2, 'facility_city', concat_ws(', ', raw_name, city)
+  FROM o WHERE role = 'site' AND city IS NOT NULL
+  UNION ALL
+  SELECT registry, registration_number, role, position, 3, 'facility', raw_name FROM o WHERE role = 'site'
+  UNION ALL
+  SELECT registry, registration_number, 'investigator', position, 1, 'affiliation', affiliation
+  FROM __P__official_slots WHERE affiliation IS NOT NULL
+)
+SELECT * FROM f WHERE length(s) BETWEEN 2 AND 1000
+;
+-- Each distinct string's answer: the stored final answer, else this job's own matcher answer, else unanswered.
+CREATE OR REPLACE TABLE __P__string_answers CLUSTER BY (s) AS
+WITH s AS (SELECT DISTINCT s FROM __P__org_forms),
+mv AS (SELECT raw_affiliation_string AS s, institution_ids FROM openalex.institutions.raw_affiliation_strings_institutions_mv
+       WHERE raw_affiliation_string IN (SELECT s FROM s)),
+own AS (SELECT raw_affiliation_string AS s, max_by(institution_ids, run_at) AS institution_ids FROM __P__matcher_answers GROUP BY 1)
+SELECT s.s, coalesce(mv.institution_ids, own.institution_ids) AS institution_ids,
+  CASE WHEN mv.s IS NOT NULL THEN 'stored' WHEN own.s IS NOT NULL THEN 'trial_matcher' END AS answered_by
+FROM s LEFT JOIN mv ON mv.s = s.s LEFT JOIN own ON own.s = s.s
+;
+-- Strings nobody has answered, for the matcher's queue_table mode (sites asked only in their fullest form)
+CREATE OR REPLACE TABLE __P__matcher_queue AS
+SELECT DISTINCT f.s AS raw_affiliation_string
+FROM __P__org_forms f JOIN __P__string_answers a ON a.s = f.s
+WHERE a.answered_by IS NULL AND f.rank = 1 AND NOT f.form = 'facility'
+;
+-- One decision per slot. Coded or generic site names (an industry sponsor's site code, "Research Site", "Local
+-- Institution") are never matched: the printed name stays (SCHEMA § 3.4). A form's answer counts when it names exactly one live institution, in the slot's country
+-- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city.
+-- The slot takes the answer of its most specific counting form; forms that name a different institution make it
+-- 'conflict' (held, printed name stays).
+CREATE OR REPLACE TABLE __P__org_decisions CLUSTER BY (registration_number) AS
+WITH ins AS (SELECT id, country_code, lower(trim(geo.city)) AS city FROM openalex.institutions.institutions_api),
+sovereign AS (SELECT * FROM VALUES   -- territories and their states, as Nightly Grants' api_payload.sql guards recipients
+  ('PR', 'US'), ('VI', 'US'), ('GU', 'US'), ('AS', 'US'), ('MP', 'US'), ('UM', 'US'), ('PW', 'US'), ('FM', 'US'), ('MH', 'US'),
+  ('GF', 'FR'), ('GP', 'FR'), ('MQ', 'FR'), ('RE', 'FR'), ('YT', 'FR'), ('NC', 'FR'), ('PF', 'FR'), ('PM', 'FR'), ('BL', 'FR'),
+  ('MF', 'FR'), ('WF', 'FR'), ('TF', 'FR'),
+  ('GI', 'GB'), ('BM', 'GB'), ('KY', 'GB'), ('VG', 'GB'), ('TC', 'GB'), ('MS', 'GB'), ('AI', 'GB'), ('FK', 'GB'), ('SH', 'GB'),
+  ('PN', 'GB'), ('IO', 'GB'), ('GS', 'GB'), ('JE', 'GB'), ('GG', 'GB'), ('IM', 'GB'),
+  ('AW', 'NL'), ('CW', 'NL'), ('SX', 'NL'), ('BQ', 'NL'),
+  ('GL', 'DK'), ('FO', 'DK'), ('SJ', 'NO'), ('BV', 'NO'), ('AX', 'FI'),
+  ('NF', 'AU'), ('CX', 'AU'), ('CC', 'AU'), ('HM', 'AU'), ('CK', 'NZ'), ('NU', 'NZ'), ('TK', 'NZ'),
+  ('HK', 'CN'), ('MO', 'CN')
+  AS sovereign(territory, state)),
+ex AS (__EXCLUSIONS__),
+coded_sites AS (
+  SELECT DISTINCT registry, registration_number, position FROM __P__org_slots
+  WHERE role = 'site' AND (raw_name IS NULL OR raw_name RLIKE '__CODED_SITE_RE__')),
+a AS (
+  SELECT f.*, x.answered_by, x.institution_ids, size(coalesce(x.institution_ids, array())) AS n_ids,
+    CASE WHEN size(x.institution_ids) = 1 THEN x.institution_ids[0] END AS iid
+  FROM __P__org_forms f JOIN __P__string_answers x ON x.s = f.s
+),
+g AS (
+  SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city
+  FROM a LEFT JOIN __P__org_slots sl ON a.role <> 'investigator' AND sl.registry = a.registry
+    AND sl.registration_number = a.registration_number AND sl.role = a.role AND sl.position = a.position
+  LEFT JOIN ins i ON i.id = a.iid
+),
+c AS (
+  SELECT g.*,
+    g.iid IS NOT NULL AND g.live
+    AND (g.slot_cc IS NULL OR g.inst_cc IS NULL OR coalesce(si.state, g.inst_cc) = coalesce(ss.state, g.slot_cc))
+    AND (g.form <> 'facility' OR (g.slot_city IS NOT NULL AND g.inst_city = g.slot_city))
+    AND ex.name IS NULL AS counts
+  FROM g LEFT JOIN sovereign si ON si.territory = g.inst_cc LEFT JOIN sovereign ss ON ss.territory = g.slot_cc
+  LEFT JOIN ex ON ex.name = lower(trim(g.s)) AND ex.institution_id = g.iid
+),
+d AS (
+  SELECT registry, registration_number, role, position,
+    min_by(iid, CASE WHEN counts THEN rank END) AS best_iid,
+    min_by(form, CASE WHEN counts THEN rank END) AS best_form,
+    min_by(answered_by, CASE WHEN counts THEN rank END) AS best_by,
+    count(DISTINCT CASE WHEN counts THEN iid END) AS n_distinct,
+    max(n_ids > 1) AS any_multi, max(answered_by IS NULL) AS any_unanswered, max(n_ids = 1 AND NOT counts) AS any_guarded
+  FROM c GROUP BY 1, 2, 3, 4
+)
+SELECT s.registry, s.registration_number, s.role, s.position, s.raw_name AS raw_institution_name, s.city, s.country_code, s.class,
+  CASE WHEN d.n_distinct = 1 OR (d.n_distinct > 1 AND d.best_form = 'facility_city_country') THEN d.best_iid END AS institution_id,
+  CASE WHEN s.role = 'site' AND cs.position IS NOT NULL THEN 'coded_site'
+       WHEN coalesce(s.class, '') = 'INDIV' THEN 'person'
+       WHEN d.n_distinct = 1 THEN 'matched'
+       WHEN d.n_distinct > 1 AND d.best_form = 'facility_city_country' THEN 'matched'
+       WHEN d.n_distinct > 1 THEN 'conflict'
+       WHEN d.any_multi THEN 'ambiguous'
+       WHEN d.any_guarded THEN 'guarded'
+       WHEN d.any_unanswered THEN 'unanswered'
+       ELSE 'no_match' END AS status,
+  CASE WHEN d.n_distinct >= 1 THEN concat('matcher:', d.best_form, ':', d.best_by) END AS method
+FROM (SELECT * FROM __P__org_slots WHERE coalesce(raw_name, '') <> '') s
+LEFT JOIN d USING (registry, registration_number, role, position)
+LEFT JOIN coded_sites cs USING (registry, registration_number, position)
+;
+-- Officials' affiliations (an affiliation string may name several institutions, as on works: every live one is kept)
+CREATE OR REPLACE TABLE __P__affiliation_decisions CLUSTER BY (registration_number) AS
+WITH live AS (
+  SELECT x.s, array_sort(collect_set(i.id)) AS ids
+  FROM __P__string_answers x LATERAL VIEW explode(x.institution_ids) t AS iid
+  JOIN openalex.institutions.institutions_api i ON i.id = iid
+  WHERE x.s IN (SELECT affiliation FROM __P__official_slots) GROUP BY 1
+)
+SELECT o.registry, o.registration_number, o.position, o.affiliation, coalesce(live.ids, array()) AS institution_ids,
+  CASE WHEN o.affiliation IS NULL THEN 'none_printed' WHEN x.answered_by IS NULL THEN 'unanswered'
+       WHEN size(coalesce(live.ids, array())) = 0 THEN 'no_match' ELSE 'matched' END AS status
+FROM __P__official_slots o LEFT JOIN __P__string_answers x ON x.s = o.affiliation LEFT JOIN live ON live.s = o.affiliation
+;
+SELECT role, status, count(*) AS n FROM __P__org_decisions GROUP BY 1, 2 ORDER BY 1, 3 DESC
