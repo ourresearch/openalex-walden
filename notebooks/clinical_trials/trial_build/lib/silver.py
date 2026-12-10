@@ -28,8 +28,21 @@ PARSED_SCHEMA = ("registry string, registration_number string, raw_content_hash 
                  "source_removed_at timestamp, rights string, parser_version string, in_entity boolean, study string, record string, "
                  "slots string, error string")
 
-# Module files each parser needs on the workers, by sources.csv `parser` name.
-PARSER_FILES = {"ctgov_parse": ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]}
+# Module files each parser needs on the workers, by sources.csv `parser` name: (folder under notebooks/clinical_trials,
+# files). Every parser module gives PARSER_VERSION, parse(raw) -> (study, record, slots), slots(study), render(study, m).
+PARSER_FILES = {"ctgov_parse": ("trial_build/lib", ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]),
+                "parse_isrctn": ("sources/isrctn", ["parse_isrctn.py", "isrctn_harvest.py"])}
+
+
+def parser_bundle(lib_dir, names):
+    """The files the named parsers need, keyed by file name, plus the contract pin ctgov_parse reads beside itself."""
+    root = os.path.join(lib_dir, "..", "..")
+    files = {}
+    for name in sorted(names):
+        folder, wanted = PARSER_FILES[name]
+        files.update(udf_modules.bundle(os.path.join(root, folder), wanted))
+    files["PINNED_COMMIT"] = open(os.path.join(lib_dir, "..", "contract", "PINNED_COMMIT")).read()
+    return files
 ERROR_FUSE = 0.001  # more than 0.1% of a registry's records failing to parse stops the build
 
 
@@ -73,10 +86,7 @@ def _parse_partitions(files, parsers):
 def run(spark, S, sources, lib_dir):
     served = [s for s in sources if s["enabled"] and s["served"]]
     parsers = {s["registry"]: s["parser"] for s in served}
-    files = {}
-    for name in set(parsers.values()):
-        files.update(udf_modules.bundle(lib_dir, PARSER_FILES[name]))
-    files["PINNED_COMMIT"] = open(os.path.join(lib_dir, "..", "contract", "PINNED_COMMIT")).read()
+    files = parser_bundle(lib_dir, set(parsers.values()))
     keep = " OR ".join(
         f"(registry = '{s['registry']}' AND (rights IS NULL"
         + "".join(f" OR rights = '{r}'" for r in s["rights_cleared"]) + "))" for s in served) or "false"

@@ -13,6 +13,7 @@ import json
 import os
 
 import contract_types as ct
+import silver
 import udf_modules
 
 CANARY = "OPENALEX-CANARY-3257"
@@ -21,7 +22,6 @@ BUILD_FIELDS = {"id", "updated_date", "created_date"}  # set here, not by the re
 # means "not processed", a row with a null object "processed, no match". Read only when steps_done has "matching".
 MATCH_TABLES = ["trial_institutions", "trial_authorships", "trial_awards", "trial_funders"]
 LINK_TABLES = ["trial_link_counts"]  # #3259: one row per trial_id (R number); no row = no served link
-PARSER_FILES = ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]
 
 
 def table_version(spark, name):
@@ -33,70 +33,45 @@ def table_version(spark, name):
         raise
 
 
-def _rerender(files):
-    """mapInPandas: each trial's projected study re-rendered with the matching lane's rows. A row attaches only
-    while the slot at its position still prints the same raw name (#3260's rule)."""
+def _rerender(files, parsers):
+    """mapInPandas: each trial's projected study re-rendered by its registry's parser with the matching lane's rows
+    and the link counts. Match rows are keyed by match_key (contract/match_keys.md): the renderer computes each
+    slot's key itself, so a renamed sponsor, a moved site or a changed affiliation finds no stale match."""
     ensure = udf_modules.make_ensure()
 
     def run(batches):
+        import importlib
         import json as j
         ensure(files)
-        import ctgov_parse as cp
         import pandas as pd
+        mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
+
+        def js(v, empty=None):  # a JSON column's value; pandas can hand a null as None or NaN
+            return j.loads(v) if isinstance(v, str) else empty
         for b in batches:
             out = []
             for r in b.itertuples(index=False):
                 study = j.loads(r.study)
-                sl = cp.slots(study)
-                reg_id = "nct:" + study["protocolSection"]["identificationModule"]["nctId"]
-                mk = cp.rc.match_key  # contract/match_keys.md: the join key with the matchers' rows
-                inst_rows, auth_rows = j.loads(r.inst_rows or "[]"), j.loads(r.auth_rows or "[]")
-                by_key = {x["match_key"]: x for x in inst_rows + auth_rows if x.get("match_key")}
-                sites, sponsors, invs = {}, {}, {}
-                if by_key:  # keyed rows: a changed name or context is a new key, so a stale match can't stick
-                    for x in sl["sites"]:
-                        ctx = (x.get("city") or "") + ", " + (x.get("country") or "")
-                        row = by_key.get(mk(reg_id, "site", x["raw_institution_name"] or "", ctx))
-                        if row is not None and x["raw_institution_name"]:
-                            sites[x["position"]] = (x["raw_institution_name"], row.get("institution"))
-                    spon = [("lead_sponsor", sl["lead_sponsor"])] if sl["lead_sponsor"] else []
-                    for kind, x in spon + [("collaborator", c) for c in sl["collaborators"]]:
-                        row = by_key.get(mk(reg_id, kind, x.get("raw_institution_name") or "", ""))
-                        if row is not None and row.get("institution") and x.get("raw_institution_name"):
-                            sponsors[x["raw_institution_name"]] = row["institution"]
-                    for x in sl["officials"]:
-                        row = by_key.get(mk(reg_id, "investigator", x["raw_author_name"] or "", x.get("affiliation") or ""))
-                        if row is not None:
-                            invs[x["position"]] = (x["raw_author_name"], {k: row[k] for k in ("author", "institutions") if row.get(k)})
-                else:  # positional rows (#3260 before match keys): attach while the slot prints the same name
-                    site_names = {x["position"]: x["raw_institution_name"] for x in sl["sites"]}
-                    off_names = {x["position"]: x["raw_author_name"] for x in sl["officials"]}
-                    spon_names = {("lead-sponsor", 0): (sl["lead_sponsor"] or {}).get("raw_institution_name")}
-                    spon_names.update({("collaborator", x["position"]): x["raw_institution_name"] for x in sl["collaborators"]})
-                    for x in inst_rows:
-                        pos, name = x.get("position"), x.get("raw_institution_name")
-                        if x.get("role") == "site" and site_names.get(pos) == name:
-                            sites[pos] = (name, x.get("institution"))
-                        elif x.get("role") in ("lead-sponsor", "collaborator") and name \
-                                and spon_names.get((x["role"], pos)) == name and x.get("institution"):
-                            sponsors[name] = x["institution"]
-                    for x in auth_rows:
-                        pos, name = x.get("position"), x.get("raw_author_name")
-                        if off_names.get(pos) == name:
-                            invs[pos] = (name, {k: x[k] for k in ("author", "institutions") if x.get(k)})
-                rest = {}
-                if r.links:
-                    lk = j.loads(r.links)
+                inst_rows, auth_rows = js(r.inst_rows, []), js(r.auth_rows, [])
+                if any(not x.get("match_key") for x in inst_rows + auth_rows):
+                    raise ValueError(f"MATCH_ROWS_NEED_KEY: {r.registration_id} has match rows without match_key")
+                m = {"sites": {x["match_key"]: x["institution"] for x in inst_rows
+                               if x.get("role") == "site" and x.get("institution")},
+                     "sponsors": {x["match_key"]: x["institution"] for x in inst_rows
+                                  if x.get("role") in ("lead-sponsor", "collaborator") and x.get("institution")},
+                     "investigators": {x["match_key"]: {k: x[k] for k in ("author", "institutions") if x.get(k)}
+                                       for x in auth_rows}}
+                lk = js(r.links)
+                if lk is not None:
                     for k in ("results_works", "protocol_works", "registration_works", "referenced_works"):
-                        rest[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
-                    rest["cited_by_count"] = lk.get("cited_by_count") or 0
-                    rest["counts_by_year"] = lk.get("counts_by_year") or []
-                if r.awards:
-                    rest["awards"] = j.loads(r.awards)
-                if r.funders:
-                    rest["funders"] = j.loads(r.funders)
-                m = cp.matches(sites=sites, investigators=invs, sponsors=sponsors, **rest)
-                rec = cp.render(study, m)
+                        m[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
+                    m["cited_by_count"] = lk.get("cited_by_count") or 0
+                    m["counts_by_year"] = lk.get("counts_by_year") or []
+                if js(r.awards) is not None:
+                    m["awards"] = js(r.awards)
+                if js(r.funders) is not None:
+                    m["funders"] = js(r.funders)
+                rec = mods[r.registry].render(study, m)
                 out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
             yield pd.DataFrame(out, columns=["id", "created_at", "record"])
     return run
@@ -117,7 +92,8 @@ def served_fields(schema, fields, steps_done):
     return served, [n for n in top if n not in served], pending_nested
 
 
-def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
+def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")):
+    """parsers: {registry: parser module name} for the served registries (sources.csv)."""
     schema, fields, sha = contract(contract_dir)
     ddl = ct.record_ddl(schema)
     served, held, pending_nested = served_fields(schema, fields, set(steps_done))
@@ -130,7 +106,7 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     versions = {t: table_version(spark, f"{S}{t}") for t in
                 ["registrations", "trial_entities", "trial_members", "trial_id_aliases"] + MATCH_TABLES + LINK_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
-    base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.record, r.study
+    base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.registration_id, r.record, r.study
       FROM {at('trial_members')} m
       JOIN {at('trial_entities')} e ON e.stable_id = m.stable_id
       JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
@@ -141,8 +117,7 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     if missing:
         raise RuntimeError(f"steps_done names a step whose table is missing: {missing}")
     if use_matches or use_links:
-        files = udf_modules.bundle(os.path.dirname(os.path.abspath(__file__)), PARSER_FILES)
-        files["PINNED_COMMIT"] = open(os.path.join(contract_dir, "PINNED_COMMIT")).read()
+        files = silver.parser_bundle(os.path.dirname(os.path.abspath(__file__)), set(parsers.values()))
         none = "CAST(NULL AS STRING)"
         ctes, cols, joins = [f"b AS ({base})"], [], []
         if use_matches:
@@ -164,10 +139,11 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
             joins.append("LEFT JOIN lk ON lk.id = b.id")
         else:
             cols.append(f"{none} links")
-        src = spark.sql(f"WITH {', '.join(ctes)} SELECT b.id, b.created_at, b.study, {', '.join(cols)} FROM b {' '.join(joins)}")
+        src = spark.sql(f"""WITH {', '.join(ctes)} SELECT b.id, b.created_at, b.registry, b.registration_id, b.study,
+          {', '.join(cols)} FROM b {' '.join(joins)}""")
         n = src.count()
         src.repartition(max(8, n // 1000)).mapInPandas(
-            _rerender(files), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
+            _rerender(files, parsers), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
     else:
         spark.sql(f"CREATE OR REPLACE TEMP VIEW gold_records AS SELECT id, created_at, record FROM ({base})")
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_src AS

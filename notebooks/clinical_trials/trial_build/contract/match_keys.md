@@ -28,3 +28,8 @@ or place and share one match.
 id, score, method, matched_at}`, plus `institution_ids` for an investigator (the affiliation's institutions, beside
 the author), one row per key; `id` null means "processed, no match cleared the bar" (SCHEMA
 § 3.11). A key with no row has not been processed yet: the build doesn't serve the field until every key has a row.
+
+**In the reference renderer.** `render(d, m)` takes `m["sponsors"]`, `m["investigators"]` and `m["sites"]` keyed by
+`match_key` (what the build passes), falling back to the printed name (hand-made inputs, as in the examples). Keyed
+by name, a generic facility repeated across cities ("University Hospital" in Odense and Linköping, "Research Site"
+hundreds of times in one industry trial) would collide; by key, each slot gets its own match.

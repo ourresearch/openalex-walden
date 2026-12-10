@@ -71,7 +71,8 @@ try:
                                    int(dbutils.widgets.get("bootstrap_max") or 0))
     if "gold" in STAGES:
         steps = [x.strip() for x in dbutils.widgets.get("steps_done").split(",") if x.strip()]
-        out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, steps)
+        parsers = {x["registry"]: x["parser"] for x in sources if x["enabled"] and x["served"]}
+        out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, parsers, steps)
 except Exception as e:
     finish("FAILED", dict(out, error=f"{type(e).__name__}: {e}"[:5000]))
     raise

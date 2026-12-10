@@ -319,6 +319,14 @@ def render(d, m):
     cl = p.get("contactsLocationsModule", {})
     derived = d.get("derivedSection", {})
     nct = ident["nctId"]
+    reg_id = f"nct:{nct}"
+
+    def matched(table, kind, raw, context=""):
+        """A matcher's answer for one slot: by match_key (contract/match_keys.md), which tells apart a generic name
+        repeated across cities ("Research Site", "University Hospital"); else by printed name (hand-made inputs)."""
+        t = m.get(table) or {}
+        k = match_key(reg_id, kind, raw, context)
+        return t[k] if k in t else t.get(raw)
     st = design.get("studyType")
     if st == "EXPANDED_ACCESS":
         return None  # not a study (SCHEMA § 11 Scope); papers naming it keep a clinical_trials entry with id null
@@ -351,15 +359,15 @@ def render(d, m):
     enr = design.get("enrollmentInfo") or {}
     enr_est = None if enr.get("type") is None else enr.get("type") == "ESTIMATED"
 
-    def org(s):
+    def org(s, kind):
         if s.get("class") == "INDIV":  # a person as sponsor (sponsor-investigator): not an institution
             return {"institution": None, "raw_institution_name": s["name"]}
-        inst = (m.get("sponsors") or {}).get(s["name"]) or unmatched_institution(s["name"], s.get("class"))
+        inst = matched("sponsors", kind, s["name"]) or unmatched_institution(s["name"], s.get("class"))
         return {"institution": inst, "raw_institution_name": s["name"]}
     named = lambda s: s.get("name") and not REDACTED.match(s["name"].strip())  # noqa: E731 (WITHHELD records)
     lead = spon.get("leadSponsor") or {}
-    lead_sponsor = org(lead) if named(lead) else None
-    collaborators = [org(c) for c in spon.get("collaborators", []) if named(c)]
+    lead_sponsor = org(lead, "lead_sponsor") if named(lead) else None
+    collaborators = [org(c, "collaborator") for c in spon.get("collaborators", []) if named(c)]
 
     sponsor_names = {s["name"].lower() for s in [lead] + spon.get("collaborators", [])
                      if s.get("name") and s.get("class") != "INDIV"}  # a person sponsor may also be the PI
@@ -369,13 +377,14 @@ def render(d, m):
         if not is_person_official(name, sponsor_names):
             continue  # an organization or a role named as an official: no person to credit
         investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
-                                          (m.get("investigators") or {}).get(name) or {}))
+                                          matched("investigators", "investigator", name, o.get("affiliation") or "") or {}))
 
     sites = []
     for loc in cl.get("locations", []):
         cc = COUNTRY.get(loc.get("country"))
         fac = loc.get("facility")
-        inst = ((m.get("sites") or {}).get(fac) or unmatched_institution(fac, None, cc)) if fac else None
+        ctx = (loc.get("city") or "") + ", " + (loc.get("country") or "")
+        inst = (matched("sites", "site", fac, ctx) or unmatched_institution(fac, None, cc)) if fac else None
         sites.append({"institution": inst, "raw_institution_name": loc.get("facility"), "city": loc.get("city"),
                       "country_code": cc})
     countries = sorted({s["country_code"] for s in sites if s["country_code"]} | set(m.get("extra_countries", [])))
