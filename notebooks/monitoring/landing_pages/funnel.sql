@@ -43,6 +43,18 @@ camp AS (
   SELECT DISTINCT url, processed_date FROM openalex.taxicab.campaign_results
   WHERE processed_date >= TIMESTAMP'{start}' AND processed_date < TIMESTAMP'{end}'
 ),
+-- A campaign's guard deletes a broadly failed wave's campaign_results rows when it re-queues the URLs, so those
+-- fetches lose their mark above and read as organic first fetches (#2900's J-STAGE PDF wave paged jst.go.jp links
+-- for 7-9 Dec 2026: ~2K failed fetches a day, all in the wave's queue). So a first fetch also counts as campaign
+-- when its URL is queued in campaign_urls by a campaign that fetched on the same day.
+-- shortcut: an organic fetch of a URL that such a campaign also queues reads as campaign too; rare, accepted.
+camp_q AS (
+  SELECT DISTINCT q.url, d.fetch_date
+  FROM openalex.taxicab.campaign_urls q
+  JOIN (SELECT DISTINCT campaign, date(processed_date) fetch_date FROM openalex.taxicab.campaign_results
+        WHERE processed_date >= TIMESTAMP'{start}' AND processed_date < TIMESTAMP'{end}') d USING (campaign)
+  WHERE q.url IN (SELECT url FROM win)
+),
 pp AS (
   SELECT taxicab_id,
     max(CASE WHEN had_error THEN 1 ELSE 0 END) err,
@@ -74,7 +86,7 @@ price AS (
 ),
 j AS (
   SELECT w.fetch_date, w.host, w.id_namespace,
-    CASE WHEN w.processed_date > p.first_seen THEN 'repeat' WHEN c.url IS NOT NULL THEN 'campaign' ELSE 'first' END attempt,
+    CASE WHEN w.processed_date > p.first_seen THEN 'repeat' WHEN c.url IS NOT NULL OR cq.url IS NOT NULL THEN 'campaign' ELSE 'first' END attempt,
     w.stored, w.lk,
     w.stored AND w.ct = 'pdf' stored_pdf,
     w.stored AND w.ct = 'html' stored_html,
@@ -91,6 +103,7 @@ j AS (
   FROM win w
   LEFT JOIN prior p USING (url)
   LEFT JOIN camp c ON c.url = w.url AND c.processed_date = w.processed_date
+  LEFT JOIN camp_q cq ON cq.url = w.url AND cq.fetch_date = w.fetch_date
   LEFT JOIN pp ON pp.taxicab_id = w.taxicab_id
   LEFT JOIN mt ON mt.taxicab_id = w.taxicab_id
   LEFT JOIN price pk ON pk.price_key = w.price_key AND w.fetch_date >= pk.valid_from AND w.fetch_date < pk.valid_to
