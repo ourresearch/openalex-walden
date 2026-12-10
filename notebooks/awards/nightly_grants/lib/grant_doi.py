@@ -133,7 +133,7 @@ def keep_number(c, number, funder, direct=None):
             continue
         drop = f"coalesce({drop},false)"
         if funders != 'all':
-            drop += f" AND {funder} IN ({','.join(str(f) for f in funders)})"
+            drop += f" AND coalesce({funder} IN ({','.join(str(f) for f in funders)}),false)"   # a NULL funder is in no list
         if direct and key == 'not_a_grant':
             drop += f" AND NOT coalesce({direct},false)"
         if allow:

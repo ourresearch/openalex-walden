@@ -98,7 +98,9 @@ def keep_number(c, number, funder):
     """Rule 1 as an AND clause on raw and paper observations, or '' when off."""
     if not on(c):
         return ''
-    return f" AND NOT ({funder}={FWF} AND coalesce({not_fwf_sql(number, rules(c))},false))"
+    # coalesce: a NULL funder is not FWF. Without it NOT(NULL AND true) is NULL and the WHERE dropped the row: 163 no-funder
+    # DataCite records (10.82286/k041-b956 ...) went GONE in the dev checks of 9 Dec.
+    return f" AND NOT (coalesce({funder}={FWF},false) AND coalesce({not_fwf_sql(number, rules(c))},false))"
 
 
 def reads_sql(keys, r):

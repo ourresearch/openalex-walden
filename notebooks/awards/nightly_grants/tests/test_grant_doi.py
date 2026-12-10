@@ -71,9 +71,9 @@ def test_rule1_shell_route_by_the_funders_own_doi_only():
 
 def test_rule2_scope_fwf_then_all():
     _, q = build(ON)
-    rule = f"AND NOT (coalesce(lower(trim(x.funder_award_id)) RLIKE '{gd.BARE}',false) AND x.funder_id IN ({FWF}))"
+    rule = f"AND NOT (coalesce(lower(trim(x.funder_award_id)) RLIKE '{gd.BARE}',false) AND coalesce(x.funder_id IN ({FWF}),false))"
     assert rule in q["raw_observations"], "raw: FWF's bare prefixes only"
-    assert f"RLIKE '{gd.BARE}',false) AND o.source_funder_id IN ({FWF}))" in work(ON)["work_observations"], "papers: FWF's only"
+    assert f"RLIKE '{gd.BARE}',false) AND coalesce(o.source_funder_id IN ({FWF}),false))" in work(ON)["work_observations"], "papers: FWF's only"
     _, q = build(ALL)
     assert f"AND NOT (coalesce(lower(trim(x.funder_award_id)) RLIKE '{gd.BARE}',false))" in q["raw_observations"], "every funder"
     assert f"RLIKE '{gd.BARE}',false))" in work(ALL)["work_observations"] and "source_funder_id IN" not in work(ALL)["work_observations"]
@@ -88,13 +88,24 @@ def test_keep_number_unchanged_without_not_a_grant():
     assert kn({}) == "" and kn({"grant_doi": {}}) == "" and kn({"grant_doi": {"not_a_grant": []}}) == ""
     assert kn({"grant_doi": {"bare_funders": "all"}}) == f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false))"
     assert kn({"grant_doi": {"bare_funders": [7, "8"]}}) == (
-        f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false) AND x.f IN (7,8))")
+        f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false) AND coalesce(x.f IN (7,8),false))")
 
+
+
+def test_keep_number_keeps_a_record_with_no_funder():
+    """A NULL funder is in no funder list: a scoped rule must keep it. Before 9 Dec, NOT(drop AND NULL IN (...)) was NULL and the
+    WHERE dropped the row (latent: prod scopes both rules to 'all'; the same hole dropped 163 records in fwf_ids rule 1)."""
+    import duckdb
+    k = kn({"grant_doi": {"bare_funders": [FWF]}}).replace(f"lower(trim(x.n)) RLIKE '{gd.BARE}'",
+                                                          f"regexp_matches(lower(trim(x.n)), '{gd.BARE}')")   # DuckDB has no RLIKE
+    got = duckdb.connect().execute(f"SELECT n, f, (TRUE{k}) kept FROM (VALUES ('10.55776', NULL), ('10.55776', {FWF}), "
+                                   "('10.55776', 7), ('P 32903', NULL)) x(n, f)").fetchall()
+    assert [r[2] for r in got] == [True, False, True, True]
 
 def test_keep_number_drops_not_a_grant_by_scope():
     bare, nag = f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false))", gd.not_a_grant("x.n")
     assert kn({"grant_doi": {"not_a_grant": "all"}}) == f" AND NOT (coalesce({nag},false))"
-    assert kn({"grant_doi": {"bare_funders": "all", "not_a_grant": [FWF]}}) == bare + f" AND NOT (coalesce({nag},false) AND x.f IN ({FWF}))"
+    assert kn({"grant_doi": {"bare_funders": "all", "not_a_grant": [FWF]}}) == bare + f" AND NOT (coalesce({nag},false) AND coalesce(x.f IN ({FWF}),false))"
     assert nag == "(" + " OR ".join(f"({gd.not_a_grant('x.n', r)})" for r in gd.NOT_A_GRANT) + ")"
     _, q = build(PROD)
     raw = f"AND NOT (coalesce({gd.not_a_grant('x.funder_award_id')},false) AND NOT coalesce((x.priority>=3 OR "
@@ -118,7 +129,7 @@ def test_keep_number_keeps_allowlisted_numbers():
     allowed = gd.ALLOWED.format(k="x.n")
     cfg = {"grant_doi": {"bare_funders": "all", "not_a_grant": [FWF]}, "extra_inputs": {gd.ALLOWLIST: "openalex.common.funder_award_id_allowlist"}}
     assert kn(cfg) == (f" AND NOT (coalesce(lower(trim(x.n)) RLIKE '{gd.BARE}',false) AND NOT {allowed})"
-                       f" AND NOT (coalesce({gd.not_a_grant('x.n')},false) AND x.f IN ({FWF}) AND NOT {allowed})")
+                       f" AND NOT (coalesce({gd.not_a_grant('x.n')},false) AND coalesce(x.f IN ({FWF}),false) AND NOT {allowed})")
     assert "award_id_allowlist_v" in allowed and "trim(x.n)" in allowed
     assert kn({"grant_doi": {"not_a_grant": "all"}, "extra_inputs": {"other": "t"}}) == f" AND NOT (coalesce({gd.not_a_grant('x.n')},false))"
 

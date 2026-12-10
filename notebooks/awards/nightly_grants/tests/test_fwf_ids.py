@@ -4,6 +4,7 @@ record. Off unless config fwf_ids. Offline: the data files against the guide, th
 the guide's own examples and the 8 Dec measurement's."""
 import csv
 import pathlib
+import types
 
 import duckdb
 import pytest
@@ -71,10 +72,21 @@ def test_off_renders_as_before():
 
 def test_rule1_drops_non_fwf_schemes_for_fwf_only():
     _, q = build(ON)
-    clause = f" AND NOT (x.funder_id={FWF} AND coalesce("
+    clause = f" AND NOT (coalesce(x.funder_id={FWF},false) AND coalesce("
     assert clause in q["raw_observations"] and "'^(BAS|COM|DL|IPN|K|LAP|NFG|OOE|TST)[^A-Z0-9]*[0-9]'" in q["raw_observations"]
-    assert f" AND NOT (o.source_funder_id={FWF} AND coalesce(" in work(ON)
+    assert f" AND NOT (coalesce(o.source_funder_id={FWF},false) AND coalesce(" in work(ON)
 
+
+
+def test_rule1_keeps_a_record_with_no_funder():
+    """A NULL funder is not FWF: rule 1 must keep it. 9 Dec: NOT(NULL AND true) is NULL, so the WHERE dropped 163 no-funder
+    DataCite records whose keys look like K plus digits (10.82286/k041-b956)."""
+    kn = fi.keep_number(types.SimpleNamespace(config={**ON, "package_root": str(ROOT)}), "x.n", "x.f")
+    con = duckdb.connect()
+    rows = [("k041-b956", None), ("K129065", None), ("kabc-1234", None), ("K129065", FWF), ("P 32903", FWF), ("K129065", 123)]
+    got = con.execute(f"SELECT n, f, (TRUE{kn}) kept FROM (VALUES " + ",".join(
+        f"('{n}', {'NULL' if f is None else f})" for n, f in rows) + ") x(n, f)").fetchall()
+    assert [k for _, _, k in got] == [True, True, True, False, True, True]
 
 def test_rule2_is_the_shell_rules_last_route_with_one_target():
     names, q = build(ON)
