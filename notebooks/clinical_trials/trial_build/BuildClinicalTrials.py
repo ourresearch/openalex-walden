@@ -48,8 +48,8 @@ have = {f.name for f in spark.table(f"{S}trial_build_runs").schema.fields}
 for col in ("entities_table_version", "aliases_table_version", "links_table_version"):
     if col not in have:
         spark.sql(f"ALTER TABLE {S}trial_build_runs ADD COLUMNS ({col} BIGINT)")
-spark.sql(f"""INSERT INTO {S}trial_build_runs VALUES ('{RUN_ID}', current_timestamp(), NULL, 'RUNNING',
-  '{",".join(STAGES)}', NULL, '{CONTRACT_SHA}', '{ctgov_parse.PARSER_VERSION}', NULL)""")
+spark.sql(f"""INSERT INTO {S}trial_build_runs (run_id, started_at, status, stages, contract_sha256, parser_version)
+  VALUES ('{RUN_ID}', current_timestamp(), 'RUNNING', '{",".join(STAGES)}', '{CONTRACT_SHA}', '{ctgov_parse.PARSER_VERSION}')""")
 out = {"run_id": RUN_ID}
 
 
