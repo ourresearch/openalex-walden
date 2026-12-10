@@ -4,6 +4,7 @@ We document notable changes to the data in this file; it's in reverse chronologi
 
 ## [Unreleased]
 ### Added
+* Sources: about 35,000 journals now carry their NLM ID, the journal id PubMed and NLM's catalog use, in `ids.nlm`, and the API filters on it (`/sources?filter=ids.nlm:2985213R` is The Lancet). Each NLM journal goes to the source carrying one of its ISSNs, as NLM's catalog or its PubMed records list them; when two sources carry one, to the one holding most of its PubMed articles. `ids.nlm` is a list: a journal that changed its title can carry more than one, most PubMed articles first (JAMA: `7501160`, `7507176`). An NLM ID is never on two sources. These sources' `updated_date` moves once (oxjob #2853).
 * Works: about 72,000 publications of the EU Publications Office (the reports, studies and guides of the EU institutions and agencies, DOI prefixes 10.2758 to 10.2931) now come from the Office's own records. About 55,700 are new works; about 14,000 works we already held gain the record, and most of those now read `report` (they read article, book or preprint before). One publication is one work: its other language and format editions have DOIs of their own (about 199,000), and each of those finds the work too (`filter=doi:`, `/works/doi:`, and, from 9 Dec, references that cite it), while the work shows only its own DOI. Example: `10.2758/20782`, the French edition, finds W2245791881 (`10.2758/20608`). (oxjob #2957)
 
 ### Changed

@@ -1,0 +1,290 @@
+"""The clinical-trials Elasticsearch index, generated from the schema contract (oxjob #3261).
+
+The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from
+(`fields.json` beside this file until that copy reaches main). Jason checks the schema before launch and may change it, so the
+mapping is never hand-written: change the contract, copy it here, regenerate, rebuild (615K docs, minutes).
+
+Rules (each one a line below, so a review reads them in one place):
+- The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
+  any depth, so nothing outside the contract (sponsor prose above all) can reach `_source`, and no dynamic guess
+  (strings become `text`, which breaks the API's term filters) can happen. The sync also checks gold's schema against
+  the contract before it writes, and refuses an index whose `_meta.contract_sha256` differs from gold's contract.
+- `ids` is the one open object: each registry's key (`nct`, `eudract`, `isrctn`, ...) maps by a template, so a new
+  registry needs no mapping change.
+- A string the API filters, groups or sorts on: `keyword` with a `lower` copy (the house shape; the API's TermField
+  and OpenAlexIDField query `<path>.lower`, group_by reads the bare keyword). Every keyword has `ignore_above`, so a
+  registrant's oversized value is kept in `_source` but not indexed, instead of failing the document (Lucene's term
+  limit is 32,766 bytes).
+- A string the API searches: `text` (standard analyzer, as awards' display_name), with `keyword` for sort and, when
+  it is also a filter, `lower`. The unflagged label leaves of a searched list of objects (outcome measures,
+  intervention names) are text too; its codes (`interventions.type.id`) stay keywords.
+- A path ending in `_date`: `date`. Years: `integer`. Other integers (counts, enrollment): `long`. Numbers: `float`.
+- Other strings: facts `keyword`; labels (short registrant phrases) `text` with a `keyword` copy.
+- A list the contract marks `nested` is `nested` with `include_in_root`, so the API filters and groups on the
+  contract's dotted path as on any object, and a same-entry filter (SCHEMA.md § 10) is a nested query on the same
+  index, with no `_full` copy doubling the source. Other lists, and lists inside a nested entry, are plain objects.
+- An object the contract lists without leaves yet (topics, keywords, SDGs: filled later) borrows the works index's
+  shape (WORKS_TWINS); leaves the contract names later replace it.
+"""
+import copy
+import hashlib
+import json
+import os
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+# One contract in the repo: the copy gold is built from (#3257 vendors it), so the index, the sync's contract check and
+# gold's contract_sha256 always name the same file. index/fields.json is only the fallback until that copy is on main.
+GOLD_FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
+FIELDS_PATH = GOLD_FIELDS_PATH if os.path.exists(GOLD_FIELDS_PATH) else os.path.join(HERE, "fields.json")
+
+LOWER = {"type": "keyword", "normalizer": "lower", "ignore_above": 1024}
+KEYWORD_LOWER = {"type": "keyword", "ignore_above": 1024, "fields": {"lower": LOWER}}
+SETTINGS = {
+    "number_of_shards": 1,                       # ~615K docs, ~10 GB: one shard (awards: 53M docs on 2)
+    "number_of_replicas": 1,
+    "refresh_interval": "60s",
+    "mapping": {"nested_objects": {"limit": 100000}},   # EMPA-REG alone has 615 sites (the v1 build prints the largest)
+    "analysis": {"normalizer": {"lower": {"type": "custom", "filter": ["lowercase"]}}},
+}
+_TOPIC = {"properties": {"id": KEYWORD_LOWER, "display_name": {"type": "keyword"},
+                         **{k: {"properties": {"id": KEYWORD_LOWER, "display_name": {"type": "keyword"}}}
+                            for k in ("subfield", "field", "domain")},
+                         "score": {"type": "float"}}}
+# works-v43's shapes for the objects the contract lists before their leaves exist ("later" fields)
+WORKS_TWINS = {
+    "primary_topic": _TOPIC,
+    "topics": _TOPIC,
+    "keywords": {"properties": {"id": KEYWORD_LOWER, "display_name": KEYWORD_LOWER, "score": {"type": "float"}}},
+    "sustainable_development_goals": {"properties": {
+        "id": KEYWORD_LOWER, "score": {"type": "float"},
+        "display_name": {"type": "text", "fields": {"keyword": {"type": "keyword"}, "lower": LOWER}}}},
+}
+
+
+def load_fields(path=FIELDS_PATH):
+    with open(path, "rb") as f:
+        raw = f.read()
+    return json.loads(raw), hashlib.sha256(raw).hexdigest()
+
+
+def _es_path(path):
+    return path.replace("[]", "")
+
+
+def _flagged(e):
+    return bool(e.get("filter") or e.get("group_by") or e.get("sort"))
+
+
+def _string_mapping(path, e, searched_parent):
+    leaf = path.split(".")[-1]
+    if leaf.endswith("_date"):
+        return {"type": "date"}
+    flagged = _flagged(e)
+    # a searched list's unflagged labels are searched with it (outcome measures); its codes stay keywords
+    searched = bool(e.get("search")) or (searched_parent and not flagged and e.get("class") == "label")
+    if searched:
+        fields = {"keyword": {"type": "keyword", "ignore_above": 256}}
+        if flagged:
+            fields["lower"] = {**LOWER, "ignore_above": 256}
+        return {"type": "text", "fields": fields}
+    if flagged:
+        return copy.deepcopy(KEYWORD_LOWER)
+    if e.get("class") == "label":
+        return {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}}
+    return {"type": "keyword", "ignore_above": 1024}
+
+
+def _scalar_mapping(path, e, searched_parent):
+    t = e["type"].replace("list<", "").rstrip(">")
+    if t == "string":
+        return _string_mapping(path, e, searched_parent)
+    if t == "integer":
+        return {"type": "integer" if path.split(".")[-1].endswith("year") else "long"}
+    if t == "number":
+        return {"type": "float"}
+    if t == "boolean":
+        return {"type": "boolean"}
+    raise ValueError(f"UNKNOWN_CONTRACT_TYPE {path}: {e['type']}")
+
+
+def merged_entries(fields):
+    """One entry per ES path: a list's entry and its element's entry (`conditions`, `conditions[]`) are one field;
+    flags OR together, the most specific type wins (object over scalar)."""
+    out = {}
+    for e in fields["fields"]:
+        p = _es_path(e["path"])
+        if p == "ids.<registry>":
+            continue                                  # the ids template
+        cur = out.setdefault(p, {"path": p, "type": e["type"], "class": e.get("class"), "nested": False})
+        cur["nested"] |= bool(e.get("nested"))
+        for k in ("filter", "group_by", "sort", "search"):
+            cur[k] = bool(cur.get(k)) or bool(e.get(k))
+        if "object" in e["type"]:
+            cur["type"] = e["type"]
+        elif "object" not in cur["type"]:
+            cur["type"] = e["type"].replace("list<", "").rstrip(">")
+        cur["class"] = cur["class"] or e.get("class")
+    return out
+
+
+def build_mapping(fields, sha):
+    entries = merged_entries(fields)
+    root = {}
+    nodes = {"": root}
+
+    def props(parent):
+        return nodes[parent].setdefault("properties", {})
+
+    for p in sorted(entries, key=lambda x: (x.count("."), x)):
+        e = entries[p]
+        parent, _, name = p.rpartition(".")
+        if parent not in nodes:
+            raise ValueError(f"CONTRACT_PATH_WITHOUT_PARENT {p}")
+        searched_parent = any(entries.get(a, {}).get("search") and "object" in entries.get(a, {}).get("type", "")
+                              for a in _ancestors(p))
+        if "object" in e["type"]:
+            node = {}
+            if e["nested"]:
+                if parent != "" and any(entries.get(a, {}).get("nested") for a in _ancestors(p)):
+                    raise ValueError(f"NESTED_INSIDE_NESTED {p}: include_in_root covers one level; flatten it or map it")
+                node = {"type": "nested", "include_in_root": True}
+            if p == "ids":
+                node["dynamic"] = True
+            props(parent)[name] = node
+            nodes[p] = node
+        else:
+            props(parent)[name] = _scalar_mapping(p, e, searched_parent)
+    for p, node in nodes.items():                       # leafless objects borrow works' shape, or the build stops
+        if p and p != "ids" and not node.get("properties"):
+            twin = _twin(p)
+            if twin is None:
+                raise ValueError(f"CONTRACT_OBJECT_WITHOUT_LEAVES {p}: add its leaves to the contract or a WORKS_TWINS shape")
+            node["properties"] = copy.deepcopy(twin["properties"])
+    root["dynamic"] = "strict"
+    root["dynamic_templates"] = [{"registry_ids": {"path_match": "ids.*", "match_mapping_type": "string",
+                                                   "mapping": copy.deepcopy(KEYWORD_LOWER)}}]
+    root["_meta"] = {"contract_sha256": sha, "contract_generated": fields.get("generated"),
+                     "built_by": "notebooks/clinical_trials/index/trials_mapping.py (oxjob #3261)"}
+    return {"settings": copy.deepcopy(SETTINGS), "mappings": root}
+
+
+def _twin(p):
+    """WORKS_TWINS' shape at dotted path p (`primary_topic.domain` -> the topic shape's `domain`), or None."""
+    head, *rest = p.split(".")
+    node = WORKS_TWINS.get(head)
+    for seg in rest:
+        node = (node or {}).get("properties", {}).get(seg)
+    return node if node and node.get("properties") else None
+
+
+def _ancestors(p):
+    parts = p.split(".")
+    return [".".join(parts[:i]) for i in range(1, len(parts))]
+
+
+def top_level_fields(fields):
+    """The document's top-level fields in contract order: the allowlist a payload is projected from."""
+    out = []
+    for e in fields["fields"]:
+        top = e["path"].split(".")[0].replace("[]", "")
+        if top not in out:
+            out.append(top)
+    return out
+
+
+def works_side_mapping(fields):
+    """The works index's new fields (SCHEMA.md § 9), by the same rules from the contract's `works_side` entries. PUT
+    on the live works index only before the first End 2 End that sends them (Launch B)."""
+    entries = merged_entries({"fields": [{**w, "path": w["path"][len("works."):]} for w in fields.get("works_side", [])]})
+    assert entries, "WORKS_SIDE_MISSING"
+    return {"properties": build_mapping({"fields": [{**e, "path": e["path"]} for e in _as_fields(entries)]}, "")["mappings"]["properties"]}
+
+
+def _as_fields(entries):
+    """merged_entries' rows back as contract rows (their merged type and flags)."""
+    return [{"path": p, **{k: v for k, v in e.items() if k != "path"}} for p, e in entries.items()]
+
+
+def flatten(mapping_props, prefix=""):
+    """{dotted path: leaf mapping} for every field (object nodes carry their type/dynamic/include_in_root)."""
+    out = {}
+    for name, m in (mapping_props or {}).items():
+        p = prefix + name
+        out[p] = {k: v for k, v in m.items() if k != "properties"}
+        if "properties" in m:
+            out.update(flatten(m["properties"], p + "."))
+    return out
+
+
+def _norm(flat):
+    """ES echoes `dynamic: true` back as the string "true"."""
+    return {p: {k: (str(v).lower() if k == "dynamic" else v) for k, v in m.items()} for p, m in flat.items()}
+
+
+def mapping_diff(live_mappings, expected_mappings):
+    """Differences between a live index's mappings and the generated ones: [(path, expected, live)]. Registry keys
+    under `ids` (added by the template) must have the template's shape; nothing else may be extra."""
+    exp = _norm(flatten(expected_mappings.get("properties")))
+    live = _norm(flatten(live_mappings.get("properties")))
+    out = []
+    for p, m in exp.items():
+        if live.get(p) != m:
+            out.append((p, m, live.get(p)))
+    for p, m in live.items():
+        if p in exp:
+            continue
+        if p.startswith("ids.") and p.count(".") == 1 and m == KEYWORD_LOWER:
+            continue
+        out.append((p, None, m))
+    for k in ("dynamic", "_meta", "dynamic_templates"):
+        e, l = expected_mappings.get(k), live_mappings.get(k)
+        if k == "dynamic":
+            e, l = str(e).lower(), str(l).lower()
+        if e != l:
+            out.append((k, e, l))
+    return out
+
+
+def settings_diff(live_settings, expected_settings):
+    """The settings the mapping depends on (the `lower` normalizer), live vs generated: [] when they agree."""
+    e = expected_settings["analysis"]["normalizer"]["lower"]
+    l = ((live_settings.get("index") or live_settings).get("analysis") or {}).get("normalizer", {}).get("lower")
+    return [] if l == e else [("analysis.normalizer.lower", e, l)]
+
+
+def gold_schema_paths(schema, top_fields):
+    """Every path of gold's schema under the contract's top-level fields, as ES paths (`a.b`, no `[]`). `schema` is a
+    Spark StructType or its jsonValue(); map-typed columns (`ids`) are left out (the registry template's job)."""
+    schema = schema.jsonValue() if hasattr(schema, "jsonValue") else schema
+
+    def walk(t, p):
+        while isinstance(t, dict) and t.get("type") == "array":
+            t = t["elementType"]
+        out = [p]
+        if isinstance(t, dict) and t.get("type") == "struct":
+            for f in t["fields"]:
+                out += walk(f["type"], f"{p}.{f['name']}")
+        return out
+    out = []
+    for f in schema["fields"]:
+        t = f["type"]
+        if f["name"] in top_fields and f["name"] != "ids" and not (isinstance(t, dict) and t.get("type") == "map"):
+            out += walk(t, f["name"])
+    return out
+
+
+def schema_outside_contract(spark_schema, fields):
+    """Gold paths the contract doesn't name (each would be refused by the strict mapping, or leak if it weren't)."""
+    known = set(merged_entries(fields)) | {"id"}
+    return sorted(p for p in gold_schema_paths(spark_schema, top_level_fields(fields))
+                  if p not in known and not p.startswith("ids."))
+
+
+if __name__ == "__main__":
+    import argparse
+    ap = argparse.ArgumentParser(description="Print the clinical-trials index body generated from fields.json")
+    ap.add_argument("--fields", default=FIELDS_PATH)
+    ap.add_argument("--works-side", action="store_true", help="print the works index patch instead")
+    a = ap.parse_args()
+    f, sha = load_fields(a.fields)
+    print(json.dumps(works_side_mapping(f) if a.works_side else build_mapping(f, sha), indent=1, sort_keys=True))
