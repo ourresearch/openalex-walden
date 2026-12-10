@@ -4,14 +4,15 @@ resources:
       name: Nightly Clinical Trials
       tags: {area: clinical-trials, stage: nightly}
       # The trial entity's nightly (oxjob #3255 build; this job #3261), the Nightly Grants pattern: ClinicalTrials.gov
-      # incremental to bronze and silver (#3257), registry numbers in papers (#3258), trial-work links (#3259) and
+      # incremental and the ISRCTN full harvest (#3265) to bronze and silver (#3257), registry numbers in papers (#3258), trial-work links (#3259) and
       # matching (#3260), gold (#3257), then the index sync and the release (#3261). Only the release task writes the
       # `_release` tables and `trial_release`, which the End 2 End's works join and the snapshot read, so a failed night
-      # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:00 UTC start, 3 h timeout.
+      # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:17 UTC start (an odd minute,
+      # as ISRCTN asks of harvesters), 3 h timeout.
       # PAUSED until two green hand-run nights; pause_status below is what every bundle deploy applies (a UI unpause
       # is undone by the next push).
       schedule:
-        quartz_cron_expression: 0 0 23 * * ?
+        quartz_cron_expression: 0 17 23 * * ?
         timezone_id: UTC
         pause_status: PAUSED
       max_concurrent_runs: 1
@@ -25,8 +26,20 @@ resources:
             source: GIT
             base_parameters: {mode: auto}
           environment_key: stdlib
+        # #3265: every run is a full ISRCTN harvest (~12 min, 29K records), which is also LoadRaw's removals check.
+        # ISRCTN asks for one single-threaded client: one task, no retries (a failed run writes no manifest, so the
+        # loader skips it and the night goes on with yesterday's ISRCTN records).
+        - task_key: fetch_isrctn
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/sources/isrctn/FetchIsrctn
+            source: GIT
+            base_parameters: {mode: full}
+          environment_key: stdlib
+          timeout_seconds: 5400
+          max_retries: 0
         - task_key: load_raw
-          depends_on: [{task_key: fetch_ctgov}]
+          depends_on: [{task_key: fetch_ctgov}, {task_key: fetch_isrctn}]
+          run_if: AT_LEAST_ONE_SUCCESS
           notebook_task:
             notebook_path: notebooks/clinical_trials/ingest/LoadRaw
             source: GIT
