@@ -251,7 +251,8 @@
       "funder_names_keep": "openalex.common.funder_names_keep",
       "funders_api": "openalex.funders.funders_api",
       "ror_relationships": "openalex.institutions.ror_relationships",
-      "award_id_guard": "openalex.awards.award_id_guard"
+      "award_id_guard": "openalex.awards.award_id_guard",
+      "funder_lineage": "openalex.funders.funder_resolver_lineage"
     }
   },
   "bootstrap_counts": {

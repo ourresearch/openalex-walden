@@ -6,7 +6,8 @@
 -- MAGIC
 -- MAGIC Writes to: `openalex.works.fulltext_work_funders`, `openalex.pdf.grobid_award_matches`, and its own state
 -- MAGIC (`openalex.pdf.funder_award_parse_checkpoint`, `openalex.pdf.landing_page_funder_checkpoint`,
--- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`, `openalex.pdf.award_number_checks`)
+-- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`, `openalex.pdf.award_number_checks`,
+-- MAGIC `openalex.pdf.award_short_code_drops`)
 -- MAGIC
 -- MAGIC Uses a checkpoint table with two columns:
 -- MAGIC - `window_start`: start of the range to process (set by previous run)
@@ -44,6 +45,12 @@
 -- MAGIC `fulltext_work_funders` are not re-answered. Revert: the inverse
 -- MAGIC commit, then drop `openalex.pdf.funder_claims` (its pairs were found by runs whose windows are closed, so they
 -- MAGIC stay unlinked); pairs linked meanwhile are found with a time-travel diff of `fulltext_work_funders` (RUN.md in the kit).
+-- MAGIC
+-- MAGIC Short numbers (oxjob #2952, Dec 2026): a number of 6 digits or fewer, or of 5 characters or fewer, is filed only when one
+-- MAGIC of its funder's names stands within 300 characters of it, or the text cites the award's DOI (step 5s). Revert: drop the
+-- MAGIC step 5s cells, then add to `openalex.pdf.grobid_award_matches` each row logged in `openalex.pdf.award_short_code_drops`
+-- MAGIC whose (paper, funder, number) it lacks (work_id as paper_id, batch_time now()). NightlyGrants' PDF backfill applies the
+-- MAGIC same rule and counts its drops (pdf_backfill_short_code_drops).
 
 -- COMMAND ----------
 
@@ -1092,6 +1099,142 @@ JOIN paper_funder_sections pfs
   ON pfs.funder_id_numeric = ka.funder_id
   AND pfs.all_sections RLIKE ka.award_match_pattern
 WHERE ka.award_key = '';
+
+-- COMMAND ----------
+
+-- Step 5s (oxjob #2952): a short number needs its funder named beside it. Step 5 links every number on file for a funder the
+-- text names, wherever the number stands. A code of 6 digits or fewer, or of 5 characters or fewer, also stands in other
+-- funders' grants, years, page numbers and longer codes (50006 inside UIDB/50006/2020). Such a number is filed only when one of
+-- its funder's names is within 300 characters of a place where it stands as a number of its own, or the text cites the award's
+-- DOI. The names are data: the display, alternate and keep-list names of the funder and of its lineage (parents and children),
+-- and the award's funder_scheme; a name "X (Y)" also counts as X and as Y. A place does not count when the number sits inside a
+-- longer code (UIDB/50006/2020, 10.13039/501100011033) or runs straight on into one (a record "2025/" in "2025/12345-6"); a
+-- prefix or a suffix after '-', '/', '_' or '.' is fine ("CSP-503757", "203139/Z/16/Z", "134709/1"). Only the rows step 5b
+-- would add are tested (its key). The rows dropped are logged with their text in openalex.pdf.award_short_code_drops (to undo: insert them
+-- into grobid_award_matches). Before step 5a, so the judge is not asked about them.
+-- Held until Kyle has seen it: the numbers of OSTI's facility proposals (records from the osti_facility feed) keep today's match.
+CREATE OR REPLACE TABLE openalex.pdf.award_short_codes_run AS
+WITH short AS (
+  SELECT DISTINCT m.work_id, m.funder_id, m.funder_award_id, m.all_sections
+  FROM openalex.pdf.award_matches_staging m
+  LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
+    ON m.work_id = g.paper_id AND m.funder_id = g.funder_id AND m.funder_award_id = g.funder_award_id
+  LEFT ANTI JOIN (SELECT funder_id, funder_award_id FROM openalex.awards.openalex_awards WHERE provenance = 'osti_facility') o
+    ON m.funder_id = o.funder_id AND m.funder_award_id = o.funder_award_id
+  WHERE m.funder_award_id RLIKE '^[0-9]{1,6}$' OR length(m.funder_award_id) <= 5
+),
+numbers AS (
+  SELECT DISTINCT funder_id, funder_award_id FROM short
+),
+kin AS (
+  -- the funder itself and its lineage, both ways
+  SELECT DISTINCT funder_id AS f0, funder_id AS f FROM numbers
+  UNION SELECT l.funder_id, l.ancestor_id FROM openalex.funders.funder_resolver_lineage l
+    JOIN (SELECT DISTINCT funder_id FROM numbers) n ON n.funder_id = l.funder_id
+  UNION SELECT l.ancestor_id, l.funder_id FROM openalex.funders.funder_resolver_lineage l
+    JOIN (SELECT DISTINCT funder_id FROM numbers) n ON n.funder_id = l.ancestor_id
+),
+named AS (
+  -- the funder's names (funder_award_id NULL: every number of the funder) and each award record's funder_scheme
+  SELECT k.f0 AS funder_id, CAST(NULL AS STRING) AS funder_award_id, x.name
+  FROM kin k JOIN openalex.funders.funders_api fa ON fa.id = k.f
+  LATERAL VIEW explode(concat(array(fa.display_name), coalesce(fa.alternate_titles, array()))) x AS name
+  UNION ALL
+  SELECT k.f0, CAST(NULL AS STRING), fnk.name
+  FROM kin k JOIN openalex.common.funder_names_keep fnk ON CAST(regexp_extract(fnk.id, 'F(\\d+)', 1) AS BIGINT) = k.f
+  UNION ALL
+  SELECT oa.funder_id, oa.funder_award_id, oa.funder_scheme
+  FROM openalex.awards.openalex_awards oa
+  JOIN numbers n ON n.funder_id = oa.funder_id AND n.funder_award_id = oa.funder_award_id
+),
+forms AS (
+  SELECT DISTINCT funder_id, funder_award_id, trim(regexp_replace(f, '\\s+', ' ')) AS name
+  FROM named
+  LATERAL VIEW explode(array(name, regexp_extract(name, '^(.*[^\\s(])\\s*\\(([^()]+)\\)$', 1),
+    regexp_extract(name, '^(.*[^\\s(])\\s*\\(([^()]+)\\)$', 2))) e AS f
+),
+patterns AS (
+  -- a name as the step 3 regex reads it: an acronym (capitals, digits, '.', '-', up to 10 characters) in its own case, any
+  -- other name in any case; both on word bounds
+  SELECT DISTINCT funder_id, funder_award_id,
+    concat(CASE WHEN name RLIKE '^[A-Z0-9.\\- ]+$' AND length(name) <= 10 THEN '(?:' ELSE '(?i:' END,
+      CASE WHEN name RLIKE '^[0-9A-Za-z]' THEN '\\b' ELSE '' END, '\\Q', name, '\\E',
+      CASE WHEN name RLIKE '[0-9A-Za-z]$' THEN '\\b' ELSE '' END, ')') AS p
+  FROM forms
+  WHERE length(name) >= 3 AND NOT contains(name, '\\E')
+),
+names_rx AS (
+  SELECT n.funder_id, n.funder_award_id, array_join(array_sort(collect_set(p.p)), '|') AS names_re
+  FROM numbers n
+  JOIN patterns p ON p.funder_id = n.funder_id AND (p.funder_award_id IS NULL OR p.funder_award_id = n.funder_award_id)
+  GROUP BY n.funder_id, n.funder_award_id
+),
+dois AS (
+  SELECT DISTINCT oa.funder_id, oa.funder_award_id, lower(regexp_replace(oa.doi, '^https?://(dx\\.)?doi\\.org/', '')) AS doi
+  FROM openalex.awards.openalex_awards oa
+  JOIN numbers n ON n.funder_id = oa.funder_id AND n.funder_award_id = oa.funder_award_id
+  WHERE oa.doi IS NOT NULL
+),
+texts AS (
+  -- the number as a place of its own: not after a letter or digit and not followed by one (a separator then one is a suffix),
+  -- or, when it ends in a letter or digit, at the start of its code with a suffix after a separator
+  SELECT s.*, regexp_replace(s.all_sections, '\\s+', ' ') AS t,
+    concat('(?:(?:^|[^0-9A-Za-z_])\\Q', s.funder_award_id, '\\E(?:$|[^0-9A-Za-z_\\-/.]|[\\-/_.](?:$|[^0-9A-Za-z]))',
+      CASE WHEN s.funder_award_id RLIKE '[0-9A-Za-z]$' THEN concat('|(?:^|[^0-9A-Za-z_\\-/.]|(?:^|[^0-9A-Za-z])[\\-/_.])\\Q',
+        s.funder_award_id, '\\E[\\-/_.][0-9A-Za-z]') ELSE '' END, ')') AS at_number
+  FROM short s
+),
+cited AS (
+  -- the parser often breaks a DOI with spaces ("10.46936/ APS-183392/60011389"), so the text is read without them
+  SELECT x.work_id, x.funder_id, x.funder_award_id, x.all_sections,
+    bool_or(instr(regexp_replace(lower(x.all_sections), '\\s+', ''), d.doi) > 0) AS cites_doi
+  FROM texts x JOIN dois d ON d.funder_id = x.funder_id AND d.funder_award_id = x.funder_award_id
+  GROUP BY x.work_id, x.funder_id, x.funder_award_id, x.all_sections
+),
+tested AS (
+  SELECT x.work_id, x.funder_id, x.funder_award_id, x.all_sections,
+    coalesce(x.t RLIKE concat('(?s)(?:', r.names_re, ').{0,300}', x.at_number)
+      OR x.t RLIKE concat('(?s)', x.at_number, '.{0,300}(?:', r.names_re, ')'), false) AS name_near,
+    coalesce(c.cites_doi, false) AS cites_doi
+  FROM texts x
+  LEFT JOIN names_rx r ON r.funder_id = x.funder_id AND r.funder_award_id = x.funder_award_id
+  LEFT JOIN cited c ON c.work_id = x.work_id AND c.funder_id = x.funder_id AND c.funder_award_id = x.funder_award_id
+    AND c.all_sections = x.all_sections
+)
+SELECT *, name_near OR cites_doi AS keep FROM tested;
+
+-- COMMAND ----------
+
+-- A run that would drop most of its short numbers has lost the names (an empty funder table), not found bad links: it stops
+-- here, before anything is dropped, and the next run tests the same window again.
+SELECT CASE WHEN count_if(NOT keep) > greatest(1000, 0.5 * count(*))
+  THEN raise_error(concat('oxjob #2952: step 5s would drop ', count_if(NOT keep), ' of ', count(*), ' short numbers'))
+  END AS short_code_check
+FROM openalex.pdf.award_short_codes_run;
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.pdf.award_short_code_drops (
+  work_id BIGINT, funder_id BIGINT, funder_award_id STRING, funding_sections STRING, dropped_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
+INSERT INTO openalex.pdf.award_short_code_drops
+SELECT r.work_id, r.funder_id, r.funder_award_id, r.all_sections, now()
+FROM openalex.pdf.award_short_codes_run r
+LEFT ANTI JOIN openalex.pdf.award_short_code_drops d
+  ON d.work_id = r.work_id AND d.funder_id = r.funder_id AND d.funder_award_id = r.funder_award_id
+  AND d.funding_sections = r.all_sections
+WHERE NOT r.keep;
+
+-- COMMAND ----------
+
+MERGE INTO openalex.pdf.award_matches_staging m
+USING (SELECT work_id, funder_id, funder_award_id, all_sections FROM openalex.pdf.award_short_codes_run WHERE NOT keep) r
+ON m.work_id = r.work_id AND m.funder_id = r.funder_id AND m.funder_award_id = r.funder_award_id
+  AND m.all_sections = r.all_sections
+WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------
 

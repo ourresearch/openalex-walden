@@ -17,7 +17,7 @@ TABLES = dict(fulltext_work_funders="openalex.works.fulltext_work_funders", loca
               grobid_processing_results="openalex.pdf.grobid_processing_results", funder_names_keep="openalex.common.funder_names_keep",
               funders_api="openalex.funders.funders_api", ror_relationships="openalex.institutions.ror_relationships",
               awards="openalex.awards.openalex_awards", award_id_guard="openalex.awards.award_id_guard",
-              grobid="openalex.pdf.grobid_award_matches")
+              grobid="openalex.pdf.grobid_award_matches", funder_lineage="openalex.funders.funder_resolver_lineage")
 LAST_RUN = json.dumps(dict(versions=dict(raw=dict(relation="a.b.raw", version=7))))
 
 
@@ -59,12 +59,14 @@ def statements(spark):
 
 
 NAME_CUT = "LEFT SEMI JOIN R.pdfbf_names keep ON keep.id=fnk.id AND keep.name=fnk.name"
+SHORT_CUT = ("LEFT ANTI JOIN R.pdfbf_short z ON NOT z.keep AND m.work_id=z.work_id AND m.funder_id=z.funder_id "
+             "AND m.funder_award_id=z.funder_award_id AND m.all_sections=z.all_sections")
 
 
 def test_matching_is_the_manual_notebook_verbatim():
     """Token-for-token equal to BackfillPdfAwardMatches.sql step 3 (the staged match) and step 3b (the insert). The only
-    differences: the trailing ';', the batch_time column, the scratch table names, and the one added line that cuts the
-    funder-name list to the names that can matter."""
+    differences: the trailing ';', the batch_time column, the scratch table names, the one added line that cuts the
+    funder-name list to the names that can matter, and the one that leaves out the short numbers step 5s drops (#2952)."""
     kyle = (ROOT.parent / "BackfillPdfAwardMatches.sql").read_text()
     stage = "CREATE OR REPLACE TABLE openalex.pdf.backfill_award_matches AS"
     i = kyle.index(stage)
@@ -75,6 +77,7 @@ def test_matching_is_the_manual_notebook_verbatim():
     c = types.SimpleNamespace(r="R.", artifact=lambda name, query: made.setdefault(name, query))
     mine = pdf_backfill.match_sql(c, "backfill_funders", TABLES)
     assert made["pdfbf_matches"].count(NAME_CUT) == 1 and NAME_CUT not in mine
+    assert " ".join(mine.split()).count(SHORT_CUT) == 1
     # the cut keeps every name that contains a due funder's name (case-insensitive), from the same name list
     names = " ".join(made["pdfbf_names"].split())
     assert "ON contains(lower(a.name),lower(d.name))" in names and names.count("openalex.common.funder_names_keep") == 2
@@ -82,7 +85,7 @@ def test_matching_is_the_manual_notebook_verbatim():
     def tokens(s):
         s = re.sub(r"--[^\n]*", "", s)
         s = re.sub(r"/\*\+.*?\*/", "", s)
-        s = s.replace(NAME_CUT, "")
+        s = " ".join(s.split()).replace(NAME_CUT, "").replace(SHORT_CUT, "")
         s = s.replace("R.pdfbf_sections", "openalex.pdf.backfill_funder_sections").replace("R.pdfbf_target_works", "backfill_target_works")
         s = s.replace("R.pdfbf_matches", "openalex.pdf.backfill_award_matches")
         s = re.sub(r",\s*now\(\) AS batch_time", "", s).replace("DISTINCT pfs.work_id", "pfs.work_id")
@@ -106,6 +109,43 @@ def test_numbers_only_where_the_text_names_the_funder():
     tagger = " ".join((ROOT.parent / "TagPdfAwardsIncremental.sql").read_text().split())
     step5 = tagger[tagger.index("CREATE OR REPLACE TABLE openalex.pdf.award_matches_staging AS"):]
     assert "FROM openalex.pdf.funder_matches_staging fm" in step5[:step5.index("-- COMMAND")]
+
+
+def test_short_numbers_follow_the_taggers_rule_verbatim():
+    """oxjob #2952: the backfill drops the same short numbers as the tagger's step 5s. SHORT_CODES is that cell's statement
+    token for token, read over this step's matches; only the table names differ (all the same in prod but the staging)."""
+    tagger = (ROOT.parent / "TagPdfAwardsIncremental.sql").read_text()
+    head = "CREATE OR REPLACE TABLE openalex.pdf.award_short_codes_run AS"
+    i = tagger.index(head)
+    step5s = tagger[i + len(head):tagger.index("-- COMMAND", i)]
+
+    def tokens(s):
+        s = re.sub(r"--[^\n]*", "", s)
+        return re.findall(r"'(?:[^'\\]|\\.)*'|\w+|[^\s\w]", s.rstrip().rstrip(";"))
+    assert tokens(step5s) == tokens(pdf_backfill.SHORT_CODES)
+    made = {}
+    c = types.SimpleNamespace(r="R.", artifact=lambda name, query: made.setdefault(name, query))
+    pdf_backfill.match_sql(c, "backfill_funders", dict(TABLES, awards="x.awards", funder_lineage="x.lineage"))
+    short = made["pdfbf_short"]
+    assert "FROM R.pdfbf_matches m" in short and "award_matches_staging" not in short
+    assert "x.awards oa" in short and "openalex.awards.openalex_awards" not in short
+    assert "FROM x.lineage l" in short and "funder_resolver_lineage" not in short
+    assert tokens(short.replace("R.pdfbf_matches", "openalex.pdf.award_matches_staging")
+                  .replace("x.awards", "openalex.awards.openalex_awards").replace("x.lineage", "openalex.funders.funder_resolver_lineage")
+                  ) == tokens(step5s)
+
+
+def test_the_insert_leaves_out_the_dropped_short_numbers_and_counts_them():
+    spark = BackfillSpark(ledger_rows=1, due=2)
+    c = Nightly(spark, cfg(max_pairs_per_funder=500, max_checks_per_funder=9000, max_checks_per_night=20000))
+    pdf_backfill.run(c)
+    sql = statements(spark)
+    new = next(s for s in sql if s.startswith("CREATE OR REPLACE TABLE dev.lab.ngr_s_pdfbf_new "))
+    short = next(s for s in sql if s.startswith("CREATE OR REPLACE TABLE dev.lab.ngr_s_pdfbf_short "))
+    assert sql.index(short) < sql.index(new)
+    assert SHORT_CUT.replace("R.", "dev.lab.ngr_s_") in new
+    assert "SELECT count(*) n FROM dev.lab.ngr_s_pdfbf_short WHERE NOT keep" in sql
+    assert "pdf_backfill_short_code_drops" in c.counts
 
 
 def test_dormant_without_config():

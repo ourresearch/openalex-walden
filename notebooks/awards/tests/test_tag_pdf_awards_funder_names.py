@@ -63,10 +63,12 @@ def test_the_keep_list_finds_strings_and_names_only_what_the_matcher_leaves_unde
     """The funder of a link is the matcher's whenever it decides the string; the list's pair stays only when it does not."""
     # read where step 3 turns its strings into patterns, and where a claim the matcher did not decide keeps the list's pair
     reads = [i for i, c in enumerate(CELLS) if 'openalex.common.funder_names_keep' in code(c)]
-    # and (the finder, 4 Dec) where step 4 writes a GROBID tag's link under its funder's own keep-list name
+    # and (the finder, 4 Dec) where step 4 writes a GROBID tag's link under its funder's own keep-list name, and (step 5s,
+    # oxjob #2952) where a funder's keep-list names count as its names near a short number (it picks no funder)
     assert reads == [statement_index(f'CREATE OR REPLACE TABLE {STAGING} AS\nWITH funder_regexes AS'),
                      statement_index(f'LEFT JOIN {RESOLUTION} r'),
-                     statement_index('INSERT INTO openalex.works.fulltext_work_funders\nWITH kn AS')], reads
+                     statement_index('INSERT INTO openalex.works.fulltext_work_funders\nWITH kn AS'),
+                     statement_index('CREATE OR REPLACE TABLE openalex.pdf.award_short_codes_run AS')], reads
     rebuild = squash(cell(f'INSERT OVERWRITE {STAGING}\nSELECT DISTINCT w.work_id'))
     assert f'FROM {QUEUE} w' in rebuild
     assert "concat('https://openalex.org/F', w.decided_funder_id) AS funder_id, w.decided_funder_id AS funder_id_numeric" in rebuild
@@ -178,7 +180,8 @@ def test_writes_only_its_tables():
                       STAGING, 'openalex.pdf.award_matches_staging', 'openalex.pdf.pdf_sentence_candidates_run',
                       'openalex.pdf.pdf_sentence_checks_run', 'openalex.pdf.pdf_sentence_checks', QUEUE,
                       'openalex.pdf.award_number_candidates_run', 'openalex.pdf.award_number_checks_run',
-                      'openalex.pdf.award_number_checks', 'openalex.pdf.funder_sections_run'}, writes
+                      'openalex.pdf.award_number_checks', 'openalex.pdf.funder_sections_run',
+                      'openalex.pdf.award_short_codes_run', 'openalex.pdf.award_short_code_drops'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 
 

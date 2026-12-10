@@ -20,6 +20,7 @@ Matching: BackfillPdfAwardMatches.sql steps 1-3 (itself TagPdfAwardsIncremental 
 the text token for token. One addition: the funder-name list is cut to the names that can matter (`pdfbf_names`: the due
 funders' names and every name that contains one of them). A longer name can only cover a due funder's name if it contains it,
 so the result is the same; the manual notebook tries all ~48,500 names against every paper, which is most of its run time.
+A short number is written only when its funder is named beside it (the tagger's step 5s, oxjob #2952; `SHORT_CODES`).
 New (paper, funder, number) rows are appended to the PDF match table (idempotent anti-join).
 Fuses: a funder's cost is its papers x grant numbers (the regex checks the match runs). A funder over `max_checks_per_funder`
 is HELD for a person without being matched. The others run cheapest first up to `max_checks_per_night`; the rest stay due for
@@ -81,10 +82,107 @@ def due_funders(c, s, raw):
       WHERE l.funder_id IS NULL OR size(array_except(s.sources,coalesce(l.sources,array())))>0""")
 
 
+# oxjob #2952: TagPdfAwardsIncremental's step 5s, the short-number rule (a code of 6 digits or fewer, or 5 characters or fewer,
+# is filed only when one of its funder's names is within 300 characters of it, or the text cites the award's DOI). A test pins
+# this text to the tagger's, token for token; `short_codes_sql` swaps in this step's tables.
+SHORT_CODES = r"""WITH short AS (
+  SELECT DISTINCT m.work_id, m.funder_id, m.funder_award_id, m.all_sections
+  FROM openalex.pdf.award_matches_staging m
+  LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
+    ON m.work_id = g.paper_id AND m.funder_id = g.funder_id AND m.funder_award_id = g.funder_award_id
+  LEFT ANTI JOIN (SELECT funder_id, funder_award_id FROM openalex.awards.openalex_awards WHERE provenance = 'osti_facility') o
+    ON m.funder_id = o.funder_id AND m.funder_award_id = o.funder_award_id
+  WHERE m.funder_award_id RLIKE '^[0-9]{1,6}$' OR length(m.funder_award_id) <= 5
+),
+numbers AS (
+  SELECT DISTINCT funder_id, funder_award_id FROM short
+),
+kin AS (
+  SELECT DISTINCT funder_id AS f0, funder_id AS f FROM numbers
+  UNION SELECT l.funder_id, l.ancestor_id FROM openalex.funders.funder_resolver_lineage l
+    JOIN (SELECT DISTINCT funder_id FROM numbers) n ON n.funder_id = l.funder_id
+  UNION SELECT l.ancestor_id, l.funder_id FROM openalex.funders.funder_resolver_lineage l
+    JOIN (SELECT DISTINCT funder_id FROM numbers) n ON n.funder_id = l.ancestor_id
+),
+named AS (
+  SELECT k.f0 AS funder_id, CAST(NULL AS STRING) AS funder_award_id, x.name
+  FROM kin k JOIN openalex.funders.funders_api fa ON fa.id = k.f
+  LATERAL VIEW explode(concat(array(fa.display_name), coalesce(fa.alternate_titles, array()))) x AS name
+  UNION ALL
+  SELECT k.f0, CAST(NULL AS STRING), fnk.name
+  FROM kin k JOIN openalex.common.funder_names_keep fnk ON CAST(regexp_extract(fnk.id, 'F(\\d+)', 1) AS BIGINT) = k.f
+  UNION ALL
+  SELECT oa.funder_id, oa.funder_award_id, oa.funder_scheme
+  FROM openalex.awards.openalex_awards oa
+  JOIN numbers n ON n.funder_id = oa.funder_id AND n.funder_award_id = oa.funder_award_id
+),
+forms AS (
+  SELECT DISTINCT funder_id, funder_award_id, trim(regexp_replace(f, '\\s+', ' ')) AS name
+  FROM named
+  LATERAL VIEW explode(array(name, regexp_extract(name, '^(.*[^\\s(])\\s*\\(([^()]+)\\)$', 1),
+    regexp_extract(name, '^(.*[^\\s(])\\s*\\(([^()]+)\\)$', 2))) e AS f
+),
+patterns AS (
+  SELECT DISTINCT funder_id, funder_award_id,
+    concat(CASE WHEN name RLIKE '^[A-Z0-9.\\- ]+$' AND length(name) <= 10 THEN '(?:' ELSE '(?i:' END,
+      CASE WHEN name RLIKE '^[0-9A-Za-z]' THEN '\\b' ELSE '' END, '\\Q', name, '\\E',
+      CASE WHEN name RLIKE '[0-9A-Za-z]$' THEN '\\b' ELSE '' END, ')') AS p
+  FROM forms
+  WHERE length(name) >= 3 AND NOT contains(name, '\\E')
+),
+names_rx AS (
+  SELECT n.funder_id, n.funder_award_id, array_join(array_sort(collect_set(p.p)), '|') AS names_re
+  FROM numbers n
+  JOIN patterns p ON p.funder_id = n.funder_id AND (p.funder_award_id IS NULL OR p.funder_award_id = n.funder_award_id)
+  GROUP BY n.funder_id, n.funder_award_id
+),
+dois AS (
+  SELECT DISTINCT oa.funder_id, oa.funder_award_id, lower(regexp_replace(oa.doi, '^https?://(dx\\.)?doi\\.org/', '')) AS doi
+  FROM openalex.awards.openalex_awards oa
+  JOIN numbers n ON n.funder_id = oa.funder_id AND n.funder_award_id = oa.funder_award_id
+  WHERE oa.doi IS NOT NULL
+),
+texts AS (
+  SELECT s.*, regexp_replace(s.all_sections, '\\s+', ' ') AS t,
+    concat('(?:(?:^|[^0-9A-Za-z_])\\Q', s.funder_award_id, '\\E(?:$|[^0-9A-Za-z_\\-/.]|[\\-/_.](?:$|[^0-9A-Za-z]))',
+      CASE WHEN s.funder_award_id RLIKE '[0-9A-Za-z]$' THEN concat('|(?:^|[^0-9A-Za-z_\\-/.]|(?:^|[^0-9A-Za-z])[\\-/_.])\\Q',
+        s.funder_award_id, '\\E[\\-/_.][0-9A-Za-z]') ELSE '' END, ')') AS at_number
+  FROM short s
+),
+cited AS (
+  SELECT x.work_id, x.funder_id, x.funder_award_id, x.all_sections,
+    bool_or(instr(regexp_replace(lower(x.all_sections), '\\s+', ''), d.doi) > 0) AS cites_doi
+  FROM texts x JOIN dois d ON d.funder_id = x.funder_id AND d.funder_award_id = x.funder_award_id
+  GROUP BY x.work_id, x.funder_id, x.funder_award_id, x.all_sections
+),
+tested AS (
+  SELECT x.work_id, x.funder_id, x.funder_award_id, x.all_sections,
+    coalesce(x.t RLIKE concat('(?s)(?:', r.names_re, ').{0,300}', x.at_number)
+      OR x.t RLIKE concat('(?s)', x.at_number, '.{0,300}(?:', r.names_re, ')'), false) AS name_near,
+    coalesce(c.cites_doi, false) AS cites_doi
+  FROM texts x
+  LEFT JOIN names_rx r ON r.funder_id = x.funder_id AND r.funder_award_id = x.funder_award_id
+  LEFT JOIN cited c ON c.work_id = x.work_id AND c.funder_id = x.funder_id AND c.funder_award_id = x.funder_award_id
+    AND c.all_sections = x.all_sections
+)
+SELECT *, name_near OR cites_doi AS keep FROM tested"""
+
+
+def short_codes_sql(staging, t):
+    """SHORT_CODES over `staging` (the tagger's award_matches_staging columns), reading the tables named in t."""
+    s = SHORT_CODES.replace("openalex.pdf.award_matches_staging", staging)
+    for key, name in (("grobid", "openalex.pdf.grobid_award_matches"), ("awards", "openalex.awards.openalex_awards"),
+                      ("funder_lineage", "openalex.funders.funder_resolver_lineage"),
+                      ("funders_api", "openalex.funders.funders_api"), ("funder_names_keep", "openalex.common.funder_names_keep")):
+        s = s.replace(name, t[key])
+    return s
+
+
 def match_sql(c, funders_view, t):
     """BackfillPdfAwardMatches.sql steps 1-3 for the funders in `funders_view` (column funder_id_numeric). The costly match is
-    built once as `pdfbf_matches`. Returns the SELECT of NEW rows (paper_id, funder_id, funder_award_id, funding_sections)
-    for target table t['grobid'], which reads `pdfbf_matches` several times."""
+    built once as `pdfbf_matches`, and the short-number rule's verdicts over it as `pdfbf_short`. Returns the SELECT of NEW rows
+    (paper_id, funder_id, funder_award_id, funding_sections) for target table t['grobid'], which reads `pdfbf_matches` several
+    times and leaves out the short numbers the rule drops."""
     r = c.r
     # names that can matter: the due funders' own names, and any name containing one (only those can cover a due funder's name)
     c.artifact("pdfbf_names", f"""SELECT DISTINCT a.id,a.name FROM {t['funder_names_keep']} a
@@ -158,6 +256,7 @@ def match_sql(c, funders_view, t):
         LEFT SEMI JOIN surviving_funder_windows k ON s.work_id=k.work_id AND s.all_sections=k.all_sections AND tw.funder_id_numeric=k.funder_id_numeric)
     SELECT /*+ BROADCAST(ua) */ DISTINCT pfs.work_id,ua.funder_id,ua.funder_award_id,ua.from_funder_feed,ua.award_match_pattern,pfs.all_sections
         FROM usable_awards ua JOIN paper_funder_sections pfs ON pfs.funder_id_numeric=ua.funder_id AND pfs.all_sections RLIKE ua.award_match_pattern""")
+    c.artifact("pdfbf_short", short_codes_sql(f"{r}pdfbf_matches", t))
     return f"""WITH nested_awards AS (SELECT s.work_id,s.funder_id,s.funder_award_id,s.all_sections,s.award_match_pattern FROM {r}pdfbf_matches s
         JOIN {r}pdfbf_matches l ON l.work_id=s.work_id AND l.funder_id=s.funder_id AND l.all_sections=s.all_sections
           AND startswith(l.funder_award_id,s.funder_award_id)
@@ -178,6 +277,7 @@ def match_sql(c, funders_view, t):
     SELECT m.work_id AS paper_id,m.funder_id,m.funder_award_id,m.all_sections AS funding_sections
     FROM {r}pdfbf_matches m LEFT ANTI JOIN cut_short_awards x ON m.work_id=x.work_id AND m.funder_id=x.funder_id
       AND m.funder_award_id=x.funder_award_id AND m.all_sections=x.all_sections
+    LEFT ANTI JOIN {r}pdfbf_short z ON NOT z.keep AND m.work_id=z.work_id AND m.funder_id=z.funder_id AND m.funder_award_id=z.funder_award_id AND m.all_sections=z.all_sections
     LEFT ANTI JOIN {t['grobid']} g ON m.work_id=g.paper_id AND m.funder_id=g.funder_id AND m.funder_award_id=g.funder_award_id"""
 
 
@@ -215,6 +315,7 @@ def run(c):
           FROM {r}pdfbf_size) WHERE checks>{funder_cap} OR running<={night_cap}""")
         c.artifact("pdfbf_funders", f"SELECT funder_id funder_id_numeric FROM {r}pdfbf_tonight WHERE checks<={funder_cap}")
         c.artifact("pdfbf_new", match_sql(c, f"{r}pdfbf_funders", t))
+        c.count("pdf_backfill_short_code_drops", f"{r}pdfbf_short WHERE NOT keep")
         c.artifact("pdfbf_per_funder", f"""SELECT d.funder_id,d.sources,d.first_seen_run,z.works,z.awards,coalesce(p.pairs,0) pairs,
             CASE WHEN z.checks>{funder_cap} OR coalesce(p.pairs,0)>{pair_cap} THEN 'HELD' ELSE 'DONE' END status,
             CASE WHEN z.checks>{funder_cap} THEN concat('held for a person, too big for the nightly step: ',z.works,
