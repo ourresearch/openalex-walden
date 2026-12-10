@@ -85,6 +85,7 @@ include:
   - jobs/arxiv_pdf_sweep.yaml
   - jobs/preprint_fast_lane.yaml
   - jobs/pmc_pdf_sweep.yaml
+  - jobs/pmc_fm_pdf_sweep.yaml  # oxjob #3221
   - jobs/pmc_jats_sync.yaml
   - jobs/taxicab_campaign.yaml
   - jobs/bronze_recheck.yaml
