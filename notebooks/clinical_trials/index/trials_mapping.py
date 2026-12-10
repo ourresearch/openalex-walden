@@ -17,9 +17,9 @@ Rules (each one a line below, so a review reads them in one place):
   intervention names) are text too; its codes (`interventions.type.id`) stay keywords.
 - A path ending in `_date`: `date`. Years: `integer`. Other integers (counts, enrollment): `long`. Numbers: `float`.
 - Other strings: facts `keyword`; labels (short registrant phrases) `text` with a `keyword` copy.
-- Each top-level list of objects is `nested` with `include_in_root`, so the API filters and groups on the contract's
-  dotted path as on any object, and a same-entry filter (SCHEMA.md § 10) is a nested query on the same index, with
-  no `_full` copy doubling the source. Lists inside a nested entry are plain objects.
+- A list the contract marks `nested` is `nested` with `include_in_root`, so the API filters and groups on the
+  contract's dotted path as on any object, and a same-entry filter (SCHEMA.md § 10) is a nested query on the same
+  index, with no `_full` copy doubling the source. Other lists, and lists inside a nested entry, are plain objects.
 - An object the contract lists without leaves yet (topics, keywords, SDGs: filled later) borrows the works index's
   shape (WORKS_TWINS); leaves the contract names later replace it.
 """
@@ -109,8 +109,8 @@ def merged_entries(fields):
         p = _es_path(e["path"])
         if p == "ids.<registry>":
             continue                                  # the ids template
-        cur = out.setdefault(p, {"path": p, "type": e["type"], "class": e.get("class"), "is_list": False})
-        cur["is_list"] |= e["path"].endswith("[]") or e["type"].startswith("list<")
+        cur = out.setdefault(p, {"path": p, "type": e["type"], "class": e.get("class"), "nested": False})
+        cur["nested"] |= bool(e.get("nested"))
         for k in ("filter", "group_by", "sort", "search"):
             cur[k] = bool(cur.get(k)) or bool(e.get(k))
         if "object" in e["type"]:
@@ -138,7 +138,9 @@ def build_mapping(fields, sha):
                               for a in _ancestors(p))
         if "object" in e["type"]:
             node = {}
-            if e["type"].startswith("list<") and parent == "":
+            if e["nested"]:
+                if parent != "" and any(entries.get(a, {}).get("nested") for a in _ancestors(p)):
+                    raise ValueError(f"NESTED_INSIDE_NESTED {p}: include_in_root covers one level; flatten it or map it")
                 node = {"type": "nested", "include_in_root": True}
             if p == "ids":
                 node["dynamic"] = True
@@ -174,17 +176,27 @@ def _ancestors(p):
     return [".".join(parts[:i]) for i in range(1, len(parts))]
 
 
+def top_level_fields(fields):
+    """The document's top-level fields in contract order: the allowlist a payload is projected from."""
+    out = []
+    for e in fields["fields"]:
+        top = e["path"].split(".")[0].replace("[]", "")
+        if top not in out:
+            out.append(top)
+    return out
+
+
 def works_side_mapping(fields):
-    """The works index's new fields (SCHEMA.md § 9), PUT on the live works index only on launch night, before the
-    first End 2 End that sends them. `clinical_trials` is nested so `clinical_trials.id` with `.link_type` can be one
-    entry; include_in_root keeps the plain filters as on any works list."""
-    by_path = {w["path"]: w for w in fields.get("works_side", [])}
-    assert "works.clinical_trials" in by_path and "works.cited_by_clinical_trial_count" in by_path, "WORKS_SIDE_CHANGED"
-    return {"properties": {
-        "clinical_trials": {"type": "nested", "include_in_root": True, "properties": {
-            "id": copy.deepcopy(KEYWORD_LOWER), "registration_number": copy.deepcopy(KEYWORD_LOWER),
-            "link_type": copy.deepcopy(KEYWORD_LOWER)}},
-        "cited_by_clinical_trial_count": {"type": "integer"}}}
+    """The works index's new fields (SCHEMA.md § 9), by the same rules from the contract's `works_side` entries. PUT
+    on the live works index only before the first End 2 End that sends them (Launch B)."""
+    entries = merged_entries({"fields": [{**w, "path": w["path"][len("works."):]} for w in fields.get("works_side", [])]})
+    assert entries, "WORKS_SIDE_MISSING"
+    return {"properties": build_mapping({"fields": [{**e, "path": e["path"]} for e in _as_fields(entries)]}, "")["mappings"]["properties"]}
+
+
+def _as_fields(entries):
+    """merged_entries' rows back as contract rows (their merged type and flags)."""
+    return [{"path": p, **{k: v for k, v in e.items() if k != "path"}} for p, e in entries.items()]
 
 
 def flatten(mapping_props, prefix=""):
