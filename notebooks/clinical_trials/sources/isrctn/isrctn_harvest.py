@@ -1,0 +1,158 @@
+"""Harvest ISRCTN trial records from its public API, one bronze row per record (oxjob #3265).
+
+Stdlib only, so it runs the same on a laptop and in the FetchIsrctn notebook. The API
+(https://www.isrctn.com/api/query/format/default?q=...&limit=N) has no paging: a query returns its first `limit`
+records and a `totalCount`. So records are collected in windows of the `dateApplied` (or, incremental, `lastEdited`)
+range, each window halved until it holds at most `limit` records. ISRCTN asks for a single-threaded client that
+splits big queries by date range; this client sends one request at a time with a pause between them.
+
+Rights per record, from ISRCTN's terms (https://www.isrctn.com/page/terms): the metadata of records applied on or
+after 1 January 2019 is CC0; earlier records are covered by ISRCTN's permission for this use. The apply date is not in
+the XML, only queryable, so every window is cut at 2019-01-01 and a record's rights come from its window.
+
+Personal contact details (emails, phone numbers, postal addresses) are stripped as each record is read: they never
+reach S3 or bronze (clinical-trials schema § 7).
+"""
+import datetime as dt
+import hashlib
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+API = "https://www.isrctn.com/api/query/format/default"
+NS = "http://www.67bricks.com/isrctn"
+N = "{%s}" % NS
+UA = "openalex-clinical-trials/1.0 (+https://openalex.org)"
+LIMIT = 500                  # records per request; a 500-record answer is ~10 MB and takes ~5 s
+PAUSE = 1.0                  # seconds between requests
+CC0_FROM = dt.datetime(2019, 1, 1)
+EPOCH = dt.datetime(1990, 1, 1)   # no record was applied before this (count checked 10 Dec 2026: 0)
+STRIP = ("email", "telephone", "address", "zip")   # in every contactDetails element
+
+ET.register_namespace("", NS)
+
+
+def _stamp(t):
+    return t.strftime("%Y-%m-%dT%H:%M:%S")
+
+
+def call(q, limit, tries=6, pause=PAUSE):
+    """One API request: (totalCount, [fullTrial elements]). Retries with backoff; any non-200 is a failure."""
+    url = API + "?" + urllib.parse.urlencode({"q": q, "limit": limit})
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": UA})
+            with urllib.request.urlopen(req, timeout=300) as r:
+                body = r.read()
+            time.sleep(pause)
+            root = ET.fromstring(body)
+            if root.tag != N + "allTrials":
+                raise RuntimeError(f"unexpected root {root.tag}")
+            return int(root.get("totalCount")), list(root)
+        except Exception as e:  # 429, 5xx, timeouts, a cut-off body: back off and retry
+            print(f"  retry {i + 1} for {q!r}: {e}")
+            time.sleep(10 * (i + 1))
+    raise RuntimeError(f"ISRCTN API failed after {tries} tries: {q!r}")
+
+
+def count(q):
+    return call(q, 0)[0]
+
+
+def windows(field, lo, hi, extra="", limit=LIMIT, log=print):
+    """Yield (lo, hi, n) windows of `field` in [lo, hi) holding at most `limit` records each (n = their count)."""
+    stack = [(lo, hi)]
+    while stack:
+        a, b = stack.pop()
+        q = f"{field} GE {_stamp(a)} AND {field} LT {_stamp(b)}" + extra
+        n = count(q)
+        if n == 0:
+            continue
+        if n <= limit or (b - a) <= dt.timedelta(seconds=1):
+            if n > limit:
+                log(f"  window {a}..{b} holds {n} records in one second: fetching them in one request")
+            yield a, b, n
+            continue
+        mid = a + (b - a) / 2
+        mid = mid.replace(microsecond=0)
+        stack.append((mid, b))
+        stack.append((a, mid))
+
+
+def strip_personal(trial):
+    """Remove people's contact details in place; keep city, state and country."""
+    for cd in trial.iter(N + "contactDetails"):
+        for tag in STRIP:
+            for el in cd.findall(N + tag):
+                cd.remove(el)
+    return trial
+
+
+def row(trial, rights, fetched_at, run_id):
+    """The bronze row for one fullTrial element (source_object is set by the writer)."""
+    t = trial.find(N + "trial")
+    num = (t.findtext(N + "isrctn") or "").strip()
+    if not num.isdigit():
+        raise ValueError(f"record without an ISRCTN number: {t.attrib}")
+    strip_personal(trial)
+    raw = ET.tostring(trial, encoding="unicode")
+    lu = t.get("lastUpdated")
+    return {
+        "registry": "isrctn",
+        "registration_number": "ISRCTN" + num,
+        "raw_format": "xml",
+        "raw": raw,
+        "registry_last_updated": parse_ts(lu) if lu else None,
+        "registry_version": t.get("version"),
+        "rights": rights,
+        "fetched_at": fetched_at,
+        "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
+        "source_object": None,
+        "fetch_run_id": run_id,
+    }
+
+
+def parse_ts(s):
+    """'2026-06-29T14:57:07.56784678Z' -> naive UTC datetime (microseconds kept, extra digits dropped)."""
+    s = s.rstrip("Z")
+    if "." in s:
+        head, frac = s.split(".", 1)
+        s = head + "." + (frac + "000000")[:6]
+        return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%S.%f")
+    return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%S")
+
+
+def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
+    """Yield bronze rows: every record (since=None) or those last edited on or after `since` (a date).
+
+    Full runs window `dateApplied`; incremental runs window `lastEdited` and split each by the 2019 apply date so
+    every record gets its rights. A record seen twice in one run (edited while the run was going) is yielded once.
+    """
+    now = now or dt.datetime.utcnow()
+    end = (now + dt.timedelta(days=2)).replace(hour=0, minute=0, second=0, microsecond=0)
+    seen, t0, n_done = set(), time.time(), 0
+    if since is None:
+        plan = [("dateApplied", EPOCH, CC0_FROM, "", "isrctn-permission"),
+                ("dateApplied", CC0_FROM, end, "", "cc0")]
+    else:
+        s = dt.datetime.combine(since, dt.time())
+        plan = [("lastEdited", s, end, f" AND dateApplied LT {_stamp(CC0_FROM)}", "isrctn-permission"),
+                ("lastEdited", s, end, f" AND dateApplied GE {_stamp(CC0_FROM)}", "cc0")]
+    for field, lo, hi, extra, rights in plan:
+        for a, b, n in windows(field, lo, hi, extra, limit, log):
+            q = f"{field} GE {_stamp(a)} AND {field} LT {_stamp(b)}" + extra
+            total, trials = call(q, max(n, limit))
+            if len(trials) != total:
+                raise RuntimeError(f"window {q!r}: {len(trials)} records returned of {total}")
+            fetched_at = dt.datetime.utcnow()
+            for tr in trials:
+                r = row(tr, rights, fetched_at, run_id)
+                if r["registration_number"] in seen:
+                    continue
+                seen.add(r["registration_number"])
+                n_done += 1
+                yield r
+            rate = n_done / max(time.time() - t0, 1)
+            log(f"{rights} {field} {a:%Y-%m-%d %H:%M:%S}..{b:%Y-%m-%d %H:%M:%S}: {len(trials)} records | "
+                f"{n_done} so far | {rate:.0f}/s")

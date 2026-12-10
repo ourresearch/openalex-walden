@@ -1,0 +1,468 @@
+"""Parse one ISRCTN record (the bronze `raw` XML) into the clinical-trials contract shape (oxjob #3265).
+
+render(raw) -> dict | None: the trial record built from this one registration, as the ClinicalTrials.gov parser
+builds it from one study (id R_TBD, every match field null, links empty; the build mints, matches, groups and links).
+extras(raw) -> dict: silver-only facts other lanes use (secondary numbers, typed publication links, grant codes,
+funders with Crossref funder IDs, sponsor ROR IDs, contacts' ORCIDs).
+
+Self-contained (stdlib only) so the silver build can import it by path.
+
+What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials schema, oxjob #3244):
+- Facts only. ISRCTN's terms (https://www.isrctn.com/page/terms) put the plain English summary, study objectives,
+  intervention text, outcome measures, results, publication plan and IPD statement under CC BY: none of them is read
+  here, so outcomes and arms stay empty. Intervention types and drug/device names are separate fields, metadata by
+  the same terms, so `interventions` carries them (#3255, 10 Dec 2026; CARRY_INTERVENTIONS turns them off).
+- Status: ISRCTN stores none (it shows one computed from the dates), so `status` is null unless an editor set an
+  override (Stopped, Suspended, Enrolling by invitation), which maps in and is kept in `raw_status`.
+- Dates are day precision; ISRCTN doesn't say whether they are planned or actual, so `*_is_estimated` is null,
+  except a start marked "Anticipated". Enrollment: the final count when given (not estimated), else the target.
+- Sponsors are listed as equals: the first is the lead sponsor, the rest collaborators.
+- Investigators: contacts typed principal investigator or scientific contact whose details ISRCTN shows publicly;
+  public-only contacts (trial administrators) are left out. Their ORCID goes to `raw_orcid`, never `author.orcid`.
+"""
+import re
+import xml.etree.ElementTree as ET
+
+N = "{http://www.67bricks.com/isrctn}"
+CARRY_INTERVENTIONS = True
+
+PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["phase-2"], "Phase III": ["phase-3"],
+          "Phase IV": ["phase-4"], "Phase I/II": ["phase-1", "phase-2"], "Phase II/III": ["phase-2", "phase-3"],
+          "Phase III/IV": ["phase-3", "phase-4"]}
+PHASE_NAME = {"early-phase-1": "Early Phase 1", "phase-1": "Phase 1", "phase-2": "Phase 2", "phase-3": "Phase 3",
+              "phase-4": "Phase 4"}
+STATUS_OVERRIDE = {"Stopped": "terminated", "Suspended": "suspended", "Enrolling by invitation": "enrolling-by-invitation"}
+STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
+               "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
+               "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
+ITYPE = {"Drug": "drug", "Device": "device", "Biological/Vaccine": "biological", "Procedure/Surgery": "procedure",
+         "Behavioural": "behavioral", "Supplement": "dietary-supplement", "Genetic": "genetic",
+         "Radiotherapy": "radiation", "Drug/Device": "combination-product", "Mixed": "other", "Other": "other"}
+SPONSOR_TYPE = {"Industry": "company", "Government": "government", "University/education": "education",
+                "Hospital/treatment centre": "healthcare", "Charity": "nonprofit"}
+ROLE = {"Principal investigator": "principal-investigator", "Scientific": "scientific-contact"}
+ROLE_NAME = {"principal-investigator": "Principal investigator", "scientific-contact": "Scientific contact"}
+AGE_DIV = {"years": 1, "months": 12, "weeks": 52.1775, "days": 365.25, "hours": 8766}
+
+# ISRCTN's recruitment-country list (its API documentation, v0.5) plus the UK nations it uses for trial centres.
+COUNTRY = {
+    'Afghanistan': 'AF', 'Aland Islands': 'AX', 'Albania': 'AL', 'Algeria': 'DZ', 'American Samoa': 'AS',
+    'Andorra': 'AD', 'Angola': 'AO', 'Anguilla': 'AI', 'Antarctica': 'AQ', 'Antigua and Barbuda': 'AG',
+    'Argentina': 'AR', 'Armenia': 'AM', 'Aruba': 'AW', 'Australia': 'AU', 'Austria': 'AT', 'Azerbaijan': 'AZ',
+    'Andorra': 'AD', 'Angola': 'AO', 'Anguilla': 'AI', 'Antarctica': 'AQ', 'Antigua and Barbuda': 'AG',
+    'Argentina': 'AR', 'Armenia': 'AM', 'Aruba': 'AW', 'Australia': 'AU', 'Austria': 'AT', 'Azerbaijan': 'AZ',
+    'Bahamas': 'BS', 'Bahrain': 'BH', 'Bangladesh': 'BD', 'Barbados': 'BB', 'Belarus': 'BY', 'Belgium': 'BE',
+    'Belize': 'BZ', 'Benin': 'BJ', 'Bermuda': 'BM', 'Bhutan': 'BT', 'Bolivia': 'BO',
+    'Bonaire Saint Eustatius and Saba': 'BQ', 'Bosnia and Herzegovina': 'BA', 'Botswana': 'BW',
+    'Bouvet Island': 'BV', 'Brazil': 'BR', 'British Indian Ocean Territory': 'IO', 'Brunei': 'BN', 'Bulgaria': 'BG',
+    'Burkina Faso': 'BF', 'Burundi': 'BI', 'Cambodia': 'KH', 'Cameroon': 'CM', 'Canada': 'CA', 'Cape Verde': 'CV',
+    'Cayman Islands': 'KY', 'Central African Republic': 'CF', 'Chad': 'TD', 'Chile': 'CL', 'China': 'CN',
+    'Christmas Island': 'CX', 'Cocos (Keeling) Islands': 'CC', 'Colombia': 'CO', 'Comoros': 'KM', 'Congo': 'CG',
+    'Congo, Democratic Republic': 'CD', 'Cook Islands': 'CK', 'Costa Rica': 'CR', "Cote d'Ivoire": 'CI',
+    'Croatia': 'HR', 'Cuba': 'CU', 'Curacao': 'CW', 'Cyprus': 'CY', 'Czech Republic': 'CZ', 'Denmark': 'DK',
+    'Djibouti': 'DJ', 'Dominica': 'DM', 'Dominican Republic': 'DO', 'Ecuador': 'EC', 'Egypt': 'EG',
+    'El Salvador': 'SV', 'England': 'GB', 'Equatorial Guinea': 'GQ', 'Eritrea': 'ER', 'Estonia': 'EE',
+    'Ethiopia': 'ET', 'Falkland Islands': 'FK', 'Faroe Islands': 'FO', 'Fiji': 'FJ', 'Finland': 'FI', 'France': 'FR',
+    'French Guiana': 'GF', 'French Polynesia': 'PF', 'French Southern Territories': 'TF', 'Gabon': 'GA',
+    'Gambia': 'GM', 'Georgia': 'GE', 'Germany': 'DE', 'Ghana': 'GH', 'Gibraltar': 'GI', 'Greece': 'GR',
+    'Greenland': 'GL', 'Grenada': 'GD', 'Guadeloupe': 'GP', 'Guam': 'GU', 'Guatemala': 'GT', 'Guernsey': 'GG',
+    'Guinea': 'GN', 'Guinea-Bissau': 'GW', 'Guyana': 'GY', 'Haiti': 'HT', 'Heard Island and Mcdonald Islands': 'HM',
+    'Holy See (Vatican City State)': 'VA', 'Honduras': 'HN', 'Hong Kong': 'HK', 'Hungary': 'HU', 'Iceland': 'IS',
+    'India': 'IN', 'Indonesia': 'ID', 'Iran': 'IR', 'Iraq': 'IQ', 'Ireland': 'IE', 'Isle of Man': 'IM',
+    'Israel': 'IL', 'Italy': 'IT', 'Jamaica': 'JM', 'Japan': 'JP', 'Jersey': 'JE', 'Jordan': 'JO',
+    'Kazakhstan': 'KZ', 'Kenya': 'KE', 'Kiribati': 'KI', 'Korea, North': 'KP', 'Korea, South': 'KR', 'Kosovo': 'XK',
+    'Kuwait': 'KW', 'Kyrgyzstan': 'KG', 'Laos': 'LA', 'Latvia': 'LV', 'Lebanon': 'LB', 'Lesotho': 'LS',
+    'Liberia': 'LR', 'Libya': 'LY', 'Liechtenstein': 'LI', 'Lithuania': 'LT', 'Luxembourg': 'LU', 'Macao': 'MO',
+    'Macedonia': 'MK', 'Madagascar': 'MG', 'Malawi': 'MW', 'Malaysia': 'MY', 'Maldives': 'MV', 'Mali': 'ML',
+    'Malta': 'MT', 'Marshall Islands': 'MH', 'Martinique': 'MQ', 'Mauritania': 'MR', 'Mauritius': 'MU',
+    'Mayotte': 'YT', 'Mexico': 'MX', 'Micronesia, Federated States of': 'FM', 'Moldova': 'MD', 'Monaco': 'MC',
+    'Mongolia': 'MN', 'Montenegro': 'ME', 'Montserrat': 'MS', 'Morocco': 'MA', 'Mozambique': 'MZ', 'Myanmar': 'MM',
+    'Namibia': 'NA', 'Nauru': 'NR', 'Nepal': 'NP', 'Netherlands': 'NL', 'Netherlands Antilles': 'AN',
+    'New Caledonia': 'NC', 'New Zealand': 'NZ', 'Nicaragua': 'NI', 'Niger': 'NE', 'Nigeria': 'NG', 'Niue': 'NU',
+    'Norfolk Island': 'NF', 'Northern Ireland': 'GB', 'Northern Mariana Islands': 'MP', 'Norway': 'NO', 'Oman': 'OM',
+    'Pakistan': 'PK', 'Palau': 'PW', 'Palestinian Territory': 'PS', 'Panama': 'PA', 'Papua New Guinea': 'PG',
+    'Paraguay': 'PY', 'Peru': 'PE', 'Philippines': 'PH', 'Pitcairn': 'PN', 'Poland': 'PL', 'Portugal': 'PT',
+    'Puerto Rico': 'PR', 'Qatar': 'QA', 'Reunion': 'RE', 'Romania': 'RO', 'Russian Federation': 'RU', 'Rwanda': 'RW',
+    'Saint Barthelemy': 'BL', 'Saint Helena': 'SH', 'Saint Kitts and Nevis': 'KN', 'Saint Lucia': 'LC',
+    'Saint Martin (French part)': 'MF', 'Saint Pierre and Miquelon': 'PM', 'Saint Vincent and the Grenadines': 'VC',
+    'Samoa': 'WS', 'San Marino': 'SM', 'Sao Tome and Principe': 'ST', 'Saudi Arabia': 'SA', 'Scotland': 'GB',
+    'Senegal': 'SN', 'Serbia': 'RS', 'Seychelles': 'SC', 'Sierra Leone': 'SL', 'Singapore': 'SG',
+    'Sint Maarten (Dutch part)': 'SX', 'Slovakia': 'SK', 'Slovenia': 'SI', 'Solomon Islands': 'SB', 'Somalia': 'SO',
+    'South Africa': 'ZA', 'South Georgia and the South Sandwich Is': 'GS', 'South Sudan': 'SS', 'Spain': 'ES',
+    'Sri Lanka': 'LK', 'Sudan': 'SD', 'Suriname': 'SR', 'Svalbard and Jan Mayen': 'SJ', 'Swaziland': 'SZ',
+    'Sweden': 'SE', 'Switzerland': 'CH', 'Syria': 'SY', 'Taiwan': 'TW', 'Tajikistan': 'TJ', 'Tanzania': 'TZ',
+    'Thailand': 'TH', 'Timor-Leste': 'TL', 'Togo': 'TG', 'Tokelau': 'TK', 'Tonga': 'TO', 'Trinidad and Tobago': 'TT',
+    'Tunisia': 'TN', 'Turkey': 'TR', 'Turkmenistan': 'TM', 'Turks and Caicos Islands': 'TC', 'Tuvalu': 'TV',
+    'Uganda': 'UG', 'Ukraine': 'UA', 'United Arab Emirates': 'AE', 'United Kingdom': 'GB',
+    'United States Minor Outlying Islands': 'UM', 'United States of America': 'US', 'Uruguay': 'UY',
+    'Uzbekistan': 'UZ', 'Vanuatu': 'VU', 'Venezuela': 'VE', 'Viet Nam': 'VN', 'Virgin Islands, British': 'VG',
+    'Virgin Islands, U.S.': 'VI', 'Wales': 'GB', 'Wallis and Futuna': 'WF', 'Western Sahara': 'EH', 'Yemen': 'YE',
+    'Zambia': 'ZM', 'Zimbabwe': 'ZW',
+}
+
+# Other registries' numbers, by pattern (ISRCTN's number types are free text: "nct", "ctis", "Protocol number"...).
+# The same keys and patterns as the ClinicalTrials.gov parser, so a number reads the same from either side.
+REGISTRY_ID = [
+    ("nct", re.compile(r"^(NCT\d{8})$", re.I)),
+    ("ctis", re.compile(r"^(?:CTIS)?(\d{4}-5\d{5}-\d{2}(?:-\d{2})?)$", re.I)),
+    ("ctis_transitioned", re.compile(r"^(?:CTIS)?(\d{4}-\d{6}-\d{2}-\d{2})$", re.I)),
+    ("eudract", re.compile(r"^(?:EudraCT[ :#-]*(?:No\.?|Number)?[ :]*)?(\d{4}-\d{6}-\d{2})$", re.I)),
+    ("isrctn", re.compile(r"^(ISRCTN\d{8})$", re.I)),
+    ("chictr", re.compile(r"^(ChiCTR[-\w]+)$", re.I)),
+    ("anzctr", re.compile(r"^(ACTRN\d{14})$", re.I)),
+    ("drks", re.compile(r"^(DRKS\d{8})$", re.I)),
+    ("ctri", re.compile(r"^(CTRI/\d{4}/\d+/\d+)$", re.I)),
+    ("jrct", re.compile(r"^(jRCT\w+)$")),
+    ("umin", re.compile(r"^(UMIN\d{9})$", re.I)),
+    ("irct", re.compile(r"^(IRCT\w+)$")),
+    ("ntr", re.compile(r"^(NTR\d+)$")),
+    ("pactr", re.compile(r"^(PACTR\d+)$", re.I)),
+    ("rebec", re.compile(r"^(RBR-\w+)$")),
+    ("cris", re.compile(r"^(KCT\d{7})$")),
+    ("tctr", re.compile(r"^(TCTR\d+)$")),
+    ("utn", re.compile(r"^(U\d{4}-\d{4}-\d{4})$")),
+]
+UPPER = ("nct", "isrctn", "anzctr", "drks", "umin")
+GRANT_TYPE = re.compile(r"grant|award|funding|funder", re.I)
+
+REG_KEYS = ["id", "source", "registration_number", "landing_page_url", "doi", "display_name", "status", "raw_status",
+            "registration_date", "first_posted_date", "start_date", "start_date_precision", "start_date_is_estimated",
+            "primary_completion_date", "primary_completion_date_precision", "primary_completion_date_is_estimated",
+            "completion_date", "completion_date_precision", "completion_date_is_estimated", "enrollment",
+            "enrollment_is_estimated", "results_posted_date", "last_updated_date"]
+
+
+def registry_source(sid, name):
+    """A registry as the dehydrated source a work's location carries (same keys as works)."""
+    return {"id": sid, "display_name": name, "issn_l": None, "issn": None, "is_oa": True, "is_in_doaj": False,
+            "is_core": False, "is_suspected_hijacked": False, "listed_in": [], "host_organization": None,
+            "host_organization_name": None, "host_organization_lineage": [], "host_organization_lineage_names": [],
+            "type": "repository"}
+
+
+ISRCTN_SOURCE = registry_source("https://openalex.org/S4363604101", "ISRCTN")   # already a repository source
+
+
+def vocab(kind, slug, name):
+    return {"id": f"https://openalex.org/{kind}/{slug}", "display_name": name}
+
+
+def txt(el, path):
+    """Stripped text at path ('a/b' in ISRCTN's namespace), or None when missing or blank."""
+    if el is None:
+        return None
+    x = el.find("/".join(N + p for p in path.split("/")))
+    v = (x.text or "").strip() if x is not None else ""
+    return v or None
+
+
+def all_of(el, path):
+    return el.findall("/".join(N + p for p in path.split("/"))) if el is not None else []
+
+
+def day(ts):
+    """'2020-03-19T00:00:00.000Z' -> '2020-03-19'."""
+    return ts[:10] if ts and re.match(r"\d{4}-\d{2}-\d{2}", ts) else None
+
+
+def years(value, unit):
+    if value is None or unit not in AGE_DIV:
+        return None
+    try:
+        v = float(value) / AGE_DIV[unit]
+    except ValueError:
+        return None
+    return int(v) if v == int(v) else round(v, 4)
+
+
+def number(s):
+    return int(s) if s and s.isdigit() else None
+
+
+def person_name(*parts):
+    return " ".join(p.strip() for p in parts if p and p.strip()) or None
+
+
+def orcid(s):
+    m = re.search(r"(\d{4}-\d{4}-\d{4}-\d{3}[\dX])", s or "", re.I)
+    return f"https://orcid.org/{m.group(1).upper()}" if m else None
+
+
+def unmatched_institution(name, typ=None, country=None):
+    return {"id": None, "display_name": name, "ror": None, "country_code": country, "type": typ, "lineage": []}
+
+
+def registry_ids(candidates):
+    """{registry key: number} from (value, number type) pairs: the first number of each registry wins."""
+    out = {}
+    for value, ntype in candidates:
+        raw = (value or "").strip().replace(" ", "")
+        for key, rx in REGISTRY_ID:
+            m = rx.match(raw)
+            if not m:
+                continue
+            k = "ctis" if key == "ctis_transitioned" else key
+            v = m.group(1).upper() if k in UPPER else m.group(1)
+            if key == "eudract" and (ntype or "").lower() == "ctis":
+                k = "ctis"
+            if k == "ctis" and v.count("-") == 2:
+                v += "-00"  # the full EU CT number, as CTIS and papers print it
+            out.setdefault(k, v)
+            break
+    return out
+
+
+def _parse(raw):
+    root = ET.fromstring(raw)
+    if root.tag != N + "fullTrial":
+        raise ValueError(f"not an ISRCTN fullTrial record: {root.tag}")
+    t = root.find(N + "trial")
+    num = "ISRCTN" + (t.findtext(N + "isrctn") or "").strip()
+    parties = {}
+    for kind in ("contact", "sponsor", "funder"):
+        parties[kind] = {e.get("id"): e for e in root.findall(N + kind)}
+    order = lambda kind, tag: [parties[kind][i.text] for i in all_of(t, "parties/" + tag)  # noqa: E731
+                               if i.text in parties[kind]]
+    return root, t, num, order("contact", "contactId"), order("sponsor", "sponsorId"), order("funder", "funderId")
+
+
+def _secondary(t):
+    """(value, number type) pairs: the fixed external-reference fields first, then the typed secondary numbers."""
+    pairs = [(txt(t, "externalRefs/clinicalTrialsGovNumber"), "nct"), (txt(t, "externalRefs/eudraCTNumber"), "eudract")]
+    for s in all_of(t, "externalRefs/secondaryNumbers/secondaryNumber"):
+        pairs.append((s.get("canonicalSecondaryNumber") or (s.text or "").strip(), s.get("numberType")))
+    return [(v, ty) for v, ty in pairs if v]
+
+
+def _investigators(contacts, sponsor_names):
+    out = []
+    for c in contacts:
+        if (c.findtext(N + "privacy") or "").strip() != "Public":
+            continue  # the trialist asked ISRCTN to keep this contact's details private
+        roles = [ROLE[x.text.strip()] for x in all_of(c, "contactTypes/contactType")
+                 if x.text and x.text.strip() in ROLE]
+        roles = sorted(set(roles), key=list(ROLE_NAME).index)
+        name = person_name(txt(c, "forename"), txt(c, "surname"))
+        if not roles or not name or name.lower() in sponsor_names:
+            continue  # public contacts only (administrators), or an organization named as a contact
+        out.append({"author": {"id": None, "display_name": name, "type": None, "orcid": None, "observed_orcids": []},
+                    "institutions": [], "countries": [],
+                    "contributor_roles": [vocab("contributor-roles", r, ROLE_NAME[r]) for r in roles],
+                    "raw_author_name": name, "raw_affiliation_strings": [], "raw_orcid": orcid(txt(c, "orcid")),
+                    "affiliations": []})
+    return out
+
+
+def _eligibility(p):
+    if p is None:
+        return None
+    sex = txt(p, "gender")
+    female = {"All": True, "Both": True, "Female": True, "Male": False}.get(sex)
+    male = {"All": True, "Both": True, "Female": False, "Male": True}.get(sex)
+    lo_el, hi_el = p.find(N + "lowerAgeLimit"), p.find(N + "upperAgeLimit")
+    raw = lambda e: f"{e.get('value')} {e.get('unit')}" if e is not None and e.get("value") else None  # noqa: E731
+    amin = years(lo_el.get("value"), lo_el.get("unit")) if lo_el is not None else None
+    amax = years(hi_el.get("value"), hi_el.get("unit")) if hi_el is not None else None
+    rmin, rmax = raw(lo_el), raw(hi_el)
+    stated = rmin is not None or rmax is not None
+    parsed = stated and not ((rmin and amin is None) or (rmax and amax is None))
+    lo, hi = (amin or 0), (amax if amax is not None else 999)
+
+    everyone = not stated and txt(p, "ageRange") == "All"
+
+    def group(a, b):  # does [lo, hi] reach into the age group [a, b)? Unknown when ISRCTN states no limit.
+        return True if everyone else ((lo < b and hi >= a) if parsed else None)
+    hv = txt(p, "healthyVolunteersAllowed")
+    return {"accepts_female": female, "accepts_male": male,
+            "accepts_children": group(0, 18), "accepts_adults": group(18, 65), "accepts_older_adults": group(65, 999),
+            "accepts_healthy_volunteers": {"true": True, "false": False}.get(hv),
+            "minimum_age_years": amin, "maximum_age_years": amax, "raw_minimum_age": rmin, "raw_maximum_age": rmax}
+
+
+def render(raw):
+    """The trial record for one ISRCTN registration (contract shape), or None for a record the entity leaves out."""
+    root, t, num, contacts, sponsors, _funders = _parse(raw)
+    if t.get("isPublished") == "false":
+        return None
+    desc, design, p = t.find(N + "trialDescription"), t.find(N + "trialDesign"), t.find(N + "participants")
+
+    sd = []
+    primary_design = txt(design, "primaryStudyDesign")
+    secondary_design = (txt(design, "secondaryStudyDesign") or "").lower()
+    allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
+    if primary_design == "Interventional":
+        randomized = allocation.startswith("randomi") or (
+            "randomi" in secondary_design and not secondary_design.startswith("non"))
+        if randomized:
+            sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
+        sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
+    elif primary_design == "Observational":
+        sd.append(vocab("study-designs", "observational-study", "Observational Study"))
+
+    interventions_el = all_of(t, "interventions/intervention")
+    phase_slugs = []
+    for i in interventions_el:
+        for s in PHASES.get(txt(i, "phase"), []):
+            if s not in phase_slugs:
+                phase_slugs.append(s)
+    phases = [vocab("trial-phases", s, PHASE_NAME[s]) for s in sorted(phase_slugs, key=list(PHASE_NAME).index)]
+
+    override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
+    stslug = STATUS_OVERRIDE.get(override)
+    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
+
+    reg_date = day((t.find(N + "isrctn").get("dateAssigned")) or t.get("publicIdentifierDateAssigned"))
+    sd_ = day(txt(p, "recruitmentStart"))
+    se_ = True if sd_ and txt(p, "recruitmentStartStatusOverride") == "Anticipated" else None
+    cd_ = day(txt(design, "overallEndDate"))
+    final, target = number(txt(p, "totalFinalEnrolment")), number(txt(p, "targetEnrolment"))
+    enrollment, enr_est = (final, False) if final is not None else ((target, True) if target is not None else (None, None))
+    results = sorted(day(o.get("dateCreated")) for o in all_of(t, "outputs/output")
+                     if o.get("outputType") == "basicresults" and day(o.get("dateCreated")))
+    rp_ = results[0] if results else None
+    lu_ = day(t.get("lastUpdated"))
+    doi_raw = txt(t, "externalRefs/doi")
+    doi = f"https://doi.org/{doi_raw}" if doi_raw and doi_raw.startswith("10.") else None
+    title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
+
+    def org(s):
+        name = txt(s, "organisation")
+        return {"institution": unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType"))),
+                "raw_institution_name": name} if name else None
+    orgs = [o for o in (org(s) for s in sponsors) if o]
+    lead_sponsor, collaborators = (orgs[0] if orgs else None), orgs[1:]
+    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs})
+
+    sites = []
+    for c in all_of(t, "participants/trialCentres/trialCentre"):
+        name, cc = txt(c, "name"), COUNTRY.get(txt(c, "country"))
+        sites.append({"institution": unmatched_institution(name, None, cc) if name else None,
+                      "raw_institution_name": name, "city": txt(c, "city"), "country_code": cc})
+    countries = sorted({COUNTRY[x.text.strip()] for x in all_of(t, "participants/recruitmentCountries/country")
+                        if x.text and x.text.strip() in COUNTRY} | {s["country_code"] for s in sites if s["country_code"]})
+
+    interventions, seen = [], set()
+    for i in interventions_el if CARRY_INTERVENTIONS else []:
+        typ, names = ITYPE.get(txt(i, "interventionType")), txt(i, "drugNames")
+        if not typ and not names:
+            continue
+        if (typ, names) in seen:
+            continue
+        seen.add((typ, names))
+        interventions.append({"display_name": names,
+                              "type": vocab("intervention-types", typ, typ.replace("-", " ").capitalize()) if typ else None,
+                              "other_names": []})
+
+    reg = {k: None for k in REG_KEYS}
+    reg.update(id=f"isrctn:{num}", source=ISRCTN_SOURCE, registration_number=num,
+               landing_page_url=f"https://www.isrctn.com/{num}", doi=doi, display_name=title, status=st_obj,
+               raw_status=override, registration_date=reg_date,
+               start_date=sd_, start_date_precision="day" if sd_ else None, start_date_is_estimated=se_,
+               completion_date=cd_, completion_date_precision="day" if cd_ else None,
+               enrollment=enrollment, enrollment_is_estimated=enr_est, results_posted_date=rp_, last_updated_date=lu_)
+    ids = {"openalex": "https://openalex.org/R_TBD"}
+    if doi:
+        ids["doi"] = doi
+    ids["isrctn"] = num
+    ids.update({k: v for k, v in registry_ids(_secondary(t)).items() if k != "isrctn" or v == num})
+    y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
+    return {
+        "id": ids["openalex"],
+        "doi": doi,
+        "registration_number": num,
+        "display_name": title,
+        "scientific_title": sci,
+        "acronym": txt(desc, "acronym"),
+        "alternate_titles": [],
+        "registration_year": y(reg_date),
+        "registration_date": reg_date,
+        "ids": ids,
+        "primary_registration": reg,
+        "study_designs": sd,
+        "phases": phases,
+        "status": st_obj,
+        "last_known_status": st_obj,
+        "status_verified_date": None, "status_verified_date_precision": None,
+        "start_year": y(sd_), "start_date": sd_, "start_date_precision": reg["start_date_precision"],
+        "start_date_is_estimated": se_,
+        "primary_completion_year": None, "primary_completion_date": None,
+        "primary_completion_date_precision": None, "primary_completion_date_is_estimated": None,
+        "completion_year": y(cd_), "completion_date": cd_, "completion_date_precision": reg["completion_date_precision"],
+        "completion_date_is_estimated": None,
+        "results_posted_year": y(rp_), "results_posted_date": rp_,
+        "enrollment": enrollment,
+        "enrollment_is_estimated": enr_est,
+        "investigators": investigators,
+        "lead_sponsor": lead_sponsor,
+        "collaborators": collaborators,
+        "sites_count": len(sites),
+        "sites": sites,
+        "institutions": [],
+        "countries": countries,
+        "countries_distinct_count": len(countries),
+        "institutions_distinct_count": 0,
+        "conditions": [c for c in (txt(x, "description") for x in all_of(t, "conditions/condition")) if c],
+        "interventions": interventions,
+        "arms": [],
+        "primary_outcomes": [],
+        "secondary_outcomes": [],
+        "other_outcomes": [],
+        "eligibility": _eligibility(p),
+        "cited_by_count": 0,
+        "primary_topic": None, "topics": [], "keywords": [],
+        "mesh": [],
+        "registrations_count": 1,
+        "registrations": [reg],
+        "sustainable_development_goals": [],
+        "awards": [],
+        "funders": [],
+        "results_works_count": 0, "results_works": [],
+        "protocol_works_count": 0, "protocol_works": [],
+        "registration_works_count": 0, "registration_works": [],
+        "referenced_works_count": 0, "referenced_works": [],
+        "counts_by_year": [],
+        "updated_date": "2027-01-15T03:00:00",
+        "created_date": "2027-01-15",
+    }
+
+
+def _link(url):
+    """(pmid, doi) named by a publication URL, either may be None."""
+    u = url or ""
+    pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|ncbi\.nlm\.nih\.gov/pubmed/|[?&]term=)(\d{1,9})\b", u)
+    d = re.search(r"\b(10\.\d{4,9}/[^\s?#]+)", u)
+    return (pm.group(1) if pm else None), (d.group(1).rstrip(".") .lower() if d else None)
+
+
+def extras(raw):
+    """Silver-only facts for the other lanes: raw identifiers and typed links, never served as they are."""
+    root, t, num, contacts, sponsors, funders = _parse(raw)
+    secondary = [{"id": v, "type": ty} for v, ty in _secondary(t)]
+    refs = []
+    for o in all_of(t, "outputs/output"):
+        link = o.find(N + "externalLink")
+        url = link.get("url") if link is not None else None
+        if not url:
+            continue
+        pmid, doi = _link(url)
+        refs.append({"type": o.get("outputType"), "url": url, "pmid": pmid, "doi": doi,
+                     "peer_reviewed": o.get("peerReviewed") == "true", "date": day(o.get("dateCreated"))})
+    return {
+        "secondary_ids": secondary,
+        "registry_ids": registry_ids(_secondary(t)),
+        "grant_ids": [s for s in secondary if GRANT_TYPE.search(s["type"] or "")],
+        "references": refs,
+        "publication_stage": txt(t, "results/publicationStage"),
+        "funders": [{"name": txt(f, "name"), "fundref": txt(f, "fundRef")} for f in funders if txt(f, "name")],
+        "sponsors": [{"name": txt(s, "organisation"), "ror": txt(s, "rorId"), "type": txt(s, "sponsorType"),
+                      "commercial": txt(s, "commercialStatus")} for s in sponsors if txt(s, "organisation")],
+        "sites": [{"name": txt(c, "name"), "rts_id": txt(c, "rtsId"), "city": txt(c, "city"),
+                   "country": txt(c, "country")} for c in all_of(t, "participants/trialCentres/trialCentre")],
+        "contacts": [{"name": person_name(txt(c, "forename"), txt(c, "surname")), "orcid": orcid(txt(c, "orcid")),
+                      "types": [x.text for x in all_of(c, "contactTypes/contactType") if x.text],
+                      "privacy": txt(c, "privacy")} for c in contacts],
+        "disease_class": [x for x in (txt(c, "diseaseClass1") for c in all_of(t, "conditions/condition")) if x],
+        "primary_study_design": txt(t, "trialDesign/primaryStudyDesign"),
+        "secondary_study_design": txt(t, "trialDesign/secondaryStudyDesign"),
+        "iras": txt(t, "externalRefs/irasNumber"),
+    }
