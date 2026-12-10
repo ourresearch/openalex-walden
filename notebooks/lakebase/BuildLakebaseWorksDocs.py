@@ -313,6 +313,10 @@ empty_study_design_array = F.array().cast("array<struct<id:string,display_name:s
 # oxjob #2264: is_pulled reaches openalex_works on the first End 2 End run after it ships; a run before that must not
 # fail on the missing column.
 is_pulled_col = F.coalesce(F.col("is_pulled"), F.lit(False)) if "is_pulled" in df.columns else F.lit(False)
+# oxjob #3261: a work's links to clinical trials, from the first End 2 End that builds them (no column, no field).
+TRIALS_COLS = ([F.coalesce(F.col("clinical_trials"), F.array().cast(df.schema["clinical_trials"].dataType)).alias("clinical_trials"),
+                F.coalesce(F.col("cited_by_clinical_trial_count"), F.lit(0)).alias("cited_by_clinical_trial_count")]
+               if "clinical_trials" in df.columns else [])
 # oxjob #2481: reviewed_by_count reaches openalex_works on the first End 2 End run after it ships; a sync run before
 # that (the manual full sync) must not fail on the missing column. NULL on a work nothing reviews (the API serves 0).
 reviewed_by_count_col = F.col("reviewed_by_count") if "reviewed_by_count" in df.columns else F.lit(None).cast("int")
@@ -446,6 +450,7 @@ df_transformed = (
         F.coalesce(F.col("study_designs"), empty_study_design_array).alias("study_designs"),
         F.col("awards"),
         F.col("funders"),
+        *TRIALS_COLS,  # oxjob #3261
         F.col("institutions"),
         F.col("countries_distinct_count"),
         F.col("institutions_distinct_count"),
