@@ -214,6 +214,20 @@ try:
         .withColumn("id", F.concat(F.lit("https://openalex.org/A"), F.col("id").cast("string")))
         .withColumn("topics", F.slice(F.col("topics"), 1, 5))
         .withColumn("topic_share", F.slice(F.col("topic_share"), 1, 5))
+        # x_concepts in the documented shape (oxjob #3166), the same transform as the snapshot export
+        # (notebooks/snapshot/export_authors.ipynb): CreateAuthors packs a bare concept id and an unaliased level
+        # (col4), so without this the x_concepts.id filter and group_by can't match a C id. Fixed here, not in
+        # CreateAuthors, so the content hash and updated_date don't move on ~100M profiles.
+        .withColumn("x_concepts", F.expr("""
+            transform(x_concepts, c -> named_struct(
+                'id', concat('https://openalex.org/C', cast(c.id as string)),
+                'wikidata', c.wikidata,
+                'display_name', c.display_name,
+                'level', c.col4,
+                'score', c.score,
+                'count', c.count
+            ))
+        """))
         .withColumn("display_name_alternatives", F.col("raw_author_names"))
         # Institution-year and country-year keys (oxjob #1617), so OQL's `at [UBC](I141945490)
         # since 2022` is one terms query: "I141945490:2022" for the institution and every
