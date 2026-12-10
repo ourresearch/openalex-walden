@@ -13,9 +13,68 @@ import json
 import os
 
 import contract_types as ct
+import udf_modules
 
 CANARY = "OPENALEX-CANARY-3257"
 BUILD_FIELDS = {"id", "updated_date", "created_date"}  # set here, not by the renderer
+# The matching lane's (#3260) tables, keyed (registry, registration_number[, role, position]); a missing table or row
+# means "not processed", a row with a null object "processed, no match". Read only when steps_done has "matching".
+MATCH_TABLES = ["trial_institutions", "trial_authorships", "trial_awards", "trial_funders"]
+LINK_TABLES = ["work_clinical_trials"]  # #3259; joined when steps_done has "links"
+PARSER_FILES = ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]
+
+
+def table_version(spark, name):
+    try:
+        return spark.sql(f"DESCRIBE HISTORY {name} LIMIT 1").first().version
+    except Exception as e:
+        if "TABLE_OR_VIEW_NOT_FOUND" in str(e) or "not found" in str(e).lower():
+            return None
+        raise
+
+
+def _rerender(files):
+    """mapInPandas: each trial's projected study re-rendered with the matching lane's rows. A row attaches only
+    while the slot at its position still prints the same raw name (#3260's rule)."""
+    ensure = udf_modules.make_ensure()
+
+    def run(batches):
+        import json as j
+        ensure(files)
+        import ctgov_parse as cp
+        import pandas as pd
+        for b in batches:
+            out = []
+            for r in b.itertuples(index=False):
+                study = j.loads(r.study)
+                sl = cp.slots(study)
+                site_names = {x["position"]: x["raw_institution_name"] for x in sl["sites"]}
+                off_names = {x["position"]: x["raw_author_name"] for x in sl["officials"]}
+                spon_names = {("lead-sponsor", 0): (sl["lead_sponsor"] or {}).get("raw_institution_name")}
+                spon_names.update({("collaborator", x["position"]): x["raw_institution_name"] for x in sl["collaborators"]})
+                sites, sponsors, invs = {}, {}, {}
+                for x in j.loads(r.inst_rows or "[]"):
+                    pos, name = x.get("position"), x.get("raw_institution_name")
+                    if x.get("role") == "site" and site_names.get(pos) == name:
+                        sites[pos] = (name, x.get("institution"))
+                    elif x.get("role") in ("lead-sponsor", "collaborator") and name and spon_names.get((x["role"], pos)) == name \
+                            and x.get("institution"):
+                        sponsors[name] = x["institution"]
+                for x in j.loads(r.auth_rows or "[]"):
+                    pos, name = x.get("position"), x.get("raw_author_name")
+                    if off_names.get(pos) == name:
+                        mm = {k: x[k] for k in ("author", "institutions") if x.get(k)}
+                        invs[pos] = (name, mm)
+                rest = {}
+                if r.awards:
+                    rest["awards"] = j.loads(r.awards)
+                if r.funders:
+                    rest["funders"] = j.loads(r.funders)
+                m = cp.matches(sites=sites, investigators=invs, sponsors=sponsors, **rest)
+                rec = cp.render(study, m)
+                out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
+            yield pd.DataFrame(out, columns=["id", "created_at", "record"])
+    return run
 
 
 def contract(contract_dir):
@@ -41,14 +100,41 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     if pending_nested:
         print(f"gold: nested paths whose step hasn't run (served empty, as processed-no-match): {pending_nested}")
 
-    # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), typed, R ID filled in
+    # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), every input pinned to the
+    #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
+    versions = {t: table_version(spark, f"{S}{t}") for t in
+                ["registrations", "trial_entities", "trial_members", "trial_id_aliases"] + MATCH_TABLES + LINK_TABLES}
+    at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
+    base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.record, r.study
+      FROM {at('trial_members')} m
+      JOIN {at('trial_entities')} e ON e.stable_id = m.stable_id
+      JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
+      WHERE m.role = 'FOUNDING'"""  # day one a trial is its founding registration; grouping renders members together
+    use_matches = "matching" in steps_done and all(versions[t] is not None for t in MATCH_TABLES)
+    if "matching" in steps_done and not use_matches:
+        raise RuntimeError(f"steps_done has matching but a matching table is missing: {versions}")
+    if use_matches:
+        files = udf_modules.bundle(os.path.dirname(os.path.abspath(__file__)), PARSER_FILES)
+        files["PINNED_COMMIT"] = open(os.path.join(contract_dir, "PINNED_COMMIT")).read()
+        src = spark.sql(f"""WITH b AS ({base}),
+          ti AS (SELECT registry, registration_number,
+                   to_json(collect_list(struct(role, position, raw_institution_name, institution))) inst_rows
+                 FROM {at('trial_institutions')} GROUP BY 1, 2),
+          ta AS (SELECT registry, registration_number,
+                   to_json(collect_list(struct(position, raw_author_name, author, institutions))) auth_rows
+                 FROM {at('trial_authorships')} GROUP BY 1, 2),
+          aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')}),
+          fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})
+          SELECT b.id, b.created_at, b.study, ti.inst_rows, ta.auth_rows, aw.awards, fu.funders FROM b
+          LEFT JOIN ti USING (registry, registration_number) LEFT JOIN ta USING (registry, registration_number)
+          LEFT JOIN aw USING (registry, registration_number) LEFT JOIN fu USING (registry, registration_number)""")
+        n = src.count()
+        src.repartition(max(8, n // 1000)).mapInPandas(
+            _rerender(files), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
+    else:
+        spark.sql(f"CREATE OR REPLACE TEMP VIEW gold_records AS SELECT id, created_at, record FROM ({base})")
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_src AS
-      SELECT m.stable_id id, e.created_at, r.registration_id,
-        from_json(r.record, '{ddl.replace("'", "''")}', map('mode', 'FAILFAST')) rec
-      FROM {S}trial_members m
-      JOIN {S}trial_entities e ON e.stable_id = m.stable_id
-      JOIN {S}registrations r ON r.registry = m.registry AND r.registration_number = m.registration_number
-      WHERE m.role = 'FOUNDING'""")  # day one a trial is its founding registration; grouping renders members together
+      SELECT id, created_at, from_json(record, '{ddl.replace("'", "''")}', map('mode', 'FAILFAST')) rec FROM gold_records""")
     url = "concat('https://openalex.org/R', CAST(id AS STRING))"
     cols = ",\n        ".join(
         f"map_concat(map('openalex', {url}), map_filter(rec.`ids`, (k, v) -> k <> 'openalex')) `ids`" if n == "ids"
@@ -88,7 +174,9 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     version = spark.sql(f"DESCRIBE HISTORY {S}clinical_trials_api LIMIT 1").first().version
     vocab(spark, S)
     trials = spark.sql(f"SELECT count(*) n FROM {S}clinical_trials_api").first().n
-    out = dict(trials=trials, restamped=changed, api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
+    out = dict(trials=trials, restamped=changed, input_versions=versions,
+               entities_table_version=versions["trial_entities"], aliases_table_version=versions["trial_id_aliases"],
+               links_table_version=versions.get("work_clinical_trials"), api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
     print("gold:", out)
     return out
 

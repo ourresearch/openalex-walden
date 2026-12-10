@@ -43,16 +43,23 @@ CONTRACT = os.path.join(HERE, "contract")
 _, _, CONTRACT_SHA = gold.contract(CONTRACT)
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {S}trial_build_runs (run_id STRING, started_at TIMESTAMP, finished_at TIMESTAMP,
   status STRING, stages STRING, api_table_version BIGINT, contract_sha256 STRING, parser_version STRING, details STRING)""")
+# the versions gold read, so the index sync pins the same entities, aliases and links (#3261)
+have = {f.name for f in spark.table(f"{S}trial_build_runs").schema.fields}
+for col in ("entities_table_version", "aliases_table_version", "links_table_version"):
+    if col not in have:
+        spark.sql(f"ALTER TABLE {S}trial_build_runs ADD COLUMNS ({col} BIGINT)")
 spark.sql(f"""INSERT INTO {S}trial_build_runs VALUES ('{RUN_ID}', current_timestamp(), NULL, 'RUNNING',
   '{",".join(STAGES)}', NULL, '{CONTRACT_SHA}', '{ctgov_parse.PARSER_VERSION}', NULL)""")
 out = {"run_id": RUN_ID}
 
 
 def finish(status, details):
-    v = details.get("gold", {}).get("api_table_version")
+    g = details.get("gold", {})
+    sql_v = lambda k: "NULL" if g.get(k) is None else int(g[k])  # noqa: E731
     spark.sql(f"""UPDATE {S}trial_build_runs SET finished_at = current_timestamp(), status = '{status}',
-      api_table_version = {v if v is not None else 'NULL'}, details = :d WHERE run_id = '{RUN_ID}'""",
-              args={"d": json.dumps(details, default=str)[:100000]})
+      api_table_version = {sql_v("api_table_version")}, entities_table_version = {sql_v("entities_table_version")},
+      aliases_table_version = {sql_v("aliases_table_version")}, links_table_version = {sql_v("links_table_version")},
+      details = :d WHERE run_id = '{RUN_ID}'""", args={"d": json.dumps(details, default=str)[:100000]})
 
 # COMMAND ----------
 
