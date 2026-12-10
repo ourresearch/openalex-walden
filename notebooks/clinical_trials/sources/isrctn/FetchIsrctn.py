@@ -114,6 +114,7 @@ if mode == "incremental" and n < expected:
 manifest = {"registry": "isrctn", "run_id": run_id, "mode": mode, "since": since.isoformat() if since else None,
             "records": n, "expected_records": expected if mode == "full" else None, "files": files, "started_at": started.isoformat() + "Z",
             "finished_at": dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat() + "Z",
-            "source_timestamp": newest.isoformat() + "Z" if newest else None}
+            "source_timestamp": newest.isoformat() + "Z" if newest else None,
+            "dropped_unknown_paths": dict(h.DROPPED_UNKNOWN)}   # new ISRCTN fields kept out until reviewed
 dbutils.fs.put(out_dir + "_MANIFEST.json", json.dumps(manifest, indent=1), overwrite=False)
 print(json.dumps(manifest, indent=1))

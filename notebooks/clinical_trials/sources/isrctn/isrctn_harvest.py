@@ -17,8 +17,11 @@ never reaches S3 or bronze (clinical-trials schema § 7):
 - the sections ISRCTN licenses CC BY (plain English summary, study objectives, intervention text, outcome measures,
   publication plan, IPD statement, basic results, additional files) and two unused free-text fields that carry
   contact details (the ethics approval note, trial centres' postal addresses);
-- any email address left in the remaining text.
+- any email address left in the remaining text or attributes;
+- any element ISRCTN adds later that isn't in KNOWN (fail closed: a new field stays out until someone reads it and
+  adds it; `DROPPED_UNKNOWN` counts them for the run's manifest).
 """
+import collections
 import datetime as dt
 import hashlib
 import re
@@ -41,6 +44,56 @@ DROP = ["trialDescription/plainEnglishSummary", "trialDescription/studyHypothesi
         "trialDescription/ethicsApproval", "interventions/intervention/description", "results/publicationDetails",
         "results/ipdSharingStatement", "results/basicReport", "attachedFiles",
         "participants/trialCentres/trialCentre/address", "participants/trialCentres/trialCentre/zip"]
+KNOWN = frozenset((   # every element path in the cleaned full harvest of 10 Dec 2026
+    '/contact', '/contact/contactDetails', '/contact/contactDetails/city', '/contact/contactDetails/country',
+    '/contact/contactDetails/state', '/contact/contactTypes', '/contact/contactTypes/contactType',
+    '/contact/forename', '/contact/orcid', '/contact/privacy', '/contact/surname', '/contact/title', '/funder',
+    '/funder/fundRef', '/funder/name', '/sponsor', '/sponsor/commercialStatus', '/sponsor/organisation',
+    '/sponsor/rorId', '/sponsor/sponsorType', '/trial', '/trial/conditions', '/trial/conditions/condition',
+    '/trial/conditions/condition/description', '/trial/conditions/condition/diseaseClass1',
+    '/trial/conditions/condition/diseaseClass2', '/trial/externalRefs',
+    '/trial/externalRefs/clinicalTrialsGovNumber', '/trial/externalRefs/doi', '/trial/externalRefs/eudraCTNumber',
+    '/trial/externalRefs/irasNumber', '/trial/externalRefs/protocolSerialNumber',
+    '/trial/externalRefs/secondaryNumbers', '/trial/externalRefs/secondaryNumbers/secondaryNumber',
+    '/trial/interventions', '/trial/interventions/intervention', '/trial/interventions/intervention/drugNames',
+    '/trial/interventions/intervention/interventionType', '/trial/interventions/intervention/phase', '/trial/isrctn',
+    '/trial/miscellaneous', '/trial/miscellaneous/ipdSharingPlan', '/trial/outputs', '/trial/outputs/output',
+    '/trial/outputs/output/description', '/trial/outputs/output/externalLink', '/trial/outputs/output/localFile',
+    '/trial/outputs/output/productionNotes', '/trial/participants', '/trial/participants/ageRange',
+    '/trial/participants/exclusion', '/trial/participants/gender', '/trial/participants/healthyVolunteersAllowed',
+    '/trial/participants/inclusion', '/trial/participants/lowerAgeLimit', '/trial/participants/participantTypes',
+    '/trial/participants/participantTypes/participantType', '/trial/participants/recruitmentCountries',
+    '/trial/participants/recruitmentCountries/country', '/trial/participants/recruitmentEnd',
+    '/trial/participants/recruitmentStart', '/trial/participants/recruitmentStartStatusOverride',
+    '/trial/participants/recruitmentStatusOverride', '/trial/participants/targetEnrolment',
+    '/trial/participants/totalFinalEnrolment', '/trial/participants/trialCentres',
+    '/trial/participants/trialCentres/trialCentre', '/trial/participants/trialCentres/trialCentre/city',
+    '/trial/participants/trialCentres/trialCentre/country', '/trial/participants/trialCentres/trialCentre/name',
+    '/trial/participants/trialCentres/trialCentre/rtsId', '/trial/participants/trialCentres/trialCentre/state',
+    '/trial/participants/upperAgeLimit', '/trial/parties', '/trial/parties/contactId', '/trial/parties/funderId',
+    '/trial/parties/sponsorId', '/trial/results', '/trial/results/dataPolicies',
+    '/trial/results/dataPolicies/dataPolicy', '/trial/results/plainEnglishReport', '/trial/results/publicationStage',
+    '/trial/trialDescription', '/trial/trialDescription/acknowledgment', '/trial/trialDescription/acronym',
+    '/trial/trialDescription/ethicsApprovalRequired', '/trial/trialDescription/ethicsCommittees',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/committeeName',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/committeeReference',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/contactDetails',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/contactDetails/city',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/contactDetails/country',
+    '/trial/trialDescription/ethicsCommittees/ethicsCommittee/contactDetails/state',
+    '/trial/trialDescription/scientificTitle', '/trial/trialDescription/title', '/trial/trialDesign',
+    '/trial/trialDesign/interventionalTrialDesign', '/trial/trialDesign/interventionalTrialDesign/allocation',
+    '/trial/trialDesign/interventionalTrialDesign/assignment',
+    '/trial/trialDesign/interventionalTrialDesign/control', '/trial/trialDesign/interventionalTrialDesign/masking',
+    '/trial/trialDesign/interventionalTrialDesign/purposes',
+    '/trial/trialDesign/interventionalTrialDesign/purposes/purpose', '/trial/trialDesign/overallEndDate',
+    '/trial/trialDesign/overallStatusOverride', '/trial/trialDesign/primaryStudyDesign',
+    '/trial/trialDesign/reasonAbandoned', '/trial/trialDesign/secondaryStudyDesign',
+    '/trial/trialDesign/studyDesign', '/trial/trialDesign/trialTypes', '/trial/trialDesign/trialTypes/trialType',
+))
+FILE_EXT = {"pdf", "doc", "docx", "htm", "html", "xml", "jpg", "png", "aspx", "php", "xls", "xlsx", "ppt", "pptx"}
+DROPPED_UNKNOWN = collections.Counter()
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)*\.[A-Za-z]{2,}")   # a TLD of letters: NIHR site OIDs (x@2.16...) stay
 
 ET.register_namespace("", NS)
@@ -87,8 +140,8 @@ def windows(field, lo, hi, extra="", limit=LIMIT, log=print):
                 log(f"  window {a}..{b} holds {n} records in one second: fetching them in one request")
             yield a, b, n
             continue
-        mid = a + (b - a) / 2
-        mid = mid.replace(microsecond=0)
+        mid = (a + (b - a) / 2).replace(microsecond=0)
+        mid = max(mid, a + dt.timedelta(seconds=1))
         stack.append((mid, b))
         stack.append((a, mid))
 
@@ -113,12 +166,33 @@ def clean(full):
             for parent in trial.findall("/".join(N + s for s in up)) if up else [trial]:
                 for el in parent.findall(N + last):
                     parent.remove(el)
+    _drop_unknown(full, "")
     for el in full.iter():
         if el.text and "@" in el.text:
-            el.text = EMAIL.sub("[email removed]", el.text)
+            el.text = _scrub(el.text)
         if el.tail and "@" in el.tail:
-            el.tail = EMAIL.sub("[email removed]", el.tail)
+            el.tail = _scrub(el.tail)
+        for k, v in el.attrib.items():
+            if v.lower().startswith("mailto:"):
+                el.set(k, "[email removed]")
+            elif "@" in v or "%40" in v:
+                el.set(k, _scrub(urllib.parse.unquote(v)) if EMAIL.search(urllib.parse.unquote(v)) else v)
     return full
+
+
+def _scrub(s):
+    """Email addresses replaced; a file name that only looks like one (report@x.pdf) stays."""
+    return EMAIL.sub(lambda m: m.group(0) if m.group(0).rsplit(".", 1)[-1].lower() in FILE_EXT else "[email removed]", s)
+
+
+def _drop_unknown(el, path):
+    for ch in list(el):
+        p = path + "/" + ch.tag.replace(N, "")
+        if p not in KNOWN:
+            el.remove(ch)
+            DROPPED_UNKNOWN[p] += 1
+        else:
+            _drop_unknown(ch, p)
 
 
 def row(trial, rights, fetched_at, run_id):

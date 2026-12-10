@@ -504,14 +504,17 @@ def render(raw, today=None):
 def _link(url):
     """(pmid, doi) named by a publication URL, either may be None."""
     u = urllib.parse.unquote(url or "")
-    host = urllib.parse.urlparse(u).netloc.lower()
+    host = (urllib.parse.urlparse(u).hostname or "").lower()
     pm = None
-    if host.endswith("ncbi.nlm.nih.gov"):
+    if host == "ncbi.nlm.nih.gov" or host.endswith(".ncbi.nlm.nih.gov"):
         pm = re.search(r"(?:pubmed\.ncbi\.nlm\.nih\.gov/|/pubmed/|[?&]term=)(\d{1,9})\b", u)
     d = re.search(r"\b(10\.\d{4,9}/[^\s?#]+)", u)
     doi = None
     if d:
-        doi = re.sub(r"/(?:full|abstract|pdf|epdf|fulltext|html)$", "", d.group(1).rstrip("/.,;)"), flags=re.I).lower()
+        doi = d.group(1).rstrip("/.,;")
+        while doi.endswith(")") and doi.count(")") > doi.count("("):   # a wrapper's ")", not the DOI's own
+            doi = doi[:-1].rstrip("/.,;")
+        doi = re.sub(r"/(?:full|abstract|pdf|epdf|fulltext|html)$", "", doi, flags=re.I).lower()
     return (pm.group(1) if pm else None), doi
 
 

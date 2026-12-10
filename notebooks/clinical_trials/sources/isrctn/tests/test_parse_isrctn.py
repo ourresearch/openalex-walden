@@ -1,8 +1,11 @@
 """Offline tests for the ISRCTN harvester and parser (oxjob #3265), on a synthetic record."""
 import datetime as dt
 import os
+import re
 import sys
 import xml.etree.ElementTree as ET
+
+import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import isrctn_harvest as h  # noqa: E402
@@ -110,3 +113,75 @@ def test_harvest_row():
     assert row["registration_number"] == "ISRCTN12345678" and row["rights"] == "cc0"
     assert row["registry_last_updated"] == dt.datetime(2026, 6, 29, 14, 57, 7, 567846)
     assert "a@b.c" not in row["raw"] and len(row["content_hash"]) == 64
+
+
+def test_clean_attributes_and_unknown_fields():
+    raw = RAW.replace('<externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/>',
+                      '<externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/><newField>x@y.org 0207 104</newField>')
+    raw = raw.replace('<output outputType="basicresults"', '<output outputType="basicresults" contact="mailto:a@b.org"')
+    raw = raw.replace('</outputs>', '<output outputType="other"><externalLink url="https://x.org/1stClass@Number_report.pdf"/></output></outputs>')
+    s = ET.tostring(h.clean(ET.fromstring(raw)), encoding="unicode")
+    assert "a@b.org" not in s and "newField" not in s and "0207 104" not in s
+    assert "1stClass@Number_report.pdf" in s
+    assert h.DROPPED_UNKNOWN["/trial/outputs/output/externalLink/newField"] >= 1 or h.DROPPED_UNKNOWN["/trial/outputs/output/newField"] >= 1
+
+
+def test_link_edges():
+    assert p._link("https://notncbi.nlm.nih.gov/pubmed/?term=123") == (None, None)
+    assert p._link("https://www.ncbi.nlm.nih.gov:443/pubmed/32678530") == ("32678530", None)
+    assert p._link("https://doi.org/10.1016/S0140-6736(20)30183-5") == (None, "10.1016/s0140-6736(20)30183-5")
+    assert p._link("(https://doi.org/10.1000/abc)") == (None, "10.1000/abc")
+
+
+# A fake ISRCTN API over synthetic records: (number, dateApplied, lastEdited)
+def _fake_api(records, grow=None, truncate=False):
+    def parse(q):
+        conds = re.findall(r"(\w+) (GE|LT) (\S+)", q)
+        out = []
+        for num, applied, edited in records:
+            vals = {"dateApplied": applied, "lastEdited": edited}
+            if all((vals[f] >= dt.datetime.fromisoformat(v)) if op == "GE" else (vals[f] < dt.datetime.fromisoformat(v))
+                   for f, op, v in conds):
+                out.append(num)
+        return out
+
+    calls = {"n": 0}
+
+    def call(q, limit, **_):
+        nums = parse(q)
+        if grow and limit > 0 and calls["n"] == 0 and len(nums) > 0:   # one record appears after the count
+            calls["n"] += 1
+            records.append(grow)
+            nums = parse(q)
+        shown = nums[:limit] if not truncate else nums[:max(0, min(limit, len(nums)) - 1)]
+        return len(nums), [ET.fromstring(RAW.replace("12345678", n)) for n in shown]
+    return call
+
+
+def _patch(monkeypatch, call):
+    monkeypatch.setattr(h, "call", call)
+    monkeypatch.setattr(h, "count", lambda q: call(q, 0)[0])
+
+
+def test_harvest_full_rights_and_windows(monkeypatch):
+    d = dt.datetime
+    recs = [(f"{10000000 + i}", d(2010, 1, 1) + dt.timedelta(days=97 * i), d(2026, 1, 1)) for i in range(60)]
+    recs += [(f"{20000000 + i}", d(2003, 9, 12), d(2026, 1, 1)) for i in range(7)]       # 7 records in one second
+    recs += [("30000000", d(2018, 12, 31, 23, 59, 59), d(2026, 1, 1)), ("30000001", d(2019, 1, 1), d(2026, 1, 1))]
+    _patch(monkeypatch, _fake_api(recs))
+    rows = list(h.harvest("t", now=d(2026, 12, 10), limit=3, log=lambda *_: None))
+    got = {r["registration_number"][6:]: r["rights"] for r in rows}
+    assert len(rows) == len(got) == len(recs)
+    for num, applied, _ in recs:
+        assert got[num] == ("cc0" if applied >= d(2019, 1, 1) else "isrctn-permission"), num
+
+
+def test_harvest_refetches_a_grown_window_and_fails_on_truncation(monkeypatch):
+    d = dt.datetime
+    recs = [(f"{10000000 + i}", d(2020, 1, 1) + dt.timedelta(days=i), d(2026, 1, 1)) for i in range(4)]
+    _patch(monkeypatch, _fake_api(recs, grow=("40000000", d(2020, 1, 2, 12), d(2026, 1, 1))))
+    rows = list(h.harvest("t", now=d(2026, 12, 10), limit=500, log=lambda *_: None))
+    assert len(rows) == 5
+    _patch(monkeypatch, _fake_api([r for r in recs], truncate=True))
+    with pytest.raises(RuntimeError):
+        list(h.harvest("t", now=d(2026, 12, 10), limit=500, log=lambda *_: None))
