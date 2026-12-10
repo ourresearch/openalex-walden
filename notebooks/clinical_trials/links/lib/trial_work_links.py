@@ -64,6 +64,9 @@ RULES = (
     ("R2_title_protocol", "protocol_if_model_agrees", "named AND n_named = 1 AND title_protocol AND NOT pt_trial_report"),
     ("R5_before_start", "not_results",
      "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol)"),
+    # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
+    # OUTCOME") is the trial's protocol (boundary case 1): a protocol title with a trial type goes to the model
+    ("M5_protocol_title_trial_type", "model", "named AND n_named = 1 AND title_protocol"),
     ("R6_trial_report_type", "results", "named AND n_named = 1 AND (pt_trial_report OR sd_trial_report)"),
     ("M1_names_one_trial", "model", "named AND n_named = 1"),
     ("M2_names_several_trials", "model", "named"),
