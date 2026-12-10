@@ -120,8 +120,16 @@ def sql(statement, warehouse):
             break
         time.sleep(3)
         o = subprocess.run(["databricks", "api", "get", f"/api/2.0/sql/statements/{sid}"], capture_output=True, text=True)
-        d = json.loads(o.stdout)
+        try:
+            d = json.loads(o.stdout)
+        except json.JSONDecodeError:
+            continue                    # a flaky poll: ask again
     st = d.get("status", {})
+    if st.get("state") in ("PENDING", "RUNNING") and sid:
+        # never leave a write queued behind us: it could land after the caller gave up (or after the run starts)
+        c = subprocess.run(["databricks", "api", "post", f"/api/2.0/sql/statements/{sid}/cancel"], capture_output=True, text=True)
+        sys.exit(f"SQL still {st.get('state')} after ~4 min: cancel {'sent' if c.returncode == 0 else 'FAILED: ' + c.stderr[:200]} "
+                 f"(statement {sid}); re-read with --list before trying again")
     if st.get("state") != "SUCCEEDED":
         sys.exit(f"SQL {st.get('state')}: {(st.get('error') or {}).get('message', '')[:400]}")
     cols = [c["name"] for c in d.get("manifest", {}).get("schema", {}).get("columns", [])]
@@ -172,6 +180,16 @@ def map_sql(m):
     if not m:
         return "CAST(NULL AS MAP<STRING, BIGINT>)"
     return "map(" + ", ".join(f"{q(k)}, {int(v)}L" for k, v in sorted(m.items())) + ")"
+
+
+def loss_update_sql(changes, lower):
+    """max_loss with only `changes`' keys set, from the row's own value at write time: every other key stays as it is
+    now (a loss another writer named since our read is kept), and a raise never lowers a key unless --lower."""
+    keys = "array(" + ", ".join(q(k) for k in sorted(changes)) + ")"
+    vals = ", ".join(f"{q(k)}, " + (f"{int(v)}L" if lower else f"greatest(coalesce(max_loss[{q(k)}], 0L), {int(v)}L)")
+                     for k, v in sorted(changes.items()))
+    return (f"map_concat(map_filter(coalesce(max_loss, CAST(map() AS MAP<STRING, BIGINT>)), "
+            f"(k, v) -> NOT array_contains({keys}, k)), map({vals}))")
 
 
 def show_map(m):
@@ -261,6 +279,9 @@ def main():
                     help="close the open rows of ONE run (--night or --current-run; only --flags if given); --all for every run")
     ap.add_argument("--all", dest="all_", action="store_true", help="with --cancel: close every open window, every night, every flag")
     ap.add_argument("--dry-run", action="store_true", help="print the SQL writes instead of running them")
+    ap.add_argument("--before-start", action="store_true",
+                    help="write only before the run starts: every write carries current_timestamp() < the start, so one that "
+                         "is queued or slow and would land after it changes nothing (exit 1, NOT WRITTEN). #2871's gate")
     ap.add_argument("--review-note", help="the change's outside review ran in another session, or it needs none (a "
                                           "later wave inside the reviewed scope): say which (oxjob #2443)")
     ap.add_argument("--warehouse", default=None)
@@ -401,6 +422,15 @@ def main():
         sys.exit(f"that run's window ({until:%Y-%m-%d %H:%M} UTC) has already ended")
     caps = {"guardrails_override": a.max_changed, "deleted_works_guard_override": a.max_deleted}
     stamp = datetime.now(CT).strftime("%Y-%m-%d %H:%M CT")
+    before = f" AND current_timestamp() < TIMESTAMP '{start:%Y-%m-%d %H:%M:%S}'" if a.before_start else ""
+    if a.before_start and start <= datetime.now(timezone.utc):
+        sys.exit(f"NOT WRITTEN: the run started {start:%Y-%m-%d %H:%M} UTC (--before-start)")
+
+    def not_written(result, f):
+        """--before-start: a write that changed no row was too late (or its row is gone): stop before the next flag."""
+        rows = result[1] if result else []
+        if a.before_start and not a.dry_run and rows and str(rows[0][0]) == "0":
+            sys.exit(f"NOT WRITTEN: {f} changed no row (the run started at {start:%H:%M} UTC, or the row closed)")
 
     # Check every flag before writing any, so a refusal never leaves the night half written.
     plan = []
@@ -447,18 +477,25 @@ def main():
             old_loss = json.loads(old_loss_json) if old_loss_json else {}
             new_loss = dict(old_loss)
             new_loss.update(row_loss)
+            changes = dict(row_loss)
             if works_from_deletions and f == "guardrails_override" and deleted_total is not None:
                 # derived from --max-deleted (the night's deletions): never lower a works_total someone named for more
                 new_loss["works_total"] = max(int(old_loss.get("works_total", 0)), deleted_total)
-            sets = [f"max_loss = {map_sql(new_loss)}",
-                    f"reason = concat(reason, {q(f' | RAISED {stamp} by {a.by}: {a.reason}')})"]
+                changes["works_total"] = max(int(changes.get("works_total", 0)), deleted_total)
+            sets = [f"reason = concat(reason, {q(f' | RAISED {stamp} by {a.by}: {a.reason}')})"]
+            # Only the keys this command names are set, from the row's value at write time (#2871): a map built from the
+            # read above and written back whole would undo a loss another writer named in the seconds since.
+            if changes:
+                sets.insert(0, f"max_loss = {loss_update_sql(changes, a.lower)}")
             if caps.get(f) is not None:
                 sets.insert(0, f"max_changed = {caps[f]}")
             elif f == "guardrails_override" and a.add is not None:
                 sets.insert(0, f"max_changed = coalesce(max_changed, {STAMPS_LINE}) + {a.add}")
             elif f == "deleted_works_guard_override" and a.add_deleted is not None:
                 sets.insert(0, f"max_changed = max_changed + {a.add_deleted}")   # a NULL (uncapped) row stays uncapped
-            write(f"UPDATE {TABLE} SET {', '.join(sets)} WHERE flag = {q(f)} AND created_at = TIMESTAMP '{created}'")
+            done = write(f"UPDATE {TABLE} SET {', '.join(sets)} WHERE flag = {q(f)} AND created_at = TIMESTAMP '{created}'"
+                         + before)
+            not_written(done, f)
             added = {"guardrails_override": a.add, "deleted_works_guard_override": a.add_deleted}.get(f)
             if added is not None and not a.dry_run:
                 _, now_row = sql(f"SELECT max_changed FROM {TABLE} WHERE flag = {q(f)} AND created_at = TIMESTAMP '{created}'", wh)
@@ -481,9 +518,18 @@ def main():
             cap = deleted_total = a.add_deleted
         if f == "guardrails_override" and works_from_deletions and deleted_total is not None:
             row_loss = dict(row_loss, works_total=max(int(row_loss.get("works_total", 0)), deleted_total))
-        write(f"INSERT INTO {TABLE} (valid_from, valid_until, flag, reason, requested_by, created_at, max_changed, max_loss) "
-              f"VALUES (TIMESTAMP '{start:%Y-%m-%d %H:%M:%S}', TIMESTAMP '{until:%Y-%m-%d %H:%M:%S}', {q(f)}, {q(a.reason)}, "
-              f"{q(a.by)}, current_timestamp(), {cap if cap is not None else 'NULL'}, {map_sql(row_loss)})")
+        vals = (f"TIMESTAMP '{start:%Y-%m-%d %H:%M:%S}', TIMESTAMP '{until:%Y-%m-%d %H:%M:%S}', {q(f)}, {q(a.reason)}, "
+                f"{q(a.by)}, current_timestamp(), {cap if cap is not None else 'NULL'}, {map_sql(row_loss)}")
+        done = write(f"INSERT INTO {TABLE} (valid_from, valid_until, flag, reason, requested_by, created_at, max_changed, max_loss) "
+                     + (f"SELECT {vals} WHERE true{before}" if before else f"VALUES ({vals})"))
+        not_written(done, f)
+        if not a.dry_run:
+            # two writers that both saw no row both insert one (the smallest cap would win): say so at once
+            _, n = sql(f"SELECT count(*) FROM {TABLE} WHERE flag = {q(f)} AND valid_from = TIMESTAMP "
+                       f"'{start:%Y-%m-%d %H:%M:%S}' AND valid_until > current_timestamp()", wh)
+            if n and int(n[0][0]) > 1:
+                sys.exit(f"WARNING: the run now has {n[0][0]} open {f} rows (another writer filed one at the same moment); "
+                         "the smallest cap wins: fold them into one by hand (--list)")
         named = f"stamps {cap:,}; {show_map(row_loss)}" if f == "guardrails_override" else (
             f"{cap:,} deletions" if cap is not None else "on")
         print(f"pre-cleared {f} ({named})")
