@@ -108,7 +108,12 @@ COUNTRY.update({"Türkiye": "TR", "Czechia": "CZ", "North Macedonia": "MK", "Esw
                 "United States": "US", "USA": "US", "UK": "GB", "Korea, Republic of": "KR", "South Korea": "KR",
                 "Russia": "RU", "Vietnam": "VN", "Iran, Islamic Republic of": "IR", "Tanzania, United Republic of": "TZ",
                 "Bolivia, Plurinational State of": "BO", "Venezuela, Bolivarian Republic of": "VE",
-                "Moldova, Republic of": "MD", "Hong Kong SAR": "HK", "Palestine": "PS", "State of Palestine": "PS"})
+                "Moldova, Republic of": "MD", "Hong Kong SAR": "HK", "Palestine": "PS", "State of Palestine": "PS",
+                # ISO 3166 names ISRCTN uses on newer records (full harvest, 10 Dec 2026)
+                "Côte d'Ivoire": "CI", "Lao People's Democratic Republic": "LA", "Palestine, State of": "PS",
+                "Brunei Darussalam": "BN", "Saint Helena, Ascension and Tristan da Cunha": "SH", "Åland Islands": "AX",
+                "Réunion": "RE", "Curaçao": "CW", "Heard Island and McDonald Islands": "HM", "Saint Barthélemy": "BL",
+                "South Georgia and the South Sandwich Islands": "GS"})
 
 # Other registries' numbers, by pattern (ISRCTN's number types are free text: "nct", "ctis", "Protocol number"...).
 # The same keys and patterns as the ClinicalTrials.gov parser, so a number reads the same from either side.
@@ -163,7 +168,7 @@ def txt(el, path):
         return None
     x = el.find("/".join(N + p for p in path.split("/")))
     v = (x.text or "").strip() if x is not None else ""
-    return v or None
+    return None if v in ("", "-") else v   # ISRCTN writes "-" for an empty field
 
 
 def all_of(el, path):
