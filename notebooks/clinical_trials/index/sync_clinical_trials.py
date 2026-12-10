@@ -77,6 +77,8 @@ class Sync:
         self.client = Elasticsearch(hosts=[self.host], request_timeout=180, max_retries=3)
         self.w = cfg["work_prefix"]                       # artifact tables, replaced every run
         self.counts = {}
+        spark.sql(f"""CREATE TABLE IF NOT EXISTS {cfg['runs_table']} (run_id STRING, index_name STRING, started_at TIMESTAMP,
+            finished_at TIMESTAMP, status STRING, mode STRING, watermark STRING, counts STRING, error STRING)""")
         aliased = list(self.client.indices.get_alias(name=cfg["read_alias"]).keys())
         require(len(aliased) == 1, f"READ_ALIAS_NOT_ONE_INDEX: {cfg['read_alias']} -> {aliased}")
         self.index = aliased[0]
@@ -222,8 +224,6 @@ class Sync:
         require(c["canary"] not in json.dumps(docs[0]["_source"]), "CANARY_IN_STORED_DOCUMENT")
 
     def record(self, started_at, status, error=None):
-        self.sql(f"""CREATE TABLE IF NOT EXISTS {self.cfg['runs_table']} (run_id STRING, index_name STRING,
-            started_at TIMESTAMP, finished_at TIMESTAMP, status STRING, mode STRING, watermark STRING, counts STRING, error STRING)""")
         self.spark.createDataFrame(
             [(str(self.run_id), self.index, started_at, status, self.cfg["mode"], getattr(self, "watermark", None),
               json.dumps(self.counts), (error or "")[:4000])],

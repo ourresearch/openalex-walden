@@ -92,7 +92,7 @@ step("6 canary in a document refused", expect_error="CANARY_IN_DOCUMENTS", mode=
 spark.sql(f"UPDATE {T}api SET display_name = replace(display_name, ' OPENALEX-CANARY-3257', '') WHERE id = 9")
 step("7 wrong contract refused", expect_error="CONTRACT_MISMATCH", mode="observe", sha="0" * 64)
 c = step("8 back to normal")
-assert c["upserts"] == 1 and es.count(index=INDEX)["count"] == 51, c
+assert c["upserts"] == 1 and c["index_docs"] == 50, c   # R7 stays deleted
 es.indices.put_mapping(index=INDEX, properties={"surprise": {"type": "text"}})
 step("9 drifted mapping refused", expect_error="INDEX_MAPPING_NOT_CONTRACT", mode="observe")
 display(spark.sql(f"SELECT run_id, status, mode, counts, left(error, 120) error FROM {T}sync_runs ORDER BY started_at"))

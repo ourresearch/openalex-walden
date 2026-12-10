@@ -1,0 +1,142 @@
+resources:
+  jobs:
+    Nightly_Clinical_Trials:
+      name: Nightly Clinical Trials
+      tags: {area: clinical-trials, stage: nightly}
+      # The trial entity's nightly (oxjob #3255 build; this job #3261), the Nightly Grants pattern: ClinicalTrials.gov
+      # incremental to bronze and silver (#3257), registry numbers in papers (#3258), trial-work links (#3259) and
+      # matching (#3260), gold (#3257), then the index sync and the release (#3261). Only the release task writes the
+      # `_release` tables and `trial_release`, which the End 2 End's works join and the snapshot read, so a failed night
+      # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:00 UTC start, 3 h timeout.
+      # PAUSED until two green hand-run nights; pause_status below is what every bundle deploy applies (a UI unpause
+      # is undone by the next push).
+      schedule:
+        quartz_cron_expression: 0 0 23 * * ?
+        timezone_id: UTC
+        pause_status: PAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 10800
+      queue:
+        enabled: true
+      tasks:
+        - task_key: fetch_ctgov
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/ingest/FetchCtgov
+            source: GIT
+            base_parameters: {mode: auto}
+          environment_key: stdlib
+        - task_key: load_raw
+          depends_on: [{task_key: fetch_ctgov}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/ingest/LoadRaw
+            source: GIT
+          environment_key: stdlib
+        - task_key: build_silver_ids
+          depends_on: [{task_key: load_raw}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/build/BuildClinicalTrials
+            source: GIT
+            base_parameters: {stages: "silver,ids"}
+          environment_key: stdlib
+        # #3258: registry numbers in papers (task name, notebook and parameters to confirm with #3258)
+        - task_key: find_mentions
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/mentions/FindRegistryMentions
+            source: GIT
+            base_parameters: {since_date: auto}
+          environment_key: stdlib
+        # #3260: institutions, authors, awards and funders for changed trials
+        - task_key: match
+          depends_on: [{task_key: build_silver_ids}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/matching/RunSql
+            source: GIT
+            base_parameters: &matching
+              sql: inputs.sql,institutions.sql,awards.sql,authors.sql
+              prefix: openalex.clinical_trials.matching_
+              out: openalex.clinical_trials.trial_
+              source: openalex.clinical_trials.registrations
+              run_date: "{{job.start_time.iso_date}}"
+              max_change: "0.05"
+              types_on: ""
+              since_date: auto
+          environment_key: stdlib
+        - task_key: publish_matches
+          depends_on: [{task_key: match}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/matching/RunSql
+            source: GIT
+            base_parameters:
+              <<: *matching
+              sql: publish.sql,merge.sql
+          environment_key: stdlib
+        # #3259: trial-work links (Jev for new undecided pairs, then a full deterministic rebuild)
+        - task_key: type_links
+          depends_on: [{task_key: build_silver_ids}, {task_key: find_mentions}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/links/TypeTrialWorkLinks
+            source: GIT
+            base_parameters: &links
+              registrations: openalex.clinical_trials.registrations
+              mentions: openalex.clinical_trials.work_registry_mentions
+              trial_lookup: openalex.clinical_trials.trial_lookup
+              verdicts: openalex.clinical_trials.trial_work_link_verdicts
+              out_schema: openalex.clinical_trials
+              served_types: ""
+          environment_key: stdlib
+        - task_key: build_links
+          depends_on: [{task_key: type_links}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/links/BuildTrialWorkLinks
+            source: GIT
+            base_parameters: *links
+          environment_key: stdlib
+        - task_key: build_gold
+          depends_on: [{task_key: build_silver_ids}, {task_key: publish_matches}, {task_key: build_links}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/build/BuildClinicalTrials
+            source: GIT
+            base_parameters: {stages: gold}
+          environment_key: stdlib
+        - task_key: sync_index
+          depends_on: [{task_key: build_gold}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/index/SyncClinicalTrials
+            source: GIT
+            base_parameters:
+              databricks_run_id: "{{job.run_id}}"
+              overrides_json: ""
+          environment_key: search
+        - task_key: release
+          depends_on: [{task_key: sync_index}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/index/ReleaseClinicalTrials
+            source: GIT
+            base_parameters:
+              databricks_run_id: "{{job.run_id}}"
+              job_start: "{{job.start_time.iso_datetime}}"
+              overrides_json: ""
+          environment_key: stdlib
+        # the fuse: runs whatever happened above; fails (and alerts, naming the remedy) when tonight made no release
+        - task_key: freshness
+          depends_on: [{task_key: release}]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/index/CheckTrialsFreshness
+            source: GIT
+            base_parameters:
+              job_start: "{{job.start_time.iso_datetime}}"
+          environment_key: stdlib
+      environments:
+        - environment_key: stdlib
+          spec:
+            client: "4"
+        - environment_key: search
+          spec:
+            client: "4"
+            dependencies:
+              - elasticsearch==8.19.0
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
