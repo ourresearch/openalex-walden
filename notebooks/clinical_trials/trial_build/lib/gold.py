@@ -20,7 +20,7 @@ BUILD_FIELDS = {"id", "updated_date", "created_date"}  # set here, not by the re
 # The matching lane's (#3260) tables, keyed (registry, registration_number[, role, position]); a missing table or row
 # means "not processed", a row with a null object "processed, no match". Read only when steps_done has "matching".
 MATCH_TABLES = ["trial_institutions", "trial_authorships", "trial_awards", "trial_funders"]
-LINK_TABLES = ["work_clinical_trials"]  # #3259; joined when steps_done has "links"
+LINK_TABLES = ["trial_link_counts"]  # #3259: one row per trial_id (R number); no row = no served link
 PARSER_FILES = ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]
 
 
@@ -66,6 +66,12 @@ def _rerender(files):
                         mm = {k: x[k] for k in ("author", "institutions") if x.get(k)}
                         invs[pos] = (name, mm)
                 rest = {}
+                if r.links:
+                    lk = j.loads(r.links)
+                    for k in ("results_works", "protocol_works", "registration_works", "referenced_works"):
+                        rest[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
+                    rest["cited_by_count"] = lk.get("cited_by_count") or 0
+                    rest["counts_by_year"] = lk.get("counts_by_year") or []
                 if r.awards:
                     rest["awards"] = j.loads(r.awards)
                 if r.funders:
@@ -110,24 +116,36 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
       JOIN {at('trial_entities')} e ON e.stable_id = m.stable_id
       JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
       WHERE m.role = 'FOUNDING'"""  # day one a trial is its founding registration; grouping renders members together
-    use_matches = "matching" in steps_done and all(versions[t] is not None for t in MATCH_TABLES)
-    if "matching" in steps_done and not use_matches:
-        raise RuntimeError(f"steps_done has matching but a matching table is missing: {versions}")
-    if use_matches:
+    use_matches = "matching" in steps_done
+    use_links = "links" in steps_done
+    missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else []) if versions[t] is None]
+    if missing:
+        raise RuntimeError(f"steps_done names a step whose table is missing: {missing}")
+    if use_matches or use_links:
         files = udf_modules.bundle(os.path.dirname(os.path.abspath(__file__)), PARSER_FILES)
         files["PINNED_COMMIT"] = open(os.path.join(contract_dir, "PINNED_COMMIT")).read()
-        src = spark.sql(f"""WITH b AS ({base}),
-          ti AS (SELECT registry, registration_number,
+        none = "CAST(NULL AS STRING)"
+        ctes, cols, joins = [f"b AS ({base})"], [], []
+        if use_matches:
+            ctes += [f"""ti AS (SELECT registry, registration_number,
                    to_json(collect_list(struct(role, position, raw_institution_name, institution))) inst_rows
-                 FROM {at('trial_institutions')} GROUP BY 1, 2),
-          ta AS (SELECT registry, registration_number,
+                 FROM {at('trial_institutions')} GROUP BY 1, 2)""",
+                     f"""ta AS (SELECT registry, registration_number,
                    to_json(collect_list(struct(position, raw_author_name, author, institutions))) auth_rows
-                 FROM {at('trial_authorships')} GROUP BY 1, 2),
-          aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')}),
-          fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})
-          SELECT b.id, b.created_at, b.study, ti.inst_rows, ta.auth_rows, aw.awards, fu.funders FROM b
-          LEFT JOIN ti USING (registry, registration_number) LEFT JOIN ta USING (registry, registration_number)
-          LEFT JOIN aw USING (registry, registration_number) LEFT JOIN fu USING (registry, registration_number)""")
+                 FROM {at('trial_authorships')} GROUP BY 1, 2)""",
+                     f"aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')})",
+                     f"fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})"]
+            cols += ["ti.inst_rows", "ta.auth_rows", "aw.awards", "fu.funders"]
+            joins += [f"LEFT JOIN {t} USING (registry, registration_number)" for t in ("ti", "ta", "aw", "fu")]
+        else:
+            cols += [f"{none} inst_rows", f"{none} auth_rows", f"{none} awards", f"{none} funders"]
+        if use_links:
+            ctes.append(f"lk AS (SELECT trial_id id, to_json(struct(* EXCEPT (trial_id))) links FROM {at('trial_link_counts')})")
+            cols.append("lk.links")
+            joins.append("LEFT JOIN lk ON lk.id = b.id")
+        else:
+            cols.append(f"{none} links")
+        src = spark.sql(f"WITH {', '.join(ctes)} SELECT b.id, b.created_at, b.study, {', '.join(cols)} FROM b {' '.join(joins)}")
         n = src.count()
         src.repartition(max(8, n // 1000)).mapInPandas(
             _rerender(files), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
@@ -176,7 +194,7 @@ def run(spark, S, run_id, contract_dir, steps_done=("day-one", "build")):
     trials = spark.sql(f"SELECT count(*) n FROM {S}clinical_trials_api").first().n
     out = dict(trials=trials, restamped=changed, input_versions=versions,
                entities_table_version=versions["trial_entities"], aliases_table_version=versions["trial_id_aliases"],
-               links_table_version=versions.get("work_clinical_trials"), api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
+               links_table_version=versions.get("trial_link_counts") if use_links else None, api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
     print("gold:", out)
     return out
 
