@@ -41,7 +41,7 @@ def test_both_notebooks_apply_it():
     backfill = (INGEST / "RepoBackfill.py").read_text()
     assert "cc_licence_from_rights_udf(F.when(" in repo
     assert 'F.lower(F.col("_license_prior")).startswith("cc")' in repo  # is_oa reads the pick, not the new licence
-    assert '"_cc_licence"' in backfill and 'c not in ("_abstract_desc", "_cc_licence")' in backfill
+    assert '"_cc_licence"' in backfill and 'c not in ("_abstract_desc", "_cc_licence", "_iris")' in backfill
 
 
 CASES = [

@@ -11,6 +11,7 @@ import pandas as pd
 
 import re
 import unicodedata
+import html
 from functools import reduce
 
 from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, walden_works_schema, authors_row_udf
@@ -418,9 +419,65 @@ def cc_licence_from_rights(values):
 # --- cc licence block (oxjob #2516): end ---
 
 
+# --- iris citation block (oxjob #2850): start. RepoBackfill.py holds the same block, byte for byte ---
+# Italian IRIS (Cineca's research archive, ~90 universities) has no oai_dc field for the venue or the citation, so it
+# writes them into dc:relation as key:value strings: 'journal:RENDICONTI DI MATEMATICA' (articles; upper case),
+# 'ispartofbook:CVPAE. Riletture e novità' (chapters, conference papers), 'volume:13', 'issue:2', 'firstpage:271',
+# 'lastpage:281'. Nothing read them, so ~1.1M visible works whose only copies are repository records showed no source
+# name, and ~580K visible works lacked the volume or pages their IRIS record gives (10 Dec 2026, repo_items and the
+# backfill).
+# A record counts only when it carries journal:, ispartofbook: or firstpage: (22 Italian hosts, ~7.6M records; three
+# other repositories write 88 records the same way, with the same meaning). The first value of each key; values with
+# no letter or digit ('-', '"-"', '.') and the placeholders below are dropped, as are a volume, issue or page over 50
+# characters, all zeros ('0'), or saying the record has none ('Publish Ahead of Print', 'la rivista non ha numero di
+# volume').
+# Backfill values are XML-escaped, so every value is unescaped (a no-op on the live harvest's parsed text), and line
+# breaks become one space.
+IRIS_RELATION_KEYS = ("journal", "ispartofbook", "volume", "issue", "firstpage", "lastpage")
+IRIS_RELATION_GATE = r"^(journal|ispartofbook|firstpage):"  # SQL RLIKE pre-filter: the UDF sees NULL on other records
+IRIS_PLACEHOLDERS = {"n/a", "na", "n.a.", "n.a", "nd", "n.d.", "n.d", "s.n.", "null", "none", "x", "xx", "xxx"}
+IRIS_CONTAINER_PLACEHOLDERS = {"titolo volume non avvalorato", "web repository"}
+IRIS_NO_NUMBER = r"ahead of print|non ha numero"
+IRIS_MAX_BIBLIO_LENGTH = 50
+# line breaks, also as the backfill's JSON escapes ('SIAM Conference on IMAGING SCIENCE&#13;\\nBook of abstracts')
+IRIS_SPACE = r"(?:\\[nrt]|\s)+"
+
+
+def _iris_value(value, container):
+    v = re.sub(IRIS_SPACE, " ", html.unescape(html.unescape(value))).strip()  # some exports escape twice: '&amp;amp;'
+    if not re.search(r"[^\W_]", v) or v.lower() in IRIS_PLACEHOLDERS:
+        return None
+    if container:
+        return None if v.lower() in IRIS_CONTAINER_PLACEHOLDERS else v
+    if len(v) > IRIS_MAX_BIBLIO_LENGTH or re.search(IRIS_NO_NUMBER, v.lower()) or re.fullmatch(r"0+", v):
+        return None
+    return v
+
+
+def iris_citation(relations):
+    """[container, volume, issue, first_page, last_page] from an IRIS record's dc:relation values (the journal's
+    name, else the book's), each None when absent or a placeholder; None for a record without the convention."""
+    first = {}
+    for r in relations or []:
+        key, sep, value = (r or "").partition(":")
+        if sep and key in IRIS_RELATION_KEYS and key not in first:
+            first[key] = value
+    if not first.keys() & {"journal", "ispartofbook", "firstpage"}:
+        return None
+    journal, book = (_iris_value(first[k], True) if k in first else None for k in ("journal", "ispartofbook"))
+    return [journal or book] + [_iris_value(first[k], False) if k in first else None
+                                for k in ("volume", "issue", "firstpage", "lastpage")]
+# --- iris citation block (oxjob #2850): end ---
+
+
 @F.pandas_udf(StringType())
 def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
     return rights.apply(lambda r: None if r is None else cc_licence_from_rights(list(r)))
+
+
+@F.pandas_udf(ArrayType(StringType()))
+def iris_citation_udf(relations: pd.Series) -> pd.Series:
+    return relations.apply(lambda r: None if r is None else iris_citation(list(r)))
 
 # COMMAND ----------
 
@@ -664,17 +721,33 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn(
         "updated_date", F.col("updated_date").cast("date")
     )  # cast updated_date from timestamp to date
-    .withColumn("issue", F.lit(None).cast("string") if issue is None else issue)
-    .withColumn("volume", F.lit(None).cast("string") if volume is None else volume)
-    .withColumn("first_page", F.lit(None).cast("string") if first_page is None else first_page)
-    .withColumn("last_page", F.lit(None).cast("string") if last_page is None else last_page)
+    # oxjob #2850: an IRIS record's journal or book, volume, issue and pages, from its dc:relation key:value strings
+    # (iris citation block above): [container, volume, issue, first_page, last_page]. The keyword columns (HAL TEI,
+    # oai_openaire) still win for biblio. Volume, issue and pages only from a record with no DOI: a DOI's own record
+    # gives them, and where it gives an article number instead (Phys. Rev. 064602) IRIS's page-of-the-PDF ('1',
+    # '064602-1') would outrank that fill in CreateWorksBase. Dry run 10 Dec 2026 (oxjob #2850 work/): 783,673 visible works
+    # gain a volume or first page; the gate cuts first pages that replace a served one from 39,062 to 3,771.
+    # Revert: back to F.lit(None) for the four columns and dc:source alone below.
+    .withColumn("_iris", iris_citation_udf(F.when(
+        F.exists(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"), F.array().cast("array<string>")),
+                 lambda x: F.coalesce(x.rlike(IRIS_RELATION_GATE), F.lit(False))),
+        F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"))))
+    .withColumn("_iris_biblio", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False)),
+                                       F.col("_iris")))
+    .withColumn("issue", F.col("_iris_biblio").getItem(2) if issue is None else issue)
+    .withColumn("volume", F.col("_iris_biblio").getItem(1) if volume is None else volume)
+    .withColumn("first_page", F.col("_iris_biblio").getItem(3) if first_page is None else first_page)
+    .withColumn("last_page", F.col("_iris_biblio").getItem(4) if last_page is None else last_page)
     .withColumn("is_retracted", F.lit(None).cast("boolean"))
     .withColumn(
         "abstract",
         F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:description`").getItem(0) if abstract is None else abstract,
                     0, MAX_ABSTRACT_LENGTH)
     )
-    .withColumn("source_name", F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"))
+    # oxjob #2850: IRIS never sends dc:source; its journal or book name fills an empty one
+    .withColumn("source_name", F.when(
+        (F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"), F.lit("")) == "") & F.col("_iris").getItem(0).isNotNull(),
+        F.col("_iris").getItem(0)).otherwise(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`")))
     .withColumn("publisher", F.col("`ns0:metadata`.`ns1:dc`.`dc:publisher`"))
     .withColumn(
         "funders",

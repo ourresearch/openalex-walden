@@ -218,6 +218,57 @@ def cc_licence_from_rights(values):
 # --- cc licence block (oxjob #2516): end ---
 
 
+# --- iris citation block (oxjob #2850): start. Repo.py holds the same block, byte for byte ---
+# Italian IRIS (Cineca's research archive, ~90 universities) has no oai_dc field for the venue or the citation, so it
+# writes them into dc:relation as key:value strings: 'journal:RENDICONTI DI MATEMATICA' (articles; upper case),
+# 'ispartofbook:CVPAE. Riletture e novità' (chapters, conference papers), 'volume:13', 'issue:2', 'firstpage:271',
+# 'lastpage:281'. Nothing read them, so ~1.1M visible works whose only copies are repository records showed no source
+# name, and ~580K visible works lacked the volume or pages their IRIS record gives (10 Dec 2026, repo_items and the
+# backfill).
+# A record counts only when it carries journal:, ispartofbook: or firstpage: (22 Italian hosts, ~7.6M records; three
+# other repositories write 88 records the same way, with the same meaning). The first value of each key; values with
+# no letter or digit ('-', '"-"', '.') and the placeholders below are dropped, as are a volume, issue or page over 50
+# characters, all zeros ('0'), or saying the record has none ('Publish Ahead of Print', 'la rivista non ha numero di
+# volume').
+# Backfill values are XML-escaped, so every value is unescaped (a no-op on the live harvest's parsed text), and line
+# breaks become one space.
+IRIS_RELATION_KEYS = ("journal", "ispartofbook", "volume", "issue", "firstpage", "lastpage")
+IRIS_RELATION_GATE = r"^(journal|ispartofbook|firstpage):"  # SQL RLIKE pre-filter: the UDF sees NULL on other records
+IRIS_PLACEHOLDERS = {"n/a", "na", "n.a.", "n.a", "nd", "n.d.", "n.d", "s.n.", "null", "none", "x", "xx", "xxx"}
+IRIS_CONTAINER_PLACEHOLDERS = {"titolo volume non avvalorato", "web repository"}
+IRIS_NO_NUMBER = r"ahead of print|non ha numero"
+IRIS_MAX_BIBLIO_LENGTH = 50
+# line breaks, also as the backfill's JSON escapes ('SIAM Conference on IMAGING SCIENCE&#13;\\nBook of abstracts')
+IRIS_SPACE = r"(?:\\[nrt]|\s)+"
+
+
+def _iris_value(value, container):
+    v = re.sub(IRIS_SPACE, " ", html.unescape(html.unescape(value))).strip()  # some exports escape twice: '&amp;amp;'
+    if not re.search(r"[^\W_]", v) or v.lower() in IRIS_PLACEHOLDERS:
+        return None
+    if container:
+        return None if v.lower() in IRIS_CONTAINER_PLACEHOLDERS else v
+    if len(v) > IRIS_MAX_BIBLIO_LENGTH or re.search(IRIS_NO_NUMBER, v.lower()) or re.fullmatch(r"0+", v):
+        return None
+    return v
+
+
+def iris_citation(relations):
+    """[container, volume, issue, first_page, last_page] from an IRIS record's dc:relation values (the journal's
+    name, else the book's), each None when absent or a placeholder; None for a record without the convention."""
+    first = {}
+    for r in relations or []:
+        key, sep, value = (r or "").partition(":")
+        if sep and key in IRIS_RELATION_KEYS and key not in first:
+            first[key] = value
+    if not first.keys() & {"journal", "ispartofbook", "firstpage"}:
+        return None
+    journal, book = (_iris_value(first[k], True) if k in first else None for k in ("journal", "ispartofbook"))
+    return [journal or book] + [_iris_value(first[k], False) if k in first else None
+                                for k in ("volume", "issue", "firstpage", "lastpage")]
+# --- iris citation block (oxjob #2850): end ---
+
+
 # oxjob #2516: as in Repo.py, the CC licence a record states in a code or in words when the pick found none or only
 # an open-access statement, unless a value restricts access. The backfill reads dc:rights out of the raw XML, so
 # entities (&amp;, &#243;) are decoded first. It is applied after the dedupe (below), so the tiebreak hash never sees
@@ -225,6 +276,13 @@ def cc_licence_from_rights(values):
 @pandas_udf(StringType())
 def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
     return rights.apply(lambda r: None if r is None else cc_licence_from_rights([html.unescape(v) for v in r]))
+
+
+# oxjob #2850: as in Repo.py, an IRIS record's journal or book, volume, issue and pages from its dc:relation key:value
+# strings (iris citation block above, which unescapes the raw XML's entities). Filled in after the dedupe (below).
+@pandas_udf(ArrayType(StringType()))
+def iris_citation_udf(relations: pd.Series) -> pd.Series:
+    return relations.apply(lambda r: None if r is None else iris_citation(list(r)))
 
 # COMMAND ----------
 
@@ -740,6 +798,9 @@ parsed_df = clean_df \
     .withColumn("volume", lit(None).cast("string")) \
     .withColumn("first_page", lit(None).cast("string")) \
     .withColumn("last_page", lit(None).cast("string")) \
+    .withColumn("_iris", iris_citation_udf(when(
+        col("cleaned_xml").rlike(r"<dc:relation(?: [^>]*)?>(journal|ispartofbook|firstpage):"),
+        regexp_extract_all(col("cleaned_xml"), lit(r"<dc:relation(?: [^>]*)?>(.*?)</dc:relation>"), lit(1))))) \
     .withColumn("is_retracted", lit(None).cast("boolean")) \
     .withColumn("funders", array(
         struct(
@@ -799,7 +860,8 @@ parsed_df = parsed_df.select(
     "set_spec",
     "dc_format",
     "_abstract_desc",
-    "_cc_licence"
+    "_cc_licence",
+    "_iris"
 )
 
 # oxjob #911: the whole backfill corpus arrived in S3 as one parquet_output export
@@ -826,12 +888,25 @@ parsed_df = dedupe_by_sequence(
     parsed_df,
     keys=["native_id"],
     order_by=[col("updated_date").desc_nulls_last()],
-    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence")],
+    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence", "_iris")],
 )
 parsed_df = parsed_df.withColumn("abstract", coalesce(col("abstract"), col("_abstract_desc"))).drop("_abstract_desc")
 # oxjob #2516: the CC licence read from every dc:rights value (cc_licence_from_rights_udf above) fills in after the dedupe
 # too, for the same reason; is_oa was decided before it from the pick. Revert: drop these lines and _cc_licence above.
 parsed_df = parsed_df.withColumn("license", coalesce(col("_cc_licence"), col("license"))).drop("_cc_licence")
+# oxjob #2850: an IRIS record's journal or book name (where dc:source is empty), volume, issue and pages (iris_citation_udf
+# above) fill in after the dedupe too, so every native_id keeps the copy it kept before. Volume, issue and pages only from
+# a record with no DOI, as in Repo.py (why there). Revert: drop these lines and _iris above.
+_iris_biblio = when(~coalesce(expr("exists(ids, id -> id.namespace = 'doi')"), lit(False)), col("_iris"))
+parsed_df = parsed_df \
+    .withColumn("source_name",
+        when((coalesce(col("source_name"), lit("")) == "") & col("_iris").getItem(0).isNotNull(), col("_iris").getItem(0))
+        .otherwise(col("source_name"))) \
+    .withColumn("volume", _iris_biblio.getItem(1)) \
+    .withColumn("issue", _iris_biblio.getItem(2)) \
+    .withColumn("first_page", _iris_biblio.getItem(3)) \
+    .withColumn("last_page", _iris_biblio.getItem(4)) \
+    .drop("_iris")
 # oxjob #2396: api_raw holds each record as a JSON string literal: a line break in the XML is the two characters "\n"
 # (also "\t", "\r") and a real backslash is "\\". cleaned_xml above decodes only \" (the regexes below need the escaped
 # form: their `.` does not cross a line break), so ~1.27M served abstracts and ~20K titles read "clusteranalyse.\nResultaten",
