@@ -292,18 +292,18 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         WHERE m.s.registry IS NOT NULL AND m.s.number IS NOT NULL
           AND NOT (m.s.registry = m.registry AND m.s.number = m.registration_number)
         GROUP BY 1, 2)
-      grouped AS (  -- a grouped partner that isn't served: its number resolves to the trial, and gold shows it in ids
+      partner_nums AS (  -- a grouped partner that isn't served: its number resolves to the trial, and gold shows it in ids
         SELECT g.partner_registry registry, g.partner_number number, t.stable_id trial_id, 'grouped' kind, 1 claimants,
           'ACTIVE' status
         FROM {GP} g JOIN {S}trial_members t ON t.registry = g.registry AND t.registration_number = g.registration_number
         LEFT ANTI JOIN {S}trial_keys k ON k.registry = g.partner_registry AND k.registration_number = g.partner_number)
       SELECT * FROM reg
-      UNION ALL SELECT * FROM grouped
+      UNION ALL SELECT * FROM partner_nums
       UNION ALL
       SELECT c.registry, c.number, CASE WHEN c.claimants = 1 THEN c.any_id END, 'cited', c.claimants,
         CASE WHEN c.claimants = 1 THEN 'ACTIVE' END
       FROM cited c LEFT ANTI JOIN {S}trial_keys k ON k.registry = c.registry AND k.registration_number = c.number
-      LEFT ANTI JOIN grouped g ON g.registry = c.registry AND g.number = c.number""",
+      LEFT ANTI JOIN partner_nums g ON g.registry = c.registry AND g.number = c.number""",
             [("LOOKUP_UNIQUE", "SELECT registry, number FROM {t} GROUP BY 1, 2 HAVING count(*) > 1")])
 
     out = spark.sql(f"""SELECT
