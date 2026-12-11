@@ -131,10 +131,28 @@
 # MAGIC               `work_references` now (CreateWorksEnriched redirects merged ids at read time, #1643); the citing
 # MAGIC               side is still needed, since `parse_work_references` skips a winner that already has rows.
 # MAGIC - `repoint_arrays`  not needed for waves ledgered in `merged_work_ids` (CreateWorksEnriched rewrites them nightly).
+# MAGIC - **Authors carry over (oxjob #2121):** `execute` also fills each winner's EMPTY byline seats with the author of the
+# MAGIC               same person's seat on its losers (`carry_authors`, default yes), before the night, while every loser's
+# MAGIC               profile is still live. Without it a winner keeps only its own seats: #1902's round 1 left 630,184 winners with
+# MAGIC               no author at all and ~1.6M seats blank; #2120's round 2 another 557,434 seats on 280,048 works (W7164137039:
+# MAGIC               2,573 seats blank, its merged twin's all bound), and the next night's DeleteEmptiedAuthors deleted the
+# MAGIC               profiles those seats had held. Rule (#1902 F1, judged >= 95% per stratum in #2121): person = surname + first
+# MAGIC               initial (`author_names.match_key`) of the winner's BYLINE name at the seat; one candidate author only; not
+# MAGIC               an author already serving the winner, removed there by a user, or taken off it by a profile cleanup run
+# MAGIC               (`CLEANUP_REMOVAL_LOGS`); not when the seat table's name disagrees with the byline or the profile's name
+# MAGIC               contradicts it, or the seat prints an ORCID the profile doesn't hold while it holds another; people only
+# MAGIC               (author_names parse kind); live, undeleted profiles. Writes
+# MAGIC               `<target>_wave<N>_author_carry` (every empty seat with its status) and `<target>_wave<N>_author_audit` (the
+# MAGIC               seats filled); `work_authors.updated_at` is left as is (UpdateWorkAuthors' and MatchAuthors' watermark).
+# MAGIC               `dry_run` reports the plan. Undo: `UPDATE work_authors SET author_id = NULL` where (work_id,
+# MAGIC               author_sequence, author_id) is in the audit table (`new_author_id`).
+# MAGIC - `carry_authors`  the same carry for an already executed wave (`wave = N`, `confirm = yes`, not while End 2 End
+# MAGIC               runs); before the night it publishes, all of the losers' profiles are still live. After it, profiles the
+# MAGIC               merge emptied are deleted and skipped (#2121's `work/carry/` restores them first).
 
 # COMMAND ----------
 
-dbutils.widgets.dropdown("mode", "stage", ["stage", "dry_run", "execute", "verify", "repoint_citations", "reexecute_resurrected", "record_merges", "follow_null_to_winner", "repoint_arrays", "release_held", "rehold_list"])
+dbutils.widgets.dropdown("mode", "stage", ["stage", "dry_run", "execute", "verify", "repoint_citations", "reexecute_resurrected", "record_merges", "follow_null_to_winner", "repoint_arrays", "release_held", "rehold_list", "carry_authors"])
 dbutils.widgets.text("target_table", "openalex.works.oxjob1256_identical_key_merge_target")
 dbutils.widgets.text("wave_size", "1500000")
 dbutils.widgets.text("wave", "1")
@@ -152,6 +170,7 @@ dbutils.widgets.text("release_hold", "")
 dbutils.widgets.text("keep_held_losers", "")
 dbutils.widgets.text("release_list", "")
 dbutils.widgets.text("confirm", "no")
+dbutils.widgets.dropdown("carry_authors", "yes", ["yes", "no"])
 
 MODE = dbutils.widgets.get("mode")
 TARGET = dbutils.widgets.get("target_table")
@@ -178,9 +197,12 @@ RELEASE_LIST = dbutils.widgets.get("release_list").strip()
 KEEP_HELD = [int(x) for x in dbutils.widgets.get("keep_held_losers").replace(" ", "").split(",") if x]
 HOLD_CITED_OVER = int(dbutils.widgets.get("hold_cited_over")) if dbutils.widgets.get("hold_cited_over").strip() else None
 CONFIRM = dbutils.widgets.get("confirm") == "yes"
+CARRY_AUTHORS = dbutils.widgets.get("carry_authors") == "yes"
 AUDIT = f"{TARGET}_wave{WAVE}_audit"
 REFS_AUDIT = f"{TARGET}_wave{WAVE}_refs_audit"
 REVIEW = f"{TARGET}_cited_review"
+CARRY = f"{TARGET}_wave{WAVE}_author_carry"          # oxjob #2121: every empty winner seat and why it is or isn't filled
+CARRY_AUDIT = f"{TARGET}_wave{WAVE}_author_audit"    # oxjob #2121: the seats the carry filled (the undo reads it)
 
 LM = "openalex.works.locations_mapped"
 REGISTRY = "openalex.works.location_work_ids"
@@ -1286,6 +1308,125 @@ def record_merges(scope_sql):
     note(merged_work_ids_recorded=n)
     return n
 
+# oxjob #2121: profile cleanup runs that took an author off a work on purpose (work_id, author id); the carry must not put
+# them back from a loser that kept them. A missing table is skipped.
+CLEANUP_REMOVAL_LOGS = [
+    ("openalex.authors.oxjob1369_rm_prestate_oxjob1369_unmix_v1", "author_id"),
+    ("openalex.authors.oxjob1369_rm_prestate_oxjob1369_unmix_v2", "author_id"),
+    ("openalex.authors.oxjob2186_namefix_log", "old_author_id"),
+    ("openalex.authors.oxjob2186_orcid_blank_log", "old_author_id"),
+    ("openalex.authors.oxjob2813_identical_log", "old_author_id"),
+]
+WORK_AUTHORS = "openalex.works.work_authors"
+WORK_AUTHORS_CURATED = "openalex.works.work_authors_curated"
+WORKS_BASE = "openalex.works.openalex_works_base"
+
+
+def carry_authors_plan(pairs_sql):
+    """oxjob #2121: build CARRY, one row per empty byline seat of a winner in `pairs_sql` (loser_work_id, winner_work_id), with
+    the author it would take from a loser and a status ('carry' or the guard that stops it). Reads only; writes CARRY."""
+    removed = " UNION ALL ".join(f"SELECT work_id, {col} AS author_id FROM {t}" for t, col in CLEANUP_REMOVAL_LOGS
+                                 if spark.catalog.tableExists(t)) or "SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS BIGINT) AS author_id"
+    ORCID_RE = "'([0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9x])'"
+    fold = "'ÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕØÚÙÛÜÝáàâäãåçéèêëíìîïñóòôöõøúùûüýÿ', 'AAAAAACEEEEIIIINOOOOOOUUUUYaaaaaaceeeeiiiinoooooouuuuyy'"
+    particles = "array('de', 'da', 'do', 'dos', 'das', 'del', 'della', 'van', 'von', 'der', 'den', 'la', 'le', 'di', 'du', 'y', 'e', 'jr', 'junior', 'sr', 'filho', 'neto')"
+    toks = lambda col: f"filter(split(regexp_replace(lower(translate({col}, {fold})), '[^a-z]+', ' '), ' '), t -> t <> '' AND NOT array_contains({particles}, t))"
+    spark.sql(f"""CREATE OR REPLACE TABLE {CARRY} AS
+        WITH p AS (SELECT DISTINCT loser_work_id, winner_work_id FROM ({pairs_sql})),
+        b AS (SELECT id AS work_id, authorships FROM {WORKS_BASE} WHERE id IN (SELECT winner_work_id FROM p)),
+        seats AS (   -- the winners' empty byline seats, keyed on the BYLINE's name at the seat (CreateWorkAuthorships binds by position)
+          SELECT v.work_id, v.author_sequence, v.author_id AS served_id, v.raw_author_name AS seat_name,
+                 get(b.authorships, CAST(v.author_sequence AS INT)).raw_author_name AS raw_author_name,
+                 regexp_extract(lower(get(b.authorships, CAST(v.author_sequence AS INT)).raw_orcid), {ORCID_RE}, 1) AS seat_orcid
+          FROM {WORK_AUTHORS_CURATED} v
+          JOIN {WORK_AUTHORS} w ON w.work_id = v.work_id AND w.author_sequence = v.author_sequence
+          JOIN b ON b.work_id = v.work_id AND v.author_sequence < size(b.authorships)
+          WHERE w.author_id IS NULL),
+        succ AS (
+          SELECT m.id, m.merge_into_id FROM openalex.authors.merged_author_ids m
+          JOIN openalex.authors.authors a ON a.id = m.merge_into_id
+          QUALIFY row_number() OVER (PARTITION BY m.id ORDER BY m.merge_date DESC, m.merge_into_id) = 1),
+        ls AS (      -- the losers' bound seats as users saw them, a merged profile resolved to its live successor
+          SELECT p.winner_work_id AS work_id, v.work_id AS loser_work_id, v.author_sequence AS loser_seq, n.match_key,
+                 coalesce(succ.merge_into_id, v.author_id) AS author_id
+          FROM p JOIN {WORK_AUTHORS_CURATED} v ON v.work_id = p.loser_work_id
+          LEFT JOIN openalex.authors.author_names n ON n.raw_author_name = trim(v.raw_author_name)
+          LEFT JOIN succ ON succ.id = v.author_id
+          WHERE v.author_id IS NOT NULL AND p.winner_work_id IN (SELECT work_id FROM seats)),
+        c AS (
+          SELECT s.work_id, s.author_sequence, s.raw_author_name, s.served_id, s.seat_orcid, n.match_key, n.parse_v27.kind AS name_kind,
+                 sn.match_key AS seat_key, array_sort(collect_set(ls.author_id)) AS ids,
+                 min(ls.loser_work_id) AS loser_work_id, min_by(ls.loser_seq, ls.loser_work_id) AS loser_seq
+          FROM seats s
+          LEFT JOIN openalex.authors.author_names n ON n.raw_author_name = trim(s.raw_author_name)
+          LEFT JOIN openalex.authors.author_names sn ON sn.raw_author_name = trim(s.seat_name)
+          LEFT JOIN ls ON ls.work_id = s.work_id AND ls.match_key = n.match_key
+          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8),
+        d AS (SELECT c.*, CASE WHEN size(ids) = 1 THEN ids[0] END AS author_id FROM c),
+        dup AS (     -- one author on two empty seats of a winner, or already serving another seat of it
+          SELECT work_id, author_id FROM d WHERE author_id IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1
+          UNION
+          SELECT d.work_id, d.author_id FROM d JOIN {WORK_AUTHORS_CURATED} v ON v.work_id = d.work_id AND v.author_id = d.author_id),
+        rm AS (SELECT DISTINCT work_id, author_id FROM openalex.works.work_author_remove_curations
+               WHERE work_id IN (SELECT work_id FROM seats)),
+        cr AS (SELECT DISTINCT work_id, author_id FROM ({removed}) WHERE work_id IN (SELECT work_id FROM seats)),
+        gone AS (SELECT DISTINCT author_id FROM openalex.authors.deleted_authors),
+        oc AS (      -- the seat prints an ORCID and the profile holds a different one (a namesake copied from the loser, #2121)
+          SELECT d.work_id, d.author_sequence FROM d JOIN openalex.authors.openalex_authors a ON a.id = d.author_id
+          WHERE nullif(d.seat_orcid, '') IS NOT NULL
+            AND nullif(regexp_extract(lower(a.orcid), {ORCID_RE}, 1), '') IS NOT NULL
+            AND regexp_extract(lower(a.orcid), {ORCID_RE}, 1) <> d.seat_orcid
+            AND NOT array_contains(transform(coalesce(a.observed_orcids, array()), o -> regexp_extract(lower(o), {ORCID_RE}, 1)), d.seat_orcid)),
+        nm AS (      -- every token of the shorter name is in the longer one, or an initial of it; under 2 Latin tokens: no check
+          SELECT d.work_id, d.author_sequence, a.display_name AS profile_name,
+                 {toks('d.raw_author_name')} AS ta, {toks("split_part(a.display_name, ';', 1)")} AS tb
+          FROM d JOIN openalex.authors.authors a ON a.id = d.author_id)
+        SELECT d.work_id, d.author_sequence, d.raw_author_name, d.author_id, d.ids, d.loser_work_id, d.loser_seq, nm.profile_name,
+          CASE WHEN d.served_id IS NOT NULL THEN 'claim_serves'
+               WHEN d.match_key IS NULL THEN 'unparsed_name'
+               WHEN NOT (d.seat_key <=> d.match_key) THEN 'seat_out_of_sync'
+               WHEN size(d.ids) = 0 THEN 'no_match'
+               WHEN size(d.ids) > 1 THEN 'conflict'
+               WHEN NOT (d.name_kind <=> 'person') THEN 'not_a_person'
+               WHEN dup.author_id IS NOT NULL THEN 'author_twice'
+               WHEN rm.author_id IS NOT NULL THEN 'removed_by_user'
+               WHEN cr.author_id IS NOT NULL THEN 'cleanup_removed'
+               WHEN nm.work_id IS NULL OR gone.author_id IS NOT NULL THEN 'profile_gone'
+               WHEN oc.work_id IS NOT NULL THEN 'orcid_conflict'
+               WHEN NOT (size(nm.ta) < 2 OR size(nm.tb) < 2 OR forall(CASE WHEN size(nm.ta) <= size(nm.tb) THEN nm.ta ELSE nm.tb END,
+                     x -> exists(CASE WHEN size(nm.ta) <= size(nm.tb) THEN nm.tb ELSE nm.ta END,
+                       y -> y = x OR (length(y) = 1 AND y = substr(x, 1, 1)) OR (length(x) = 1 AND x = substr(y, 1, 1))))) THEN 'name_conflict'
+               ELSE 'carry' END AS status,
+          current_timestamp() AS planned_at
+        FROM d
+        LEFT JOIN dup ON dup.work_id = d.work_id AND dup.author_id = d.author_id
+        LEFT JOIN rm ON rm.work_id = d.work_id AND rm.author_id = d.author_id
+        LEFT JOIN cr ON cr.work_id = d.work_id AND cr.author_id = d.author_id
+        LEFT JOIN gone ON gone.author_id = d.author_id
+        LEFT JOIN oc ON oc.work_id = d.work_id AND oc.author_sequence = d.author_sequence
+        LEFT JOIN nm ON nm.work_id = d.work_id AND nm.author_sequence = d.author_sequence""")
+    note(author_carry_table=CARRY,
+         author_carry_plan=rows(f"SELECT status, COUNT(*) AS seats, COUNT(DISTINCT work_id) AS works FROM {CARRY} GROUP BY 1 ORDER BY 2 DESC"))
+
+
+def carry_authors_write():
+    """oxjob #2121: fill the CARRY seats whose status is 'carry' and that are still empty, auditing each into CARRY_AUDIT
+    first (a re-run reuses that audit). work_authors.updated_at is not touched (it is UpdateWorkAuthors' and MatchAuthors' watermark)."""
+    # a re-run after a failure reuses the audit it froze (the MERGE fills only seats still empty, so it is idempotent)
+    if spark.catalog.tableExists(CARRY_AUDIT):
+        note(author_carry_audit_reused=CARRY_AUDIT)
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {CARRY_AUDIT} AS
+                  SELECT w.work_id, w.author_sequence, w.author_id AS old_author_id, c.author_id AS new_author_id, w.updated_at,
+                         c.loser_work_id, current_timestamp() AS applied_at
+                  FROM {WORK_AUTHORS} w JOIN {CARRY} c ON c.work_id = w.work_id AND c.author_sequence = w.author_sequence
+                  WHERE c.status = 'carry' AND w.author_id IS NULL""")
+    filled = spark.sql(f"""MERGE INTO {WORK_AUTHORS} t USING {CARRY_AUDIT} s
+                           ON t.work_id = s.work_id AND t.author_sequence = s.author_sequence
+                           WHEN MATCHED AND t.author_id IS NULL THEN UPDATE SET t.author_id = s.new_author_id""").collect()[0].num_updated_rows
+    note(author_carry_audit=CARRY_AUDIT, author_seats_filled=filled,
+         author_works_filled=one(f"SELECT COUNT(DISTINCT work_id) AS n FROM {CARRY_AUDIT}")["n"])
+    return filled
+
 # COMMAND ----------
 
 if MODE == "stage":
@@ -1346,6 +1487,9 @@ if MODE in ("dry_run", "execute"):
                       FROM {TARGET} t LEFT JOIN {WORKS} wl ON wl.id = t.loser_work_id LEFT JOIN {WORKS} ww ON ww.id = t.winner_work_id
                       WHERE {wave_pred()} ORDER BY RAND(1) LIMIT 10"""):
         print("  ", r)
+    if MODE == "dry_run" and CARRY_AUTHORS:
+        # oxjob #2121: the author seats execute would carry from the losers to the winners (writes only CARRY)
+        carry_authors_plan(f"SELECT t.loser_work_id, t.winner_work_id FROM {TARGET} t WHERE {wave_pred()}")
 
 # COMMAND ----------
 
@@ -1425,7 +1569,25 @@ if MODE == "execute":
     note(executed_seconds=int(time.time() - t0), audit=AUDIT, audited_pins=n["pins"], audited_map_rows=n["map_rows"],
          pins_deleted=pins, map_rows_deleted=maprows)
     assert pins == expected_pins, f"pins deleted {pins} != matching audited pins {expected_pins}"
+    if CARRY_AUTHORS:
+        # oxjob #2121: the winners' empty seats take their losers' authors now, while every loser's profile is still live
+        carry_authors_plan(f"SELECT t.loser_work_id, t.winner_work_id FROM {TARGET} t WHERE t.wave = {WAVE} AND t.executed_at IS NOT NULL")
+        carry_authors_write()
     print_waves(TARGET)
+
+# COMMAND ----------
+
+if MODE == "carry_authors":
+    # oxjob #2121: the execute-time author carry, for a wave executed without it (see the header)
+    if not spark.catalog.tableExists(AUDIT):
+        raise Exception(f"{AUDIT} does not exist: wave {WAVE} was not executed")
+    active = end2end_active()
+    if active:
+        raise Exception(f"Walden End 2 End is running (runs {active}); wait for it to finish")
+    carry_authors_plan(f"SELECT t.loser_work_id, t.winner_work_id FROM {TARGET} t WHERE t.wave = {WAVE} AND t.executed_at IS NOT NULL")
+    if not CONFIRM:
+        dbutils.notebook.exit(json.dumps({**SUMMARY, "result": "dry run only: pass confirm=yes to fill the seats"}, default=str))
+    carry_authors_write()
 
 # COMMAND ----------
 
