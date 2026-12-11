@@ -9,12 +9,13 @@ resources:
       # `_release` tables and `trial_release`, which the End 2 End's works join and the snapshot read, so a failed night
       # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:17 UTC start (an odd minute,
       # as ISRCTN asks of harvesters), 3 h timeout.
-      # PAUSED until two green hand-run nights; pause_status below is what every bundle deploy applies (a UI unpause
-      # is undone by the next push).
+      # UNPAUSED 11 Dec 2026 after the first green hand run; the two green nights before launch are scheduled runs
+      # (Fri and Sat CT). pause_status below is what every bundle deploy applies (a UI change is undone by the next
+      # push); to stop the nightly, set it to PAUSED and push main.
       schedule:
         quartz_cron_expression: 0 17 23 * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       timeout_seconds: 10800
       queue:
