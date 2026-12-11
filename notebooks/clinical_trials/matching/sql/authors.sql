@@ -12,7 +12,8 @@
 --
 -- People: a printed name cleaned of degrees and titles. ClinicalTrials.gov prints "First M Last, MD, PhD" (dots, stray
 -- commas: "Glenn Jaffe,, MD"); a few print "Last, First" (read so only when the part before the comma is one word, or
--- particles and one word: "van der Berg, Jan"). Leading titles (Dr, Prof) are dropped. An all-capitals word after a
+-- particles and one word: "van der Berg, Jan", and the part after it reads as a given name: "Jonny, Sp.PD-KGH" has
+-- none). Leading titles (Dr, Prof) are dropped. An all-capitals word after a
 -- comma counts as a credential (FRCPC) unless the whole name is in capitals ("SMITH, JOHN"). Organisations and roles
 -- printed as officials are skipped.
 CREATE OR REPLACE TABLE __P__people CLUSTER BY (registration_number) AS
@@ -39,7 +40,9 @@ n AS (
 ),
 lf AS (
   SELECT n.*, size(name_rest) >= 1 AND (size(split(trim(p0), ' +')) = 1
-    OR p0 RLIKE '(?i)^((van|von|de|del|della|der|den|la|le|da|di|dos|das|du|st|ter|ten|el|al|bin|ibn) +)+[^ ]+$') AS last_first
+    OR p0 RLIKE '(?i)^((van|von|de|del|della|der|den|la|le|da|di|dos|das|du|st|ter|ten|el|al|bin|ibn) +)+[^ ]+$')
+    AND (get(name_rest, 0) RLIKE '^[\\p{Lu}][\\p{Ll}]+([ -][\\p{Lu}][\\p{Ll}]*)*( [\\p{Lu}])?$'   -- "David", "Mary Ann", "John A"
+      OR (get(parts, 0) = upper(get(parts, 0)) AND get(name_rest, 0) RLIKE '^[\\p{Lu}]+([ -][\\p{Lu}]+)*$')) AS last_first
   FROM n
 ),
 k AS (
@@ -50,12 +53,12 @@ k AS (
   FROM lf
 )
 SELECT registry, registration_number, position, raw_author_name, role, affiliation, y0,
-  CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END AS given_name, family_name,
-  lower(regexp_replace(concat_ws(' ', CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END,
+  CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END AS given_name, family_name,
+  lower(regexp_replace(concat_ws(' ', CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END,
     family_name), '[^\\p{L}]+', ' ')) AS printed_name,
-  __NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END) AS gt,
+  __NF__name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END) AS gt,
   __NF__name_tokens(family_name) AS ft, __NF__family_keys(family_name) AS fam_keys,
-  get(__NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END), 0) AS given_key,
+  get(__NF__name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END), 0) AS given_key,
   is_org OR raw_author_name RLIKE '__NOT_A_PERSON_RE__' AS not_a_person,
   y0 - 3 AS lo, y0 + 5 AS hi
 FROM k

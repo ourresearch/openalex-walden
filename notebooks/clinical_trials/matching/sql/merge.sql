@@ -6,7 +6,8 @@
 -- All checks run before the first MERGE, so a check that fails leaves every served table as it was. The MERGEs are not
 -- one transaction: a run that dies between them leaves some tables new and some old until the next run (gold runs
 -- after this task succeeds, and a failed run writes no run-log row, so the next nightly covers its registrations).
---   keys    (always) a served table holding a null or repeated key
+--   keys    (always) a served table holding a null or repeated key; a registration id twice in the run; an upstream table
+--           (institutions, matcher answers, authors, work authors, awards, funders) under half its usual size
 --   shrink  served objects would fall under 90% of what is served now (full runs: all; incremental runs: the
 --           registrations in scope, when at least 500 are served there): an input went missing
 --   churn   (full runs) more than max_change of the served rows would be added, removed or changed
@@ -15,15 +16,15 @@ WITH s AS (
   SELECT 'institutions' AS t,
     (SELECT count(*) - count(DISTINCT registry, registration_number, role, position) FROM __P__serve_institutions) AS bad_keys,
     (SELECT count_if(institution IS NOT NULL) FROM __P__serve_institutions) AS m_new,
-    (SELECT count_if(institution IS NOT NULL) FROM __OUT__institutions x WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)) AS m_now,
+    (SELECT count_if(institution IS NOT NULL) FROM __OUT__institutions x WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)) AS m_now,
     (SELECT count(*) FROM __OUT__institutions) AS n_now,
     (SELECT count(*) FROM __P__serve_institutions s FULL OUTER JOIN __OUT__institutions t ON t.registry = s.registry AND t.registration_number = s.registration_number AND t.role = s.role AND t.position = s.position
      WHERE s.row_hash IS NULL OR t.row_hash IS NULL OR s.row_hash <> t.row_hash) AS n_changed
 UNION ALL
   SELECT 'authorships' AS t,
     (SELECT count(*) - count(DISTINCT registry, registration_number, position) FROM __P__serve_authorships) AS bad_keys,
-    (SELECT count_if(author IS NOT NULL OR size(institutions) > 0) FROM __P__serve_authorships) AS m_new,
-    (SELECT count_if(author IS NOT NULL OR size(institutions) > 0) FROM __OUT__authorships x WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)) AS m_now,
+    (SELECT count_if(author IS NOT NULL) FROM __P__serve_authorships) AS m_new,
+    (SELECT count_if(author IS NOT NULL) FROM __OUT__authorships x WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)) AS m_now,
     (SELECT count(*) FROM __OUT__authorships) AS n_now,
     (SELECT count(*) FROM __P__serve_authorships s FULL OUTER JOIN __OUT__authorships t ON t.registry = s.registry AND t.registration_number = s.registration_number AND t.position = s.position
      WHERE s.row_hash IS NULL OR t.row_hash IS NULL OR s.row_hash <> t.row_hash) AS n_changed
@@ -31,7 +32,7 @@ UNION ALL
   SELECT 'awards' AS t,
     (SELECT count(*) - count(DISTINCT registry, registration_number) FROM __P__serve_awards) AS bad_keys,
     (SELECT count_if(size(awards) > 0) FROM __P__serve_awards) AS m_new,
-    (SELECT count_if(size(awards) > 0) FROM __OUT__awards x WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)) AS m_now,
+    (SELECT count_if(size(awards) > 0) FROM __OUT__awards x WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)) AS m_now,
     (SELECT count(*) FROM __OUT__awards) AS n_now,
     (SELECT count(*) FROM __P__serve_awards s FULL OUTER JOIN __OUT__awards t ON t.registry = s.registry AND t.registration_number = s.registration_number
      WHERE s.row_hash IS NULL OR t.row_hash IS NULL OR s.row_hash <> t.row_hash) AS n_changed
@@ -39,7 +40,7 @@ UNION ALL
   SELECT 'funders' AS t,
     (SELECT count(*) - count(DISTINCT registry, registration_number) FROM __P__serve_funders) AS bad_keys,
     (SELECT count_if(size(funders) > 0) FROM __P__serve_funders) AS m_new,
-    (SELECT count_if(size(funders) > 0) FROM __OUT__funders x WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)) AS m_now,
+    (SELECT count_if(size(funders) > 0) FROM __OUT__funders x WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)) AS m_now,
     (SELECT count(*) FROM __OUT__funders) AS n_now,
     (SELECT count(*) FROM __P__serve_funders s FULL OUTER JOIN __OUT__funders t ON t.registry = s.registry AND t.registration_number = s.registration_number
      WHERE s.row_hash IS NULL OR t.row_hash IS NULL OR s.row_hash <> t.row_hash) AS n_changed
@@ -51,15 +52,42 @@ UNION ALL
     (SELECT count(*) FROM __OUT__matches) AS n_now,
     (SELECT count(*) FROM __P__serve_matches s FULL OUTER JOIN __OUT__matches t ON t.match_key = s.match_key
      WHERE s.row_hash IS NULL OR t.row_hash IS NULL OR s.row_hash <> t.row_hash) AS n_changed
+UNION ALL
+  SELECT 'affiliations' AS t, CAST(0 AS BIGINT) AS bad_keys,
+    (SELECT count_if(size(institutions) > 0) FROM __P__serve_authorships) AS m_new,
+    (SELECT count_if(size(institutions) > 0) FROM __OUT__authorships x WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)) AS m_now,
+    CAST(0 AS BIGINT) AS n_now, CAST(0 AS BIGINT) AS n_changed
+UNION ALL
+  SELECT 'regs' AS t, (SELECT count(*) - count(DISTINCT registration_id) FROM __P__regs) AS bad_keys,
+    CAST(0 AS BIGINT) AS m_new, CAST(0 AS BIGINT) AS m_now, CAST(0 AS BIGINT) AS n_now, CAST(0 AS BIGINT) AS n_changed
 ),
+up AS (
+  SELECT 'openalex.institutions.institutions_api' AS t, (SELECT count(*) FROM openalex.institutions.institutions_api) AS n, 75000 AS floor
+UNION ALL
+  SELECT 'openalex.institutions.raw_affiliation_strings_institutions_mv' AS t, (SELECT count(*) FROM openalex.institutions.raw_affiliation_strings_institutions_mv) AS n, 130000000 AS floor
+UNION ALL
+  SELECT 'openalex.authors.openalex_authors' AS t, (SELECT count(*) FROM openalex.authors.openalex_authors) AS n, 50000000 AS floor
+UNION ALL
+  SELECT 'openalex.authors.authors_api' AS t, (SELECT count(*) FROM openalex.authors.authors_api) AS n, 50000000 AS floor
+UNION ALL
+  SELECT 'openalex.works.work_authors' AS t, (SELECT count(*) FROM openalex.works.work_authors) AS n, 700000000 AS floor
+UNION ALL
+  SELECT 'openalex.awards.awards_api' AS t, (SELECT count(*) FROM openalex.awards.awards_api) AS n, 7000000 AS floor
+UNION ALL
+  SELECT 'openalex.funders.funders_api' AS t, (SELECT count(*) FROM openalex.funders.funders_api) AS n, 20000 AS floor
+UNION ALL
+  SELECT 'openalex.funders.funders' AS t, (SELECT count(*) FROM openalex.funders.funders) AS n, 20000 AS floor
+),
+us AS (SELECT to_json(collect_list(t)) AS upstream_short, count(*) AS n_short FROM up WHERE n < floor),
 v AS (
-  SELECT s.*, bad_keys > 0 AS keys_bad,
+  SELECT s.*, us.upstream_short, bad_keys > 0 OR (s.t = 'regs' AND us.n_short > 0) AS keys_bad,
     __MAXCHG__ < 1 AND m_now >= CASE WHEN __INCREMENTAL__ THEN 500 ELSE 1 END AND m_new < 0.9 * m_now AS shrinks,
     __MAXCHG__ < 1 AND NOT __INCREMENTAL__ AND n_now > 0 AND n_changed > __MAXCHG__ * n_now AS churns
-  FROM s
+  FROM s CROSS JOIN us
 )
 SELECT CASE WHEN max(keys_bad OR shrinks OR churns) THEN raise_error(concat('trials matching tripwire: ',
     to_json(collect_list(CASE WHEN keys_bad OR shrinks OR churns THEN named_struct('table', t, 'bad_keys', bad_keys,
+      'upstream_short', upstream_short,
       'shrinks', shrinks, 'churns', churns, 'matched_new', m_new, 'matched_now', m_now, 'rows_now', n_now,
       'changed', n_changed) END)))) END AS tripped,
   to_json(collect_list(named_struct('table', t, 'matched_new', m_new, 'matched_now', m_now, 'rows_now', n_now,
@@ -72,7 +100,7 @@ USING (
   UNION ALL
   SELECT x.registry, x.registration_number, x.role, x.position, x.raw_institution_name, x.city, x.country_code, x.institution, x.status, x.method, x.row_hash, x.run_date, x.match_key, true AS _delete FROM __OUT__institutions x
   LEFT ANTI JOIN __P__serve_institutions s ON x.registry = s.registry AND x.registration_number = s.registration_number AND x.role = s.role AND x.position = s.position
-  WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)
+  WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)
 ) s
 ON t.registry = s.registry AND t.registration_number = s.registration_number AND t.role = s.role AND t.position = s.position
 WHEN MATCHED AND s._delete THEN DELETE
@@ -85,7 +113,7 @@ USING (
   UNION ALL
   SELECT x.registry, x.registration_number, x.position, x.raw_author_name, x.author, x.institutions, x.countries, x.affiliations, x.status, x.affiliation_status, x.method, x.row_hash, x.run_date, x.match_key, true AS _delete FROM __OUT__authorships x
   LEFT ANTI JOIN __P__serve_authorships s ON x.registry = s.registry AND x.registration_number = s.registration_number AND x.position = s.position
-  WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)
+  WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)
 ) s
 ON t.registry = s.registry AND t.registration_number = s.registration_number AND t.position = s.position
 WHEN MATCHED AND s._delete THEN DELETE
@@ -98,7 +126,7 @@ USING (
   UNION ALL
   SELECT x.registry, x.registration_number, x.awards, x.grant_ids_listed, x.grant_ids_matched, x.row_hash, x.run_date, true AS _delete FROM __OUT__awards x
   LEFT ANTI JOIN __P__serve_awards s ON x.registry = s.registry AND x.registration_number = s.registration_number
-  WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)
+  WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)
 ) s
 ON t.registry = s.registry AND t.registration_number = s.registration_number
 WHEN MATCHED AND s._delete THEN DELETE
@@ -111,7 +139,7 @@ USING (
   UNION ALL
   SELECT x.registry, x.registration_number, x.funders, x.row_hash, x.run_date, true AS _delete FROM __OUT__funders x
   LEFT ANTI JOIN __P__serve_funders s ON x.registry = s.registry AND x.registration_number = s.registration_number
-  WHERE NOT __INCREMENTAL__ OR EXISTS (SELECT 1 FROM __P__regs r WHERE r.registry = x.registry AND r.registration_number = x.registration_number)
+  WHERE NOT __INCREMENTAL__ OR (x.registry, x.registration_number) IN (SELECT registry, registration_number FROM __P__regs)
 ) s
 ON t.registry = s.registry AND t.registration_number = s.registration_number
 WHEN MATCHED AND s._delete THEN DELETE
