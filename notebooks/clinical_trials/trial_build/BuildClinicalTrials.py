@@ -17,7 +17,7 @@ import sys
 dbutils.widgets.text("schema", "openalex.clinical_trials", "target schema")
 dbutils.widgets.text("table_prefix", "", "'' in prod; dev_ for a test")
 dbutils.widgets.text("stages", "silver,ids,gold", "comma-separated: silver,ids,gold")
-dbutils.widgets.text("bootstrap_registry", "", "ids: the registry whose first mint this run is (refused once it has trials)")
+dbutils.widgets.text("bootstrap_registry", "", "ids: the registry whose first mint this run is (refused once a run that attached it has succeeded)")
 dbutils.widgets.text("bootstrap_max", "0", "ids: that registry's new-trial fuse for its first mint")
 dbutils.widgets.text("steps_done", "day-one,build", "gold: the fills steps that have run over every record")
 dbutils.widgets.text("serve_also", "", "dev only: registries served in this run beyond sources.csv (refused in prod)")
