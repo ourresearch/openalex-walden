@@ -398,3 +398,4 @@ capes_dri,455,F4320321091,s3://openalex-ingest/awards/capes_dri/capes_dri_grants
 jiangxi_nsf,465,F4320322665,s3://openalex-ingest/awards/jiangxi_nsf/jiangxi_nsf_projects.parquet,frozen,98
 liaoning_nsf,471,F4320323086,s3://openalex-ingest/awards/liaoning_nsf/liaoning_nsf_projects.parquet,frozen,98
 nssfc,475,F4320335869,s3://openalex-ingest/awards/nssfc/nssfc_projects.parquet,frozen,98
+aei_finder,99,F4320335598,s3://openalex-ingest/awards/aei_finder/,monthly,98

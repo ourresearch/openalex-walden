@@ -33,6 +33,7 @@ rwjf_grants_explorer,mixed,,,yes,RWJF: health policy and leadership programmes; 
 mitacs_projects,true,funder_default,1,no,research funder feed: Mitacs
 usaspending_cdc,mixed,,,no,CDC assistance: a few research programmes inside prevention and emergency programmes (#1518 E: 8% research in sample)
 bdns_aei,true,funder_default,1,no,research funder feed: Agencia Estatal de Investigación
+aei_finder,true,funder_default,1,no,research funder feed: Agencia Estatal de Investigación
 nhmrc,true,funder_default,1,no,research funder feed: National Health and Medical Research Council
 humboldt,true,funder_default,1,yes,research funder feed: Alexander von Humboldt-Stiftung
 trdizin_tubitak_projects,true,funder_default,1,no,research funder feed: Türkiye Bilimsel ve Teknolojik Araştırma Kurumu

@@ -1127,6 +1127,7 @@ zwe,*,ZW,high,organisation,ISO 3166-1 alpha-3
 *,bcrf_researchers,,high,organisation,12 countries recorded on 210 awards
 *,bd2,,medium,assumed_domestic,one constant (US) on 18 awards; no organisation abroad seen next to it
 *,bdns_aei,,medium,assumed_domestic,one constant (ES) on 28835 awards; no organisation abroad seen next to it
+*,aei_finder,,high,organisation,ES written by the mapping only when AEI's finder gives a Spanish region (CC.AA.) for the beneficiary; none for EXTRANJERO
 *,beijing_bmstc,,medium,assumed_domestic,one constant (CN) on 641 awards; no organisation abroad seen next to it
 *,beijing_nsf,,medium,assumed_domestic,one constant (CN) on 3393 awards; no organisation abroad seen next to it
 *,belspo_fris,,medium,assumed_domestic,one constant (BE) on 727 awards; no organisation abroad seen next to it

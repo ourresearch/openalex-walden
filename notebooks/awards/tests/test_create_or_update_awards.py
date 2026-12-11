@@ -236,7 +236,8 @@ SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet'
                 's3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet': 3,   # Foerderkatalog BMBF, BMWE, BMV
                 's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1,   # NHMRC's 1993-2016 file
                 's3://openalex-ingest/awards/dod/dod_fy_extension_2017_2019_2025.parquet': 1,   # DOD's FY extension
-                's3://openalex-ingest/awards/nih/nih_abstracts.parquet': 1}        # nih_exporter: ExPORTER's project abstracts (#2427)
+                's3://openalex-ingest/awards/nih/nih_abstracts.parquet': 1,        # nih_exporter: ExPORTER's project abstracts (#2427)
+                's3://openalex-ingest/awards/aei/aei_grants.parquet': 1}   # aei_finder: bdns_aei's object, its BDNS hold (#3301)
 # a side object (read besides a row's own object) -> how many mappings read it
 
 
