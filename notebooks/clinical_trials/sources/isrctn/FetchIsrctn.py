@@ -38,8 +38,7 @@ dbutils.widgets.dropdown("mode", "full", ["full", "incremental"], "full (schedul
 dbutils.widgets.text("since", "", "incremental only: records edited since YYYY-MM-DD")
 dbutils.widgets.text("prefix", "s3://openalex-ingest/clinical-trials/isrctn/", "output prefix")
 dbutils.widgets.text("per_file", "2000", "records per parquet file")
-dbutils.widgets.text("emails_table", "openalex_restricted.author_emails.clinical_trial_contact_emails",
-                     "internal table for contacts' emails; empty = don't keep them")
+dbutils.widgets.text("emails_table", ce.TABLE, "internal table for contacts' emails; empty = don't keep them")
 MODE = dbutils.widgets.get("mode")
 SINCE = dbutils.widgets.get("since").strip()
 PREFIX = dbutils.widgets.get("prefix").rstrip("/") + "/"
@@ -78,7 +77,7 @@ print(f"mode {mode}, since {since}, expected {expected} records, into {out_dir}"
 # COMMAND ----------
 
 files, buf, n, newest = [], [], 0, None
-emails, emails_done = {}, [0, 0]   # {registration number: rows} of the file being filled
+emails = {}   # {registration number: rows}: ~29K records' addresses, a few MB, written once after the harvest
 
 
 def flush():
@@ -90,17 +89,12 @@ def flush():
     dbutils.fs.cp(path, out_dir + name)   # written whole, then copied: no reader sees a partial file
     os.remove(path)
     files.append(name)
-    k, a = ce.write(spark, EMAILS, "isrctn", emails, buf[-1]["fetched_at"], run_id)
-    emails_done[0] += k
-    emails_done[1] += a
-    print(f"{name}: {len(buf)} records | {n} so far of ~{expected} | contact emails: {a} addresses for {k} records")
+    print(f"{name}: {len(buf)} records | {n} so far of ~{expected}")
     buf.clear()
-    emails.clear()
 
 
 try:
-    for row in h.harvest(run_id, since=since):
-        emails[row["registration_number"]] = row.pop("contact_emails")   # never into the landing file
+    for row in h.harvest(run_id, since=since, before_clean=lambda tr: emails.update([ce.isrctn(tr)]) if EMAILS else None):
         buf.append(row)
         n += 1
         lu = row["registry_last_updated"]
@@ -130,6 +124,6 @@ manifest = {"registry": "isrctn", "run_id": run_id, "mode": mode, "since": since
             "finished_at": dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "source_timestamp": newest.isoformat() + "Z" if newest else None,
             "dropped_unknown_paths": dict(h.DROPPED_UNKNOWN),   # new ISRCTN fields kept out until reviewed
-            "contact_emails": {"records": emails_done[0], "addresses": emails_done[1]}}
+            "contact_emails": ce.write(spark, EMAILS, "isrctn", emails, started, run_id)}
 dbutils.fs.put(out_dir + "_MANIFEST.json", json.dumps(manifest, indent=1), overwrite=False)
 print(json.dumps(manifest, indent=1))

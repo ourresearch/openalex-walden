@@ -89,11 +89,11 @@ def test_contact_emails_read_before_the_strip_and_never_landed():
         {"name": "Two  Addresses", "role": "CONTACT", "email": "One@Uni.example.org; two@uni.example.org"})
     got = [(r["kind"], r["role"], r["person_name"], r["email"], r["facility"], r["city"]) for r in ce.ctgov(study)]
     assert got == [("central_contact", "CONTACT", "Ann Contact", "a@x.org", None, None),
-                   ("central_contact", "CONTACT", "Two Addresses", "one@uni.example.org", None, None),
-                   ("central_contact", "CONTACT", "Two Addresses", "two@uni.example.org", None, None),
+                   ("central_contact", "CONTACT", "Two  Addresses", "one@uni.example.org", None, None),   # as printed
+                   ("central_contact", "CONTACT", "Two  Addresses", "two@uni.example.org", None, None),
                    ("site_contact", "CONTACT", "Site Desk", "d@x.org", "Site A", "Lyon"),
                    ("site_contact", "PRINCIPAL_INVESTIGATOR", "Dr Site PI", "p@x.org", "Site A", "Lyon"),
                    ("results_contact", None, "Director", "r@x.org", "Co", None)]
     row = cf.bronze_row(study, datetime(2026, 12, 10, tzinfo=timezone.utc), "run1", "s3://x/page-00001.parquet")
     assert "@" not in row["raw"] and set(row) == {n for n, _ in landing.BRONZE_COLUMNS}
-    assert ce.write(None, "", "nct", {"NCT00000001": got}, None, "run1") == (0, 0)   # no table: nothing kept
+    assert ce.write(None, "", "nct", {"NCT00000001": got}, None, "run1") == {"records": 0, "addresses": 0}   # no table

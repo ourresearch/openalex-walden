@@ -1,5 +1,6 @@
 """Offline tests for the ISRCTN harvester and parser (oxjob #3265), on a synthetic record."""
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -7,7 +8,11 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "registry_pairs"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "ingest", "lib"))
+import contact_emails as ce  # noqa: E402
 import isrctn_harvest as h  # noqa: E402
 import parse_isrctn as p  # noqa: E402
 
@@ -119,16 +124,32 @@ def test_harvest_row():
     assert "a@b.c" not in row["raw"] and len(row["content_hash"]) == 64
 
 
-def test_harvest_row_contact_emails_public_only():
+def test_contact_emails_public_only_and_never_in_the_row():
     raw = RAW.replace("<email>a@b.c</email>", "<email>Ada.L@uni.example.org; ada2@uni.example.org</email>").replace(
         "<privacy>Protected</privacy>",
         "<contactDetails><email>hidden@uni.example.org</email></contactDetails><privacy>Protected</privacy>")
-    row = h.row(ET.fromstring(raw), "cc0", dt.datetime(2026, 12, 10), "run1")
-    got = [(e["kind"], e["person_name"], e["email"], e["role"], e["city"]) for e in row["contact_emails"]]
-    assert got == [("contact", "Ada Lovelace", "ada.l@uni.example.org", "Principal investigator, Scientific", "Oxford"),
-                   ("contact", "Ada Lovelace", "ada2@uni.example.org", "Principal investigator, Scientific", "Oxford")]
-    assert "example.org" not in row["raw"]   # the record keeps none: the writer pops them before landing
+    full = ET.fromstring(raw)
+    num, rows = ce.isrctn(full)
+    assert num == "ISRCTN12345678"
+    assert [(e["kind"], e["person_name"], e["email"], e["role"], e["city"]) for e in rows] == [
+        ("contact", "Ada Lovelace", "ada.l@uni.example.org", "Principal investigator, Scientific", "Oxford"),
+        ("contact", "Ada Lovelace", "ada2@uni.example.org", "Principal investigator, Scientific", "Oxford")]
+    row = h.row(full, "cc0", dt.datetime(2026, 12, 10), "run1")
+    assert "example.org" not in row["raw"] and "contact_emails" not in row
     assert p.render(row["raw"], today=TODAY)["investigators"][0]["raw_author_name"] == "Ada Lovelace"   # the join
+
+
+def test_render_has_every_contract_field():
+    schema = json.load(open(os.path.join(HERE, "..", "..", "..", "trial_build", "contract", "schema.json")))
+    r = p.render(RAW, today=TODAY)
+    assert set(r) == set(schema["properties"])
+    assert set(r["primary_registration"]) == set(schema["properties"]["primary_registration"]["properties"])
+
+
+def test_pair_card_names_phases_as_before():
+    import pair_judge
+    card = pair_judge.isrctn_card(RAW)
+    assert "phases: Phase 2; Phase 3" in card   # the v1 names, so cached verdicts' cards don't change
 
 
 def test_clean_attributes_and_unknown_fields():

@@ -5,10 +5,12 @@ to bronze, silver, gold, the index, the snapshot or the API (clinical-trials SCH
 each record before they strip its contact details; phone numbers and postal addresses are never read. One row per
 (trial, kind, person, place, address). A fetched record's rows replace the rows it had, so an address the registry
 removed goes too. Addresses on the delete list (`seat_emails_suppress`, sha256 of the lowercased address) are never
-written. Logs print counts only, never an address. Stdlib only, except `write`, which runs on Spark.
+written; #3157's suppress_add.py purges a newly listed address from this table too. Logs print counts only, never an
+address. Stdlib only, except `write`, which runs on Spark.
 """
 import re
 
+# The same address test as authors/SeatEmailsJats.py's email_re (a TLD of letters, so "x@2.16.840" OIDs stay out)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 TABLE = "openalex_restricted.author_emails.clinical_trial_contact_emails"
 SUPPRESS = "openalex_restricted.author_emails.seat_emails_suppress"
@@ -22,47 +24,68 @@ DDL = """CREATE TABLE IF NOT EXISTS {t} (
   email STRING NOT NULL COMMENT 'lowercased', fetched_at TIMESTAMP NOT NULL, fetch_run_id STRING NOT NULL)
 CLUSTER BY (registry, registration_number)
 COMMENT 'oxjob #3257: email addresses of trial contacts, for author matching (#3260). Internal only: never served or synced.'"""
+_created = set()
 
 
-def rows(kind, contact, name_key="name", facility=None, city=None, country=None):
-    """One row per address in a contact's email field (some hold two)."""
-    name = " ".join((contact.get(name_key) or "").split()) or None
-    return [dict(kind=kind, role=contact.get("role"), person_name=name, facility=facility, city=city, country=country,
-                 email=e.lower()) for e in EMAIL.findall(contact.get("email") or "")]
+def _rows(kind, role, name, email_field, facility=None, city=None, country=None):
+    """One row per address in a contact's email field (some hold two); the name stripped, else as printed."""
+    name = (name or "").strip() or None
+    return [dict(kind=kind, role=role, person_name=name, facility=facility, city=city, country=country, email=e.lower())
+            for e in EMAIL.findall(email_field or "")]
 
 
-def dedupe(xs):
-    seen, out = set(), []
-    for x in xs:
-        k = tuple(x[f] for f in FIELDS)
-        if k not in seen:
-            seen.add(k)
-            out.append(x)
-    return out
+def _dedupe(xs):
+    seen = set()
+    return [x for x in xs if not (tuple(x[f] for f in FIELDS) in seen or seen.add(tuple(x[f] for f in FIELDS)))]
 
 
 def ctgov(study):
     """A ClinicalTrials.gov study's contact addresses: central contacts, site contacts (with their site) and the
-    results point of contact. Officials carry no address in the API. Read before strip_contacts mutates the study."""
+    results point of contact, the paths ctgov_fetch.strip_contacts empties. Officials carry no address in the API.
+    Read before strip_contacts mutates the study."""
     cl = (study.get("protocolSection") or {}).get("contactsLocationsModule") or {}
-    out = [r for c in cl.get("centralContacts") or [] for r in rows("central_contact", c)]
+    out = [r for c in cl.get("centralContacts") or [] for r in _rows("central_contact", c.get("role"), c.get("name"), c.get("email"))]
     for loc in cl.get("locations") or []:
         for c in loc.get("contacts") or []:
-            out += rows("site_contact", c, facility=loc.get("facility"), city=loc.get("city"), country=loc.get("country"))
+            out += _rows("site_contact", c.get("role"), c.get("name"), c.get("email"),
+                         loc.get("facility"), loc.get("city"), loc.get("country"))
     poc = ((study.get("resultsSection") or {}).get("moreInfoModule") or {}).get("pointOfContact")
     if poc:  # its "title" is a person's name or a job title
-        out += rows("results_contact", poc, name_key="title", facility=poc.get("organization"))
-    return dedupe(out)
+        out += _rows("results_contact", None, poc.get("title"), poc.get("email"), poc.get("organization"))
+    return _dedupe(out)
 
 
-def write(spark, table, registry, batch, fetched_at, run_id):
+def isrctn(full):
+    """(registration number, rows) for one ISRCTN fullTrial element: its Public contacts' addresses, read before
+    isrctn_harvest.clean removes them. Contacts the trialist asked ISRCTN to keep private are never read. The name is
+    built as parse_isrctn.person_name builds the investigator's."""
+    ns = "{http://www.67bricks.com/isrctn}"
+    num = "ISRCTN" + (full.find(ns + "trial").findtext(ns + "isrctn") or "").strip()
+    out = []
+    for c in full.findall(ns + "contact"):
+        cd = c.find(ns + "contactDetails")
+        if (c.findtext(ns + "privacy") or "").strip() != "Public" or cd is None:
+            continue
+        name = " ".join(x.strip() for x in (c.findtext(ns + "forename"), c.findtext(ns + "surname")) if x and x.strip())
+        types = ", ".join(x.text.strip() for x in c.iter(ns + "contactType") if x.text and x.text.strip()) or None
+        out += _rows("contact", types, name, cd.findtext(ns + "email"), None,
+                     (cd.findtext(ns + "city") or "").strip() or None, (cd.findtext(ns + "country") or "").strip() or None)
+    return num, _dedupe(out)
+
+
+def write(spark, table, registry, batch, fetched_at, run_id, done=None):
     """Replace the rows of every record in `batch` ({registration_number: [rows]}, records with no address included,
-    so their old rows go). Returns (records, rows written)."""
+    so their old rows go); `done` ({"records", "addresses"}) adds the counts. Returns `done`.
+    shortcut: a delete then an insert, two commits; a run that dies between them leaves those records without
+    addresses until their next fetch (a week at most for a full pull)."""
+    done = done if done is not None else {"records": 0, "addresses": 0}
     if not table or not batch:
-        return 0, 0
-    spark.sql(DDL.format(t=table))
-    keys = spark.createDataFrame([(registry, n) for n in batch], "registry string, registration_number string")
-    keys.createOrReplaceTempView("ce_keys")
+        return done
+    if table not in _created:
+        spark.sql(DDL.format(t=table))
+        _created.add(table)
+    spark.createDataFrame([(registry, n) for n in batch], "registry string, registration_number string"
+                          ).createOrReplaceTempView("ce_keys")
     flat = [(registry, n, *[r[f] for f in FIELDS]) for n, rs in batch.items() for r in rs]
     spark.createDataFrame(flat, "registry string, registration_number string, " + ", ".join(f"{f} string" for f in FIELDS)
                           ).createOrReplaceTempView("ce_rows")
@@ -70,4 +93,7 @@ def write(spark, table, registry, batch, fetched_at, run_id):
       ON t.registry = k.registry AND t.registration_number = k.registration_number WHEN MATCHED THEN DELETE""")
     spark.sql(f"""INSERT INTO {table} SELECT r.*, to_timestamp('{fetched_at.isoformat()}'), '{run_id}'
       FROM ce_rows r LEFT ANTI JOIN {SUPPRESS} s ON s.email_sha256 = sha2(lower(trim(r.email)), 256)""")
-    return len(batch), len(flat)
+    done["records"] += len(batch)
+    done["addresses"] += len(flat)
+    print(f"  contact emails: {len(flat)} addresses for {len(batch)} records (internal table)")
+    return done

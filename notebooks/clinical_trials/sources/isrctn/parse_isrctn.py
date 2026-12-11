@@ -341,7 +341,7 @@ def secondary_ids(t, num):
                for s in all_of(t, "externalRefs/secondaryNumbers/secondaryNumber")]
     printed += [(txt(t, "externalRefs/" + f), ty) for f, ty in
                 (("clinicalTrialsGovNumber", "nct"), ("eudraCTNumber", "eudract"), ("irasNumber", "iras"))]
-    out, seen = [], {num.upper()}
+    protocols, others, seen = [], [], {num.upper()}
     for value, ntype in printed:
         value, ntype = (value or "").strip(), (ntype or "").strip()
         if not re.search(r"\d", value) or value.upper() in seen:
@@ -350,23 +350,17 @@ def secondary_ids(t, num):
         # a protocol number: its type says protocol or sponsor, and it is no grant ("Grant Codes: 848002") or registry number
         protocol = bool(PROTOCOL_TYPE.search(ntype)) and not (GRANT_TYPE.search(ntype) or GRANT_TYPE.match(value)
                                                              or registry_ids([(value, ntype)]))
-        out.append((not protocol, value))
-    return [v for _, v in sorted(out, key=lambda x: x[0])]   # stable: ISRCTN's order within each
+        (protocols if protocol else others).append(value)
+    return protocols + others
 
 
-def allocation(design):
-    """'randomized', 'non-randomized' or None: ISRCTN's allocation field, else its secondary study design's words.
-    render() reads study_designs' randomized-or-not from it. "N/A: single arm study" stays None."""
-    if txt(design, "primaryStudyDesign") != "Interventional":
-        return None
+def randomized(design):
+    """Whether an interventional ISRCTN design is randomized: its allocation field, else its secondary study
+    design's words (study_designs). "N/A: single arm study" is not."""
     secondary = (txt(design, "secondaryStudyDesign") or "").lower()
     stated = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
-    if stated.startswith("randomi") or (not stated and re.search(r"\brandomi", secondary)
-                                         and not NON_RANDOMIZED.search(secondary)):
-        return "randomized"
-    if stated.startswith("non-randomi") or (not stated and NON_RANDOMIZED.search(secondary)):
-        return "non-randomized"
-    return None
+    return stated.startswith("randomi") or (not stated and bool(re.search(r"\brandomi", secondary))
+                                             and not NON_RANDOMIZED.search(secondary))
 
 
 def masking(design, scientific_title):
@@ -475,7 +469,7 @@ def render(raw, m=None, today=None):
     sd = []
     primary_design = txt(design, "primaryStudyDesign")
     if primary_design == "Interventional":
-        if allocation(design) == "randomized":
+        if randomized(design):
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
     elif primary_design == "Observational":
@@ -483,7 +477,6 @@ def render(raw, m=None, today=None):
 
     interventions_el = all_of(t, "interventions/intervention")
     phases = sorted({n for i in interventions_el for n in PHASES.get(txt(i, "phase"), [])})
-
 
     reg_date = day((t.find(N + "isrctn").get("dateAssigned")) or t.get("publicIdentifierDateAssigned"))
     sd_ = day(txt(p, "recruitmentStart"))
@@ -506,16 +499,15 @@ def render(raw, m=None, today=None):
     reg_id = f"isrctn:{num}"
     matched = _matcher(m, reg_id)
 
-    def org(s, kind):
+    def org(s, is_lead):
         name = txt(s, "organisation")
         cc = COUNTRY.get(txt(s, "contactDetails/country"))
-        inst = matched("sponsors", kind, name) or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc)
-        return {"institution": inst, "raw_institution_name": name}
-    named = [s for s in sponsors if txt(s, "organisation")]
-    orgs = [org(s, "lead_sponsor" if k == 0 else "collaborator") for k, s in enumerate(named)]
+        inst = (matched("sponsors", "lead_sponsor" if is_lead else "collaborator", name)
+                or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc))
+        return {"institution": inst, "raw_institution_name": name, "is_lead": is_lead}
     # one list, the first-listed sponsor labelled lead (ISRCTN lists sponsors as equals; contract v2)
-    sponsor_list = [dict(o, is_lead=k == 0) for k, o in enumerate(orgs)]
-    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs}, m, reg_id)
+    sponsor_list = [org(s, k == 0) for k, s in enumerate(s_ for s_ in sponsors if txt(s_, "organisation"))]
+    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in sponsor_list}, m, reg_id)
 
     sites = []
     for c in all_of(t, "participants/trialCentres/trialCentre"):
@@ -569,17 +561,10 @@ def render(raw, m=None, today=None):
             alt.append(at)
 
     institutions = {}   # every sponsor's, investigator's and site's institution, once (no roles: contract v2)
-
-    def add_inst(inst):
+    for inst in ([x["institution"] for x in sponsor_list] + [i for inv in investigators for i in inv["institutions"]]
+                 + [x["institution"] for x in sites]):   # last, so a list view capped at 100 drops only site-only ones
         if inst and inst.get("id"):
-            institutions.setdefault(inst["id"], dict(inst))
-    for x in sponsor_list:
-        add_inst(x["institution"])
-    for inv in investigators:
-        for i in inv["institutions"]:
-            add_inst(i)
-    for s in sites:  # last, so a list view that caps institutions at 100 drops only site-only ones
-        add_inst(s["institution"])
+            institutions.setdefault(inst["id"], inst)
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
     rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
