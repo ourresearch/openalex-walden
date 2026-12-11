@@ -1,6 +1,7 @@
 {
   "served": [
-    "results|work|rule:R6_trial_report_type"
+    "results|work|rule:R6_trial_report_type",
+    "results|work|model:jev-q1:M1_names_one_trial"
   ],
   "why": "Pathways served, as 'link_type|held_by|decided_by'. A pathway is listed only after its held-out precision bar passes (oxjob #3259 EXPLORE.md): each addition is its own commit, with the measured precision and interval in the message. A new rule or model question version is a new pathway and is not served until measured."
 }
