@@ -28,10 +28,13 @@ CONTRACT = HERE / "contract_fields.json"
 NAMES = ("prefix", "out", "source", "run_date", "max_change", "types_on", "since_date")
 TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders", "trial_matcher")
 # trial_matcher is not a type but a source: the affiliation matcher's answers to strings it had never seen, asked by this
-# job (institutions.sql). Off, those strings stay unanswered (their bar was measured on stored answers only).
+# job (institutions.sql). Off, those strings stay unanswered. Its own bar (PREREG_bars.md, trial matcher): sites asked as
+# "facility, city, country" pass; sponsor names and affiliations do not, so it serves as trial_matcher:facility_city_country.
 # A type may serve only some of its methods: "sites:facility+facility_city" (the forms a site was matched on),
 # "authorships:linked_paper" (a route among the official's routes). The rest of the type serves nothing.
-METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
+METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))",
+                  # trial_matcher:facility_city_country = its answers count only for strings asked in that form
+                  "trial_matcher": "exists(s.forms, f -> f IN ({}))"}
 
 
 def switches(types_on):

@@ -36,7 +36,7 @@ SELECT * FROM f WHERE length(s) BETWEEN 2 AND 1000
 -- Each distinct string's answer: the stored final answer, else this job's own matcher answer (trial_matcher switch on),
 -- else unanswered.
 CREATE OR REPLACE TABLE __P__string_answers CLUSTER BY (s) AS
-WITH s AS (SELECT DISTINCT s FROM __P__org_forms),
+WITH s AS (SELECT s, collect_set(form) AS forms FROM __P__org_forms GROUP BY s),
 mv AS (SELECT raw_affiliation_string AS s, institution_ids FROM openalex.institutions.raw_affiliation_strings_institutions_mv
        WHERE raw_affiliation_string IN (SELECT s FROM s)),
 own AS (SELECT raw_affiliation_string AS s, max_by(institution_ids, run_at) AS institution_ids FROM __P__matcher_answers GROUP BY 1)
