@@ -57,7 +57,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/matching/RunSql
             base_parameters:
-              sql: functions.sql,publish.sql,merge.sql
+              sql: publish.sql,merge.sql
             source: GIT
           environment_key: Default
       environments:
