@@ -140,8 +140,11 @@
 # MAGIC               initial (`author_names.match_key`) of the winner's BYLINE name at the seat; one candidate author only; not
 # MAGIC               an author already serving the winner, removed there by a user, or taken off it by a profile cleanup run
 # MAGIC               (`CLEANUP_REMOVAL_LOGS`); not when the seat table's name disagrees with the byline or the profile's name
-# MAGIC               contradicts it, or the seat prints an ORCID the profile doesn't hold while it holds another; people only
-# MAGIC               (author_names parse kind); live, undeleted profiles. Writes
+# MAGIC               (API display name) contradicts it, or the seat prints an ORCID the profile doesn't hold while it holds
+# MAGIC               another; people only (author_names parse kind); live, undeleted profiles. A profile with other live works
+# MAGIC               also needs evidence it is this seat's person: none of its institutions missing from a seat that has
+# MAGIC               some, a shared subfield, and on papers of at most 100 authors half or more of the bound coauthors sharing
+# MAGIC               another work with it (copied loser links were often namesakes: #2121 judge, draws v1/v2). Writes
 # MAGIC               `<target>_wave<N>_author_carry` (every empty seat with its status) and `<target>_wave<N>_author_audit` (the
 # MAGIC               seats filled); `work_authors.updated_at` is left as is (UpdateWorkAuthors' and MatchAuthors' watermark).
 # MAGIC               `dry_run` reports the plan. Undo: `UPDATE work_authors SET author_id = NULL` where (work_id,
@@ -1337,7 +1340,8 @@ def carry_authors_plan(pairs_sql):
         seats AS (   -- the winners' empty byline seats, keyed on the BYLINE's name at the seat (CreateWorkAuthorships binds by position)
           SELECT v.work_id, v.author_sequence, v.author_id AS served_id, v.raw_author_name AS seat_name,
                  get(b.authorships, CAST(v.author_sequence AS INT)).raw_author_name AS raw_author_name,
-                 regexp_extract(lower(get(b.authorships, CAST(v.author_sequence AS INT)).raw_orcid), {ORCID_RE}, 1) AS seat_orcid
+                 regexp_extract(lower(get(b.authorships, CAST(v.author_sequence AS INT)).raw_orcid), {ORCID_RE}, 1) AS seat_orcid,
+                 size(b.authorships) AS byline
           FROM {WORK_AUTHORS_CURATED} v
           JOIN {WORK_AUTHORS} w ON w.work_id = v.work_id AND w.author_sequence = v.author_sequence
           JOIN b ON b.work_id = v.work_id AND v.author_sequence < size(b.authorships)
@@ -1354,14 +1358,14 @@ def carry_authors_plan(pairs_sql):
           LEFT JOIN succ ON succ.id = v.author_id
           WHERE v.author_id IS NOT NULL AND p.winner_work_id IN (SELECT work_id FROM seats)),
         c AS (
-          SELECT s.work_id, s.author_sequence, s.raw_author_name, s.served_id, s.seat_orcid, n.match_key, n.parse_v27.kind AS name_kind,
+          SELECT s.work_id, s.author_sequence, s.raw_author_name, s.served_id, s.seat_orcid, s.byline, n.match_key, n.parse_v27.kind AS name_kind,
                  sn.match_key AS seat_key, array_sort(collect_set(ls.author_id)) AS ids,
                  min(ls.loser_work_id) AS loser_work_id, min_by(ls.loser_seq, ls.loser_work_id) AS loser_seq
           FROM seats s
           LEFT JOIN openalex.authors.author_names n ON n.raw_author_name = trim(s.raw_author_name)
           LEFT JOIN openalex.authors.author_names sn ON sn.raw_author_name = trim(s.seat_name)
           LEFT JOIN ls ON ls.work_id = s.work_id AND ls.match_key = n.match_key
-          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8),
+          GROUP BY 1, 2, 3, 4, 5, 6, 7, 8, 9),
         d AS (SELECT c.*, CASE WHEN size(ids) = 1 THEN ids[0] END AS author_id FROM c),
         dup AS (     -- one author on two empty seats of a winner, or already serving another seat of it
           SELECT work_id, author_id FROM d WHERE author_id IS NOT NULL GROUP BY 1, 2 HAVING count(*) > 1
@@ -1377,10 +1381,44 @@ def carry_authors_plan(pairs_sql):
             AND nullif(regexp_extract(lower(a.orcid), {ORCID_RE}, 1), '') IS NOT NULL
             AND regexp_extract(lower(a.orcid), {ORCID_RE}, 1) <> d.seat_orcid
             AND NOT array_contains(transform(coalesce(a.observed_orcids, array()), o -> regexp_extract(lower(o), {ORCID_RE}, 1)), d.seat_orcid)),
-        nm AS (      -- every token of the shorter name is in the longer one, or an initial of it; under 2 Latin tokens: no check
-          SELECT d.work_id, d.author_sequence, a.display_name AS profile_name,
-                 {toks('d.raw_author_name')} AS ta, {toks("split_part(a.display_name, ';', 1)")} AS tb
-          FROM d JOIN openalex.authors.authors a ON a.id = d.author_id)
+        nm AS (      -- every token of the shorter name is in the longer one, or an initial of it; under 2 Latin tokens: no check.
+                     -- The API display name first: authors.authors often holds an initials form ("K. Clark" for Kierstin A. Clark)
+          SELECT d.work_id, d.author_sequence, coalesce(o.display_name, a.display_name) AS profile_name,
+                 {toks('d.raw_author_name')} AS ta, {toks("split_part(coalesce(o.display_name, a.display_name), ';', 1)")} AS tb
+          FROM d JOIN openalex.authors.authors a ON a.id = d.author_id
+          LEFT JOIN openalex.authors.openalex_authors o ON o.id = d.author_id),
+        aw AS (      -- the profiles' other live works (merged-away copies and this wave's losers left out)
+          SELECT wa.author_id, wa.work_id FROM {WORK_AUTHORS} wa
+          LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = wa.work_id
+          LEFT ANTI JOIN p ON p.loser_work_id = wa.work_id
+          WHERE wa.author_id IN (SELECT author_id FROM d WHERE author_id IS NOT NULL)),
+        own AS (SELECT DISTINCT author_id FROM aw),   -- profiles NOT in own empty tonight (merge fallout): judged 98% as they are
+        ev AS (      -- evidence a live profile is the seat's person (#2121 judge v1: namesakes copied from the loser)
+          SELECT d.work_id, d.author_sequence,
+                 size(coalesce(get(w.authorships, CAST(d.author_sequence AS INT)).institutions, array())) > 0
+                   AND NOT arrays_overlap(
+                     array_distinct(flatten(transform(get(w.authorships, CAST(d.author_sequence AS INT)).institutions,
+                       i -> concat(array(i.id), coalesce(i.lineage, array()))))),
+                     array_distinct(flatten(transform(coalesce(o.affiliations, array()),
+                       x -> concat(array(x.institution.id), coalesce(x.institution.lineage, array())))))) AS inst_conflict,
+                 size(coalesce(o.topics, array())) > 0
+                   AND NOT arrays_overlap(
+                     array_distinct(concat(array(w.primary_topic.subfield.id), transform(coalesce(w.topics, array()), t -> t.subfield.id))),
+                     array_distinct(transform(o.topics, t -> t.subfield.id))) AS subfield_miss
+          FROM d JOIN {WORKS} w ON w.id = d.work_id
+          JOIN openalex.authors.openalex_authors o ON o.id = d.author_id
+          WHERE d.author_id IN (SELECT author_id FROM own)),
+        cw AS (      -- coauthors on papers of at most 100 authors: bound on the winner's other seats or the source loser's
+          SELECT DISTINCT d.work_id, d.author_sequence, d.author_id AS a, v.author_id AS c
+          FROM d JOIN {WORK_AUTHORS_CURATED} v ON (v.work_id = d.work_id OR v.work_id = d.loser_work_id)
+          WHERE d.byline <= 100 AND d.author_id IN (SELECT author_id FROM own)
+            AND v.author_id IS NOT NULL AND v.author_id <> d.author_id),
+        sh AS (      -- (profile, coauthor) pairs that share another live work
+          SELECT DISTINCT x.a, x.c FROM (SELECT DISTINCT a, c FROM cw) x
+          JOIN aw ON aw.author_id = x.a
+          JOIN {WORK_AUTHORS} wc ON wc.work_id = aw.work_id AND wc.author_id = x.c),
+        co AS (SELECT cw.work_id, cw.author_sequence, count(*) AS n_coauthors, count(sh.c) AS n_shared
+               FROM cw LEFT JOIN sh ON sh.a = cw.a AND sh.c = cw.c GROUP BY 1, 2)
         SELECT d.work_id, d.author_sequence, d.raw_author_name, d.author_id, d.ids, d.loser_work_id, d.loser_seq, nm.profile_name,
           CASE WHEN d.served_id IS NOT NULL THEN 'claim_serves'
                WHEN d.match_key IS NULL THEN 'unparsed_name'
@@ -1396,6 +1434,10 @@ def carry_authors_plan(pairs_sql):
                WHEN NOT (size(nm.ta) < 2 OR size(nm.tb) < 2 OR forall(CASE WHEN size(nm.ta) <= size(nm.tb) THEN nm.ta ELSE nm.tb END,
                      x -> exists(CASE WHEN size(nm.ta) <= size(nm.tb) THEN nm.tb ELSE nm.ta END,
                        y -> y = x OR (length(y) = 1 AND y = substr(x, 1, 1)) OR (length(x) = 1 AND x = substr(y, 1, 1))))) THEN 'name_conflict'
+               WHEN ev.inst_conflict THEN 'inst_conflict'
+               WHEN ev.subfield_miss THEN 'subfield_miss'
+               WHEN d.byline <= 100 AND own.author_id IS NOT NULL AND NOT coalesce(co.n_shared * 2 >= co.n_coauthors AND co.n_coauthors > 0, false)
+                 THEN 'weak_coauthor'
                ELSE 'carry' END AS status,
           current_timestamp() AS planned_at
         FROM d
@@ -1404,7 +1446,10 @@ def carry_authors_plan(pairs_sql):
         LEFT JOIN cr ON cr.work_id = d.work_id AND cr.author_id = d.author_id
         LEFT JOIN gone ON gone.author_id = d.author_id
         LEFT JOIN oc ON oc.work_id = d.work_id AND oc.author_sequence = d.author_sequence
-        LEFT JOIN nm ON nm.work_id = d.work_id AND nm.author_sequence = d.author_sequence""")
+        LEFT JOIN nm ON nm.work_id = d.work_id AND nm.author_sequence = d.author_sequence
+        LEFT JOIN own ON own.author_id = d.author_id
+        LEFT JOIN ev ON ev.work_id = d.work_id AND ev.author_sequence = d.author_sequence
+        LEFT JOIN co ON co.work_id = d.work_id AND co.author_sequence = d.author_sequence""")
     note(author_carry_table=CARRY,
          author_carry_plan=rows(f"SELECT status, COUNT(*) AS seats, COUNT(DISTINCT work_id) AS works FROM {CARRY} GROUP BY 1 ORDER BY 2 DESC"))
 
