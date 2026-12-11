@@ -118,7 +118,9 @@ means the swap takes effect for the API the instant the `_aliases` call lands.
    ceil(shards / data nodes)` so primaries spread evenly. Record the old index's live values for step 6.
 6. **Pin the source.** `IndexRebuild plan` prints V and T. The latest version is often an OPTIMIZE commit after the
    last data change; reading at V is still correct. Every load chunk reads `<source> VERSION AS OF V`, so a nightly
-   rebuild of the source table mid-load changes nothing. Delta keeps about 30 days of history on the works table.
+   rebuild of the source table mid-load changes nothing. Works (oxjob #2198): the job's `stage_rows` task first writes
+   every work at V with its full text to `openalex.works.works_to_sync_rebuild` (the text is not in openalex_works), and
+   the chunks read that table by id range. Delta keeps about 30 days of history on the works table.
    Start the load right after a nightly's sync finishes: then nothing changes before the swap and step 7 is empty.
 
 ### Step 2: create the new index
@@ -262,13 +264,15 @@ compares Delta with the old index's values and sends extra updates (up to its 10
 4. `PUT _index_template/<entity>` with the live new-index mapping so the template stops drifting, then
    `POST _index_template/_simulate_index/<entity>-v<N+2>` and check the simulated mapping is byte-equal to the live
    one and no alias is attached. Works: done 2026-10-02 (345 → 463 fields).
-5. Delete the one-off load job; write the run-history row below; fold anything learned into this file.
+5. Delete the one-off load job and, for works, `DROP TABLE openalex.works.works_to_sync_rebuild`; write the run-history
+   row below; fold anything learned into this file.
 
 ## 7. Tooling (walden)
 
 - `notebooks/elastic/sync_works.ipynb` (and each entity's sync notebook): widgets `target_index` (write another index
   by name; refuses one that does not exist or is the live index), `source_version` (`VERSION AS OF`), `since_ts`
-  (catch-up), `id_range` (load chunk). With `target_index` set, the watermark is never touched and replicas are never
+  (catch-up), `id_range` (load chunk), `rows_table` (a prepared table; with `id_range` for the works rebuild, oxjob
+  #2198). With `target_index` set, the watermark is never touched and replicas are never
   managed, and the run ends before the final refresh cell.
 - `notebooks/elastic/delete_works.ipynb`: `target_index`, `since_ts`.
 - `notebooks/elastic/IndexRebuild.py`: the control notebook, one mode per run, `dry_run` default true: `plan`,

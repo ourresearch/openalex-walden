@@ -414,7 +414,9 @@ df_transformed = (
     """))
     # limit to a reasonable number (they go up to 130) - mainly for xpac
     .withColumn("concepts", F.slice(F.col("concepts"), 1, 40))
-    .withColumn("has_fulltext", F.col("fulltext").isNotNull())
+    # oxjob #2198: openalex_works carries has_fulltext; the text is in work_fulltext (older versions carry the text)
+    .withColumn("has_fulltext", F.col("fulltext").isNotNull() if "fulltext" in df.columns
+                else F.coalesce(F.col("has_fulltext"), F.lit(False)))
     .withColumn("_doc", F.struct(
         F.col("id"),
         F.col("doi"),

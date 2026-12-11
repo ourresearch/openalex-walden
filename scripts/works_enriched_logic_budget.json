@@ -67,9 +67,9 @@
    "case": 10,
    "move": "title abstract number: a step after Works_Base, or title cleanup at ingest with [text upstream] (#1162)"
   },
-  "-------- Merge related_works + fulltext --------": {
+  "-------- Merge related_works + has_fulltext --------": {
    "lambda": 1,
-   "move": "stays: join of work_related_works + work_fulltext (full text out is on record)"
+   "move": "stays: join of work_related_works + work_fulltext's ids and text hashes (oxjob #2198: the text left the table)"
   },
   "-- Per-run scratch (recreated every run, standard CoR-interm": {
    "regex": 3,
