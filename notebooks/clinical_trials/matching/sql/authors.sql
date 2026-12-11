@@ -1,7 +1,7 @@
 -- Clinical trials matching (oxjob #3260): officials (overallOfficials) -> authors. Copied from Award Investigator Authors
 -- (notebooks/awards/investigator_authors/: people.sql, routes.sql, shortlist.sql, decide.sql) and sharing its one
--- definition of "same name": its functions (__NF__name_tokens, __NF__family_keys, __NF__names_agree) and every live
--- profile's name keys (__NF__profile_names, rebuilt by that job each night).
+-- definition of "same name": its functions (openalex.awards.award_investigator_name_tokens, _family_keys, _names_agree) and every live
+-- profile's name keys (openalex.awards.award_investigator_profile_names, rebuilt by that job each night).
 -- Easy matches only (SCHEMA § 6): an official is linked when a trial signal and the name name one author:
 --   linked_paper      on the trial's own papers (registry references typed RESULT or DERIVED), exactly one author
 --                     whose name agrees (same-person rule 2), and no other official of the trial shares its key
@@ -56,9 +56,9 @@ SELECT registry, registration_number, position, raw_author_name, role, affiliati
   CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END AS given_name, family_name,
   lower(regexp_replace(concat_ws(' ', CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END,
     family_name), '[^\\p{L}]+', ' ')) AS printed_name,
-  __NF__name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END) AS gt,
-  __NF__name_tokens(family_name) AS ft, __NF__family_keys(family_name) AS fam_keys,
-  get(__NF__name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END), 0) AS given_key,
+  openalex.awards.award_investigator_name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END) AS gt,
+  openalex.awards.award_investigator_name_tokens(family_name) AS ft, openalex.awards.award_investigator_family_keys(family_name) AS fam_keys,
+  get(openalex.awards.award_investigator_name_tokens(CASE WHEN last_first OR size(split(trim(p0), ' +')) >= 2 THEN given_raw END), 0) AS given_key,
   is_org OR raw_author_name RLIKE '__NOT_A_PERSON_RE__' AS not_a_person,
   y0 - 3 AS lo, y0 + 5 AS hi
 FROM k
@@ -85,8 +85,8 @@ ns AS (  -- another official of the trial shares the key + initial under a diffe
 lp AS (
   SELECT e.registry, e.registration_number, e.position, pa.author_id
   FROM ek e JOIN pa ON pa.registry = e.registry AND pa.registration_number = e.registration_number
-  JOIN __NF__profile_names pn ON pn.author_id = pa.author_id AND pn.last_key = e.k
-  WHERE __NF__names_agree(array(e.k), e.given_key, array(pn.last_key), pn.first_key)
+  JOIN openalex.awards.award_investigator_profile_names pn ON pn.author_id = pa.author_id AND pn.last_key = e.k
+  WHERE openalex.awards.award_investigator_names_agree(array(e.k), e.given_key, array(pn.last_key), pn.first_key)
   GROUP BY 1, 2, 3, 4
 ),
 r_paper AS (
@@ -108,12 +108,12 @@ ai AS (   -- the profiles with those family keys: their institutions (and ancest
     LATERAL VIEW explode(CASE WHEN size(af.institution.lineage) > 0 THEN af.institution.lineage ELSE array(af.institution.id) END) t2 AS l
     WHERE a.works_count > 0 AND size(coalesce(af.years, array())) > 0
       AND try_cast(regexp_extract(a.id, '([0-9]+)$', 1) AS BIGINT) IN (
-        SELECT author_id FROM __NF__profile_names WHERE last_key IN (SELECT k FROM ei)))
+        SELECT author_id FROM openalex.awards.award_investigator_profile_names WHERE last_key IN (SELECT k FROM ei)))
   GROUP BY 1, 2
 ),
 sl AS (
   SELECT e.registry, e.registration_number, e.position, pn.author_id
-  FROM ei e JOIN __NF__profile_names pn ON pn.last_key = e.k AND pn.first_key = e.given_key
+  FROM ei e JOIN openalex.awards.award_investigator_profile_names pn ON pn.last_key = e.k AND pn.first_key = e.given_key
   JOIN ai ON ai.author_id = pn.author_id AND ai.inst = e.inst
   WHERE exists(ai.years, y -> y BETWEEN e.lo AND e.hi)
   GROUP BY 1, 2, 3, 4
