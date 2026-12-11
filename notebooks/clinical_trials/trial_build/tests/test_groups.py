@@ -37,7 +37,9 @@ def nct(number):
 
 def row(i, number, study, rec, members=None, grouped=None):
     return (i, None, "nct", f"nct:{number}", json.dumps(study), json.dumps(rec),
-            json.dumps([json.dumps(x) for x in members]) if members is not None else None,  # as gold's SQL builds it json.dumps(grouped) if grouped else None,
+            # member records arrive as a JSON list of JSON texts, as gold's SQL builds them
+            json.dumps([json.dumps(x) for x in members]) if members is not None else None,
+            json.dumps(grouped) if grouped else None,
             None, None, None, None, None)
 
 
