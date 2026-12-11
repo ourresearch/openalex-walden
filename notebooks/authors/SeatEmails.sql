@@ -1,23 +1,62 @@
 -- Databricks notebook source
 -- MAGIC %md
--- MAGIC ### Author emails per seat, weekly refresh (oxjob #3157)
+-- MAGIC ### Author emails per seat, nightly inside Walden End 2 End (oxjob #3157)
 -- MAGIC
 -- MAGIC `openalex.authors.seat_emails`: one row per (seat, address), a seat being (`work_id`, `author_sequence`). Plain text and
--- MAGIC **internal only** (policy P2 option B, Nick 9 Dec 2026): never add it, or any email field, to anything End 2 End syncs
--- MAGIC (ES, PostgreSQL, S3, snapshot). Three sources, each rule blind-checked at 95/100 or better (oxjob #3157 EXPLORE):
+-- MAGIC **internal only** (policy P2 option B, oxjob #3157): never add it, or any email field, to anything End 2 End syncs
+-- MAGIC (ES, PostgreSQL, S3, snapshot). Five sources, each rule blind-checked at 95/100 or better (oxjob #3157 EXPLORE):
 -- MAGIC 1. raw affiliation strings in `work_authors` (`seat_emails_s1`, rules own_named, shared_named, own_unnamed);
 -- MAGIC 2. GROBID TEI header `<author>`/`<email>` (`seat_emails_s2`, rules tei_person with a name match, email_named); the store
--- MAGIC    `oxjob3157_tei_emails` was filled once from R2 (9 Dec, 100.4M TEIs) and this notebook adds the TEIs parsed since
--- MAGIC    from `openalex.pdf.grobid_processing_results.xml_content`;
--- MAGIC 3. PDF correspondence lines read by #736 / #3027 / #3094 (`seat_emails_s3`, rule email_named).
+-- MAGIC    `oxjob3157_tei_emails` was filled once from R2 (9 Dec, 100.4M TEIs); each night adds the TEIs parsed since from
+-- MAGIC    `openalex.pdf.grobid_processing_results.xml_content`;
+-- MAGIC 3. PDF correspondence lines read by #736 / #3027 / #3094 (`seat_emails_s3`, rule email_named);
+-- MAGIC 4. landing-page `citation_author_email` meta tags (`seat_emails_s4`, rule lp_author); the store `oxjob3157_lp_emails` was
+-- MAGIC    filled once from `openalex.landing_page.meta_tags` (11 Dec) and each night adds the pages harvested since;
+-- MAGIC 5. PMC JATS author `<email>` (`seat_emails_s5`, rules jats_direct, jats_corresp); store `oxjob3157_jats_emails`, filled by
+-- MAGIC    `SeatEmailsJats.py` (task Seat_Emails_JATS).
 -- MAGIC
--- MAGIC Every step but the TEI read rebuilds from current tables, so seats follow work merges each week. The new table is built
--- MAGIC beside the old one and replaces it only if it didn't shrink more than 3% (`allow_large_change` = true to pass a planned
--- MAGIC drop). Revert: `RESTORE TABLE openalex.authors.seat_emails TO VERSION AS OF <n>` and pause the job (`jobs/seat_emails_weekly.yaml`).
+-- MAGIC Sources 4 and 5 are a second tier: they never move a pair a first-tier source ties (`z_seat_emails.sql` v2).
+-- MAGIC Reading is incremental (new TEIs, new pages, new PMC articles); tying is rebuilt from current tables each night (a
+-- MAGIC few minutes), so seats follow work merges. Addresses on the delete list `seat_emails_suppress` (sha256) never enter.
+-- MAGIC The new table replaces the old one only if it didn't shrink more than 3% (`allow_large_change` = true passes a planned
+-- MAGIC drop: run job "Seat Emails (manual, oxjob 3157)" with it). A leaf of End 2 End: nothing waits for it.
+-- MAGIC Revert: `RESTORE TABLE openalex.authors.seat_emails TO VERSION AS OF <n>`; drop the tasks from `jobs/walden_end2end.yaml`.
 
 -- COMMAND ----------
 
 SELECT assert_true(CAST(:tei_lookback_days AS INT) BETWEEN 1 AND 120, 'TEI_LOOKBACK_DAYS_OUT_OF_RANGE')
+
+-- COMMAND ----------
+
+-- oxjob 3157 step 4: the delete list. One row per address that must never be stored: sha256 of the address as stored
+-- (lowercased, trimmed), never the address itself. Every rebuild of seat_emails and its source tables leaves these out.
+-- Adding one: work/access/suppress_add.sql (also purges the append-only stores). Revert: DROP TABLE (nothing reads it but the rebuild).
+CREATE TABLE IF NOT EXISTS openalex.authors.seat_emails_suppress (
+  email_sha256 STRING NOT NULL COMMENT 'sha2(lower(trim(address)), 256)',
+  added_at TIMESTAMP, reason STRING COMMENT 'why (e.g. erasure request, ticket number); never the address', added_by STRING)
+COMMENT 'oxjob #3157: delete list for author emails; every seat_emails rebuild obeys it (internal only)'
+
+-- COMMAND ----------
+
+-- oxjob 3157 source 4: the landing-page email store (created once). Revert: DROP TABLE openalex.authors.oxjob3157_lp_emails.
+CREATE TABLE IF NOT EXISTS openalex.authors.oxjob3157_lp_emails (
+  file_key STRING, native_id STRING, native_id_namespace STRING, fetched_at TIMESTAMP, pos INT, author_idx BIGINT,
+  author_name STRING, email STRING, n_page_authors BIGINT, n_page_email_tags BIGINT, reader_version STRING, read_at TIMESTAMP)
+COMMENT 'oxjob #3157 source 4: citation_author_email meta tags of stored landing pages with the preceding citation_author (internal only, never served)'
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.authors.oxjob3157_jats_emails (key string, etag string, pmcid string, version int,
+  doi string, pmid string, n_authors int,
+  authors array<struct<idx:int, given:string, family:string, emails:array<string>, how:string>>,
+  n_corresp_emails int, error string, reader_version string, read_at timestamp)
+COMMENT 'oxjob #3157 source 5: author emails in PMC JATS fronts (contrib <email>, or a one-address <corresp> the author points to); internal only, never served'
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.authors.seat_emails_runs (run_at timestamp, n_rows bigint, n_works bigint,
+  n_addresses bigint, rows_by_source map<string, bigint>, tei_store bigint, lp_store bigint, jats_store bigint)
+COMMENT 'oxjob #3157: one row per seat_emails rebuild (counts only, no addresses)'
 
 -- COMMAND ----------
 
@@ -83,6 +122,42 @@ FROM pa
 
 -- COMMAND ----------
 
+-- oxjob 3157 source 4 step a: citation_author_email meta tags of stored landing pages (openalex.landing_page.meta_tags,
+-- every page's raw meta tags, harvested daily by notebooks/meta_tags/harvest_meta_tags.py), each with
+-- the nearest preceding citation_author (Highwire convention; #3280 EXPLORE 1b: blind 99/100). Pages with no such tag
+-- are not stored. Store = openalex.authors.oxjob3157_lp_emails, appended: a page already there is never read again.
+-- AND m.fetched_at > (SELECT coalesce(max(fetched_at), TIMESTAMP'1900-01-01') - INTERVAL 2 DAYS FROM openalex.authors.oxjob3157_lp_emails) = '' reads every page (the full run); nightly it is
+--   AND m.fetched_at > (SELECT coalesce(max(fetched_at), TIMESTAMP'1900-01-01') - INTERVAL 2 DAYS FROM openalex.authors.oxjob3157_lp_emails)
+-- (meta_tags is append-only by file_key; the 2-day overlap covers a harvest still committing when we read).
+-- Revert: DROP TABLE openalex.authors.oxjob3157_lp_emails (or DELETE ... WHERE read_at >= <run start>).
+INSERT INTO openalex.authors.oxjob3157_lp_emails
+WITH pg AS (
+  SELECT m.file_key, m.native_id, m.native_id_namespace, m.fetched_at, m.meta_tags
+  FROM openalex.landing_page.meta_tags m
+  WHERE m.status = 'ok' AND exists(m.meta_tags, t -> lower(t) LIKE '%citation_author_email%') AND m.fetched_at > (SELECT coalesce(max(fetched_at), TIMESTAMP'1900-01-01') - INTERVAL 2 DAYS FROM openalex.authors.oxjob3157_lp_emails)
+    AND NOT EXISTS (SELECT 1 FROM openalex.authors.oxjob3157_lp_emails s WHERE s.file_key = m.file_key)
+), t AS (
+  SELECT file_key, native_id, native_id_namespace, fetched_at, pos,
+         lower(regexp_extract(tag, '(?i)name\\s*=\\s*["\']([^"\']+)["\']', 1)) AS nm,
+         regexp_extract(tag, '(?i)content\\s*=\\s*"([^"]*)"', 1) AS content
+  FROM pg LATERAL VIEW posexplode(meta_tags) e AS pos, tag
+  WHERE tag RLIKE '(?i)name\\s*=\\s*["\'](citation_author|citation_author_email)["\']'
+), a AS (
+  SELECT *, sum(CASE WHEN nm = 'citation_author' THEN 1 ELSE 0 END) OVER (PARTITION BY file_key ORDER BY pos) AS author_idx,
+         count_if(nm = 'citation_author') OVER (PARTITION BY file_key) AS n_page_authors,
+         count_if(nm = 'citation_author_email') OVER (PARTITION BY file_key) AS n_page_email_tags
+  FROM t
+), au AS (
+  SELECT file_key, author_idx, first(content) AS author_name FROM a WHERE nm = 'citation_author' GROUP BY 1, 2
+)
+SELECT e.file_key, e.native_id, e.native_id_namespace, e.fetched_at, e.pos, e.author_idx, au.author_name,
+  regexp_replace(lower(trim(regexp_replace(e.content, '^(?i)mailto:', ''))), '[._-]+$', '') AS email,
+  e.n_page_authors, e.n_page_email_tags, 'lp-meta-v1' AS reader_version, current_timestamp() AS read_at
+FROM a e LEFT JOIN au ON au.file_key = e.file_key AND au.author_idx = e.author_idx
+WHERE e.nm = 'citation_author_email'
+
+-- COMMAND ----------
+
 -- #3157 source 2 step b: tie GROBID TEI header emails (openalex.authors.oxjob3157_tei_emails = reader output, e.g. openalex.authors.oxjob3157_tei_emails_slice)
 -- to seats. PDF record -> work: its DOI via location_work_ids (crossref, datacite), else its PMH id (repo, repo_backfill),
 -- as #736 build_candidates.sql. Rules (column `how`), first that applies:
@@ -115,6 +190,7 @@ pairs AS (
     first(concat_ws(' ', te.given, te.middle, te.family)) AS tei_name, count(DISTINCT te.idx) AS n_tei_authors_for_email,
     first(te.corresp) AS corresp
   FROM te JOIN w ON w.native_id = te.native_id WHERE w.work_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(te.email, 256))  -- the delete list
   GROUP BY w.work_id, te.email
 ),
 byline AS (
@@ -216,6 +292,7 @@ SELECT work_id, email, evidence, carriers, size(carriers) AS n_carriers, author_
          startswith(l, concat(ini_l, fam_l)) OR startswith(l, concat(fam_l, ini_l))
       OR startswith(l, concat(ini_f, fam_f)) OR startswith(l, concat(fam_f, ini_f)))) AS strong_match
 FROM j
+WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(j.email, 256))  -- the delete list (oxjob 3157 step 4)
 
 -- COMMAND ----------
 
@@ -310,6 +387,7 @@ pairs AS (
     first(pdf_key) AS pdf_key, first(substr(evidence, 1, 1000)) AS evidence
   FROM reads LATERAL VIEW explode(emails) e AS em
   WHERE em RLIKE '^[a-zA-Z0-9][a-zA-Z0-9._%+-]*@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)*\\.[a-zA-Z]{2,}$'
+    AND NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(regexp_replace(lower(trim(em)), '[._-]+$', ''), 256))  -- the delete list
   GROUP BY work_id, regexp_replace(lower(trim(em)), '[._-]+$', '')
 ),
 byline AS (
@@ -362,30 +440,177 @@ WHERE (strong_match AND n_strong = 1 AND n_any = 1)
 
 -- COMMAND ----------
 
+-- oxjob 3157 source 4 step b: tie landing-page citation_author_email tags (openalex.authors.oxjob3157_lp_emails) to
+-- seats. Page -> work: (native_id, namespace) in location_work_ids. The tag's preceding citation_author -> the seat on
+-- that work with the same family name + first initial (accents kept, letters only; "Family, Given" or "Given Family"),
+-- when exactly one seat has it. Rule lp_author (#3280 EXPLORE 1b: blind draw of 100 new ties, 99 right). A (work, address)
+-- that two pages tie to different seats is left out. Role mailboxes (local part names a role) are left out, as in s1b.
+-- Revert: DROP TABLE openalex.authors.seat_emails_s4.
+CREATE OR REPLACE TABLE openalex.authors.seat_emails_s4
+COMMENT 'oxjob #3157 source 4: landing-page citation_author_email tags tied to seats (internal only, never served)'
+AS
+WITH em AS (
+  SELECT file_key, native_id, native_id_namespace, author_idx, author_name, email,
+    CASE WHEN author_name LIKE '%,%'
+         THEN concat(lower(regexp_replace(split(author_name, ',')[0], '[^\\p{L}]', '')), '|', lower(substr(trim(split(author_name, ',')[1]), 1, 1)))
+         ELSE concat(lower(regexp_replace(element_at(split(trim(author_name), '\\s+'), -1), '[^\\p{L}]', '')), '|', lower(substr(trim(author_name), 1, 1)))
+    END AS nkey
+  FROM openalex.authors.oxjob3157_lp_emails l
+  WHERE author_idx > 0 AND NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(l.email, 256))  -- the delete list
+    AND author_name IS NOT NULL
+    AND email RLIKE '^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}$'
+    AND NOT regexp_extract(email, '^([^@]+)@', 1) RLIKE
+      '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
+    AND NOT regexp_extract(email, '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
+), pw AS (
+  SELECT DISTINCT p.file_key, l.work_id
+  FROM (SELECT DISTINCT file_key, lower(native_id) AS nid, native_id_namespace FROM em) p
+  JOIN openalex.works.location_work_ids l ON lower(l.native_id) = p.nid AND l.native_id_namespace = p.native_id_namespace
+  WHERE l.work_id IS NOT NULL
+), seats AS (
+  SELECT w.work_id, w.author_sequence, w.author_id, w.raw_author_name,
+    CASE WHEN w.raw_author_name LIKE '%,%'
+         THEN concat(lower(regexp_replace(split(w.raw_author_name, ',')[0], '[^\\p{L}]', '')), '|', lower(substr(trim(split(w.raw_author_name, ',')[1]), 1, 1)))
+         ELSE concat(lower(regexp_replace(element_at(split(trim(w.raw_author_name), '\\s+'), -1), '[^\\p{L}]', '')), '|', lower(substr(trim(w.raw_author_name), 1, 1)))
+    END AS nkey
+  FROM openalex.works.work_authors w WHERE w.work_id IN (SELECT work_id FROM pw)
+), m AS (   -- one row per (page tag, work): the seats whose name key matches the tag's author
+  SELECT em.file_key, em.email, em.author_name, pw.work_id, count(s.author_sequence) AS n_match,
+    min(s.author_sequence) AS author_sequence, min(s.author_id) AS author_id, min(s.raw_author_name) AS raw_author_name
+  FROM em JOIN pw ON pw.file_key = em.file_key
+  LEFT JOIN seats s ON s.work_id = pw.work_id AND s.nkey = em.nkey AND length(em.nkey) > 3
+  GROUP BY em.file_key, em.email, em.author_name, em.author_idx, pw.work_id
+), t AS (
+  SELECT *, size(collect_set(author_sequence) OVER (PARTITION BY work_id, email)) AS n_seats
+  FROM m WHERE n_match = 1
+)
+SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
+  'landing_page' AS source, first(file_key) AS source_id, concat('citation_author: ', first(author_name)) AS evidence,
+  'lp_author' AS how, count(DISTINCT file_key) AS n_pages, current_timestamp() AS collected_at
+FROM t WHERE n_seats = 1
+GROUP BY work_id, author_sequence, author_id, raw_author_name, email
+
+-- COMMAND ----------
+
+-- oxjob 3157 source 5: PMC JATS author emails (openalex.authors.oxjob3157_jats_emails, read by walden
+-- notebooks/authors/SeatEmailsJats.py) tied to seats. Article -> work: its DOI (any doi namespace in
+-- location_work_ids), else its PMID (pubmed), else its PMC OAI id (repo pmh oai:pubmedcentral.nih.gov:N).
+-- The JATS author (structured surname + given names) -> the seat on that work with the same family name + first initial
+-- (accents folded, letters only), when exactly one seat has it. Rules (column how): jats_direct (an <email> inside the
+-- author's own <contrib>), jats_corresp (the author's corresp xref points to a <corresp> with exactly one address).
+-- A (work, address) tied to different seats by two articles is left out; role mailboxes left out as in s1b.
+-- Revert: DROP TABLE openalex.authors.seat_emails_s5.
+CREATE OR REPLACE TABLE openalex.authors.seat_emails_s5
+COMMENT 'oxjob #3157 source 5: PMC JATS author emails tied to seats (internal only, never served)'
+AS
+WITH art AS (   -- newest read of each article
+  SELECT pmcid, doi, pmid, authors FROM openalex.authors.oxjob3157_jats_emails
+  WHERE error IS NULL AND size(authors) > 0
+  QUALIFY row_number() OVER (PARTITION BY pmcid ORDER BY version DESC, read_at DESC) = 1
+), em AS (
+  SELECT a.pmcid, lower(a.doi) AS doi, a.pmid, x.idx, x.given, x.family, x.how,
+    regexp_replace(lower(trim(e)), '[._-]+$', '') AS email,
+    concat(regexp_replace(lower(translate(coalesce(x.family, ''),
+      'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+      'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus')), '[^\\p{L}]', ''), '|',
+      lower(substr(regexp_replace(translate(coalesce(x.given, ''),
+      'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+      'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus'), '[^\\p{L}]', ''), 1, 1))) AS nkey
+  FROM art a LATERAL VIEW explode(a.authors) t AS x LATERAL VIEW explode(x.emails) u AS e
+  WHERE x.family IS NOT NULL
+), em2 AS (
+  SELECT * FROM em
+  WHERE email RLIKE '^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}$'
+    AND NOT regexp_extract(email, '^([^@]+)@', 1) RLIKE
+      '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
+    AND NOT regexp_extract(email, '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
+    AND NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(em.email, 256))
+), ids AS (SELECT DISTINCT pmcid, doi, pmid FROM em2),
+pw AS (
+  SELECT i.pmcid, coalesce(d.work_id, p.work_id, o.work_id) AS work_id
+  FROM ids i
+  LEFT JOIN (SELECT lower(native_id) AS k, min(work_id) AS work_id FROM openalex.works.location_work_ids
+             WHERE native_id_namespace = 'doi' AND work_id IS NOT NULL GROUP BY 1) d ON d.k = i.doi
+  LEFT JOIN (SELECT native_id AS k, min(work_id) AS work_id FROM openalex.works.location_work_ids
+             WHERE provenance = 'pubmed' AND native_id_namespace = 'pmid' AND work_id IS NOT NULL GROUP BY 1) p ON p.k = i.pmid
+  LEFT JOIN (SELECT native_id AS k, min(work_id) AS work_id FROM openalex.works.location_work_ids
+             WHERE native_id LIKE 'oai:pubmedcentral.nih.gov:%' AND work_id IS NOT NULL GROUP BY 1) o
+    ON o.k = concat('oai:pubmedcentral.nih.gov:', substr(i.pmcid, 4))
+), seats AS (
+  SELECT w.work_id, w.author_sequence, w.author_id, w.raw_author_name,
+    CASE WHEN w.raw_author_name LIKE '%,%'
+      THEN concat(regexp_replace(lower(translate(split(w.raw_author_name, ',')[0],
+        'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+        'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus')), '[^\\p{L}]', ''), '|',
+        lower(substr(regexp_replace(translate(trim(split(w.raw_author_name, ',')[1]),
+        'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+        'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus'), '[^\\p{L}]', ''), 1, 1)))
+      ELSE concat(regexp_replace(lower(translate(element_at(split(trim(w.raw_author_name), '\\s+'), -1),
+        'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+        'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus')), '[^\\p{L}]', ''), '|',
+        lower(substr(regexp_replace(translate(trim(w.raw_author_name),
+        'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
+        'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus'), '[^\\p{L}]', ''), 1, 1)))
+    END AS nkey
+  FROM openalex.works.work_authors w WHERE w.work_id IN (SELECT work_id FROM pw WHERE work_id IS NOT NULL)
+), m AS (
+  SELECT em2.pmcid, em2.email, em2.how, em2.given, em2.family, pw.work_id, count(s.author_sequence) AS n_match,
+    min(s.author_sequence) AS author_sequence, min(s.author_id) AS author_id, min(s.raw_author_name) AS raw_author_name
+  FROM em2 JOIN pw ON pw.pmcid = em2.pmcid AND pw.work_id IS NOT NULL
+  LEFT JOIN seats s ON s.work_id = pw.work_id AND s.nkey = em2.nkey AND length(em2.nkey) > 3
+  GROUP BY em2.pmcid, em2.email, em2.how, em2.given, em2.family, em2.idx, pw.work_id
+), t AS (
+  SELECT *, size(collect_set(author_sequence) OVER (PARTITION BY work_id, email)) AS n_seats FROM m WHERE n_match = 1
+)
+SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
+  'pmc_jats' AS source, first(pmcid) AS source_id, concat('JATS author: ', first(concat_ws(' ', given, family))) AS evidence,
+  concat('jats_', min(how)) AS how, current_timestamp() AS collected_at
+FROM t WHERE n_seats = 1
+GROUP BY work_id, author_sequence, author_id, raw_author_name, email
+
+-- COMMAND ----------
+
 -- #3157: the one table. One row per (seat, address) from every source and rule that passed its blind draw (EXPLORE).
--- A (work, address) tied to different seats by different sources is left out of this table (kept in the source tables)
--- and counted in EXPLORE. Revert: DROP TABLE openalex.authors.seat_emails.
+-- v2 (11 Dec 2026): sources 4 (landing-page citation_author_email) and 5 (PMC JATS) join, as a second tier: where a
+-- first-tier source (raw affiliation strings, GROBID TEI, PDF correspondence lines) ties the (work, address), its seat
+-- stands and a second-tier row only adds its source when it agrees; a second-tier source ties a pair alone only when no
+-- first-tier source speaks. A pair that two sources of the same deciding tier tie to different seats is left out (kept
+-- in the source tables), as in v1. Addresses on the delete list (seat_emails_suppress) never enter.
+-- Revert: DROP TABLE openalex.authors.seat_emails (or RESTORE it to the version before the run).
 CREATE OR REPLACE TABLE openalex.authors.seat_emails_next
-COMMENT 'oxjob #3157: author email addresses per seat (work_id + author_sequence), plain text, INTERNAL ONLY: never served in the API, ES, PostgreSQL, S3 or the snapshot (P2 option B, Nick 9 Dec 2026)'
+COMMENT 'oxjob #3157: author email addresses per seat (work_id + author_sequence), plain text, INTERNAL ONLY: never served in the API, ES, PostgreSQL, S3 or the snapshot (policy P2 option B, oxjob #3157)'
 AS
 WITH src AS (
-  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex.authors.seat_emails_s1 WHERE how IN ('own_named', 'shared_named', 'own_unnamed')
   UNION ALL
-  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex.authors.seat_emails_s3 WHERE how IN ('email_named')
   UNION ALL
-  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex.authors.seat_emails_s2 WHERE (how = 'tei_person' AND name_match) OR how = 'email_named'
+  UNION ALL
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 2 AS tier
+  FROM openalex.authors.seat_emails_s4 WHERE how IN ('lp_author')
+  UNION ALL
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 2 AS tier
+  FROM openalex.authors.seat_emails_s5 WHERE how IN ('(none until its blind draw passes)')
 ),
-agree AS (
-  SELECT work_id, email FROM src GROUP BY work_id, email HAVING count(DISTINCT author_sequence) = 1
+decide AS (   -- the seat each (work, address) goes to, or none
+  SELECT work_id, email,
+    CASE WHEN size(collect_set(CASE WHEN tier = 1 THEN author_sequence END)) = 1
+           THEN get(collect_set(CASE WHEN tier = 1 THEN author_sequence END), 0)
+         WHEN size(collect_set(CASE WHEN tier = 1 THEN author_sequence END)) = 0
+          AND size(collect_set(author_sequence)) = 1 THEN get(collect_set(author_sequence), 0)
+    END AS seat
+  FROM src GROUP BY work_id, email
 )
 SELECT s.work_id, first(s.author_sequence) AS author_sequence, first(s.author_id_at_collect) AS author_id_at_collect,
   first(s.raw_author_name) AS raw_author_name, s.email,
   array_sort(collect_set(s.source)) AS sources, array_sort(collect_set(concat(s.source, ':', s.how))) AS rules,
-  first(s.evidence) AS evidence, first(s.source_id, true) AS source_id, max(s.collected_at) AS collected_at
-FROM src s JOIN agree a ON a.work_id = s.work_id AND a.email = s.email
+  min_by(s.evidence, s.tier) AS evidence, min_by(s.source_id, s.tier) AS source_id, max(s.collected_at) AS collected_at
+FROM src s JOIN decide d ON d.work_id = s.work_id AND d.email = s.email AND d.seat = s.author_sequence
+WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.seat_emails_suppress z WHERE z.email_sha256 = sha2(s.email, 256))
 GROUP BY s.work_id, s.email
 
 -- COMMAND ----------
@@ -403,8 +628,18 @@ FROM (SELECT work_id, email FROM openalex.authors.seat_emails_next GROUP BY 1, 2
 -- COMMAND ----------
 
 CREATE OR REPLACE TABLE openalex.authors.seat_emails
-COMMENT 'oxjob #3157: author email addresses per seat (work_id + author_sequence), plain text, INTERNAL ONLY: never served in the API, ES, PostgreSQL, S3 or the snapshot (P2 option B, Nick 9 Dec 2026). Refreshed weekly by jobs/seat_emails_weekly.yaml'
+COMMENT 'oxjob #3157: author email addresses per seat (work_id + author_sequence), plain text, INTERNAL ONLY: never served in the API, ES, PostgreSQL, S3 or the snapshot (policy P2 option B, oxjob #3157). Rebuilt nightly by Walden End 2 End task Seat_Emails'
 AS SELECT * FROM openalex.authors.seat_emails_next
+
+-- COMMAND ----------
+
+INSERT INTO openalex.authors.seat_emails_runs
+SELECT current_timestamp(), count(*), count(DISTINCT work_id), count(DISTINCT email),
+  (SELECT map_from_entries(collect_list(struct(src, n))) FROM (SELECT src, count(*) AS n
+     FROM openalex.authors.seat_emails LATERAL VIEW explode(sources) e AS src GROUP BY src)),
+  (SELECT count(*) FROM openalex.authors.oxjob3157_tei_emails), (SELECT count(*) FROM openalex.authors.oxjob3157_lp_emails),
+  (SELECT count(*) FROM openalex.authors.oxjob3157_jats_emails)
+FROM openalex.authors.seat_emails
 
 -- COMMAND ----------
 
