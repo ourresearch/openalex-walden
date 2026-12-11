@@ -20,6 +20,14 @@
 -- oxjob #2169: notice -> the work it is about, as its record declares it. The help page's "Separate works" notices (Casey
 -- 2026-11-11): Crossref `update-to` / `updated-by` of those types, PubMed CommentsCorrections from the notice's side. One
 -- definition for this step, the location matcher (ScoreXgboost) and MergeIdenticalKeyWorks; rebuilt here every night.
+-- oxjob #3274 (2026-12-11): Crossref `withdrawal` and `removal` notices too, when the notice's DOI is not the DOI it withdraws.
+-- A withdrawal notice with its own DOI is a separate work linked to its paper (#2264's pull-notice links, Jason 2026-11-22;
+-- dedup: any link other than a same-work declaration blocks a merge, Jason 2026-11-16), but with no pair here the merge
+-- guards let #1902 (2026-11-03) and #2120 (2026-12-10) fold 262 of them into their paper's work, which then shows the
+-- notice's DOI (W2997236163: 10.2514/6.2020-2093 and its withdrawal 10.2514/6.2020-2093.c1; 250 of the 264 are AIAA .c1).
+-- A self-pointing update (Elsevier's withdrawn article: 1,398 withdrawal + 981 removal DOIs) stays out, as every type's
+-- does (the final SELECT drops notice_id = target_id), so a DOI's twin works still merge. Dry run 2026-12-11: +2,125 rows
+-- (2,093 withdrawal, 32 removal), the other 1.94M rows unchanged.
 CREATE OR REPLACE TABLE openalex.works.notice_link_pairs
 COMMENT 'oxjob #2169: notice record -> the record it is about (doi: cleaned lowercase DOI, pmid: digits). Rebuilt nightly by Map_Work_Ids.'
 AS
@@ -41,7 +49,8 @@ pairs AS (
   SELECT 'doi' AS ns, regexp_replace(notice, '[^a-zA-Z0-9\./-]', '') AS notice_id,
          regexp_replace(target, '[^a-zA-Z0-9\./-]', '') AS target_id, notice_type, 'crossref' AS src
   FROM cr
-  WHERE notice_type IN ('retraction', 'partial_retraction', 'correction', 'erratum', 'corrigendum', 'expression_of_concern')
+  WHERE notice_type IN ('retraction', 'partial_retraction', 'correction', 'erratum', 'corrigendum', 'expression_of_concern',
+                        'withdrawal', 'removal')
   UNION ALL
   SELECT 'pmid', notice, target, notice_type, 'pubmed'
   FROM pm
