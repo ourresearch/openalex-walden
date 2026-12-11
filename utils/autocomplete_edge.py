@@ -40,7 +40,8 @@ TYPES = {
     "concepts": ("c", "openalex.common.concepts_api"),
     "topics": ("t", "openalex.common.topics_api"),
     "awards": ("g", "openalex.awards.awards_api"),
-    # oxjob #3261: clinical trials (R ids), from the last trials release; built and loaded only from Launch A
+    # oxjob #3261: clinical trials (R ids), from the last trials release. No job loads it yet: the Worker and the GUI's
+    # entcore don't read type r, so the edge entries are a post-launch speed-up (the API's /autocomplete covers trials)
     "clinical_trials": ("r", "openalex.clinical_trials.clinical_trials_api_release"),
     "authors": ("a", "openalex.authors.openalex_authors"),
     # the front page's mixed tree: the six small types in one key space, each type capped per heavy node (#1504
