@@ -130,7 +130,7 @@ def contract_fields(path=CONTRACT):
 
 
 def children(parent, fields=None):
-    """[(name, type)] of the direct children of a contract path, in contract order ("lead_sponsor.institution" ->
+    """[(name, type)] of the direct children of a contract path, in contract order ("sponsors[].institution" ->
     id, display_name, ror, ...; a list's items are "<path>[]")."""
     fields = contract_fields() if fields is None else fields
     pre, out = parent + ".", []
@@ -189,7 +189,7 @@ FUNDER = {        # openalex.funders.funders_api (id BIGINT), as works' funders[
     "id": "concat('https://openalex.org/F', {a}.id)", "display_name": "{a}.display_name", "ror": "{a}.ids.ror"}
 
 # The contract paths each served table carries (the object shapes gold copies as they are)
-INSTITUTION_PATH = "lead_sponsor.institution"          # collaborators[].institution and sites[].institution are the same
+INSTITUTION_PATH = "sponsors[].institution"           # sites[].institution is the same (contract v2: one sponsors list)
 INV_AUTHOR_PATH = "investigators[].author"
 INV_INSTITUTIONS_PATH = "investigators[].institutions"
 INV_AFFILIATIONS_PATH = "investigators[].affiliations"
@@ -199,7 +199,7 @@ FUNDERS_PATH = "funders"
 
 def contract_pins(fields=None):
     """The struct pins every SQL file may use."""
-    for same in ("collaborators[].institution", "sites[].institution"):
+    for same in ("sites[].institution",):
         assert children(same, fields) == children(INSTITUTION_PATH, fields), f"{same} differs from {INSTITUTION_PATH}"
     return {
         "INST_T": struct_type(INSTITUTION_PATH, fields),
