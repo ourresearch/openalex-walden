@@ -8,16 +8,16 @@ groups (decision 'group', SCHEMA § 11) share one trial (work/GROUPING.md):
   else the earlier registration date, then the registration id) founds it and the other joins;
 - two existing trials found to be one MERGE: the older R ID survives, the younger becomes REDIRECTED and its keys move;
 - a registration #3265's model check finds to be a different trial from its trial's founder (hold, different, high)
-  SPLITS off: it takes back the ID it came from, else one born from it, else a new one (a durable plan in
-  `trial_splits` finishes a split a crash interrupted); it is not merged back by itself for SPLIT_DAMP_DAYS, nor ever
-  after SPLIT_MAX splits; a grouping
+  SPLITS off: it takes the ID born from it (one it founded before a merge, or one a crash left), else a new one (a durable plan in
+  `trial_splits` finishes a split a crash interrupted); the pair is not merged again by itself for SPLIT_DAMP_DAYS, nor
+  ever after SPLIT_MAX splits; a grouping
   that goes away with no such verdict stays together (pending_split rows count it until the model check settles it);
 - a partner that is not served (rights not cleared) gets no ID: its number resolves to the trial (`trial_lookup`
   kind 'grouped') and gold shows it in `ids` only.
 
 - `trial_entities`: one row per R ID ever minted (GENERATED ALWAYS identity: never reissued; rows never deleted).
 - `trial_keys`: each registration's membership: `stable_id` is the trial it belongs to now (moves on a merge or
-  split), `origin_id` the trial it founded or first joined (never changes), `role` FOUNDING or MEMBER.
+  split), `origin_id` the trial it founded or first joined (a split resets it to the new trial), `role` FOUNDING or MEMBER.
 - `trial_id_events`: MINT, ATTACH, MERGE, SPLIT, RETIRE, RETURN.
 - `trial_members`: the live registrations of every ACTIVE trial, one marked `is_primary` (the lead rule); gold reads
   this, so ids and gold agree.
@@ -40,8 +40,8 @@ MERGE_FLOOR = 100             # trials one run may merge away: max(this, MERGE_S
 MERGE_SHARE = 0.001
 SPLIT_FLOOR = 100             # registrations one run may split off: max(this, SPLIT_SHARE of ACTIVE trials)
 SPLIT_SHARE = 0.001
-SPLIT_DAMP_DAYS = 30          # a registration that split off is not merged back by itself for this long,
-SPLIT_MAX = 2                 # and never once it has split this many times (a merge_refused row each night says so)
+SPLIT_DAMP_DAYS = 30          # a pair a split separated is not merged again by itself for this long,
+SPLIT_MAX = 2                 # and never once splits have separated it this many times (a merge_refused row says so)
 # The lead registration of a group (SCHEMA "Which registration leads"): ClinicalTrials.gov, else the earliest
 # registration date, then the registration id. One ordering, used for pairs (struct comparison) and for
 # trial_members' is_primary (ORDER BY).
@@ -285,7 +285,10 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         LEFT ANTI JOIN {SPL} s USING (registry, registration_number)),
       f AS (SELECT DISTINCT k.registry, k.stable_id, l.stable_id IS NULL is_going
         FROM {S}trial_keys k JOIN {S}trial_entities e ON e.stable_id = k.stable_id AND e.status = 'ACTIVE'
-        LEFT JOIN live l ON l.stable_id = k.stable_id)
+        LEFT JOIN live l ON l.stable_id = k.stable_id
+        UNION  -- an ACTIVE home (keyless, left by a crash) that a split of a registration no longer live would retire
+        SELECT s.registry, s.existing, true FROM {SPL} s JOIN {S}trial_entities e ON e.stable_id = s.existing AND e.status = 'ACTIVE'
+        LEFT ANTI JOIN {CAND} c USING (registry, registration_number))
       SELECT registry, count_if(is_going) going, count(*) active FROM f GROUP BY registry
       UNION ALL SELECT NULL, count_if(is_going), count(*) FROM (SELECT DISTINCT stable_id, is_going FROM f)""").collect()
     for g in going:
@@ -301,7 +304,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       SELECT 1 FROM {S}trial_keys k JOIN {CAND} c USING (registry, registration_number) WHERE k.stable_id = e.stable_id)""").n
 
     # merges of existing trials, checked before any is made: v1 groups hold at most two registrations, and a held
-    # pair is never brought together; anything else waits in trial_group_review for a person
+    # pair is never brought together; a refused merge is written to trial_group_review and tried again each night
     KC = f"(SELECT stable_id, count(*) n FROM {S}trial_keys GROUP BY stable_id)"  # read where used: merges move keys
     MRG = _mat(spark, S, "merges", f"""WITH m AS (
         SELECT least(ka.stable_id, kb.stable_id) survivor, greatest(ka.stable_id, kb.stable_id) loser,
@@ -310,9 +313,11 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         JOIN {S}trial_keys kb ON kb.registry = g.partner_registry AND kb.registration_number = g.partner_number
         WHERE struct(g.registry, g.registration_number) < struct(g.partner_registry, g.partner_number)
           AND ka.stable_id <> kb.stable_id)
-      SELECT m.*, (cs.n + cl.n) <= 2 AND NOT EXISTS (SELECT 1 FROM (SELECT registration_id, max(at) last, count(*) n
-            FROM {S}trial_id_events WHERE event = 'SPLIT' GROUP BY registration_id) v
-          WHERE v.registration_id IN (m.registration_id, m.p_id)
+      SELECT m.*, (cs.n + cl.n) <= 2 AND NOT EXISTS (SELECT 1 FROM (SELECT v.registration_id, f.birth_key from_key, max(v.at) last, count(*) n
+            FROM {S}trial_id_events v JOIN {S}trial_entities f ON f.stable_id = v.stable_id
+            WHERE v.event = 'SPLIT' GROUP BY 1, 2) v  -- the pair a split separated (the registration, its old founder)
+          WHERE ((v.registration_id = m.registration_id AND v.from_key = m.p_id)
+              OR (v.registration_id = m.p_id AND v.from_key = m.registration_id))
             AND (v.last > current_timestamp() - INTERVAL {SPLIT_DAMP_DAYS} DAYS OR v.n >= {SPLIT_MAX}))
         AND NOT EXISTS (SELECT 1 FROM {HOLD} h
           JOIN {S}trial_keys x ON x.registry = h.registry AND x.registration_number = h.registration_number
@@ -328,7 +333,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
 
     # M. merges (the older ID survives; a GONE side returns in step 3, since both registrations are live)
     spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'merge_refused', registration_id, p_id,
-      survivor, loser, 'more than two registrations or a held pair would share one trial, or one of them split off in the last {SPLIT_DAMP_DAYS} days or {SPLIT_MAX} times' FROM {MRG} WHERE NOT ok""")
+      survivor, loser, 'more than two registrations or a held pair would share one trial, or a split separated this pair in the last {SPLIT_DAMP_DAYS} days or {SPLIT_MAX} times' FROM {MRG} WHERE NOT ok""")
     spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT * FROM {MRG} WHERE ok) m
       ON e.stable_id = m.loser AND e.status <> 'REDIRECTED'
       WHEN MATCHED THEN UPDATE SET status = 'REDIRECTED', redirect_to = m.survivor, updated_run = '{run_id}',
