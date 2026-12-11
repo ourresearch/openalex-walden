@@ -106,3 +106,16 @@ def test_member_awards_join_the_leads_and_order_is_fixed():
     b = render([row(1, "NCT01792934", study, alone, members=[dict(member, _awards=[member_award, lead_award])],
                     awards=[lead_award])])[0]
     assert a == b
+
+
+def test_member_matches_arrive_as_lists_or_json_text():
+    """gold's SQL nests members' awards as arrays; a JSON-text column must work the same, one entry per award id."""
+    study, alone = nct("NCT01792934")
+    _, member, _ = pi.parse(open(os.path.join(G, "ISRCTN15067672.xml")).read())
+    lead_award = {"id": "https://openalex.org/G1", "display_name": "lead grant"}
+    same_award_other_text = {"id": "https://openalex.org/G1", "display_name": "lead grant (as the member lists it)"}
+    r = row(1, "NCT01792934", study, alone, members=[member], awards=[lead_award])
+    mem = json.loads(r[6])
+    mem[0]["awards"] = json.dumps([same_award_other_text])
+    (got,) = render([r[:6] + (json.dumps(mem),) + r[7:]])
+    assert got["awards"] == [lead_award]

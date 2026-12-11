@@ -94,6 +94,33 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         if f"delta.constraints.{name}" not in props:
             spark.sql(f"ALTER TABLE {S}{table} ADD CONSTRAINT {name} CHECK ({expr})")
 
+    def record_events():
+        """Every event derived from the state it records, so a crash between a write and its event loses nothing. Runs
+        before the run's first write too: a transition a crash left without its event is recorded before any later
+        write can overwrite the state it was read from."""
+        spark.sql(f"""INSERT INTO {S}trial_id_events SELECT e.created_run, e.created_at, 'MINT', e.stable_id, NULL, e.birth_key,
+          e.status_reason FROM {S}trial_entities e
+          LEFT ANTI JOIN (SELECT stable_id FROM {S}trial_id_events WHERE event = 'MINT') v USING (stable_id)""")
+        spark.sql(f"""INSERT INTO {S}trial_id_events SELECT k.attached_run, k.attached_at, 'ATTACH', k.origin_id, NULL,
+          k.registration_id, 'grouped with a registration of this trial'
+          FROM {S}trial_keys k JOIN {S}trial_entities o ON o.stable_id = k.origin_id
+          WHERE o.birth_key <> k.registration_id AND NOT EXISTS (SELECT 1 FROM {S}trial_id_events v
+            WHERE v.event = 'ATTACH' AND v.registration_id = k.registration_id)""")
+        spark.sql(f"""INSERT INTO {S}trial_id_events SELECT coalesce(e.updated_run, '{run_id}'), e.updated_at, 'MERGE',
+          e.stable_id, e.redirect_to, NULL, e.status_reason FROM {S}trial_entities e WHERE e.status = 'REDIRECTED'
+          AND NOT EXISTS (SELECT 1 FROM {S}trial_id_events v WHERE v.event = 'MERGE' AND v.stable_id = e.stable_id
+            AND v.other_id = e.redirect_to)""")
+        # RETIRE / RETURN wherever an entity's status disagrees with its latest status event
+        spark.sql(f"""INSERT INTO {S}trial_id_events
+          WITH last AS (SELECT stable_id, max_by(event, at) event FROM {S}trial_id_events
+            WHERE event IN ('MINT', 'RETIRE', 'RETURN') GROUP BY stable_id)
+          SELECT coalesce(e.updated_run, '{run_id}'), e.updated_at, CASE e.status WHEN 'GONE' THEN 'RETIRE' ELSE 'RETURN' END,
+            e.stable_id, NULL, NULL, e.status_reason
+          FROM {S}trial_entities e JOIN last l USING (stable_id)
+          WHERE (e.status = 'GONE' AND l.event <> 'RETIRE') OR (e.status = 'ACTIVE' AND l.event = 'RETIRE')""")
+    record_events()
+    spark.sql(f"DELETE FROM {S}trial_group_review WHERE run_id = '{run_id}'")  # a retry of this run writes its rows afresh
+
     # 0. pre-flight, before anything permanent: the candidates are well formed and unique
     CAND = _mat(spark, S, "candidates", f"""SELECT registry, registration_number, registration_id, registration_date
       FROM {S}registrations
@@ -146,16 +173,21 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
                 return
         raise RuntimeError(f"SETTLE_KEYS: keys still on REDIRECTED trials after {ALIAS_DEPTH + 1} hops")
     settle_keys()
+    HELD_BEFORE = _mat(spark, S, "held_before", f"""SELECT h.registry, h.registration_number, h.partner_registry, h.partner_number
+      FROM {HOLD} h JOIN {S}trial_keys x ON x.registry = h.registry AND x.registration_number = h.registration_number
+      JOIN {S}trial_keys y ON y.registry = h.partner_registry AND y.registration_number = h.partner_number
+      WHERE x.stable_id = y.stable_id""")  # a group whose pair turned 'hold' stays together until reviewed (pending_split)
 
     NEW = _mat(spark, S, "new", f"SELECT c.* FROM {CAND} c LEFT ANTI JOIN {S}trial_keys k USING (registry, registration_number)")
     per_reg = spark.sql(f"""SELECT n.registry, count(*) new, coalesce(max(k.trials), 0) trials FROM {NEW} n
       LEFT JOIN (SELECT registry, count(*) trials FROM {S}trial_keys GROUP BY 1) k USING (registry) GROUP BY 1""").collect()
     boot_note = ""
     if bootstrap_registry and int(bootstrap_max) > 0:
-        # refused once a run that attached this registry's keys has SUCCEEDED, so a parameter left on fails loud the
-        # next night while a retry of a launch night that died part-way still resumes
-        done = _one(spark, f"""SELECT count(*) n FROM {S}trial_keys k JOIN {S}trial_build_runs r ON r.run_id = k.attached_run
-          WHERE k.registry = '{bootstrap_registry}' AND r.status = 'SUCCEEDED'""").n
+        # refused once any build has SUCCEEDED since this registry's first key was attached, so a parameter left on
+        # fails loud the next night while a retry (same or new run id) of a launch night that died part-way resumes
+        done = spark.catalog.tableExists(f"{S}trial_build_runs") and _one(spark, f"""SELECT count(*) n
+          FROM {S}trial_build_runs r WHERE r.status = 'SUCCEEDED'
+          AND r.finished_at >= (SELECT min(attached_at) FROM {S}trial_keys WHERE registry = '{bootstrap_registry}')""").n
         if done:
             raise RuntimeError(f"BOOTSTRAP_REFUSED: {bootstrap_registry} was bootstrapped by a run that succeeded; clear bootstrap_registry")
     for r in per_reg:
@@ -229,7 +261,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     FOUND = _mat(spark, S, "found", f"""SELECT n.* FROM {NEW} n LEFT ANTI JOIN {JOINS} j USING (registry, registration_number)
       LEFT ANTI JOIN {FOLLOW} f USING (registry, registration_number)""")
     spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'join_refused', registration_id, p_id,
-      target, NULL, 'its partner''s trial already holds two registrations, or a held pair' FROM {JOINS_ALL} WHERE NOT ok""")
+      target, NULL, 'the partner trial already holds two registrations, or a held pair' FROM {JOINS_ALL} WHERE NOT ok""")
 
     # 1. mint: one entity per new birth key (the bootstrap note only on the bootstrapped registry's trials)
     spark.sql(f"""MERGE INTO {S}trial_entities e
@@ -265,17 +297,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       WHEN MATCHED THEN UPDATE SET status = 'REDIRECTED', redirect_to = r.target, updated_run = '{run_id}',
         updated_at = current_timestamp(), status_reason = 'minted by an interrupted run; its registration joined another trial; never published'""")
 
-    # events, each derived from the state it records, so a crash between a write and its event loses nothing
-    spark.sql(f"""INSERT INTO {S}trial_id_events SELECT e.created_run, e.created_at, 'MINT', e.stable_id, NULL, e.birth_key,
-      e.status_reason FROM {S}trial_entities e LEFT ANTI JOIN (SELECT stable_id FROM {S}trial_id_events WHERE event = 'MINT') v USING (stable_id)""")
-    spark.sql(f"""INSERT INTO {S}trial_id_events SELECT k.attached_run, k.attached_at, 'ATTACH', k.origin_id, NULL, k.registration_id,
-      'grouped with a registration of this trial' FROM {S}trial_keys k JOIN {S}trial_entities o ON o.stable_id = k.origin_id
-      WHERE o.birth_key <> k.registration_id AND NOT EXISTS (SELECT 1 FROM {S}trial_id_events v
-        WHERE v.event = 'ATTACH' AND v.registration_id = k.registration_id)""")
-    spark.sql(f"""INSERT INTO {S}trial_id_events SELECT coalesce(e.updated_run, '{run_id}'), e.updated_at, 'MERGE', e.stable_id,
-      e.redirect_to, NULL, e.status_reason FROM {S}trial_entities e WHERE e.status = 'REDIRECTED'
-      AND NOT EXISTS (SELECT 1 FROM {S}trial_id_events v WHERE v.event = 'MERGE' AND v.stable_id = e.stable_id
-        AND v.other_id = e.redirect_to)""")
+    record_events()
 
     _zero(spark, "ONE_TRIAL_PER_KEY", f"SELECT registry, registration_number FROM {S}trial_keys GROUP BY 1, 2 HAVING count(*) <> 1")
     _zero(spark, "ONE_KEY_PER_REGISTRATION_ID", f"SELECT registration_id FROM {S}trial_keys GROUP BY 1 HAVING count(*) <> 1")
@@ -286,13 +308,16 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     _zero(spark, "NO_HELD_PAIR_TOGETHER", f"""SELECT 1 FROM {HOLD} h
       JOIN {S}trial_keys x ON x.registry = h.registry AND x.registration_number = h.registration_number
       JOIN {S}trial_keys y ON y.registry = h.partner_registry AND y.registration_number = h.partner_number
-      WHERE x.stable_id = y.stable_id""")
-    # every served pair shares one trial, unless this run sent it to review
+      WHERE x.stable_id = y.stable_id AND NOT EXISTS (SELECT 1 FROM {HELD_BEFORE} b WHERE b.registry = h.registry
+        AND b.registration_number = h.registration_number AND b.partner_registry = h.partner_registry
+        AND b.partner_number = h.partner_number)""")  # brought together by this run
+    # every served pair shares one trial, unless this run refused that very pair
     _zero(spark, "PAIRS_SHARE_A_TRIAL", f"""SELECT 1 FROM {SP} p
       JOIN {S}trial_keys ka ON ka.registry = p.registry AND ka.registration_number = p.registration_number
       JOIN {S}trial_keys kb ON kb.registry = p.p_registry AND kb.registration_number = p.p_number
       WHERE ka.stable_id <> kb.stable_id AND NOT EXISTS (SELECT 1 FROM {S}trial_group_review v WHERE v.run_id = '{run_id}'
-        AND (v.registration_id IN (p.registration_id, p.p_id) OR v.partner_id IN (p.registration_id, p.p_id)))""")
+        AND v.kind IN ('merge_refused', 'join_refused') AND ((v.registration_id = p.registration_id AND v.partner_id = p.p_id)
+          OR (v.registration_id = p.p_id AND v.partner_id = p.registration_id)))""")
 
     # 3. retire and return: a trial is GONE while none of its registrations is live, ACTIVE (same ID) when one is again
     LIVE = _mat(spark, S, "live", f"""SELECT DISTINCT k.stable_id FROM {S}trial_keys k
@@ -307,14 +332,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     spark.sql(f"""MERGE INTO {S}trial_entities e USING {FLIPS} f ON e.stable_id = f.stable_id
       WHEN MATCHED THEN UPDATE SET status = f.new_status, updated_run = '{run_id}', updated_at = current_timestamp(),
         status_reason = CASE f.new_status WHEN 'GONE' THEN 'no registration live' ELSE 'a registration is live again' END""")
-    # RETIRE / RETURN wherever an entity's status disagrees with its latest status event (a crash included)
-    spark.sql(f"""INSERT INTO {S}trial_id_events
-      WITH last AS (SELECT stable_id, max_by(event, at) event FROM {S}trial_id_events
-        WHERE event IN ('MINT', 'RETIRE', 'RETURN') GROUP BY stable_id)
-      SELECT coalesce(e.updated_run, '{run_id}'), e.updated_at, CASE e.status WHEN 'GONE' THEN 'RETIRE' ELSE 'RETURN' END,
-        e.stable_id, NULL, NULL, e.status_reason
-      FROM {S}trial_entities e JOIN last l USING (stable_id)
-      WHERE (e.status = 'GONE' AND l.event <> 'RETIRE') OR (e.status = 'ACTIVE' AND l.event = 'RETIRE')""")
+    record_events()
 
     # 4. projections, each built in a stage table and checked before it replaces the published one
     def publish(name, select, checks):
@@ -372,21 +390,32 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
 
     # partners shown in a trial's ids only: grouped with a live registration of the trial, not live members themselves
     # (rights not cleared, not yet harvested, or refused a merge); one number per registry (the smallest; conflicts counted)
-    PARTNERS = _mat(spark, S, "partners", f"""SELECT t.stable_id, g.partner_registry registry, g.partner_number number
+    PALL = _mat(spark, S, "partners_all", f"""SELECT t.stable_id, g.partner_registry registry, g.partner_number number,
+        concat(g.registry, ':', g.registration_number) member_id, concat(g.partner_registry, ':', g.partner_number) partner_id,
+        o.stable_id other_trial
       FROM {GP} g JOIN {S}trial_members t ON t.registry = g.registry AND t.registration_number = g.registration_number
-      LEFT ANTI JOIN {S}trial_members x ON x.registry = g.partner_registry AND x.registration_number = g.partner_number""")
-    publish("trial_partner_ids", f"""SELECT stable_id, registry, min(number) number, count(*) candidates FROM {PARTNERS}
-      GROUP BY stable_id, registry""",
+      LEFT ANTI JOIN {S}trial_members x ON x.registry = g.partner_registry AND x.registration_number = g.partner_number
+      LEFT JOIN {S}trial_keys o ON o.registry = g.partner_registry AND o.registration_number = g.partner_number""")
+    PARTNERS = _mat(spark, S, "partners", f"""SELECT a.*, count(*) OVER (PARTITION BY stable_id, registry) candidates,
+        row_number() OVER (PARTITION BY stable_id, registry ORDER BY number) rn
+      FROM {PALL} a WHERE other_trial IS NULL OR other_trial = stable_id""")
+    publish("trial_partner_ids", f"SELECT stable_id, registry, number, candidates FROM {PARTNERS} WHERE rn = 1",
             [("PARTNER_ONE_PER_REGISTRY", "SELECT stable_id, registry FROM {t} GROUP BY 1, 2 HAVING count(*) > 1")])
-    # groups whose pair went away wait for a person (v1 never splits on its own)
-    spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'pending_split', t.registration_id,
-      NULL, t.stable_id, NULL, 'shares a trial with a registration it no longer pairs with'
-      FROM {S}trial_members t
-      JOIN (SELECT stable_id FROM {S}trial_members GROUP BY stable_id HAVING count(*) > 1) multi ON multi.stable_id = t.stable_id
-      LEFT ANTI JOIN (SELECT p.registry, p.registration_number FROM {SP} p
-          JOIN {S}trial_members a ON a.registry = p.registry AND a.registration_number = p.registration_number
-          JOIN {S}trial_members b ON b.registry = p.p_registry AND b.registration_number = p.p_number
-          WHERE a.stable_id = b.stable_id) ok ON ok.registry = t.registry AND ok.registration_number = t.registration_number""")
+    spark.sql(f"""INSERT INTO {S}trial_group_review
+      SELECT '{run_id}', current_timestamp(), 'partner_on_other_trial', member_id, partner_id, stable_id, other_trial,
+        'its partner is not live here but holds a key on another trial; its number is not shown'
+      FROM {PALL} WHERE other_trial IS NOT NULL AND other_trial <> stable_id
+      UNION ALL SELECT '{run_id}', current_timestamp(), 'partner_conflict', member_id, partner_id, stable_id, NULL,
+        'more than one partner number from one registry; the smallest is shown' FROM {PARTNERS} WHERE candidates > 1""")
+    # groups whose pair went away wait for a person (v1 never splits on its own); every key counts, live or not
+    spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'pending_split', k.registration_id,
+      NULL, k.stable_id, NULL, 'shares a trial with a registration it no longer pairs with'
+      FROM {S}trial_keys k
+      JOIN (SELECT stable_id FROM {S}trial_keys GROUP BY stable_id HAVING count(*) > 1) multi ON multi.stable_id = k.stable_id
+      LEFT ANTI JOIN (SELECT g.registry, g.registration_number FROM {GP} g
+          JOIN {S}trial_keys a ON a.registry = g.registry AND a.registration_number = g.registration_number
+          JOIN {S}trial_keys b ON b.registry = g.partner_registry AND b.registration_number = g.partner_number
+          WHERE a.stable_id = b.stable_id) ok ON ok.registry = k.registry AND ok.registration_number = k.registration_number""")
 
     out = spark.sql(f"""SELECT
       (SELECT count(*) FROM {S}trial_entities WHERE created_run = '{run_id}') minted,
@@ -398,6 +427,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'grouped') grouped_numbers,
       (SELECT count(*) FROM {S}trial_partner_ids) partner_ids,
       (SELECT count_if(candidates > 1) FROM {S}trial_partner_ids) partner_id_conflicts,
+      (SELECT count_if(kind = 'partner_on_other_trial') FROM {S}trial_group_review WHERE run_id = '{run_id}') partners_on_other_trials,
       (SELECT count_if(ok) FROM {MRG}) merged,
       (SELECT count(*) FROM {JOINS}) + (SELECT count(*) FROM {FOLLOW}) attached_members,
       (SELECT count(*) FROM {S}trial_members WHERE NOT is_primary) members,

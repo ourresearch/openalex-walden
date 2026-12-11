@@ -106,11 +106,13 @@ def _rerender(files, parsers):
                         m["acronym"] = acr
                     for field in ("awards", "funders"):  # matched per registration (#3260): the lead's, then members' new ones
                         have = list(m.get(field) or [])
-                        keys = {j.dumps(v, sort_keys=True) for v in have}
+                        key = lambda v: v.get("id") or j.dumps(v, sort_keys=True)  # noqa: E731  one entry per entity
+                        keys = {key(v) for v in have}
                         for _, x in members:
-                            for v in x.get(field) or []:
-                                if j.dumps(v, sort_keys=True) not in keys:
-                                    keys.add(j.dumps(v, sort_keys=True))
+                            got = x.get(field)
+                            for v in (js(got, []) if isinstance(got, str) else got or []):
+                                if key(v) not in keys:
+                                    keys.add(key(v))
                                     have.append(v)
                         if have or field in m:
                             m[field] = have
@@ -118,10 +120,11 @@ def _rerender(files, parsers):
                     m["ids"] = dict(member_ids)
                 mod = mods[r.registry]
                 rec = mod.render(study, copy.deepcopy(dict(m, ids={**member_ids, **partner_ids}) if partner_ids else m))
-                if partner_ids and rec is not None:  # #3255's rule, checked on every such trial
+                if partner_ids:  # #3255's rule, checked on every such trial
                     alone = mod.render(study, copy.deepcopy(m))
-                    want = dict(alone, ids={**alone["ids"], **partner_ids})
-                    if rec != want or rec["registrations_count"] != 1 + len(members):
+                    if (rec is None) != (alone is None) or (rec is not None and (
+                            rec != dict(alone, ids={**alone["ids"], **partner_ids})
+                            or rec["registrations_count"] != 1 + len(members))):
                         raise ValueError(f"GROUPED_PARTNER_ADDED_VALUES: {r.registration_id}")
                 out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
             yield pd.DataFrame(out, columns=["id", "created_at", "record"])
@@ -155,7 +158,7 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), every input pinned to the
     #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
     versions = {t: table_version(spark, f"{S}{t}") for t in
-                ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_partner_ids"]
+                ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup", "trial_partner_ids"]
                 + MATCH_TABLES + LINK_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
     base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.registration_id, r.record, r.study
