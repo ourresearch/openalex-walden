@@ -26,7 +26,9 @@ CONTRACT = HERE / "contract_fields.json"
 # source: the silver registrations table; types_on: the match types served (each its own switch, #3255 release design);
 # since_date: an incremental run re-matches only registrations updated on or after it (empty = all).
 NAMES = ("prefix", "out", "source", "run_date", "max_change", "types_on", "since_date")
-TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders")
+TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders", "trial_matcher")
+# trial_matcher is not a type but a source: the affiliation matcher's answers to strings it had never seen, asked by this
+# job (institutions.sql). Off, those strings stay unanswered (their bar was measured on stored answers only).
 # A type may serve only some of its methods: "sites:facility+facility_city" (the forms a site was matched on),
 # "authorships:linked_paper" (a route among the official's routes). The rest of the type serves nothing.
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
@@ -51,6 +53,11 @@ def log(msg):
     print(f"{dt.datetime.utcnow():%Y-%m-%d %H:%M:%S} UTC  {msg}", flush=True)
 
 
+def types_on_key(types_on):
+    """types_on as the run log keeps it (sorted tokens): a run whose switches differ from the last run's is a full run."""
+    return ",".join(sorted(t.strip() for t in types_on.split(",") if t.strip()))
+
+
 def check_params(p):
     for k in ("prefix", "out"):
         assert re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+_", p[k]), f"{k} must be catalog.schema.name_: {p[k]}"
@@ -67,16 +74,18 @@ OVERLAP_DAYS = 2      # answers, awards and profiles for every trial. Incrementa
 
 
 def resolve_since(spark, p):
-    """since_date "auto" (the nightly): full when no full run finished in the last FULL_EVERY_DAYS days, else
+    """since_date "auto" (the nightly): a full run when no full run finished in the last FULL_EVERY_DAYS days or the
+    switches (types_on) differ from the last finished run's (a switch turned off must reach every served row), else
     incremental from the last finished run's date minus OVERLAP_DAYS. Reads the run log <prefix>runs (merge.sql)."""
     if p["since_date"] != "auto":
         return p
     since = ""
     if spark.catalog.tableExists(f"{p['prefix']}runs"):
-        r = spark.sql(f"""SELECT max(run_date) AS last_run, max(CASE WHEN since_date = '' THEN run_date END) AS last_full
-                          FROM {p['prefix']}runs""").first()
+        r = spark.sql(f"""SELECT max(run_date) AS last_run, max(CASE WHEN since_date = '' THEN run_date END) AS last_full,
+                                 max_by(types_on, finished_at) AS last_types_on FROM {p['prefix']}runs""").first()
         run = dt.date.fromisoformat(p["run_date"])
-        if r.last_full is not None and (run - r.last_full).days < FULL_EVERY_DAYS:
+        if (r.last_full is not None and (run - r.last_full).days < FULL_EVERY_DAYS
+                and r.last_types_on == types_on_key(p["types_on"])):
             since = (r.last_run - dt.timedelta(days=OVERLAP_DAYS)).isoformat()
     log(f"since_date auto -> {since or 'full run'}")
     return dict(p, since_date=since)
@@ -210,11 +219,19 @@ NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|p
                    r"information|contact)\\b|@|\\[redacted\\])")
 
 
-# NIH institute codes -> funders (awards.sql): every code was judged (PREREG_bars.md, funders, 10 Dec); these two map by
-# majority to a funder that is not their institute (RG is the Center for Scientific Review; SC is no institute's code).
-IC_EXCLUDE = ("RG", "SC")
 SITE_MAX_KM = 50   # institutions.sql: a site's match must lie within this distance of the site (tuned on the dev half)
-NIH_FUNDER = 4320332161   # National Institutes of Health (the parent; a code mapped only to it names no institute)
+
+
+def nih_institutes_sql(path=HERE / "nih_institute_funders.csv"):
+    """nih_institute_funders.csv: NIH institute code (an NIH number's 4th-5th letters) -> funder, each pair judged
+    (PREREG_bars.md, funders). A fixed list: a code not in it names no funder until it is judged and added."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows and all(re.fullmatch(r"[A-Z]{2}", r["ic"]) and r["funder_id"].isdigit() and r["evidence"].strip()
+                        for r in rows), "NIH_INSTITUTE_ROW_INVALID"
+    assert len({r["ic"] for r in rows}) == len(rows), "NIH_INSTITUTE_DUPLICATE_CODE"
+    return "SELECT * FROM VALUES " + ", ".join(f"('{r['ic']}', {int(r['funder_id'])})" for r in rows) + " AS ic(ic, funder_id)"
 
 
 def sql_string(s):
@@ -251,7 +268,7 @@ def pins(p, fields=None):
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
                 "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
-                "IC_EXCLUDE": ", ".join(f"'{c}'" for c in IC_EXCLUDE), "NIH_FUNDER": NIH_FUNDER, "SITE_MAX_KM": SITE_MAX_KM})
+                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_MAX_KM": SITE_MAX_KM, "TYPES_ON": types_on_key(p["types_on"])})
     return out
 
 
