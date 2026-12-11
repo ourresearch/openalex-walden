@@ -35,7 +35,7 @@ dbutils.widgets.text("prefix", "s3://openalex-ingest/clinical-trials/ctgov/", "l
 dbutils.widgets.text("runs_table", "openalex.clinical_trials.fetch_runs", "the loader's run ledger (watermark)")
 dbutils.widgets.text("staging", "/Volumes/openalex/clinical_trials/staging/fetch", "local staging (UC Volume)")
 dbutils.widgets.text("emails_table", "openalex_restricted.author_emails.clinical_trial_contact_emails",
-                     "internal table for contacts' emails; empty = don't keep them")
+                     "internal table for contacts' emails (contact_emails.TABLE); empty = don't keep them")
 MODE = dbutils.widgets.get("mode").strip()
 SINCE = dbutils.widgets.get("since").strip() or None
 FULL_EVERY_DAYS = int(dbutils.widgets.get("full_every_days") or 7)
@@ -96,16 +96,7 @@ print(f"landing {out_dir}")
 
 token, page, records, files, expected = None, 0, 0, [], None
 seen = set()
-emails, emails_done = {}, [0, 0]  # {registration number: rows}, flushed every 50 pages
-
-
-def flush_emails():
-    n, k = ce.write(spark, EMAILS, "nct", emails, fetched_at, run)
-    emails_done[0] += n
-    emails_done[1] += k
-    print(f"  contact emails: {k} addresses for {n} records (internal table)")
-    emails.clear()
-
+emails, emails_done = {}, {"records": 0, "addresses": 0}  # {registration number: rows}, written every 200 pages
 
 t0 = time.time()
 while True:
@@ -133,14 +124,16 @@ while True:
     eta = ((expected or records) - records) / max(rate, 0.01) / 60
     print(f"{name}: {len(rows)} | {records}/{expected} ({len(seen)} distinct) | {rate:.0f}/s | ETA {eta:.1f} min")
     token = body.get("nextPageToken")
-    if page % 50 == 0 or not token or (MAX_PAGES and page >= MAX_PAGES):
-        flush_emails()
+    if page % 200 == 0:
+        ce.write(spark, EMAILS, "nct", emails, fetched_at, run, emails_done)
+        emails.clear()
     if not token or (MAX_PAGES and page >= MAX_PAGES):
         break
     time.sleep(max(0.0, cf.PAUSE - (time.time() - t_req)))
 
 # COMMAND ----------
 
+ce.write(spark, EMAILS, "nct", emails, fetched_at, run, emails_done)
 version_end = cf.get("version")
 finished = landing.utcnow()
 complete = not token
@@ -148,7 +141,7 @@ dbutils.fs.put(out_dir + landing.MANIFEST, landing.manifest(
     "nct", run, mode, since, records, expected, files, started, finished, version.get("dataTimestamp"),
     extra={"api_version": version.get("apiVersion"), "data_timestamp_end": version_end.get("dataTimestamp"),
            "distinct_records": len(seen), "complete": complete, "max_pages": MAX_PAGES,
-           "contact_emails": {"records": emails_done[0], "addresses": emails_done[1]}}), overwrite=True)
+           "contact_emails": emails_done}), overwrite=True)
 os.rmdir(local)
 print(f"done: {records} records ({len(seen)} distinct) in {len(files)} files, {(time.time() - t0) / 60:.1f} min; "
       f"complete={complete}; data {version.get('dataTimestamp')} -> {version_end.get('dataTimestamp')}")

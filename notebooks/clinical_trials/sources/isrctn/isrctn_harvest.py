@@ -22,8 +22,8 @@ never reaches S3 or bronze (clinical-trials schema § 7):
 - any email address left in the remaining text or attributes;
 - any element ISRCTN adds later that isn't in KNOWN (fail closed: a new field stays out until someone reads it and
   adds it; `DROPPED_UNKNOWN` counts them for the run's manifest).
-Public contacts' email addresses are read first (`contact_emails`) and ride beside the row, never in it: FetchIsrctn
-puts them only in an internal table for author matching (notebooks/clinical_trials/ingest/lib/contact_emails.py).
+harvest(before_clean=...) lets FetchIsrctn read Public contacts' email addresses first, for an internal table used
+only for author matching (notebooks/clinical_trials/ingest/lib/contact_emails.py); they never reach a row.
 """
 import collections
 import datetime as dt
@@ -205,34 +205,12 @@ def _drop_unknown(el, path):
             _drop_unknown(ch, p)
 
 
-def contact_emails(full):
-    """Public contacts' addresses, one dict per (person, address) in contact_emails.FIELDS' shape, the person's name
-    as parse_isrctn prints it. Contacts the trialist asked ISRCTN to keep private are never read."""
-    out, seen = [], set()
-    for c in full.findall(N + "contact"):
-        if (c.findtext(N + "privacy") or "").strip() != "Public":
-            continue
-        cd = c.find(N + "contactDetails")
-        name = " ".join(x.strip() for x in (c.findtext(N + "forename"), c.findtext(N + "surname")) if x and x.strip())
-        types = ", ".join(x.text.strip() for x in c.iter(N + "contactType") if x.text and x.text.strip()) or None
-        for e in EMAIL.findall((cd.findtext(N + "email") if cd is not None else None) or ""):
-            r = dict(kind="contact", role=types, person_name=name or None, facility=None,
-                     city=(cd.findtext(N + "city") or "").strip() or None,
-                     country=(cd.findtext(N + "country") or "").strip() or None, email=e.lower())
-            if tuple(r.values()) not in seen:
-                seen.add(tuple(r.values()))
-                out.append(r)
-    return out
-
-
 def row(trial, rights, fetched_at, run_id):
-    """The bronze row for one fullTrial element (source_object is set by the writer), with the record's public
-    contacts' addresses under "contact_emails": the writer takes them out before anything is written."""
+    """The bronze row for one fullTrial element (source_object is set by the writer)."""
     t = trial.find(N + "trial")
     num = (t.findtext(N + "isrctn") or "").strip()
     if not num.isdigit():
         raise ValueError(f"record without an ISRCTN number: {t.attrib}")
-    emails = contact_emails(trial)
     clean(trial)
     raw = ET.tostring(trial, encoding="unicode")
     lu = t.get("lastUpdated")
@@ -248,7 +226,6 @@ def row(trial, rights, fetched_at, run_id):
         "content_hash": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
         "source_object": None,
         "fetch_run_id": run_id,
-        "contact_emails": emails,
     }
 
 
@@ -262,7 +239,7 @@ def parse_ts(s):
     return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%S")
 
 
-def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
+def harvest(run_id, since=None, now=None, limit=LIMIT, log=print, before_clean=None):
     """Yield bronze rows: every record (since=None) or those last edited on or after `since` (a date).
 
     Full runs window `dateApplied`; incremental runs window `lastEdited` and split each by the 2019 apply date so
@@ -288,6 +265,8 @@ def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
                 raise RuntimeError(f"window {q!r}: {len(trials)} records returned of {total}")
             fetched_at = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
             for tr in trials:
+                if before_clean:   # sees the record whole, before row() cleans it in place
+                    before_clean(tr)
                 r = row(tr, rights, fetched_at, run_id)
                 if r["registration_number"] in seen:
                     continue
