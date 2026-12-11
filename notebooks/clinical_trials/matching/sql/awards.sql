@@ -16,7 +16,7 @@ WITH g AS (
 ),
 aw AS (
   SELECT id, funder_id, provenance, upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')) AS num,
-    provenance RLIKE '(work_funders|work\\.grants|pdf|fulltext)' AS from_papers
+    coalesce(provenance RLIKE '(work_funders|work\\.grants|pdf|fulltext)', true) AS from_papers   -- unknown: not primary
   FROM openalex.awards.awards_api WHERE funder_award_id IS NOT NULL
 ),
 core_awards AS (SELECT num, min(id) AS award_id, count(*) AS n FROM aw WHERE provenance = 'nih_exporter' GROUP BY 1),
@@ -57,19 +57,11 @@ SELECT type, status, method, count(*) AS n FROM __P__grant_decisions GROUP BY 1,
 ;
 -- Funders: each matched award's own funder (works serve one funder per explicit statement and add no ancestors), and
 -- the NIH institute an NIH number names (SCHEMA § 6: explicit even when OpenAlex holds no award for the number). The
--- institute code (the core's 4th-5th letters: EY, HL, CA...) -> funder is read from the data: the funder of at least 95%
--- of NIH RePORTER awards with that code. A merged funder is served as the one it merged into.
+-- institute code (the core's 4th-5th letters: EY, HL, CA...) -> funder comes from a fixed, judged list
+-- (nih_institute_funders.csv, the pin __NIH_INSTITUTES__): a code not on it names no funder. A merged funder is served
+-- as the one it merged into.
 CREATE OR REPLACE TABLE __P__funder_decisions CLUSTER BY (registration_number) AS
-WITH ic AS (
-  SELECT ic, max_by(funder_id, n) AS funder_id, max(n) / sum(n) AS share FROM (
-    SELECT substr(upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')), 4, 2) AS ic, funder_id, count(*) AS n
-    FROM openalex.awards.awards_api
-    WHERE provenance = 'nih_exporter' AND upper(regexp_replace(funder_award_id, '[^A-Za-z0-9]', '')) RLIKE '^[A-Z][A-Z0-9]{2}[A-Z]{2}[0-9]{6}$'
-    GROUP BY 1, 2)
-  GROUP BY 1 HAVING max(n) / sum(n) >= 0.95 AND sum(n) >= 20
-    AND ic NOT IN (__IC_EXCLUDE__)              -- reviewed codes whose majority funder is not their institute
-    AND max_by(funder_id, n) <> __NIH_FUNDER__   -- a code that maps only to NIH itself names no institute
-),
+WITH ic AS (__NIH_INSTITUTES__),
 fm AS (SELECT funder_id, coalesce(merge_into_id, funder_id) AS live_id FROM openalex.funders.funders),
 f AS (
   SELECT d.registry, d.registration_number, a.funder_id, 'award' AS via, d.position

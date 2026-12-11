@@ -86,8 +86,9 @@ def test_not_a_person(name, person):
 
 
 class FakeSpark:
-    def __init__(self, last_run, last_full, exists=True):
-        self.row = type("R", (), {"last_run": last_run, "last_full": last_full})
+    def __init__(self, last_run, last_full, exists=True, types_on=None):
+        types_on = ctm.types_on_key(P["types_on"]) if types_on is None else types_on
+        self.row = type("R", (), {"last_run": last_run, "last_full": last_full, "last_types_on": types_on})
         self.catalog = type("C", (), {"tableExists": staticmethod(lambda name: exists)})
 
     def sql(self, q):
@@ -99,8 +100,14 @@ class FakeSpark:
     (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 6)), "2026-12-07"),        # nightly: last run - 2 days
     (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 2)), ""),                  # a week since the last full
     (FakeSpark(ctm.dt.date(2026, 12, 9), None), ""),                                      # never a full run
+    (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 6), types_on="sponsors"), ""),  # switches changed: full
 ])
 def test_since_auto(spark, want):
     p = ctm.resolve_since(spark, ctm.check_params(dict(P, since_date="auto")))
     assert p["since_date"] == want
     ctm.pins(p)
+
+
+def test_nih_institutes():
+    sql = ctm.nih_institutes_sql()
+    assert "('EY', 4320337350)" in sql and "'RG'" not in sql and "'SC'" not in sql

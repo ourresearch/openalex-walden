@@ -7,10 +7,14 @@
 --                     whose name agrees (same-person rule 2), and no other official of the trial shares its key
 --   name_institution  exactly one profile with the official's family key and full first name and an affiliation at
 --                     the official's institution (or under it) in the window: 3 years before the start to 5 after
--- Two routes naming different authors: held (route_conflict). One author named for two officials of a trial: held.
+-- Two routes naming different authors: held (route_conflict). One author named for two officials of a trial printed
+-- differently ("John A Smith", "John B Smith"): held; the same name printed twice (PI and chair) is one person.
 --
 -- People: a printed name cleaned of degrees and titles. ClinicalTrials.gov prints "First M Last, MD, PhD" (dots, stray
--- commas: "Glenn Jaffe,, MD"); a few print "Last, First" (read so only when the part before the comma is one word). Organisations and roles printed as officials are skipped.
+-- commas: "Glenn Jaffe,, MD"); a few print "Last, First" (read so only when the part before the comma is one word, or
+-- particles and one word: "van der Berg, Jan"). Leading titles (Dr, Prof) are dropped. An all-capitals word after a
+-- comma counts as a credential (FRCPC) unless the whole name is in capitals ("SMITH, JOHN"). Organisations and roles
+-- printed as officials are skipped.
 CREATE OR REPLACE TABLE __P__people CLUSTER BY (registration_number) AS
 WITH orgs AS (   -- an official printed as the sponsor or a collaborator (an organisation, not a person; a person sponsor stays)
   SELECT DISTINCT registry, registration_number, lower(raw_name) AS nm FROM __P__org_slots
@@ -18,14 +22,14 @@ WITH orgs AS (   -- an official printed as the sponsor or a collaborator (an org
 ),
 o AS (
   SELECT s.*, coalesce(r.start_year, r.registration_year) AS y0, og.nm IS NOT NULL AS is_org,
-    transform(split(regexp_replace(coalesce(s.raw_author_name, ''), '[.]', ''), ','), x -> trim(x)) AS parts
+    transform(split(regexp_replace(regexp_replace(coalesce(s.raw_author_name, ''), '(?i)^((dr|prof|professor|mr|mrs|ms|mx|sir|dame)[.]? +)+', ''), '[.]', ''), ','), x -> trim(x)) AS parts
   FROM __P__official_slots s JOIN __P__regs r USING (registry, registration_number)
   LEFT JOIN orgs og ON og.registry = s.registry AND og.registration_number = s.registration_number
     AND og.nm = lower(trim(s.raw_author_name))
 ),
 d AS (  -- a part after the first comma made only of degrees, honours or credentials (MD, PhD, MPH, FRCPC, RN...)
   SELECT o.*, filter(slice(parts, 2, greatest(size(parts) - 1, 1)), x -> x <> '' AND size(filter(split(x, '[ /&]+'), t -> t <> ''
-      AND NOT (upper(t) IN (__DEGREES__) OR t RLIKE '^[A-Z]{2,6}$'))) > 0) AS name_rest
+      AND NOT (upper(t) IN (__DEGREES__) OR (t RLIKE '^[A-Z]{2,6}$' AND get(parts, 0) <> upper(get(parts, 0)))))) > 0) AS name_rest
   FROM o
 ),
 n AS (
@@ -33,15 +37,22 @@ n AS (
     regexp_replace(get(parts, 0), '([ ]+(__DEGREES_RE__))+$', '') AS p0
   FROM d
 ),
-k AS (
-  SELECT n.*,
-    CASE WHEN size(name_rest) >= 1 AND size(split(trim(p0), ' +')) = 1 THEN p0 ELSE element_at(split(p0, ' +'), -1) END AS family_name,
-    CASE WHEN size(name_rest) >= 1 AND size(split(trim(p0), ' +')) = 1 THEN get(name_rest, 0)
-         ELSE array_join(slice(split(p0, ' +'), 1, greatest(size(split(p0, ' +')) - 1, 1)), ' ') END AS given_raw
+lf AS (
+  SELECT n.*, size(name_rest) >= 1 AND (size(split(trim(p0), ' +')) = 1
+    OR p0 RLIKE '(?i)^((van|von|de|del|della|der|den|la|le|da|di|dos|das|du|st|ter|ten|el|al|bin|ibn) +)+[^ ]+$') AS last_first
   FROM n
+),
+k AS (
+  SELECT lf.*,
+    CASE WHEN last_first THEN p0 ELSE element_at(split(p0, ' +'), -1) END AS family_name,
+    CASE WHEN last_first THEN regexp_replace(get(name_rest, 0), '(?i)^((dr|prof|professor|mr|mrs|ms|mx|sir|dame)[.]? +)+', '')
+         ELSE array_join(slice(split(p0, ' +'), 1, greatest(size(split(p0, ' +')) - 1, 1)), ' ') END AS given_raw
+  FROM lf
 )
 SELECT registry, registration_number, position, raw_author_name, role, affiliation, y0,
   CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END AS given_name, family_name,
+  lower(regexp_replace(concat_ws(' ', CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END,
+    family_name), '[^\\p{L}]+', ' ')) AS printed_name,
   __NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END) AS gt,
   __NF__name_tokens(family_name) AS ft, __NF__family_keys(family_name) AS fam_keys,
   get(__NF__name_tokens(CASE WHEN size(split(trim(p0), ' +')) < 2 AND size(name_rest) = 0 THEN NULL ELSE given_raw END), 0) AS given_key,
@@ -91,7 +102,7 @@ ai AS (   -- the profiles with those family keys: their institutions (and ancest
     SELECT try_cast(regexp_extract(a.id, '([0-9]+)$', 1) AS BIGINT) AS author_id,
       try_cast(regexp_extract(l, '([0-9]+)$', 1) AS BIGINT) AS inst, af.years
     FROM openalex.authors.authors_api a LATERAL VIEW explode(coalesce(a.affiliations, array())) t AS af
-    LATERAL VIEW explode(coalesce(af.institution.lineage, array(af.institution.id))) t2 AS l
+    LATERAL VIEW explode(CASE WHEN size(af.institution.lineage) > 0 THEN af.institution.lineage ELSE array(af.institution.id) END) t2 AS l
     WHERE a.works_count > 0 AND size(coalesce(af.years, array())) > 0
       AND try_cast(regexp_extract(a.id, '([0-9]+)$', 1) AS BIGINT) IN (
         SELECT author_id FROM __NF__profile_names WHERE last_key IN (SELECT k FROM ei)))
@@ -121,7 +132,7 @@ WITH r AS (
 ),
 b AS (
   SELECT p.registry, p.registration_number, p.position, p.raw_author_name, p.not_a_person, p.given_key, p.fam_keys,
-    concat(array_join(p.ft, ''), '|', coalesce(p.given_key, '')) AS person_key, r.methods, r.authors, r.evidence,
+    trim(p.printed_name) AS person_key, r.methods, r.authors, r.evidence,
     CASE WHEN size(r.authors) = 1 THEN r.authors[0] END AS bound
   FROM __P__people p LEFT JOIN r USING (registry, registration_number, position)
 ),
