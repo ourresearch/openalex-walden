@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00361036"
   },
-  "secondary_ids": [
-    {
-      "id": "G060030",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT00361036",
     "source": {
@@ -78,14 +71,6 @@
       "display_name": "Phase 1"
     }
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "triple",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -210,29 +195,6 @@
     "Leiomyoma",
     "Leiomyomatosis",
     "Uterine Neoplasms"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D007889",
-      "descriptor_name": "Leiomyoma",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D018231",
-      "descriptor_name": "Leiomyomatosis",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D014594",
-      "descriptor_name": "Uterine Neoplasms",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

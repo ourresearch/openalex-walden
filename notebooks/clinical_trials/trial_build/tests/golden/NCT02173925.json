@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02173925"
   },
-  "secondary_ids": [
-    {
-      "id": "B-1101/119-010",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT02173925",
     "source": {
@@ -69,14 +62,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "case-control",
-    "time_perspective": "prospective"
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -172,7 +157,6 @@
     "Functional Dyspepsia",
     "H. Pylori Infection"
   ],
-  "conditions_mesh": [],
   "interventions": [],
   "arms": [
     {

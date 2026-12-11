@@ -13,18 +13,6 @@
     "nct": "NCT04482725",
     "utn": "U1111-1250-7817"
   },
-  "secondary_ids": [
-    {
-      "id": "NN9838-4703",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "U1111-1250-7817",
-      "type": "other",
-      "domain": "World Health Organization (WHO)"
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT04482725",
     "source": {
@@ -84,14 +72,6 @@
       "display_name": "Phase 1"
     }
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "sequential",
-    "primary_purpose": "other",
-    "masking": "quadruple",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -156,15 +136,6 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Obesity"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D009765",
-      "descriptor_name": "Obesity",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

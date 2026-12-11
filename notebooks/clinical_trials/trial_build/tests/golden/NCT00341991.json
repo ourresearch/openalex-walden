@@ -12,18 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00341991"
   },
-  "secondary_ids": [
-    {
-      "id": "999902035",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "02-C-N035",
-      "type": "other",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT00341991",
     "source": {
@@ -74,14 +62,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "other",
-    "time_perspective": "retrospective"
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -175,22 +155,6 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Melanoma"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D008545",
-      "descriptor_name": "Melanoma",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D012878",
-      "descriptor_name": "Skin Neoplasms",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [],
   "arms": [

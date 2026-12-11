@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT05542225"
   },
-  "secondary_ids": [
-    {
-      "id": "FUI/CTR/2022/14",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT05542225",
     "source": {
@@ -70,14 +63,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "single",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -139,15 +124,6 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Fibromyalgia"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D005356",
-      "descriptor_name": "Fibromyalgia",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

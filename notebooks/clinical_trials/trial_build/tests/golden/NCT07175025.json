@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT07175025"
   },
-  "secondary_ids": [
-    {
-      "id": "K23HD115845",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT07175025",
     "source": {
@@ -73,14 +66,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "double",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -187,22 +172,6 @@
   "conditions": [
     "PTSD - Post Traumatic Stress Disorder",
     "PTSD (Childbirth-Related)"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D003130",
-      "descriptor_name": "Combat Disorders",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D013313",
-      "descriptor_name": "Stress Disorders, Post-Traumatic",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

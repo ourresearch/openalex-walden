@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03213925"
   },
-  "secondary_ids": [
-    {
-      "id": "RT alone",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT03213925",
     "source": {
@@ -71,14 +64,6 @@
       "display_name": "Phase 2"
     }
   ],
-  "design_details": {
-    "allocation": "non-randomized",
-    "intervention_model": "single-group",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -141,15 +126,6 @@
   "conditions": [
     "Breast Cancer",
     "Radiation Therapy"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D001943",
-      "descriptor_name": "Breast Neoplasms",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

@@ -2,7 +2,7 @@
  "entity": "clinical-trials",
  "contract_version": "v1",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-11T12:20 CT",
+ "generated": "2026-12-10T17:50 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -12,15 +12,7 @@
   "type": "the JSON type the reference parser emits, checked on every golden and example file",
   "path": "dots for objects, [] for list items; ids.<registry> stands for each registry key",
   "order": "each list's order, so the content hash is stable",
-  "list_view_cap": "lists of trials show at most this many; the single record, the snapshot and filters see all",
-  "api_flags": "filter/sort/group_by/search = true is a documented, supported use. group_by = false means not a documented facet, not a ban: as on works, the API groups any field its type allows (ids, booleans, counts) and refuses only free text (search-only fields such as display_name, acronym, registration_number) with a clear error (#3262, 10 Dec 2026)"
- },
- "registry_conditions": {
-  "isrctn": {
-   "source_display_name": "ISRCTN",
-   "landing_page_url": "https://www.isrctn.com/{number}",
-   "why": "ISRCTN's condition for CC0 reuse of all its records' metadata (11 Dec 2026, #3243 R6): every record names ISRCTN as its source and links to its isrctn.com page, so for ISRCTN registrations source and landing_page_url are never null; its CC BY free-text fields are never carried"
-  }
+  "list_view_cap": "lists of trials show at most this many; the single record, the snapshot and filters see all"
  },
  "fields": [
   {
@@ -217,60 +209,6 @@
    "twin": null,
    "note": "keys: nct, eudract, ctis, isrctn, chictr, anzctr, drks, ctri, jrct, umin, irct, ntr (NTR and NL numbers), omon (NL-OMON), pactr, rebec, cris, tctr, slctr, repec, lbctr, itmctr, rpcec, japic (JapicCTI), jma (JMACCT), chinadrugtrials (CDE's CTR numbers), utn; filter ids.nct etc. CTIS numbers keep their suffix (2020-001113-21-00)",
    "ctgov_path": "identificationModule.secondaryIdInfos[].id (by pattern)"
-  },
-  {
-   "path": "secondary_ids",
-   "type": "list<object>",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first, then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids (Dimensions added the same in 2023, typed in 2024)",
-   "order": "the sponsor's protocol number, then the registry's order",
-   "ctgov_path": "identificationModule.orgStudyIdInfo.id, identificationModule.secondaryIdInfos[] (id, type, domain)"
-  },
-  {
-   "path": "secondary_ids[].id",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "as printed; filter secondary_ids.id"
-  },
-  {
-   "path": "secondary_ids[].type",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "sponsor-protocol, grant, registry or other"
-  },
-  {
-   "path": "secondary_ids[].domain",
-   "type": "string",
-   "nullable": true,
-   "class": "label",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "who issued it, as printed (a funder, a registry, a company)"
   },
   {
    "path": "primary_registration",
@@ -966,98 +904,6 @@
    "note": ""
   },
   {
-   "path": "design_details",
-   "type": "object",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "ClinicalTrials.gov's design details as plain words (one registry's fields, so not vocabularies); null when the registry gives none",
-   "ctgov_path": "designModule.designInfo (allocation, interventionModel, primaryPurpose, maskingInfo.masking, observationalModel, timePerspective)"
-  },
-  {
-   "path": "design_details.allocation",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "randomized or non-randomized; null for a single arm"
-  },
-  {
-   "path": "design_details.intervention_model",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "parallel, crossover, single-group, factorial, sequential"
-  },
-  {
-   "path": "design_details.primary_purpose",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "treatment, prevention, diagnostic, supportive-care, screening, health-services-research, basic-science, device-feasibility, ect, other"
-  },
-  {
-   "path": "design_details.masking",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "open-label, single, double, triple, quadruple (blinding); never 'none', which API filters reserve for null"
-  },
-  {
-   "path": "design_details.observational_model",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "cohort, case-control, case-only, case-crossover, ecologic-or-community, family-based, defined-population, natural-history, other"
-  },
-  {
-   "path": "design_details.time_perspective",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "prospective, retrospective, cross-sectional, other"
-  },
-  {
    "path": "status",
    "type": "object",
    "nullable": true,
@@ -1728,10 +1574,10 @@
    "filter": false,
    "sort": false,
    "group_by": false,
-   "search": true,
+   "search": false,
    "fills": "day-one",
    "twin": "works.authorships[].raw_author_name",
-   "note": "searchable, as works' raw_author_name.search: finds a person's trials before (or without) an author match",
+   "note": "",
    "text_call": "name"
   },
   {
@@ -1742,10 +1588,10 @@
    "filter": false,
    "sort": false,
    "group_by": false,
-   "search": true,
+   "search": false,
    "fills": "day-one",
    "twin": "works.authorships[].raw_affiliation_strings",
-   "note": "searchable, as works' raw_affiliation_strings.search"
+   "note": ""
   },
   {
    "path": "investigators[].raw_affiliation_strings[]",
@@ -1953,10 +1799,10 @@
    "filter": false,
    "sort": false,
    "group_by": false,
-   "search": true,
+   "search": false,
    "fills": "day-one",
    "twin": "works.locations[].raw_source_name",
-   "note": "searchable: finds an institution's trials before (or without) a match",
+   "note": "",
    "text_call": "name"
   },
   {
@@ -2086,10 +1932,10 @@
    "filter": false,
    "sort": false,
    "group_by": false,
-   "search": true,
+   "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "searchable",
+   "note": "",
    "text_call": "name"
   },
   {
@@ -2238,10 +2084,10 @@
    "filter": false,
    "sort": false,
    "group_by": false,
-   "search": true,
+   "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "searchable",
+   "note": "",
    "text_call": "name; a value over 200 characters or holding a sentence goes to #3242's check (RECOVERY has one)"
   },
   {
@@ -2495,86 +2341,6 @@
    "twin": null,
    "note": "",
    "text_call": "name"
-  },
-  {
-   "path": "conditions_mesh",
-   "type": "list<object>",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": "works.mesh",
-   "note": "the condition terms alone (ClinicalTrials.gov's condition browse module), so trials can be grouped by disease; mesh holds conditions and interventions",
-   "order": "as ClinicalTrials.gov lists them",
-   "ctgov_path": "derivedSection.conditionBrowseModule.meshes"
-  },
-  {
-   "path": "conditions_mesh[].descriptor_ui",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": "works.mesh[].descriptor_ui",
-   "note": ""
-  },
-  {
-   "path": "conditions_mesh[].descriptor_name",
-   "type": "string",
-   "nullable": false,
-   "class": "label",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "conditions_mesh[].qualifier_ui",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "always null"
-  },
-  {
-   "path": "conditions_mesh[].qualifier_name",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "always null"
-  },
-  {
-   "path": "conditions_mesh[].is_major_topic",
-   "type": "boolean",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "always null"
   },
   {
    "path": "interventions",
@@ -4751,8 +4517,5 @@
   "registrations[].source.listed_in[]",
   "sites[].institution.lineage[]"
  ],
- "label_fields_without_text_call": [
-  "secondary_ids[].domain",
-  "conditions_mesh[].descriptor_name"
- ]
+ "label_fields_without_text_call": []
 }

@@ -13,18 +13,6 @@
     "nct": "NCT07796646",
     "ctis": "2026-527242-45-00"
   },
-  "secondary_ids": [
-    {
-      "id": "SB-421a-005",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "2026-527242-45-00",
-      "type": "registry",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT07796646",
     "source": {
@@ -80,14 +68,6 @@
       "display_name": "Phase 2"
     }
   ],
-  "design_details": {
-    "allocation": "non-randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
     "display_name": "Not yet recruiting"
@@ -154,50 +134,6 @@
     "Eye Diseases, Hereditary",
     "Eye Disorders Congenital",
     "Vision Disorders"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D012174",
-      "descriptor_name": "Retinitis Pigmentosa",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D052245",
-      "descriptor_name": "Usher Syndromes",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D012164",
-      "descriptor_name": "Retinal Diseases",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D015785",
-      "descriptor_name": "Eye Diseases, Hereditary",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D005124",
-      "descriptor_name": "Eye Abnormalities",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D014786",
-      "descriptor_name": "Vision Disorders",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

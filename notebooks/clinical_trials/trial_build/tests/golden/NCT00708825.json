@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00708825"
   },
-  "secondary_ids": [
-    {
-      "id": "FEMH 97018",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT00708825",
     "source": {
@@ -69,14 +62,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "cohort",
-    "time_perspective": "retrospective"
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/suspended",
     "display_name": "Suspended"
@@ -183,7 +168,6 @@
   "conditions": [
     "Blood Vessel Prosthesis"
   ],
-  "conditions_mesh": [],
   "interventions": [],
   "arms": [
     {

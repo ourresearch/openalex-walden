@@ -13,18 +13,6 @@
     "nct": "NCT01131676",
     "eudract": "2009-016178-33"
   },
-  "secondary_ids": [
-    {
-      "id": "1245.25",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "2009-016178-33",
-      "type": "registry",
-      "domain": "EudraCT"
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT01131676",
     "source": {
@@ -84,14 +72,6 @@
       "display_name": "Phase 3"
     }
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "double",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -8191,15 +8171,6 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Diabetes Mellitus, Type 2"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D003924",
-      "descriptor_name": "Diabetes Mellitus, Type 2",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

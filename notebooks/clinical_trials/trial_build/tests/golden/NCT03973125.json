@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03973125"
   },
-  "secondary_ids": [
-    {
-      "id": "2018KYPJ082",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT03973125",
     "source": {
@@ -71,14 +64,6 @@
       "display_name": "Early Phase 1"
     }
   ],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": "single-group",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -170,7 +155,6 @@
   "conditions": [
     "Circumscribed Choroidal Haemangioma"
   ],
-  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "conbercept",

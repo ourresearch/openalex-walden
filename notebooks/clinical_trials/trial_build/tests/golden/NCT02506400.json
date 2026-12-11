@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02506400"
   },
-  "secondary_ids": [
-    {
-      "id": "Icare-0022",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT02506400",
     "source": {
@@ -61,7 +54,6 @@
   },
   "study_designs": [],
   "phases": [],
-  "design_details": null,
   "status": null,
   "last_known_status": null,
   "status_verified_date": null,
@@ -93,7 +85,6 @@
   "countries_distinct_count": 0,
   "institutions_distinct_count": 0,
   "conditions": [],
-  "conditions_mesh": [],
   "interventions": [],
   "arms": [],
   "primary_outcomes_count": 0,

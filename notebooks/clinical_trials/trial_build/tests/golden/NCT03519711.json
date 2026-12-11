@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03519711"
   },
-  "secondary_ids": [
-    {
-      "id": "PBD-001",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT03519711",
     "source": {
@@ -82,14 +75,6 @@
       "display_name": "Phase 2"
     }
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -223,15 +208,6 @@
   "conditions": [
     "BH4 Deficiency",
     "Hyperphenylalaninemia"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D010661",
-      "descriptor_name": "Phenylketonurias",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {

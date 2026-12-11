@@ -12,13 +12,6 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06011460"
   },
-  "secondary_ids": [
-    {
-      "id": "NKBBN/355-183/2023",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
-  ],
   "primary_registration": {
     "id": "nct:NCT06011460",
     "source": {
@@ -69,14 +62,6 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "case-only",
-    "time_perspective": "prospective"
-  },
   "status": {
     "id": "https://openalex.org/trial-statuses/enrolling-by-invitation",
     "display_name": "Enrolling by invitation"
@@ -170,22 +155,6 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Bipolar Disorder"
-  ],
-  "conditions_mesh": [
-    {
-      "descriptor_ui": "D001714",
-      "descriptor_name": "Bipolar Disorder",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    },
-    {
-      "descriptor_ui": "D059020",
-      "descriptor_name": "Suicidal Ideation",
-      "qualifier_ui": null,
-      "qualifier_name": null,
-      "is_major_topic": null
-    }
   ],
   "interventions": [
     {
