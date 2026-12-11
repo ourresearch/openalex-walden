@@ -109,7 +109,8 @@ def read_partition(batches):
         _sys.path.insert(0, REPO_ROOT)
     from utils import pmc_jats as _pj
 
-    email_re = _re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+    email_re = _re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+    frag_re = _re.compile(r"(?=[._%+-]([a-z0-9][^@]*@.+))")
 
     def emails_in(el):
         out = []
@@ -117,8 +118,11 @@ def read_partition(batches):
             out += [x.lower().rstrip("._-") for x in email_re.findall("".join(e.itertext()))]
         return list(dict.fromkeys(out))
 
+    def listed(x):  # as the SQL matcher: the address, and the address without a fragment glued before it
+        return any(_hl.sha256(c.rstrip("._-").encode()).hexdigest() in ZS for c in [x] + frag_re.findall(x))
+
     def unlisted(ems):  # the delete list, applied after the one-address test so a listing never makes a corresp unique
-        return [x for x in ems if _hl.sha256(x.encode()).hexdigest() not in ZS]
+        return [x for x in ems if not listed(x)]
 
     def one(rec):
         row = {"key": rec["key"], "etag": rec["etag"], "pmcid": rec["pmcid"], "version": None,
