@@ -184,15 +184,20 @@ def clean(full):
             el.tail = _scrub(el.tail)
         for k, v in el.attrib.items():
             if v.lower().startswith("mailto:"):
-                el.set(k, "[email removed]")
+                el.set(k, "")
             elif "@" in v or "%40" in v:
                 el.set(k, _scrub(urllib.parse.unquote(v)) if EMAIL.search(urllib.parse.unquote(v)) else v)
     return full
 
 
 def _scrub(s):
-    """Email addresses replaced; a file name that only looks like one (report@x.pdf) stays."""
-    return EMAIL.sub(lambda m: m.group(0) if m.group(0).rsplit(".", 1)[-1].lower() in FILE_EXT else "[email removed]", s)
+    """Email addresses cut out (with an emptied "[ ]", "(email: )" or a trailing "Contact:"), as the contract's
+    renderer does to served text (v2.1); a file name that only looks like one (report@x.pdf) stays."""
+    t = EMAIL.sub(lambda m: m.group(0) if m.group(0).rsplit(".", 1)[-1].lower() in FILE_EXT else "", s)
+    if t == s:
+        return s
+    t = re.sub(r"\[\s*\]|\(\s*(?:(?:e-?mail|contact)\s*:?\s*)?\)|\b(?:e-?mail|contact)\s*:?\s*$", "", t, flags=re.I)
+    return re.sub(r"[ \t]{2,}", " ", t).strip(" ,;:-")
 
 
 def _drop_unknown(el, path):

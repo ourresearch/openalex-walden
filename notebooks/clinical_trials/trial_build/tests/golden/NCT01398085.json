@@ -10,8 +10,7 @@
   "registration_date": "2011-07-06",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT01398085",
-    "eudract": "2011-000144-21"
+    "nct": "NCT01398085"
   },
   "secondary_ids": [
     "UCL/10/0299",

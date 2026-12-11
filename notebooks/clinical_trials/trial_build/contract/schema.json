@@ -186,10 +186,7 @@
      "type": "string"
     },
     "landing_page_url": {
-     "type": [
-      "string",
-      "null"
-     ]
+     "type": "string"
     },
     "doi": {
      "type": [
@@ -667,11 +664,7 @@
        }
       },
       "required": [
-       "id",
-       "display_name",
-       "type",
-       "orcid",
-       "observed_orcids"
+       "display_name"
       ],
       "additionalProperties": false,
       "description": "id null until matched"
@@ -718,14 +711,7 @@
          }
         }
        },
-       "required": [
-        "id",
-        "display_name",
-        "ror",
-        "country_code",
-        "type",
-        "lineage"
-       ],
+       "required": [],
        "additionalProperties": false
       }
      },
@@ -805,8 +791,7 @@
         }
        },
        "required": [
-        "raw_affiliation_string",
-        "institution_ids"
+        "raw_affiliation_string"
        ],
        "additionalProperties": false
       }
@@ -814,13 +799,10 @@
     },
     "required": [
      "author",
-     "institutions",
-     "countries",
      "contributor_roles",
      "raw_author_name",
      "raw_affiliation_strings",
-     "raw_orcid",
-     "affiliations"
+     "raw_orcid"
     ],
     "additionalProperties": false
    },
@@ -878,12 +860,9 @@
        }
       },
       "required": [
-       "id",
        "display_name",
-       "ror",
        "country_code",
-       "type",
-       "lineage"
+       "type"
       ],
       "additionalProperties": false,
       "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
@@ -893,8 +872,11 @@
       "description": "searchable: finds an institution's trials before (or without) a match"
      },
      "is_lead": {
-      "type": "boolean",
-      "description": "true for the one lead sponsor (ClinicalTrials.gov's leadSponsor)"
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "true for the lead sponsor the registry names (ClinicalTrials.gov's leadSponsor; a sole ISRCTN sponsor); null when the registry lists sponsors without saying which leads; never by position"
      }
     },
     "required": [
@@ -958,12 +940,9 @@
        }
       },
       "required": [
-       "id",
        "display_name",
-       "ror",
        "country_code",
-       "type",
-       "lineage"
+       "type"
       ],
       "additionalProperties": false
      },
@@ -1036,14 +1015,7 @@
       }
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "ror",
-     "country_code",
-     "type",
-     "lineage"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "every matched institution once, any role"
@@ -1405,10 +1377,7 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     },
     "field": {
@@ -1427,10 +1396,7 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     },
     "domain": {
@@ -1449,21 +1415,11 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     }
    },
-   "required": [
-    "id",
-    "display_name",
-    "score",
-    "subfield",
-    "field",
-    "domain"
-   ],
+   "required": [],
    "additionalProperties": false
   },
   "topics": {
@@ -1496,10 +1452,7 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      },
      "field": {
@@ -1518,10 +1471,7 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      },
      "domain": {
@@ -1540,21 +1490,11 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score",
-     "subfield",
-     "field",
-     "domain"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -1582,11 +1522,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -1746,10 +1682,7 @@
       "type": "string"
      },
      "landing_page_url": {
-      "type": [
-       "string",
-       "null"
-      ]
+      "type": "string"
      },
      "doi": {
       "type": [
@@ -1961,11 +1894,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -1999,13 +1928,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "funder_award_id",
-     "funder_id",
-     "funder_display_name"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "{id, display_name, funder_award_id, funder_id, funder_display_name}"
@@ -2028,11 +1951,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "ror"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "only from explicit funding statements and matched awards"
@@ -2080,16 +1999,24 @@
       "type": "integer"
      }
     },
-    "required": [
-     "year",
-     "results_works_count",
-     "cited_by_count"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "by year of the linked work"
   },
   "has_content": {
+   "type": "object",
+   "properties": {
+    "markdown": {
+     "type": "boolean",
+     "description": "filter has_content.markdown:true"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "the registry record's full text, kept as a separate document under its registration's licence (SCHEMA § 7)"
+  },
+  "content_urls": {
    "type": [
     "object",
     "null"
@@ -2097,23 +2024,14 @@
    "properties": {
     "markdown": {
      "type": [
-      "boolean",
+      "string",
       "null"
      ],
-     "description": "filter has_content.markdown:true"
+     "description": "https://content.openalex.org/clinical-trials/{R id}.md: the primary registration's full record as Markdown, its licence that registration's `license`"
     }
    },
-   "required": [
-    "markdown"
-   ],
+   "required": [],
    "additionalProperties": false,
-   "description": "the registry record's full text, kept as a separate document under its registration's licence (SCHEMA § 7)"
-  },
-  "content_urls": {
-   "type": [
-    "string",
-    "null"
-   ],
    "description": "null until the document exists"
   },
   "updated_date": {
@@ -2166,10 +2084,8 @@
   "sponsors",
   "sites_count",
   "sites",
-  "institutions",
   "countries",
   "countries_distinct_count",
-  "institutions_distinct_count",
   "conditions",
   "conditions_mesh",
   "interventions",
@@ -2181,25 +2097,9 @@
   "secondary_outcomes",
   "other_outcomes",
   "eligibility",
-  "cited_by_count",
-  "primary_topic",
-  "topics",
-  "keywords",
   "mesh",
   "registrations_count",
   "registrations",
-  "sustainable_development_goals",
-  "awards",
-  "funders",
-  "results_works_count",
-  "results_works",
-  "protocol_works_count",
-  "protocol_works",
-  "referenced_works_count",
-  "referenced_works",
-  "counts_by_year",
-  "has_content",
-  "content_urls",
   "updated_date",
   "created_date"
  ],

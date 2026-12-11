@@ -93,7 +93,7 @@
   "results_posted_date": null,
   "enrollment": 72,
   "enrollment_is_estimated": true,
-  "investigators_count": 4,
+  "investigators_count": 5,
   "investigators": [
     {
       "author": {
@@ -203,6 +203,34 @@
       "affiliations": [
         {
           "raw_affiliation_string": "Obstetrics and Gynecology department - Faculty of Medicine Misr university for science and technology",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Mahenour Esmail Taha",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Mahenour Esmail Taha",
+      "raw_affiliation_strings": [
+        "Cairo University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Cairo University",
           "institution_ids": []
         }
       ]

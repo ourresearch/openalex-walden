@@ -97,7 +97,7 @@
   "results_posted_date": null,
   "enrollment": 2,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -116,6 +116,34 @@
         }
       ],
       "raw_author_name": "Claudia Dornelles Schneider, Doctor",
+      "raw_affiliation_strings": [
+        "Federal University of Health Science of Porto Alegre"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Federal University of Health Science of Porto Alegre",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Letícia Chisini Loss",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Letícia Chisini Loss",
       "raw_affiliation_strings": [
         "Federal University of Health Science of Porto Alegre"
       ],

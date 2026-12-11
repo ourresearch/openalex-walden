@@ -29,7 +29,25 @@ def _pinned_commit():
 
 PARSER_VERSION = "ctgov-1@" + _pinned_commit()
 COUNTRY = rc.COUNTRY
-render = rc.render
+
+
+def render(d, m):
+    """The contract's renderer, then the email scrub (v2.1) applied to the marker earlier fetches left in bronze."""
+    return _unmark(rc.render(d, m))
+
+
+def _unmark(x):
+    """A list item holding "[email removed]" is dropped, other text has it cut, as render_ctgov.scrub_emails does to
+    an address. # shortcut: only bronze landed before 11 Dec carries the marker; drop this once a full fetch has
+    re-landed every record (the fetch now cuts addresses itself, ingest/lib/ctgov_fetch.redact_emails)."""
+    if isinstance(x, dict):
+        return {k: _unmark(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [_unmark(v) for v in x if not (isinstance(v, str) and EMAIL_REMOVED in v)]
+    if isinstance(x, str) and EMAIL_REMOVED in x:
+        t = rc.scrub_emails(re.sub(r"\[\s*\[email removed\]\s*\]", EMAIL_REMOVED, x).replace(EMAIL_REMOVED, "x@email.removed"))
+        return t
+    return x
 registry_number_patterns = rc.SECONDARY_ID
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -39,13 +57,16 @@ PROJECTION = {
     "protocolSection": {
         "identificationModule": {"nctId": True, "briefTitle": True, "officialTitle": True, "acronym": True,
                                  "orgStudyIdInfo": {"id": True},
-                                 "secondaryIdInfos": {"id": True, "type": True, "domain": True, "link": True}},
+                                 "secondaryIdInfos": {"id": True, "type": True, "domain": True, "link": True},
+                                 "nctIdAliases": True},
         "statusModule": {"overallStatus": True, "lastKnownStatus": True, "studyFirstSubmitDate": True,
                          "startDateStruct": True, "primaryCompletionDateStruct": True, "completionDateStruct": True,
                          "resultsFirstPostDateStruct": True, "statusVerifiedDate": True, "studyFirstPostDateStruct": True,
                          "lastUpdatePostDateStruct": True},
         "sponsorCollaboratorsModule": {"leadSponsor": {"name": True, "class": True},
-                                       "collaborators": {"name": True, "class": True}},
+                                       "collaborators": {"name": True, "class": True},
+                                       "responsibleParty": {"type": True, "investigatorFullName": True,
+                                                            "investigatorAffiliation": True}},
         "designModule": {"studyType": True, "phases": True,
                          # allocation (study_designs) and masking only: the other design words are no field
                          # (contract v2: no word lists), and the descriptions are prose
@@ -121,6 +142,9 @@ def clean(study):
     return study
 
 
+ALIAS_TYPE = "NCT_ALIAS"   # a secondary_ids slot row for an nctIdAliases entry (not a ClinicalTrials.gov type)
+
+
 def registry_number(info):
     """(registry key, number) when a secondary id is another registry's number, else (None, None). The same rule
     as the renderer's ids_from_secondary, one id at a time."""
@@ -132,9 +156,15 @@ def _named(s):
     return bool(s.get("name")) and not rc.REDACTED.match(s["name"].strip())
 
 
-def _official_kept(o, sponsor_names):
-    name = o.get("name", "")
-    return bool(name) and name.lower() not in sponsor_names and not rc.REDACTED.match(name.strip())
+def responsible_investigator(spon, official_names):
+    """The responsibleParty the renderer adds as principal investigator, or None: the same test as render_ctgov's
+    (a named PRINCIPAL_INVESTIGATOR or SPONSOR_INVESTIGATOR no kept official already names)."""
+    rp = spon.get("responsibleParty") or {}
+    name = rp.get("investigatorFullName") or ""
+    if (rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and rc.is_person_official(name)
+            and rc.name_key(name) not in {rc.name_key(n) for n in official_names}):
+        return rp
+    return None
 
 
 DOI = re.compile(r"\b(10\.\d{4,9}/[^\s\"<>]+)", re.I)
@@ -153,14 +183,18 @@ def slots(d):
     cl = p.get("contactsLocationsModule", {})
     lead = spon.get("leadSponsor") or {}
     collabs = spon.get("collaborators", [])
-    sponsor_names = {s["name"].lower() for s in [lead] + collabs if s.get("name")}
+    sponsor_names = {s["name"].lower() for s in [lead] + collabs if s.get("name") and s.get("class") != "INDIV"}
     kept_c = [i for i, c in enumerate(collabs) if _named(c)]
-    kept_o = [i for i, o in enumerate(cl.get("overallOfficials", [])) if _official_kept(o, sponsor_names)]
+    officials = cl.get("overallOfficials", [])
+    kept_o = [i for i, o in enumerate(officials) if rc.is_person_official(o.get("name", ""), sponsor_names)]
+    rp = responsible_investigator(spon, [officials[i].get("name", "") for i in kept_o])
     secondary = []
     for info in ident.get("secondaryIdInfos") or []:
         k, n = registry_number(info)
         secondary.append({"id": info.get("id"), "type": info.get("type"), "domain": info.get("domain"),
                           "link": info.get("link"), "registry": k, "number": n})
+    for a in ident.get("nctIdAliases") or []:  # an old NCT the registry merged into this one: trial_lookup kind 'alias'
+        secondary.append({"id": a, "type": ALIAS_TYPE, "domain": None, "link": None, "registry": "nct", "number": a.upper()})
     refs = [{"pmid": (r.get("pmid") or None), "doi": doi_in(r.get("citation")), "type": r.get("type"),
              "citation": r.get("citation")}
             for r in (p.get("referencesModule") or {}).get("references", [])]
@@ -180,7 +214,11 @@ def slots(d):
         "officials": [{"position": i, "raw_author_name": o.get("name"), "role": o.get("role"),
                        "affiliation": clean_text(o.get("affiliation")),
                        "record_index": kept_o.index(i) if i in kept_o else None}
-                      for i, o in enumerate(cl.get("overallOfficials", []))],
+                      for i, o in enumerate(officials)]
+                     # the responsible-party investigator the record adds after the officials (contract v2.1)
+                     + ([{"position": len(officials), "raw_author_name": rp["investigatorFullName"], "role": rp["type"],
+                          "affiliation": clean_text(rp.get("investigatorAffiliation")), "record_index": len(kept_o)}]
+                        if rp else []),
         "sites": sites,
         "secondary_ids": secondary,
         "references": refs,

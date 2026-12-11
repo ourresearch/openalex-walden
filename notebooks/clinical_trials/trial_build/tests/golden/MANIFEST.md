@@ -10,7 +10,7 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT01114269](NCT01114269.json) | Observational cohort, two NIH grants, no phase (PRE-DETERMINE) | Active, not recruiting | none | 90 | 1 |
 | [NCT03769025](NCT03769025.json) | Two phases (phase 1 and 2) | Completed | 1, 2 | 1 | 2 |
 | [NCT02686697](NCT02686697.json) | Two phases (phase 2 and 3) | Completed | 2, 3 | 1 | 1 |
-| [NCT03973125](NCT03973125.json) | Early phase 1 | null (last known: Recruiting; raw UNKNOWN) | 0 | 1 | 1 |
+| [NCT03973125](NCT03973125.json) | Early phase 1 | null (last known: Recruiting; raw UNKNOWN) | 0 | 1 | 2 |
 | [NCT03151525](NCT03151525.json) | Phase 4 | null (last known: Recruiting; raw UNKNOWN) | 4 | 1 | 0 |
 | [NCT05066425](NCT05066425.json) | Status UNKNOWN (last known recruiting) | null (last known: Recruiting; raw UNKNOWN) | none | 1 | 0 |
 | [NCT05542225](NCT05542225.json) | Status UNKNOWN (last known active, not recruiting) | null (last known: Active, not recruiting; raw UNKNOWN) | none | 1 | 0 |
@@ -19,7 +19,7 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT02989168](NCT02989168.json) | Terminated (has a reason for stopping) | Terminated | 2 | 9 | 0 |
 | [NCT00708825](NCT00708825.json) | Suspended | Suspended | none | 1 | 1 |
 | [NCT06011460](NCT06011460.json) | Enrolling by invitation | Enrolling by invitation | none | 1 | 1 |
-| [NCT06749925](NCT06749925.json) | Not yet recruiting (estimated dates) | Not yet recruiting | 3 | 0 | 0 |
+| [NCT06749925](NCT06749925.json) | Not yet recruiting (estimated dates) | Not yet recruiting | 3 | 0 | 1 |
 | [NCT06626503](NCT06626503.json) | Recruiting | Recruiting | 3 | 4 | 1 |
 | [NCT04708418](NCT04708418.json) | Active, not recruiting | Active, not recruiting | 2 | 187 | 1 |
 | [NCT04598776](NCT04598776.json) | Observational patient registry | Completed | none | 1 | 1 |
@@ -30,29 +30,29 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT04178525](NCT04178525.json) | Lead sponsor class INDUSTRY, many collaborators | Terminated | none | 5 | 1 |
 | [NCT00341991](NCT00341991.json) | Lead sponsor class NIH | Completed | none | 1 | 1 |
 | [NCT07099625](NCT07099625.json) | Lead sponsor class FED | Not yet recruiting | none | 2 | 1 |
-| [NCT02556060](NCT02556060.json) | Lead sponsor class OTHER_GOV | Completed | 2, 3 | 1 | 1 |
+| [NCT02556060](NCT02556060.json) | Lead sponsor class OTHER_GOV | Completed | 2, 3 | 1 | 2 |
 | [NCT00047125](NCT00047125.json) | Lead sponsor class NETWORK | Completed | 3 | 262 | 5 |
 | [NCT00361036](NCT00361036.json) | Lead sponsor class INDIV (a person) | Completed | 1 | 2 | 1 |
 | [NCT01007071](NCT01007071.json) | Sub-investigator official | Completed | 3 | 1 | 2 |
-| [NCT03125525](NCT03125525.json) | No sites listed | Completed | none | 0 | 1 |
+| [NCT03125525](NCT03125525.json) | No sites listed | Completed | none | 0 | 2 |
 | [NCT03519711](NCT03519711.json) | Removed countries | Completed | 1, 2 | 4 | 1 |
-| [NCT05807191](NCT05807191.json) | Infants: maximum age under a year | Completed | none | 2 | 1 |
-| [NCT07095725](NCT07095725.json) | Female only | Recruiting | none | 1 | 4 |
+| [NCT05807191](NCT05807191.json) | Infants: maximum age under a year | Completed | none | 2 | 2 |
+| [NCT07095725](NCT07095725.json) | Female only | Recruiting | none | 1 | 5 |
 | [NCT03143725](NCT03143725.json) | Male only | Completed | 1 | 1 | 1 |
 | [NCT04482725](NCT04482725.json) | Healthy volunteers | Completed | 1 | 1 | 0 |
-| [NCT01629823](NCT01629823.json) | Device intervention, sham comparator | Completed | none | 18 | 1 |
+| [NCT01629823](NCT01629823.json) | Device intervention, sham comparator | Completed | none | 18 | 2 |
 | [NCT07175025](NCT07175025.json) | Behavioral intervention, no-intervention arm | Recruiting | none | 1 | 1 |
 | [NCT04139525](NCT04139525.json) | Biological intervention | null (last known: Active, not recruiting; raw UNKNOWN) | none | 1 | 1 |
 | [NCT02182687](NCT02182687.json) | Procedure and radiation | Completed | 2 | 1 | 1 |
-| [NCT02839525](NCT02839525.json) | Dietary supplement | Completed | none | 1 | 1 |
+| [NCT02839525](NCT02839525.json) | Dietary supplement | Completed | none | 1 | 2 |
 | [NCT00900523](NCT00900523.json) | Genetic intervention | Completed | none | 0 | 1 |
-| [NCT06829277](NCT06829277.json) | Combination product | Completed | none | 1 | 2 |
-| [NCT04163250](NCT04163250.json) | Diagnostic test | Completed | none | 1 | 0 |
+| [NCT06829277](NCT06829277.json) | Combination product | Completed | none | 1 | 3 |
+| [NCT04163250](NCT04163250.json) | Diagnostic test | Completed | none | 1 | 1 |
 | [NCT00001230](NCT00001230.json) | Old record, registered before 2001 (no enrollment type) | Active, not recruiting | none | 1 | 1 |
 | [NCT02173925](NCT02173925.json) | Sites in Iran and South Korea (ISO long names) | Completed | none | 1 | 1 |
 | [NCT01685827](NCT01685827.json) | Site in the Democratic Republic of the Congo | Completed | 2, 3 | 10 | 1 |
-| [NCT02646124](NCT02646124.json) | Results posted, phase 3 drug RCT | Completed | 2, 3 | 1 | 0 |
-| [NCT03213925](NCT03213925.json) | Non-randomized interventional | null (last known: Recruiting; raw UNKNOWN) | 2 | 1 | 0 |
+| [NCT02646124](NCT02646124.json) | Results posted, phase 3 drug RCT | Completed | 2, 3 | 1 | 1 |
+| [NCT03213925](NCT03213925.json) | Non-randomized interventional | null (last known: Recruiting; raw UNKNOWN) | 2 | 1 | 1 |
 | [NCT01997125](NCT01997125.json) | Single-group interventional, no allocation | Completed | none | 1 | 1 |
 
 Left out of the entity (renderer returns nothing; listed in `excluded.json`): NCT00811525 (Expanded access (left out of the entity)), NCT00905593 (Expanded access (left out of the entity))

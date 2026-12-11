@@ -97,7 +97,7 @@
   "results_posted_date": null,
   "enrollment": 40,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -123,6 +123,34 @@
       "affiliations": [
         {
           "raw_affiliation_string": "Konya Beyhekim Hospital",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Fatma Taş Arslan",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Fatma Taş Arslan",
+      "raw_affiliation_strings": [
+        "Selcuk University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Selcuk University",
           "institution_ids": []
         }
       ]

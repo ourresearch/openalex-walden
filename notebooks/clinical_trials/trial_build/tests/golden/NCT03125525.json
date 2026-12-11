@@ -93,7 +93,7 @@
   "results_posted_date": null,
   "enrollment": 37,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -119,6 +119,34 @@
       "affiliations": [
         {
           "raw_affiliation_string": "Meditteraneo Hospital of Athens",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "KONSTANTINOS SPINGOS",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "KONSTANTINOS SPINGOS",
+      "raw_affiliation_strings": [
+        "Corfu Headache Clinic"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Corfu Headache Clinic",
           "institution_ids": []
         }
       ]

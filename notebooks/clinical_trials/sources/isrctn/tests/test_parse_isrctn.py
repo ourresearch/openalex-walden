@@ -61,17 +61,17 @@ def test_render_facts():
     assert r["registration_number"] == "ISRCTN12345678"
     assert r["display_name"] == "A trial" and r["primary_registration"]["display_name"] == "A trial."
     assert r["doi"] == r["ids"]["doi"] == "https://doi.org/10.1186/isrctn12345678"
-    assert r["ids"]["nct"] == "NCT04381936" and r["ids"]["eudract"] == "2020-001113-21"
-    assert r["ids"]["ctis"] == "2020-001113-21-00" and "iras" not in r["ids"]
+    assert list(r["ids"]) == ["openalex", "doi", "isrctn"]   # only numbers we hold (v2.1); cited ones stay as printed
+    assert "nct04381936" in r["secondary_ids"] and "2020-001113-21" in r["secondary_ids"]   # as printed
     assert [d["id"].rsplit("/", 1)[1] for d in r["study_designs"]] == ["randomized-controlled-trial", "clinical-trial"]
     assert r["phases"] == [2, 3]
     assert r["status"]["id"].endswith("/recruiting") and r["primary_registration"]["raw_status"] == "Recruiting"
     assert (r["enrollment"], r["enrollment_is_estimated"]) == (500, True)   # a final count of 0 isn't reported yet
     assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
     lead, *collaborators = r["sponsors"]
-    assert lead["is_lead"] and lead["raw_institution_name"] == "University of Oxford"
+    assert lead["is_lead"] is None and lead["raw_institution_name"] == "University of Oxford"   # several: no lead stated
     assert lead["institution"]["type"] == "education" and lead["institution"]["ror"] is None
-    assert [(c["institution"]["type"], c["is_lead"]) for c in collaborators] == [("company", False)]
+    assert [(c["institution"]["type"], c["is_lead"]) for c in collaborators] == [("company", None)]
     assert r["primary_registration"]["license"] == "cc-by" and r["has_content"] == {"markdown": False}
     assert r["content_urls"] is None and "registration_works" not in r
     inv = r["investigators"]
