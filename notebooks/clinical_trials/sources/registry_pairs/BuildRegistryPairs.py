@@ -104,6 +104,18 @@ assert len(bad_n) <= 0.01 * max(1, len(nct_rows)), bad_n[:3]
 # COMMAND ----------
 
 rows = pair_rule.decide(isr, ct)
+# Pairs the ids stage grouped whose cross-reference went away: held, so the model check judges them and the ids stage
+# splits or keeps them (oxjob #3257, work/GROUPING.md). Live records only; the rule's own rows win.
+KEYS = f"{SCHEMA}.{PREFIX}trial_keys"
+if spark.catalog.tableExists(KEYS):
+    seen = {(r["isrctn"], r["nct"]) for r in rows}
+    gone = [g for g in spark.sql(f"""SELECT i.registration_number isrctn, n.registration_number nct
+        FROM {KEYS} i JOIN {KEYS} n ON n.stable_id = i.stable_id AND n.registry = 'nct'
+        JOIN {RAW} r ON r.registry = 'nct' AND r.registration_number = n.registration_number AND r.source_removed_at IS NULL
+        WHERE i.registry = 'isrctn'""").collect() if isr.get(g.isrctn) and (g.isrctn, g.nct) not in seen]
+    rows += [{"isrctn": g.isrctn, "nct": g.nct, "decision": "hold", "hold_reason": "cross-reference gone",
+              "evidence": "grouped before", "conflicts": [], "scores": None, "signature": f"{g.isrctn}|{g.nct}|gone"} for g in gone]
+    print(f"grouped pairs whose cross-reference went away: {len(gone)} (held for the model check)")
 print("rule:", pd.Series([r["decision"] + ":" + str(r["hold_reason"]) for r in rows]).value_counts().to_dict())
 
 # Verdicts: seeded once from the 10 Dec review; a verdict counts only for the signature it was given on.
@@ -176,9 +188,9 @@ if spark.catalog.tableExists(PAIRS):
     if before and groups < DROP_FUSE * before:
         raise RuntimeError(f"PAIRS_DROP_FUSE: {groups} grouped pairs against {before} last run (more than 5% fewer); "
                            "nothing published. Check bronze and the rule before re-running.")
-(spark.createDataFrame(pd.DataFrame(out))
- .select("registry", "registration_number", "partner_registry", "partner_number", "decision", "evidence",
-         "partner_rights", "rule_version", "decided_at", "judge", "hold_reason", "verdict", "confidence")
+(spark.createDataFrame(out, "registry string, registration_number string, partner_registry string, "
+                      "partner_number string, decision string, evidence string, partner_rights string, rule_version "
+                      "string, decided_at timestamp, judge string, hold_reason string, verdict string, confidence string")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(PAIRS))
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'ISRCTN-ClinicalTrials.gov registration pairs, one row per pair in each "
           f"direction; decision group or hold (oxjob #3265, pair_rule.py {pair_rule.RULE_VERSION})'")
