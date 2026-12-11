@@ -44,8 +44,22 @@ resources:
             notebook_path: notebooks/clinical_trials/ingest/LoadRaw
             source: GIT
           environment_key: stdlib
-        - task_key: build_silver_ids
+        # #3265: pairs of registrations that are one trial across registries (the grouping in the ids stage reads
+        # them); an LLM judges only new held pairs (a few a night, cents). A failure publishes nothing and yesterday's
+        # pairs stand, so the build goes on either way.
+        - task_key: registry_pairs
           depends_on: [{task_key: load_raw}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/sources/registry_pairs/BuildRegistryPairs
+            source: GIT
+            base_parameters: {table_prefix: "", max_judge: "200"}
+          environment_key: stdlib
+          timeout_seconds: 3600
+          max_retries: 0
+        - task_key: build_silver_ids
+          depends_on: [{task_key: load_raw}, {task_key: registry_pairs}]
+          # load_raw must succeed (registry_pairs can't without it); a registry_pairs failure alone doesn't stop the night
+          run_if: AT_LEAST_ONE_SUCCESS
           notebook_task:
             notebook_path: notebooks/clinical_trials/trial_build/BuildClinicalTrials
             source: GIT
