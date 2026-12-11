@@ -62,6 +62,10 @@ def plant(study):
         for o in p.get("outcomesModule", {}).get(k, []):
             o["description"] = CANARY
     p["identificationModule"]["brandNewProseField"] = CANARY
+    p["identificationModule"].setdefault("orgStudyIdInfo", {})["link"] = CANARY
+    di = p.setdefault("designModule", {}).setdefault("designInfo", {})
+    di["interventionModelDescription"] = CANARY
+    di.setdefault("maskingInfo", {}).update(maskingDescription=CANARY, whoMasked=[CANARY])
     p["sponsorCollaboratorsModule"].setdefault("leadSponsor", {})["note"] = CANARY
     p["brandNewModule"] = {"text": CANARY}
     s["resultsSection"] = {"participantFlowModule": {"recruitmentDetails": CANARY}}
