@@ -67,8 +67,9 @@ if MODE == "incremental":
 
 for key, (found_in, src) in ms.TEXT_SCANS.items():
     if MODE == "full":
-        for stmt in ms.scan_full(key, SCHEMA):
-            run(f"scan {key} full", stmt)
+        cuts = run(f"cuts {key}", ms.id_cuts_sql(key))[0]["cuts"]
+        for i, stmt in enumerate(ms.scan_full(key, cuts, SCHEMA)):
+            run(f"scan {key} full, range {i + 1} of {len(cuts) + 1}", stmt)
     else:
         for stmt in ms.scan_window(key, marks[key], started, SCHEMA):
             run(f"scan {key} since {marks[key]}", stmt)

@@ -184,6 +184,9 @@ def test_classify(token, kind, hint, ctx, want):
 
 
 TEXTS = [
+    # A long list of short numbers: the scan's context window must still reach the registry name (scan_text).
+    ("Netherlands Trial Register: " + ", ".join(f"NTR{1000 + i}" for i in range(40)) + ".",
+     [f"NTR{1000 + i}" for i in range(40)]),
     ("Registered at ClinicalTrials.gov (NCT01131676) and ISRCTN50189673.", ["NCT01131676", "ISRCTN50189673"]),
     ("Trial registration: ACTRN12620000445976; ChiCTR-TRC-12002345.", ["ACTRN12620000445976", "ChiCTR-TRC-12002345"]),
     ("EudraCT 2009-016178-33 and CTRI/2011/04/001677.", ["EudraCT 2009-016178-33", "CTRI/2011/04/001677"]),

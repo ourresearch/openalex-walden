@@ -202,31 +202,37 @@ def stage_europepmc(schema=SCHEMA, folder=EUROPEPMC_DIR):
 def scan_text(src_sql, replace_where=None, schema=SCHEMA):
     """Write CAPTURE's tokens from the (work_id, found_in, text) rows of `src_sql` into the candidates table.
 
-    Each token's offset is the summed lengths of the pieces before it (split() and regexp_extract_all() walk the same
-    matches), and its context is cut from the text itself, so a list of numbers keeps the registry name before it.
-    shortcut: offsets are O(n^2) in a text's token count; fine up to a few thousand tokens a text.
+    split() and regexp_extract_all() walk the same matches, so a text is the pieces seg0, tok0, seg1, ..., segN. The
+    pieces become rows (tokens at odd positions); a token's offset is the summed lengths of the pieces before it, and
+    its context joins the trimmed pieces around it (a bounded window, so a list of numbers keeps the registry name
+    before it). Rows and windows on purpose: lambdas over a text's arrays (`transform(sequence(..), i -> segs[i])`)
+    ran a full scan of titles and abstracts past 20 minutes on one task, where v2's posexplode took 2.5 minutes.
     replace_where: the candidates this scan replaces (a whole source for a backfill); None appends (the incremental
     scan deletes its window's candidates first).
     """
     head = (f"INSERT INTO {schema}.registry_number_candidates REPLACE WHERE {replace_where}" if replace_where
             else f"INSERT INTO {schema}.registry_number_candidates")
     k = CONTEXT_KEEP
+    w = 2 * (k // 6 + 4)   # pieces to look across: every token is 5+ characters and has 1+ before it
+    win = "PARTITION BY work_id, found_in ORDER BY pos"
     return f"""{head}
 WITH t AS ({src_sql}),
 m AS (SELECT work_id, found_in, text, regexp_extract_all(text, {rp.CAPTURE_SQL}, 0) toks FROM t WHERE text IS NOT NULL),
-h AS (SELECT work_id, found_in, text, toks, split(text, {rp.CAPTURE_SQL}, -1) segs FROM m WHERE size(toks) > 0),
-o AS (SELECT work_id, found_in, text, toks,
-  transform(sequence(0, size(toks) - 1), i -> aggregate(slice(segs, 1, i + 1), 0, (a, s) -> a + length(s))
-    + aggregate(slice(toks, 1, i), 0, (a, s) -> a + length(s))) starts
-  FROM h),
-p AS (SELECT work_id, found_in, length(text) text_length,
-  transform(sequence(0, size(toks) - 1), i -> named_struct('idx', i, 'token', toks[i], 'char_offset', starts[i],
-    'left_ctx', substring(text, greatest(starts[i] - {k - 1}, 1), starts[i] - greatest(starts[i] - {k - 1}, 1) + 1),
-    'right_ctx', substring(text, starts[i] + length(toks[i]) + 1, {k}))) occ
-  FROM o)
-SELECT work_id, found_in, c.idx, c.token, c.char_offset, text_length, c.left_ctx, c.right_ctx,
-  '{rp.CAPTURE_FP}' capture_fp, current_timestamp() scanned_at
-FROM p LATERAL VIEW explode(occ) e AS c"""
+h AS (SELECT work_id, found_in, length(text) text_length, toks, split(text, {rp.CAPTURE_SQL}, -1) segs
+  FROM m WHERE size(toks) > 0),
+pc AS (SELECT work_id, found_in, text_length, pos, piece
+  FROM h LATERAL VIEW posexplode(flatten(zip_with(segs, toks, (s, x) -> array(s, x)))) e AS pos, piece),
+q AS (SELECT work_id, found_in, text_length, pos, CASE WHEN pos % 2 = 1 THEN piece END token, length(piece) len,
+    right(piece, {k}) pl, left(piece, {k}) pr
+  FROM pc WHERE piece IS NOT NULL),
+c AS (SELECT work_id, found_in, text_length, pos, token,
+    coalesce(sum(len) OVER ({win} ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) char_offset,
+    right(array_join(collect_list(pl) OVER ({win} ROWS BETWEEN {w} PRECEDING AND 1 PRECEDING), ''), {k}) left_ctx,
+    left(array_join(collect_list(pr) OVER ({win} ROWS BETWEEN 1 FOLLOWING AND {w} FOLLOWING), ''), {k}) right_ctx
+  FROM q)
+SELECT work_id, found_in, CAST((pos - 1) DIV 2 AS INT) idx, token, CAST(char_offset AS INT) char_offset, text_length,
+  left_ctx, right_ctx, '{rp.CAPTURE_FP}' capture_fp, current_timestamp() scanned_at
+FROM c WHERE token IS NOT NULL"""
 
 
 def titles_abstracts_sql(where="true"):
@@ -255,9 +261,30 @@ def _in(values):
     return "(" + ", ".join(f"'{v}'" for v in values) + ")"
 
 
-def scan_full(key, schema=SCHEMA):
-    found, src, _, _, _ = TEXT_SCANS[key]
-    return [scan_text(src(), f"found_in IN {_in(found)}", schema)]
+SCAN_CHUNKS = 16
+
+
+def id_cuts_sql(key, n=SCAN_CHUNKS):
+    """The source's id quantiles, to cut a full scan into n statements of about equal size."""
+    _, _, table, id_col, _ = TEXT_SCANS[key]
+    qs = ", ".join(str(i / n) for i in range(1, n))
+    return f"SELECT percentile_approx({id_col}, array({qs}), 10000) cuts FROM {table}"
+
+
+def scan_full(key, cuts=(), schema=SCHEMA):
+    """Rescan a whole source, one statement per id range between `cuts` (the first and last ranges are open, so every
+    work falls in exactly one). In ranges on purpose: one statement over all titles and abstracts stalled twice on a
+    single task past 20 minutes (cause not found), while the same SQL in eight id ranges ran each in under 5
+    minutes; ranges also give a backfill progress and a restart point."""
+    found, src, _, id_col, _ = TEXT_SCANS[key]
+    bounds = [None] + sorted(set(int(c) for c in cuts)) + [None]
+    out = []
+    for lo, hi in zip(bounds, bounds[1:]):
+        def rng(col):
+            parts = ([f"{col} >= {lo}"] if lo is not None else []) + ([f"{col} < {hi}"] if hi is not None else [])
+            return " AND ".join(parts) or "true"
+        out.append(scan_text(src(rng(id_col)), f"found_in IN {_in(found)} AND {rng('work_id')}", schema))
+    return out
 
 
 def scan_window(key, since, until, schema=SCHEMA):
