@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT04413591"
   },
+  "secondary_ids": [
+    {
+      "id": "00007664",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "1R01DA041243",
+      "type": "grant",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT04413591",
     "source": {
@@ -62,6 +74,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "non-randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "prevention",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -167,6 +187,22 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Sex Work"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011477",
+      "descriptor_name": "Sex Work",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D012749",
+      "descriptor_name": "Sexually Transmitted Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
