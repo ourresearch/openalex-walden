@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03143725"
   },
+  "secondary_ids": [
+    {
+      "id": "GLPG1972-CL-105",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT03143725",
     "source": {
@@ -71,6 +78,14 @@
       "display_name": "Phase 1"
     }
   ],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "crossover",
+    "primary_purpose": "treatment",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -165,6 +180,7 @@
   "conditions": [
     "Healthy"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "GLPG1972",

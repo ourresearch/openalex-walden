@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02989168"
   },
+  "secondary_ids": [
+    {
+      "id": "GBT440-026",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT02989168",
     "source": {
@@ -67,6 +74,14 @@
       "display_name": "Phase 2"
     }
   ],
+  "design_details": {
+    "allocation": "non-randomized",
+    "intervention_model": "sequential",
+    "primary_purpose": "supportive-care",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/terminated",
     "display_name": "Terminated"
@@ -174,6 +189,22 @@
   "conditions": [
     "Idiopathic Pulmonary Fibrosis",
     "Hypoxemia"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D054990",
+      "descriptor_name": "Idiopathic Pulmonary Fibrosis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000860",
+      "descriptor_name": "Hypoxia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

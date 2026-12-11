@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01997125"
   },
+  "secondary_ids": [
+    {
+      "id": "2013H0164",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT01997125",
     "source": {
@@ -62,6 +69,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": null,
+    "intervention_model": "single-group",
+    "primary_purpose": "other",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -155,6 +170,22 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Spinal Cord Injury (Quadraplegia)"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D013119",
+      "descriptor_name": "Spinal Cord Injuries",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D011782",
+      "descriptor_name": "Quadriplegia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
