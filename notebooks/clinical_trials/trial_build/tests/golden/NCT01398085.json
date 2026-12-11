@@ -77,6 +77,7 @@
     3
   ],
   "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -108,7 +109,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Ujjal Mallick, MBBS MS FRCR",
+        "display_name": "Ujjal Mallick",
         "type": null,
         "orcid": null,
         "observed_orcids": []

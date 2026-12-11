@@ -73,6 +73,7 @@
     1
   ],
   "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -104,7 +105,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Ann Fieuw, MD MSc",
+        "display_name": "Ann Fieuw",
         "type": null,
         "orcid": null,
         "observed_orcids": []

@@ -71,6 +71,7 @@
   ],
   "phases": [],
   "masking": 2,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -102,7 +103,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Claudia Dornelles Schneider, Doctor",
+        "display_name": "Claudia Dornelles Schneider",
         "type": null,
         "orcid": null,
         "observed_orcids": []

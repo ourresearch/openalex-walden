@@ -67,6 +67,7 @@
   ],
   "phases": [],
   "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/enrolling-by-invitation",
     "display_name": "Enrolling by invitation"

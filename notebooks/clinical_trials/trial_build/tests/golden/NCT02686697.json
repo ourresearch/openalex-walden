@@ -74,6 +74,7 @@
     3
   ],
   "masking": 4,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"

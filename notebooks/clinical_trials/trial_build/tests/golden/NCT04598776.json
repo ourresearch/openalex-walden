@@ -67,6 +67,7 @@
   ],
   "phases": [],
   "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -98,7 +99,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "JOSEP OLIVA-OCHOA, MSC",
+        "display_name": "JOSEP OLIVA-OCHOA",
         "type": null,
         "orcid": null,
         "observed_orcids": []

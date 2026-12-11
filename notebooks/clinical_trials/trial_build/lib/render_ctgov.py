@@ -105,7 +105,7 @@ NOT_A_PERSON = re.compile(
     r"disclosure|transparency|sciences?|responsible|manager|support|office|sponsor|program(?:me)?|unit|"
     r"hospital|university|institute|foundation|laboratories|biotech|therapeutics|operations|development|"
     r"affairs|contact|helpline|registry|investigator|chair|division|vaccines|diagnostics|president|vice|"
-    r"advis[eo]r|analyst|project|planning|college|clinic|"
+    r"advis[eo]r|analyst|project|planning|college|clinic|process(?:es)?|systems?|coordination|"
     # company names that appear as officials without being the sponsor's exact name (#3257's check over all of
     # silver). Surnames that are also company names (Roche, Janssen, Lilly, Otsuka, Takeda, Merck, Bayer) are left
     # out on purpose: real investigators carry them.
@@ -116,7 +116,7 @@ NOT_A_PERSON = re.compile(
 ROLE_WORD = re.compile(
     r"(?:medical|doctor|study|chair|chairman|chairperson|director|clinical|principal|investigator|co-?investigator|"
     r"coordinator|professor|prof|head|chief|physician|consultant|surgeon|lead|scientific|senior|associate|"
-    r"assistant|of|and|the|occupational|therapy|therapist|nurse|pharmacist|dr|md|phd|pharmd|pharm|mph|msc|ms|bsc|"
+    r"assistant|assis|asst|assoc|of|and|the|occupational|therapy|therapist|nurse|pharmacist|dr|md|phd|pharmd|pharm|mph|msc|ms|bsc|"
     r"mbbs|mbchb|rn|frcp|frcs|facc|do|dds|dmd)\.?", re.I)
 DEGREE_TOKEN = re.compile(r"(?:[A-Z][A-Z.&]{1,9}|Ph\.?D\.?|Pharm\.?D\.?|M\.?Sc\.?|B\.?Sc\.?|MBChB|MBBCh|DrPH|Dr\.|"
                           r"Prof\.?|M\.?D\.?|[A-Z]\.)")
@@ -124,7 +124,8 @@ DEGREE_TOKEN = re.compile(r"(?:[A-Z][A-Z.&]{1,9}|Ph\.?D\.?|Pharm\.?D\.?|M\.?Sc\.
 # Stintzing"), set aside before the test. Words that are roles only as a name's first word ("Brand Lead"); later in
 # a name they are surnames ("Jennie Brand Miller", "Arthur Leader").
 TITLES = re.compile(r"(?<![^\W\d_])(?:(?:A/|Assoc(?:iate)?\.?\s+|Assist(?:ant)?\.?\s+|Emeritus\s+)?Prof(?:essor)?|"
-                    r"Dr(?:\.?\s+med)?|Doctor|(?-i:Mr|Mrs|Ms)|Sir|Dame)(?![^\W\d_])\.?", re.I)
+                    r"Dr(?:\.?\s+med)?|Doctor|(?-i:Mr|Mrs|Ms)|Sir|Dame|Priv\.?-?\s?Doz|apl\.?\s+Prof(?:essor)?|"
+                    r"(?-i:PD)(?=\s+[^\W\d_]{2,}\s+\S))(?![^\W\d_])\.?", re.I)
 FIRST_WORD_ROLE = re.compile(r"^(?:brand|leader|lead)\b", re.I)
 CJK_NAME = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af·・ ]{2,}")
 
@@ -145,6 +146,8 @@ def _looks_like_person(bare):
         return False  # "R&D Cassiopea", "Head of R&D"
     if CJK_NAME.fullmatch(bare):
         return True  # a Chinese, Japanese or Korean name, often written without spaces
+    if re.fullmatch(r"(?!(?:Mc|Mac|De|Di|Da|Du|Le|La|Van|Von|O)[A-Z])[A-Z][a-z]+[A-Z][a-z]+", bare):
+        return True  # a romanised Chinese name written as one word ("SongRanran", #3265)
     words = re.findall(r"[^\W\d_]{2,}", bare)  # words of two letters or more
     initials = re.findall(r"(?<![^\W\d_])[^\W\d_](?![^\W\d_])", bare)  # single letters, with or without a dot
     return len(words) >= 2 or (len(words) == 1 and len(initials) >= 1)  # "Kuritzkes D" is a person
@@ -213,7 +216,12 @@ def scrub_emails(x):
 
 def person_name(raw):
     """A registry official's name without degrees or stray commas ("Glenn Jaffe,, MD" -> "Glenn Jaffe")."""
-    return DEGREES.sub("", raw).strip(" ,")
+    name = DEGREES.sub("", raw).strip(" ,")
+    # titles out of the shown name too ("Professor Dr. med. Ulrich Pecks", "A/Prof Steven Tong"; #3265);
+    # raw_author_name keeps the registry's text
+    name = re.sub(r"\s{2,}", " ", TITLES.sub(" ", name)).strip(" ,;/-").lstrip(". ") or name
+    head, _, tail = name.partition(",")
+    return head.strip() if tail and _is_credential(tail) else name  # "Ahmed M Sayed, Assis. prof."
 
 
 def unmatched_institution(name, cls=None, country=None):
@@ -561,7 +569,8 @@ def render(d, m):
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
-        "masking": MASKING.get(((design.get("designInfo") or {}).get("maskingInfo") or {}).get("masking")),
+        "masking": (mk := MASKING.get(((design.get("designInfo") or {}).get("maskingInfo") or {}).get("masking"))),
+        "is_masked": None if mk is None else mk > 0,
         "status": st_obj,
         "last_known_status": last_known,
         "status_verified_date": sv_, "status_verified_date_precision": svp_,

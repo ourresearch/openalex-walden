@@ -424,7 +424,14 @@
     4,
     null
    ],
-   "description": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say"
+   "description": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say. The registry's own level: registries count different parties, so compare levels within one registry; across registries use is_masked"
+  },
+  "is_masked": {
+   "type": [
+    "boolean",
+    "null"
+   ],
+   "description": "true when the registry reports any blinding (a level above 0, or 'blinded' with no count, as ANZCTR, DRKS and CTRI often say); false for open label; null when not stated. The blinding filter that works across registries (v2.2, #3265)"
   },
   "status": {
    "type": [
@@ -2059,6 +2066,7 @@
   "study_designs",
   "phases",
   "masking",
+  "is_masked",
   "status",
   "last_known_status",
   "status_verified_date",
