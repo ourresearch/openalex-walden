@@ -229,6 +229,45 @@ SECONDARY_ID = [
 ]
 
 
+SECONDARY_TYPE = {  # ClinicalTrials.gov secondaryIdInfos.type -> secondary_ids[].type
+    "NIH": "grant", "FDA": "grant", "VA": "grant", "CDC": "grant", "AHRQ": "grant", "SAMHSA": "grant",
+    "OTHER_GRANT": "grant", "EUDRACT_NUMBER": "registry", "CTIS": "registry", "REGISTRY": "registry"}
+
+
+def secondary_ids(ident, nct):
+    """Every identifier the registry lists besides its own number, as printed, with its kind (SCHEMA § 3.1):
+    the sponsor's protocol number first, then the secondary IDs in the registry's order. Registry numbers also
+    appear, normalised, in `ids`."""
+    out, seen = [], {nct.upper()}
+    org = (ident.get("orgStudyIdInfo") or {}).get("id")
+    if org and org.strip() and org.strip().upper() not in seen:
+        out.append({"id": org.strip(), "type": "sponsor-protocol", "domain": None})
+        seen.add(org.strip().upper())
+    for info in ident.get("secondaryIdInfos") or []:
+        i = (info.get("id") or "").strip()
+        if not i or i.upper() in seen:
+            continue
+        seen.add(i.upper())
+        out.append({"id": i, "type": SECONDARY_TYPE.get(info.get("type"), "other"),
+                    "domain": (info.get("domain") or "").strip() or None})
+    return out
+
+
+def design_details(design):
+    """ClinicalTrials.gov's design details as plain words (SCHEMA § 3.2); null when it gives none."""
+    di = design.get("designInfo") or {}
+    word = lambda v: v.lower().replace("_", "-") if v and v not in ("NA",) else None
+    out = {"allocation": word(di.get("allocation")), "intervention_model": word(di.get("interventionModel")),
+           "primary_purpose": word(di.get("primaryPurpose")),
+           # "none" is reserved by the API's filters (it means null), so no masking is "open-label", as
+           # ClinicalTrials.gov prints it ("None (Open Label)"); #3262, 11 Dec 2026
+           "masking": {"NONE": "open-label"}.get((di.get("maskingInfo") or {}).get("masking"))
+                      or word((di.get("maskingInfo") or {}).get("masking")),
+           "observational_model": word(di.get("observationalModel")),
+           "time_perspective": word(di.get("timePerspective"))}
+    return out if any(out.values()) else None
+
+
 def ids_from_secondary(infos):
     """Other registries' numbers ClinicalTrials.gov cites for the study: one per registry, the first one wins."""
     out = {}
@@ -391,11 +430,14 @@ def render(d, m):
     unmapped = sorted({loc["country"] for loc in cl.get("locations", [])  # a site may give no country
                        if loc.get("country") and loc["country"] not in COUNTRY and loc["country"] not in NO_COUNTRY})
 
-    mesh = []
+    mesh, conditions_mesh = [], []
     for mod in ("conditionBrowseModule", "interventionBrowseModule"):
         for x in (derived.get(mod) or {}).get("meshes", []):
-            mesh.append({"descriptor_ui": x["id"], "descriptor_name": x["term"], "qualifier_ui": None,
-                         "qualifier_name": None, "is_major_topic": None})
+            t = {"descriptor_ui": x["id"], "descriptor_name": x["term"], "qualifier_ui": None,
+                 "qualifier_name": None, "is_major_topic": None}
+            mesh.append(t)
+            if mod == "conditionBrowseModule":
+                conditions_mesh.append(dict(t))
 
     interventions, seen = [], set()
     for i in ai.get("interventions", []):
@@ -497,9 +539,11 @@ def render(d, m):
         "registration_year": y(first_reg),
         "registration_date": first_reg,
         "ids": ids,
+        "secondary_ids": secondary_ids(ident, nct),
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
+        "design_details": design_details(design),
         "status": st_obj,
         "last_known_status": last_known,
         "status_verified_date": sv_, "status_verified_date_precision": svp_,
@@ -522,6 +566,7 @@ def render(d, m):
         "countries_distinct_count": len(countries),
         "institutions_distinct_count": len(institutions),
         "conditions": cond.get("conditions", []),
+        "conditions_mesh": conditions_mesh,
         "interventions": interventions,
         "arms": arms,
         "primary_outcomes_count": len(outs["primaryOutcomes"]),

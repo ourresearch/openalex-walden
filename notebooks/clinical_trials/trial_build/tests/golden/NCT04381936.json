@@ -14,6 +14,23 @@
     "eudract": "2020-001113-21",
     "isrctn": "ISRCTN50189673"
   },
+  "secondary_ids": [
+    {
+      "id": "NDPHRECOVERY",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "2020-001113-21",
+      "type": "registry",
+      "domain": null
+    },
+    {
+      "id": "ISRCTN50189673",
+      "type": "registry",
+      "domain": "ISRCTN"
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT04381936",
     "source": {
@@ -73,6 +90,14 @@
       "display_name": "Phase 3"
     }
   ],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "factorial",
+    "primary_purpose": "treatment",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -476,6 +501,29 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Pneumonia"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011014",
+      "descriptor_name": "Pneumonia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000086382",
+      "descriptor_name": "COVID-19",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000098968",
+      "descriptor_name": "Community-Acquired Pneumonia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

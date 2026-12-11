@@ -1,6 +1,6 @@
 # Golden trials: real ClinicalTrials.gov records in the clinical-trials schema
 
-Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API v2, fetched 2026-12-10 CT; picks pinned in `picks.json`. Each file is what the **registry parse** alone gives: every institution and author is "assigned or raw" (`id: null`, the printed name kept), link lists and counts are empty, and `id` is the placeholder `https://openalex.org/R_TBD` (minted by the build). The full record after matching and links: `examples/` (five trials matched by hand).
+Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API v2, fetched 2026-12-11 CT; picks pinned in `picks.json`. Each file is what the **registry parse** alone gives: every institution and author is "assigned or raw" (`id: null`, the printed name kept), link lists and counts are empty, and `id` is the placeholder `https://openalex.org/R_TBD` (minted by the build). The full record after matching and links: `examples/` (five trials matched by hand).
 
 | Study | Edge case | Status | Phases | Sites | Investigators |
 |---|---|---|---|---|---|

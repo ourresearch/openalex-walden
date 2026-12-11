@@ -72,6 +72,36 @@
    },
    "description": "bare registry numbers, one per registry"
   },
+  "secondary_ids": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "as printed; filter secondary_ids.id"
+     },
+     "type": {
+      "type": "string",
+      "description": "sponsor-protocol, grant, registry or other"
+     },
+     "domain": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "who issued it, as printed (a funder, a registry, a company)"
+     }
+    },
+    "required": [
+     "id",
+     "type",
+     "domain"
+    ],
+    "additionalProperties": false
+   },
+   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first, then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids (Dimensions added the same in 2023, typed in 2024)"
+  },
   "primary_registration": {
    "type": "object",
    "properties": {
@@ -413,6 +443,66 @@
    },
    "description": "/trial-phases"
   },
+  "design_details": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "allocation": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "randomized or non-randomized; null for a single arm"
+    },
+    "intervention_model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "parallel, crossover, single-group, factorial, sequential"
+    },
+    "primary_purpose": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "treatment, prevention, diagnostic, supportive-care, screening, health-services-research, basic-science, device-feasibility, ect, other"
+    },
+    "masking": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "open-label, single, double, triple, quadruple (blinding); never 'none', which API filters reserve for null"
+    },
+    "observational_model": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "cohort, case-control, case-only, case-crossover, ecologic-or-community, family-based, defined-population, natural-history, other"
+    },
+    "time_perspective": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "prospective, retrospective, cross-sectional, other"
+    }
+   },
+   "required": [
+    "allocation",
+    "intervention_model",
+    "primary_purpose",
+    "masking",
+    "observational_model",
+    "time_perspective"
+   ],
+   "additionalProperties": false,
+   "description": "ClinicalTrials.gov's design details as plain words (one registry's fields, so not vocabularies); null when the registry gives none"
+  },
   "status": {
    "type": [
     "object",
@@ -750,7 +840,8 @@
       "description": "new /contributor-roles values: principal-investigator, study-chair, study-director, sub-investigator, scientific-contact"
      },
      "raw_author_name": {
-      "type": "string"
+      "type": "string",
+      "description": "searchable, as works' raw_author_name.search: finds a person's trials before (or without) an author match"
      },
      "raw_affiliation_strings": {
       "type": "array",
@@ -759,7 +850,8 @@
         "string",
         "null"
        ]
-      }
+      },
+      "description": "searchable, as works' raw_affiliation_strings.search"
      },
      "raw_orcid": {
       "type": [
@@ -872,7 +964,8 @@
      "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
     },
     "raw_institution_name": {
-     "type": "string"
+     "type": "string",
+     "description": "searchable: finds an institution's trials before (or without) a match"
     }
    },
    "required": [
@@ -944,7 +1037,8 @@
       "additionalProperties": false
      },
      "raw_institution_name": {
-      "type": "string"
+      "type": "string",
+      "description": "searchable"
      }
     },
     "required": [
@@ -1019,7 +1113,8 @@
       "type": [
        "string",
        "null"
-      ]
+      ],
+      "description": "searchable"
      },
      "city": {
       "type": [
@@ -1128,6 +1223,50 @@
     "type": "string"
    },
    "description": "conditions.search"
+  },
+  "conditions_mesh": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "descriptor_ui": {
+      "type": "string"
+     },
+     "descriptor_name": {
+      "type": "string"
+     },
+     "qualifier_ui": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "qualifier_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "is_major_topic": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "always null"
+     }
+    },
+    "required": [
+     "descriptor_ui",
+     "descriptor_name",
+     "qualifier_ui",
+     "qualifier_name",
+     "is_major_topic"
+    ],
+    "additionalProperties": false
+   },
+   "description": "the condition terms alone (ClinicalTrials.gov's condition browse module), so trials can be grouped by disease; mesh holds conditions and interventions"
   },
   "interventions": {
    "type": "array",
@@ -2145,9 +2284,11 @@
   "registration_year",
   "registration_date",
   "ids",
+  "secondary_ids",
   "primary_registration",
   "study_designs",
   "phases",
+  "design_details",
   "status",
   "last_known_status",
   "status_verified_date",
@@ -2179,6 +2320,7 @@
   "countries_distinct_count",
   "institutions_distinct_count",
   "conditions",
+  "conditions_mesh",
   "interventions",
   "arms",
   "primary_outcomes_count",

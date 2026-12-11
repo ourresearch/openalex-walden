@@ -36,7 +36,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 N = "{http://www.67bricks.com/isrctn}"
-PARSER_VERSION = "isrctn-2"   # bump when a change moves any parsed value
+PARSER_VERSION = "isrctn-3"   # bump when a change moves any parsed value
 CARRY_INTERVENTIONS = True
 
 PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["phase-2"], "Phase III": ["phase-3"],
@@ -159,6 +159,29 @@ REGISTRY_ID = [
 ]
 UPPER = ("nct", "isrctn", "anzctr", "drks", "umin")
 GRANT_TYPE = re.compile(r"grant|award|funding|funder", re.I)
+
+# secondary_ids (SCHEMA § 3.1). ISRCTN's own number-type codes -> (type, who issues the number); any other number type
+# is the registrant's free text: a grant when it says so, then another registry's number when it is one, then the
+# sponsor's protocol number when it says protocol or sponsor, else other. ISRCTN names no issuer for free-text types.
+NUMBER_TYPE = {"nct": ("registry", "ClinicalTrials.gov"), "eudract": ("registry", "EudraCT"), "ctis": ("registry", "CTIS"),
+               "euctr": ("registry", "EU CTR"), "anzctr": ("registry", "ANZCTR"), "chictr": ("registry", "ChiCTR"),
+               "ctri": ("registry", "CTRI"), "drks": ("registry", "DRKS"), "pactr": ("registry", "PACTR"),
+               "iras": ("other", "IRAS"), "cpms": ("other", "CPMS"), "nihr": ("grant", "NIHR")}
+PROTOCOL_TYPE = re.compile(r"protocol|sponsor", re.I)
+
+# design_details (SCHEMA § 3.2): ClinicalTrials.gov's words, filled only where ISRCTN states the same thing. ISRCTN's
+# structured design fields (interventionalTrialDesign) exist only on records from its 2025 form; older records state a
+# secondary study design and trial types. "Blinded (masking used)" doesn't say how many are blinded: no value.
+NON_RANDOMIZED = re.compile(r"\b(?:non|quasi|pseudo)[-\s]?randomi|\bnot\s+randomi")
+INTERVENTION_MODEL = {"parallel": "parallel", "crossover": "crossover", "single": "single-group",
+                      "factorial": "factorial", "sequential": "sequential",
+                      "randomised parallel trial": "parallel", "randomised cross over trial": "crossover"}
+MASKING = {"open (masking not used)": "open-label"}   # ClinicalTrials.gov NONE: the API reads "none" as null
+PURPOSE = {"treatment": "treatment", "prevention": "prevention", "diagnostic": "diagnostic", "screening": "screening",
+           "supportive care": "supportive-care", "health services research": "health-services-research",
+           "basic science": "basic-science", "device feasibility": "device-feasibility"}
+OBSERVATIONAL_MODEL = {"cohort study": "cohort", "case-control study": "case-control", "case series": "case-only"}
+TIME_PERSPECTIVE = {"cross sectional study": "cross-sectional", "cross-section survey": "cross-sectional"}
 
 REG_KEYS = ["id", "source", "registration_number", "landing_page_url", "doi", "display_name", "status", "raw_status",
             "registration_date", "first_posted_date", "start_date", "start_date_precision", "start_date_is_estimated",
@@ -313,6 +336,60 @@ def _secondary(t):
     return [(v, ty) for v, ty in pairs if v]
 
 
+def secondary_ids(t, num):
+    """Every number ISRCTN lists besides its own, as printed, typed (SCHEMA § 3.1): the sponsor's protocol numbers
+    first, then the rest in ISRCTN's order (its typed secondary numbers, then the fixed ClinicalTrials.gov, EudraCT and
+    IRAS fields when they add a number). A value with no digit is a placeholder ("Nil known", "TBC", "Grant Code:")."""
+    printed = [((s.text or "").strip() or s.get("canonicalSecondaryNumber"), s.get("numberType"))
+               for s in all_of(t, "externalRefs/secondaryNumbers/secondaryNumber")]
+    printed += [(txt(t, "externalRefs/" + f), ty) for f, ty in
+                (("clinicalTrialsGovNumber", "nct"), ("eudraCTNumber", "eudract"), ("irasNumber", "iras"))]
+    out, seen = [], {num.upper()}
+    for value, ntype in printed:
+        value = (value or "").strip()
+        if not re.search(r"\d", value) or value.upper() in seen:
+            continue
+        seen.add(value.upper())
+        ntype = (ntype or "").strip()
+        if ntype.lower() in NUMBER_TYPE:
+            typ, domain = NUMBER_TYPE[ntype.lower()]
+        elif GRANT_TYPE.search(ntype) or GRANT_TYPE.match(value):   # "Grant Codes: 848002" typed protocol number
+            typ, domain = "grant", None
+        elif registry_ids([(value, ntype)]):
+            typ, domain = "registry", None
+        else:
+            typ, domain = ("sponsor-protocol" if PROTOCOL_TYPE.search(ntype) else "other"), None
+        out.append({"id": value, "type": typ, "domain": domain})
+    return [x for x in out if x["type"] == "sponsor-protocol"] + [x for x in out if x["type"] != "sponsor-protocol"]
+
+
+def design_details(t, primary_design, randomized):
+    """ISRCTN's design in ClinicalTrials.gov's words where it states one (SCHEMA § 3.2); null when it states none.
+    `randomized`: the render's reading of allocation, so design_details and study_designs agree."""
+    design = t.find(N + "trialDesign")
+    secondary = (txt(design, "secondaryStudyDesign") or "").lower()
+    allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
+    out = dict.fromkeys(["allocation", "intervention_model", "primary_purpose", "masking", "observational_model",
+                         "time_perspective"])
+    if primary_design == "Interventional":
+        if randomized:
+            out["allocation"] = "randomized"
+        elif allocation.startswith("non-randomi") or (not allocation and NON_RANDOMIZED.search(secondary)):
+            out["allocation"] = "non-randomized"   # "N/A: single arm study" stays null, as ClinicalTrials.gov's NA
+        model = (txt(design, "interventionalTrialDesign/assignment") or "").lower()
+        out["intervention_model"] = INTERVENTION_MODEL.get(model) or INTERVENTION_MODEL.get(secondary)
+        out["masking"] = MASKING.get((txt(design, "interventionalTrialDesign/masking") or "").lower())
+    elif primary_design == "Observational":
+        out["observational_model"] = OBSERVATIONAL_MODEL.get(secondary)
+        out["time_perspective"] = TIME_PERSPECTIVE.get(secondary)
+    # one purpose only: ISRCTN lists several as equals and doesn't say which is primary. The 2025 form's purposes
+    # are ClinicalTrials.gov's list; older trial types share four of its words.
+    purposes = ([x.text.strip().lower() for x in all_of(design, "interventionalTrialDesign/purposes/purpose") if x.text]
+                or [x.text.strip().lower() for x in all_of(design, "trialTypes/trialType") if x.text])
+    out["primary_purpose"] = PURPOSE.get(purposes[0]) if len(purposes) == 1 else None
+    return out if any(out.values()) else None
+
+
 def match_key(registration_id, kind, raw_name, context=""):
     """The join key between a parsed record and the matchers' output: copied exactly from the contract's
     render_ctgov.match_key (contract/match_keys.md), so both registries key their slots the same way."""
@@ -406,12 +483,12 @@ def render(raw, m=None, today=None):
     primary_design = txt(design, "primaryStudyDesign")
     secondary_design = (txt(design, "secondaryStudyDesign") or "").lower()
     allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
+    randomized = False
     if primary_design == "Interventional":
         if allocation:
             randomized = allocation.startswith("randomi")
         else:
-            randomized = bool(re.search(r"\brandomi", secondary_design)) and not re.search(
-                r"\b(?:non|quasi|pseudo)[-\s]?randomi|\bnot\s+randomi", secondary_design)
+            randomized = bool(re.search(r"\brandomi", secondary_design)) and not NON_RANDOMIZED.search(secondary_design)
         if randomized:
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
@@ -538,9 +615,11 @@ def render(raw, m=None, today=None):
         "registration_year": y(first_reg),
         "registration_date": first_reg,
         "ids": ids,
+        "secondary_ids": secondary_ids(t, num),
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
+        "design_details": design_details(t, primary_design, randomized),
         "status": st_obj,
         "last_known_status": st_obj,
         "status_verified_date": None, "status_verified_date_precision": None,
@@ -564,6 +643,7 @@ def render(raw, m=None, today=None):
         "countries_distinct_count": len(countries),
         "institutions_distinct_count": len(institutions),
         "conditions": [c for c in (txt(x, "description") for x in all_of(t, "conditions/condition")) if c],
+        "conditions_mesh": [],   # ISRCTN gives no MeSH terms
         "interventions": interventions,
         "arms": [],
         "primary_outcomes_count": 0,   # outcome measures are CC BY at ISRCTN: never carried

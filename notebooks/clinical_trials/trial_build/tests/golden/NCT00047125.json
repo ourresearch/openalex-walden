@@ -12,6 +12,38 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00047125"
   },
+  "secondary_ids": [
+    {
+      "id": "EORTC-24001-22005",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "EORTC-24001",
+      "type": "other",
+      "domain": null
+    },
+    {
+      "id": "EORTC-22005",
+      "type": "other",
+      "domain": null
+    },
+    {
+      "id": "DAHANCA-EORTC-24001",
+      "type": "other",
+      "domain": null
+    },
+    {
+      "id": "CAN-NCIC-EORTC-24001",
+      "type": "other",
+      "domain": null
+    },
+    {
+      "id": "RTOG-EORTC-24001",
+      "type": "other",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT00047125",
     "source": {
@@ -71,6 +103,14 @@
       "display_name": "Phase 3"
     }
   ],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "treatment",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -3708,6 +3748,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Carcinoma of Unknown Primary"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D009382",
+      "descriptor_name": "Neoplasms, Unknown Primary",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

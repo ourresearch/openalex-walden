@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT07099625"
   },
+  "secondary_ids": [
+    {
+      "id": "RRD5-015-24W",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "1I01RD000678-01A1",
+      "type": "grant",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT07099625",
     "source": {
@@ -66,6 +78,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "crossover",
+    "primary_purpose": "treatment",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
     "display_name": "Not yet recruiting"
@@ -187,6 +207,43 @@
     "Spinal Cord Injuries",
     "Neurodegenerative Disorders",
     "Cerebrovascular Accident With Associated Sequelae"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D013118",
+      "descriptor_name": "Spinal Cord Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013119",
+      "descriptor_name": "Spinal Cord Injuries",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D019636",
+      "descriptor_name": "Neurodegenerative Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D010243",
+      "descriptor_name": "Paralysis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D010291",
+      "descriptor_name": "Paresis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

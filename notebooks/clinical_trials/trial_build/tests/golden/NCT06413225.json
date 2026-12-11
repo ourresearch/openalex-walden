@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06413225"
   },
+  "secondary_ids": [
+    {
+      "id": "CP 21-001-UK01",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT06413225",
     "source": {
@@ -62,6 +69,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": null,
+    "intervention_model": null,
+    "primary_purpose": null,
+    "masking": null,
+    "observational_model": "cohort",
+    "time_perspective": "prospective"
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/withdrawn",
     "display_name": "Withdrawn"
@@ -151,6 +166,22 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Cervical Degenerative Disc Disease"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011843",
+      "descriptor_name": "Radiculopathy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013118",
+      "descriptor_name": "Spinal Cord Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

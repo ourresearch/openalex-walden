@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00394576"
   },
+  "secondary_ids": [
+    {
+      "id": "H-2006-0186-1",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "144-NR73",
+      "type": "grant",
+      "domain": "UW Clinical Research Scholars Program"
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT00394576",
     "source": {
@@ -66,6 +78,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "factorial",
+    "primary_purpose": "other",
+    "masking": "open-label",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -159,6 +179,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Chronic Kidney Disease"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D051436",
+      "descriptor_name": "Renal Insufficiency, Chronic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

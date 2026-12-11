@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06626503"
   },
+  "secondary_ids": [
+    {
+      "id": "STUDY24040087",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "1U01HD116257-01",
+      "type": "grant",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT06626503",
     "source": {
@@ -71,6 +83,14 @@
       "display_name": "Phase 3"
     }
   ],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "treatment",
+    "masking": "single",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -216,6 +236,7 @@
   "conditions": [
     "Idiopathic Scoliosis"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "Methadone based ERAS",

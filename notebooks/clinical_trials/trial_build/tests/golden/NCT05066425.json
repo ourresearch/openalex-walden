@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT05066425"
   },
+  "secondary_ids": [
+    {
+      "id": "21839",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT05066425",
     "source": {
@@ -63,6 +70,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "crossover",
+    "primary_purpose": "prevention",
+    "masking": "double",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -137,6 +152,7 @@
   "conditions": [
     "Health"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "Soluble Corn Fiber",
