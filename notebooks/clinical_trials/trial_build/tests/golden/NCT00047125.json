@@ -78,6 +78,7 @@
     3
   ],
   "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -165,7 +166,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Samy El-Sayed, MD, FFR, FRCR",
+        "display_name": "Samy El-Sayed",
         "type": null,
         "orcid": null,
         "observed_orcids": []

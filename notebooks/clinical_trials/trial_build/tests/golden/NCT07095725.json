@@ -67,6 +67,7 @@
   ],
   "phases": [],
   "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -126,7 +127,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Doaa Ahmed Osman, Assistant Professor",
+        "display_name": "Doaa Ahmed Osman",
         "type": null,
         "orcid": null,
         "observed_orcids": []

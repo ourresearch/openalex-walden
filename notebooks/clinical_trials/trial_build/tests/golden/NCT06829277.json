@@ -71,6 +71,7 @@
   ],
   "phases": [],
   "masking": 1,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -130,7 +131,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Ahmed M Sayed, Assis. prof.",
+        "display_name": "Ahmed M Sayed",
         "type": null,
         "orcid": null,
         "observed_orcids": []

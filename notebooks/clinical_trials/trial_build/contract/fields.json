@@ -1,8 +1,8 @@
 {
  "entity": "clinical-trials",
- "contract_version": "v2.1",
+ "contract_version": "v2.2",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-11T16:21 CT",
+ "generated": "2026-12-11T16:31 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -950,7 +950,7 @@
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say",
+   "note": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say. The registry's own level: registries count different parties, so compare levels within one registry; across registries use is_masked",
    "enum": [
     0,
     1,
@@ -959,6 +959,20 @@
     4
    ],
    "ctgov_path": "designModule.designInfo.maskingInfo.masking (NONE 0 ... QUADRUPLE 4)"
+  },
+  {
+   "path": "is_masked",
+   "type": "boolean",
+   "nullable": true,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": true,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "true when the registry reports any blinding (a level above 0, or 'blinded' with no count, as ANZCTR, DRKS and CTRI often say); false for open label; null when not stated. The blinding filter that works across registries (v2.2, #3265)",
+   "ctgov_path": "designModule.designInfo.maskingInfo.masking (NONE false; SINGLE ... QUADRUPLE true)"
   },
   {
    "path": "status",

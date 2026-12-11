@@ -72,6 +72,7 @@
   ],
   "phases": [],
   "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
     "display_name": "Not yet recruiting"

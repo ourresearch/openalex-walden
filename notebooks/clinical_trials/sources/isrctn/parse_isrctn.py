@@ -53,6 +53,8 @@ PROSE_CHARS = 150    # a drugNames value past this is prose (about the longest 3
 PLACEHOLDER = re.compile(r"(?i)\W*|n/?a\.?|none\.?|not applicable\.?|not provided at time of registration\.?|.*\bdeferral\b.*",
                          re.S)
 AGE_BANDS = {"Neonate", "Child", "Adult", "Senior"}
+OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
+STALE_DAYS = 730
 
 # Phases as numbers (contract v2): Phase 0 is ClinicalTrials.gov's Early Phase 1 (0).
 PHASES = {"Phase 0": [0], "Phase I": [1], "Phase II": [2], "Phase III": [3], "Phase IV": [4], "Phase I/II": [1, 2],
@@ -392,6 +394,15 @@ def masking(design, scientific_title):
     return levels.pop()
 
 
+def is_masked(design, level):
+    """Whether anyone is masked (contract v2.2): from the level, else ISRCTN's form answer "Blinded (masking used)",
+    which names no count; None when neither says."""
+    if level is not None:
+        return level > 0
+    form = (txt(design, "interventionalTrialDesign/masking") or "").lower()
+    return True if txt(design, "primaryStudyDesign") == "Interventional" and form.startswith("blinded") else None
+
+
 def match_key(registration_id, kind, raw_name, context=""):
     """The join key between a parsed record and the matchers' output: copied exactly from the contract's
     render_ctgov.match_key (contract/match_keys.md), so both registries key their slots the same way."""
@@ -510,10 +521,15 @@ def render(raw, m=None, today=None):
     override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
     stslug, raw_status = status(override, sd_, day(txt(p, "recruitmentEnd")), cd_, final, today)
     st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
+    last_known = st_obj
     results = sorted(day(o.get("dateUploaded") or o.get("dateCreated")) for o in all_of(t, "outputs/output")
                      if o.get("outputType") == "basicresults" and day(o.get("dateUploaded") or o.get("dateCreated")))
     rp_ = results[0] if results else None
     lu_ = day(t.get("lastUpdated"))
+    if (stslug in OPEN_STATUSES and cd_ and cd_ < today.isoformat() and lu_
+            and lu_ < (today - dt.timedelta(days=STALE_DAYS)).isoformat()):
+        st_obj = None   # ClinicalTrials.gov's own rule, for every registry (contract v2.2): an open status past its
+        # end date and unconfirmed for two years is unknown; ISRCTN's words stay in raw_status and last_known_status
     doi_raw = txt(t, "externalRefs/doi")
     doi = f"https://doi.org/{doi_raw.lower()}" if doi_raw and doi_raw.startswith("10.") else None   # as works
     title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
@@ -606,9 +622,10 @@ def render(raw, m=None, today=None):
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
-        "masking": masking(design, sci),
+        "masking": (mk := masking(design, sci)),
+        "is_masked": is_masked(design, mk),
         "status": st_obj,
-        "last_known_status": st_obj,
+        "last_known_status": last_known,
         "status_verified_date": None, "status_verified_date_precision": None,
         "start_year": y(sd_), "start_date": sd_, "start_date_precision": reg["start_date_precision"],
         "start_date_is_estimated": se_,

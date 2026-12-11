@@ -59,6 +59,7 @@
   "study_designs": [],
   "phases": [],
   "masking": null,
+  "is_masked": null,
   "status": null,
   "last_known_status": null,
   "status_verified_date": null,

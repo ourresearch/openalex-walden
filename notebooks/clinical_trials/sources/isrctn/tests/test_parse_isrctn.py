@@ -163,6 +163,37 @@ def test_clean_attributes_and_unknown_fields():
     assert h.DROPPED_UNKNOWN["/trial/outputs/output/externalLink/newField"] >= 1 or h.DROPPED_UNKNOWN["/trial/outputs/output/newField"] >= 1
 
 
+def test_clean_cuts_emails_without_a_marker():
+    raw = RAW.replace("<drugNames>Dexamethasone</drugNames>", "<drugNames>Dexamethasone [x.y@uni.example.org]</drugNames>")
+    s = ET.tostring(h.clean(ET.fromstring(raw)), encoding="unicode")
+    assert "example.org" not in s and "removed" not in s and "<drugNames>Dexamethasone</drugNames>" in s
+
+
+def test_v21_isrctn_rules():
+    def r_(old, new, today=TODAY):
+        assert old in RAW, old
+        return p.render(RAW.replace(old, new), today=today)
+    # placeholder and prose names: null, the type kept
+    for name in ("Not provided at time of registration", "-", "N/A", "x" * 151,
+                 "The Health Research Authority has approved a deferral. Full details will be added later."):
+        iv = r_("<drugNames>Dexamethasone</drugNames>", f"<drugNames>{name}</drugNames>")["interventions"]
+        assert [(i["display_name"], i["type"]["display_name"]) for i in iv] == [(None, "Drug")], name
+    # a neonate band: gestational weeks are not years, and the band's groups win
+    e = r_('<lowerAgeLimit value="6" unit="months"/>', '<ageRange>Neonate</ageRange><lowerAgeLimit value="35.0" unit="weeks"/>')["eligibility"]
+    assert (e["accepts_children"], e["accepts_adults"], e["accepts_older_adults"]) == (True, False, False)
+    assert e["minimum_age_years"] is None and e["raw_minimum_age"] == "35.0 weeks"
+    # results posted: the upload date, not the file's creation date
+    got = r_('outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z"',
+             'outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z" dateUploaded="2024-05-03T00:00:00.000Z"')
+    assert got["primary_registration"]["results_posted_date"] == "2024-05-03"
+    # one sponsor leads; a stale open status past its end date is null, ISRCTN's words kept
+    late = dt.date(2031, 1, 1)
+    st = r_("<overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate>",
+            "<overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate><overallStatusOverride>Suspended</overallStatusOverride>",
+            today=late)
+    assert st["status"] is None and st["last_known_status"]["display_name"] == "Suspended"
+
+
 def test_link_edges():
     assert p._link("https://notncbi.nlm.nih.gov/pubmed/?term=123") == (None, None)
     assert p._link("https://www.ncbi.nlm.nih.gov:443/pubmed/32678530") == ("32678530", None)
@@ -320,6 +351,7 @@ def test_masking_2025_form():
     r = rendered("Open (masking not used)", "Double-blind")   # the form's answer wins
     assert r["masking"] == 0 and [x["id"].rsplit("/", 1)[1] for x in r["study_designs"]][0] == "randomized-controlled-trial"
     assert rendered("Blinded (masking used)")["masking"] is None   # blinded, but not how many
+    assert rendered("Blinded (masking used)")["is_masked"] is True and r["is_masked"] is False   # v2.2
     assert rendered("Blinded (masking used)", "Randomised double-blind placebo-controlled trial")["masking"] == 2
     assert rendered("Blinded (masking used)", "Open-label")["masking"] is None   # the two disagree
     d = rendered("Blinded (masking used)", allocation="N/A: single arm study")

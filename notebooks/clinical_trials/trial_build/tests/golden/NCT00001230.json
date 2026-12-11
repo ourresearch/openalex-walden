@@ -68,6 +68,7 @@
   ],
   "phases": [],
   "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
