@@ -45,11 +45,17 @@ assert release, "NO_TRIALS_RELEASE"
 rel = release[0]
 assert rel.contract_sha256 == sha, f"CONTRACT_MISMATCH: release {rel.contract_sha256[:12]} repo {sha[:12]}"
 assert rel.api_release_version is not None, f"RELEASE_WITHOUT_VERSION: {rel.release_id}"
-cols = tm.top_level_fields(fields)
+src = spark.sql(f"SELECT * FROM {SOURCE} VERSION AS OF {int(rel.api_release_version)}")
+# A field is in gold only once its step has run over every trial (contract legend: fills), so the snapshot projects what
+# gold has, as the index does (sync_clinical_trials stage); a missing day-one or build field is a broken build.
+fills = {e["path"]: e.get("fills") for e in fields["fields"]}
+top = tm.top_level_fields(fields)
+missing = [f for f in top if f not in src.columns and fills.get(f) in ("day-one", "build")]
+assert not missing, f"GOLD_MISSING_FIELDS: {missing[:10]}"
+cols = [f for f in top if f in src.columns]
 print("release", rel.release_id, rel.created_at, "| api_release version", rel.api_release_version, "| contract", sha[:12],
       "|", len(cols), "fields | table", TABLE, "| write_files", WRITE_FILES)
-
-src = spark.sql(f"SELECT * FROM {SOURCE} VERSION AS OF {int(rel.api_release_version)}")
+print("fields not in gold yet (their step hasn't run), left out as in the index:", [f for f in top if f not in cols])
 outside = tm.schema_outside_contract(src.schema, fields)
 assert not outside, f"GOLD_SCHEMA_OUTSIDE_CONTRACT: {outside[:10]}"   # nested leaves too: nothing the contract doesn't name
 df = src.withColumn("id", F.concat(F.lit("https://openalex.org/R"), F.col("id"))).select(*cols)
