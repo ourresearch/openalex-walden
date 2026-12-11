@@ -1,8 +1,8 @@
 """Gold: `clinical_trials` (every contract field, typed) and `clinical_trials_api` (what is served) (oxjob #3257).
 
-One row per ACTIVE trial. Day one a trial is its founding registration, so its record is that registration's
-rendered record from silver with the R ID filled in. The matching (#3260) and link (#3259) lanes' fields join here
-when their tables exist (a re-render with matches; extra inputs of the nightly).
+One row per ACTIVE trial: its lead registration re-rendered by that registry's parser, with the R ID, the matching
+(#3260) and link (#3259) lanes' fields when their steps have run, and the unions SCHEMA lists from the trial's other
+registrations (work/GROUPING.md).
 
 Typed by the vendored contract (`contract/schema.json`, strict: a value of the wrong type fails the run). The API
 table serves a top-level field only once its step (`fills` in `contract/fields.json`) has run over every record
@@ -51,6 +51,9 @@ def _rerender(files, parsers):
         def norm(t):  # render_ctgov.norm_title
             return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
 
+        def key(v):  # one entry per matched entity
+            return v.get("id") or j.dumps(v, sort_keys=True)
+
         def js(v, empty=None):  # a JSON column's value; pandas can hand a null as None or NaN
             return j.loads(v) if isinstance(v, str) else empty
         for b in batches:
@@ -80,10 +83,8 @@ def _rerender(files, parsers):
                 # silver record, rendered alone); a partner that isn't a live member adds its number to ids, nothing else
                 lead = js(r.record) or {}
                 lead_ids = lead.get("ids") or {}
-                rows = sorted((x for x in js(r.member_records, []) if x and isinstance(x.get("record"), str)),
-                              key=lambda x: x["registration_id"])  # a fixed order, so a rebuild changes nothing
-                members = [(js(x["record"]), x) for x in rows]
-                members = [(rec_, x) for rec_, x in members if rec_]
+                members = [(rec_, x) for x in sorted(js(r.member_records, []), key=lambda x: x["registration_id"])
+                           if (rec_ := js(x.get("record")))]  # a fixed order, so a rebuild changes nothing
                 member_ids = {}
                 for rec_, _ in members:
                     for k, v in (rec_.get("ids") or {}).items():
@@ -106,11 +107,9 @@ def _rerender(files, parsers):
                         m["acronym"] = acr
                     for field in ("awards", "funders"):  # matched per registration (#3260): the lead's, then members' new ones
                         have = list(m.get(field) or [])
-                        key = lambda v: v.get("id") or j.dumps(v, sort_keys=True)  # noqa: E731  one entry per entity
                         keys = {key(v) for v in have}
                         for _, x in members:
-                            got = x.get(field)
-                            for v in (js(got, []) if isinstance(got, str) else got or []):
+                            for v in x.get(field) or []:  # arrays, nested by the mem CTE's to_json
                                 if key(v) not in keys:
                                     keys.add(key(v))
                                     have.append(v)
@@ -189,7 +188,9 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
               WHERE NOT m.is_primary GROUP BY m.stable_id)""",
             f"""gid AS (SELECT stable_id id, to_json(map_from_entries(collect_list(struct(registry, number)))) grouped_ids
               FROM {at('trial_partner_ids')} GROUP BY stable_id)"""]
-    cols = ["b.record", "mem.member_records", "gid.grouped_ids"]
+    # the lead's silver record is read only for a group (its ids and titles); every trial is rendered from study
+    cols = ["CASE WHEN mem.member_records IS NOT NULL OR gid.grouped_ids IS NOT NULL THEN b.record END record",
+            "mem.member_records", "gid.grouped_ids"]
     joins = ["LEFT JOIN mem ON mem.id = b.id", "LEFT JOIN gid ON gid.id = b.id"]
     if use_matches:
         ctes += [f"""ti AS (SELECT registry, registration_number,

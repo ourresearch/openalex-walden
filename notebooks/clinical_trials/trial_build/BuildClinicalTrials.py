@@ -40,10 +40,9 @@ for stage in STAGES:
         raise ValueError(f"unknown stage {stage!r}")
 sources = load_rules.read_sources(os.path.join(HERE, "..", "ingest", "sources.csv"))
 SERVE_ALSO = {x.strip() for x in dbutils.widgets.get("serve_also").split(",") if x.strip()}
-if SERVE_ALSO:  # a dev test of a registry before its launch night; prod serves only what sources.csv says
-    if not dbutils.widgets.get("table_prefix").strip():
-        raise ValueError("serve_also is for dev runs (table_prefix set) only")
-    sources = [dict(x, served=True) if x["registry"] in SERVE_ALSO else x for x in sources]
+if SERVE_ALSO and not dbutils.widgets.get("table_prefix").strip():  # prod serves only what sources.csv says
+    raise ValueError("serve_also is for dev runs (table_prefix set) only: a test of a registry before its launch night")
+sources = [dict(x, served=True) if x["registry"] in SERVE_ALSO else x for x in sources]
 RUN_ID = "ct-build-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 CONTRACT = os.path.join(HERE, "contract")
 _, _, CONTRACT_SHA = gold.contract(CONTRACT)
