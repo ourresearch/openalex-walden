@@ -3,11 +3,11 @@
 # NOT in databricks.yml `include:` on purpose: a bundle deploy never creates it. Create it by hand for one run
 # (commands in the oxjob's TOOLING.md), run it once, delete it after the swap.
 #
-# plan (parameter sheet; publishes the 16 id ranges at V as task values) -> create_index -> 16 load chunks
-# (sync_works id_range = {{tasks.plan.values.range_k}}, reading openalex_works VERSION AS OF source_version, writing
-# new_index by name; watermark, replicas and the live index untouched; a range prunes files, pmod would scan the whole
-# table per chunk) in 4 sequential lanes on ONE cluster, with the watchdog beside them -> close_load (refresh, count
-# at V, _mget sample).
+# plan (parameter sheet; publishes the 16 id ranges at V as task values) -> stage_rows (oxjob #2198: every work at V with
+# its text, in openalex.works.works_to_sync_rebuild, on a SQL warehouse; drop it after the swap) + create_index -> 16 load
+# chunks (sync_works rows_table = that table, id_range = {{tasks.plan.values.range_k}}, writing new_index by name;
+# watermark, replicas and the live index untouched; a range prunes files, pmod would scan the whole table per chunk) in
+# 4 sequential lanes on ONE cluster, with the watchdog beside them -> close_load (refresh, count at V, _mget sample).
 # add_replicas, the catch-up, verify and swap stay manual IndexRebuild / sync_works / delete_works runs: the owner
 # gates them. Nothing here runs on a schedule.
 #
@@ -102,6 +102,17 @@ resources:
               chunks: "16"
           max_retries: 0
           timeout_seconds: 3600
+        # oxjob #2198: openalex_works has no full text. The load chunks read every work at V with its text from one table,
+        # so the load cluster never joins work_fulltext.
+        - task_key: stage_rows
+          depends_on:
+            - task_key: plan
+          notebook_task:
+            notebook_path: notebooks/elastic/StageWorksForRebuild
+            source: GIT
+            warehouse_id: dbe304ffcfe49bf9
+          max_retries: 0
+          timeout_seconds: 3600
         - task_key: create_index
           depends_on:
             - task_key: plan
@@ -138,12 +149,14 @@ resources:
           depends_on:
             - task_key: plan  # direct dependency so the task-value reference below is always upstream
             - task_key: create_index
+            - task_key: stage_rows
           job_cluster_key: load
           notebook_task:
             notebook_path: notebooks/elastic/sync_works
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_0}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -156,12 +169,14 @@ resources:
           depends_on:
             - task_key: plan  # direct dependency so the task-value reference below is always upstream
             - task_key: create_index
+            - task_key: stage_rows
           job_cluster_key: load
           notebook_task:
             notebook_path: notebooks/elastic/sync_works
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_1}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -174,12 +189,14 @@ resources:
           depends_on:
             - task_key: plan  # direct dependency so the task-value reference below is always upstream
             - task_key: create_index
+            - task_key: stage_rows
           job_cluster_key: load
           notebook_task:
             notebook_path: notebooks/elastic/sync_works
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_2}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -192,12 +209,14 @@ resources:
           depends_on:
             - task_key: plan  # direct dependency so the task-value reference below is always upstream
             - task_key: create_index
+            - task_key: stage_rows
           job_cluster_key: load
           notebook_task:
             notebook_path: notebooks/elastic/sync_works
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_3}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -215,6 +234,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_4}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -232,6 +252,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_5}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -249,6 +270,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_6}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -266,6 +288,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_7}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -283,6 +306,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_8}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -300,6 +324,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_9}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -317,6 +342,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_10}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -334,6 +360,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_11}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -351,6 +378,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_12}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -368,6 +396,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_13}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -385,6 +414,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_14}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
@@ -402,6 +432,7 @@ resources:
             source: GIT
             base_parameters:
               id_range: "{{tasks.plan.values.range_15}}"
+              rows_table: openalex.works.works_to_sync_rebuild
               is_full_sync: "false"
               manage_replicas: "false"
               target_index: "{{job.parameters.new_index}}"
