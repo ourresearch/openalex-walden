@@ -26,7 +26,7 @@ Registry keys are #3244's (`contract/fields.json`, `ids.<registry>`).
 import hashlib
 import re
 
-PATTERN_VERSION = "2026-12-10.3"
+PATTERN_VERSION = "2026-12-10.4"
 
 # #3244 contract, fields.json `ids.<registry>` note (17:10 CT, 10 Dec 2026). tests/test_registry_patterns.py checks
 # this list against the contract when the oxjobs checkout is present.
@@ -89,6 +89,7 @@ _NL = ("trial ?regist|trialregister|landelijk trial|onderzoekmetmensen|omon|(?:d
        "(?:national )?trial")
 _PE = "repec|registro peruano|peruvian clinical|ensayos cl[ií]nicos|\\bins\\b|instituto nacional de salud"
 _LETTER_AFTER = "^[A-Za-z]"                                   # NTR200mg, PER-001-12A
+_THOUSANDS_AFTER = "^[.,]\\d"   # 57,198: the number goes on past a thousands separator
 _POSTCODE_AFTER = "^(?:[A-Za-z]|[" + _WS + "]?[A-Z]{2}\\b)"   # NL-2300 RC (a Dutch postcode), or a letter
 
 _L = "(?:NO|NR|NUM|NUMBER|ID|IDENTIFIER)?-?"  # a printed label, in a cleaned token (NCT-NO01131676)
@@ -175,7 +176,10 @@ RULES = [
     Rule("ntr", "ntr", "^NTR-?(\\d{2,4})$", ["NTR", 1], context=_NL, neg_right=_LETTER_AFTER),
     Rule("ntr", "ntr_regctx", "^NTR-?(\\d{3,4})$", ["NTR", 1], context=_REG, neg_right=_LETTER_AFTER),
     Rule("ntr", "ntr_nl", "^NL-?(\\d{3,4})$", ["NL", 1], context=_NL, neg_right=_POSTCODE_AFTER),
-    Rule("omon", "omon", "^(?:NL-?)?OMON-?(\\d{1,6})$", ["NL-OMON", 1]),
+    # OMON numbers have 4-6 digits; a bare OMON-1 is a strain or a rice variety (judged 10 Dec 2026), so without
+    # the NL- prefix the number needs a Dutch register named nearby. "OMON 57,198" is not OMON57.
+    Rule("omon", "omon", "^NL-?OMON-?(\\d{4,6})$", ["NL-OMON", 1], neg_right=_THOUSANDS_AFTER),
+    Rule("omon", "omon_ctx", "^OMON-?(\\d{4,6})$", ["NL-OMON", 1], context=_NL, neg_right=_THOUSANDS_AFTER),
     Rule("ntr", "ntr_bare", "^(\\d{2,4})$", ["NTR", 1], hint_only=True),
     # PACTR: PACTR201007000192283
     Rule("pactr", "pactr", "^PACTR-?(20(?:0[6-9]|[123]\\d)\\d{11,12})$", ["PACTR", 1]),
