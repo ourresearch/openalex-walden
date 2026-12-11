@@ -162,6 +162,17 @@ resources:
             base_parameters:
               databricks_run_id: "{{job.run_id}}"
           environment_key: stdlib
+        # groupings the ids stage could not settle by itself: prints them by kind; fails (and alerts, naming the
+        # remedy) only past max_open rows. Runs whatever happened above, like freshness.
+        - task_key: group_review
+          depends_on: [{task_key: build_silver_ids}]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/trial_build/CheckGroupReview
+            source: GIT
+            base_parameters:
+              max_open: "200"
+          environment_key: stdlib
       environments:
         - environment_key: stdlib
           spec:

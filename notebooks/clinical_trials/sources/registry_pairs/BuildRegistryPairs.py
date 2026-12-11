@@ -163,7 +163,11 @@ for r in final:
         out.append({"registry": reg, "registration_number": num, "partner_registry": preg, "partner_number": pnum,
                     "decision": r["decision"], "evidence": r["evidence"], "partner_rights": prights,
                     "rule_version": pair_rule.RULE_VERSION, "decided_at": NOW,
-                    "judge": judged["judge"] if judged else None, "hold_reason": r["hold_reason"]})
+                    "judge": judged["judge"] if judged else None, "hold_reason": r["hold_reason"],
+                    # the model's verdict on the pair as it stands (current signature); the ids stage splits an
+                    # already-grouped pair only on different/high (oxjob #3257, work/GROUPING.md)
+                    "verdict": judged["verdict"] if judged else None,
+                    "confidence": judged["confidence"] if judged else None})
 groups = sum(1 for r in final if r["decision"] == "group")
 print(f"pairs: {groups} group, {len(final) - groups} held")
 
@@ -174,7 +178,7 @@ if spark.catalog.tableExists(PAIRS):
                            "nothing published. Check bronze and the rule before re-running.")
 (spark.createDataFrame(pd.DataFrame(out))
  .select("registry", "registration_number", "partner_registry", "partner_number", "decision", "evidence",
-         "partner_rights", "rule_version", "decided_at", "judge", "hold_reason")
+         "partner_rights", "rule_version", "decided_at", "judge", "hold_reason", "verdict", "confidence")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(PAIRS))
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'ISRCTN-ClinicalTrials.gov registration pairs, one row per pair in each "
           f"direction; decision group or hold (oxjob #3265, pair_rule.py {pair_rule.RULE_VERSION})'")
