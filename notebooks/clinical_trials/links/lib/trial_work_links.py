@@ -38,6 +38,9 @@ REF_KINDS = {
     "background": ("ref_background", "ref_otherpublications"),
 }
 
+# #3258's full-text mentions: a citation, but no evidence of how the work relates to the trial (rule R7).
+FULLTEXT_WAY = "mention_fulltext"
+
 # The work's DOI is the registry record's copy (SCHEMA § 1: ~65K works).
 REGISTRATION_DOI_PREFIXES = {"nct": "10.31525/ct1-nct", "isrctn": "10.1186/isrctn"}
 
@@ -68,11 +71,15 @@ PROTOCOL_TITLE = (r"(?i)(study protocol|trial protocol|protocol (for|of) (a|an|t
 # Rules v1 (10 Dec 2026), tuned on the dev split, measured on the held-out split (#3259 EXPLORE.md). The first rule
 # that fires decides. The signal that carries most of it: how many trial numbers the work itself names (n_named;
 # registry BACKGROUND lists don't count, since fifty trials citing one landmark paper don't make it name fifty).
-# (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts. `named` means a valid name: a
-# name match published before the trial's registration year is not one (SCHEMA § 5.3), even on a registry-listed pair.
+# (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts. `named` means a valid name outside
+# the full text: a name match published before the trial's registration year is not one (SCHEMA § 5.3), even on a
+# registry-listed pair; `named_fulltext` is a valid name found only in the full text (a citation, never typed further).
 RULES = (
     ("R0_registration_doi", "registration", "registration_copy"),
-    ("G1_named_before_registration", "dropped", "named_any AND NOT named AND NOT listed_any"),
+    ("G1_named_before_registration", "dropped", "named_any AND NOT named AND NOT named_fulltext AND NOT listed_any"),
+    # a number printed only in the full text is mostly another trial the paper discusses (held-out, 11 Dec 2026: 82%
+    # results on trial-typed papers naming one number that way, against a 95% bar), so it types nothing
+    ("R7_named_in_fulltext_only", "citation_only", "named_fulltext AND NOT listed_any"),
     ("R3_not_primary_type", "citation_only",
      "hard_not_primary OR ((type_not_primary OR pt_not_primary) AND NOT pt_trial_report)"),
     ("R1_pubtype_protocol", "protocol", "named AND n_named = 1 AND pt_protocol"),
@@ -144,7 +151,7 @@ WHERE m.id <> m.merge_into_id"""
 
 def pairs_sql(pairs_raw, survivors):
     """One row per (registry, registration_number, work_id), merged works moved to their survivor, with the flags
-    the rules read. `survivors`: loser_work_id -> survivor_work_id (lib work_awards.work_survivors)."""
+    the rules read (named_outside_fulltext: the work names the number somewhere other than its full text). `survivors`: loser_work_id -> survivor_work_id (lib work_awards.work_survivors)."""
     return f"""
 WITH r AS (
   SELECT p.registry, p.registration_number, coalesce(s.survivor_work_id, p.work_id) AS work_id, p.way
@@ -153,6 +160,8 @@ WITH r AS (
 g AS (
   SELECT registry, registration_number, work_id, array_sort(collect_set(way)) AS ways,
     max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR way LIKE 'mention_%' THEN 1 ELSE 0 END) = 1 AS named_any,
+    max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR (way LIKE 'mention_%' AND way <> '{FULLTEXT_WAY}') THEN 1 ELSE 0 END)
+      = 1 AS named_outside_fulltext,
     max(CASE WHEN way IN {_list(REF_KINDS['result'] + REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_result,
     max(CASE WHEN way IN {_list(REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_protocol,
     max(CASE WHEN way IN {_list(REF_KINDS['background'])} THEN 1 ELSE 0 END) = 1 AS listed_background,
@@ -162,21 +171,27 @@ SELECT g.*, (listed_result OR listed_background) AS listed_any FROM g"""
 
 
 def features_sql(pairs, work_facts, pub_types, trial_facts):
-    """The facts the rules read. `work_facts`: work_id, work_type, publication_date (DATE), title, study_designs
-    (slugs), pmid. `pub_types`: pmid, pub_types (MEDLINE, latest version). `trial_facts`: registry,
+    """The facts the rules read. `named`: a valid name (not printed before the trial's registration year, SCHEMA § 5.3)
+    outside the work's full text; `named_fulltext`: a valid name found only in the full text, which makes the pair a
+    citation and nothing more; n_named counts `named` only. `work_facts`: work_id, work_type, publication_date (DATE),
+    title, study_designs (slugs), pmid. `pub_types`: pmid, pub_types (MEDLINE, latest version). `trial_facts`: registry,
     registration_number, start_date (DATE), registration_date (DATE)."""
     return f"""
 WITH x AS (
   SELECT p.*, w.work_type, w.publication_date, w.title, coalesce(w.study_designs, array()) AS study_designs,
     coalesce(t.pub_types, array()) AS pub_types, f.start_date, year(f.registration_date) AS reg_year,
-    p.named_any AND NOT coalesce(year(w.publication_date) < year(f.registration_date), FALSE) AS named
+    NOT coalesce(year(w.publication_date) < year(f.registration_date), FALSE) AS name_valid
   FROM {pairs} p
   JOIN {work_facts} w ON w.work_id = p.work_id
   LEFT JOIN {pub_types} t ON t.pmid = w.pmid
-  LEFT JOIN {trial_facts} f ON f.registry = p.registry AND f.registration_number = p.registration_number)
-SELECT x.*, size(collect_set(CASE WHEN named THEN concat(registry, ':', registration_number) END)
+  LEFT JOIN {trial_facts} f ON f.registry = p.registry AND f.registration_number = p.registration_number),
+y AS (
+  SELECT x.*, named_outside_fulltext AND name_valid AS named,
+    named_any AND NOT named_outside_fulltext AND name_valid AS named_fulltext
+  FROM x)
+SELECT y.*, size(collect_set(CASE WHEN named THEN concat(registry, ':', registration_number) END)
   OVER (PARTITION BY work_id)) AS n_named
-FROM x"""
+FROM y"""
 
 
 def rule_sql(features):
@@ -224,7 +239,7 @@ l AS (
   FROM t WHERE rule_type = 'protocol' OR (rule_type = 'model' AND relation = 'protocol')
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'work', 'names_number', ways
-  FROM t WHERE named AND rule_type NOT IN ('registration', 'dropped')
+  FROM t WHERE (named OR named_fulltext) AND rule_type NOT IN ('registration', 'dropped')
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'trial', 'listed_background', ways
   FROM t WHERE listed_background AND rule_type <> 'registration')
