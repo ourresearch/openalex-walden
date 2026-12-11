@@ -323,7 +323,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         LEFT ANTI JOIN (SELECT p.registry, p.registration_number FROM {SP} p
             JOIN {S}trial_members a ON a.registry = p.registry AND a.registration_number = p.registration_number
             JOIN {S}trial_members b ON b.registry = p.p_registry AND b.registration_number = p.p_number
-            WHERE a.stable_id = b.stable_id) ok ON ok.registry = t.registry AND ok.registration_number = t.registration_number)) pending_splits,
+            WHERE a.stable_id = b.stable_id) ok ON ok.registry = t.registry AND ok.registration_number = t.registration_number) pending_splits,
       (SELECT count_if(trial_id IS NULL) FROM {S}trial_lookup) ambiguous_numbers""").first().asDict()
     out["bootstrap"] = boot_note.strip() or None
     for t in spark.sql(f"SHOW TABLES IN {S.split('.')[0]}.{S.split('.')[1]} LIKE '{S.split('.')[2]}ids_tmp_*'").collect():
