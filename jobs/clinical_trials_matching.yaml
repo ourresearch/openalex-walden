@@ -18,7 +18,7 @@ resources:
       schedule:
         quartz_cron_expression: "0 0 23 * * ?"
         timezone_id: UTC
-        pause_status: PAUSED   # run by hand until the match types pass their bars
+        pause_status: PAUSED   # always: the nightly runs these tasks inside Nightly Clinical Trials (#3261); this job is for hand runs, never on a night that one runs
       timeout_seconds: 7200
       max_concurrent_runs: 1
       queue:
