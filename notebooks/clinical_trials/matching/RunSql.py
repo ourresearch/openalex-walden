@@ -5,8 +5,10 @@
 # MAGIC Runs each `sql/<file>` of the comma-separated `sql` list, in order and in one Spark session, with the job's
 # MAGIC parameters and the contract's struct shapes as pins (`ctm.pins`). Files: `inputs.sql` (this run's registrations and
 # MAGIC printed slots from silver), `institutions.sql`, `awards.sql` (awards and funders), `authors.sql`, `publish.sql`
-# MAGIC (what the run serves), `merge.sql` (tripwires, then one MERGE per served table, then the run log).
-# MAGIC `since_date`: empty = full run; a date = registrations updated since; `auto` = `ctm.resolve_since` (the nightly).
+# MAGIC (the match key function and what the run serves), `merge.sql` (every check, then one MERGE per served table, then
+# MAGIC the run log).
+# MAGIC `since_date`: empty = full run; a date = registrations whose inputs changed or updated since; `auto` =
+# MAGIC `ctm.resolve_since` (the nightly).
 
 # COMMAND ----------
 
