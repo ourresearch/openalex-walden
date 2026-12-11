@@ -10,19 +10,19 @@
 # MAGIC - `corresp`: when the contrib has none, an `<xref ref-type="corresp" rid=X>` to a `<corresp id=X>` that holds
 # MAGIC   exactly one `<email>`.
 # MAGIC
-# MAGIC Store `openalex.authors.oxjob3157_jats_emails` (append; one row per article version read, errors included, so a
-# MAGIC re-run resumes by (key, etag)). Tied to seats by `SeatEmails.sql` (`seat_emails_s5`). **Internal only**: never add
+# MAGIC Store `openalex_restricted.author_emails.oxjob3157_jats_emails` (append; one row per article version read, errors
+# MAGIC included). A run skips every (key, etag) already read by this reader version without error, or failed 3 times.
+# MAGIC Addresses on the delete list (`seat_emails_suppress`, sha256) are dropped before the write. Tied to seats by `SeatEmails.sql` (`seat_emails_s5`). **Internal only**: never add
 # MAGIC this table, or any email field, to anything End 2 End syncs (ES, PostgreSQL, S3, snapshot).
 # MAGIC
 # MAGIC Modes: `sample_mod` > 0 reads a 1/sample_mod slice into `out_table` (overwrite); 0 reads everything not yet in
 # MAGIC `out_table` (the nightly increment, and the first full read), chunk by chunk, stopping after `max_minutes`.
-# MAGIC Revert: `DROP TABLE openalex.authors.oxjob3157_jats_emails` (or `DELETE ... WHERE read_at >= <run start>`).
+# MAGIC Revert: `DROP TABLE openalex_restricted.author_emails.oxjob3157_jats_emails` (or `DELETE ... WHERE read_at >= <run start>`).
 
 # COMMAND ----------
 
 import math
 import os
-import re
 import sys
 import time
 
@@ -41,9 +41,9 @@ import pandas as pd  # noqa: E402
 from pyspark.sql import functions as F  # noqa: E402
 
 dbutils.widgets.text("sample_mod", "0", "> 0: read a 1/sample_mod slice into out_table (overwrite); 0: everything new")
-dbutils.widgets.text("out_table", "openalex.authors.oxjob3157_jats_emails")
+dbutils.widgets.text("out_table", "openalex_restricted.author_emails.oxjob3157_jats_emails")
 dbutils.widgets.text("max_minutes", "60", "stop starting new chunks after this long")
-dbutils.widgets.text("chunk_size", "500000", "articles per chunk (one append each)")
+dbutils.widgets.text("chunk_size", "25000", "articles per chunk (one append each; a few minutes)")
 dbutils.widgets.text("threads", "16", "HTTP threads per Spark task")
 dbutils.widgets.text("rows_per_task", "2000", "articles per Spark task")
 
@@ -57,7 +57,12 @@ VERSION = "jats-v1"
 SCHEMA = ("key string, etag string, pmcid string, version int, doi string, pmid string, n_authors int, "
           "authors array<struct<idx:int, given:string, family:string, emails:array<string>, how:string>>, "
           "n_corresp_emails int, error string, reader_version string, read_at timestamp")
-COLS = [c.strip().split(" ")[0] for c in re.split(r",\s*(?![^<]*>)", SCHEMA)]
+COLS = ["key", "etag", "pmcid", "version", "doi", "pmid", "n_authors", "authors", "n_corresp_emails", "error",
+        "reader_version", "read_at"]  # SCHEMA's top-level fields, in order
+SUPPRESS = "openalex_restricted.author_emails.seat_emails_suppress"
+# the delete list, read before anything is fetched: missing table = the run fails (never runs without the list)
+ZS = {r.h for r in spark.sql(f"SELECT lower(email_sha256) AS h FROM {SUPPRESS}").collect()}
+print(f"delete list: {len(ZS):,} addresses")
 
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {OUT} ({SCHEMA})
 COMMENT 'oxjob #3157 source 5: author emails in PMC JATS fronts (contrib <email>, or a one-address <corresp> the author points to); internal only, never served'""")
@@ -72,8 +77,11 @@ newest = spark.sql("""
 if SAMPLE_MOD > 0:
     todo = newest.where(F.expr(f"pmod(xxhash64(pmcid, 3157), {SAMPLE_MOD}) = 0"))
 else:
-    done = spark.table(OUT).where("error IS NULL").select("key", "etag")
-    todo = newest.join(done, ["key", "etag"], "left_anti")
+    # read already: this reader version without error, or 3 failed tries (any version); null etags compare equal
+    done = spark.sql(f"""SELECT key, coalesce(etag, '') AS etag_k FROM {OUT}
+      GROUP BY 1, 2 HAVING count_if(error IS NULL AND reader_version = '{VERSION}') > 0 OR count_if(error IS NOT NULL) >= 3""")
+    todo = (newest.withColumn("etag_k", F.coalesce("etag", F.lit("")))
+            .join(done, ["key", "etag_k"], "left_anti").drop("etag_k"))
 todo = todo.cache()
 n_todo = todo.count()
 print(f"to do: {n_todo:,} articles")
@@ -85,6 +93,7 @@ if n_todo == 0:
 def read_partition(batches):
     """Runs on executors: the JATS front of each article, THREADS at a time. Every failure is a row."""
     import datetime as _dt
+    import hashlib as _hl
     import re as _re
     import sys as _sys
     from concurrent.futures import ThreadPoolExecutor
@@ -98,14 +107,15 @@ def read_partition(batches):
         out = []
         for e in el.iter("email"):
             out += [x.lower().rstrip("._-") for x in email_re.findall("".join(e.itertext()))]
-        return list(dict.fromkeys(out))
+        return [x for x in dict.fromkeys(out) if _hl.sha256(x.encode()).hexdigest() not in ZS]  # the delete list
 
     def one(rec):
-        row = {"key": rec["key"], "etag": rec["etag"], "pmcid": rec["pmcid"], "version": int(rec["version"]),
+        row = {"key": rec["key"], "etag": rec["etag"], "pmcid": rec["pmcid"], "version": None,
                "doi": rec["doi"], "pmid": rec["pmid"], "n_authors": None, "authors": [], "n_corresp_emails": None,
                "error": None, "reader_version": VERSION,
                "read_at": _dt.datetime.now(_dt.timezone.utc).replace(tzinfo=None)}
         try:
+            row["version"] = None if pd.isna(rec["version"]) else int(rec["version"])
             root = _pj._front_root(_pj.fetch_front(_pj.https_url(rec["xml_url"])))
             meta = root.find("./front/article-meta")
             if meta is None:
@@ -149,7 +159,7 @@ def read_partition(batches):
                             break
             row["n_authors"] = idx
             row["authors"] = authors
-        except Exception as e:  # noqa: BLE001 - kept as a row; an error row is read again next run
+        except Exception as e:  # noqa: BLE001 - kept as a row; read again next run, up to 3 tries
             row["error"] = repr(e)[:300]
         return row
 
@@ -157,7 +167,7 @@ def read_partition(batches):
         for pdf in batches:
             rows = list(pool.map(one, pdf.to_dict("records")))
             out = pd.DataFrame(rows, columns=COLS).astype(object).where(lambda d: d.notna(), None)
-            out["version"] = out["version"].astype("int32")
+            out["version"] = out["version"].astype("Int32")
             out["n_authors"] = out["n_authors"].astype("Int32")
             out["n_corresp_emails"] = out["n_corresp_emails"].astype("Int32")
             yield out
@@ -186,5 +196,5 @@ for chunk_no in range(n_chunks):
 s = spark.sql(f"""SELECT count(*) n, count_if(error IS NULL) ok, count_if(size(authors) > 0) with_email,
   count_if(error IS NOT NULL) failed FROM {OUT} WHERE read_at >= timestamp_seconds({int(T0) - 5})""").first()
 print(f"this run: {s.n:,} articles read, {s.ok:,} ok, {s.with_email:,} with an author email, {s.failed:,} failed")
-if s.n >= 1000 and s.failed > 0.2 * s.n:
+if s.n >= 1000 and s.failed > 0.2 * s.n:  # a broken reader or source, not a few bad files (those stop after 3 tries)
     raise RuntimeError(f"{s.failed}/{s.n} articles failed; see {OUT} WHERE error IS NOT NULL")
