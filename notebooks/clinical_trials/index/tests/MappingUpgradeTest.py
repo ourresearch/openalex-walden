@@ -2,11 +2,11 @@
 # MAGIC %md
 # MAGIC # Additive contract change on a live index (oxjob #3261)
 # MAGIC Replays, on a throwaway index, what production does when a commit vendors a contract that only adds fields: an
-# MAGIC index built and synced on the old contract; the new contract's sync refused until the mapping is put
-# MAGIC (`trials_mapping.additive_patch`, as `upgrade_trials_mapping.py` puts it); the put; the mapping equal to the one
-# MAGIC generated from the new contract; the new contract's sync resending every document with the new fields stored and
-# MAGIC filterable; the strict mapping still refusing an unknown field; a second sync sending nothing. With `gold_table`
-# MAGIC set (a dev gold built on the new contract), a sample of it is then synced into the same index. Writes only
+# MAGIC index built and synced on the old contract; an observe run on the new contract passing without touching the
+# MAGIC mapping; the first real sync on it putting the added fields (`trials_mapping.additive_patch`) so the mapping equals
+# MAGIC the new contract's, then resending every document with the new fields stored and filterable; the strict mapping
+# MAGIC still refusing an unknown field; a second sync sending and putting nothing; a drifted index still refused. With
+# MAGIC `gold_table` set (a dev gold built on the new contract), a sample of it is synced into the same index first. Writes only
 # MAGIC `openalex.oxjobs.ct3261_up_*` tables and the `*-upgradetest` indices, all dropped at the end.
 
 # COMMAND ----------
@@ -88,9 +88,10 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name, detail)
 
 
-def step(name, sha, expect_error=None, mode="elasticsearch", **over):
+def step(name, expect_error=None, mode="elasticsearch", **over):
+    """One sync on the contract use() selected, with gold claiming that same contract."""
     try:
-        _, counts = sct.run(spark, dbutils, {**CFG, "mode": mode, **over}, name, sha)
+        _, counts = sct.run(spark, dbutils, {**CFG, "mode": mode, **over}, name, tm.load_fields()[1])
         err = None
     except sct.SyncError as e:
         counts, err = {}, str(e)
@@ -108,20 +109,20 @@ want_added = sorted(set(tm.flatten(new_mappings["properties"])) - set(tm.flatten
 print("fields the new contract adds:", want_added)
 
 use(dbutils.widgets.get("old_fields"))
-c = step("1 first load on the old contract", OLD_SHA)
+c = step("1 first load on the old contract")
 check("1 counts", c.get("upserts") == 51 and c.get("index_docs") == 51, c)
 
 use(dbutils.widgets.get("new_fields"))
 gold(NEW)
-step("2 new contract before the put: refused", NEW_SHA, expect_error="INDEX_MAPPING_NOT_CONTRACT", mode="observe")
+_, added, refusals = tm.additive_patch(live(), new_mappings)
+check("2a the change is additive", not refusals and added == want_added, f"added {added} refusals {refusals}")
+c = step("2b observe on the new contract passes and puts nothing", mode="observe")
+d = tm.mapping_diff(live(), old_body["mappings"])
+check("2c mapping still the old contract's", not d, d[:5])
 
-body, added, refusals = tm.additive_patch(live(), new_mappings)
-check("3a the change is additive", not refusals and added == want_added, f"added {added} refusals {refusals}")
-ack = es.indices.put_mapping(index=INDEX, properties=body["properties"], meta=body["_meta"])
-check("3b put acknowledged; mapping equals the new contract's", ack.get("acknowledged") and tm.mapping_diff(live(), new_mappings) == [],
-      tm.mapping_diff(live(), new_mappings)[:5])
-
-c = step("4 sync on the new contract", NEW_SHA)
+c = step("3 sync on the new contract puts the fields, then resends")
+d = tm.mapping_diff(live(), new_mappings)
+check("3 mapping equals the new contract's", not d and c.get("mapping_paths_added") == len(want_added), (d[:5], c))
 check("4 every document resent", c.get("upserts") == 51 and c.get("index_docs") == 51, c)
 new_tops = [f for f in tm.top_level_fields(NEW) if f not in tm.top_level_fields(OLD)]
 g = {r.id: r.asDict(recursive=True) for r in spark.table(T + "api").select("id", *new_tops).collect()}
@@ -150,8 +151,8 @@ try:
     es.delete(index=INDEX, id="strict-probe", refresh=True)
 except BadRequestError as e:
     check("5 strict mapping refuses an unknown leaf", "strict_dynamic_mapping_exception" in str(e), str(e)[:160])
-c = step("6 second sync sends nothing", NEW_SHA)
-check("6 counts", c.get("upserts") == 0 and c.get("index_docs") == 51, c)
+c = step("6 second sync sends nothing and puts nothing")
+check("6 counts", c.get("upserts") == 0 and c.get("index_docs") == 51 and "mapping_paths_added" not in c, c)
 
 # COMMAND ----------
 
@@ -168,20 +169,22 @@ if gt:
         UNION ALL SELECT id, 'GONE', CAST(NULL AS BIGINT) FROM {T}api""")
     spark.sql(f"CREATE OR REPLACE TABLE {T}aliases_dev (old_id BIGINT, canonical_id BIGINT)")
     rows = spark.table(T + "api_dev").count()
-    c = step(f"7 dev gold sample ({gt}, {rows} trials)", NEW_SHA, api_table=T + "api_dev",
+    c = step(f"7 dev gold sample ({gt}, {rows} trials)", api_table=T + "api_dev",
              entities_table=T + "entities_dev", aliases_table=T + "aliases_dev", write_redirects=False, delete_fuse=1.0)
     check("7 counts", c.get("upserts") == rows and c.get("index_docs") == rows, c)
     for f in new_tops:
         print(f, "trials with a value in the index:", es.count(index=INDEX, query={"exists": {"field": f}})["count"])
+
+# a drifted index (a field no contract names) is still refused, not "upgraded"
+es.indices.put_mapping(index=INDEX, properties={"surprise": {"type": "text"}})
+step("8 drifted mapping refused", expect_error="INDEX_MAPPING_NOT_CONTRACT", mode="observe")
 
 # COMMAND ----------
 
 tm.load_fields = LOAD
 for i in (INDEX, REDIRECTS):
     es.indices.delete(index=i)
-for t in ("api", "api_dev", "entities", "entities_dev", "aliases", "aliases_dev", "sync_runs", "ledger"):
-    spark.sql(f"DROP TABLE IF EXISTS {T}{t}")
-for t in spark.sql("SHOW TABLES IN openalex.oxjobs LIKE 'ct3261_up_sync_*'").collect():
+for t in spark.sql("SHOW TABLES IN openalex.oxjobs LIKE 'ct3261_up_*'").collect():
     spark.sql(f"DROP TABLE IF EXISTS openalex.oxjobs.{t.tableName}")
 failed = [r for r in results if not r[1]]
 assert not failed, f"FAILED: {failed}"

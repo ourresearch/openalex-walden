@@ -1,95 +1,58 @@
 #!/Users/jasonpriem/.venvs/desk/bin/python3
-"""Put a contract change that only ADDS fields on the live clinical-trials index, in place (oxjob #3261).
+"""Before a contract lands: can the live clinical-trials index take it in place? (oxjob #3261)
 
-The nightly sync refuses to write unless the live mapping is exactly the one generated from the contract gold was built
-from (trials_mapping.mapping_diff, `_meta.contract_sha256` included). So when a commit vendors a contract that adds
-fields, run this after that commit is on main and before the next sync: it puts the added fields and the new `_meta`,
-then reads the mapping back and checks it equals the generated one. Anything that is not an addition (a changed type, a
-removed field) is refused: rebuild instead (notebooks/elastic/BuildClinicalTrialsV1, next version, swap_alias true).
-
-Added fields can't be removed in place. Revert = revert the contract commit, let gold rebuild on it, then rebuild the
-index from it with BuildClinicalTrialsV1 (next version; ~10 min) and delete this one; until then the sync refuses the
-index (INDEX_MAPPING_NOT_CONTRACT) and yesterday's documents stay served.
-
-Dry by default. Reads the cluster URL from ES_URL_WALDEN.
-  upgrade_trials_mapping.py --expect-sha <sha of the fields.json on main>            # what it would put
-  upgrade_trials_mapping.py --expect-sha <sha> --apply                                # put, then verify
+The nightly sync puts a contract that only adds fields (or changes no mapped field) on the live index itself, in the
+first run whose gold carries it (sync_clinical_trials.check_index(upgrade=True)), and refuses anything else. This
+prints, from desk, what that run will put, so a contract that is not additive is found before the merge, not at the
+nightly: then rebuild instead (notebooks/elastic/BuildClinicalTrialsV1, next version, swap_alias true). Read-only.
+Exit 0: current or additive; 2: not additive. Reads the cluster URL from ES_URL_WALDEN.
+  upgrade_trials_mapping.py --fields <a branch's trial_build/contract/fields.json>
 """
 import argparse
-import base64
 import json
 import os
 import sys
-import urllib.request
-from urllib.parse import urlsplit
+
+import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import trials_mapping as tm  # noqa: E402
 
 
-class Cluster:
-    def __init__(self, url):
-        u = urlsplit(url.rstrip("/"))
-        self.base = f"{u.scheme}://{u.hostname}" + (f":{u.port}" if u.port else "")
-        self.auth = base64.b64encode(f"{u.username}:{u.password}".encode()).decode() if u.username else None
-
-    def call(self, method, path, body=None):
-        req = urllib.request.Request(self.base + path, method=method,
-                                     data=json.dumps(body).encode() if body is not None else None)
-        req.add_header("Content-Type", "application/json")
-        if self.auth:
-            req.add_header("Authorization", "Basic " + self.auth)
-        with urllib.request.urlopen(req, timeout=120) as r:
-            return json.load(r)
-
-
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--fields", default=tm.FIELDS_PATH, help="the contract to bring the index to (default: this checkout's)")
-    ap.add_argument("--expect-sha", required=True, help="sha256 of that fields.json (12+ chars): the one on main")
+    ap.add_argument("--fields", default=tm.FIELDS_PATH, help="the contract to check (default: this checkout's)")
     ap.add_argument("--alias", default="clinical-trials", help="the index this alias points at (exactly one)")
     ap.add_argument("--index", help="a named index instead of the alias target")
-    ap.add_argument("--apply", action="store_true", help="put the mapping (default: print what would be put)")
-    ap.add_argument("--show-body", action="store_true")
+    ap.add_argument("--show-body", action="store_true", help="print the put_mapping body the sync would send")
     a = ap.parse_args()
 
+    base = os.environ["ES_URL_WALDEN"].rstrip("/")             # requests takes the credentials from the URL
+    get = lambda path: requests.get(base + path, timeout=120).json()
+    targets = [a.index] if a.index else list(get(f"/_alias/{a.alias}"))
+    if len(targets) != 1:
+        sys.exit(f"ALIAS_NOT_ONE_INDEX: {a.alias} -> {targets}")
+    index = targets[0]
     fields, sha = tm.load_fields(a.fields)
-    if len(a.expect_sha) < 12 or not sha.startswith(a.expect_sha):
-        sys.exit(f"CONTRACT_NOT_EXPECTED: {a.fields} is {sha[:12]}, expected {a.expect_sha[:12]}")
-    es = Cluster(os.environ["ES_URL_WALDEN"])
-    if a.index:
-        index = a.index
-    else:
-        targets = list(es.call("GET", f"/_alias/{a.alias}"))
-        if len(targets) != 1:
-            sys.exit(f"ALIAS_NOT_ONE_INDEX: {a.alias} -> {targets}")
-        index = targets[0]
     expected = tm.build_mapping(fields, sha)
-    sdiff = tm.settings_diff(es.call("GET", f"/{index}/_settings")[index]["settings"], expected["settings"])
+    idx = get(f"/{index}")[index]
+    sdiff = tm.settings_diff(idx["settings"], expected["settings"])
     if sdiff:
-        sys.exit(f"SETTINGS_NOT_CONTRACT (rebuild): {sdiff}")
-    live = es.call("GET", f"/{index}/_mapping")[index]["mappings"]
-    live_sha = (live.get("_meta") or {}).get("contract_sha256", "")
-    if not tm.mapping_diff(live, expected["mappings"]):
-        print(f"{index} already has contract {sha[:12]}: nothing to put")
-        return
+        print(f"NOT_ADDITIVE: settings differ (rebuild): {sdiff}")
+        sys.exit(2)
+    live = idx["mappings"]
     body, added, refusals = tm.additive_patch(live, expected["mappings"])
+    old = (live.get("_meta") or {}).get("contract_sha256", "")
     if refusals:
-        sys.exit(f"NOT_ADDITIVE (rebuild with BuildClinicalTrialsV1 instead): {refusals[:10]}")
-    print(f"{index}: contract {live_sha[:12]} -> {sha[:12]}, {len(added)} added paths: {added}")
-    if a.show_body or not a.apply:
-        print(json.dumps(body, indent=1, sort_keys=True))
-    if not a.apply:
-        print("dry run: nothing put (add --apply)")
+        print(f"NOT_ADDITIVE: {index} (contract {old[:12]}) can't take {sha[:12]} in place (rebuild): {refusals[:10]}")
+        sys.exit(2)
+    if not tm.mapping_diff(live, expected["mappings"]):
+        print(f"{index} already has contract {sha[:12]}")
         return
-    ack = es.call("PUT", f"/{index}/_mapping", body)
-    if not ack.get("acknowledged"):
-        sys.exit(f"PUT_NOT_ACKNOWLEDGED: {ack}")
-    after = es.call("GET", f"/{index}/_mapping")[index]["mappings"]
-    diff = tm.mapping_diff(after, expected["mappings"])
-    if diff:
-        sys.exit(f"NOT_CURRENT_AFTER_PUT: {diff[:10]}")
-    print(f"PUT OK: {index} mapping equals the generated one for contract {sha[:12]} ({len(added)} paths added)")
+    print(f"ADDITIVE: the first sync on gold built from {sha[:12]} puts {len(added)} paths and _meta on {index} "
+          f"(now {old[:12]}): {added}")
+    if a.show_body:
+        print(json.dumps(body, indent=1, sort_keys=True))
 
 
 if __name__ == "__main__":

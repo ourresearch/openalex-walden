@@ -99,9 +99,9 @@ def _es_put(live, body):
 
 def _contract_without(prefixes):
     """FIELDS as it was before `prefixes` were added (a top-level object, a top-level scalar, a leaf in a nested list)."""
+    gone = {tm._es_path(p) for p in prefixes}
     old = copy.deepcopy(FIELDS)
-    old["fields"] = [e for e in old["fields"] if not any(e["path"] == p or e["path"].startswith(p + ".")
-                                                         or e["path"].startswith(p + "[]") for p in prefixes)]
+    old["fields"] = [e for e in old["fields"] if not ({tm._es_path(e["path"])} | set(tm._ancestors(tm._es_path(e["path"])))) & gone]
     return old
 
 

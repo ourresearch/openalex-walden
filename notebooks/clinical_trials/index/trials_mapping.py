@@ -3,7 +3,8 @@
 The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from. The
 schema may still change before launch, so the mapping is never hand-written: change the contract, vendor it there,
 regenerate, rebuild (615K docs, minutes). A contract change that only adds fields can instead be put on the live index
-in place (`upgrade_trials_mapping.py`, from `additive_patch`), between the commit that vendors it and the next sync.
+in place: the first sync on gold built from it puts them (`additive_patch`; check one before it lands with
+`upgrade_trials_mapping.py`).
 
 Rules (each one a line below, so a review reads them in one place):
 - The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
@@ -252,7 +253,7 @@ def additive_patch(live_mappings, expected_mappings):
     difference that is not an added path or _meta (a changed type, a removed field, dynamic, templates). Any refusal
     means rebuild instead (BuildClinicalTrialsV1 with the next version). Mapped fields can't be removed in place, so
     a later contract that drops them also needs a rebuild."""
-    exp = _norm(flatten(expected_mappings.get("properties")))
+    exp = flatten(expected_mappings.get("properties"))
     added, refusals = [], []
     for p, e, l in mapping_diff(live_mappings, expected_mappings):
         if p == "_meta":
@@ -261,18 +262,19 @@ def additive_patch(live_mappings, expected_mappings):
             added.append(p)
         else:
             refusals.append((p, e, l))
-    props = {}
-    for p in sorted(added, key=lambda x: (x.count("."), x)):
-        if any(a in added for a in _ancestors(p)):
-            continue                                   # inside an added subtree, copied whole below
-        src, dst = expected_mappings["properties"], props
-        parts = p.split(".")
-        for seg in parts[:-1]:                         # an existing ancestor: keep its type (nested) so ES merges
-            node = src[seg]
-            dst = dst.setdefault(seg, {k: copy.deepcopy(v) for k, v in node.items() if k != "properties"})
-            dst = dst.setdefault("properties", {})
-            src = node["properties"]
-        dst[parts[-1]] = copy.deepcopy(src[parts[-1]])
+
+    def missing(exp_props, live_props):
+        """Expected nodes absent from live, whole; an existing object keeps its own type (nested) so ES merges."""
+        out = {}
+        for name, node in exp_props.items():
+            if name not in live_props:
+                out[name] = copy.deepcopy(node)
+            elif "properties" in node:
+                sub = missing(node["properties"], live_props[name].get("properties", {}))
+                if sub:
+                    out[name] = {**{k: copy.deepcopy(v) for k, v in node.items() if k != "properties"}, "properties": sub}
+        return out
+    props = missing(expected_mappings.get("properties", {}), live_mappings.get("properties", {}))
     return {"properties": props, "_meta": copy.deepcopy(expected_mappings.get("_meta"))}, sorted(added), refusals
 
 
