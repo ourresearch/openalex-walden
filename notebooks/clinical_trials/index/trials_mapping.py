@@ -1,8 +1,8 @@
 """The clinical-trials Elasticsearch index, generated from the schema contract (oxjob #3261).
 
-The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from
-(`fields.json` beside this file until that copy reaches main). Jason checks the schema before launch and may change it, so the
-mapping is never hand-written: change the contract, copy it here, regenerate, rebuild (615K docs, minutes).
+The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from. The
+schema may still change before launch, so the mapping is never hand-written: change the contract, vendor it there,
+regenerate, rebuild (615K docs, minutes).
 
 Rules (each one a line below, so a review reads them in one place):
 - The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
@@ -32,10 +32,9 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# One contract in the repo: the copy gold is built from (#3257 vendors it), so the index, the sync's contract check and
-# gold's contract_sha256 always name the same file. index/fields.json is only the fallback until that copy is on main.
-GOLD_FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
-FIELDS_PATH = GOLD_FIELDS_PATH if os.path.exists(GOLD_FIELDS_PATH) else os.path.join(HERE, "fields.json")
+# One contract in the repo: the copy gold is built from (#3257 vendors #3244's contract there), so the index, the sync's
+# contract check and gold's contract_sha256 always name the same file.
+FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
 
 LOWER = {"type": "keyword", "normalizer": "lower", "ignore_above": 1024}
 KEYWORD_LOWER = {"type": "keyword", "ignore_above": 1024, "fields": {"lower": LOWER}}
