@@ -67,9 +67,14 @@ ctas("trial_work_link_survivors", twl.survivors_sql("openalex.works.merged_work_
 # copy_citations keeps last run's rows for copies that have since left works (#3317), so it reads its own last version
 ctas("trial_work_link_copy_works", twl.copy_works_sql(WORKS))
 prev_cc = O + "trial_work_link_copy_citations"
+# #3317's tombstones: only whole works that left (not a mixed work that keeps its other records), and only active
+# batches (a reverted batch stops counting)
+GONE = (f"""(SELECT work_id, registry, registration_number FROM {I['copy_tombstones']}
+  WHERE disposition = 'retire_work' AND active AND work_id IS NOT NULL)"""
+        if spark.catalog.tableExists(I["copy_tombstones"]) else None)
 ctas("trial_work_link_copy_citations", twl.copy_citations_sql(
-    I["work_references"], T("trial_work_link_copy_works"), previous=prev_cc if spark.catalog.tableExists(prev_cc) else None,
-    gone=I["copy_tombstones"] if spark.catalog.tableExists(I["copy_tombstones"]) else None))
+    I["work_references"], T("trial_work_link_copy_works"), WORKS,
+    previous=prev_cc if spark.catalog.tableExists(prev_cc) else None, gone=GONE))
 display(spark.sql(f"""SELECT how, count(*) refs, count(DISTINCT work_id) citing_works, count(DISTINCT registry, registration_number) numbers
 FROM {T('trial_work_link_copy_citations')} GROUP BY ALL"""))
 ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
