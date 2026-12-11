@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01629823"
   },
+  "secondary_ids": [
+    {
+      "id": "ALA-ACRC-13",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "U01HL108730",
+      "type": "grant",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT01629823",
     "source": {
@@ -66,6 +78,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "treatment",
+    "masking": "triple",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -392,6 +412,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Asthma"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D001249",
+      "descriptor_name": "Asthma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

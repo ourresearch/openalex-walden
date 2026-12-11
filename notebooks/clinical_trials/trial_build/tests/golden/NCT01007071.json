@@ -12,6 +12,18 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01007071"
   },
+  "secondary_ids": [
+    {
+      "id": "SU-10022009-4140",
+      "type": "sponsor-protocol",
+      "domain": null
+    },
+    {
+      "id": "IRB eprotocol # 15129",
+      "type": "other",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT01007071",
     "source": {
@@ -71,6 +83,14 @@
       "display_name": "Phase 3"
     }
   ],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "treatment",
+    "masking": "double",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -204,6 +224,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Hypopituitarism"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D007018",
+      "descriptor_name": "Hypopituitarism",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

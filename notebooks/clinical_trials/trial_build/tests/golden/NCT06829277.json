@@ -12,6 +12,13 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06829277"
   },
+  "secondary_ids": [
+    {
+      "id": "Mti-2025-11",
+      "type": "sponsor-protocol",
+      "domain": null
+    }
+  ],
   "primary_registration": {
     "id": "nct:NCT06829277",
     "source": {
@@ -66,6 +73,14 @@
     }
   ],
   "phases": [],
+  "design_details": {
+    "allocation": "randomized",
+    "intervention_model": "parallel",
+    "primary_purpose": "treatment",
+    "masking": "single",
+    "observational_model": null,
+    "time_perspective": null
+  },
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -187,6 +202,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Dentin Hypersensitivity"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D003807",
+      "descriptor_name": "Dentin Sensitivity",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {

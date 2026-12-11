@@ -38,6 +38,7 @@ registry_number_patterns = rc.SECONDARY_ID
 PROJECTION = {
     "protocolSection": {
         "identificationModule": {"nctId": True, "briefTitle": True, "officialTitle": True, "acronym": True,
+                                 "orgStudyIdInfo": {"id": True},
                                  "secondaryIdInfos": {"id": True, "type": True, "domain": True, "link": True}},
         "statusModule": {"overallStatus": True, "lastKnownStatus": True, "studyFirstSubmitDate": True,
                          "startDateStruct": True, "primaryCompletionDateStruct": True, "completionDateStruct": True,
@@ -45,7 +46,10 @@ PROJECTION = {
                          "lastUpdatePostDateStruct": True},
         "sponsorCollaboratorsModule": {"leadSponsor": {"name": True, "class": True},
                                        "collaborators": {"name": True, "class": True}},
-        "designModule": {"studyType": True, "phases": True, "designInfo": {"allocation": True},
+        "designModule": {"studyType": True, "phases": True,
+                         "designInfo": {"allocation": True, "interventionModel": True, "primaryPurpose": True,
+                                        "maskingInfo": {"masking": True}, "observationalModel": True,
+                                        "timePerspective": True},  # never the model or masking descriptions (prose)
                          "enrollmentInfo": {"count": True, "type": True}},
         "conditionsModule": {"conditions": True},
         "armsInterventionsModule": {"interventions": {"type": True, "name": True, "otherNames": True},
