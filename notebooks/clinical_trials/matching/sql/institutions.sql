@@ -33,15 +33,20 @@ f AS (
 )
 SELECT * FROM f WHERE length(s) BETWEEN 2 AND 1000
 ;
--- Each distinct string's answer: the stored final answer, else this job's own matcher answer (trial_matcher switch on),
--- else unanswered.
+-- Each distinct string's answer: the stored final answer, else this job's own matcher answer when the matcher's student
+-- decided it, else unanswered. Jev-decided answers (the strings the student was unsure of) judged 69-82% right on every
+-- trial matcher bar sample, student-decided ones 96-98% (PREREG_bars.md, trial matcher full queue): a string whose latest
+-- answer the student did not decide stays unanswered and is not re-queued. Whether a slot may take a trial_matcher
+-- answer depends on the form it asks (the switch's forms, __TM_FORMS__), so the decisions below gate it per slot.
 CREATE OR REPLACE TABLE __P__string_answers CLUSTER BY (s) AS
-WITH s AS (SELECT s, collect_set(form) AS forms FROM __P__org_forms GROUP BY s),
+WITH s AS (SELECT DISTINCT s FROM __P__org_forms),
 mv AS (SELECT raw_affiliation_string AS s, institution_ids FROM openalex.institutions.raw_affiliation_strings_institutions_mv
        WHERE raw_affiliation_string IN (SELECT s FROM s)),
-own AS (SELECT raw_affiliation_string AS s, max_by(institution_ids, run_at) AS institution_ids FROM __P__matcher_answers GROUP BY 1)
-SELECT s.s, coalesce(mv.institution_ids, CASE WHEN __ON_TRIAL_MATCHER__ THEN own.institution_ids END) AS institution_ids,
-  CASE WHEN mv.s IS NOT NULL THEN 'stored' WHEN own.s IS NOT NULL AND __ON_TRIAL_MATCHER__ THEN 'trial_matcher' END AS answered_by
+own AS (SELECT s, a.institution_ids FROM (
+  SELECT raw_affiliation_string AS s, max_by(named_struct('institution_ids', institution_ids, 'decider', decider), run_at) AS a
+  FROM __P__matcher_answers GROUP BY 1) WHERE a.decider = 'student')
+SELECT s.s, coalesce(mv.institution_ids, own.institution_ids) AS institution_ids,
+  CASE WHEN mv.s IS NOT NULL THEN 'stored' WHEN own.s IS NOT NULL THEN 'trial_matcher' END AS answered_by
 FROM s LEFT JOIN mv ON mv.s = s.s LEFT JOIN own ON own.s = s.s
 ;
 -- Strings nobody has answered, for the matcher's queue_table mode (sites asked only in their fullest form). A full run
@@ -84,10 +89,11 @@ ex AS (__EXCLUSIONS__),
 coded_sites AS (
   SELECT DISTINCT registry, registration_number, position FROM __P__org_slots
   WHERE role = 'site' AND (raw_name IS NULL OR raw_name RLIKE '__CODED_SITE_RE__')),
-a AS (
+a AS (   -- a trial matcher answer counts only for the forms its switch names (the slot's own form, not the string's)
   SELECT f.*, x.answered_by, x.institution_ids, size(coalesce(x.institution_ids, array())) AS n_ids,
     CASE WHEN size(x.institution_ids) = 1 THEN x.institution_ids[0] END AS iid
-  FROM __P__org_forms f JOIN __P__string_answers x ON x.s = f.s
+  FROM __P__org_forms f LEFT JOIN __P__string_answers x
+    ON x.s = f.s AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR f.form IN (__TM_FORMS__))
 ),
 g AS (
   SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city,
@@ -140,9 +146,11 @@ LEFT JOIN coded_sites cs ON cs.registry = s.registry AND cs.registration_number 
 -- except a reviewed wrong pair)
 CREATE OR REPLACE TABLE __P__affiliation_decisions CLUSTER BY (registration_number) AS
 WITH ex AS (__EXCLUSIONS__),
+xa AS (   -- a trial matcher answer counts here only when its switch names the affiliation form
+  SELECT * FROM __P__string_answers WHERE answered_by IS DISTINCT FROM 'trial_matcher' OR 'affiliation' IN (__TM_FORMS__)),
 live AS (
   SELECT e.s, array_sort(collect_set(i.id)) AS ids
-  FROM (SELECT x.s, iid FROM __P__string_answers x LATERAL VIEW explode(x.institution_ids) t AS iid
+  FROM (SELECT x.s, iid FROM xa x LATERAL VIEW explode(x.institution_ids) t AS iid
         WHERE x.s IN (SELECT affiliation FROM __P__official_slots)) e
   JOIN openalex.institutions.institutions_api i ON i.id = e.iid
   LEFT ANTI JOIN ex ON ex.name = lower(trim(e.s)) AND ex.institution_id = e.iid
@@ -151,6 +159,6 @@ live AS (
 SELECT o.registry, o.registration_number, o.position, o.affiliation, coalesce(live.ids, array()) AS institution_ids,
   CASE WHEN o.affiliation IS NULL THEN 'none_printed' WHEN x.answered_by IS NULL THEN 'unanswered'
        WHEN size(coalesce(live.ids, array())) = 0 THEN 'no_match' ELSE 'matched' END AS status
-FROM __P__official_slots o LEFT JOIN __P__string_answers x ON x.s = o.affiliation LEFT JOIN live ON live.s = o.affiliation
+FROM __P__official_slots o LEFT JOIN xa x ON x.s = o.affiliation LEFT JOIN live ON live.s = o.affiliation
 ;
 SELECT role, status, count(*) AS n FROM __P__org_decisions GROUP BY 1, 2 ORDER BY 1, 3 DESC

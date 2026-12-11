@@ -34,6 +34,16 @@ def test_switches_and_incremental():
     assert pins["ON_SPONSORS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
     assert pins["ON_SITES"] == "split(d.method, ':')[1] IN ('facility')"
     assert ctm.switches("authorships:linked_paper+both")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'both'))"
+    # trial matcher answers: a slot takes one only for the forms its switch names; off matches no form
+    assert ctm.trial_matcher_forms("sites,trial_matcher:facility_city_country+affiliation") == "'facility_city_country', 'affiliation'"
+    assert ctm.trial_matcher_forms("sites") == "''"
+    assert ctm.trial_matcher_forms("trial_matcher") == ", ".join(f"'{f}'" for f in ctm.TM_FORMS)
+    assert "trial_matcher" not in ctm.switches("trial_matcher:affiliation")
+    sql = (Path(ctm.__file__).parent / "sql" / "institutions.sql").read_text()
+    forms = sql.split("CREATE OR REPLACE TABLE __P__org_forms", 1)[1].split("\n;\n", 1)[0]
+    assert set(re.findall(r"\d(?: AS rank)?, '([a-z_]+)'", forms)) == set(ctm.TM_FORMS)   # TM_FORMS = the forms asked
+    with pytest.raises(AssertionError, match=r"\(known: "):
+        ctm.trial_matcher_forms("trial_matcher:facility_city_countryy")
     assert pins["INCREMENTAL"] == "false"
     inc = ctm.pins(ctm.check_params(dict(P, since_date="2026-12-01")))
     assert inc["INCREMENTAL"] == "true" and inc["SINCE"] == "2026-12-01"
