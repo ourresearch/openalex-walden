@@ -50,7 +50,8 @@ def run(sql):
     db.execute("CREATE SCHEMA openalex.common")
     db.execute("CREATE TABLE openalex.common.countries AS SELECT * FROM (VALUES ('fi'),('hr'),('ba'),('gr'),('gb'),('ch'),('us'),('de')) v(id)")
     db.execute("CREATE TABLE awards_raw AS SELECT * FROM (VALUES ('cordis', 1, '101346268'), ('cordis', 1, '777541'), "
-               "('erc', 2, '101000001'), ('cordis', 1, '200'), ('nih', 3, '101346268')) v(provenance, funder_id, funder_award_id)")
+               "('erc', 2, '101000001'), ('cordis', 1, '200'), ('nih', 3, '101346268'), ('cordis', 1, '300'), ('cordis', 1, '400')) "
+               "v(provenance, funder_id, funder_award_id)")
     org = lambda role, name, country, ec=None: {'role': role, 'name': name, 'country': country, 'ec_contribution': ec,
                                                 'organisation_id': '9' + name[:3], 'order': '1', 'terminated': False}
     projects = {
@@ -61,6 +62,11 @@ def run(sql):
         '777541': [org('coordinator', '"NATIONAL CENTER ""DEMOKRITOS"""', 'EL', '10'), org('participant', 'Uni UK', 'UK', None)],
         '101000001': [org('coordinator', 'ERC Host', 'GB', '1500000')],
         '200': [],
+        # two CORDIS entries with one name, role and country (ASM EUROPE BV on 662338, two PICs): one row, their sum
+        '300': [org('coordinator', 'Lead DE', 'DE', '50'), org('participant', 'Twin BV', 'DE', '30'),
+                org('participant', 'Twin BV', 'DE', '20'), org('participant', 'Unpaid GmbH', 'DE', '0')],
+        # a beneficiary without a country: organisation shares still, country shares not
+        '400': [org('coordinator', 'Nowhere', None, '70'), org('participant', 'Somewhere', 'DE', '30')],
         '999': [org('coordinator', 'Not an award here', 'DE', '1')],
     }
     db.execute("CREATE TABLE src AS SELECT * FROM (VALUES " + ",".join(
@@ -87,6 +93,11 @@ def test_every_cordis_role_kept_with_its_label():
         ('101346268', 'partner', 'SVEUCILISTE U ZAGREBU', 'HR'),
         ('101346268', 'partner_organisation', 'Host DE', 'DE'),     # CORDIS's own MSCA `partner`
         ('101346268', 'third_party', 'Linked Lab', 'GR'),           # EL -> GR
+        ('300', 'lead', 'Lead DE', 'DE'),
+        ('300', 'partner', 'Twin BV', 'DE'),                        # two entries, one row
+        ('300', 'partner', 'Unpaid GmbH', 'DE'),
+        ('400', 'lead', 'Nowhere', None),
+        ('400', 'partner', 'Somewhere', 'DE'),
         ('777541', 'lead', 'NATIONAL CENTER "DEMOKRITOS"', 'GR'),   # CSV-quoted name unquoted
         ('777541', 'partner', 'Uni UK', 'GB')]                      # UK -> GB
     assert {r['provenance'] for r in out if r['funder_award_id'] == '101000001'} == {'erc'}
@@ -97,7 +108,8 @@ def test_every_cordis_role_kept_with_its_label():
         assert r['adapter_version'] == 'cordis-recipients-v2' and r['region_code'] is None and r['ror'] is None
         assert (r['kind'], r['basis'], r['source_field']) in {('organisation', 'funder_reported', 'organisations_json.name'),
                                                              ('country', 'organisation_location', 'organisations_json.country')}
-        assert (r['share'] is None) == (r['share_basis'] is None) and (r['kind'] == 'country' or r['share'] is None)
+        assert (r['share'] is None) == (r['share_basis'] is None)
+        assert r['kind'] == 'country' or r['role'] in NS['BENEFICIARIES'] or r['share'] is None   # shares: beneficiaries only
 
 
 def test_country_rows_and_shares_come_from_beneficiaries_only():
@@ -105,6 +117,7 @@ def test_country_rows_and_shares_come_from_beneficiaries_only():
     countries = sorted((r['funder_award_id'], r['country_code'], r['share']) for r in out if r['kind'] == 'country')
     # 101346268: coordinator + 2 participants, 1000 in all; the third party's 50 and the other roles' countries are not shares
     assert countries == [('101000001', 'GB', 1.0), ('101346268', 'BA', 0.1), ('101346268', 'FI', 0.6), ('101346268', 'HR', 0.3),
+                         ('300', 'DE', 1.0), ('400', 'DE', None),        # a beneficiary without a country: no country shares
                          ('777541', 'GB', None), ('777541', 'GR', None)]   # a beneficiary without a contribution: no shares
     assert {r['share_basis'] for r in out if r['share'] is not None} == {'ec_contribution'}
 
@@ -168,3 +181,29 @@ def test_awards_job_runs_it_after_the_main_task():
     assert (ROOT / (task['notebook_task']['notebook_path'] + '.py')).read_text() == TEXT
     assert 'base_parameters' not in task['notebook_task']                   # the defaults: the prod pair, newest object
     assert task['depends_on'] == [{'task_key': 'create_or_update_awards'}]
+
+
+def test_beneficiaries_carry_their_share_of_the_ec_contribution():
+    """oxjob #3291 (ZD 29720): a lead or partner row's share is its EC contribution over the beneficiaries' total."""
+    _, out = rows()
+    orgs = {(r['funder_award_id'], r['name']): (r['share'], r['share_basis']) for r in out if r['kind'] == 'organisation'}
+    ec = (lambda s: (s, 'ec_contribution'))
+    assert orgs[('101346268', 'MUON SOLUTIONS OY')] == ec(0.6)
+    assert orgs[('101346268', 'Rudnik')] == ec(0.1) and orgs[('101346268', 'SVEUCILISTE U ZAGREBU')] == ec(0.3)
+    for other in ('Linked Lab', 'ETH', 'MIT', 'Host DE'):                # no EU money of their own: no share
+        assert orgs[('101346268', other)] == (None, None), other
+    assert orgs[('101000001', 'ERC Host')] == ec(1.0)                   # ERC: the host institution holds the whole grant
+    assert orgs[('300', 'Twin BV')] == ec(0.5) and orgs[('300', 'Lead DE')] == ec(0.5)   # 30 + 20 of 100
+    assert orgs[('300', 'Unpaid GmbH')] == ec(0.0)                      # CORDIS reports 0: share 0, not unknown
+    assert orgs[('400', 'Nowhere')] == ec(0.7) and orgs[('400', 'Somewhere')] == ec(0.3)
+    assert orgs[('777541', 'NATIONAL CENTER "DEMOKRITOS"')] == (None, None)   # a beneficiary without a contribution: none
+    assert orgs[('777541', 'Uni UK')] == (None, None)
+    # per award, the organisation shares sum to 1; per country, to the country's share
+    for award in ('101346268', '101000001', '300', '400'):
+        assert abs(sum(r['share'] for r in out if r['funder_award_id'] == award and r['kind'] == 'organisation'
+                       and r['share'] is not None) - 1) < 1e-9, award
+    country = {(r['funder_award_id'], r['country_code']): r['share'] for r in out if r['kind'] == 'country'}
+    for (award, cc), share in country.items():
+        if share is not None:
+            assert abs(sum(r['share'] or 0 for r in out if r['kind'] == 'organisation' and r['funder_award_id'] == award
+                           and r['country_code'] == cc) - share) < 1e-6, (award, cc)
