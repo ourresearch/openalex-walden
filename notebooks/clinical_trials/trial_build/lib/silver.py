@@ -7,6 +7,7 @@ gives the projected study, the contract-shaped record from that registration alo
 """
 import json
 import os
+import re
 
 import udf_modules
 
@@ -83,13 +84,26 @@ def _parse_partitions(files, parsers):
     return run
 
 
+def keep_clause(sources):
+    """SQL: the bronze rows silver may read. A served registry's rows pass when their rights value is one its
+    sources.csv row clears; a registry that clears named rights fails closed on a missing value (#3255: records whose
+    rights aren't cleared never leave bronze)."""
+    parts = []
+    for s in sources:
+        if not (s["enabled"] and s["served"]):
+            continue
+        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_-]+", r) for r in s["rights_cleared"]):
+            raise ValueError(f"bad sources.csv row: {s}")
+        cleared = " OR ".join(f"rights = '{r}'" for r in s["rights_cleared"]) or "rights IS NULL"
+        parts.append(f"(registry = '{s['registry']}' AND ({cleared}))")
+    return " OR ".join(parts) or "false"
+
+
 def run(spark, S, sources, lib_dir):
     served = [s for s in sources if s["enabled"] and s["served"]]
     parsers = {s["registry"]: s["parser"] for s in served}
     files = parser_bundle(lib_dir, set(parsers.values()))
-    keep = " OR ".join(
-        f"(registry = '{s['registry']}' AND (rights IS NULL"
-        + "".join(f" OR rights = '{r}'" for r in s["rights_cleared"]) + "))" for s in served) or "false"
+    keep = keep_clause(sources)
     bronze = spark.sql(f"""SELECT registry, registration_number, raw, content_hash, registry_last_updated,
         source_removed_at, rights FROM {S}clinical_trials_raw WHERE {keep}""")
     # ~1,000 records a partition keeps each Arrow batch near 20 MB of raw JSON (serverless can't set the batch size)

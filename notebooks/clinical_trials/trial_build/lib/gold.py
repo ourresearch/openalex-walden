@@ -45,6 +45,10 @@ def _rerender(files, parsers):
         ensure(files)
         import pandas as pd
         mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
+        import re
+
+        def norm(t):  # render_ctgov.norm_title
+            return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
 
         def js(v, empty=None):  # a JSON column's value; pandas can hand a null as None or NaN
             return j.loads(v) if isinstance(v, str) else empty
@@ -71,7 +75,36 @@ def _rerender(files, parsers):
                     m["awards"] = js(r.awards)
                 if js(r.funders) is not None:
                     m["funders"] = js(r.funders)
-                rec = mods[r.registry].render(study, m)
+                # a group: the lead's record plus the unions SCHEMA lists from its served members (each member's
+                # silver record, rendered alone); a partner that isn't served adds its number to ids and nothing else
+                lead_ids = (js(r.record) or {}).get("ids") or {}
+                members = [x for x in js(r.member_records, []) if x]
+                grouped = js(r.grouped_ids, {})
+                add = {}
+                for x in members:
+                    for k, v in (x.get("ids") or {}).items():
+                        if k not in ("openalex", "doi") and k not in lead_ids:
+                            add.setdefault(k, v)
+                for k, v in grouped.items():
+                    if k not in lead_ids:
+                        add.setdefault(k, v)
+                if members:
+                    m["extra_registrations"] = [x["primary_registration"] for x in members]
+                    m["extra_countries"] = sorted({c for x in members for c in x.get("countries") or []})
+                    lead = js(r.record) or {}
+                    seen = {norm(lead.get("display_name")), norm(lead.get("scientific_title"))}
+                    m["alternate_titles"] = []
+                    for x in members:
+                        t = x.get("scientific_title")
+                        if t and norm(t) not in seen:
+                            seen.add(norm(t))
+                            m["alternate_titles"].append(t)
+                mod = mods[r.registry]
+                rec = mod.render(study, dict(m, ids=add) if add else m)
+                if grouped and not members and rec is not None:  # #3255's rule, checked on every such trial
+                    alone = mod.render(study, m)
+                    if {k: v for k, v in rec.items() if k != "ids"} != {k: v for k, v in alone.items() if k != "ids"}:
+                        raise ValueError(f"GROUPED_PARTNER_ADDED_VALUES: {r.registration_id}")
                 out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
             yield pd.DataFrame(out, columns=["id", "created_at", "record"])
     return run
@@ -104,48 +137,53 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), every input pinned to the
     #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
     versions = {t: table_version(spark, f"{S}{t}") for t in
-                ["registrations", "trial_entities", "trial_members", "trial_id_aliases"] + MATCH_TABLES + LINK_TABLES}
+                ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup"] + MATCH_TABLES + LINK_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
     base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.registration_id, r.record, r.study
       FROM {at('trial_members')} m
       JOIN {at('trial_entities')} e ON e.stable_id = m.stable_id
       JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
-      WHERE m.role = 'FOUNDING'"""  # day one a trial is its founding registration; grouping renders members together
+      WHERE m.is_primary"""  # the lead registration (ids stage's lead rule); members join as unions below
     use_matches = "matching" in steps_done
     use_links = "links" in steps_done
     missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else []) if versions[t] is None]
     if missing:
         raise RuntimeError(f"steps_done names a step whose table is missing: {missing}")
-    if use_matches or use_links:
-        files = silver.parser_bundle(os.path.dirname(os.path.abspath(__file__)), set(parsers.values()))
-        none = "CAST(NULL AS STRING)"
-        ctes, cols, joins = [f"b AS ({base})"], [], []
-        if use_matches:
-            ctes += [f"""ti AS (SELECT registry, registration_number,
-                   to_json(collect_list(struct(*))) inst_rows
-                 FROM {at('trial_institutions')} GROUP BY registry, registration_number)""",
-                     f"""ta AS (SELECT registry, registration_number,
-                   to_json(collect_list(struct(*))) auth_rows
-                 FROM {at('trial_authorships')} GROUP BY registry, registration_number)""",
-                     f"aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')})",
-                     f"fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})"]
-            cols += ["ti.inst_rows", "ta.auth_rows", "aw.awards", "fu.funders"]
-            joins += [f"LEFT JOIN {t} USING (registry, registration_number)" for t in ("ti", "ta", "aw", "fu")]
-        else:
-            cols += [f"{none} inst_rows", f"{none} auth_rows", f"{none} awards", f"{none} funders"]
-        if use_links:
-            ctes.append(f"lk AS (SELECT trial_id id, to_json(struct(* EXCEPT (trial_id))) links FROM {at('trial_link_counts')})")
-            cols.append("lk.links")
-            joins.append("LEFT JOIN lk ON lk.id = b.id")
-        else:
-            cols.append(f"{none} links")
-        src = spark.sql(f"""WITH {', '.join(ctes)} SELECT b.id, b.created_at, b.registry, b.registration_id, b.study,
-          {', '.join(cols)} FROM b {' '.join(joins)}""")
-        n = src.count()
-        src.repartition(max(8, n // 1000)).mapInPandas(
-            _rerender(files, parsers), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
+    # every trial is re-rendered by its registry's parser: matches, links and group unions all enter through m
+    files = silver.parser_bundle(os.path.dirname(os.path.abspath(__file__)), set(parsers.values()))
+    none = "CAST(NULL AS STRING)"
+    ctes = [f"b AS ({base})",
+            f"""mem AS (SELECT m.stable_id id, to_json(collect_list(r.record)) member_records FROM {at('trial_members')} m
+              JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
+              WHERE NOT m.is_primary GROUP BY m.stable_id)""",
+            f"""gid AS (SELECT trial_id id, to_json(map_from_entries(collect_list(struct(registry, number)))) grouped_ids
+              FROM {at('trial_lookup')} WHERE kind = 'grouped' GROUP BY trial_id)"""]
+    cols = ["b.record", "mem.member_records", "gid.grouped_ids"]
+    joins = ["LEFT JOIN mem ON mem.id = b.id", "LEFT JOIN gid ON gid.id = b.id"]
+    if use_matches:
+        ctes += [f"""ti AS (SELECT registry, registration_number,
+               to_json(collect_list(struct(*))) inst_rows
+             FROM {at('trial_institutions')} GROUP BY registry, registration_number)""",
+                 f"""ta AS (SELECT registry, registration_number,
+               to_json(collect_list(struct(*))) auth_rows
+             FROM {at('trial_authorships')} GROUP BY registry, registration_number)""",
+                 f"aw AS (SELECT registry, registration_number, to_json(awards) awards FROM {at('trial_awards')})",
+                 f"fu AS (SELECT registry, registration_number, to_json(funders) funders FROM {at('trial_funders')})"]
+        cols += ["ti.inst_rows", "ta.auth_rows", "aw.awards", "fu.funders"]
+        joins += [f"LEFT JOIN {t} USING (registry, registration_number)" for t in ("ti", "ta", "aw", "fu")]
     else:
-        spark.sql(f"CREATE OR REPLACE TEMP VIEW gold_records AS SELECT id, created_at, record FROM ({base})")
+        cols += [f"{none} inst_rows", f"{none} auth_rows", f"{none} awards", f"{none} funders"]
+    if use_links:
+        ctes.append(f"lk AS (SELECT trial_id id, to_json(struct(* EXCEPT (trial_id))) links FROM {at('trial_link_counts')})")
+        cols.append("lk.links")
+        joins.append("LEFT JOIN lk ON lk.id = b.id")
+    else:
+        cols.append(f"{none} links")
+    src = spark.sql(f"""WITH {', '.join(ctes)} SELECT b.id, b.created_at, b.registry, b.registration_id, b.study,
+      {', '.join(cols)} FROM b {' '.join(joins)}""")
+    n = src.count()
+    src.repartition(max(8, n // 1000)).mapInPandas(
+        _rerender(files, parsers), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_src AS
       SELECT id, created_at, from_json(record, '{ddl.replace("'", "''")}', map('mode', 'FAILFAST')) rec FROM gold_records""")
     url = "concat('https://openalex.org/R', CAST(id AS STRING))"
