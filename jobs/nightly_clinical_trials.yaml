@@ -103,7 +103,11 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/links/BuildTrialWorkLinks
             source: GIT
-            base_parameters: *links
+            # its own widgets only; max_shrink keeps its default (stops if >20% of linked works would lose every link)
+            base_parameters:
+              trial_lookup: openalex.clinical_trials.trial_lookup
+              verdicts: openalex.clinical_trials.trial_work_link_verdicts
+              out_schema: openalex.clinical_trials
           environment_key: stdlib
         - task_key: build_gold
           depends_on: [{task_key: build_silver_ids}, {task_key: publish_matches}, {task_key: build_links}]
