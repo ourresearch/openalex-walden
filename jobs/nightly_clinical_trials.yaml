@@ -87,7 +87,7 @@ resources:
               source: openalex.clinical_trials.registrations
               run_date: "{{job.start_time.iso_date}}"
               max_change: "0.05"
-              types_on: "sponsors,sites:facility_city_country,affiliations,authorships,awards,funders"
+              types_on: "sponsors,sites:facility_city_country,affiliations,authorships,awards,funders,trial_matcher:facility_city_country+affiliation"
               since_date: auto
           environment_key: stdlib
         - task_key: publish_matches
