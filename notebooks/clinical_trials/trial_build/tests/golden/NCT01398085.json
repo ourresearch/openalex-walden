@@ -1,0 +1,838 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01398085",
+  "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
+  "scientific_title": "Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
+  "acronym": "IoN",
+  "alternate_titles": [],
+  "registration_year": 2011,
+  "registration_date": "2011-07-06",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01398085",
+    "eudract": "2011-000144-21"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01398085",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01398085",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
+    "doi": null,
+    "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+      "display_name": "Active, not recruiting"
+    },
+    "raw_status": "ACTIVE_NOT_RECRUITING",
+    "registration_date": "2011-07-06",
+    "first_posted_date": "2011-07-20",
+    "start_date": "2012-06-26",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2031-03-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2031-03-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 504,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2026-05-07"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "status_verified_date": "2026-05-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2012,
+  "start_date": "2012-06-26",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2031,
+  "primary_completion_date": "2031-03-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2031,
+  "completion_date": "2031-03-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 504,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Ujjal Mallick, MBBS MS FRCR",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Ujjal Mallick, MBBS MS FRCR",
+      "raw_affiliation_strings": [
+        "Newcastle-upon-Tyne Hospitals NHS Foundation Trust"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Newcastle-upon-Tyne Hospitals NHS Foundation Trust",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "University College, London",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "University College, London"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cancer Research UK",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cancer Research UK"
+    }
+  ],
+  "sites_count": 36,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Belfast Health and Social Care Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Belfast Health and Social Care Trust",
+      "city": "Belfast",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospitals Birmingham NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospitals Birmingham NHS Foundation Trust",
+      "city": "Birmingham",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospitals Sussex NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospitals Sussex NHS Foundation Trust",
+      "city": "Brighton",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospital Bristol NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospital Bristol NHS Foundation Trust",
+      "city": "Bristol",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cambridge University Hospitals NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cambridge University Hospitals NHS Foundation Trust",
+      "city": "Cambridge",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "East Kent Hospitals University NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "East Kent Hospitals University NHS Foundation Trust",
+      "city": "Canterbury",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Velindre NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Velindre NHS Trust",
+      "city": "Cardiff",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mid and South Essex NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mid and South Essex NHS Foundation Trust",
+      "city": "Chelmsford",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Gloucestershire Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Gloucestershire Hospitals NHS Trust",
+      "city": "Cheltenham",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Royal Derby Hospital NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Royal Derby Hospital NHS Foundation Trust",
+      "city": "Derby",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "NHS Lothian",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "NHS Lothian",
+      "city": "Edinburgh",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Royal Devon and Exeter Hospital NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Royal Devon and Exeter Hospital NHS Foundation Trust",
+      "city": "Exeter",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Glasgow and Clyde NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Glasgow and Clyde NHS Trust",
+      "city": "Glasgow",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Royal Surrey County Hospital NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Royal Surrey County Hospital NHS Foundation Trust",
+      "city": "Guildford",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Hull University Teaching Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Hull University Teaching Hospitals NHS Trust",
+      "city": "Hull",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Ipswich Hospital NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Ipswich Hospital NHS Trust",
+      "city": "Ipswich",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Leeds Teaching Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Leeds Teaching Hospitals NHS Trust",
+      "city": "Leeds",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospitals of Leicester NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospitals of Leicester NHS Trust",
+      "city": "Leicester",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Royal Marsden NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Royal Marsden NHS Foundation Trust",
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Imperial College Healthcare NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Imperial College Healthcare NHS Trust",
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Barts Health NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Barts Health NHS Trust",
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Guy's and St Thomas' NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Guy's and St Thomas' NHS Foundation Trust",
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University College London Hospitals NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University College London Hospitals NHS Foundation Trust",
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Maidstone and Tunbridge Wells NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Maidstone and Tunbridge Wells NHS Trust",
+      "city": "Maidstone",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Christie NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Christie NHS Foundation Trust",
+      "city": "Manchester",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "South Tees Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "South Tees Hospitals NHS Trust",
+      "city": "Middlesbrough",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Newcastle upon Tyne Hospitals NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Newcastle upon Tyne Hospitals NHS Foundation Trust",
+      "city": "Newcastle",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Norfolk and Norwich University Hospitals NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Norfolk and Norwich University Hospitals NHS Foundation Trust",
+      "city": "Norwich",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Nottingham University Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Nottingham University Hospitals NHS Trust",
+      "city": "Nottingham",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospitals Dorset NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospitals Dorset NHS Foundation Trust",
+      "city": "Poole",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Portsmouth Hospitals University NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Portsmouth Hospitals University NHS Trust",
+      "city": "Portsmouth",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sheffield Teaching Hospitals NHS Foundation Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Sheffield Teaching Hospitals NHS Foundation Trust",
+      "city": "Sheffield",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Southend University Hospitals NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Southend University Hospitals NHS Trust",
+      "city": "Southend",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "East and North Hertfordshire NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "East and North Hertfordshire NHS Trust",
+      "city": "Stevenage",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Hospitals of North Midlands NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Hospitals of North Midlands NHS Trust",
+      "city": "Stoke-on-Trent",
+      "country_code": "GB"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Royal Wolverhampton NHS Trust",
+        "ror": null,
+        "country_code": "GB",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Royal Wolverhampton NHS Trust",
+      "city": "Wolverhampton",
+      "country_code": "GB"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "GB"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Thyroid Cancer",
+    "Thyroid Neoplasms"
+  ],
+  "interventions": [
+    {
+      "display_name": "I131 1.1 GBq",
+      "type": {
+        "id": "https://openalex.org/intervention-types/radiation",
+        "display_name": "Radiation"
+      },
+      "other_names": [
+        "Sodium iodide capsule"
+      ]
+    },
+    {
+      "display_name": "No Radioactive iodine (No-RAI) ablation",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Radioactive iodine (RAI) ablation Arm",
+      "type": "active-comparator",
+      "intervention_names": [
+        "I131 1.1 GBq"
+      ]
+    },
+    {
+      "label": "No Radioactive iodine (No-RAI) ablation",
+      "type": "other",
+      "intervention_names": [
+        "No Radioactive iodine (No-RAI) ablation"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 2,
+  "primary_outcomes": [
+    {
+      "measure": "Phase II: monthly patient accrual rates",
+      "time_frame": "Evaluated within months 7-18 of the trial"
+    },
+    {
+      "measure": "Phase III: Disease-free thyroid specific survival",
+      "time_frame": "From randomisation until recurrence or death from thyroid cancer"
+    }
+  ],
+  "secondary_outcomes_count": 8,
+  "secondary_outcomes": [
+    {
+      "measure": "Phase III: Mortality (cause and date of death)",
+      "time_frame": "From randomisation until death"
+    },
+    {
+      "measure": "Phase III: Occurrence of loco-regional recurrence or metastatic disease",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Stage of cancer at the time of recurrence, and the ability to treat this successfully",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Health-related quality of life",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Adverse events for all patients",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Further neck surgery",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Further RAI ablations",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    },
+    {
+      "measure": "Phase III: Cost-effectiveness",
+      "time_frame": "After follow up is complete (estimated year 8-9 of trial)"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 16,
+    "maximum_age_years": null,
+    "raw_minimum_age": "16 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D013964",
+      "descriptor_name": "Thyroid Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000077273",
+      "descriptor_name": "Thyroid Cancer, Papillary",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D018263",
+      "descriptor_name": "Adenocarcinoma, Follicular",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C536913",
+      "descriptor_name": "Thyroid cancer, Hurthle cell",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D012974",
+      "descriptor_name": "Sodium Iodide",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01398085",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01398085",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
+      "doi": null,
+      "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+        "display_name": "Active, not recruiting"
+      },
+      "raw_status": "ACTIVE_NOT_RECRUITING",
+      "registration_date": "2011-07-06",
+      "first_posted_date": "2011-07-20",
+      "start_date": "2012-06-26",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2031-03-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2031-03-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 504,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2026-05-07"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

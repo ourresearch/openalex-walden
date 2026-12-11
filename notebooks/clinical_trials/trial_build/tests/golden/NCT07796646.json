@@ -1,0 +1,340 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT07796646",
+  "display_name": "Study to Evaluate the Long-Term Safety of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
+  "scientific_title": "An Open-Label Extension Study to Evaluate the Long-Term Safety and Tolerability of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
+  "acronym": "CAPELLA",
+  "alternate_titles": [],
+  "registration_year": 2026,
+  "registration_date": "2026-08-20",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT07796646",
+    "ctis": "2026-527242-45-00"
+  },
+  "primary_registration": {
+    "id": "nct:NCT07796646",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT07796646",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT07796646",
+    "doi": null,
+    "display_name": "Study to Evaluate the Long-Term Safety of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+      "display_name": "Not yet recruiting"
+    },
+    "raw_status": "NOT_YET_RECRUITING",
+    "registration_date": "2026-08-20",
+    "first_posted_date": "2026-09-01",
+    "start_date": "2026-10-05",
+    "start_date_precision": "day",
+    "start_date_is_estimated": true,
+    "primary_completion_date": "2030-02-28",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2030-03-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 81,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2026-09-01"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+    "display_name": "Not yet recruiting"
+  },
+  "status_verified_date": "2026-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2026,
+  "start_date": "2026-10-05",
+  "start_date_precision": "day",
+  "start_date_is_estimated": true,
+  "primary_completion_year": 2030,
+  "primary_completion_date": "2030-02-28",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2030,
+  "completion_date": "2030-03-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 81,
+  "enrollment_is_estimated": true,
+  "investigators_count": 0,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Laboratoires Thea",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "Laboratoires Thea"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sepul Bio",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Sepul Bio"
+    }
+  ],
+  "sites_count": 0,
+  "sites": [],
+  "institutions": [],
+  "countries": [],
+  "countries_distinct_count": 0,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Retinitis Pigmentosa (RP)",
+    "Usher Syndrome Type 2",
+    "Deaf Blind",
+    "Retinal Disease",
+    "Eye Diseases, Hereditary",
+    "Eye Disorders Congenital",
+    "Vision Disorders"
+  ],
+  "interventions": [
+    {
+      "display_name": "No intervention, will not receive any active study intervention",
+      "type": {
+        "id": "https://openalex.org/intervention-types/other",
+        "display_name": "Other"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Intravitreal Injection of Ultevursen",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Ultevursen 180/60 μg",
+      "type": "experimental",
+      "intervention_names": [
+        "Intravitreal Injection of Ultevursen"
+      ]
+    },
+    {
+      "label": "Observation Only",
+      "type": "other",
+      "intervention_names": [
+        "No intervention, will not receive any active study intervention"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 2,
+  "primary_outcomes": [
+    {
+      "measure": "Incidence and severity of ocular adverse events (AEs), including serious AEs (SAEs) and adverse events of special interest (AESI)",
+      "time_frame": "24 Months"
+    },
+    {
+      "measure": "Incidence and severity of non-ocular AEs, including SAEs.",
+      "time_frame": "24 Months"
+    }
+  ],
+  "secondary_outcomes_count": 0,
+  "secondary_outcomes": [],
+  "other_outcomes_count": 8,
+  "other_outcomes": [
+    {
+      "measure": "Percent change in EZ area (SD-OCT)",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in PRO domains (MRDQ)",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in Best Corrected Visual Acuity (BCVA) using the Early Treatment Diabetic Retinopathy Study chart (ETDRS)",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in low luminance visual acuity (LLVA) using the Early Treatment Diabetic Retinopathy Study chart (ETDRS)",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in mean sensitivity at ≥5 pre specified MP loci",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in MP mean sensitivity",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Percent change in EZ width (SD-OCT)",
+      "time_frame": "Months 12 and 24"
+    },
+    {
+      "measure": "Change in PRO Domains (MVAQ)",
+      "time_frame": "Month 12 and Month 24"
+    }
+  ],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 8,
+    "maximum_age_years": null,
+    "raw_minimum_age": "8 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D012174",
+      "descriptor_name": "Retinitis Pigmentosa",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D052245",
+      "descriptor_name": "Usher Syndromes",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D012164",
+      "descriptor_name": "Retinal Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D015785",
+      "descriptor_name": "Eye Diseases, Hereditary",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D005124",
+      "descriptor_name": "Eye Abnormalities",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D014786",
+      "descriptor_name": "Vision Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT07796646",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT07796646",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT07796646",
+      "doi": null,
+      "display_name": "Study to Evaluate the Long-Term Safety of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
+        "display_name": "Not yet recruiting"
+      },
+      "raw_status": "NOT_YET_RECRUITING",
+      "registration_date": "2026-08-20",
+      "first_posted_date": "2026-09-01",
+      "start_date": "2026-10-05",
+      "start_date_precision": "day",
+      "start_date_is_estimated": true,
+      "primary_completion_date": "2030-02-28",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2030-03-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 81,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2026-09-01"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

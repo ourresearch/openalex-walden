@@ -7,4 +7,5 @@ sqlglot==30.27.0
 PyYAML==6.0.1
 numpy==2.5.5
 pandas==3.1.1
+pyarrow==26.0.1
 requests==2.34.2

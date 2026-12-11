@@ -1,0 +1,343 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02989168",
+  "display_name": "Study to Evaluate the Effect of GBT440 Administered to Subjects With IPF on Supplemental Oxygen at Rest",
+  "scientific_title": "A Phase II Open Label Study to Evaluate the Effect of GBT440 on Hypoxemia in Subjects With Idiopathic Pulmonary Fibrosis (IPF) Who Are Using Supplemental Oxygen at Rest (ZEPHYR)",
+  "acronym": "Zephyr",
+  "alternate_titles": [],
+  "registration_year": 2016,
+  "registration_date": "2016-11-28",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02989168"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02989168",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02989168",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02989168",
+    "doi": null,
+    "display_name": "Study to Evaluate the Effect of GBT440 Administered to Subjects With IPF on Supplemental Oxygen at Rest",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/terminated",
+      "display_name": "Terminated"
+    },
+    "raw_status": "TERMINATED",
+    "registration_date": "2016-11-28",
+    "first_posted_date": "2016-12-12",
+    "start_date": "2016-11-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2017-10-23",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2017-10-23",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 14,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2020-08-21",
+    "last_updated_date": "2020-08-21"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/terminated",
+    "display_name": "Terminated"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/terminated",
+    "display_name": "Terminated"
+  },
+  "status_verified_date": "2020-07-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2016,
+  "start_date": "2016-11-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2017,
+  "primary_completion_date": "2017-10-23",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2017,
+  "completion_date": "2017-10-23",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2020,
+  "results_posted_date": "2020-08-21",
+  "enrollment": 14,
+  "enrollment_is_estimated": false,
+  "investigators_count": 0,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Global Blood Therapeutics",
+      "ror": null,
+      "country_code": null,
+      "type": "company",
+      "lineage": []
+    },
+    "raw_institution_name": "Global Blood Therapeutics"
+  },
+  "collaborators": [],
+  "sites_count": 9,
+  "sites": [
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Birmingham",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "New Orleans",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Philadelphia",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Nashville",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Salt Lake City",
+      "country_code": "US"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "London",
+      "country_code": "GB"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Manchester",
+      "country_code": "GB"
+    },
+    {
+      "institution": null,
+      "raw_institution_name": null,
+      "city": "Southampton",
+      "country_code": "GB"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "GB",
+    "US"
+  ],
+  "countries_distinct_count": 2,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Idiopathic Pulmonary Fibrosis",
+    "Hypoxemia"
+  ],
+  "interventions": [
+    {
+      "display_name": "GBT440",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "GBT440 900 mg Dose",
+      "type": "experimental",
+      "intervention_names": [
+        "GBT440"
+      ]
+    },
+    {
+      "label": "GBT440 1500 mg Dose",
+      "type": "experimental",
+      "intervention_names": [
+        "GBT440"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Change in Oxygen Saturation at End of Treatment Period Compared to Baseline",
+      "time_frame": "Days 1 to 90"
+    }
+  ],
+  "secondary_outcomes_count": 7,
+  "secondary_outcomes": [
+    {
+      "measure": "Change in Supplemental Oxygen Requirement at End of Treatment Period Compared to Baseline",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Evaluate the Effect of GBT440 on Resting and Post-exercise Alveolar-arterial O2 Tension Difference [P(A-a) O2] at End of Treatment Period Compared to Baseline",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Evaluate the Effect of GBT440 on Performance of the 6MWT",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Evaluate the Effect of GBT440 on IPF Related Symptoms Using Patient Related Outcomes",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Evaluate Pulmonary Function Using Pulmonary Function Tests (FVC and DLco)",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Number of Participants With Treatment-related Adverse Events as Assessed by CTCAE v4.0",
+      "time_frame": "Days 1 to 90"
+    },
+    {
+      "measure": "Pharmacokinetic Parameters of GBT440 in Plasma and Whole Blood (Minimum Concentration (Cmin))",
+      "time_frame": "Day 1 (15 mins post-dose and 2-4h post-dose), Day 15 (pre-dose), Day 30 (pre-dose), Day 60 (pre-dose and 2-4h post-dose), Day 90 (pre-dose), Day 105 (during study visit), and Day 120 (during study visit)"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 45,
+    "maximum_age_years": 85,
+    "raw_minimum_age": "45 Years",
+    "raw_maximum_age": "85 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D054990",
+      "descriptor_name": "Idiopathic Pulmonary Fibrosis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000860",
+      "descriptor_name": "Hypoxia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C000628792",
+      "descriptor_name": "voxelotor",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02989168",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02989168",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02989168",
+      "doi": null,
+      "display_name": "Study to Evaluate the Effect of GBT440 Administered to Subjects With IPF on Supplemental Oxygen at Rest",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/terminated",
+        "display_name": "Terminated"
+      },
+      "raw_status": "TERMINATED",
+      "registration_date": "2016-11-28",
+      "first_posted_date": "2016-12-12",
+      "start_date": "2016-11-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2017-10-23",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2017-10-23",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 14,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2020-08-21",
+      "last_updated_date": "2020-08-21"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -21,6 +21,10 @@
 # MAGIC   section, whose source already holds >= 20 rows of this platform (a society that prints its meeting abstracts there:
 # MAGIC   this stands in for #1976's shadow model, whose nightly scoring is paused). Where the shadow model did score the work,
 # MAGIC   its call must also be conference-abstract (wave 1's guard: a model veto stands).
+# MAGIC - **Acta Cryst A** (ZD 29110; #1976 wave 2, barred 150/150 on 5 Dec 2026): the IUCr prints its congress abstract
+# MAGIC   books (IUCr Congress, ECM, ACA) as supplement issues `a1`, `a2`, `s1` of Acta Crystallographica Section A, with
+# MAGIC   letter-prefixed pages (C588, e268). Every article in those issues gets a row, with no references, page or year test:
+# MAGIC   IUCr abstracts often cite 1-5 papers, so their sections never pass the 90%-without-references test above.
 # MAGIC - **Left out:** bare 'Withdrawn' slots and removal notices, session headers, front matter (index, disclosures,
 # MAGIC   schedule, committee, awards, title page ... as a title of at most 6 words), and digest sections: where >= 50% of a
 # MAGIC   section's candidates (>= 10 of them with a title of 40+ letters) carry the title of a work published >= 90 days earlier
@@ -53,6 +57,8 @@ RDT = "openalex.works.record_declared_types"
 END2END_JOB_ID = 616701029470182
 PLATFORM = "supplement-abstract-issues"
 OXJOB = 1976
+# the two Acta Crystallographica Section A source records (ZD 29110)
+ACTAA_SRCS = "'https://openalex.org/S150871906', 'https://openalex.org/S4393918093'"
 
 dbutils.widgets.text("max_new_rows", "5000")
 MAX_NEW_ROWS = int(dbutils.widgets.get("max_new_rows"))
@@ -122,8 +128,28 @@ prec AS (
   FROM __RDT__ r
   JOIN __WORKS__ x ON x.primary_location.provenance = r.provenance AND x.primary_location.native_id = r.native_id
   WHERE r.platform = '__PLATFORM__' AND r.oxjob = __OXJOB__ AND r.type = 'conference-abstract'
-  GROUP BY 1 HAVING count(*) >= 20)
-SELECT w.id, w.created_date, w.yr, w.src, w.src_name, w.vol, w.iss, w.pfx, w.prov, w.nid, w.td,
+  GROUP BY 1 HAVING count(*) >= 20),
+actaa_g AS (
+  -- Acta Cryst A congress abstract books (IUCr Congress, ECM, ACA): items per supplement issue
+  SELECT vol, iss, count(*) AS g_n FROM w
+  WHERE src IN (__ACTAA_SRCS__) AND iss RLIKE '(?i)^(a|s)[0-9]$' AND fp RLIKE '^[A-Za-z][0-9]+$'
+  GROUP BY vol, iss),
+actaa AS (
+  -- wave 2's rule (ZD 29110, barred 150/150 on 5 Dec 2026): every article in those issues. No references or page test:
+  -- IUCr abstracts often cite 1-5 papers (29% of them), so their sections never pass the 90%-without-references test.
+  SELECT 'actaa' AS arm, w.id, w.created_date, w.yr, w.src, w.src_name, w.vol, w.iss, w.pfx, w.fp, w.prov, w.nid, w.td,
+         substr(w.title, 1, 300) AS title, a.g_n, CAST(NULL AS DOUBLE) AS r0, CAST(NULL AS DOUBLE) AS sh,
+         CAST(NULL AS BIGINT) AS n_prec,
+         xxhash64(lower(regexp_replace(w.title, '[^A-Za-z0-9]', ''))) AS th,
+         length(regexp_replace(w.title, '[^A-Za-z0-9]', '')) >= 40 AS long_title
+  FROM w JOIN actaa_g a USING (vol, iss)
+  WHERE w.src IN (__ACTAA_SRCS__) AND w.iss RLIKE '(?i)^(a|s)[0-9]$' AND w.fp RLIKE '^[A-Za-z][0-9]+$'
+    AND w.type = 'article' AND w.prov = 'crossref' AND w.nid IS NOT NULL
+    AND NOT w.title RLIKE '(?i)^\\s*(abstract\\s+)?withdrawn\\b'
+    AND NOT w.title RLIKE '(?i)\\bhas been (removed|withdrawn)\\b'
+    AND NOT w.title RLIKE '(?i)^\\s*(abstracts?|author index|subject index|index|contents|table of contents|editorial board|program(me)?|welcome|foreword|preface|reviewers)\\s*\\.?\\s*$'),
+gen AS (
+SELECT 'section' AS arm, w.id, w.created_date, w.yr, w.src, w.src_name, w.vol, w.iss, w.pfx, w.fp, w.prov, w.nid, w.td,
        substr(w.title, 1, 300) AS title, g.g_n, g.r0, g.sh, p.n_prec,
        xxhash64(lower(regexp_replace(w.title, '[^A-Za-z0-9]', ''))) AS th,
        length(regexp_replace(w.title, '[^A-Za-z0-9]', '')) >= 40 AS long_title
@@ -141,7 +167,10 @@ WHERE w.type = 'article' AND w.refs = 0 AND w.short
   AND NOT (w.title RLIKE '(?i)\\b(poster session|oral session|oral presentations|poster presentations|plenary session)\\b'
            AND NOT w.title RLIKE '[-–]\\s*[A-Z]{0,4}[0-9]{1,4}\\s')
   AND NOT (size(split(trim(w.title), '\\s+')) <= 6
-           AND w.title RLIKE '(?i)\\b(index|disclosures?|conflicts? of interest|schedule|programs?|programme|agenda|committees?|acknowledge?ments?|sponsors?|faculty|officers|disclaimer|continuing medical education|awards?|title page|contents|reviewers|introduction|welcome|preface|foreword|editorial|erratum|errata|corrigend[a-z]*)\\b')
+           AND w.title RLIKE '(?i)\\b(index|disclosures?|conflicts? of interest|schedule|programs?|programme|agenda|committees?|acknowledge?ments?|sponsors?|faculty|officers|disclaimer|continuing medical education|awards?|title page|contents|reviewers|introduction|welcome|preface|foreword|editorial|erratum|errata|corrigend[a-z]*)\\b'))
+SELECT * FROM gen
+UNION ALL
+SELECT x.* FROM actaa x LEFT ANTI JOIN gen g2 ON g2.id = x.id
 """
 
 DIGEST_SQL = r"""
@@ -178,10 +207,12 @@ led AS (
   LEFT JOIN openalex.works.journal_copy_primary_picks j ON j.work_id = w.id
   GROUP BY k.prov, k.nid)
 SELECT k.prov AS provenance, k.nid AS native_id, 'conference-abstract' AS type, '__PLATFORM__' AS platform, k.nid AS record_key,
-       substr(concat('meeting-abstract supplement section: ', k.src_name, ' ', k.vol, coalesce(nullif(concat('(', k.iss, ')'), '()'), ''),
+       substr(CASE WHEN k.arm = 'actaa' THEN concat('Acta Cryst A congress abstract supplement (IUCr Congress / ECM / ACA ',
+              'abstract book): volume ', k.vol, ' issue ', k.iss, ', page ', k.fp, '; ', k.g_n, ' items in this supplement (daily)')
+       ELSE concat('meeting-abstract supplement section: ', k.src_name, ' ', k.vol, coalesce(nullif(concat('(', k.iss, ')'), '()'), ''),
               coalesce(concat(' ', nullif(k.pfx, ''), '-pages'), ''), ', ', k.g_n, ' items, ', int(round(k.r0 * 100)),
               '% without references, ', int(round(k.sh * 100)), '% <= 2 pages; item 0 refs, <= 2 pages; source has ',
-              k.n_prec, ' ', '__PLATFORM__', ' rows (daily)'), 1, 300) AS declared_code,
+              k.n_prec, ' ', '__PLATFORM__', ' rows (daily)') END, 1, 300) AS declared_code,
        __OXJOB__ AS oxjob, timestamp'__RUN_TS__' AS harvested_at
 FROM k JOIN led USING (prov, nid)
 LEFT ANTI JOIN __RDT__ l ON l.provenance = k.prov AND l.native_id = k.nid
@@ -191,7 +222,7 @@ WHERE led.led = 1 AND led.young = 0 AND led.curated = 0 AND led.jcp = 0
 
 def render(sql, works="openalex.works.openalex_works"):
     for k, v in {"__SCRATCH__": SCRATCH, "__NEW__": NEW, "__WORKS__": works, "__RDT__": RDT, "__PLATFORM__": PLATFORM,
-                 "__OXJOB__": str(OXJOB), "__RUN_TS__": RUN_TS}.items():
+                 "__OXJOB__": str(OXJOB), "__RUN_TS__": RUN_TS, "__ACTAA_SRCS__": ACTAA_SRCS}.items():
         sql = sql.replace(k, v)
     return sql
 

@@ -1,0 +1,288 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT05542225",
+  "display_name": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
+  "scientific_title": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2022,
+  "registration_date": "2022-09-13",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT05542225"
+  },
+  "primary_registration": {
+    "id": "nct:NCT05542225",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT05542225",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT05542225",
+    "doi": null,
+    "display_name": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
+    "status": null,
+    "raw_status": "UNKNOWN",
+    "registration_date": "2022-09-13",
+    "first_posted_date": "2022-09-15",
+    "start_date": "2022-08-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2023-01-01",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2023-01-01",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 30,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2022-09-15"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": null,
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "status_verified_date": "2022-09-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2022,
+  "start_date": "2022-08-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2023,
+  "primary_completion_date": "2023-01-01",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2023,
+  "completion_date": "2023-01-01",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 30,
+  "enrollment_is_estimated": true,
+  "investigators_count": 0,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Foundation University Islamabad",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Foundation University Islamabad"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Fauji Foundation Hospital",
+        "ror": null,
+        "country_code": "PK",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Fauji Foundation Hospital",
+      "city": "Rawalpindi",
+      "country_code": "PK"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "PK"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Fibromyalgia"
+  ],
+  "interventions": [
+    {
+      "display_name": "Strength training",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Flexibility training",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Standard therapy",
+      "type": {
+        "id": "https://openalex.org/intervention-types/procedure",
+        "display_name": "Procedure"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "conventional physical therapy with strength training",
+      "type": "experimental",
+      "intervention_names": [
+        "Strength training",
+        "Standard therapy"
+      ]
+    },
+    {
+      "label": "conventional physical therapy with flexibility training",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Flexibility training",
+        "Standard therapy"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Pain intensity",
+      "time_frame": "4 weeks"
+    }
+  ],
+  "secondary_outcomes_count": 2,
+  "secondary_outcomes": [
+    {
+      "measure": "Health status",
+      "time_frame": "4 weeks"
+    },
+    {
+      "measure": "sleep disturbance",
+      "time_frame": "4 weeks"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 35,
+    "maximum_age_years": 60,
+    "raw_minimum_age": "35 Years",
+    "raw_maximum_age": "60 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D005356",
+      "descriptor_name": "Fibromyalgia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D055070",
+      "descriptor_name": "Resistance Training",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D059039",
+      "descriptor_name": "Standard of Care",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT05542225",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT05542225",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT05542225",
+      "doi": null,
+      "display_name": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
+      "status": null,
+      "raw_status": "UNKNOWN",
+      "registration_date": "2022-09-13",
+      "first_posted_date": "2022-09-15",
+      "start_date": "2022-08-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2023-01-01",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2023-01-01",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 30,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2022-09-15"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

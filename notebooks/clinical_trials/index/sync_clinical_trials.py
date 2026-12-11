@@ -187,7 +187,17 @@ class Sync:
         as content_hash, never reach the index; nested leaves are held to the contract by check_index and the strict
         mapping)."""
         c = self.cfg
-        cols = ", ".join(f"a.`{f}`" for f in tm.top_level_fields(tm.load_fields()[0]) if f != "id")
+        # A field is in gold only once its step has run over every record (contract legend: fills): day-one and build
+        # fields always, matching / links / later ones from the night their step joins. Project what gold has; a missing
+        # day-one or build field is a broken build.
+        fields = tm.load_fields()[0]
+        have = set(self.sql(f"SELECT * FROM {self.t('api')} LIMIT 0").columns)
+        fills = {e["path"]: e.get("fills") for e in fields["fields"]}
+        top = [f for f in tm.top_level_fields(fields) if f != "id"]
+        missing = [f for f in top if f not in have and fills.get(f) in ("day-one", "build")]
+        require(not missing, f"GOLD_MISSING_FIELDS: {missing[:10]}")
+        cols = ", ".join(f"a.`{f}`" for f in top if f in have)
+        print("fields not in gold yet (their step hasn't run):", [f for f in top if f not in have])
         docs = self.table("docs", f"""SELECT *, xxhash64(document_json) doc_hash FROM (
             SELECT concat('{ID_PREFIX}', a.id) id, a.updated_date, a.registration_number,
                    to_json(struct(concat('{ID_PREFIX}', a.id) AS id, {cols}), map('ignoreNullFields', 'false')) document_json

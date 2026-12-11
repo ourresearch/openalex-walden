@@ -1,0 +1,528 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01629823",
+  "display_name": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma (CPAP)",
+  "scientific_title": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma",
+  "acronym": "CPAP",
+  "alternate_titles": [],
+  "registration_year": 2012,
+  "registration_date": "2012-06-25",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01629823"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01629823",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01629823",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01629823",
+    "doi": null,
+    "display_name": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma (CPAP)",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2012-06-25",
+    "first_posted_date": "2012-06-28",
+    "start_date": "2012-07-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2014-10-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2014-12-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 209,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2017-05-15",
+    "last_updated_date": "2017-05-15"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2017-04-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2012,
+  "start_date": "2012-07-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2014,
+  "primary_completion_date": "2014-10-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2014,
+  "completion_date": "2014-12-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2017,
+  "results_posted_date": "2017-05-15",
+  "enrollment": 209,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Janet Holbrook",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Janet Holbrook, PHD",
+      "raw_affiliation_strings": [
+        "Johns Hopkins University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Johns Hopkins University",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "American Lung Association Asthma Clinical Research Centers",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "American Lung Association Asthma Clinical Research Centers"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Heart, Lung, and Blood Institute (NHLBI)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)"
+    }
+  ],
+  "sites_count": 18,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Arizona",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Arizona",
+      "city": "Tucson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of California, San Diego",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of California, San Diego",
+      "city": "San Diego",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Jewish Health",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "National Jewish Health",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Nemours Children's Clinic",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Nemours Children's Clinic",
+      "city": "Jacksonville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Miami/ University of South Florida",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Miami/ University of South Florida",
+      "city": "Miami",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Illinois Consortium",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Illinois Consortium",
+      "city": "Chicago",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "St. Vincent Hospital and Health Care Center, Inc",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "St. Vincent Hospital and Health Care Center, Inc",
+      "city": "Indianapolis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Louisiana State University Health Sciences Center, The Ernest N. Morial Asthma, Allergy and Respiratory Disease Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Louisiana State University Health Sciences Center, The Ernest N. Morial Asthma, Allergy and Respiratory Disease Center",
+      "city": "New Orleans",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Missouri, Kansas City School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Missouri, Kansas City School of Medicine",
+      "city": "Kansas City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Washington University/ St. Louis University",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Washington University/ St. Louis University",
+      "city": "St Louis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Hofstra University School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Hofstra University School of Medicine",
+      "city": "Hempstead",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Columbia University - New York University Consortium",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Columbia University - New York University Consortium",
+      "city": "New York",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "New York Medical College",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "New York Medical College",
+      "city": "Valhalla",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Duke University Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Duke University Medical Center",
+      "city": "Durham",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Ohio State University Medical Center/ Columbus Children's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Ohio State University Medical Center/ Columbus Children's Hospital",
+      "city": "Columbus",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Baylor College of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Baylor College of Medicine",
+      "city": "Houston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northern New England Consortium",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northern New England Consortium",
+      "city": "Colchester",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Virginia",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Virginia",
+      "city": "Charlottesville",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Asthma"
+  ],
+  "interventions": [
+    {
+      "display_name": "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)",
+      "type": {
+        "id": "https://openalex.org/intervention-types/device",
+        "display_name": "Device"
+      },
+      "other_names": [
+        "ResMed CPAP S9 series: Elite & Escape",
+        "Masks: Swift FX, Mirage FX"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "CPAP less than 1 cm H₂O",
+      "type": "sham-comparator",
+      "intervention_names": [
+        "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
+      ]
+    },
+    {
+      "label": "CPAP 10cm H₂O",
+      "type": "experimental",
+      "intervention_names": [
+        "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
+      ]
+    },
+    {
+      "label": "CPAP 5cm H₂O",
+      "type": "experimental",
+      "intervention_names": [
+        "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Methacholine Reactivity",
+      "time_frame": "12 weeks after randomization"
+    }
+  ],
+  "secondary_outcomes_count": 0,
+  "secondary_outcomes": [],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 15,
+    "maximum_age_years": 60,
+    "raw_minimum_age": "15 Years",
+    "raw_maximum_age": "60 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D001249",
+      "descriptor_name": "Asthma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01629823",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01629823",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01629823",
+      "doi": null,
+      "display_name": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma (CPAP)",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2012-06-25",
+      "first_posted_date": "2012-06-28",
+      "start_date": "2012-07-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2014-10-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2014-12-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 209,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2017-05-15",
+      "last_updated_date": "2017-05-15"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -1,0 +1,357 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT07175025",
+  "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
+  "scientific_title": "The New Empowerment After eXposure to Trauma (NEXT) Study",
+  "acronym": "NEXT",
+  "alternate_titles": [],
+  "registration_year": 2025,
+  "registration_date": "2025-09-03",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT07175025"
+  },
+  "primary_registration": {
+    "id": "nct:NCT07175025",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT07175025",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
+    "doi": null,
+    "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/recruiting",
+      "display_name": "Recruiting"
+    },
+    "raw_status": "RECRUITING",
+    "registration_date": "2025-09-03",
+    "first_posted_date": "2025-09-16",
+    "start_date": "2025-09-24",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2027-12-31",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2028-07-31",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 106,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2026-06-18"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "status_verified_date": "2026-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2025,
+  "start_date": "2025-09-24",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2027,
+  "primary_completion_date": "2027-12-31",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2028,
+  "completion_date": "2028-07-31",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 106,
+  "enrollment_is_estimated": true,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Michelle L. Miller",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Michelle L. Miller, PhD",
+      "raw_affiliation_strings": [
+        "Indiana University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Indiana University",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Indiana University",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Indiana University"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Indiana University School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Indiana University School of Medicine",
+      "city": "Indianapolis",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "PTSD - Post Traumatic Stress Disorder",
+    "PTSD (Childbirth-Related)"
+  ],
+  "interventions": [
+    {
+      "display_name": "Narrative Exposure Therapy (NET)",
+      "type": {
+        "id": "https://openalex.org/intervention-types/behavioral",
+        "display_name": "Behavioral"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Treatment Group",
+      "type": "experimental",
+      "intervention_names": [
+        "Narrative Exposure Therapy (NET)"
+      ]
+    },
+    {
+      "label": "Usual Care Group",
+      "type": "no-intervention",
+      "intervention_names": []
+    }
+  ],
+  "primary_outcomes_count": 3,
+  "primary_outcomes": [
+    {
+      "measure": "Feasibility Tracking",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Acceptability",
+      "time_frame": "Post-intervention time period (12 weeks post-baseline)"
+    },
+    {
+      "measure": "Perinatal NET Protocol Acceptability Questionnaire (PNPAQ)",
+      "time_frame": "Post-intervention time period (12 weeks post-baseline) for the NET treatment group"
+    }
+  ],
+  "secondary_outcomes_count": 4,
+  "secondary_outcomes": [
+    {
+      "measure": "PTSD Checklist for DSM-5 (PCL-5)",
+      "time_frame": "*Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline). *Weekly to biweekly administration across 12 week intervention period"
+    },
+    {
+      "measure": "Edinburgh Postnatal Depression Scale (EPDS)",
+      "time_frame": "*Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline). *Weekly to biweekly administration across 12 week intervention period"
+    },
+    {
+      "measure": "Life Events Checklist (LEC)",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Perinatal Quality of Life",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    }
+  ],
+  "other_outcomes_count": 7,
+  "other_outcomes": [
+    {
+      "measure": "Parental Stress Scale (PSS)",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Treatment Tracking",
+      "time_frame": "*Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline) *Weekly to biweekly across 12 week intervention time period"
+    },
+    {
+      "measure": "Perinatal Life Events Checklist",
+      "time_frame": "Baseline and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Posttraumatic Growth Inventory (PGI)",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Centrality of Event (CE)",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Social Isolation",
+      "time_frame": "Baseline, post-intervention time period (12 weeks post-baseline), and follow-up (24 weeks post-baseline)"
+    },
+    {
+      "measure": "Therapist Alliance",
+      "time_frame": "*Week 4 of intervention period *Post-intervention time period (12 weeks post-baseline) for the NET treatment group"
+    }
+  ],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": false,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 50,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "50 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D003130",
+      "descriptor_name": "Combat Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013313",
+      "descriptor_name": "Stress Disorders, Post-Traumatic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT07175025",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT07175025",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
+      "doi": null,
+      "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/recruiting",
+        "display_name": "Recruiting"
+      },
+      "raw_status": "RECRUITING",
+      "registration_date": "2025-09-03",
+      "first_posted_date": "2025-09-16",
+      "start_date": "2025-09-24",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2027-12-31",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2028-07-31",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 106,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2026-06-18"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

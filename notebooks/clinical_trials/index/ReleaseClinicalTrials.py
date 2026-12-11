@@ -71,10 +71,26 @@ require(links is not None and links.operation in WRITES and links.timestamp >= s
         f"LINKS_NOT_REBUILT_TONIGHT: work_clinical_trials' last write {links.timestamp if links else None}")
 n_links = one(f"SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}").n
 dups = one(f"SELECT count(*) n FROM (SELECT work_id FROM {LINKS} VERSION AS OF {links.version} GROUP BY work_id HAVING count(*) > 1)").n
-require(n_links > 0 and dups == 0, f"LINKS_EMPTY_OR_NOT_UNIQUE: {n_links} rows, {dups} duplicate work_ids")
+require(dups == 0, f"LINKS_NOT_UNIQUE: {dups} duplicate work_ids")
 prev = one(f"SELECT counts FROM {RELEASE} ORDER BY created_at DESC LIMIT 1") if spark.catalog.tableExists(RELEASE) else None
 prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and prev.counts else None
+# Links build empty until #3259 serves a pathway (links/config.json "served"); empty is fine then, and the drop fuse
+# below refuses a table that empties after it had links.
 require(prev_links is None or n_links >= 0.5 * prev_links, f"LINKS_DROP_FUSE: {n_links} rows, last release {prev_links}")
+# The works the End 2 End re-stamps for trials are those whose links change; a bug that links millions of works would
+# re-stamp them all. Once the works carry clinical_trials (Launch B's first End 2 End; before it nothing reads the
+# links, and Launch B's own step counts the re-stamps against #3259's count that day), the number of works with a link
+# or a citing trial may grow at most link_works_growth_fuse x a night. From zero (a pathway switched on after Launch B)
+# it may reach link_works_first_max, a config value set for that night (with a pre-clear when it is near 7.5M). A
+# refusal keeps yesterday's release; raise a limit only for a change you planned.
+link_works = one(f"""SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}
+                     WHERE SIZE(clinical_trials) > 0 OR cited_by_clinical_trial_count > 0""").n
+prev_link_works = json.loads(prev.counts).get("link_works") if prev is not None and prev.counts else None
+works_read_links = "clinical_trials" in spark.table("openalex.works.openalex_works").columns
+if works_read_links:
+    cap = cfg["link_works_growth_fuse"] * prev_link_works if prev_link_works else cfg.get("link_works_first_max", 0)
+    require(link_works <= cap, f"LINK_WORKS_FUSE: {link_works} works with trial links, allowed {int(cap)} "
+                               f"(last release {prev_link_works})")
 print("gold", gold["run_id"], "v", gold["api_table_version"], "| sync", sync.run_id, sync.index_name,
       "| links v", links.version, n_links, "rows")
 
@@ -100,7 +116,7 @@ try:
     commit = r.git_source.git_snapshot.used_commit if r.git_source and r.git_source.git_snapshot else None
 except Exception as e:                                    # a manual run has no job run id
     print("no git commit:", type(e).__name__)
-counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links}
+counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links, "link_works": link_works}
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {RELEASE} (release_id STRING, created_at TIMESTAMP, contract_sha256 STRING,
     gold_run_id STRING, api_table_version BIGINT, links_table_version BIGINT, api_release_version BIGINT,
     links_release_version BIGINT, index_name STRING, sync_run_id STRING, walden_commit STRING, counts STRING)""")

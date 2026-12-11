@@ -1,0 +1,272 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT00708825",
+  "display_name": "Reverse-Loop Upper Arm Arteriovenous Graft",
+  "scientific_title": "Reverse-Loop Upper Arm Arteriovenous Graft for Chronic Hemodialysis",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2008,
+  "registration_date": "2008-06-30",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT00708825"
+  },
+  "primary_registration": {
+    "id": "nct:NCT00708825",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT00708825",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT00708825",
+    "doi": null,
+    "display_name": "Reverse-Loop Upper Arm Arteriovenous Graft",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/suspended",
+      "display_name": "Suspended"
+    },
+    "raw_status": "SUSPENDED",
+    "registration_date": "2008-06-30",
+    "first_posted_date": "2008-07-02",
+    "start_date": "2008-01-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2008-12-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2008-12-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 7,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2008-07-02"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/suspended",
+    "display_name": "Suspended"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/suspended",
+    "display_name": "Suspended"
+  },
+  "status_verified_date": "2008-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2008,
+  "start_date": "2008-01-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2008,
+  "primary_completion_date": "2008-12-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2008,
+  "completion_date": "2008-12-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 7,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Chih-Yang Chan",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Chih-Yang Chan, MD, PhD",
+      "raw_affiliation_strings": [
+        "Far Eastern Memorial Hospital"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Far Eastern Memorial Hospital",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Far Eastern Memorial Hospital",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Far Eastern Memorial Hospital"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Min-Sheng General Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Min-Sheng General Hospital"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Far Eastern Memorial Hospital",
+        "ror": null,
+        "country_code": "TW",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Far Eastern Memorial Hospital",
+      "city": "Banqiao District",
+      "country_code": "TW"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "TW"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Blood Vessel Prosthesis"
+  ],
+  "interventions": [],
+  "arms": [
+    {
+      "label": "1",
+      "type": null,
+      "intervention_names": []
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "functional event-free primary patency",
+      "time_frame": "event-free time"
+    }
+  ],
+  "secondary_outcomes_count": 1,
+  "secondary_outcomes": [
+    {
+      "measure": "Measures included hemodialysis function, duplex scan, procedural complications, and follow-up interventions.",
+      "time_frame": "events (month)"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 16,
+    "maximum_age_years": null,
+    "raw_minimum_age": "16 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT00708825",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT00708825",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT00708825",
+      "doi": null,
+      "display_name": "Reverse-Loop Upper Arm Arteriovenous Graft",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/suspended",
+        "display_name": "Suspended"
+      },
+      "raw_status": "SUSPENDED",
+      "registration_date": "2008-06-30",
+      "first_posted_date": "2008-07-02",
+      "start_date": "2008-01-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2008-12-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2008-12-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 7,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2008-07-02"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

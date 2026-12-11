@@ -1,0 +1,359 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01007071",
+  "display_name": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults With Growth Hormone Deficiency",
+  "scientific_title": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults",
+  "acronym": "GHD",
+  "alternate_titles": [],
+  "registration_year": 2009,
+  "registration_date": "2009-10-30",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01007071"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01007071",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01007071",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01007071",
+    "doi": null,
+    "display_name": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults With Growth Hormone Deficiency",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2009-10-30",
+    "first_posted_date": "2009-11-03",
+    "start_date": "2009-11-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2012-12-12",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2012-12-12",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 11,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2017-11-17",
+    "last_updated_date": "2017-11-17"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2017-10-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2009,
+  "start_date": "2009-11-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2012,
+  "primary_completion_date": "2012-12-12",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2012,
+  "completion_date": "2012-12-12",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2017,
+  "results_posted_date": "2017-11-17",
+  "enrollment": 11,
+  "enrollment_is_estimated": false,
+  "investigators_count": 2,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Era Sidhaye Shah",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/sub-investigator",
+          "display_name": "Sub-investigator"
+        }
+      ],
+      "raw_author_name": "Era Sidhaye Shah",
+      "raw_affiliation_strings": [
+        "Stanford University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Stanford University",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Laurence Katznelson",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Laurence Katznelson",
+      "raw_affiliation_strings": [
+        "Stanford University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Stanford University",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Stanford University",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Stanford University"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Genentech, Inc.",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Genentech, Inc."
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Stanford University School of Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Stanford University School of Medicine",
+      "city": "Stanford",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Hypopituitarism"
+  ],
+  "interventions": [
+    {
+      "display_name": "Human Growth Hormone (1-134)",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Nutropin (brand name)"
+      ]
+    },
+    {
+      "display_name": "Placebo",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Growth hormone",
+      "type": "experimental",
+      "intervention_names": [
+        "Human Growth Hormone (1-134)"
+      ]
+    },
+    {
+      "label": "Placebo",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Placebo"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "BOLD Signal Measured by Functional MRI Scan to Functional Connectivity Measured by fMRI",
+      "time_frame": "Baseline and 16 weeks"
+    }
+  ],
+  "secondary_outcomes_count": 1,
+  "secondary_outcomes": [
+    {
+      "measure": "Neuropsychological Testing of Executive Function",
+      "time_frame": "16 weeks"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 65,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "65 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D007018",
+      "descriptor_name": "Hypopituitarism",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C032506",
+      "descriptor_name": "somatotropin (1-134)",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D019382",
+      "descriptor_name": "Human Growth Hormone",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01007071",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01007071",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01007071",
+      "doi": null,
+      "display_name": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults With Growth Hormone Deficiency",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2009-10-30",
+      "first_posted_date": "2009-11-03",
+      "start_date": "2009-11-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2012-12-12",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2012-12-12",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 11,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2017-11-17",
+      "last_updated_date": "2017-11-17"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

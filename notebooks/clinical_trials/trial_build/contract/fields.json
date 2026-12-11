@@ -2,7 +2,7 @@
  "entity": "clinical-trials",
  "contract_version": "v1",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-10T17:18 CT",
+ "generated": "2026-12-10T17:50 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -1264,6 +1264,19 @@
    "note": ""
   },
   {
+   "path": "investigators_count",
+   "type": "integer",
+   "nullable": false,
+   "class": "fact",
+   "filter": true,
+   "sort": true,
+   "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "whole count; list views show the first 100"
+  },
+  {
    "path": "investigators",
    "type": "list<object>",
    "nullable": false,
@@ -1277,6 +1290,11 @@
    "note": "each entry has a work authorship's shape; filters match within one entry (nested)",
    "order": "as the primary registration lists them",
    "nested": true,
+   "list_view_cap": {
+    "count_field": "investigators_count",
+    "cap": 100,
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
+   },
    "ctgov_path": "contactsLocationsModule.overallOfficials (name, role, affiliation)"
   },
   {
@@ -1950,7 +1968,7 @@
    "list_view_cap": {
     "count_field": "sites_count",
     "cap": 100,
-    "status": "provisional (#3261)"
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
    },
    "ctgov_path": "contactsLocationsModule.locations (facility, city, country)"
   },
@@ -2115,7 +2133,7 @@
    "list_view_cap": {
     "count_field": "institutions_distinct_count",
     "cap": 100,
-    "status": "provisional (#3261)"
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
    }
   },
   {
@@ -2511,6 +2529,45 @@
    "text_call": "name"
   },
   {
+   "path": "primary_outcomes_count",
+   "type": "integer",
+   "nullable": false,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "whole count; list views show the first 100"
+  },
+  {
+   "path": "secondary_outcomes_count",
+   "type": "integer",
+   "nullable": false,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "whole count; list views show the first 100"
+  },
+  {
+   "path": "other_outcomes_count",
+   "type": "integer",
+   "nullable": false,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "whole count; list views show the first 100"
+  },
+  {
    "path": "primary_outcomes",
    "type": "list<object>",
    "nullable": false,
@@ -2523,6 +2580,11 @@
    "twin": null,
    "note": "outcomes.search",
    "order": "as listed",
+   "list_view_cap": {
+    "count_field": "primary_outcomes_count",
+    "cap": 100,
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
+   },
    "ctgov_path": "outcomesModule.primaryOutcomes (measure, timeFrame)"
   },
   {
@@ -2566,6 +2628,11 @@
    "twin": null,
    "note": "",
    "order": "as listed",
+   "list_view_cap": {
+    "count_field": "secondary_outcomes_count",
+    "cap": 100,
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
+   },
    "ctgov_path": "outcomesModule.secondaryOutcomes"
   },
   {
@@ -2609,6 +2676,11 @@
    "twin": null,
    "note": "",
    "order": "as listed",
+   "list_view_cap": {
+    "count_field": "other_outcomes_count",
+    "cap": 100,
+    "status": "set from #3261's profile of all 615,622 ClinicalTrials.gov records, 10 Dec 2026"
+   },
    "ctgov_path": "outcomesModule.otherOutcomes"
   },
   {
