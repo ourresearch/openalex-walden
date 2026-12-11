@@ -738,13 +738,42 @@ resources:
         # of work_authors (Apply_Work_Author_Curations only builds the view over it), obeying the delete list
         # seat_emails_suppress. A few minutes on jobs-xl. A manual rebuild is this task alone (run-now with
         # "only": ["Seat_Emails"] and the reason parameter; seat_emails_allow_large_change "true" passes a planned drop),
-        # which max_concurrent_runs keeps apart from the nightly. Revert: drop this task and its job parameter.
+        # which max_concurrent_runs keeps apart from the nightly. Seat_Emails_JATS reads the JATS fronts of PMC articles
+        # not read yet (NLM's public bucket, a few minutes on one small node) at the start of the night; its gate lets
+        # Seat_Emails run whatever its result, with the articles read so far. Revert: drop these three tasks, the
+        # seat_emails_jats_cpu cluster and the job parameter.
+        - task_key: Seat_Emails_JATS
+          timeout_seconds: 3600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmailsJats
+            source: GIT
+            base_parameters:
+              max_minutes: "30"
+          job_cluster_key: seat_emails_jats_cpu
+        - task_key: Seat_Emails_JATS_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Seat_Emails_JATS
+          run_if: ALL_DONE
+          sql_task:
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Seat_Emails_JATS.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         - task_key: Seat_Emails
           timeout_seconds: 1800
           max_retries: 1
           min_retry_interval_millis: 60000
           depends_on:
             - task_key: Author_Matching
+            - task_key: Seat_Emails_JATS_Gate
           notebook_task:
             notebook_path: notebooks/authors/SeatEmails
             source: GIT
@@ -1109,6 +1138,25 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 120000
       job_clusters:
+        # oxjob #3157: Seat_Emails_JATS, network-bound (S3 range reads of NLM's public bucket), one small node
+        - job_cluster_key: seat_emails_jats_cpu
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: rd-fleet.xlarge  # a fleet type: m5d and md-fleet nodes waited 15+ min for capacity on 11 Dec
+            num_workers: 0
+            aws_attributes:
+              zone_id: auto
+              availability: SPOT_WITH_FALLBACK
+              first_on_demand: 1
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              oxjob: "3157"
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
         # oxjob #2437: Confirm_Author_Types, network-bound (model calls), one small node
         - job_cluster_key: author_type_cpu
           new_cluster:
