@@ -731,6 +731,53 @@ resources:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+        # oxjob #3157: author email addresses per seat (openalex.authors.seat_emails), INTERNAL ONLY: no table End 2 End
+        # syncs reads it, and no email field may ever be added to an ES, PostgreSQL, S3 or snapshot export. Leaves of the
+        # night: nothing waits for them, so a failure never holds the publish path. Seat_Emails_JATS reads the JATS fronts of
+        # PMC articles not read yet from NLM's public bucket (S3 us-east-1, free; a few minutes on one small node);
+        # Seat_Emails_JATS_Gate passes whatever its result. Seat_Emails (SQL, a few minutes on jobs-xl) reads the new GROBID
+        # TEIs and landing-page meta tags, then re-ties every source to seats after Author_Matching, the night's last writer
+        # of work_authors, and obeys the delete list openalex.authors.seat_emails_suppress. Revert: drop these three tasks
+        # (jobs/seat_emails_manual.yaml can then rebuild the table by hand; restore its schedule from git to go back to weekly).
+        - task_key: Seat_Emails_JATS
+          timeout_seconds: 3600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmailsJats
+            source: GIT
+            base_parameters:
+              max_minutes: "40"
+          job_cluster_key: seat_emails_jats_cpu
+        - task_key: Seat_Emails_JATS_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Seat_Emails_JATS
+          run_if: ALL_DONE
+          sql_task:
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Seat_Emails_JATS.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+        - task_key: Seat_Emails
+          timeout_seconds: 3600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          depends_on:
+            - task_key: Author_Matching
+            - task_key: Seat_Emails_JATS_Gate
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmails
+            source: GIT
+            base_parameters:
+              tei_lookback_days: "3"     # TEIs parsed in the last 3 days that the store lacks: covers a missed night
+              allow_large_change: "false"
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl (X-Large)
         - task_key: Apply_Work_Author_Curations
           timeout_seconds: 3600  # never over 2.2 min so far, but 14 Oct doubled the curations (28.7M); generous until it has history
           depends_on:
@@ -1088,6 +1135,25 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 120000
       job_clusters:
+        # oxjob #3157: Seat_Emails_JATS, network-bound (S3 range reads of NLM's public bucket), one small node
+        - job_cluster_key: seat_emails_jats_cpu
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: md-fleet.xlarge  # a fleet type: any m5d/m6id-class node with capacity (m5d.* waited 15+ min on 11 Dec)
+            num_workers: 0
+            aws_attributes:
+              zone_id: auto
+              availability: SPOT_WITH_FALLBACK
+              first_on_demand: 1
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              oxjob: "3157"
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
         # oxjob #2437: Confirm_Author_Types, network-bound (model calls), one small node
         - job_cluster_key: author_type_cpu
           new_cluster:

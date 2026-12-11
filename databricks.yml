@@ -18,7 +18,7 @@ include:
   - jobs/create_or_update_funders.yaml
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
-  - jobs/seat_emails_weekly.yaml  # oxjob #3157
+  - jobs/seat_emails_manual.yaml  # oxjob #3157 (nightly: End 2 End task Seat_Emails)
   - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
   - jobs/meta_tags_daily.yaml
   - jobs/cyberleninka_feed_daily.yaml  # oxjob #2195
