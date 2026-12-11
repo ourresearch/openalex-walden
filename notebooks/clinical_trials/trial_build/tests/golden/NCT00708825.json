@@ -13,11 +13,7 @@
     "nct": "NCT00708825"
   },
   "secondary_ids": [
-    {
-      "id": "FEMH 97018",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "FEMH 97018"
   ],
   "primary_registration": {
     "id": "nct:NCT00708825",
@@ -40,6 +36,7 @@
     "registration_number": "NCT00708825",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00708825",
     "doi": null,
+    "license": null,
     "display_name": "Reverse-Loop Upper Arm Arteriovenous Graft",
     "status": {
       "id": "https://openalex.org/trial-statuses/suspended",
@@ -69,14 +66,7 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "cohort",
-    "time_perspective": "retrospective"
-  },
+  "masking": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/suspended",
     "display_name": "Suspended"
@@ -134,18 +124,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Far Eastern Memorial Hospital",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Far Eastern Memorial Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Far Eastern Memorial Hospital",
+      "is_lead": true
     },
-    "raw_institution_name": "Far Eastern Memorial Hospital"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -155,7 +146,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Min-Sheng General Hospital"
+      "raw_institution_name": "Min-Sheng General Hospital",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -188,7 +180,6 @@
   "arms": [
     {
       "label": "1",
-      "type": null,
       "intervention_names": []
     }
   ],
@@ -248,6 +239,7 @@
       "registration_number": "NCT00708825",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00708825",
       "doi": null,
+      "license": null,
       "display_name": "Reverse-Loop Upper Arm Arteriovenous Graft",
       "status": {
         "id": "https://openalex.org/trial-statuses/suspended",
@@ -278,11 +270,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

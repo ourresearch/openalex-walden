@@ -13,11 +13,7 @@
     "nct": "NCT06749925"
   },
   "secondary_ids": [
-    {
-      "id": "58882116.7.3001.0065",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "58882116.7.3001.0065"
   ],
   "primary_registration": {
     "id": "nct:NCT06749925",
@@ -40,6 +36,7 @@
     "registration_number": "NCT06749925",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT06749925",
     "doi": null,
+    "license": null,
     "display_name": "Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
     "status": {
       "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
@@ -73,19 +70,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "triple",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 3,
   "status": {
     "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
     "display_name": "Not yet recruiting"
@@ -114,18 +101,20 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University of Sao Paulo General Hospital",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "University of Sao Paulo General Hospital"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Sao Paulo General Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Sao Paulo General Hospital",
+      "is_lead": true
+    }
+  ],
   "sites_count": 0,
   "sites": [],
   "institutions": [],
@@ -173,21 +162,18 @@
   "arms": [
     {
       "label": "DC Vaccine Arm",
-      "type": "experimental",
       "intervention_names": [
         "Dendritic Cell Vaccine"
       ]
     },
     {
       "label": "DC Vaccine + Pembrolizumab Arm",
-      "type": "active-comparator",
       "intervention_names": [
         "Pembrolizumab"
       ]
     },
     {
       "label": "Placebo Control Arm",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Placebo"
       ]
@@ -276,6 +262,7 @@
       "registration_number": "NCT06749925",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT06749925",
       "doi": null,
+      "license": null,
       "display_name": "Clinical Trial Assessing the Efficacy and Safety of Dendritic Cell-Based Immunotherapy for Glioblastoma",
       "status": {
         "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
@@ -306,11 +293,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

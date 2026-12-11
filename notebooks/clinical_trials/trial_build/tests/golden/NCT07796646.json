@@ -14,16 +14,8 @@
     "ctis": "2026-527242-45-00"
   },
   "secondary_ids": [
-    {
-      "id": "SB-421a-005",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "2026-527242-45-00",
-      "type": "registry",
-      "domain": null
-    }
+    "SB-421a-005",
+    "2026-527242-45-00"
   ],
   "primary_registration": {
     "id": "nct:NCT07796646",
@@ -46,6 +38,7 @@
     "registration_number": "NCT07796646",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT07796646",
     "doi": null,
+    "license": null,
     "display_name": "Study to Evaluate the Long-Term Safety of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
     "status": {
       "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
@@ -75,19 +68,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    2
   ],
-  "design_details": {
-    "allocation": "non-randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": {
     "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
     "display_name": "Not yet recruiting"
@@ -116,18 +99,19 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Laboratoires Thea",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Laboratoires Thea",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Laboratoires Thea",
+      "is_lead": true
     },
-    "raw_institution_name": "Laboratoires Thea"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -137,7 +121,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Sepul Bio"
+      "raw_institution_name": "Sepul Bio",
+      "is_lead": false
     }
   ],
   "sites_count": 0,
@@ -220,14 +205,12 @@
   "arms": [
     {
       "label": "Ultevursen 180/60 μg",
-      "type": "experimental",
       "intervention_names": [
         "Intravitreal Injection of Ultevursen"
       ]
     },
     {
       "label": "Observation Only",
-      "type": "other",
       "intervention_names": [
         "No intervention, will not receive any active study intervention"
       ]
@@ -364,6 +347,7 @@
       "registration_number": "NCT07796646",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT07796646",
       "doi": null,
+      "license": null,
       "display_name": "Study to Evaluate the Long-Term Safety of Ultevursen in Participants With Retinitis Pigmentosa (RP) Due to Mutations in Exon 13 of the USH2A Gene",
       "status": {
         "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
@@ -394,11 +378,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

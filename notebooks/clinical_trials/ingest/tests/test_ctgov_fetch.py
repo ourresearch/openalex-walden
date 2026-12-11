@@ -6,6 +6,7 @@ import sys
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
+import contact_emails as ce  # noqa: E402
 import ctgov_fetch as cf  # noqa: E402
 import landing  # noqa: E402
 
@@ -80,3 +81,19 @@ def test_email_redaction_never_breaks_an_escape():
     back = json.loads(row["raw"])  # must parse
     text = back["protocolSection"]["descriptionModule"]["briefSummary"]
     assert "@example.org" not in text and text.startswith("line one\n[email removed]"), text
+
+
+def test_contact_emails_read_before_the_strip_and_never_landed():
+    study = copy.deepcopy(STUDY)
+    study["protocolSection"]["contactsLocationsModule"]["centralContacts"].append(
+        {"name": "Two  Addresses", "role": "CONTACT", "email": "One@Uni.example.org; two@uni.example.org"})
+    got = [(r["kind"], r["role"], r["person_name"], r["email"], r["facility"], r["city"]) for r in ce.ctgov(study)]
+    assert got == [("central_contact", "CONTACT", "Ann Contact", "a@x.org", None, None),
+                   ("central_contact", "CONTACT", "Two Addresses", "one@uni.example.org", None, None),
+                   ("central_contact", "CONTACT", "Two Addresses", "two@uni.example.org", None, None),
+                   ("site_contact", "CONTACT", "Site Desk", "d@x.org", "Site A", "Lyon"),
+                   ("site_contact", "PRINCIPAL_INVESTIGATOR", "Dr Site PI", "p@x.org", "Site A", "Lyon"),
+                   ("results_contact", None, "Director", "r@x.org", "Co", None)]
+    row = cf.bronze_row(study, datetime(2026, 12, 10, tzinfo=timezone.utc), "run1", "s3://x/page-00001.parquet")
+    assert "@" not in row["raw"] and set(row) == {n for n, _ in landing.BRONZE_COLUMNS}
+    assert ce.write(None, "", "nct", {"NCT00000001": got}, None, "run1") == (0, 0)   # no table: nothing kept

@@ -13,11 +13,7 @@
     "nct": "NCT03151525"
   },
   "secondary_ids": [
-    {
-      "id": "1685",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "1685"
   ],
   "primary_registration": {
     "id": "nct:NCT03151525",
@@ -40,6 +36,7 @@
     "registration_number": "NCT03151525",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03151525",
     "doi": null,
+    "license": null,
     "display_name": "Two Therapeutic Strategies for the Maintenance of Remission in Patients With Ulcerative Colitis",
     "status": null,
     "raw_status": "UNKNOWN",
@@ -70,19 +67,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-4",
-      "display_name": "Phase 4"
-    }
+    4
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -108,18 +95,19 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Istituto Clinico Humanitas",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Istituto Clinico Humanitas",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Istituto Clinico Humanitas",
+      "is_lead": true
     },
-    "raw_institution_name": "Istituto Clinico Humanitas"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -129,7 +117,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "Agenzia Italiana del Farmaco"
+      "raw_institution_name": "Agenzia Italiana del Farmaco",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -187,14 +176,12 @@
   "arms": [
     {
       "label": "Azathioprine",
-      "type": "experimental",
       "intervention_names": [
         "Azathioprine"
       ]
     },
     {
       "label": "Infliximab",
-      "type": "active-comparator",
       "intervention_names": [
         "Infliximab"
       ]
@@ -295,6 +282,7 @@
       "registration_number": "NCT03151525",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03151525",
       "doi": null,
+      "license": null,
       "display_name": "Two Therapeutic Strategies for the Maintenance of Remission in Patients With Ulcerative Colitis",
       "status": null,
       "raw_status": "UNKNOWN",
@@ -322,11 +310,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

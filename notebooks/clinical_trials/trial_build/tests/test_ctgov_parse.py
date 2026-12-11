@@ -91,7 +91,7 @@ def test_slots_positions_and_record_indexes():
     assert all(s["raw_institution_name"] == r["raw_institution_name"] for s, r in zip(sl["sites"], rec["sites"]))
     kept = [o for o in sl["officials"] if o["record_index"] is not None]
     assert len(kept) == len(rec["investigators"])
-    assert sl["lead_sponsor"]["raw_institution_name"] == rec["lead_sponsor"]["raw_institution_name"]
+    assert rec["sponsors"][0]["is_lead"] and sl["lead_sponsor"]["raw_institution_name"] == rec["sponsors"][0]["raw_institution_name"]
     assert any(x["registry"] == "eudract" and x["number"] == "2009-016178-33" for x in sl["secondary_ids"])
 
 
@@ -104,7 +104,7 @@ def test_position_keyed_matches():
     rec = cp.render(study, cp.matches(sites={3: (site3, inst)}))
     hit = [i for i, s in enumerate(rec["sites"]) if s["institution"]["id"]]
     assert 3 in hit and all(rec["sites"][i]["raw_institution_name"] == site3 for i in hit)
-    assert rec["institutions"] == [dict(inst, roles=["site"])] and rec["institutions_distinct_count"] == 1
+    assert rec["institutions"] == [inst] and rec["institutions_distinct_count"] == 1
     # the same printed name matched two ways keeps neither
     other = dict(inst, id="https://openalex.org/I2")
     clash = cp.matches(sites={3: (site3, inst), 4: (site3, other)})

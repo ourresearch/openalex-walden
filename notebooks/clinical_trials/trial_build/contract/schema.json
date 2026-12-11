@@ -75,32 +75,9 @@
   "secondary_ids": {
    "type": "array",
    "items": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string",
-      "description": "as printed; filter secondary_ids.id"
-     },
-     "type": {
-      "type": "string",
-      "description": "sponsor-protocol, grant, registry or other"
-     },
-     "domain": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "description": "who issued it, as printed (a funder, a registry, a company)"
-     }
-    },
-    "required": [
-     "id",
-     "type",
-     "domain"
-    ],
-    "additionalProperties": false
+    "type": "string"
    },
-   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first, then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids (Dimensions added the same in 2023, typed in 2024)"
+   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids; filter and search secondary_ids"
   },
   "primary_registration": {
    "type": "object",
@@ -215,6 +192,12 @@
      ]
     },
     "doi": {
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "license": {
      "type": [
       "string",
       "null"
@@ -370,6 +353,7 @@
     "registration_number",
     "landing_page_url",
     "doi",
+    "license",
     "display_name",
     "status",
     "raw_status",
@@ -419,89 +403,31 @@
   "phases": {
    "type": "array",
    "items": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string",
-      "enum": [
-       "https://openalex.org/trial-phases/early-phase-1",
-       "https://openalex.org/trial-phases/phase-1",
-       "https://openalex.org/trial-phases/phase-2",
-       "https://openalex.org/trial-phases/phase-3",
-       "https://openalex.org/trial-phases/phase-4"
-      ]
-     },
-     "display_name": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "display_name"
-    ],
-    "additionalProperties": false
+    "type": "integer",
+    "enum": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
    },
-   "description": "/trial-phases"
+   "description": "numbers 0-4, ascending; 0 = Phase 0 (ClinicalTrials.gov's Early Phase 1); a combined phase lists both ([1, 2]); sub-phases (2a, 2b) count as their phase; empty = no phase (Not applicable) or not stated; filter phases:3"
   },
-  "design_details": {
+  "masking": {
    "type": [
-    "object",
+    "integer",
     "null"
    ],
-   "properties": {
-    "allocation": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "randomized or non-randomized; null for a single arm"
-    },
-    "intervention_model": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "parallel, crossover, single-group, factorial, sequential"
-    },
-    "primary_purpose": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "treatment, prevention, diagnostic, supportive-care, screening, health-services-research, basic-science, device-feasibility, ect, other"
-    },
-    "masking": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "open-label, single, double, triple, quadruple (blinding); never 'none', which API filters reserve for null"
-    },
-    "observational_model": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "cohort, case-control, case-only, case-crossover, ecologic-or-community, family-based, defined-population, natural-history, other"
-    },
-    "time_perspective": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "prospective, retrospective, cross-sectional, other"
-    }
-   },
-   "required": [
-    "allocation",
-    "intervention_model",
-    "primary_purpose",
-    "masking",
-    "observational_model",
-    "time_perspective"
+   "enum": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    null
    ],
-   "additionalProperties": false,
-   "description": "ClinicalTrials.gov's design details as plain words (one registry's fields, so not vocabularies); null when the registry gives none"
+   "description": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say"
   },
   "status": {
    "type": [
@@ -900,82 +826,7 @@
    },
    "description": "each entry has a work authorship's shape; filters match within one entry (nested)"
   },
-  "lead_sponsor": {
-   "type": [
-    "object",
-    "null"
-   ],
-   "properties": {
-    "institution": {
-     "type": [
-      "object",
-      "null"
-     ],
-     "properties": {
-      "id": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "display_name": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "ror": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "country_code": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "type": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "lineage": {
-       "type": "array",
-       "items": {
-        "type": [
-         "string",
-         "null"
-        ]
-       }
-      }
-     },
-     "required": [
-      "id",
-      "display_name",
-      "ror",
-      "country_code",
-      "type",
-      "lineage"
-     ],
-     "additionalProperties": false,
-     "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
-    },
-    "raw_institution_name": {
-     "type": "string",
-     "description": "searchable: finds an institution's trials before (or without) a match"
-    }
-   },
-   "required": [
-    "institution",
-    "raw_institution_name"
-   ],
-   "additionalProperties": false,
-   "description": "null when the registry withholds it"
-  },
-  "collaborators": {
+  "sponsors": {
    "type": "array",
    "items": {
     "type": "object",
@@ -1034,19 +885,26 @@
        "type",
        "lineage"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
      },
      "raw_institution_name": {
       "type": "string",
-      "description": "searchable"
+      "description": "searchable: finds an institution's trials before (or without) a match"
+     },
+     "is_lead": {
+      "type": "boolean",
+      "description": "true for the one lead sponsor (ClinicalTrials.gov's leadSponsor)"
      }
     },
     "required": [
      "institution",
-     "raw_institution_name"
+     "raw_institution_name",
+     "is_lead"
     ],
     "additionalProperties": false
-   }
+   },
+   "description": "the lead sponsor first, then the collaborators, as the registry lists them; filter sponsors.institution.id, and lead_sponsor.* for the lead alone"
   },
   "sites_count": {
    "type": "integer"
@@ -1176,19 +1034,6 @@
         "null"
        ]
       }
-     },
-     "roles": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "enum": [
-        "lead-sponsor",
-        "collaborator",
-        "investigator",
-        "site"
-       ]
-      },
-      "description": "lead-sponsor, collaborator, site, investigator"
      }
     },
     "required": [
@@ -1197,8 +1042,7 @@
      "ror",
      "country_code",
      "type",
-     "lineage",
-     "roles"
+     "lineage"
     ],
     "additionalProperties": false
    },
@@ -1342,22 +1186,6 @@
        "null"
       ]
      },
-     "type": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "enum": [
-       "experimental",
-       "active-comparator",
-       "placebo-comparator",
-       "sham-comparator",
-       "no-intervention",
-       "other",
-       null
-      ],
-      "description": "plain string: experimental, active-comparator, placebo-comparator, sham-comparator, no-intervention, other"
-     },
      "intervention_names": {
       "type": "array",
       "items": {
@@ -1370,7 +1198,6 @@
     },
     "required": [
      "label",
-     "type",
      "intervention_names"
     ],
     "additionalProperties": false
@@ -1479,7 +1306,7 @@
       "boolean",
       "null"
      ],
-     "description": "under 18 can join; null when a stated age bound doesn't parse"
+     "description": "under 18 can join; null when a stated age bound doesn't parse. Booleans, not named groups: the EU register and ISRCTN state ages only as groups"
     },
     "accepts_adults": {
      "type": [
@@ -1930,6 +1757,12 @@
        "null"
       ]
      },
+     "license": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
      "display_name": {
       "type": "string"
      },
@@ -2080,6 +1913,7 @@
      "registration_number",
      "landing_page_url",
      "doi",
+     "license",
      "display_name",
      "status",
      "raw_status",
@@ -2221,15 +2055,6 @@
     "type": "string"
    }
   },
-  "registration_works_count": {
-   "type": "integer"
-  },
-  "registration_works": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
-  },
   "referenced_works_count": {
    "type": "integer"
   },
@@ -2264,6 +2089,33 @@
    },
    "description": "by year of the linked work"
   },
+  "has_content": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "markdown": {
+     "type": [
+      "boolean",
+      "null"
+     ],
+     "description": "filter has_content.markdown:true"
+    }
+   },
+   "required": [
+    "markdown"
+   ],
+   "additionalProperties": false,
+   "description": "the registry record's full text, kept as a separate document under its registration's licence (SCHEMA § 7)"
+  },
+  "content_urls": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "null until the document exists"
+  },
   "updated_date": {
    "type": "string",
    "description": "YYYY-MM-DDTHH:MM:SS (UTC, as works); moves only when the content hash changes; from_/to_updated_date plan-gated as on works"
@@ -2288,7 +2140,7 @@
   "primary_registration",
   "study_designs",
   "phases",
-  "design_details",
+  "masking",
   "status",
   "last_known_status",
   "status_verified_date",
@@ -2311,8 +2163,7 @@
   "enrollment_is_estimated",
   "investigators_count",
   "investigators",
-  "lead_sponsor",
-  "collaborators",
+  "sponsors",
   "sites_count",
   "sites",
   "institutions",
@@ -2344,11 +2195,11 @@
   "results_works",
   "protocol_works_count",
   "protocol_works",
-  "registration_works_count",
-  "registration_works",
   "referenced_works_count",
   "referenced_works",
   "counts_by_year",
+  "has_content",
+  "content_urls",
   "updated_date",
   "created_date"
  ],

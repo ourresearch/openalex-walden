@@ -59,13 +59,16 @@ def test_render_facts():
     assert r["ids"]["nct"] == "NCT04381936" and r["ids"]["eudract"] == "2020-001113-21"
     assert r["ids"]["ctis"] == "2020-001113-21-00" and "iras" not in r["ids"]
     assert [d["id"].rsplit("/", 1)[1] for d in r["study_designs"]] == ["randomized-controlled-trial", "clinical-trial"]
-    assert [x["id"].rsplit("/", 1)[1] for x in r["phases"]] == ["phase-2", "phase-3"]
+    assert r["phases"] == [2, 3]
     assert r["status"]["id"].endswith("/recruiting") and r["primary_registration"]["raw_status"] == "Recruiting"
     assert (r["enrollment"], r["enrollment_is_estimated"]) == (500, True)   # a final count of 0 isn't reported yet
     assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
-    assert r["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
-    assert r["lead_sponsor"]["institution"]["type"] == "education" and r["lead_sponsor"]["institution"]["ror"] is None
-    assert [c["institution"]["type"] for c in r["collaborators"]] == ["company"]
+    lead, *collaborators = r["sponsors"]
+    assert lead["is_lead"] and lead["raw_institution_name"] == "University of Oxford"
+    assert lead["institution"]["type"] == "education" and lead["institution"]["ror"] is None
+    assert [(c["institution"]["type"], c["is_lead"]) for c in collaborators] == [("company", False)]
+    assert r["primary_registration"]["license"] == "cc-by" and r["has_content"] == {"markdown": False}
+    assert r["content_urls"] is None and "registration_works" not in r
     inv = r["investigators"]
     assert len(inv) == 1 and inv[0]["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586"
     assert [x["id"].rsplit("/", 1)[1] for x in inv[0]["contributor_roles"]] == ["principal-investigator", "scientific-contact"]
@@ -114,6 +117,18 @@ def test_harvest_row():
     assert row["registration_number"] == "ISRCTN12345678" and row["rights"] == "cc0"
     assert row["registry_last_updated"] == dt.datetime(2026, 6, 29, 14, 57, 7, 567846)
     assert "a@b.c" not in row["raw"] and len(row["content_hash"]) == 64
+
+
+def test_harvest_row_contact_emails_public_only():
+    raw = RAW.replace("<email>a@b.c</email>", "<email>Ada.L@uni.example.org; ada2@uni.example.org</email>").replace(
+        "<privacy>Protected</privacy>",
+        "<contactDetails><email>hidden@uni.example.org</email></contactDetails><privacy>Protected</privacy>")
+    row = h.row(ET.fromstring(raw), "cc0", dt.datetime(2026, 12, 10), "run1")
+    got = [(e["kind"], e["person_name"], e["email"], e["role"], e["city"]) for e in row["contact_emails"]]
+    assert got == [("contact", "Ada Lovelace", "ada.l@uni.example.org", "Principal investigator, Scientific", "Oxford"),
+                   ("contact", "Ada Lovelace", "ada2@uni.example.org", "Principal investigator, Scientific", "Oxford")]
+    assert "example.org" not in row["raw"]   # the record keeps none: the writer pops them before landing
+    assert p.render(row["raw"], today=TODAY)["investigators"][0]["raw_author_name"] == "Ada Lovelace"   # the join
 
 
 def test_clean_attributes_and_unknown_fields():
@@ -226,8 +241,9 @@ def test_render_with_matches():
          "results_works": ["https://openalex.org/W3", "https://openalex.org/W12"], "cited_by_count": 4}
     r = p.render(RAW, m, today=TODAY)
     assert r["id"] == r["ids"]["openalex"] == "https://openalex.org/R1234567890"
-    assert r["lead_sponsor"]["institution"]["id"] == inst["id"]
-    assert r["institutions"][0]["roles"] == ["lead-sponsor"] and r["institutions_distinct_count"] == 1
+    assert r["sponsors"][0]["institution"]["id"] == inst["id"]
+    assert r["institutions"] == [inst] and r["institutions_distinct_count"] == 1
+    assert r["registrations"][1]["license"] is None   # a member's registration keeps its own (none given here)
     assert r["registrations_count"] == 2 and r["registrations"][1]["id"] == "nct:NCT04381936"
     assert r["alternate_titles"] == ["Another title entirely"]
     assert r["results_works"] == ["https://openalex.org/W3", "https://openalex.org/W12"] and r["results_works_count"] == 2
@@ -245,9 +261,9 @@ def test_matches_by_match_key():
     r = p.render(RAW, {"sites": {key: inst}, "sponsors": {p.match_key(reg, "lead_sponsor", "University of Oxford"): inst}},
                  today=TODAY)
     assert r["sites"][0]["institution"]["id"] == "https://openalex.org/I1"
-    assert r["lead_sponsor"]["institution"]["id"] == "https://openalex.org/I1"
+    assert r["sponsors"][0]["institution"]["id"] == "https://openalex.org/I1"
     wrong_kind = p.render(RAW, {"sponsors": {p.match_key(reg, "collaborator", "University of Oxford"): inst}}, today=TODAY)
-    assert wrong_kind["lead_sponsor"]["institution"]["id"] is None
+    assert wrong_kind["sponsors"][0]["institution"]["id"] is None
 
 
 def _with_design(design_xml, numbers_xml="", fixed=""):
@@ -258,14 +274,9 @@ def _with_design(design_xml, numbers_xml="", fixed=""):
     return raw
 
 
-def test_secondary_ids_typed_and_ordered():
+def test_secondary_ids_ordered():
     r = p.render(RAW, today=TODAY)
-    assert r["secondary_ids"] == [
-        {"id": "CTIS2020-001113-21", "type": "registry", "domain": "CTIS"},
-        {"id": "MR/X123", "type": "grant", "domain": None},
-        {"id": "nct04381936", "type": "registry", "domain": "ClinicalTrials.gov"},
-        {"id": "2020-001113-21", "type": "registry", "domain": "EudraCT"},
-        {"id": "281712", "type": "other", "domain": "IRAS"}]
+    assert r["secondary_ids"] == ["CTIS2020-001113-21", "MR/X123", "nct04381936", "2020-001113-21", "281712"]
     nums = ('<secondaryNumber numberType="iras" canonicalSecondaryNumber="IRAS281712">281712</secondaryNumber>'
             '<secondaryNumber numberType="Protocol serial number">Nil known</secondaryNumber>'
             '<secondaryNumber numberType="Protocol serial number">Grant Codes: 848002</secondaryNumber>'
@@ -274,48 +285,36 @@ def test_secondary_ids_typed_and_ordered():
             '<secondaryNumber numberType="Protocol serial number">ISRCTN12345678</secondaryNumber>'
             '<secondaryNumber numberType="Protocol serial number">AB-01</secondaryNumber>')
     r = p.render(_with_design("<primaryStudyDesign>Other</primaryStudyDesign>", nums, "<irasNumber>281712</irasNumber>"), today=TODAY)
-    assert r["secondary_ids"] == [   # the sponsor's protocol number first; placeholders, own number and repeats out
-        {"id": "AB-01", "type": "sponsor-protocol", "domain": None},
-        {"id": "281712", "type": "other", "domain": "IRAS"},
-        {"id": "Grant Codes: 848002", "type": "grant", "domain": None},
-        {"id": "U1111-1234-5678", "type": "registry", "domain": None},
-        {"id": "158681", "type": "grant", "domain": "NIHR"}]
-    assert r["design_details"] is None   # an "Other" design that states nothing
+    # the sponsor's protocol number first; placeholders, the trial's own number and repeats out
+    assert r["secondary_ids"] == ["AB-01", "281712", "Grant Codes: 848002", "U1111-1234-5678", "158681"]
+    assert r["masking"] is None   # an "Other" design that states nothing
 
 
-def test_design_details_2025_form():
-    d = p.render(_with_design(
-        "<primaryStudyDesign>Interventional</primaryStudyDesign><secondaryStudyDesign>Randomised controlled trial</secondaryStudyDesign>"
-        "<interventionalTrialDesign><allocation>Randomized controlled trial</allocation><assignment>Crossover</assignment>"
-        "<control>Placebo</control><masking>Open (masking not used)</masking>"
-        "<purposes><purpose>Supportive care</purpose></purposes></interventionalTrialDesign>"), today=TODAY)["design_details"]
-    assert d == {"allocation": "randomized", "intervention_model": "crossover", "primary_purpose": "supportive-care",
-                 "masking": "open-label", "observational_model": None, "time_perspective": None}
-    d = p.render(_with_design(
-        "<primaryStudyDesign>Interventional</primaryStudyDesign><interventionalTrialDesign>"
-        "<allocation>N/A: single arm study</allocation><assignment>Single</assignment><masking>Blinded (masking used)</masking>"
-        "<purposes><purpose>Treatment</purpose><purpose>Safety</purpose></purposes></interventionalTrialDesign>"), today=TODAY)
-    assert d["design_details"] == {"allocation": None, "intervention_model": "single-group", "primary_purpose": None,
-                                   "masking": None, "observational_model": None, "time_perspective": None}
+def test_masking_2025_form():
+    def rendered(masking, secondary="Not applicable", allocation="Randomized controlled trial"):
+        return p.render(_with_design(
+            "<primaryStudyDesign>Interventional</primaryStudyDesign>"
+            f"<secondaryStudyDesign>{secondary}</secondaryStudyDesign><interventionalTrialDesign>"
+            f"<allocation>{allocation}</allocation><masking>{masking}</masking></interventionalTrialDesign>"), today=TODAY)
+    r = rendered("Open (masking not used)", "Double-blind")   # the form's answer wins
+    assert r["masking"] == 0 and [x["id"].rsplit("/", 1)[1] for x in r["study_designs"]][0] == "randomized-controlled-trial"
+    assert rendered("Blinded (masking used)")["masking"] is None   # blinded, but not how many
+    assert rendered("Blinded (masking used)", "Randomised double-blind placebo-controlled trial")["masking"] == 2
+    assert rendered("Blinded (masking used)", "Open-label")["masking"] is None   # the two disagree
+    d = rendered("Blinded (masking used)", allocation="N/A: single arm study")
     assert [x["id"].rsplit("/", 1)[1] for x in d["study_designs"]] == ["clinical-trial"]
 
 
-def test_design_details_older_records():
-    r = p.render(_with_design(
-        "<primaryStudyDesign>Interventional</primaryStudyDesign><secondaryStudyDesign>Randomised cross over trial</secondaryStudyDesign>"
-        "<trialTypes><trialType>Treatment</trialType></trialTypes>"), today=TODAY)
-    assert r["design_details"] == {"allocation": "randomized", "intervention_model": "crossover", "primary_purpose": "treatment",
-                                   "masking": None, "observational_model": None, "time_perspective": None}
-    assert r["study_designs"][0]["id"].endswith("randomized-controlled-trial")   # the two agree
-    r = p.render(_with_design(
-        "<primaryStudyDesign>Interventional</primaryStudyDesign><secondaryStudyDesign>Non randomised study</secondaryStudyDesign>"
-        "<trialTypes><trialType>Quality of life</trialType></trialTypes>"), today=TODAY)
-    assert r["design_details"]["allocation"] == "non-randomized" and r["design_details"]["primary_purpose"] is None
-    r = p.render(_with_design(
-        "<primaryStudyDesign>Observational</primaryStudyDesign><secondaryStudyDesign>Cross sectional study</secondaryStudyDesign>"
-        "<trialTypes><trialType>Diagnostic</trialType><trialType>Screening</trialType></trialTypes>"), today=TODAY)
-    assert r["design_details"] == {"allocation": None, "intervention_model": None, "primary_purpose": None, "masking": None,
-                                   "observational_model": None, "time_perspective": "cross-sectional"}
-    r = p.render(_with_design(
-        "<primaryStudyDesign>Observational</primaryStudyDesign><secondaryStudyDesign>Cohort study</secondaryStudyDesign>"), today=TODAY)
-    assert r["design_details"]["observational_model"] == "cohort" and r["conditions_mesh"] == []
+def test_masking_older_records():
+    def rendered(secondary, design="Interventional"):
+        return p.render(_with_design(f"<primaryStudyDesign>{design}</primaryStudyDesign>"
+                                     f"<secondaryStudyDesign>{secondary}</secondaryStudyDesign>"), today=TODAY)
+    r = rendered("Randomised cross over trial")
+    assert r["masking"] is None and r["study_designs"][0]["id"].endswith("randomized-controlled-trial")
+    assert rendered("Non randomised open label study")["masking"] == 0
+    assert rendered("Randomised single-blind trial")["masking"] == 1
+    assert rendered("Single-arm prospective assessor blinded trial")["masking"] == 1
+    assert rendered("Randomised triple-blind trial")["masking"] == 3
+    assert rendered("Part A double-blind; Part B open-label")["masking"] is None   # two levels: no one answer
+    assert rendered("Open versus laparoscopic repair")["masking"] is None   # "open" surgery isn't open label
+    assert rendered("Double-blind cohort", "Observational")["masking"] is None and rendered("x", "Observational")["conditions_mesh"] == []

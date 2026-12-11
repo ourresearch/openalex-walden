@@ -13,16 +13,8 @@
     "nct": "NCT00593450"
   },
   "secondary_ids": [
-    {
-      "id": "NEI-137",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "U10EY017823",
-      "type": "grant",
-      "domain": null
-    }
+    "NEI-137",
+    "U10EY017823"
   ],
   "primary_registration": {
     "id": "nct:NCT00593450",
@@ -45,6 +37,7 @@
     "registration_number": "NCT00593450",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00593450",
     "doi": null,
+    "license": null,
     "display_name": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -78,19 +71,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "triple",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 3,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -260,18 +243,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University of Pennsylvania",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Pennsylvania",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Pennsylvania",
+      "is_lead": true
     },
-    "raw_institution_name": "University of Pennsylvania"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -281,7 +265,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Eye Institute (NEI)"
+      "raw_institution_name": "National Eye Institute (NEI)",
+      "is_lead": false
     }
   ],
   "sites_count": 59,
@@ -1104,28 +1089,24 @@
   "arms": [
     {
       "label": "1",
-      "type": "active-comparator",
       "intervention_names": [
         "ranibizumab"
       ]
     },
     {
       "label": "2",
-      "type": "experimental",
       "intervention_names": [
         "bevacizumab"
       ]
     },
     {
       "label": "3",
-      "type": "experimental",
       "intervention_names": [
         "ranibizumab"
       ]
     },
     {
       "label": "4",
-      "type": "experimental",
       "intervention_names": [
         "bevacizumab"
       ]
@@ -1272,6 +1253,7 @@
       "registration_number": "NCT00593450",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00593450",
       "doi": null,
+      "license": null,
       "display_name": "Comparison of Age-related Macular Degeneration Treatments Trials: Lucentis-Avastin Trial",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -1302,11 +1284,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

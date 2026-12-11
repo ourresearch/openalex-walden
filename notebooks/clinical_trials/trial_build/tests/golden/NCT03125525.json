@@ -13,11 +13,7 @@
     "nct": "NCT03125525"
   },
   "secondary_ids": [
-    {
-      "id": "CorfuHC",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "CorfuHC"
   ],
   "primary_registration": {
     "id": "nct:NCT03125525",
@@ -40,6 +36,7 @@
     "registration_number": "NCT03125525",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03125525",
     "doi": null,
+    "license": null,
     "display_name": "Clinical Experience With Transcutaneous Supraorbital Nerve Stimulation in Refractory Migraine",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -69,14 +66,7 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "case-only",
-    "time_perspective": "prospective"
-  },
+  "masking": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -134,18 +124,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Corfu Headache Clinic",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Corfu Headache Clinic"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corfu Headache Clinic",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corfu Headache Clinic",
+      "is_lead": true
+    }
+  ],
   "sites_count": 0,
   "sites": [],
   "institutions": [],
@@ -179,7 +171,6 @@
   "arms": [
     {
       "label": "Active treatment patients",
-      "type": null,
       "intervention_names": [
         "Cefaly device"
       ]
@@ -249,6 +240,7 @@
       "registration_number": "NCT03125525",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03125525",
       "doi": null,
+      "license": null,
       "display_name": "Clinical Experience With Transcutaneous Supraorbital Nerve Stimulation in Refractory Migraine",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -279,11 +271,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

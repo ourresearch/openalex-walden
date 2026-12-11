@@ -14,26 +14,10 @@
     "eudract": "2011-000144-21"
   },
   "secondary_ids": [
-    {
-      "id": "UCL/10/0299",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "2011-000144-21",
-      "type": "registry",
-      "domain": null
-    },
-    {
-      "id": "Cancer Research UK",
-      "type": "grant",
-      "domain": "CRUK/11/010"
-    },
-    {
-      "id": "ISRCTN",
-      "type": "registry",
-      "domain": "ISRCTN80416929"
-    }
+    "UCL/10/0299",
+    "2011-000144-21",
+    "Cancer Research UK",
+    "ISRCTN"
   ],
   "primary_registration": {
     "id": "nct:NCT01398085",
@@ -56,6 +40,7 @@
     "registration_number": "NCT01398085",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
     "doi": null,
+    "license": null,
     "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
     "status": {
       "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -89,23 +74,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    2,
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -163,18 +135,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University College, London",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University College, London",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University College, London",
+      "is_lead": true
     },
-    "raw_institution_name": "University College, London"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -184,7 +157,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Cancer Research UK"
+      "raw_institution_name": "Cancer Research UK",
+      "is_lead": false
     }
   ],
   "sites_count": 36,
@@ -721,14 +695,12 @@
   "arms": [
     {
       "label": "Radioactive iodine (RAI) ablation Arm",
-      "type": "active-comparator",
       "intervention_names": [
         "I131 1.1 GBq"
       ]
     },
     {
       "label": "No Radioactive iodine (No-RAI) ablation",
-      "type": "other",
       "intervention_names": [
         "No Radioactive iodine (No-RAI) ablation"
       ]
@@ -858,6 +830,7 @@
       "registration_number": "NCT01398085",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
       "doi": null,
+      "license": null,
       "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
       "status": {
         "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -888,11 +861,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }
