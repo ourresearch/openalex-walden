@@ -155,24 +155,26 @@ FROM (SELECT id, {d} AS d, coalesce(size(locations), 0) AS n_loc FROM {works} WH
 WHERE d RLIKE '{_COPY_DOI_RE}' AND n_loc <= 1"""
 
 
-def copy_citations_sql(work_refs, copies, previous=None, gone=None):
+def copy_citations_sql(work_refs, copies, works, previous=None, gone=None):
     """Works whose references cite a registry copy -> the copy's (registry, number): work_id (citing), registry,
     registration_number, copy_work_id, how. `work_refs`: openalex.works.work_references (citing_work_id, cited_work_id,
     doi, parsed_doi, raw, title). A reference counts only when it prints the copy's number itself: in its text, or, for
     a reference that is a bare DOI (no text), in that DOI. A DOI beside reference text that names another work is often
     a matcher's guess, not the author's (an ISRCTN DOI on a guideline reference), and a match by title alone can be a
     paper that shares the trial's title; neither counts. Two ways: the reference's DOI is a copy DOI ('doi', resolved
-    or not), or the reference resolved to a copy work ('resolved'). `gone`: copies already removed from works (#3317's
-    registry_copy_tombstones: work_id, registry, registration_number), whose references still carry the old work id
-    until the reference matcher re-matches them. `previous`: last run's table: its 'resolved' rows for copies no longer
-    in `copies` (removed from works, their references since re-matched) are kept, so a citation outlives the copy."""
+    or not), or the reference resolved to a copy work ('resolved'). `gone`: copies whose whole work has left works
+    (#3317's registry_copy_tombstones, its active 'retire_work' rows: work_id, registry, registration_number), whose
+    references still carry the old work id until the reference matcher re-matches them. `previous`: last run's table:
+    its 'resolved' rows for copies that are no longer works at all (deleted or merged away; their references since
+    re-matched) are kept, so a citation outlives the copy. A copy that stays a work (a mixed work whose copy record
+    left) is recomputed live, so its citations never stay pinned to a trial."""
     rd = "lower(regexp_replace(coalesce(r.doi, r.parsed_doi), '^https?://(dx[.])?doi[.]org/', ''))"
     prints = ("(upper(concat_ws(' ', r.raw, r.title)) LIKE concat('%', {n}, '%') OR "
               "(r.raw IS NULL AND upper(coalesce(r.doi, r.parsed_doi, '')) LIKE concat('%', {n}, '%')))")
     keep = f"""
   UNION
   SELECT p.work_id, p.registry, p.registration_number, p.copy_work_id, p.how FROM {previous} p
-  LEFT ANTI JOIN {copies} c ON c.work_id = p.copy_work_id
+  LEFT ANTI JOIN (SELECT id FROM {works}) w ON w.id = p.copy_work_id
   WHERE p.how = 'resolved'""" if previous else ""
     known = copies if not gone else f"""(SELECT work_id, registry, registration_number FROM {copies}
     UNION SELECT work_id, registry, registration_number FROM {gone})"""
