@@ -576,6 +576,11 @@ PERSON = 'STRUCT(given VARCHAR, family VARCHAR, "ORCID" VARCHAR)[]'
 AUTHORSHIPS = "STRUCT(author STRUCT(id VARCHAR), raw_author_name VARCHAR, institutions STRUCT(id VARCHAR, lineage VARCHAR[])[])[]"
 
 
+# End 2 End's openalex.works.work_authors_curated (ApplyWorkAuthorCurations) is work_authors with each seat's author as served; with no
+# curation in a test it is work_authors itself
+CURATED_SEATS = "CREATE VIEW openalex.works.work_authors_curated AS SELECT * FROM openalex.works.work_authors"
+
+
 def routes_db():
     """Empty copies of every input routes.sql reads, plus three people: Mark Williams (the grant prints the ORCID of the profile
     "J. Mark G. Williams"), Ken Sato (the ORCID of "Kenji Sato") and an NIH lead whose grant funded one paper."""
@@ -600,6 +605,7 @@ def routes_db():
     c.execute("INSERT INTO ia_paper_authors VALUES (3, 900, 7)")
     c.execute("CREATE TABLE openalex.works.work_authors (work_id BIGINT, author_id BIGINT)")
     c.execute("INSERT INTO openalex.works.work_authors VALUES (900, 7)")
+    c.execute(CURATED_SEATS)   # no curations here: the served seats are the matcher's
     c.execute("CREATE TABLE openalex.awards.nih_grants_raw (core_project_num VARCHAR, pi_ids VARCHAR, pi_names VARCHAR)")
     c.execute("CREATE TABLE openalex.awards.nsf_grants_raw (awd_id VARCHAR, pi_all VARCHAR)")
     c.execute(f"CREATE TABLE openalex.works.work_authorships (work_id BIGINT, authorships {AUTHORSHIPS})")
@@ -1302,6 +1308,7 @@ def test_a_link_only_a_curation_added_is_not_evidence_of_who_a_grants_investigat
               "(102, {'id': 'https://openalex.org/G1'}), (103, {'id': 'https://openalex.org/G2'})")
     c.execute("CREATE TABLE openalex.works.work_authors (work_id BIGINT, author_id BIGINT)")
     c.execute("INSERT INTO openalex.works.work_authors VALUES (100, 10), (101, 11), (102, 12), (103, 13)")
+    c.execute(CURATED_SEATS)
     c.execute("CREATE TABLE ia_people (award_id BIGINT)")
     c.execute("INSERT INTO ia_people VALUES (1), (2)")
     c.execute("CREATE TABLE openalex.awards.work_award_list_audit (action VARCHAR, list_name VARCHAR, served_work_id BIGINT, "
@@ -1314,3 +1321,26 @@ def test_a_link_only_a_curation_added_is_not_evidence_of_who_a_grants_investigat
     stmt = next(s for s in iaa.statements(iaa.fill(SQL["people.sql"], PINS)) if "ia_paper_authors" in s)
     c.execute(d.sqlglot.transpile(stmt, read="spark", write="duckdb")[0])
     assert d.rows("SELECT award_id, work_id, author_id FROM ia_paper_authors ORDER BY 1, 2") == [(1, 100, 10), (1, 102, 12), (2, 103, 13)]
+
+
+def test_a_paper_seat_its_author_removed_or_a_claim_moved_is_not_evidence_of_who_a_grants_investigator_is():
+    """oxjob #3302 (ticket 29723): paper_authors reads the seats as works serve them (work_authors_curated), not the matcher's
+    work_authors underneath. G9001624932's ALAM slots stayed linked to A5021606584 through W3015494407 after its owner removed that
+    seat from his profile (8 Dec). Here: 201's seat was removed (served NULL), 202's seat was claimed by profile 22, 203 is untouched."""
+    d = Duck()
+    c = d.con
+    c.execute("CREATE TABLE openalex.awards.work_awards (work_id BIGINT, award STRUCT(id VARCHAR))")
+    c.execute("INSERT INTO openalex.awards.work_awards VALUES (201, {'id': 'https://openalex.org/G7'}), (202, {'id': 'https://openalex.org/G7'}), "
+              "(203, {'id': 'https://openalex.org/G7'})")
+    c.execute("CREATE TABLE openalex.works.work_authors (work_id BIGINT, author_id BIGINT)")
+    c.execute("INSERT INTO openalex.works.work_authors VALUES (201, 21), (202, 21), (203, 23)")
+    c.execute("CREATE TABLE openalex.works.work_authors_curated (work_id BIGINT, author_id BIGINT)")
+    c.execute("INSERT INTO openalex.works.work_authors_curated VALUES (201, NULL), (202, 22), (203, 23)")
+    c.execute("CREATE TABLE ia_people (award_id BIGINT)")
+    c.execute("INSERT INTO ia_people VALUES (7)")
+    c.execute("CREATE TABLE openalex.awards.work_award_list_audit (action VARCHAR, list_name VARCHAR, served_work_id BIGINT, "
+              "award_stable_id BIGINT, status VARCHAR)")
+    stmt = next(s for s in iaa.statements(iaa.fill(SQL["people.sql"], PINS)) if "ia_paper_authors" in s)
+    c.execute(d.sqlglot.transpile(stmt, read="spark", write="duckdb")[0])
+    assert d.rows("SELECT award_id, work_id, author_id FROM ia_paper_authors ORDER BY 1, 2") == [(7, 202, 22), (7, 203, 23)]
+    assert "openalex.works.work_authors_curated" in SQL["routes.sql"]   # the NIH core-project route reads the same seats

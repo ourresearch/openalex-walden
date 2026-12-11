@@ -50,14 +50,17 @@ FROM (SELECT DISTINCT try_cast(regexp_extract(id, '([0-9]+)$', 1) AS BIGINT) AS 
       FROM openalex.authors.authors_api WHERE orcid IS NOT NULL)
 WHERE orcid IS NOT NULL
 ;
--- Shared piece: the authors of the papers each grant funded (work_awards -> work_authors, the one source for "authors of a paper").
+-- Shared piece: the authors of the papers each grant funded (work_awards -> work_authors_curated, the one source for "authors of a
+-- paper": End 2 End's ApplyWorkAuthorCurations view, each seat's author as works serve it).
 -- Not a (work, grant) pair only a person's link curation produced (oxjob #2144: Nightly Grants' audit reads ADDED; a pair a leg also
 -- computes reads ALREADY_LINKED and stays): adding one's own paper to a grant must not become evidence of being its investigator.
+-- Not a seat its author removed from their profile, nor one a claim gave to another profile (oxjob #3302: the matcher's value stays in
+-- work_authors underneath, so a paper someone said is not theirs kept making them the grant's investigator, G9001624932).
 CREATE OR REPLACE TABLE __P__paper_authors CLUSTER BY (award_id) AS
 SELECT DISTINCT w.award_id, w.work_id, a.author_id
 FROM (SELECT try_cast(regexp_extract(award.id, '([0-9]+)$', 1) AS BIGINT) AS award_id, work_id FROM openalex.awards.work_awards) w
 LEFT SEMI JOIN (SELECT DISTINCT award_id FROM __P__people) p ON p.award_id = w.award_id
 LEFT ANTI JOIN (SELECT served_work_id, award_stable_id FROM openalex.awards.work_award_list_audit
                 WHERE list_name = 'curations' AND status = 'ADDED') c ON c.served_work_id = w.work_id AND c.award_stable_id = w.award_id
-JOIN openalex.works.work_authors a ON a.work_id = w.work_id
+JOIN openalex.works.work_authors_curated a ON a.work_id = w.work_id
 WHERE a.author_id IS NOT NULL
