@@ -65,7 +65,7 @@ if MODE == "incremental":
     stale = run("stale candidates", ms.stale_candidates_sql(SCHEMA))[0]["n"]
     assert stale == 0, f"{stale} candidates were found with an older CAPTURE: run once with mode=full"
 
-for key, (found_in, src) in ms.TEXT_SCANS.items():
+for key in ms.TEXT_SCANS:
     if MODE == "full":
         cuts = run(f"cuts {key}", ms.id_cuts_sql(key))[0]["cuts"]
         for i, stmt in enumerate(ms.scan_full(key, cuts, SCHEMA)):
