@@ -189,7 +189,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
           FROM {S}trial_build_runs r WHERE r.status = 'SUCCEEDED'
           AND r.finished_at >= (SELECT min(attached_at) FROM {S}trial_keys WHERE registry = '{bootstrap_registry}')""").n
         if done:
-            raise RuntimeError(f"BOOTSTRAP_REFUSED: {bootstrap_registry} was bootstrapped by a run that succeeded; clear bootstrap_registry")
+            raise RuntimeError(f"BOOTSTRAP_REFUSED: a build has succeeded since {bootstrap_registry} was first attached; clear bootstrap_registry")
     for r in per_reg:
         fuse = max(STEADY_FLOOR, int(0.01 * r.trials))
         if r.registry == bootstrap_registry and int(bootstrap_max) > 0:
