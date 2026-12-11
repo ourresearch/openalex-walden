@@ -24,10 +24,12 @@ dbutils.widgets.text("mentions", "openalex.clinical_trials.work_registry_mention
 dbutils.widgets.text("trial_lookup", "openalex.clinical_trials.trial_lookup")
 dbutils.widgets.text("verdicts", "openalex.clinical_trials.trial_work_link_verdicts")
 dbutils.widgets.text("work_references", "openalex.works.work_references")
+dbutils.widgets.text("copy_tombstones", "openalex.clinical_trials.registry_copy_tombstones")  # #3317, once it exists
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 dbutils.widgets.text("max_pairs", "400000")   # a night's ceiling; the rest waits for the next night
 dbutils.widgets.dropdown("dry_run", "false", ["true", "false"])
-I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references", "out_schema")}
+I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references",
+                                         "copy_tombstones", "out_schema")}
 MAX_PAIRS = int(dbutils.widgets.get("max_pairs"))
 DRY = dbutils.widgets.get("dry_run") == "true"
 O = I["out_schema"] + "."
@@ -66,7 +68,8 @@ ctas("trial_work_link_survivors", twl.survivors_sql("openalex.works.merged_work_
 ctas("trial_work_link_copy_works", twl.copy_works_sql(WORKS))
 prev_cc = O + "trial_work_link_copy_citations"
 ctas("trial_work_link_copy_citations", twl.copy_citations_sql(
-    I["work_references"], T("trial_work_link_copy_works"), previous=prev_cc if spark.catalog.tableExists(prev_cc) else None))
+    I["work_references"], T("trial_work_link_copy_works"), previous=prev_cc if spark.catalog.tableExists(prev_cc) else None,
+    gone=I["copy_tombstones"] if spark.catalog.tableExists(I["copy_tombstones"]) else None))
 display(spark.sql(f"""SELECT how, count(*) refs, count(DISTINCT work_id) citing_works, count(DISTINCT registry, registration_number) numbers
 FROM {T('trial_work_link_copy_citations')} GROUP BY ALL"""))
 ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
