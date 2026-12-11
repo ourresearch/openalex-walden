@@ -14,6 +14,8 @@ What is stored is ISRCTN's record minus what OpenAlex never serves (`clean()`), 
 never reaches S3 or bronze (clinical-trials schema § 7):
 - contacts the trialist asked ISRCTN to keep private (privacy "Protected"), whole;
 - every other contact's details except city, state and country (no email, phone or postal address);
+- every funder detail except its name: funders are matched by name or ROR only (#2373), so ISRCTN's registry id
+  for a funder is not kept;
 - the sections ISRCTN licenses CC BY (plain English summary, study objectives, intervention text, outcome measures,
   publication plan, IPD statement, basic results, additional files) and two unused free-text fields that carry
   contact details (the ethics approval note, trial centres' postal addresses);
@@ -39,6 +41,9 @@ PAUSE = 1.0                  # seconds between requests
 CC0_FROM = dt.datetime(2019, 1, 1)
 EPOCH = dt.datetime(1990, 1, 1)   # no record was applied before this (count checked 10 Dec 2026: 0)
 KEEP_CONTACT = ("city", "state", "country")    # of a contactDetails element
+KEEP_FUNDER = ("name",)                        # of a funder element
+# shortcut: a field ISRCTN adds to a funder later is dropped unseen (not counted in DROPPED_UNKNOWN); if it ever
+# gives a funder a ROR, add it to KEEP_FUNDER and KNOWN.
 DROP = ["trialDescription/plainEnglishSummary", "trialDescription/studyHypothesis", "trialDescription/primaryOutcome",
         "trialDescription/primaryOutcomes", "trialDescription/secondaryOutcome", "trialDescription/secondaryOutcomes",
         "trialDescription/ethicsApproval", "interventions/intervention/description", "results/publicationDetails",
@@ -48,7 +53,7 @@ KNOWN = frozenset((   # every element path in the cleaned full harvest of 10 Dec
     '/contact', '/contact/contactDetails', '/contact/contactDetails/city', '/contact/contactDetails/country',
     '/contact/contactDetails/state', '/contact/contactTypes', '/contact/contactTypes/contactType',
     '/contact/forename', '/contact/orcid', '/contact/privacy', '/contact/surname', '/contact/title', '/funder',
-    '/funder/fundRef', '/funder/name', '/sponsor', '/sponsor/commercialStatus', '/sponsor/organisation',
+    '/funder/name', '/sponsor', '/sponsor/commercialStatus', '/sponsor/organisation',
     '/sponsor/rorId', '/sponsor/sponsorType', '/trial', '/trial/conditions', '/trial/conditions/condition',
     '/trial/conditions/condition/description', '/trial/conditions/condition/diseaseClass1',
     '/trial/conditions/condition/diseaseClass2', '/trial/externalRefs',
@@ -160,6 +165,9 @@ def clean(full):
     for cd in full.iter(N + "contactDetails"):
         for el in [e for e in cd if e.tag not in {N + k for k in KEEP_CONTACT}]:
             cd.remove(el)
+    for f in full.findall(N + "funder"):
+        for el in [e for e in f if e.tag not in {N + k for k in KEEP_FUNDER}]:
+            f.remove(el)
     if trial is not None:
         for path in DROP:
             *up, last = path.split("/")

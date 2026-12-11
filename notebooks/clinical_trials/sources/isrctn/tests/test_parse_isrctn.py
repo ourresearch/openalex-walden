@@ -97,13 +97,15 @@ def test_extras_and_privacy():
     x = p.extras(RAW)
     assert x["references"][0]["pmid"] == "32678530" and x["grant_ids"] == [{"id": "MR/X123", "type": "Grant Code"}]
     assert x["sponsors"][0]["ror"] == "https://ror.org/052gg0110"
-    assert x["funders"] == [{"name": "Wellcome Trust", "fundref": "http://dx.doi.org/10.13039/100004440"}]
+    assert x["funders"] == [{"name": "Wellcome Trust"}]   # names only: funders match by name or ROR (#2373)
     assert [c["name"] for c in x["contacts"]] == ["Ada Lovelace", "Pat Public"]
     stripped = ET.tostring(h.clean(ET.fromstring(RAW)), encoding="unicode")
     for gone in ("a@b.c", "1 Road", "Hidden", "0000-0001-0000-0000", "a.person@uni", "8079", "pat@nihr",
                  "prose that must never be read", ">p3<"):
         assert gone not in stripped, gone
     assert "Oxford" in stripped and "RFR0H@2.16.840.1" in stripped and "Lovelace" in stripped
+    assert "10.13039" not in stripped and "Wellcome Trust" in stripped   # a funder keeps its name only
+    assert p.slots(stripped)["funders"] == [{"position": 0, "raw_funder_name": "Wellcome Trust"}]
 
 
 def test_harvest_row():

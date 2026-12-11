@@ -8,7 +8,7 @@ parse(raw) -> (study, record, slots): the silver build's interface, as `ctgov_pa
 XML after the fetch's allowlist (isrctn_harvest.clean) runs again, so nothing outside it reaches silver.
 slots(study) -> dict: silver's typed facts for the matching and link lanes, in `silver.SLOTS_SCHEMA`'s shape.
 extras(raw) -> dict: further facts other lanes use (secondary numbers, typed publication links, grant codes,
-funders with Crossref funder IDs, sponsor ROR IDs, contacts' ORCIDs).
+funder names, sponsor ROR IDs, contacts' ORCIDs).
 
 Stdlib only, so it runs in a Spark UDF; the silver build bundles this file with isrctn_harvest.py.
 
@@ -24,6 +24,8 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
 - Dates are day precision; ISRCTN doesn't say whether they are planned or actual, so `*_is_estimated` is null,
   except a start marked "Anticipated". Enrollment: the final count when given (not estimated), else the target.
 - Sponsors are listed as equals: the first is the lead sponsor, the rest collaborators.
+- Funders: names only. Funders are matched by name or ROR (#2373); the fetch's allowlist drops ISRCTN's registry id
+  for a funder, here and at the fetch.
 - Investigators: contacts typed principal investigator or scientific contact whose details ISRCTN shows publicly;
   public-only contacts (trial administrators) are left out. Their ORCID goes to `raw_orcid`, never `author.orcid`.
 """
@@ -34,7 +36,7 @@ import urllib.parse
 import xml.etree.ElementTree as ET
 
 N = "{http://www.67bricks.com/isrctn}"
-PARSER_VERSION = "isrctn-1"   # bump when a change moves any parsed value
+PARSER_VERSION = "isrctn-2"   # bump when a change moves any parsed value
 CARRY_INTERVENTIONS = True
 
 PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["phase-2"], "Phase III": ["phase-3"],
@@ -643,8 +645,7 @@ def slots(study):
                           "ror": _ror(txt(lead, "rorId"))} if lead is not None else None),
         "collaborators": [{"position": i, "raw_institution_name": txt(s, "organisation"), "class": txt(s, "sponsorType"),
                            "record_index": i - 1, "ror": _ror(txt(s, "rorId"))} for i, s in enumerate(named) if i > 0],
-        "funders": [{"position": i, "raw_funder_name": txt(f, "name"), "crossref_funder_id": _fundref(txt(f, "fundRef"))}
-                    for i, f in enumerate(funders) if txt(f, "name")],
+        "funders": [{"position": i, "raw_funder_name": txt(f, "name")} for i, f in enumerate(funders) if txt(f, "name")],
         "officials": officials,
         "sites": sites,
         "secondary_ids": secondary,
@@ -657,12 +658,6 @@ def _ror(s):
     """ISRCTN's rorId as https://ror.org/<id>, or None."""
     mt = re.search(r"(0[a-z0-9]{6}\d{2})\s*$", s or "")
     return f"https://ror.org/{mt.group(1)}" if mt else None
-
-
-def _fundref(s):
-    """ISRCTN's fundRef (a Crossref Funder ID, usually as a DOI URL) as the bare 10.13039/... id, or None."""
-    mt = re.search(r"(10\.13039/\d+)", s or "")
-    return mt.group(1) if mt else None
 
 
 def _link(url):
@@ -703,7 +698,7 @@ def extras(raw):
         "grant_ids": [s for s in secondary if GRANT_TYPE.search(s["type"] or "")],
         "references": refs,
         "publication_stage": txt(t, "results/publicationStage"),
-        "funders": [{"name": txt(f, "name"), "fundref": txt(f, "fundRef")} for f in funders if txt(f, "name")],
+        "funders": [{"name": txt(f, "name")} for f in funders if txt(f, "name")],
         "sponsors": [{"name": txt(s, "organisation"), "ror": txt(s, "rorId"), "type": txt(s, "sponsorType"),
                       "commercial": txt(s, "commercialStatus")} for s in sponsors if txt(s, "organisation")],
         "sites": [{"name": txt(c, "name"), "rts_id": txt(c, "rtsId"), "city": txt(c, "city"),
