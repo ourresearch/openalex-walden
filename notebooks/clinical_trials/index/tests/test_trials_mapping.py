@@ -78,3 +78,50 @@ def test_gold_schema_outside_contract():
     bad = struct(lead_sponsor=prose, sites=arr(struct(institution=inst, contacts="string")))
     out = tm.schema_outside_contract(bad, FIELDS)
     assert "lead_sponsor.description" in out and "sites.contacts" in out and len(out) == 2
+
+
+def _es_put(live, body):
+    """What Elasticsearch does with a put_mapping body: adds new fields, merges objects, refuses a changed type."""
+    out = copy.deepcopy(live)
+
+    def merge(dst, src):
+        for name, node in src.items():
+            if name not in dst:
+                dst[name] = copy.deepcopy(node)
+                continue
+            attrs = lambda m: {k: v for k, v in m.items() if k != "properties"}
+            assert attrs(dst[name]) == attrs(node), f"ES would refuse: {name} {attrs(dst[name])} != {attrs(node)}"
+            merge(dst[name].setdefault("properties", {}), node.get("properties", {}))
+    merge(out["properties"], body["properties"])
+    out["_meta"] = body["_meta"]
+    return out
+
+
+def _contract_without(prefixes):
+    """FIELDS as it was before `prefixes` were added (a top-level object, a top-level scalar, a leaf in a nested list)."""
+    old = copy.deepcopy(FIELDS)
+    old["fields"] = [e for e in old["fields"] if not any(e["path"] == p or e["path"].startswith(p + ".")
+                                                         or e["path"].startswith(p + "[]") for p in prefixes)]
+    return old
+
+
+def test_additive_patch_brings_an_older_index_to_the_contract():
+    gone = ("eligibility", "acronym", "sites[].raw_institution_name")
+    old = tm.build_mapping(_contract_without(gone), "0" * 64)["mappings"]
+    body, added, refusals = tm.additive_patch(old, BODY["mappings"])
+    assert refusals == []
+    assert "eligibility" in added and "acronym" in added and "sites.raw_institution_name" in added
+    assert body["properties"]["sites"]["type"] == "nested"            # the existing nested parent keeps its type
+    assert set(body["properties"]["sites"]["properties"]) == {"raw_institution_name"}
+    assert body["_meta"]["contract_sha256"] == SHA
+    assert tm.mapping_diff(_es_put(old, body), BODY["mappings"]) == []
+    assert tm.additive_patch(BODY["mappings"], BODY["mappings"])[1:] == ([], [])
+
+
+def test_additive_patch_refuses_anything_but_additions():
+    live = copy.deepcopy(BODY["mappings"])
+    live["properties"]["status"]["properties"]["id"] = {"type": "text"}      # a changed type
+    live["properties"]["surprise"] = {"type": "text"}                        # a field the contract dropped
+    del live["properties"]["acronym"]                                         # an addition is still fine
+    _, added, refusals = tm.additive_patch(live, BODY["mappings"])
+    assert added == ["acronym"] and {r[0] for r in refusals} == {"status.id", "surprise"}
