@@ -13,11 +13,7 @@
     "nct": "NCT03973125"
   },
   "secondary_ids": [
-    {
-      "id": "2018KYPJ082",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "2018KYPJ082"
   ],
   "primary_registration": {
     "id": "nct:NCT03973125",
@@ -40,6 +36,7 @@
     "registration_number": "NCT03973125",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03973125",
     "doi": null,
+    "license": null,
     "display_name": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma",
     "status": null,
     "raw_status": "UNKNOWN",
@@ -66,19 +63,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/early-phase-1",
-      "display_name": "Early Phase 1"
-    }
+    0
   ],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": "single-group",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -133,18 +120,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Sun Yat-sen University",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Sun Yat-sen University"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sun Yat-sen University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Sun Yat-sen University",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -184,7 +173,6 @@
   "arms": [
     {
       "label": "Treatment group",
-      "type": "experimental",
       "intervention_names": [
         "conbercept"
       ]
@@ -254,6 +242,7 @@
       "registration_number": "NCT03973125",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03973125",
       "doi": null,
+      "license": null,
       "display_name": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma",
       "status": null,
       "raw_status": "UNKNOWN",
@@ -281,11 +270,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

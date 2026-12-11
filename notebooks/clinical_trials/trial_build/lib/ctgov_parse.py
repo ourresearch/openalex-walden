@@ -47,13 +47,13 @@ PROJECTION = {
         "sponsorCollaboratorsModule": {"leadSponsor": {"name": True, "class": True},
                                        "collaborators": {"name": True, "class": True}},
         "designModule": {"studyType": True, "phases": True,
-                         "designInfo": {"allocation": True, "interventionModel": True, "primaryPurpose": True,
-                                        "maskingInfo": {"masking": True}, "observationalModel": True,
-                                        "timePerspective": True},  # never the model or masking descriptions (prose)
+                         # allocation (study_designs) and masking only: the other design words are no field
+                         # (contract v2: no word lists), and the descriptions are prose
+                         "designInfo": {"allocation": True, "maskingInfo": {"masking": True}},
                          "enrollmentInfo": {"count": True, "type": True}},
         "conditionsModule": {"conditions": True},
         "armsInterventionsModule": {"interventions": {"type": True, "name": True, "otherNames": True},
-                                    "armGroups": {"label": True, "type": True, "interventionNames": True}},
+                                    "armGroups": {"label": True, "interventionNames": True}},
         "outcomesModule": {k: {"measure": True, "timeFrame": True}
                            for k in ("primaryOutcomes", "secondaryOutcomes", "otherOutcomes")},
         "eligibilityModule": {"sex": True, "minimumAge": True, "maximumAge": True, "healthyVolunteers": True,

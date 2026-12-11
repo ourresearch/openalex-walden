@@ -13,11 +13,7 @@
     "nct": "NCT00361036"
   },
   "secondary_ids": [
-    {
-      "id": "G060030",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "G060030"
   ],
   "primary_registration": {
     "id": "nct:NCT00361036",
@@ -40,6 +36,7 @@
     "registration_number": "NCT00361036",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00361036",
     "doi": null,
+    "license": null,
     "display_name": "Comparison Study in the Treatment of Uterine Fibroids Uterine Fibroid Embolization Using BeadBlock™ Embolic Agent",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -73,19 +70,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-1",
-      "display_name": "Phase 1"
-    }
+    1
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "triple",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 3,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -143,11 +130,12 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": null,
-    "raw_institution_name": "Worthington-Kirsch, Robert L., M.D."
-  },
-  "collaborators": [
+  "sponsors": [
+    {
+      "institution": null,
+      "raw_institution_name": "Worthington-Kirsch, Robert L., M.D.",
+      "is_lead": true
+    },
     {
       "institution": {
         "id": null,
@@ -157,7 +145,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Terumo Medical Corporation"
+      "raw_institution_name": "Terumo Medical Corporation",
+      "is_lead": false
     },
     {
       "institution": {
@@ -168,7 +157,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Biocompatibles UK Ltd"
+      "raw_institution_name": "Biocompatibles UK Ltd",
+      "is_lead": false
     }
   ],
   "sites_count": 2,
@@ -255,14 +245,12 @@
   "arms": [
     {
       "label": "1",
-      "type": "experimental",
       "intervention_names": [
         "Uterine fibroid embolization BeadBlock™"
       ]
     },
     {
       "label": "2",
-      "type": "active-comparator",
       "intervention_names": [
         "Uterine fibroid embolization Embosphere®"
       ]
@@ -350,6 +338,7 @@
       "registration_number": "NCT00361036",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00361036",
       "doi": null,
+      "license": null,
       "display_name": "Comparison Study in the Treatment of Uterine Fibroids Uterine Fibroid Embolization Using BeadBlock™ Embolic Agent",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -380,11 +369,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

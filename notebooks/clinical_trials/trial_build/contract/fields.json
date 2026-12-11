@@ -1,8 +1,8 @@
 {
  "entity": "clinical-trials",
- "contract_version": "v1",
+ "contract_version": "v2",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-11T12:20 CT",
+ "generated": "2026-12-11T15:54 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -220,57 +220,31 @@
   },
   {
    "path": "secondary_ids",
-   "type": "list<object>",
+   "type": "list<string>",
    "nullable": false,
    "class": "fact",
-   "filter": false,
+   "filter": true,
    "sort": false,
    "group_by": false,
-   "search": false,
+   "search": true,
    "fills": "day-one",
    "twin": null,
-   "note": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first, then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids (Dimensions added the same in 2023, typed in 2024)",
+   "note": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids; filter and search secondary_ids",
    "order": "the sponsor's protocol number, then the registry's order",
    "ctgov_path": "identificationModule.orgStudyIdInfo.id, identificationModule.secondaryIdInfos[] (id, type, domain)"
   },
   {
-   "path": "secondary_ids[].id",
+   "path": "secondary_ids[]",
    "type": "string",
    "nullable": false,
    "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "as printed; filter secondary_ids.id"
-  },
-  {
-   "path": "secondary_ids[].type",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "sponsor-protocol, grant, registry or other"
-  },
-  {
-   "path": "secondary_ids[].domain",
-   "type": "string",
-   "nullable": true,
-   "class": "label",
    "filter": false,
    "sort": false,
    "group_by": false,
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "who issued it, as printed (a funder, a registry, a company)"
+   "note": ""
   },
   {
    "path": "primary_registration",
@@ -339,6 +313,19 @@
   },
   {
    "path": "primary_registration.doi",
+   "type": "string",
+   "nullable": true,
+   "class": "fact",
+   "filter": false,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": ""
+  },
+  {
+   "path": "primary_registration.license",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -919,69 +906,42 @@
   },
   {
    "path": "phases",
-   "type": "list<object>",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "/trial-phases",
-   "order": "ascending phase",
-   "ctgov_path": "designModule.phases"
-  },
-  {
-   "path": "phases[].id",
-   "type": "string",
+   "type": "list<integer>",
    "nullable": false,
    "class": "fact",
    "filter": true,
    "sort": false,
    "group_by": true,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": "numbers 0-4, ascending; 0 = Phase 0 (ClinicalTrials.gov's Early Phase 1); a combined phase lists both ([1, 2]); sub-phases (2a, 2b) count as their phase; empty = no phase (Not applicable) or not stated; filter phases:3",
+   "order": "ascending phase",
+   "ctgov_path": "designModule.phases"
+  },
+  {
+   "path": "phases[]",
+   "type": "integer",
+   "nullable": false,
+   "class": "fact",
+   "filter": false,
+   "sort": false,
+   "group_by": false,
    "search": false,
    "fills": "day-one",
    "twin": null,
    "note": "",
    "enum": [
-    "https://openalex.org/trial-phases/early-phase-1",
-    "https://openalex.org/trial-phases/phase-1",
-    "https://openalex.org/trial-phases/phase-2",
-    "https://openalex.org/trial-phases/phase-3",
-    "https://openalex.org/trial-phases/phase-4"
+    0,
+    1,
+    2,
+    3,
+    4
    ]
   },
   {
-   "path": "phases[].display_name",
-   "type": "string",
-   "nullable": false,
-   "class": "label",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "design_details",
-   "type": "object",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "ClinicalTrials.gov's design details as plain words (one registry's fields, so not vocabularies); null when the registry gives none",
-   "ctgov_path": "designModule.designInfo (allocation, interventionModel, primaryPurpose, maskingInfo.masking, observationalModel, timePerspective)"
-  },
-  {
-   "path": "design_details.allocation",
-   "type": "string",
+   "path": "masking",
+   "type": "integer",
    "nullable": true,
    "class": "fact",
    "filter": true,
@@ -990,72 +950,15 @@
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "randomized or non-randomized; null for a single arm"
-  },
-  {
-   "path": "design_details.intervention_model",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "parallel, crossover, single-group, factorial, sequential"
-  },
-  {
-   "path": "design_details.primary_purpose",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "treatment, prevention, diagnostic, supportive-care, screening, health-services-research, basic-science, device-feasibility, ect, other"
-  },
-  {
-   "path": "design_details.masking",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "open-label, single, double, triple, quadruple (blinding); never 'none', which API filters reserve for null"
-  },
-  {
-   "path": "design_details.observational_model",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "cohort, case-control, case-only, case-crossover, ecologic-or-community, family-based, defined-population, natural-history, other"
-  },
-  {
-   "path": "design_details.time_perspective",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "prospective, retrospective, cross-sectional, other"
+   "note": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say",
+   "enum": [
+    0,
+    1,
+    2,
+    3,
+    4
+   ],
+   "ctgov_path": "designModule.designInfo.maskingInfo.masking (NONE 0 ... QUADRUPLE 4)"
   },
   {
    "path": "status",
@@ -1828,9 +1731,9 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor",
-   "type": "object",
-   "nullable": true,
+   "path": "sponsors",
+   "type": "list<object>",
+   "nullable": false,
    "class": "fact",
    "filter": false,
    "sort": false,
@@ -1838,11 +1741,12 @@
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "null when the registry withholds it",
-   "ctgov_path": "sponsorCollaboratorsModule.leadSponsor (name, class)"
+   "note": "the lead sponsor first, then the collaborators, as the registry lists them; filter sponsors.institution.id, and lead_sponsor.* for the lead alone",
+   "order": "the lead sponsor first, then as the registry lists them",
+   "ctgov_path": "sponsorCollaboratorsModule.leadSponsor (is_lead true), then .collaborators (name, class)"
   },
   {
-   "path": "lead_sponsor.institution",
+   "path": "sponsors[].institution",
    "type": "object",
    "nullable": true,
    "class": "fact",
@@ -1851,11 +1755,11 @@
    "group_by": false,
    "search": false,
    "fills": "day-one",
-   "twin": "works.primary_location.source (assigned or raw)",
+   "twin": "works.authorships[].institutions (assigned or raw)",
    "note": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
   },
   {
-   "path": "lead_sponsor.institution.id",
+   "path": "sponsors[].institution.id",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -1868,7 +1772,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.display_name",
+   "path": "sponsors[].institution.display_name",
    "type": "string",
    "nullable": true,
    "class": "label",
@@ -1881,7 +1785,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.ror",
+   "path": "sponsors[].institution.ror",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -1894,7 +1798,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.country_code",
+   "path": "sponsors[].institution.country_code",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -1907,7 +1811,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.type",
+   "path": "sponsors[].institution.type",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -1920,7 +1824,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.lineage",
+   "path": "sponsors[].institution.lineage",
    "type": "list<string>",
    "nullable": false,
    "class": "fact",
@@ -1933,7 +1837,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.institution.lineage[]",
+   "path": "sponsors[].institution.lineage[]",
    "type": "string",
    "nullable": true,
    "class": "fact",
@@ -1946,7 +1850,7 @@
    "note": ""
   },
   {
-   "path": "lead_sponsor.raw_institution_name",
+   "path": "sponsors[].raw_institution_name",
    "type": "string",
    "nullable": false,
    "class": "label",
@@ -1960,137 +1864,17 @@
    "text_call": "name"
   },
   {
-   "path": "collaborators",
-   "type": "list<object>",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "",
-   "order": "as the registry lists them",
-   "ctgov_path": "sponsorCollaboratorsModule.collaborators"
-  },
-  {
-   "path": "collaborators[].institution",
-   "type": "object",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.id",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.display_name",
-   "type": "string",
-   "nullable": true,
-   "class": "label",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.ror",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.country_code",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.type",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.lineage",
-   "type": "list<string>",
+   "path": "sponsors[].is_lead",
+   "type": "boolean",
    "nullable": false,
    "class": "fact",
    "filter": true,
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].institution.lineage[]",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "collaborators[].raw_institution_name",
-   "type": "string",
-   "nullable": false,
-   "class": "label",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": true,
    "fills": "day-one",
-   "twin": null,
-   "note": "searchable",
-   "text_call": "name"
+   "twin": "works.authorships[].is_corresponding",
+   "note": "true for the one lead sponsor (ClinicalTrials.gov's leadSponsor)"
   },
   {
    "path": "sites_count",
@@ -2380,38 +2164,6 @@
    "fills": "matching",
    "twin": null,
    "note": ""
-  },
-  {
-   "path": "institutions[].roles",
-   "type": "list<string>",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": "lead-sponsor, collaborator, site, investigator"
-  },
-  {
-   "path": "institutions[].roles[]",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "matching",
-   "twin": null,
-   "note": "",
-   "enum": [
-    "lead-sponsor",
-    "collaborator",
-    "investigator",
-    "site"
-   ]
   },
   {
    "path": "countries",
@@ -2715,27 +2467,6 @@
    "text_call": "short name"
   },
   {
-   "path": "arms[].type",
-   "type": "string",
-   "nullable": true,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": true,
-   "search": false,
-   "fills": "day-one",
-   "twin": null,
-   "note": "plain string: experimental, active-comparator, placebo-comparator, sham-comparator, no-intervention, other",
-   "enum": [
-    "experimental",
-    "active-comparator",
-    "placebo-comparator",
-    "sham-comparator",
-    "no-intervention",
-    "other"
-   ]
-  },
-  {
    "path": "arms[].intervention_names",
    "type": "list<string>",
    "nullable": false,
@@ -2996,7 +2727,7 @@
    "search": false,
    "fills": "day-one",
    "twin": null,
-   "note": "under 18 can join; null when a stated age bound doesn't parse"
+   "note": "under 18 can join; null when a stated age bound doesn't parse. Booleans, not named groups: the EU register and ISRCTN state ages only as groups"
   },
   {
    "path": "eligibility.accepts_adults",
@@ -3662,6 +3393,19 @@
    "filter": true,
    "sort": false,
    "group_by": false,
+   "search": false,
+   "fills": "day-one",
+   "twin": null,
+   "note": ""
+  },
+  {
+   "path": "registrations[].license",
+   "type": "string",
+   "nullable": true,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": true,
    "search": false,
    "fills": "day-one",
    "twin": null,
@@ -4454,46 +4198,6 @@
    "note": ""
   },
   {
-   "path": "registration_works_count",
-   "type": "integer",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "links",
-   "twin": null,
-   "note": ""
-  },
-  {
-   "path": "registration_works",
-   "type": "list<string>",
-   "nullable": false,
-   "class": "fact",
-   "filter": true,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "links",
-   "twin": null,
-   "note": "",
-   "order": "by id"
-  },
-  {
-   "path": "registration_works[]",
-   "type": "string",
-   "nullable": false,
-   "class": "fact",
-   "filter": false,
-   "sort": false,
-   "group_by": false,
-   "search": false,
-   "fills": "links",
-   "twin": null,
-   "note": ""
-  },
-  {
    "path": "referenced_works_count",
    "type": "integer",
    "nullable": false,
@@ -4547,6 +4251,58 @@
    "twin": "works.counts_by_year",
    "note": "by year of the linked work",
    "order": "year, newest first (as works)"
+  },
+  {
+   "path": "has_content",
+   "type": "object",
+   "nullable": true,
+   "class": "fact",
+   "filter": false,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "later",
+   "twin": "works.has_content",
+   "note": "the registry record's full text, kept as a separate document under its registration's licence (SCHEMA § 7)"
+  },
+  {
+   "path": "has_content.markdown",
+   "type": "boolean",
+   "nullable": true,
+   "class": "fact",
+   "filter": true,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "later",
+   "twin": "works.has_content.pdf",
+   "note": "filter has_content.markdown:true"
+  },
+  {
+   "path": "content_urls",
+   "type": "string",
+   "nullable": true,
+   "class": "fact",
+   "filter": false,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "later",
+   "twin": "works.content_urls",
+   "note": "null until the document exists"
+  },
+  {
+   "path": "content_urls.markdown",
+   "type": "string",
+   "nullable": true,
+   "class": "fact",
+   "filter": false,
+   "sort": false,
+   "group_by": false,
+   "search": false,
+   "fills": "later",
+   "twin": "works.content_urls.pdf",
+   "note": "https://content.openalex.org/clinical-trials/{R id}.md: the primary registration's full record as Markdown, its licence that registration's `license`"
   },
   {
    "path": "counts_by_year[].year",
@@ -4652,6 +4408,12 @@
    "fills": "day-one"
   },
   {
+   "name": "lead_sponsor.id, lead_sponsor.type",
+   "kind": "filter, group_by",
+   "means": "the institution id or institution type of the sponsor with is_lead true (industry-led trials: lead_sponsor.type:company); no lead_sponsor field, as works have no first-author field",
+   "fills": "day-one"
+  },
+  {
    "name": "author.id",
    "kind": "filter",
    "means": "alias of investigators.author.id (as works)",
@@ -4711,7 +4473,6 @@
    "enum": [
     "results",
     "protocol",
-    "registration",
     "citation"
    ]
   },
@@ -4740,6 +4501,7 @@
   "resultsSection"
  ],
  "never_observed": [
+  "content_urls.markdown",
   "investigators[].author.observed_orcids[]",
   "primary_registration.source.host_organization_lineage[]",
   "primary_registration.source.host_organization_lineage_names[]",
@@ -4752,7 +4514,6 @@
   "sites[].institution.lineage[]"
  ],
  "label_fields_without_text_call": [
-  "secondary_ids[].domain",
   "conditions_mesh[].descriptor_name"
  ]
 }

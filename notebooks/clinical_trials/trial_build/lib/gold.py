@@ -71,7 +71,7 @@ def _rerender(files, parsers):
                                        for x in auth_rows}}
                 lk = js(r.links)
                 if lk is not None:
-                    for k in ("results_works", "protocol_works", "registration_works", "referenced_works"):
+                    for k in ("results_works", "protocol_works", "referenced_works"):
                         m[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
                     m["cited_by_count"] = lk.get("cited_by_count") or 0
                     m["counts_by_year"] = lk.get("counts_by_year") or []
@@ -268,13 +268,12 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
 
 
 def vocab(spark, S):
-    """`trial_vocab`: every value of the trials' vocabularies (/trial-phases, /trial-statuses, /intervention-types,
-    and the values trials use of /study-designs and /contributor-roles) with how many trials carry it."""
+    """`trial_vocab`: every value of the trials' vocabularies (/trial-statuses, /intervention-types, and the values
+    trials use of /study-designs and /contributor-roles) with how many trials carry it. Phases are numbers (contract v2)."""
     spark.sql(f"""CREATE OR REPLACE TABLE {S}trial_vocab
       COMMENT 'Vocabulary values used by clinical trials, with trial counts (oxjob #3257).' AS
       WITH v AS (
-        SELECT 'trial-phases' vocabulary, id trial_id, p.id value_id, p.display_name FROM {S}clinical_trials LATERAL VIEW explode(phases) x AS p
-        UNION ALL SELECT 'trial-statuses', id, status.id, status.display_name FROM {S}clinical_trials WHERE status IS NOT NULL
+        SELECT 'trial-statuses' vocabulary, id trial_id, status.id value_id, status.display_name FROM {S}clinical_trials WHERE status IS NOT NULL
         UNION ALL SELECT 'trial-statuses', id, last_known_status.id, last_known_status.display_name FROM {S}clinical_trials WHERE last_known_status IS NOT NULL
         UNION ALL SELECT 'intervention-types', id, i.type.id, i.type.display_name FROM {S}clinical_trials LATERAL VIEW explode(interventions) x AS i WHERE i.type IS NOT NULL
         UNION ALL SELECT 'study-designs', id, d.id, d.display_name FROM {S}clinical_trials LATERAL VIEW explode(study_designs) x AS d

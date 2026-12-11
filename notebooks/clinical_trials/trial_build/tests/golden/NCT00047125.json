@@ -13,36 +13,12 @@
     "nct": "NCT00047125"
   },
   "secondary_ids": [
-    {
-      "id": "EORTC-24001-22005",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "EORTC-24001",
-      "type": "other",
-      "domain": null
-    },
-    {
-      "id": "EORTC-22005",
-      "type": "other",
-      "domain": null
-    },
-    {
-      "id": "DAHANCA-EORTC-24001",
-      "type": "other",
-      "domain": null
-    },
-    {
-      "id": "CAN-NCIC-EORTC-24001",
-      "type": "other",
-      "domain": null
-    },
-    {
-      "id": "RTOG-EORTC-24001",
-      "type": "other",
-      "domain": null
-    }
+    "EORTC-24001-22005",
+    "EORTC-24001",
+    "EORTC-22005",
+    "DAHANCA-EORTC-24001",
+    "CAN-NCIC-EORTC-24001",
+    "RTOG-EORTC-24001"
   ],
   "primary_registration": {
     "id": "nct:NCT00047125",
@@ -65,6 +41,7 @@
     "registration_number": "NCT00047125",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00047125",
     "doi": null,
+    "license": null,
     "display_name": "Radiation Therapy in Treating Patients With Metastases to the Lymph Nodes in the Neck From an Unknown Primary Tumor",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -98,19 +75,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -280,18 +247,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "European Organisation for Research and Treatment of Cancer - EORTC",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "European Organisation for Research and Treatment of Cancer - EORTC",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "European Organisation for Research and Treatment of Cancer - EORTC",
+      "is_lead": true
     },
-    "raw_institution_name": "European Organisation for Research and Treatment of Cancer - EORTC"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -301,7 +269,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Radiation Therapy Oncology Group"
+      "raw_institution_name": "Radiation Therapy Oncology Group",
+      "is_lead": false
     },
     {
       "institution": {
@@ -312,7 +281,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "NCIC Clinical Trials Group"
+      "raw_institution_name": "NCIC Clinical Trials Group",
+      "is_lead": false
     },
     {
       "institution": {
@@ -323,7 +293,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Danish Head and Neck Cancer Group"
+      "raw_institution_name": "Danish Head and Neck Cancer Group",
+      "is_lead": false
     }
   ],
   "sites_count": 262,
@@ -3771,14 +3742,12 @@
   "arms": [
     {
       "label": "Selective irradiation",
-      "type": "experimental",
       "intervention_names": [
         "radiation therapy"
       ]
     },
     {
       "label": "Extensive irradiation + ipsilaterals levels",
-      "type": "active-comparator",
       "intervention_names": [
         "radiation therapy"
       ]
@@ -3850,6 +3819,7 @@
       "registration_number": "NCT00047125",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00047125",
       "doi": null,
+      "license": null,
       "display_name": "Radiation Therapy in Treating Patients With Metastases to the Lymph Nodes in the Neck From an Unknown Primary Tumor",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -3880,11 +3850,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

@@ -13,16 +13,8 @@
     "nct": "NCT01007071"
   },
   "secondary_ids": [
-    {
-      "id": "SU-10022009-4140",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "IRB eprotocol # 15129",
-      "type": "other",
-      "domain": null
-    }
+    "SU-10022009-4140",
+    "IRB eprotocol # 15129"
   ],
   "primary_registration": {
     "id": "nct:NCT01007071",
@@ -45,6 +37,7 @@
     "registration_number": "NCT01007071",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01007071",
     "doi": null,
+    "license": null,
     "display_name": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults With Growth Hormone Deficiency",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -78,19 +71,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "double",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 2,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -176,18 +159,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Stanford University",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Stanford University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Stanford University",
+      "is_lead": true
     },
-    "raw_institution_name": "Stanford University"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -197,7 +181,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Genentech, Inc."
+      "raw_institution_name": "Genentech, Inc.",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -257,14 +242,12 @@
   "arms": [
     {
       "label": "Growth hormone",
-      "type": "experimental",
       "intervention_names": [
         "Human Growth Hormone (1-134)"
       ]
     },
     {
       "label": "Placebo",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Placebo"
       ]
@@ -348,6 +331,7 @@
       "registration_number": "NCT01007071",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01007071",
       "doi": null,
+      "license": null,
       "display_name": "Effects of Growth Hormone on Cognition and Cerebral Metabolism in Adults With Growth Hormone Deficiency",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -378,11 +362,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

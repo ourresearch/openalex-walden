@@ -13,11 +13,7 @@
     "nct": "NCT07095725"
   },
   "secondary_ids": [
-    {
-      "id": "P.T.REC\\012\\005884",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "P.T.REC\\012\\005884"
   ],
   "primary_registration": {
     "id": "nct:NCT07095725",
@@ -40,6 +36,7 @@
     "registration_number": "NCT07095725",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT07095725",
     "doi": null,
+    "license": null,
     "display_name": "Effect of Primary Dysmenorrhea on Muscle Activity in Young Adult Females",
     "status": {
       "id": "https://openalex.org/trial-statuses/recruiting",
@@ -69,14 +66,7 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": null,
-    "intervention_model": null,
-    "primary_purpose": null,
-    "masking": null,
-    "observational_model": "case-control",
-    "time_perspective": "cross-sectional"
-  },
+  "masking": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -218,18 +208,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Cairo University",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Cairo University"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cairo University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cairo University",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -269,21 +261,18 @@
   "arms": [
     {
       "label": "Group A: Mild dysmenorrhea",
-      "type": null,
       "intervention_names": [
         "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
       ]
     },
     {
       "label": "Group B: Moderate dysmenorrhea",
-      "type": null,
       "intervention_names": [
         "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
       ]
     },
     {
       "label": "Group C: Severe dysmenorhhea",
-      "type": null,
       "intervention_names": [
         "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
       ]
@@ -344,6 +333,7 @@
       "registration_number": "NCT07095725",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT07095725",
       "doi": null,
+      "license": null,
       "display_name": "Effect of Primary Dysmenorrhea on Muscle Activity in Young Adult Females",
       "status": {
         "id": "https://openalex.org/trial-statuses/recruiting",
@@ -374,11 +364,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

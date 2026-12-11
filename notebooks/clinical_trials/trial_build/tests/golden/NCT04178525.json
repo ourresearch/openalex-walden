@@ -13,11 +13,7 @@
     "nct": "NCT04178525"
   },
   "secondary_ids": [
-    {
-      "id": "CHITO-01",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "CHITO-01"
   ],
   "primary_registration": {
     "id": "nct:NCT04178525",
@@ -40,6 +36,7 @@
     "registration_number": "NCT04178525",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT04178525",
     "doi": null,
+    "license": null,
     "display_name": "Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
     "status": {
       "id": "https://openalex.org/trial-statuses/terminated",
@@ -73,14 +70,7 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "double",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 2,
   "status": {
     "id": "https://openalex.org/trial-statuses/terminated",
     "display_name": "Terminated"
@@ -138,18 +128,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Primex ehf",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Primex ehf",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Primex ehf",
+      "is_lead": true
     },
-    "raw_institution_name": "Primex ehf"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -159,7 +150,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Vizera d.o.o."
+      "raw_institution_name": "Vizera d.o.o.",
+      "is_lead": false
     },
     {
       "institution": {
@@ -170,7 +162,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "University of Ljubljana"
+      "raw_institution_name": "University of Ljubljana",
+      "is_lead": false
     }
   ],
   "sites_count": 5,
@@ -281,14 +274,12 @@
   "arms": [
     {
       "label": "Arm A (Experimental group",
-      "type": "experimental",
       "intervention_names": [
         "ChitoCare gel"
       ]
     },
     {
       "label": "Arm B (Control group)",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Placebo gel"
       ]
@@ -390,6 +381,7 @@
       "registration_number": "NCT04178525",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT04178525",
       "doi": null,
+      "license": null,
       "display_name": "Clinical Trial Evaluating the Safety and Efficacy of the Use of Chitosan Gel in Patients With Chronic Wounds",
       "status": {
         "id": "https://openalex.org/trial-statuses/terminated",
@@ -420,11 +412,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

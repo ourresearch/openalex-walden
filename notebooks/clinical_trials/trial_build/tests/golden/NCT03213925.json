@@ -13,11 +13,7 @@
     "nct": "NCT03213925"
   },
   "secondary_ids": [
-    {
-      "id": "RT alone",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "RT alone"
   ],
   "primary_registration": {
     "id": "nct:NCT03213925",
@@ -40,6 +36,7 @@
     "registration_number": "NCT03213925",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03213925",
     "doi": null,
+    "license": null,
     "display_name": "Neoadjuvant Chemotherapy Followed by Radiotherapy Alone in Patients With Breast Cancer",
     "status": null,
     "raw_status": "UNKNOWN",
@@ -66,19 +63,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    2
   ],
-  "design_details": {
-    "allocation": "non-randomized",
-    "intervention_model": "single-group",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -104,18 +91,20 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Instituto do Cancer do Estado de São Paulo",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Instituto do Cancer do Estado de São Paulo"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Instituto do Cancer do Estado de São Paulo",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Instituto do Cancer do Estado de São Paulo",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -164,7 +153,6 @@
   "arms": [
     {
       "label": "RT",
-      "type": "experimental",
       "intervention_names": [
         "Radiation therapy"
       ]
@@ -236,6 +224,7 @@
       "registration_number": "NCT03213925",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03213925",
       "doi": null,
+      "license": null,
       "display_name": "Neoadjuvant Chemotherapy Followed by Radiotherapy Alone in Patients With Breast Cancer",
       "status": null,
       "raw_status": "UNKNOWN",
@@ -263,11 +252,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

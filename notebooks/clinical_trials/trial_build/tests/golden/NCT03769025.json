@@ -13,16 +13,8 @@
     "nct": "NCT03769025"
   },
   "secondary_ids": [
-    {
-      "id": "RODS",
-      "type": "sponsor-protocol",
-      "domain": null
-    },
-    {
-      "id": "5U34DA045177-03",
-      "type": "grant",
-      "domain": null
-    }
+    "RODS",
+    "5U34DA045177-03"
   ],
   "primary_registration": {
     "id": "nct:NCT03769025",
@@ -45,6 +37,7 @@
     "registration_number": "NCT03769025",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03769025",
     "doi": null,
+    "license": null,
     "display_name": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -78,23 +71,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-1",
-      "display_name": "Phase 1"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    1,
+    2
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -180,18 +160,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University of Pennsylvania",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Pennsylvania",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Pennsylvania",
+      "is_lead": true
     },
-    "raw_institution_name": "University of Pennsylvania"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -201,7 +182,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Institute on Drug Abuse (NIDA)"
+      "raw_institution_name": "National Institute on Drug Abuse (NIDA)",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -261,14 +243,12 @@
   "arms": [
     {
       "label": "Remote Observed Dosing",
-      "type": "experimental",
       "intervention_names": [
         "Suboxone Remote Observed Dosing"
       ]
     },
     {
       "label": "Attention Control",
-      "type": "active-comparator",
       "intervention_names": [
         "Suboxone Attention Control"
       ]
@@ -338,6 +318,7 @@
       "registration_number": "NCT03769025",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03769025",
       "doi": null,
+      "license": null,
       "display_name": "Remote Observed Dosing of Suboxone to Improve Clinical Practice",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -368,11 +349,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

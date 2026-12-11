@@ -13,11 +13,7 @@
     "nct": "NCT02989168"
   },
   "secondary_ids": [
-    {
-      "id": "GBT440-026",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "GBT440-026"
   ],
   "primary_registration": {
     "id": "nct:NCT02989168",
@@ -40,6 +36,7 @@
     "registration_number": "NCT02989168",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02989168",
     "doi": null,
+    "license": null,
     "display_name": "Study to Evaluate the Effect of GBT440 Administered to Subjects With IPF on Supplemental Oxygen at Rest",
     "status": {
       "id": "https://openalex.org/trial-statuses/terminated",
@@ -69,19 +66,9 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    2
   ],
-  "design_details": {
-    "allocation": "non-randomized",
-    "intervention_model": "sequential",
-    "primary_purpose": "supportive-care",
-    "masking": "open-label",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 0,
   "status": {
     "id": "https://openalex.org/trial-statuses/terminated",
     "display_name": "Terminated"
@@ -110,18 +97,20 @@
   "enrollment_is_estimated": false,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Global Blood Therapeutics",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
-    },
-    "raw_institution_name": "Global Blood Therapeutics"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Global Blood Therapeutics",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Global Blood Therapeutics",
+      "is_lead": true
+    }
+  ],
   "sites_count": 9,
   "sites": [
     {
@@ -219,14 +208,12 @@
   "arms": [
     {
       "label": "GBT440 900 mg Dose",
-      "type": "experimental",
       "intervention_names": [
         "GBT440"
       ]
     },
     {
       "label": "GBT440 1500 mg Dose",
-      "type": "experimental",
       "intervention_names": [
         "GBT440"
       ]
@@ -334,6 +321,7 @@
       "registration_number": "NCT02989168",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02989168",
       "doi": null,
+      "license": null,
       "display_name": "Study to Evaluate the Effect of GBT440 Administered to Subjects With IPF on Supplemental Oxygen at Rest",
       "status": {
         "id": "https://openalex.org/trial-statuses/terminated",
@@ -364,11 +352,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

@@ -13,11 +13,7 @@
     "nct": "NCT07175025"
   },
   "secondary_ids": [
-    {
-      "id": "K23HD115845",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "K23HD115845"
   ],
   "primary_registration": {
     "id": "nct:NCT07175025",
@@ -40,6 +36,7 @@
     "registration_number": "NCT07175025",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
     "doi": null,
+    "license": null,
     "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
     "status": {
       "id": "https://openalex.org/trial-statuses/recruiting",
@@ -73,14 +70,7 @@
     }
   ],
   "phases": [],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "double",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 2,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -138,18 +128,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Indiana University",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Indiana University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Indiana University",
+      "is_lead": true
     },
-    "raw_institution_name": "Indiana University"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -159,7 +150,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)"
+      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -217,14 +209,12 @@
   "arms": [
     {
       "label": "Treatment Group",
-      "type": "experimental",
       "intervention_names": [
         "Narrative Exposure Therapy (NET)"
       ]
     },
     {
       "label": "Usual Care Group",
-      "type": "no-intervention",
       "intervention_names": []
     }
   ],
@@ -348,6 +338,7 @@
       "registration_number": "NCT07175025",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
       "doi": null,
+      "license": null,
       "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
       "status": {
         "id": "https://openalex.org/trial-statuses/recruiting",
@@ -378,11 +369,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

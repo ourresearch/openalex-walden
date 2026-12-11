@@ -13,11 +13,7 @@
     "nct": "NCT02686697"
   },
   "secondary_ids": [
-    {
-      "id": "GCO 14-1119",
-      "type": "sponsor-protocol",
-      "domain": null
-    }
+    "GCO 14-1119"
   ],
   "primary_registration": {
     "id": "nct:NCT02686697",
@@ -40,6 +36,7 @@
     "registration_number": "NCT02686697",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02686697",
     "doi": null,
+    "license": null,
     "display_name": "Carnosine and Cognitive Training in Schizophrenia",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -73,23 +70,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    2,
+    3
   ],
-  "design_details": {
-    "allocation": "randomized",
-    "intervention_model": "parallel",
-    "primary_purpose": "treatment",
-    "masking": "quadruple",
-    "observational_model": null,
-    "time_perspective": null
-  },
+  "masking": 4,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -147,18 +131,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Abraham Reichenberg",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Abraham Reichenberg",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Abraham Reichenberg",
+      "is_lead": true
     },
-    "raw_institution_name": "Abraham Reichenberg"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -168,7 +153,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Stanley Medical Research Institute"
+      "raw_institution_name": "Stanley Medical Research Institute",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -243,7 +229,6 @@
   "arms": [
     {
       "label": "L-Carnosine",
-      "type": "experimental",
       "intervention_names": [
         "L-Carnosine",
         "Cognitive Training"
@@ -251,7 +236,6 @@
     },
     {
       "label": "Placebo",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Placebo",
         "Cognitive Training"
@@ -351,6 +335,7 @@
       "registration_number": "NCT02686697",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02686697",
       "doi": null,
+      "license": null,
       "display_name": "Carnosine and Cognitive Training in Schizophrenia",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -381,11 +366,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

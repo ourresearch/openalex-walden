@@ -67,8 +67,8 @@ def isrctn_side(raw):
             ncts.add(v)
     return {"number": r["registration_number"], "ncts": sorted(ncts),
             "title": r["primary_registration"]["display_name"], "sci": r["scientific_title"], "acronym": r["acronym"],
-            "sponsor": (r["lead_sponsor"] or {}).get("raw_institution_name"),
-            "collabs": [c["raw_institution_name"] for c in r["collaborators"]]}
+            "sponsor": next((s["raw_institution_name"] for s in r["sponsors"] if s["is_lead"]), None),
+            "collabs": [s["raw_institution_name"] for s in r["sponsors"] if not s["is_lead"]]}
 
 
 def nct_side(raw_text):
