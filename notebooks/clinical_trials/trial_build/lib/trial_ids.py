@@ -204,23 +204,21 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     settle_keys()
 
     def apply_splits():
-        """Finish every split the plan holds and hasn't finished: its new home first (born, or turned back from a
-        redirect, ACTIVE if the registration is live, else GONE), then the key, in one statement that records where it
-        came from. Re-runnable at any point; the next run finishes a split a crash interrupted, before reading verdicts."""
+        """Finish every split the plan holds and hasn't finished: its new home first (the ID born from the registration,
+        made or set ACTIVE if the registration is live, else GONE, never left redirecting), then the key, in one
+        statement that records where it came from. Re-runnable at any point; the next run finishes a split a crash interrupted, before reading verdicts."""
         pend = f"""(SELECT p.*, c.registry IS NOT NULL live FROM {S}trial_splits p LEFT JOIN {CAND} c
           ON c.registry = p.registry AND c.registration_number = p.registration_number WHERE NOT p.done)"""
         why = "concat('split from ', n.from_id, ': the pair review found a different trial')"
-        spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT DISTINCT registration_id, from_id, live FROM {pend}
-            WHERE existing IS NULL) n ON e.birth_key = n.registration_id
+        state = "CASE WHEN n.live THEN 'ACTIVE' ELSE 'GONE' END"
+        spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT DISTINCT registration_id, from_id, live FROM {pend}) n
+          ON e.birth_key = n.registration_id
           WHEN NOT MATCHED THEN INSERT (birth_key, status, redirect_to, status_reason, created_run, created_at, updated_run, updated_at)
-          VALUES (n.registration_id, CASE WHEN n.live THEN 'ACTIVE' ELSE 'GONE' END, NULL, {why},
-            '{run_id}', current_timestamp(), '{run_id}', current_timestamp())""")
-        spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT DISTINCT existing, from_id, live FROM {pend}
-            WHERE existing IS NOT NULL) n ON e.stable_id = n.existing AND e.status = 'REDIRECTED'
-          WHEN MATCHED THEN UPDATE SET status = CASE WHEN n.live THEN 'ACTIVE' ELSE 'GONE' END, redirect_to = NULL,
-            updated_run = '{run_id}', updated_at = current_timestamp(), status_reason = {why}""")
-        spark.sql(f"""MERGE INTO {S}trial_keys k USING (SELECT p.registry, p.registration_number, p.from_id,
-              coalesce(p.existing, e.stable_id) target FROM {pend} p LEFT JOIN {S}trial_entities e ON e.birth_key = p.registration_id) t
+          VALUES (n.registration_id, {state}, NULL, {why}, '{run_id}', current_timestamp(), '{run_id}', current_timestamp())
+          WHEN MATCHED AND (e.status = 'REDIRECTED' OR e.status <> {state}) THEN UPDATE SET status = {state},
+            redirect_to = NULL, updated_run = '{run_id}', updated_at = current_timestamp(), status_reason = {why}""")
+        spark.sql(f"""MERGE INTO {S}trial_keys k USING (SELECT p.registry, p.registration_number, p.from_id, e.stable_id target
+              FROM {pend} p JOIN {S}trial_entities e ON e.birth_key = p.registration_id) t
           ON k.registry = t.registry AND k.registration_number = t.registration_number AND k.stable_id = t.from_id
           WHEN MATCHED THEN UPDATE SET stable_id = t.target, origin_id = t.target, role = 'FOUNDING', split_from = t.from_id,
             attached_run = '{run_id}', attached_at = current_timestamp()""")
