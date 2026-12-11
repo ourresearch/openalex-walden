@@ -40,6 +40,7 @@ def _rerender(files, parsers):
     ensure = udf_modules.make_ensure()
 
     def run(batches):
+        import copy
         import importlib
         import json as j
         ensure(files)
@@ -76,35 +77,51 @@ def _rerender(files, parsers):
                 if js(r.funders) is not None:
                     m["funders"] = js(r.funders)
                 # a group: the lead's record plus the unions SCHEMA lists from its served members (each member's
-                # silver record, rendered alone); a partner that isn't served adds its number to ids and nothing else
-                lead_ids = (js(r.record) or {}).get("ids") or {}
-                members = [js(x) for x in js(r.member_records, []) if isinstance(x, str)]  # silver records, as JSON text
-                members = [x for x in members if x]
-                grouped = js(r.grouped_ids, {})
-                add = {}
-                for x in members:
-                    for k, v in (x.get("ids") or {}).items():
-                        if k not in ("openalex", "doi") and k not in lead_ids:
-                            add.setdefault(k, v)
-                for k, v in grouped.items():
-                    if k not in lead_ids:
-                        add.setdefault(k, v)
+                # silver record, rendered alone); a partner that isn't a live member adds its number to ids, nothing else
+                lead = js(r.record) or {}
+                lead_ids = lead.get("ids") or {}
+                rows = sorted((x for x in js(r.member_records, []) if x and isinstance(x.get("record"), str)),
+                              key=lambda x: x["registration_id"])  # a fixed order, so a rebuild changes nothing
+                members = [(js(x["record"]), x) for x in rows]
+                members = [(rec_, x) for rec_, x in members if rec_]
+                member_ids = {}
+                for rec_, _ in members:
+                    for k, v in (rec_.get("ids") or {}).items():
+                        if v and k not in ("openalex", "doi") and not lead_ids.get(k):
+                            member_ids.setdefault(k, v)
+                partner_ids = {k: v for k, v in js(r.grouped_ids, {}).items()
+                               if v and not lead_ids.get(k) and k not in member_ids}
                 if members:
-                    m["extra_registrations"] = [x["primary_registration"] for x in members]
-                    m["extra_countries"] = sorted({c for x in members for c in x.get("countries") or []})
-                    lead = js(r.record) or {}
+                    m["extra_registrations"] = [rec_["primary_registration"] for rec_, _ in members]
+                    m["extra_countries"] = sorted({c for rec_, _ in members for c in rec_.get("countries") or []})
                     seen = {norm(lead.get("display_name")), norm(lead.get("scientific_title"))}
-                    m["alternate_titles"] = []
-                    for x in members:
-                        t = x.get("scientific_title")
+                    m["alternate_titles"] = []  # members' display names the renderer adds itself
+                    for rec_, _ in members:
+                        t = rec_.get("scientific_title")
                         if t and norm(t) not in seen:
                             seen.add(norm(t))
                             m["alternate_titles"].append(t)
+                    acr = next((rec_.get("acronym") for rec_, _ in members if rec_.get("acronym")), None)
+                    if acr and not lead.get("acronym"):
+                        m["acronym"] = acr
+                    for field in ("awards", "funders"):  # matched per registration (#3260): the lead's, then members' new ones
+                        have = list(m.get(field) or [])
+                        keys = {j.dumps(v, sort_keys=True) for v in have}
+                        for _, x in members:
+                            for v in x.get(field) or []:
+                                if j.dumps(v, sort_keys=True) not in keys:
+                                    keys.add(j.dumps(v, sort_keys=True))
+                                    have.append(v)
+                        if have or field in m:
+                            m[field] = have
+                if member_ids:
+                    m["ids"] = dict(member_ids)
                 mod = mods[r.registry]
-                rec = mod.render(study, dict(m, ids=add) if add else m)
-                if grouped and not members and rec is not None:  # #3255's rule, checked on every such trial
-                    alone = mod.render(study, m)
-                    if {k: v for k, v in rec.items() if k != "ids"} != {k: v for k, v in alone.items() if k != "ids"}:
+                rec = mod.render(study, copy.deepcopy(dict(m, ids={**member_ids, **partner_ids}) if partner_ids else m))
+                if partner_ids and rec is not None:  # #3255's rule, checked on every such trial
+                    alone = mod.render(study, copy.deepcopy(m))
+                    want = dict(alone, ids={**alone["ids"], **partner_ids})
+                    if rec != want or rec["registrations_count"] != 1 + len(members):
                         raise ValueError(f"GROUPED_PARTNER_ADDED_VALUES: {r.registration_id}")
                 out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
             yield pd.DataFrame(out, columns=["id", "created_at", "record"])
@@ -138,7 +155,8 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), every input pinned to the
     #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
     versions = {t: table_version(spark, f"{S}{t}") for t in
-                ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup"] + MATCH_TABLES + LINK_TABLES}
+                ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_partner_ids"]
+                + MATCH_TABLES + LINK_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
     base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.registration_id, r.record, r.study
       FROM {at('trial_members')} m
@@ -150,15 +168,24 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else []) if versions[t] is None]
     if missing:
         raise RuntimeError(f"steps_done names a step whose table is missing: {missing}")
+    if versions["trial_partner_ids"] is None:
+        raise RuntimeError("trial_partner_ids is missing: the ids stage publishes it before gold")
     # every trial is re-rendered by its registry's parser: matches, links and group unions all enter through m
+    member_matches = ", aw.awards, fu.funders" if use_matches else ""
+    member_joins = (f"""LEFT JOIN {at('trial_awards')} aw ON aw.registry = m.registry AND aw.registration_number = m.registration_number
+              LEFT JOIN {at('trial_funders')} fu ON fu.registry = m.registry AND fu.registration_number = m.registration_number"""
+                    if use_matches else "")
     files = silver.parser_bundle(os.path.dirname(os.path.abspath(__file__)), set(parsers.values()))
     none = "CAST(NULL AS STRING)"
     ctes = [f"b AS ({base})",
-            f"""mem AS (SELECT m.stable_id id, to_json(collect_list(r.record)) member_records FROM {at('trial_members')} m
+            f"""mem AS (SELECT m.stable_id id,
+                to_json(collect_list(struct(r.registration_id, r.record{member_matches}))) member_records
+              FROM {at('trial_members')} m
               JOIN {at('registrations')} r ON r.registry = m.registry AND r.registration_number = m.registration_number
+              {member_joins}
               WHERE NOT m.is_primary GROUP BY m.stable_id)""",
-            f"""gid AS (SELECT trial_id id, to_json(map_from_entries(collect_list(struct(registry, number)))) grouped_ids
-              FROM {at('trial_lookup')} WHERE kind = 'grouped' GROUP BY trial_id)"""]
+            f"""gid AS (SELECT stable_id id, to_json(map_from_entries(collect_list(struct(registry, number)))) grouped_ids
+              FROM {at('trial_partner_ids')} GROUP BY stable_id)"""]
     cols = ["b.record", "mem.member_records", "gid.grouped_ids"]
     joins = ["LEFT JOIN mem ON mem.id = b.id", "LEFT JOIN gid ON gid.id = b.id"]
     if use_matches:

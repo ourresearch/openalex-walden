@@ -368,6 +368,24 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       LEFT ANTI JOIN partner_nums g ON g.registry = c.registry AND g.number = c.number""",
             [("LOOKUP_UNIQUE", "SELECT registry, number FROM {t} GROUP BY 1, 2 HAVING count(*) > 1")])
 
+    # partners shown in a trial's ids only: grouped with a live registration of the trial, not live members themselves
+    # (rights not cleared, not yet harvested, or refused a merge); one number per registry (the smallest; conflicts counted)
+    PARTNERS = _mat(spark, S, "partners", f"""SELECT t.stable_id, g.partner_registry registry, g.partner_number number
+      FROM {GP} g JOIN {S}trial_members t ON t.registry = g.registry AND t.registration_number = g.registration_number
+      LEFT ANTI JOIN {S}trial_members x ON x.registry = g.partner_registry AND x.registration_number = g.partner_number""")
+    publish("trial_partner_ids", f"""SELECT stable_id, registry, min(number) number, count(*) candidates FROM {PARTNERS}
+      GROUP BY stable_id, registry""",
+            [("PARTNER_ONE_PER_REGISTRY", "SELECT stable_id, registry FROM {t} GROUP BY 1, 2 HAVING count(*) > 1")])
+    # groups whose pair went away wait for a person (v1 never splits on its own)
+    spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'pending_split', t.registration_id,
+      NULL, t.stable_id, NULL, 'shares a trial with a registration it no longer pairs with'
+      FROM {S}trial_members t
+      JOIN (SELECT stable_id FROM {S}trial_members GROUP BY stable_id HAVING count(*) > 1) multi ON multi.stable_id = t.stable_id
+      LEFT ANTI JOIN (SELECT p.registry, p.registration_number FROM {SP} p
+          JOIN {S}trial_members a ON a.registry = p.registry AND a.registration_number = p.registration_number
+          JOIN {S}trial_members b ON b.registry = p.p_registry AND b.registration_number = p.p_number
+          WHERE a.stable_id = b.stable_id) ok ON ok.registry = t.registry AND ok.registration_number = t.registration_number""")
+
     out = spark.sql(f"""SELECT
       (SELECT count(*) FROM {S}trial_entities WHERE created_run = '{run_id}') minted,
       (SELECT count(*) FROM {S}trial_entities WHERE status = 'ACTIVE') active,
@@ -376,16 +394,14 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       (SELECT count(*) FROM {FLIPS}) status_flips,
       (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'cited') cited_numbers,
       (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'grouped') grouped_numbers,
-      (SELECT count(*) FROM {MRG} WHERE a_status = 'ACTIVE' AND b_status = 'ACTIVE') merged,
-      (SELECT count(*) FROM {MRG} WHERE NOT (a_status = 'ACTIVE' AND b_status = 'ACTIVE')) merges_skipped,
+      (SELECT count(*) FROM {S}trial_partner_ids) partner_ids,
+      (SELECT count_if(candidates > 1) FROM {S}trial_partner_ids) partner_id_conflicts,
+      (SELECT count_if(ok) FROM {MRG}) merged,
       (SELECT count(*) FROM {JOINS}) + (SELECT count(*) FROM {FOLLOW}) attached_members,
       (SELECT count(*) FROM {S}trial_members WHERE NOT is_primary) members,
-      (SELECT count(*) FROM {S}trial_members t
-        JOIN (SELECT stable_id FROM {S}trial_members GROUP BY stable_id HAVING count(*) > 1) multi ON multi.stable_id = t.stable_id
-        LEFT ANTI JOIN (SELECT p.registry, p.registration_number FROM {SP} p
-            JOIN {S}trial_members a ON a.registry = p.registry AND a.registration_number = p.registration_number
-            JOIN {S}trial_members b ON b.registry = p.p_registry AND b.registration_number = p.p_number
-            WHERE a.stable_id = b.stable_id) ok ON ok.registry = t.registry AND ok.registration_number = t.registration_number) pending_splits,
+      (SELECT count_if(kind = 'merge_refused') FROM {S}trial_group_review WHERE run_id = '{run_id}') merges_refused,
+      (SELECT count_if(kind = 'join_refused') FROM {S}trial_group_review WHERE run_id = '{run_id}') joins_refused,
+      (SELECT count_if(kind = 'pending_split') FROM {S}trial_group_review WHERE run_id = '{run_id}') pending_splits,
       (SELECT count_if(trial_id IS NULL) FROM {S}trial_lookup) ambiguous_numbers""").first().asDict()
     out["bootstrap"] = boot_note.strip() or None
     for t in spark.sql(f"SHOW TABLES IN {S.split('.')[0]}.{S.split('.')[1]} LIKE '{S.split('.')[2]}ids_tmp_*'").collect():

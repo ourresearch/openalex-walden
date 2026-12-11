@@ -35,12 +35,13 @@ def nct(number):
     return study, rec
 
 
-def row(i, number, study, rec, members=None, grouped=None):
+def row(i, number, study, rec, members=None, grouped=None, awards=None):
+    # members arrive as gold's SQL builds them: a JSON list of {registration_id, record (JSON text), awards, funders}
+    mem = [{"registration_id": x["primary_registration"]["id"], "record": json.dumps(x),
+            "awards": (x.get("_awards") or None), "funders": None} for x in members or []]
     return (i, None, "nct", f"nct:{number}", json.dumps(study), json.dumps(rec),
-            # member records arrive as a JSON list of JSON texts, as gold's SQL builds them
-            json.dumps([json.dumps(x) for x in members]) if members is not None else None,
-            json.dumps(grouped) if grouped else None,
-            None, None, None, None, None)
+            json.dumps(mem) if members is not None else None, json.dumps(grouped) if grouped else None,
+            None, None, json.dumps(awards) if awards is not None else None, None, None)
 
 
 def test_served_member_adds_only_the_unions():
@@ -82,3 +83,26 @@ def test_rights_not_cleared_never_leave_bronze():
     assert "(registry = 'isrctn' AND (rights = 'cc0'))" in keep
     assert "isrctn-permission" not in keep and "isrctn' AND (rights IS NULL" not in keep
     assert silver.keep_clause(sources).count("isrctn") == 0  # today: ISRCTN isn't served at all
+
+
+def test_a_partner_beside_a_served_member_still_adds_only_its_number():
+    """v1 holds two registrations at most, but a group under review can carry a member and a partner: the rule holds."""
+    study, alone = nct("NCT01792934")
+    _, member, _ = pi.parse(open(os.path.join(G, "ISRCTN15067672.xml")).read())
+    (with_member,) = render([row(1, "NCT01792934", study, alone, members=[member])])
+    (got,) = render([row(1, "NCT01792934", study, alone, members=[member], grouped={"anzctr": "ACTRN12600000000000"})])
+    assert got["ids"]["anzctr"] == "ACTRN12600000000000"
+    assert dict(got, ids=None) == dict(with_member, ids=None)
+
+
+def test_member_awards_join_the_leads_and_order_is_fixed():
+    study, alone = nct("NCT01792934")
+    _, member, _ = pi.parse(open(os.path.join(G, "ISRCTN15067672.xml")).read())
+    lead_award = {"id": "https://openalex.org/G1", "display_name": "lead grant"}
+    member_award = {"id": "https://openalex.org/G2", "display_name": "member grant"}
+    a = render([row(1, "NCT01792934", study, alone, members=[dict(member, _awards=[member_award, lead_award])],
+                    awards=[lead_award])])[0]
+    assert [x["id"] for x in a["awards"]] == ["https://openalex.org/G1", "https://openalex.org/G2"]  # once each
+    b = render([row(1, "NCT01792934", study, alone, members=[dict(member, _awards=[member_award, lead_award])],
+                    awards=[lead_award])])[0]
+    assert a == b
