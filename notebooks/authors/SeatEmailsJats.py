@@ -60,8 +60,15 @@ SCHEMA = ("key string, etag string, pmcid string, version int, doi string, pmid 
 COLS = ["key", "etag", "pmcid", "version", "doi", "pmid", "n_authors", "authors", "n_corresp_emails", "error",
         "reader_version", "read_at"]  # SCHEMA's top-level fields, in order
 SUPPRESS = "openalex_restricted.author_emails.seat_emails_suppress"
-# the delete list, read before anything is fetched: missing table = the run fails (never runs without the list)
-ZS = {r.h for r in spark.sql(f"SELECT lower(email_sha256) AS h FROM {SUPPRESS}").collect()}
+
+
+def load_delete_list():
+    """The delete list, read again before every chunk (a listing added mid-run applies to the next chunk); a missing
+    table fails the run, which never runs without the list."""
+    return {r.h for r in spark.sql(f"SELECT lower(email_sha256) AS h FROM {SUPPRESS}").collect()}
+
+
+ZS = load_delete_list()
 print(f"delete list: {len(ZS):,} addresses")
 
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {OUT} ({SCHEMA})
@@ -77,9 +84,10 @@ newest = spark.sql("""
 if SAMPLE_MOD > 0:
     todo = newest.where(F.expr(f"pmod(xxhash64(pmcid, 3157), {SAMPLE_MOD}) = 0"))
 else:
-    # read already: this reader version without error, or 3 failed tries (any version); null etags compare equal
+    # read already by this reader version: once without error, or 3 failed tries; null etags compare equal
     done = spark.sql(f"""SELECT key, coalesce(etag, '') AS etag_k FROM {OUT}
-      GROUP BY 1, 2 HAVING count_if(error IS NULL AND reader_version = '{VERSION}') > 0 OR count_if(error IS NOT NULL) >= 3""")
+      GROUP BY 1, 2 HAVING count_if(error IS NULL AND reader_version = '{VERSION}') > 0
+        OR count_if(error IS NOT NULL AND reader_version = '{VERSION}') >= 3""")
     todo = (newest.withColumn("etag_k", F.coalesce("etag", F.lit("")))
             .join(done, ["key", "etag_k"], "left_anti").drop("etag_k"))
 todo = todo.cache()
@@ -101,13 +109,16 @@ def read_partition(batches):
         _sys.path.insert(0, REPO_ROOT)
     from utils import pmc_jats as _pj
 
-    email_re = _re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+    email_re = _re.compile(r"[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 
     def emails_in(el):
         out = []
         for e in el.iter("email"):
             out += [x.lower().rstrip("._-") for x in email_re.findall("".join(e.itertext()))]
-        return [x for x in dict.fromkeys(out) if _hl.sha256(x.encode()).hexdigest() not in ZS]  # the delete list
+        return list(dict.fromkeys(out))
+
+    def unlisted(ems):  # the delete list, applied after the one-address test so a listing never makes a corresp unique
+        return [x for x in ems if _hl.sha256(x.encode()).hexdigest() not in ZS]
 
     def one(rec):
         row = {"key": rec["key"], "etag": rec["etag"], "pmcid": rec["pmcid"], "version": None,
@@ -149,13 +160,16 @@ def read_partition(batches):
                     idx += 1
                     direct = emails_in(c)
                     if direct:
-                        authors.append({"idx": this, "given": given, "family": family, "emails": direct, "how": "direct"})
+                        if unlisted(direct):
+                            authors.append({"idx": this, "given": given, "family": family, "emails": unlisted(direct),
+                                            "how": "direct"})
                         continue
                     for x in c.findall(".//xref[@ref-type='corresp']"):
                         ems = [e for rid in (x.get("rid") or "").split() for e in corresp.get(rid, [])]
                         if len(set(ems)) == 1:
-                            authors.append({"idx": this, "given": given, "family": family, "emails": ems[:1],
-                                            "how": "corresp"})
+                            if unlisted(ems[:1]):
+                                authors.append({"idx": this, "given": given, "family": family, "emails": ems[:1],
+                                                "how": "corresp"})
                             break
             row["n_authors"] = idx
             row["authors"] = authors
@@ -182,6 +196,7 @@ for chunk_no in range(n_chunks):
     if (time.time() - T0) / 60 > MAX_MINUTES:
         print(f"stopping before chunk {chunk_no}: {MAX_MINUTES} minutes used; the next run resumes")
         break
+    ZS = load_delete_list()  # read_partition is pickled per chunk, so it carries the list as it is now
     t = time.time()
     part = todo.filter(F.col("_chunk") == chunk_no).drop("_chunk")
     n_part = part.count()

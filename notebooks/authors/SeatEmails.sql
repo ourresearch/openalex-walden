@@ -23,10 +23,11 @@
 -- MAGIC publish, and listed addresses are removed from evidence text. It is provisioned once, never created here: if it is
 -- MAGIC missing, the run fails rather than run without it.
 -- MAGIC The new table replaces the old one only if it didn't shrink more than 3% (`allow_large_change` = true passes a planned
--- MAGIC drop: run this task alone from End 2 End, "Run now with different parameters", with `reason` set). A leaf of End 2 End:
--- MAGIC nothing waits for it. Revert: `RESTORE TABLE openalex_restricted.author_emails.seat_emails TO VERSION AS OF <n>`, then
--- MAGIC re-apply the delete list (`DELETE ... WHERE sha2(email, 256) IN (SELECT email_sha256 FROM ...seat_emails_suppress)`);
--- MAGIC drop the task from `jobs/walden_end2end.yaml`.
+-- MAGIC drop: `databricks jobs run-now --json '{"job_id": 616701029470182, "only": ["Seat_Emails"], "job_parameters":
+-- MAGIC {"reason": "<oxjob>: <why>, <who>", "seat_emails_allow_large_change": "true"}}'`; End 2 End's max_concurrent_runs keeps it
+-- MAGIC apart from the nightly). A leaf of End 2 End: nothing waits for it. Revert: `RESTORE TABLE
+-- MAGIC openalex_restricted.author_emails.seat_emails TO VERSION AS OF <n>`, then at once re-apply the delete list to addresses
+-- MAGIC and evidence (oxjob #3157 `work/access/suppress_add.py --reapply`); drop the task from `jobs/walden_end2end.yaml`.
 
 -- COMMAND ----------
 
@@ -105,16 +106,16 @@ pa AS (
          regexp_extract(m, '(?s)<surname>(.*?)</surname>', 1), '<[^>]+>', ''),
          '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&apos;', ''''), '&amp;', '&')), ''),
       'corresp', instr(regexp_extract(m, '<author\\b([^>]*)>', 1), 'role="corresp"') > 0,
-      'emails', transform(regexp_extract_all(m, '(?s)<email>(.*?)</email>', 1), e -> lower(trim(
-         replace(replace(replace(replace(replace(e, '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&apos;', ''''), '&amp;', '&'))))
+      'emails', transform(regexp_extract_all(m, '(?s)<email>(.*?)</email>', 1), e -> lower(regexp_replace(
+         replace(replace(replace(replace(replace(e, '&lt;', '<'), '&gt;', '>'), '&quot;', '"'), '&apos;', ''''), '&amp;', '&'),
+         '^\\s+|\\s+$', '')))
     )), a -> size(a.emails) > 0) AS authors0,
     size(regexp_extract_all(h, '(?s)<email>(.*?)</email>', 1)) AS n_header_emails
   FROM au
 ), zl AS (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress),
 pz AS (   -- the delete list: a listed address is never stored
   SELECT pa.*, filter(transform(authors0, a -> named_struct('idx', a.idx, 'given', a.given, 'middle', a.middle, 'family',
-      a.family, 'corresp', a.corresp, 'emails', filter(a.emails, e ->
-        NOT array_contains(zl.zs, sha2(regexp_replace(e, '[._-]+$', ''), 256)) AND NOT array_contains(zl.zs, sha2(e, 256))))),
+      a.family, 'corresp', a.corresp, 'emails', filter(a.emails, e -> NOT exists(regexp_extract_all(lower(e), '[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', 0), x -> exists(concat(array(x), regexp_extract_all(x, '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))))))),
     a -> size(a.emails) > 0) AS authors
   FROM pa CROSS JOIN zl
 )
@@ -157,13 +158,14 @@ WITH pg AS (
   SELECT file_key, author_idx, first(content) AS author_name FROM a WHERE nm = 'citation_author' GROUP BY 1, 2
 ), o AS (
 SELECT e.file_key, e.native_id, e.native_id_namespace, e.fetched_at, e.pos, e.author_idx, au.author_name,
-  regexp_replace(lower(trim(regexp_replace(trim(e.content), '^(?i)mailto:', ''))), '[._-]+$', '') AS email,
+  regexp_replace(lower(regexp_replace(regexp_replace(e.content, '^\\s*(?i:mailto:)?\\s*', ''), '\\s+$', '')), '[._-]+$', '') AS email,
   e.n_page_authors, e.n_page_email_tags, 'lp-meta-v1' AS reader_version, current_timestamp() AS read_at
 FROM a e LEFT JOIN au ON au.file_key = e.file_key AND au.author_idx = e.author_idx
 WHERE e.nm = 'citation_author_email'
 )
-SELECT o.* FROM o   -- the delete list: a listed address is never stored
-WHERE NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE z.email_sha256 = sha2(o.email, 256))
+), zl AS (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress)
+SELECT o.* FROM o CROSS JOIN zl   -- the delete list: a listed address is never stored, in the tag or the author name
+WHERE NOT exists(regexp_extract_all(lower(o.email), '[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', 0), x -> exists(concat(array(x), regexp_extract_all(x, '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256)))) AND NOT exists(regexp_extract_all(lower(coalesce(o.author_name, '')), '[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', 0), x -> exists(concat(array(x), regexp_extract_all(x, '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))))
 
 -- COMMAND ----------
 
@@ -292,7 +294,7 @@ j AS (
     array_join(transform(slice(b.toks, 2, greatest(size(b.toks) - 1, 1)), t -> substr(t, 1, 1)), '') AS ini_f
   FROM found f JOIN byline b ON b.work_id = f.work_id
 )
-SELECT work_id, email, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(array_contains(zl.zs, sha2(regexp_replace(lower(trim(x)), '[._-]+$', ''), 256)), replace(acc, x, '[removed]'), acc)) AS evidence, carriers, size(carriers) AS n_carriers, author_sequence, author_id, raw_author_name,
+SELECT work_id, email, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc)) AS evidence, carriers, size(carriers) AS n_carriers, author_sequence, author_id, raw_author_name,
   array_contains(carriers, author_sequence) AS is_carrier,
   exists(toks, t -> (length(t) >= 3 AND instr(l, t) > 0) OR (length(t) >= 4 AND instr(l, substr(t, 1, 4)) > 0))
     OR (length(l) BETWEEN 2 AND 4 AND l = array_join(transform(toks, t -> substr(t, 1, 1)), '')) AS weak_match,
@@ -440,7 +442,7 @@ g AS (
   FROM m WINDOW w AS (PARTITION BY work_id, email)
 )
 SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
-  'pdf_corresp_line' AS source, pdf_key AS source_id, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(array_contains(zl.zs, sha2(regexp_replace(lower(trim(x)), '[._-]+$', ''), 256)), replace(acc, x, '[removed]'), acc)) AS evidence,
+  'pdf_corresp_line' AS source, pdf_key AS source_id, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc)) AS evidence,
   CASE WHEN strong_match AND n_strong = 1 AND n_any = 1 THEN 'email_named' ELSE 'line_person' END AS how,
   (weak_match OR strong_match) AS name_match, strong_match, tier, current_timestamp() AS collected_at
 FROM g CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
@@ -645,8 +647,13 @@ FROM (SELECT work_id, email FROM openalex_restricted.author_emails.seat_emails_n
 
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails
 COMMENT 'oxjob #3157: author email addresses per seat (work_id + author_sequence), plain text, INTERNAL ONLY: never served in the API, ES, PostgreSQL, S3 or the snapshot (policy P2 option B, oxjob #3157). Rebuilt nightly by Walden End 2 End task Seat_Emails'
-AS SELECT * FROM openalex_restricted.author_emails.seat_emails_next n
-WHERE NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE z.email_sha256 = sha2(lower(trim(n.email)), 256))
+AS SELECT n.work_id, n.author_sequence, n.author_id_at_collect, n.raw_author_name, n.email, n.sources, n.rules,
+  aggregate(regexp_extract_all(coalesce(n.evidence, ''), '[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), n.evidence,
+    (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc)) AS evidence,
+  n.source_id, n.collected_at
+FROM openalex_restricted.author_emails.seat_emails_next n
+CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
+WHERE NOT exists(regexp_extract_all(lower(n.email), '[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}', 0), x -> exists(concat(array(x), regexp_extract_all(x, '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))))
 
 -- COMMAND ----------
 

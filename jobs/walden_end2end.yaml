@@ -736,8 +736,9 @@ resources:
         # export. A leaf of the night: nothing waits for it, so a failure never holds the publish path. Reads the new GROBID
         # TEIs and landing-page meta tags, then re-ties every source to seats after Author_Matching, the night's last writer
         # of work_authors (Apply_Work_Author_Curations only builds the view over it), obeying the delete list
-        # seat_emails_suppress. A few minutes on jobs-xl. A manual rebuild is this task alone ("Run now with different
-        # parameters", reason set), which max_concurrent_runs keeps apart from the nightly. Revert: drop this task.
+        # seat_emails_suppress. A few minutes on jobs-xl. A manual rebuild is this task alone (run-now with
+        # "only": ["Seat_Emails"] and the reason parameter; seat_emails_allow_large_change "true" passes a planned drop),
+        # which max_concurrent_runs keeps apart from the nightly. Revert: drop this task and its job parameter.
         - task_key: Seat_Emails
           timeout_seconds: 1800
           max_retries: 1
@@ -749,7 +750,7 @@ resources:
             source: GIT
             base_parameters:
               tei_lookback_days: "7"     # TEIs parsed in the last 7 days that the store lacks: covers a missed week
-              allow_large_change: "false"
+              allow_large_change: "{{job.parameters.seat_emails_allow_large_change}}"
             warehouse_id: 3996dc0a9b183ce3  # jobs-xl (X-Large)
         - task_key: Apply_Work_Author_Curations
           timeout_seconds: 3600  # never over 2.2 min so far, but 14 Oct doubled the curations (28.7M); generous until it has history
@@ -1231,6 +1232,9 @@ resources:
         - name: deleted_locations_guard_override
           default: "false"
         - name: wunpaywall_guard_override
+          default: "false"
+        # oxjob #3157: "true" lets Seat_Emails replace seat_emails with a table more than 3% smaller (a planned drop)
+        - name: seat_emails_allow_large_change
           default: "false"
         # Not a bypass (oxjob #1642): a manual run, any run the 03:00 UTC schedule didn't start, says why here as
         # '<oxjob>: <why>, <who>'. Databricks records the service principal as every run's creator, so this is the only
