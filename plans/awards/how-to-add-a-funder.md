@@ -26,7 +26,7 @@ as the canonical example. The deltas:
 | ------------------------ | ---------------------------------------- | --------------------------------------------------------------- |
 | `lead_investigator`      | the PI / project leader (often via affiliation) | **the laureate themselves** (given_name + family_name populated) |
 | `funder` mapping         | the org issuing the grant                | the **awarding body** — may differ by category (Nobel Physics → Royal Swedish Academy; Nobel Medicine → Karolinska) |
-| `amount` / `currency`    | required (>50% pct_amount per Step 6.7)  | **may be NULL** for non-monetary prizes (Fields Medal). Waive the Step 6.7 amount check explicitly with a note. |
+| `amount` / `currency`    | required (>50% pct_amount per Step 6.7) if the funder publishes amounts, from its own figures only; **NULL** if it publishes none, never estimates, averages or other people's datasets | **may be NULL** for non-monetary prizes (Fields Medal). Waive the Step 6.7 amount check explicitly with a note. |
 | Multiple winners?        | one row per grant                        | one row per **(prize × laureate)**. Apportion amount via the `portion` field. |
 | `funding_type`           | `grant`, `research`, `fellowship`        | `prize`                                                         |
 | `funder_award_id`        | grant ID from the source                 | a synthetic key like `{category}-{year}-{laureate_id}`. **Collision detection in the upload script MUST `raise`, not warn** — duplicate `funder_award_id` silently merges rows in the awards table. |
@@ -1149,13 +1149,22 @@ FROM openalex.awards.{funder}_awards;
 - `avg_amount < 1000` or `> 1,000,000,000` — likely wrong unit (pence not pounds) or you mapped a year/count column
 - Currencies don't match the funder's country/region (e.g., German funder showing only USD)
 
+**Amounts come only from the funder's own published figures (Kyle, 2026-12-01).** A
+funder that publishes no amounts gets the waiver for this check (and the currency checks)
+with a note in the notebook header, never a filled value: `amount` and `currency` stay
+NULL. Never fill them from third-party estimates, averages or other people's datasets.
+DFG publishes no per-project amounts; ours came from a Kaggle snapshot of GEPRIS
+(`estimated_budget`), DFG said at a meeting that our data was bogus, and all of them were
+blanked (oxjob #2782). In Kyle's words, a blank "can become a conversation to get that
+data while providing bad data tarnishes our relationship with that funder".
+
 Reference baselines: NIH, GTR Project Awards, and ARC all have >95% amount coverage. **Both DataCite Awards and Gateway to Research initially shipped with broken amount/currency — do not skip this check.**
 
 ### Success criteria:
 - Row count matches expected
 - >90% have display_name
 - >50% have start_date (varies by funder)
-- >50% have amount (waive only if funder is a research prize or genuinely doesn't publish amounts)
+- >50% have amount (waive only if funder is a research prize or genuinely doesn't publish amounts; then `amount` stays NULL, see 6.7)
 - currency is populated and matches the funder's country/region
 - Funder struct is populated correctly
 - No obviously malformed data in samples
