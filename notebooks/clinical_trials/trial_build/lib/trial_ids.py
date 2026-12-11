@@ -291,7 +291,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
               FROM {S}trial_members t JOIN {S}registrations r USING (registry, registration_number)) m
         WHERE m.s.registry IS NOT NULL AND m.s.number IS NOT NULL
           AND NOT (m.s.registry = m.registry AND m.s.number = m.registration_number)
-        GROUP BY 1, 2)
+        GROUP BY 1, 2),
       partner_nums AS (  -- a grouped partner that isn't served: its number resolves to the trial, and gold shows it in ids
         SELECT g.partner_registry registry, g.partner_number number, t.stable_id trial_id, 'grouped' kind, 1 claimants,
           'ACTIVE' status
