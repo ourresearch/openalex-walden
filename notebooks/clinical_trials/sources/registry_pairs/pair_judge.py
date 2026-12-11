@@ -70,7 +70,7 @@ def isrctn_card(raw, cites_override=None):
         f"Design: {e['primary_study_design'] or 'not given'}; {e['secondary_study_design'] or ''}; phases: "
         f"{_names(PHASE_NAME[x] for x in r['phases'])}",
         f"Conditions: {_names(r['conditions'])}",
-        f"Interventions: {_names((i['type']['display_name'] if i['type'] else '') + (': ' + i['display_name'] if i['display_name'] else '') for i in r['interventions'])}",
+        f"Interventions: {_names((typ.replace('-', ' ').capitalize() if typ else '') + (': ' + names if names else '') for typ, names in e['interventions_as_printed'])}",
         f"Countries: {_names(r['countries'])}",
         f"Recruitment start: {r['start_date'] or 'not given'}; overall end: {r['completion_date'] or 'not given'}",
         f"Enrollment: target {tgt or 'not given'}, final {fin or 'not given'}",

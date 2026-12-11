@@ -1,8 +1,8 @@
 {
  "entity": "clinical-trials",
- "contract_version": "v2",
+ "contract_version": "v2.1",
  "status": "working schema: the build codes against it now; Jason checks it before launch (RULINGS.md § 3, 10 Dec 2026)",
- "generated": "2026-12-11T15:54 CT",
+ "generated": "2026-12-11T16:21 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
@@ -301,7 +301,7 @@
   {
    "path": "primary_registration.landing_page_url",
    "type": "string",
-   "nullable": true,
+   "nullable": false,
    "class": "fact",
    "filter": false,
    "sort": false,
@@ -1743,6 +1743,7 @@
    "twin": null,
    "note": "the lead sponsor first, then the collaborators, as the registry lists them; filter sponsors.institution.id, and lead_sponsor.* for the lead alone",
    "order": "the lead sponsor first, then as the registry lists them",
+   "nested": true,
    "ctgov_path": "sponsorCollaboratorsModule.leadSponsor (is_lead true), then .collaborators (name, class)"
   },
   {
@@ -1866,7 +1867,7 @@
   {
    "path": "sponsors[].is_lead",
    "type": "boolean",
-   "nullable": false,
+   "nullable": true,
    "class": "fact",
    "filter": true,
    "sort": false,
@@ -1874,7 +1875,7 @@
    "search": false,
    "fills": "day-one",
    "twin": "works.authorships[].is_corresponding",
-   "note": "true for the one lead sponsor (ClinicalTrials.gov's leadSponsor)"
+   "note": "true for the lead sponsor the registry names (ClinicalTrials.gov's leadSponsor; a sole ISRCTN sponsor); null when the registry lists sponsors without saying which leads; never by position"
   },
   {
    "path": "sites_count",
@@ -3375,7 +3376,7 @@
   {
    "path": "registrations[].landing_page_url",
    "type": "string",
-   "nullable": true,
+   "nullable": false,
    "class": "fact",
    "filter": false,
    "sort": false,
@@ -4255,7 +4256,7 @@
   {
    "path": "has_content",
    "type": "object",
-   "nullable": true,
+   "nullable": false,
    "class": "fact",
    "filter": false,
    "sort": false,
@@ -4268,7 +4269,7 @@
   {
    "path": "has_content.markdown",
    "type": "boolean",
-   "nullable": true,
+   "nullable": false,
    "class": "fact",
    "filter": true,
    "sort": false,
@@ -4280,7 +4281,7 @@
   },
   {
    "path": "content_urls",
-   "type": "string",
+   "type": "object",
    "nullable": true,
    "class": "fact",
    "filter": false,

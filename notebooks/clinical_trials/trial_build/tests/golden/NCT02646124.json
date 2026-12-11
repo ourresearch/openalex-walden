@@ -100,8 +100,37 @@
   "results_posted_date": "2018-07-03",
   "enrollment": 114,
   "enrollment_is_estimated": false,
-  "investigators_count": 0,
-  "investigators": [],
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Benjamin W. Friedman",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Benjamin W. Friedman, MD",
+      "raw_affiliation_strings": [
+        "Montefiore Medical Center"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Montefiore Medical Center",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
   "sponsors": [
     {
       "institution": {

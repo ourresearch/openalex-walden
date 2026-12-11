@@ -89,8 +89,37 @@
   "results_posted_date": null,
   "enrollment": 1,
   "enrollment_is_estimated": true,
-  "investigators_count": 0,
-  "investigators": [],
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Gustavo Nader Marta",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Gustavo Nader Marta",
+      "raw_affiliation_strings": [
+        "Instituto do Cancer do Estado de São Paulo"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Instituto do Cancer do Estado de São Paulo",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
   "sponsors": [
     {
       "institution": {

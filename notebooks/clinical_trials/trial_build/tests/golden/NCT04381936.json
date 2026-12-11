@@ -10,9 +10,7 @@
   "registration_date": "2020-05-07",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT04381936",
-    "eudract": "2020-001113-21",
-    "isrctn": "ISRCTN50189673"
+    "nct": "NCT04381936"
   },
   "secondary_ids": [
     "NDPHRECOVERY",

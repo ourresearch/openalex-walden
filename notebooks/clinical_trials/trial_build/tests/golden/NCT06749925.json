@@ -99,8 +99,37 @@
   "results_posted_date": null,
   "enrollment": 186,
   "enrollment_is_estimated": true,
-  "investigators_count": 0,
-  "investigators": [],
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Jose Alexandre Marzagão Barbuto",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Jose Alexandre Marzagão Barbuto",
+      "raw_affiliation_strings": [
+        "University of Sao Paulo General Hospital"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "University of Sao Paulo General Hospital",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
   "sponsors": [
     {
       "institution": {

@@ -51,7 +51,7 @@ def test_bronze_row_shape_and_hash():
     assert r["registry"] == "nct" and r["registration_number"] == "NCT00000001" and r["raw_format"] == "json"
     assert r["registry_last_updated"] == datetime(2026, 12, 9, tzinfo=timezone.utc)
     assert r["content_hash"] == landing.sha256(r["raw"])
-    assert "pharma.example.com" not in r["raw"] and '"affiliation":"[email removed]"' in r["raw"]
+    assert "pharma.example.com" not in r["raw"] and '"affiliation":null' in r["raw"]   # cut, not marked (v2.1)
     json.loads(r["raw"])
     again = cf.bronze_row(copy.deepcopy(STUDY), at, "other-run", "s3://y")
     assert again["content_hash"] == r["content_hash"]  # same content, same hash, whatever the run
@@ -80,7 +80,17 @@ def test_email_redaction_never_breaks_an_escape():
     row = cf.bronze_row(study, landing.utcnow(), "nct-1", "page-00001.parquet")
     back = json.loads(row["raw"])  # must parse
     text = back["protocolSection"]["descriptionModule"]["briefSummary"]
-    assert "@example.org" not in text and text.startswith("line one\n[email removed]"), text
+    assert "@example.org" not in text and "removed" not in text and text.startswith("line one\n, caf\u00e9"), text
+
+
+def test_email_in_a_list_drops_the_item_and_is_cut_from_text():
+    study = {"protocolSection": {"identificationModule": {
+        "nctId": "NCT00000001", "orgStudyIdInfo": {"id": "STUDY-7 (contact: a.b@uni.example.org)"},
+        "nctIdAliases": ["NCT00000002"]},
+        "conditionsModule": {"keywords": ["asthma", "x@uni.example.org"]}}}
+    back = json.loads(cf.bronze_row(study, landing.utcnow(), "nct-1", "p")["raw"])["protocolSection"]
+    assert back["identificationModule"]["orgStudyIdInfo"]["id"] == "STUDY-7"
+    assert back["conditionsModule"]["keywords"] == ["asthma"]
 
 
 def test_contact_emails_read_before_the_strip_and_never_landed():

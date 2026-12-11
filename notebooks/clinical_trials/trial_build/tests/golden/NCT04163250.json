@@ -93,8 +93,37 @@
   "results_posted_date": null,
   "enrollment": 194,
   "enrollment_is_estimated": false,
-  "investigators_count": 0,
-  "investigators": [],
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Eva de Miguel Balsa",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Eva de Miguel Balsa",
+      "raw_affiliation_strings": [
+        "Fundación para el Fomento de la Investigación Sanitaria y Biomédica de la Comunitat Valenciana"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Fundación para el Fomento de la Investigación Sanitaria y Biomédica de la Comunitat Valenciana",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
   "sponsors": [
     {
       "institution": {

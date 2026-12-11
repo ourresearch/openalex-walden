@@ -98,7 +98,7 @@
   "results_posted_date": "2017-05-15",
   "enrollment": 209,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -124,6 +124,34 @@
       "affiliations": [
         {
           "raw_affiliation_string": "Johns Hopkins University",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Robert A. Wise",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Robert A. Wise, M.D.",
+      "raw_affiliation_strings": [
+        "American Lung Association Asthma Clinical Research Centers"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "American Lung Association Asthma Clinical Research Centers",
           "institution_ids": []
         }
       ]

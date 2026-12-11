@@ -15,6 +15,7 @@ import json
 import os
 import re
 import sys
+import unicodedata
 
 # Phase as a number (contract v2, Jason 11 Dec 2026): Early Phase 1 is ClinicalTrials.gov's name for what other
 # registries call Phase 0; "Not Applicable" is no phase (an empty list).
@@ -187,6 +188,29 @@ def match_key(registration_id, kind, raw_name, context=""):
     return hashlib.sha1(raw.encode()).hexdigest()
 
 
+def name_key(raw):
+    """A loose key for one person across a registry's lists: first initial + surname, credentials dropped."""
+    words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", (raw or "").split(",")[0]).casefold())
+    return (words[0][0], words[-1]) if len(words) >= 2 else tuple(words)
+
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def scrub_emails(x):
+    """Contact details never leave the internal tables (SCHEMA § 7): an email-shaped value is dropped from a list of
+    strings and cut out of any other text, on every served field (v2.1, Astra #1)."""
+    if isinstance(x, dict):
+        return {k: scrub_emails(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [scrub_emails(v) for v in x if not (isinstance(v, str) and EMAIL.search(v))]
+    if isinstance(x, str) and EMAIL.search(x):
+        t = EMAIL.sub("", x)
+        t = re.sub(r"\(\s*(?:e-?mail\s*:?\s*)?\)|\b(?:e-?mail|contact)\s*:?\s*$", "", t, flags=re.I)
+        return re.sub(r"\s{2,}", " ", t).strip(" ,;:-") or None
+    return x
+
+
 def person_name(raw):
     """A registry official's name without degrees or stray commas ("Glenn Jaffe,, MD" -> "Glenn Jaffe")."""
     return DEGREES.sub("", raw).strip(" ,")
@@ -234,7 +258,9 @@ def secondary_ids(ident, nct):
     protocol number first, then the registry's secondary IDs in its order. Registry numbers also appear,
     normalised, in `ids`; grant numbers also feed `awards` when they match."""
     out, seen = [], {nct.upper()}
-    for i in [(ident.get("orgStudyIdInfo") or {}).get("id")] + [x.get("id") for x in ident.get("secondaryIdInfos") or []]:
+    for i in ([(ident.get("orgStudyIdInfo") or {}).get("id")] + [x.get("id") for x in ident.get("secondaryIdInfos") or []]
+              + list(ident.get("nctIdAliases") or [])):  # an old NCT the registry merged in: searchable, and the
+        # API's ID lookup redirects it to this trial the way a merged work's ID redirects (contract v2.1)
         i = (i or "").strip()
         if i and i.upper() not in seen:
             seen.add(i.upper())
@@ -292,7 +318,16 @@ def registration(**kw):
 
 
 def norm_title(t):
-    return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
+    """Letters and digits of any script, lower case (a Chinese-only title must not normalise to "")."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", t or "").casefold())
+
+
+def same_title(a, b):
+    """Equal, or one a long prefix of the other (a registry that cut the title short); never empty."""
+    if not a or not b:
+        return False
+    short, long_ = sorted((a, b), key=len)
+    return short == long_ or (len(short) >= 30 and long_.startswith(short))
 
 
 def clean_title(t):
@@ -392,6 +427,15 @@ def render(d, m):
         investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
                                           matched("investigators", "investigator", name, o.get("affiliation") or "") or {}))
 
+    rp = spon.get("responsibleParty") or {}
+    rp_name = rp.get("investigatorFullName") or ""
+    if (rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name)
+            and name_key(rp_name) not in {name_key(i["raw_author_name"]) for i in investigators}):
+        # the registry's named responsible investigator, when no overall official already names them (v2.1, Astra #12)
+        investigators.append(investigator(rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
+                                          matched("investigators", "investigator", rp_name,
+                                                  rp.get("investigatorAffiliation") or "") or {}))
+
     sites = []
     for loc in cl.get("locations", []):
         cc = COUNTRY.get(loc.get("country"))
@@ -463,7 +507,8 @@ def render(d, m):
         results_posted_date=rp_, last_updated_date=lu_)
     regs = [reg] + [registration(**r) for r in m.get("extra_registrations", [])]
     ids = {"openalex": m.get("id", "https://openalex.org/R_TBD"), "nct": nct}
-    ids.update(ids_from_secondary(ident.get("secondaryIdInfos")))
+    # Only numbers of registrations we hold: a number a record merely cites is a claim, not a verified alias
+    # (contract v2.1, Astra #3); it stays in secondary_ids as printed. ids_from_secondary still feeds grouping.
     ids.update(m.get("ids", {}))
     all_reg_dates = sorted(r["registration_date"] for r in regs if r.get("registration_date"))
     all_results = sorted(r["results_posted_date"] for r in regs if r.get("results_posted_date"))
@@ -471,6 +516,8 @@ def render(d, m):
     first_results = all_results[0] if all_results else None
     # The trial's DOI: the primary registration's, else the earliest registration's that has one (as `ids`).
     regs = [reg] + sorted(regs[1:], key=lambda r: (r.get("registration_date") or "9999", r["id"]))
+    for r in regs[1:]:
+        ids.setdefault(r["id"].split(":", 1)[0], r["registration_number"])
     by_date = regs[1:]
     doi = next((r["doi"] for r in [reg] + by_date if r.get("doi")), None)
     if doi:  # works order: openalex, then doi
@@ -481,7 +528,7 @@ def render(d, m):
     for r in regs[1:]:
         t = r.get("display_name")
         nt = norm_title(t)
-        if t and not any(nt.startswith(x) or x.startswith(nt) for x in shown | {norm_title(a) for a in alt} if x):
+        if t and nt and not any(same_title(nt, x) for x in shown | {norm_title(a) for a in alt}):
             alt.append(t)
 
     institutions = {}  # every sponsor's, investigator's and site's institution, once (no roles: contract v2)
@@ -567,7 +614,7 @@ def render(d, m):
     }
     if unmapped:
         sys.stderr.write(f"{nct}: unmapped countries: {unmapped}\n")
-    return out
+    return scrub_emails(out)
 
 
 if __name__ == "__main__":
