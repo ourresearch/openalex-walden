@@ -145,23 +145,27 @@ def _copy_registry(doi_col):
 
 def copy_works_sql(works):
     """Works that are registry copies (SCHEMA § 1), by DOI: work_id, registry, registration_number, doi (bare, lower
-    case). A copy whose DOI carries no number is still a copy (it holds no link) with registration_number ''."""
+    case). A copy whose DOI carries no number is still a copy (it holds no link) with registration_number ''. A work
+    that holds the copy and other records too (a paper merged with it: more than one location, ~180 works) is not a
+    copy: only its copy record leaves works (#3317), and it keeps its links."""
     d = "lower(regexp_replace(doi, '^https?://(dx[.])?doi[.]org/', ''))"
     return f"""
 SELECT id AS work_id, {_copy_registry('d')} AS registry, upper(regexp_extract(d, '{_NUMBER_RE}', 1)) AS registration_number, d AS doi
-FROM (SELECT id, {d} AS d FROM {works} WHERE doi IS NOT NULL) WHERE d RLIKE '{_COPY_DOI_RE}'"""
+FROM (SELECT id, {d} AS d, coalesce(size(locations), 0) AS n_loc FROM {works} WHERE doi IS NOT NULL)
+WHERE d RLIKE '{_COPY_DOI_RE}' AND n_loc <= 1"""
 
 
-def copy_citations_sql(work_refs, copies, previous=None):
+def copy_citations_sql(work_refs, copies, previous=None, gone=None):
     """Works whose references cite a registry copy -> the copy's (registry, number): work_id (citing), registry,
     registration_number, copy_work_id, how. `work_refs`: openalex.works.work_references (citing_work_id, cited_work_id,
     doi, parsed_doi, raw, title). A reference counts only when it prints the copy's number itself: in its text, or, for
     a reference that is a bare DOI (no text), in that DOI. A DOI beside reference text that names another work is often
     a matcher's guess, not the author's (an ISRCTN DOI on a guideline reference), and a match by title alone can be a
     paper that shares the trial's title; neither counts. Two ways: the reference's DOI is a copy DOI ('doi', resolved
-    or not), or the reference resolved to a copy work ('resolved'). `previous`: last run's table: its 'resolved' rows
-    for copies no longer in `copies` (removed from works, so their references re-match elsewhere) are kept, so a
-    citation outlives the copy."""
+    or not), or the reference resolved to a copy work ('resolved'). `gone`: copies already removed from works (#3317's
+    registry_copy_tombstones: work_id, registry, registration_number), whose references still carry the old work id
+    until the reference matcher re-matches them. `previous`: last run's table: its 'resolved' rows for copies no longer
+    in `copies` (removed from works, their references since re-matched) are kept, so a citation outlives the copy."""
     rd = "lower(regexp_replace(coalesce(r.doi, r.parsed_doi), '^https?://(dx[.])?doi[.]org/', ''))"
     prints = ("(upper(concat_ws(' ', r.raw, r.title)) LIKE concat('%', {n}, '%') OR "
               "(r.raw IS NULL AND upper(coalesce(r.doi, r.parsed_doi, '')) LIKE concat('%', {n}, '%')))")
@@ -170,6 +174,8 @@ def copy_citations_sql(work_refs, copies, previous=None):
   SELECT p.work_id, p.registry, p.registration_number, p.copy_work_id, p.how FROM {previous} p
   LEFT ANTI JOIN {copies} c ON c.work_id = p.copy_work_id
   WHERE p.how = 'resolved'""" if previous else ""
+    known = copies if not gone else f"""(SELECT work_id, registry, registration_number FROM {copies}
+    UNION SELECT work_id, registry, registration_number FROM {gone})"""
     return f"""
 SELECT * FROM (
   SELECT r.citing_work_id AS work_id, r.registry, r.registration_number, r.cited_work_id AS copy_work_id, 'doi' AS how
@@ -178,7 +184,7 @@ SELECT * FROM (
   WHERE r.registration_number <> '' AND {prints.format(n='r.registration_number')}
   UNION
   SELECT r.citing_work_id, c.registry, c.registration_number, c.work_id, 'resolved'
-  FROM {work_refs} r JOIN {copies} c ON c.work_id = r.cited_work_id
+  FROM {work_refs} r JOIN {known} c ON c.work_id = r.cited_work_id
   WHERE c.registration_number <> '' AND {prints.format(n='c.registration_number')}{keep})
 WHERE work_id IS NOT NULL AND registration_number <> '' AND work_id <> coalesce(copy_work_id, -1)"""
 
