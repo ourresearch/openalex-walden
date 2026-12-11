@@ -1421,3 +1421,8 @@ denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish i
 *,wellcome_trust,,high,organisation,97 countries recorded on 19618 awards
 *,wolfson_foundation,,medium,assumed_domestic,one constant (GB) on 4254 awards; no organisation abroad seen next to it
 *,zhejiang_nsf,,medium,assumed_domestic,one constant (CN) on 13268 awards; no organisation abroad seen next to it
+*,rscf,,medium,assumed_domestic,one constant (RU) on 15015 awards; every named organisation is a Russian institution (unserved-funders 9 Dec)
+*,rfbr,,medium,assumed_domestic,one constant (RU) on the 6527 awards with a lead; RFBR funded Russian researchers; no organisation named (unserved-funders 9 Dec)
+*,jiangxi_nsf,,medium,assumed_domestic,one constant (CN) on 1034 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
+*,liaoning_nsf,,medium,assumed_domestic,one constant (CN) on 3507 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
+*,nssfc,,medium,assumed_domestic,one constant (CN) on 25060 awards; China's national social science fund for Chinese institutions (unserved-funders 9 Dec)

@@ -179,7 +179,8 @@ def test_keying_rule_a():
     """Rohan, 30 Nov (keying card A), as opt-in per source after the independent review: only a mapping that says
     '-- keying: award' gets rule A; every other source keeps the number key and its guards exactly as before."""
     award = [r['source'] for r in ROWS if r['keying'] == 'award']
-    assert len(award) == 9 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    assert len(award) == 12 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    assert {'nssfc', 'liaoning_nsf', 'jiangxi_nsf'} <= set(award)   # unserved funders, Dec 2026: rosters that print no number (oxjob #2014)
     # a number-keyed source: a row with no number is still invalid; its repeated numbers are still duplicate keys
     assert "OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))\n OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))" in GUARD
     assert 'SELECT i.* FROM awards_incoming i WHERE NOT i._ak\n    UNION ALL' in CANDIDATE   # no dedupe for them

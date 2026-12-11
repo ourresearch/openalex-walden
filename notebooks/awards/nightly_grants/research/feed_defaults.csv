@@ -421,3 +421,9 @@ fysiografen_anslagstilldelning,true,funder_default,1,no,research funder feed: Ku
 ons_foundation,true,funder_default,1,yes,research funder feed: Oncology Nursing Society Foundation
 letten_prize,true,funder_default,1,no,research prize: Letten Foundation
 bacp,true,funder_default,1,no,research funder feed: British Association for Counselling and Psychotherapy
+rscf,true,funder_default,1,no,research funder feed: Russian Science Foundation
+rfbr,true,funder_default,1,no,research funder feed: Russian Foundation for Basic Research
+capes_dri,true,funder_default,1,no,research funder feed: Coordenação de Aperfeiçoamento de Pessoal de Nível Superior (international programmes)
+jiangxi_nsf,true,funder_default,1,no,research funder feed: Natural Science Foundation of Jiangxi Province
+liaoning_nsf,true,funder_default,1,no,research funder feed: Natural Science Foundation of Liaoning Province
+nssfc,true,funder_default,1,no,research funder feed: National Social Science Fund of China

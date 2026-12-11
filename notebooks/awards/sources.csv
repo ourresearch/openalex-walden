@@ -392,3 +392,9 @@ iati_sida,600,F4320307875,s3://openalex-ingest/awards/iati_sida/,weekly,98
 iati_norad,600,F4320332589|F4320310117,s3://openalex-ingest/awards/iati_norad/,weekly,98
 movember_report_cards,611,F4320310747,s3://openalex-ingest/awards/movember/movember_report_cards.parquet,frozen,98
 polon_ncn,32,F4320322511,s3://openalex-ingest/awards/ncn/polon_ncn_20261203.parquet,frozen,98
+rscf,399,F4320324099,s3://openalex-ingest/awards/rscf/rscf_projects.parquet,frozen,98
+rfbr,401,F4320321079,s3://openalex-ingest/awards/rfbr/rfbr_projects.parquet,frozen,98
+capes_dri,455,F4320321091,s3://openalex-ingest/awards/capes_dri/capes_dri_grants.parquet,frozen,98
+jiangxi_nsf,465,F4320322665,s3://openalex-ingest/awards/jiangxi_nsf/jiangxi_nsf_projects.parquet,frozen,98
+liaoning_nsf,471,F4320323086,s3://openalex-ingest/awards/liaoning_nsf/liaoning_nsf_projects.parquet,frozen,98
+nssfc,475,F4320335869,s3://openalex-ingest/awards/nssfc/nssfc_projects.parquet,frozen,98
