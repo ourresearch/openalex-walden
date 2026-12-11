@@ -20,6 +20,7 @@ dbutils.widgets.text("stages", "silver,ids,gold", "comma-separated: silver,ids,g
 dbutils.widgets.text("bootstrap_registry", "", "ids: the registry whose first mint this run is (refused once it has trials)")
 dbutils.widgets.text("bootstrap_max", "0", "ids: that registry's new-trial fuse for its first mint")
 dbutils.widgets.text("steps_done", "day-one,build", "gold: the fills steps that have run over every record")
+dbutils.widgets.text("serve_also", "", "dev only: registries served in this run beyond sources.csv (refused in prod)")
 S = dbutils.widgets.get("schema").strip() + "." + dbutils.widgets.get("table_prefix").strip()
 STAGES = [x.strip() for x in dbutils.widgets.get("stages").split(",") if x.strip()]
 
@@ -38,6 +39,11 @@ for stage in STAGES:
     if stage not in ("silver", "ids", "gold"):
         raise ValueError(f"unknown stage {stage!r}")
 sources = load_rules.read_sources(os.path.join(HERE, "..", "ingest", "sources.csv"))
+SERVE_ALSO = {x.strip() for x in dbutils.widgets.get("serve_also").split(",") if x.strip()}
+if SERVE_ALSO:  # a dev test of a registry before its launch night; prod serves only what sources.csv says
+    if not dbutils.widgets.get("table_prefix").strip():
+        raise ValueError("serve_also is for dev runs (table_prefix set) only")
+    sources = [dict(x, served=True) if x["registry"] in SERVE_ALSO else x for x in sources]
 RUN_ID = "ct-build-" + datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
 CONTRACT = os.path.join(HERE, "contract")
 _, _, CONTRACT_SHA = gold.contract(CONTRACT)
