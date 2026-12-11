@@ -180,7 +180,9 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     for g in going:
         if g.active >= 100 and g.going > GONE_SHARE * g.active:
             raise RuntimeError(f"GONE_FUSE: {g.going} of {g.active} active trials of {g.registry or 'all registries'} would retire")
-    going_max = max([g.going for g in going if g.registry is None] or [0])
+    # the bound step 3 is held to: every ACTIVE trial with no live key now, keyless ones (an interrupted mint) included
+    going_max = _one(spark, f"""SELECT count(*) n FROM {S}trial_entities e WHERE e.status = 'ACTIVE' AND NOT EXISTS (
+      SELECT 1 FROM {S}trial_keys k JOIN {CAND} c USING (registry, registration_number) WHERE k.stable_id = e.stable_id)""").n
 
     # merges of existing trials, checked before any is made: v1 groups hold at most two registrations, and a held
     # pair is never brought together; anything else waits in trial_group_review for a person
@@ -300,8 +302,8 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       FROM {S}trial_entities e LEFT JOIN {LIVE} l USING (stable_id)
       WHERE (e.status = 'ACTIVE' AND l.stable_id IS NULL) OR (e.status = 'GONE' AND l.stable_id IS NOT NULL)""")
     gone_now = _one(spark, f"SELECT count_if(new_status = 'GONE') n FROM {FLIPS}").n
-    if gone_now > max(going_max, 0) and gone_now > GONE_SHARE * 100:
-        raise RuntimeError(f"GONE_FUSE: {gone_now} trials would retire, {going_max} expected before the writes")
+    if gone_now > going_max:  # merges, joins and mints retire nothing: more here means a write went wrong
+        raise RuntimeError(f"GONE_FUSE: {gone_now} trials would retire, at most {going_max} expected before the writes")
     spark.sql(f"""MERGE INTO {S}trial_entities e USING {FLIPS} f ON e.stable_id = f.stable_id
       WHEN MATCHED THEN UPDATE SET status = f.new_status, updated_run = '{run_id}', updated_at = current_timestamp(),
         status_reason = CASE f.new_status WHEN 'GONE' THEN 'no registration live' ELSE 'a registration is live again' END""")
