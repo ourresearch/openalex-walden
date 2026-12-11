@@ -308,12 +308,25 @@ WHEN MATCHED THEN UPDATE SET done_through = s.done_through, run_started = curren
 WHEN NOT MATCHED THEN INSERT (found_in, done_through, run_started) VALUES (s.found_in, s.done_through, current_timestamp())"""
 
 
+# Works of these types often hold another work's full text: a peer review, erratum or supporting file carries its
+# parent article, paratext an issue's, a conference abstract the supplement page it shares with its neighbours.
+# Judged 10 Dec 2026 on 400 random full-text mentions: 11 of 16 such works held another work's text, against 7 of
+# 352 for every other type (oxjob #3258, EXPLORE "Some stored full texts are another work's"). Their full-text
+# mentions are not staged; their abstracts and structured sources still are.
+FULLTEXT_SKIP_TYPES = ("peer-review", "erratum", "retraction", "paratext", "supplementary-materials",
+                       "conference-abstract")
+
+
 def stage_text(found_in, schema=SCHEMA):
     """Classify a text source's candidates into its partition of the sources table."""
+    skip = ""
+    if found_in == "fulltext":
+        skip = (f"\n      AND work_id NOT IN (SELECT id FROM openalex.works.openalex_works "
+                f"WHERE type IN {_in(FULLTEXT_SKIP_TYPES)} AND id IS NOT NULL)")
     body = f"""  WITH tok AS (
     SELECT work_id, token, '{found_in}' kind, CAST(NULL AS STRING) hint, left_ctx, right_ctx,
       char_offset / greatest(text_length, 1) rel_pos
-    FROM {schema}.registry_number_candidates WHERE found_in = '{found_in}'
+    FROM {schema}.registry_number_candidates WHERE found_in = '{found_in}'{skip}
   ), classified AS (
 {_classified("tok")}
   )

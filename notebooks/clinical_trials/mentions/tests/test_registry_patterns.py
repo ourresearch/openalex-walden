@@ -237,3 +237,10 @@ def test_sql_renders_every_rule():
     sql = rp.classify_sql(rp.clean_sql("tok"), "kind", "hint", "lctx", "rctx")
     assert sql.count(" WHEN ") == len(rp.RULES)
     assert "'" not in rp.CAPTURE
+
+
+def test_fulltext_staging_skips_types_that_carry_another_works_text():
+    import mention_sql as ms
+    ft = ms.stage_text("fulltext")
+    assert "'peer-review'" in ft and "'supplementary-materials'" in ft and "NOT IN (SELECT id FROM" in ft
+    assert "NOT IN (SELECT id FROM" not in ms.stage_text("abstract")
