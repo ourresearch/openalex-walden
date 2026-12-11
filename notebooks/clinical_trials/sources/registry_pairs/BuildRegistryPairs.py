@@ -109,12 +109,15 @@ rows = pair_rule.decide(isr, ct)
 KEYS = f"{SCHEMA}.{PREFIX}trial_keys"
 if spark.catalog.tableExists(KEYS):
     seen = {(r["isrctn"], r["nct"]) for r in rows}
-    gone = [g for g in spark.sql(f"""SELECT i.registration_number isrctn, n.registration_number nct
+    # the signature carries both records' content, so a verdict is asked again whenever either record changes
+    gone = [g for g in spark.sql(f"""SELECT i.registration_number isrctn, n.registration_number nct,
+          substr(sha2(concat(ri.raw, '|', rn.raw), 256), 1, 16) h
         FROM {KEYS} i JOIN {KEYS} n ON n.stable_id = i.stable_id AND n.registry = 'nct'
-        JOIN {RAW} r ON r.registry = 'nct' AND r.registration_number = n.registration_number AND r.source_removed_at IS NULL
+        JOIN {RAW} rn ON rn.registry = 'nct' AND rn.registration_number = n.registration_number AND rn.source_removed_at IS NULL
+        JOIN {RAW} ri ON ri.registry = 'isrctn' AND ri.registration_number = i.registration_number AND ri.source_removed_at IS NULL
         WHERE i.registry = 'isrctn'""").collect() if isr.get(g.isrctn) and (g.isrctn, g.nct) not in seen]
     rows += [{"isrctn": g.isrctn, "nct": g.nct, "decision": "hold", "hold_reason": "cross-reference gone",
-              "evidence": "grouped before", "conflicts": [], "scores": None, "signature": f"{g.isrctn}|{g.nct}|gone"} for g in gone]
+              "evidence": "grouped before", "conflicts": [], "scores": None, "signature": f"{g.isrctn}|{g.nct}|gone:{g.h}"} for g in gone]
     print(f"grouped pairs whose cross-reference went away: {len(gone)} (held for the model check)")
 print("rule:", pd.Series([r["decision"] + ":" + str(r["hold_reason"]) for r in rows]).value_counts().to_dict())
 

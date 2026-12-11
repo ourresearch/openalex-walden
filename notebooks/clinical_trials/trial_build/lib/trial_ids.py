@@ -9,7 +9,8 @@ groups (decision 'group', SCHEMA § 11) share one trial (work/GROUPING.md):
 - two existing trials found to be one MERGE: the older R ID survives, the younger becomes REDIRECTED and its keys move;
 - a registration #3265's model check finds to be a different trial from its trial's founder (hold, different, high)
   SPLITS off: it takes back the ID it came from, else one born from it, else a new one (a durable plan in
-  `trial_splits` finishes a split a crash interrupted); it is not merged back by itself for SPLIT_DAMP_DAYS; a grouping
+  `trial_splits` finishes a split a crash interrupted); it is not merged back by itself for SPLIT_DAMP_DAYS, nor ever
+  after SPLIT_MAX splits; a grouping
   that goes away with no such verdict stays together (pending_split rows count it until the model check settles it);
 - a partner that is not served (rights not cleared) gets no ID: its number resolves to the trial (`trial_lookup`
   kind 'grouped') and gold shows it in `ids` only.
@@ -39,7 +40,8 @@ MERGE_FLOOR = 100             # trials one run may merge away: max(this, MERGE_S
 MERGE_SHARE = 0.001
 SPLIT_FLOOR = 100             # registrations one run may split off: max(this, SPLIT_SHARE of ACTIVE trials)
 SPLIT_SHARE = 0.001
-SPLIT_DAMP_DAYS = 30          # a registration that split off is not merged back by itself for this long (no flapping)
+SPLIT_DAMP_DAYS = 30          # a registration that split off is not merged back by itself for this long,
+SPLIT_MAX = 2                 # and never once it has split this many times (a merge_refused row each night says so)
 # The lead registration of a group (SCHEMA "Which registration leads"): ClinicalTrials.gov, else the earliest
 # registration date, then the registration id. One ordering, used for pairs (struct comparison) and for
 # trial_members' is_primary (ORDER BY).
@@ -222,6 +224,10 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
           ON k.registry = t.registry AND k.registration_number = t.registration_number AND k.stable_id = t.from_id
           WHEN MATCHED THEN UPDATE SET stable_id = t.target, origin_id = t.target, role = 'FOUNDING', split_from = t.from_id,
             attached_run = '{run_id}', attached_at = current_timestamp()""")
+        _zero(spark, "SPLIT_FINISHED", f"""SELECT 1 FROM {S}trial_splits p JOIN {S}trial_keys k
+          ON k.registry = p.registry AND k.registration_number = p.registration_number
+          LEFT JOIN {S}trial_entities e ON e.stable_id = k.stable_id
+          WHERE NOT p.done AND (e.stable_id IS NULL OR e.birth_key <> p.registration_id OR e.status = 'REDIRECTED')""")
         spark.sql(f"UPDATE {S}trial_splits SET done = true WHERE NOT done")
     apply_splits()  # a split a crash interrupted finishes before anything else is decided
     held_together = f"""SELECT h.registry, h.registration_number, h.partner_registry, h.partner_number
@@ -256,22 +262,12 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     PRE = _mat(spark, S, "preexisting", f"""SELECT e.birth_key FROM {S}trial_entities e
       JOIN {NEW} n ON e.birth_key = n.registration_id""")  # minted by a run that died before attaching
 
-    # the GONE fuse, before any write: trials ACTIVE now with no live key (merges and joins add no such trial)
-    going = spark.sql(f"""WITH live AS (SELECT DISTINCT k.stable_id FROM {S}trial_keys k JOIN {CAND} c USING (registry, registration_number)),
-      f AS (SELECT DISTINCT k.registry, k.stable_id, l.stable_id IS NULL is_going
-        FROM {S}trial_keys k JOIN {S}trial_entities e ON e.stable_id = k.stable_id AND e.status = 'ACTIVE'
-        LEFT JOIN live l ON l.stable_id = k.stable_id)
-      SELECT registry, count_if(is_going) going, count(*) active FROM f GROUP BY registry
-      UNION ALL SELECT NULL, count_if(is_going), count(*) FROM (SELECT DISTINCT stable_id, is_going FROM f)""").collect()
-    for g in going:
-        if g.active >= 100 and g.going > GONE_SHARE * g.active:
-            raise RuntimeError(f"GONE_FUSE: {g.going} of {g.active} active trials of {g.registry or 'all registries'} would retire")
-    # S. splits, planned once every pre-write fuse has passed: a registration the pair review (#3265's model check on
+    # S. splits, planned before the GONE fuse (which counts what they leave) and carried out after it: a registration the pair review (#3265's model check on
     # the pair as it stands) found to be a different trial from its trial's founding registration leaves. It takes back
-    # the ID it came from when that trial was merged away, else one born from it, else a new one. Anything short of
+    # the ID born from it (the one it founded before a merge, or one a crash left), else a new one. Anything short of
     # different/high stays together (pending_split rows count it). The plan is written first, then carried out.
     SPL = _mat(spark, S, "splits", f"""SELECT l.registry, l.registration_number, l.registration_id, l.stable_id from_id,
-        coalesce(CASE WHEN l.origin_id <> l.stable_id THEN l.origin_id END, b.stable_id) existing
+        b.stable_id existing
       FROM {S}trial_keys l JOIN {S}trial_entities e ON e.stable_id = l.stable_id
       JOIN {S}trial_keys f ON f.stable_id = l.stable_id AND f.registration_id = e.birth_key
       JOIN {PAIRS} p ON p.registry = l.registry AND p.registration_number = l.registration_number
@@ -285,6 +281,18 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     split_fuse = max(SPLIT_FLOOR, int(SPLIT_SHARE * splits.active))
     if splits.n > split_fuse:
         raise RuntimeError(f"SPLIT_FUSE: {splits.n} splits, fuse {split_fuse}")
+    # the GONE fuse, before any write: trials ACTIVE now with no live key once the planned splits have moved their
+    # registrations out (merges and joins add no such trial; a split's new home is born GONE, not retired)
+    going = spark.sql(f"""WITH live AS (SELECT DISTINCT k.stable_id FROM {S}trial_keys k JOIN {CAND} c USING (registry, registration_number)
+        LEFT ANTI JOIN {SPL} s USING (registry, registration_number)),
+      f AS (SELECT DISTINCT k.registry, k.stable_id, l.stable_id IS NULL is_going
+        FROM {S}trial_keys k JOIN {S}trial_entities e ON e.stable_id = k.stable_id AND e.status = 'ACTIVE'
+        LEFT JOIN live l ON l.stable_id = k.stable_id)
+      SELECT registry, count_if(is_going) going, count(*) active FROM f GROUP BY registry
+      UNION ALL SELECT NULL, count_if(is_going), count(*) FROM (SELECT DISTINCT stable_id, is_going FROM f)""").collect()
+    for g in going:
+        if g.active >= 100 and g.going > GONE_SHARE * g.active:
+            raise RuntimeError(f"GONE_FUSE: {g.going} of {g.active} active trials of {g.registry or 'all registries'} would retire")
     spark.sql(f"""INSERT INTO {S}trial_splits SELECT '{run_id}', current_timestamp(), registry, registration_number,
       registration_id, from_id, existing, false FROM {SPL}""")
     apply_splits()
@@ -304,8 +312,10 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         JOIN {S}trial_keys kb ON kb.registry = g.partner_registry AND kb.registration_number = g.partner_number
         WHERE struct(g.registry, g.registration_number) < struct(g.partner_registry, g.partner_number)
           AND ka.stable_id <> kb.stable_id)
-      SELECT m.*, (cs.n + cl.n) <= 2 AND NOT EXISTS (SELECT 1 FROM {S}trial_id_events v WHERE v.event = 'SPLIT'
-          AND v.registration_id IN (m.registration_id, m.p_id) AND v.at > current_timestamp() - INTERVAL {SPLIT_DAMP_DAYS} DAYS)
+      SELECT m.*, (cs.n + cl.n) <= 2 AND NOT EXISTS (SELECT 1 FROM (SELECT registration_id, max(at) last, count(*) n
+            FROM {S}trial_id_events WHERE event = 'SPLIT' GROUP BY registration_id) v
+          WHERE v.registration_id IN (m.registration_id, m.p_id)
+            AND (v.last > current_timestamp() - INTERVAL {SPLIT_DAMP_DAYS} DAYS OR v.n >= {SPLIT_MAX}))
         AND NOT EXISTS (SELECT 1 FROM {HOLD} h
           JOIN {S}trial_keys x ON x.registry = h.registry AND x.registration_number = h.registration_number
           JOIN {S}trial_keys y ON y.registry = h.partner_registry AND y.registration_number = h.partner_number
@@ -320,7 +330,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
 
     # M. merges (the older ID survives; a GONE side returns in step 3, since both registrations are live)
     spark.sql(f"""INSERT INTO {S}trial_group_review SELECT '{run_id}', current_timestamp(), 'merge_refused', registration_id, p_id,
-      survivor, loser, 'more than two registrations or a held pair would share one trial, or one split off in the last ' || {SPLIT_DAMP_DAYS} || ' days' FROM {MRG} WHERE NOT ok""")
+      survivor, loser, 'more than two registrations or a held pair would share one trial, or one of them split off in the last {SPLIT_DAMP_DAYS} days or {SPLIT_MAX} times' FROM {MRG} WHERE NOT ok""")
     spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT * FROM {MRG} WHERE ok) m
       ON e.stable_id = m.loser AND e.status <> 'REDIRECTED'
       WHEN MATCHED THEN UPDATE SET status = 'REDIRECTED', redirect_to = m.survivor, updated_run = '{run_id}',
