@@ -5,7 +5,8 @@
     "results|work|model:jev-q1:M2_names_several_trials",
     "results|work|model:jev-q1:M3_listed_result",
     "protocol|work|rule:R1_pubtype_protocol",
-    "protocol|work|model:jev-q1:R2_title_protocol"
+    "protocol|work|model:jev-q1:R2_title_protocol",
+    "protocol|work|model:jev-q1:M5_protocol_title_trial_type"
   ],
   "why": "Pathways served, as 'link_type|held_by|decided_by'. A pathway is listed only after its held-out precision bar passes (oxjob #3259 EXPLORE.md): each addition is its own commit, with the measured precision and interval in the message. A new rule or model question version is a new pathway and is not served until measured."
 }
