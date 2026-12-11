@@ -213,10 +213,10 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         state = "CASE WHEN n.live THEN 'ACTIVE' ELSE 'GONE' END"
         spark.sql(f"""MERGE INTO {S}trial_entities e USING (SELECT DISTINCT registration_id, from_id, live FROM {pend}) n
           ON e.birth_key = n.registration_id
-          WHEN NOT MATCHED THEN INSERT (birth_key, status, redirect_to, status_reason, created_run, created_at, updated_run, updated_at)
-          VALUES (n.registration_id, {state}, NULL, {why}, '{run_id}', current_timestamp(), '{run_id}', current_timestamp())
           WHEN MATCHED AND (e.status = 'REDIRECTED' OR e.status <> {state}) THEN UPDATE SET status = {state},
-            redirect_to = NULL, updated_run = '{run_id}', updated_at = current_timestamp(), status_reason = {why}""")
+            redirect_to = NULL, updated_run = '{run_id}', updated_at = current_timestamp(), status_reason = {why}
+          WHEN NOT MATCHED THEN INSERT (birth_key, status, redirect_to, status_reason, created_run, created_at, updated_run, updated_at)
+          VALUES (n.registration_id, {state}, NULL, {why}, '{run_id}', current_timestamp(), '{run_id}', current_timestamp())""")
         spark.sql(f"""MERGE INTO {S}trial_keys k USING (SELECT p.registry, p.registration_number, p.from_id, e.stable_id target
               FROM {pend} p JOIN {S}trial_entities e ON e.birth_key = p.registration_id) t
           ON k.registry = t.registry AND k.registration_number = t.registration_number AND k.stable_id = t.from_id
