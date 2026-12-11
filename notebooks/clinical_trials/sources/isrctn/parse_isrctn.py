@@ -339,7 +339,8 @@ def _secondary(t):
 def secondary_ids(t, num):
     """Every number ISRCTN lists besides its own, as printed, typed (SCHEMA § 3.1): the sponsor's protocol numbers
     first, then the rest in ISRCTN's order (its typed secondary numbers, then the fixed ClinicalTrials.gov, EudraCT and
-    IRAS fields when they add a number). A value with no digit is a placeholder ("Nil known", "TBC", "Grant Code:")."""
+    IRAS fields when they add a number). A value with no digit is a placeholder ("Nil known", "TBC", "Grant Code:").
+    The fixed protocolSerialNumber field isn't read: ISRCTN prints the typed numbers joined there ("CPMS: 50360, RG_21-035")."""
     printed = [((s.text or "").strip() or s.get("canonicalSecondaryNumber"), s.get("numberType"))
                for s in all_of(t, "externalRefs/secondaryNumbers/secondaryNumber")]
     printed += [(txt(t, "externalRefs/" + f), ty) for f, ty in
@@ -360,19 +361,20 @@ def secondary_ids(t, num):
         else:
             typ, domain = ("sponsor-protocol" if PROTOCOL_TYPE.search(ntype) else "other"), None
         out.append({"id": value, "type": typ, "domain": domain})
-    return [x for x in out if x["type"] == "sponsor-protocol"] + [x for x in out if x["type"] != "sponsor-protocol"]
+    return sorted(out, key=lambda x: x["type"] != "sponsor-protocol")   # stable: ISRCTN's order within each
 
 
-def design_details(t, primary_design, randomized):
-    """ISRCTN's design in ClinicalTrials.gov's words where it states one (SCHEMA § 3.2); null when it states none.
-    `randomized`: the render's reading of allocation, so design_details and study_designs agree."""
-    design = t.find(N + "trialDesign")
+def design_details(design):
+    """ISRCTN's design (its trialDesign element) in ClinicalTrials.gov's words where it states one (SCHEMA § 3.2);
+    null when it states none. render() reads study_designs' randomized-or-not from `allocation` here."""
+    primary_design = txt(design, "primaryStudyDesign")
     secondary = (txt(design, "secondaryStudyDesign") or "").lower()
     allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
     out = dict.fromkeys(["allocation", "intervention_model", "primary_purpose", "masking", "observational_model",
                          "time_perspective"])
     if primary_design == "Interventional":
-        if randomized:
+        if allocation.startswith("randomi") or (not allocation and re.search(r"\brandomi", secondary)
+                                                 and not NON_RANDOMIZED.search(secondary)):
             out["allocation"] = "randomized"
         elif allocation.startswith("non-randomi") or (not allocation and NON_RANDOMIZED.search(secondary)):
             out["allocation"] = "non-randomized"   # "N/A: single arm study" stays null, as ClinicalTrials.gov's NA
@@ -481,15 +483,9 @@ def render(raw, m=None, today=None):
 
     sd = []
     primary_design = txt(design, "primaryStudyDesign")
-    secondary_design = (txt(design, "secondaryStudyDesign") or "").lower()
-    allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
-    randomized = False
+    details = design_details(design)
     if primary_design == "Interventional":
-        if allocation:
-            randomized = allocation.startswith("randomi")
-        else:
-            randomized = bool(re.search(r"\brandomi", secondary_design)) and not NON_RANDOMIZED.search(secondary_design)
-        if randomized:
+        if (details or {}).get("allocation") == "randomized":
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
     elif primary_design == "Observational":
@@ -619,7 +615,7 @@ def render(raw, m=None, today=None):
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
-        "design_details": design_details(t, primary_design, randomized),
+        "design_details": details,
         "status": st_obj,
         "last_known_status": st_obj,
         "status_verified_date": None, "status_verified_date_precision": None,
