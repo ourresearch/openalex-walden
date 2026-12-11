@@ -71,7 +71,8 @@ k AS (SELECT match_key, count(DISTINCT coalesce(institution.id, '-')) AS answers
 y AS (
   SELECT x.registry, x.registration_number, x.role, x.position, x.raw_institution_name, x.city, x.country_code,
     CASE WHEN k.answers = 1 THEN x.institution END AS institution,
-    CASE WHEN k.answers > 1 THEN 'key_conflict' ELSE x.status END AS status, x.method, x.match_key
+    CASE WHEN k.answers > 1 THEN 'key_conflict' ELSE x.status END AS status, CASE WHEN k.answers = 1 THEN x.method END AS method,
+    x.match_key
   FROM x JOIN k USING (match_key)
 )
 SELECT registry, registration_number, role, position, raw_institution_name, city, country_code, institution, status, method,
@@ -103,11 +104,19 @@ b AS (
   LEFT JOIN inst USING (registry, registration_number, position)
   WHERE d.raw_author_name IS NOT NULL
 ),
-k AS (SELECT match_key, count(DISTINCT coalesce(author.id, '-')) AS answers FROM b GROUP BY 1),
+k AS (   -- slots sharing a key must agree on the author and on the affiliation's institutions
+  SELECT match_key, count(DISTINCT to_json(named_struct('a', author.id, 'i', transform(institutions, x -> x.id)))) AS answers
+  FROM b GROUP BY 1),
 y AS (
   SELECT b.registry, b.registration_number, b.position, b.raw_author_name, CASE WHEN k.answers = 1 THEN b.author END AS author,
-    b.institutions, b.countries, b.affiliations, CASE WHEN k.answers > 1 THEN 'key_conflict' ELSE b.status END AS status,
-    b.affiliation_status, b.method, b.match_key
+    CASE WHEN k.answers = 1 THEN b.institutions ELSE array() END AS institutions,
+    CASE WHEN k.answers = 1 THEN b.countries ELSE array() END AS countries,
+    CASE WHEN k.answers = 1 THEN b.affiliations
+      ELSE transform(b.affiliations, f -> named_struct('raw_affiliation_string', f.raw_affiliation_string,
+        'institution_ids', CAST(array() AS ARRAY<STRING>))) END AS affiliations,
+    CASE WHEN k.answers > 1 THEN 'key_conflict' ELSE b.status END AS status,
+    CASE WHEN k.answers > 1 THEN 'key_conflict' ELSE b.affiliation_status END AS affiliation_status,
+    CASE WHEN k.answers = 1 THEN b.method END AS method, b.match_key
   FROM b JOIN k USING (match_key)
 )
 SELECT registry, registration_number, position, raw_author_name, author, institutions, countries, affiliations, status,

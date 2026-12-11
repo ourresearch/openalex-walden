@@ -59,8 +59,9 @@ SELECT DISTINCT q.raw_affiliation_string FROM (
 -- One decision per slot. Coded or generic site names (an industry sponsor's site code, "Research Site", "Local
 -- Institution") are never matched: the printed name stays (SCHEMA § 3.4). A form's answer counts when it names exactly one live institution, in the slot's country
 -- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city;
--- a site's answer counts only within __SITE_MAX_KM__ km of the site (the registry's coordinates vs the institution's),
--- when both are known (a same-named hospital in another city is the commonest wrong site match).
+-- a site's answer counts only within __SITE_MAX_KM__ km of the site (the registry's coordinates vs the institution's;
+-- a site or institution without coordinates counts nothing): a same-named hospital in another city is the commonest
+-- wrong site match.
 -- The slot takes the answer of its most specific counting form. When counting forms name different institutions, a
 -- "facility, city, country" answer wins (the form whose bar was measured with this rule, PREREG_bars.md sites v2);
 -- otherwise the slot is 'conflict' (held, printed name stays). A reviewed wrong pair (institution_exclusions.csv)
@@ -102,7 +103,7 @@ c AS (
     g.iid IS NOT NULL AND g.live
     AND (g.slot_cc IS NULL OR g.inst_cc IS NULL OR coalesce(si.state, g.inst_cc) = coalesce(ss.state, g.slot_cc))
     AND (g.form <> 'facility' OR (g.slot_city IS NOT NULL AND g.inst_city = g.slot_city))
-    AND (g.role <> 'site' OR g.km IS NULL OR g.km <= __SITE_MAX_KM__)
+    AND (g.role <> 'site' OR g.km <= __SITE_MAX_KM__)   -- no coordinates on either side: not counted (unmeasured)
     AND ex.name IS NULL, false) AS counts
   FROM g LEFT JOIN sovereign si ON si.territory = g.inst_cc LEFT JOIN sovereign ss ON ss.territory = g.slot_cc
   LEFT JOIN ex ON ex.institution_id = g.iid AND ex.name IN (lower(trim(g.s)), g.slot_name)   -- a doubled row changes no decision
