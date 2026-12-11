@@ -155,12 +155,16 @@ FROM (SELECT id, {d} AS d FROM {works} WHERE doi IS NOT NULL) WHERE d RLIKE '{_C
 def copy_citations_sql(work_refs, copies, previous=None):
     """Works whose references cite a registry copy -> the copy's (registry, number): work_id (citing), registry,
     registration_number, copy_work_id, how. `work_refs`: openalex.works.work_references (citing_work_id, cited_work_id,
-    doi, parsed_doi, raw, title). Two ways: the reference's DOI is a copy DOI ('doi', resolved or not), or the reference
-    resolved to a copy work and prints that copy's number ('resolved'; a reference matched by title alone is not
-    enough: in a sample of 40, the title-only ones included papers that share a trial's title). `previous`: last
-    run's table: its 'resolved' rows for copies no longer in `copies` (removed from works, so their references
-    re-match elsewhere) are kept, so a citation outlives the copy."""
+    doi, parsed_doi, raw, title). A reference counts only when it prints the copy's number itself: in its text, or, for
+    a reference that is a bare DOI (no text), in that DOI. A DOI beside reference text that names another work is often
+    a matcher's guess, not the author's (an ISRCTN DOI on a guideline reference), and a match by title alone can be a
+    paper that shares the trial's title; neither counts. Two ways: the reference's DOI is a copy DOI ('doi', resolved
+    or not), or the reference resolved to a copy work ('resolved'). `previous`: last run's table: its 'resolved' rows
+    for copies no longer in `copies` (removed from works, so their references re-match elsewhere) are kept, so a
+    citation outlives the copy."""
     rd = "lower(regexp_replace(coalesce(r.doi, r.parsed_doi), '^https?://(dx[.])?doi[.]org/', ''))"
+    prints = ("(upper(concat_ws(' ', r.raw, r.title)) LIKE concat('%', {n}, '%') OR "
+              "(r.raw IS NULL AND upper(coalesce(r.doi, r.parsed_doi, '')) LIKE concat('%', {n}, '%')))")
     keep = f"""
   UNION
   SELECT p.work_id, p.registry, p.registration_number, p.copy_work_id, p.how FROM {previous} p
@@ -168,14 +172,14 @@ def copy_citations_sql(work_refs, copies, previous=None):
   WHERE p.how = 'resolved'""" if previous else ""
     return f"""
 SELECT * FROM (
-  SELECT r.citing_work_id AS work_id, {_copy_registry('d')} AS registry, upper(regexp_extract(d, '{_NUMBER_RE}', 1)) AS registration_number,
-    r.cited_work_id AS copy_work_id, 'doi' AS how
-  FROM (SELECT r.*, {rd} AS d FROM {work_refs} r) r WHERE d RLIKE '{_COPY_DOI_RE}'
+  SELECT r.citing_work_id AS work_id, r.registry, r.registration_number, r.cited_work_id AS copy_work_id, 'doi' AS how
+  FROM (SELECT r.*, {_copy_registry('d')} AS registry, upper(regexp_extract(d, '{_NUMBER_RE}', 1)) AS registration_number
+        FROM (SELECT r.*, {rd} AS d FROM {work_refs} r) r WHERE d RLIKE '{_COPY_DOI_RE}') r
+  WHERE r.registration_number <> '' AND {prints.format(n='r.registration_number')}
   UNION
   SELECT r.citing_work_id, c.registry, c.registration_number, c.work_id, 'resolved'
   FROM {work_refs} r JOIN {copies} c ON c.work_id = r.cited_work_id
-  WHERE c.registration_number <> ''
-    AND upper(concat_ws(' ', r.raw, r.title, r.doi, r.parsed_doi)) LIKE concat('%', c.registration_number, '%'){keep})
+  WHERE c.registration_number <> '' AND {prints.format(n='c.registration_number')}{keep})
 WHERE work_id IS NOT NULL AND registration_number <> '' AND work_id <> coalesce(copy_work_id, -1)"""
 
 
