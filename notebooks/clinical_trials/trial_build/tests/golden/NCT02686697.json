@@ -1,0 +1,360 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02686697",
+  "display_name": "Carnosine and Cognitive Training in Schizophrenia",
+  "scientific_title": "A Double-blind, Placebo-controlled Study on the Effects of Combined L-Carnosine and Cognitive Training on Cognition in Schizophrenia",
+  "acronym": "CACTIS",
+  "alternate_titles": [],
+  "registration_year": 2016,
+  "registration_date": "2016-02-16",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02686697"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02686697",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02686697",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02686697",
+    "doi": null,
+    "display_name": "Carnosine and Cognitive Training in Schizophrenia",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2016-02-16",
+    "first_posted_date": "2016-02-19",
+    "start_date": "2015-12-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2022-07-19",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2022-07-19",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 60,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2022-08-23"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2022-08-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2015,
+  "start_date": "2015-12-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2022,
+  "primary_completion_date": "2022-07-19",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2022,
+  "completion_date": "2022-07-19",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 60,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Avi Reichenberg",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Avi Reichenberg, PhD",
+      "raw_affiliation_strings": [
+        "Icahn School of Medicine at Mount Sinai"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Icahn School of Medicine at Mount Sinai",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Abraham Reichenberg",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Abraham Reichenberg"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Stanley Medical Research Institute",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Stanley Medical Research Institute"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Icahn School of Medicine at Mount Sinai",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Icahn School of Medicine at Mount Sinai",
+      "city": "New York",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Schizophrenia"
+  ],
+  "interventions": [
+    {
+      "display_name": "L-Carnosine",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Carnosine"
+      ]
+    },
+    {
+      "display_name": "Placebo",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Cognitive Training",
+      "type": {
+        "id": "https://openalex.org/intervention-types/behavioral",
+        "display_name": "Behavioral"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "L-Carnosine",
+      "type": "experimental",
+      "intervention_names": [
+        "L-Carnosine",
+        "Cognitive Training"
+      ]
+    },
+    {
+      "label": "Placebo",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Placebo",
+        "Cognitive Training"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Cognitive Training Score",
+      "time_frame": "8 weeks"
+    }
+  ],
+  "secondary_outcomes_count": 3,
+  "secondary_outcomes": [
+    {
+      "measure": "The Learning Rate",
+      "time_frame": "8 weeks"
+    },
+    {
+      "measure": "Change in Performance Advantage",
+      "time_frame": "8 weeks and 10 weeks"
+    },
+    {
+      "measure": "Matrix Consensus Cognitive Battery (MCCB)",
+      "time_frame": "8 weeks"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 60,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "60 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D012559",
+      "descriptor_name": "Schizophrenia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D011618",
+      "descriptor_name": "Psychotic Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D002336",
+      "descriptor_name": "Carnosine",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000091942",
+      "descriptor_name": "Cognitive Training",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02686697",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02686697",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02686697",
+      "doi": null,
+      "display_name": "Carnosine and Cognitive Training in Schizophrenia",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2016-02-16",
+      "first_posted_date": "2016-02-19",
+      "start_date": "2015-12-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2022-07-19",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2022-07-19",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 60,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2022-08-23"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

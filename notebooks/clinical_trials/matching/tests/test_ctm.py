@@ -1,0 +1,123 @@
+"""Clinical trials matching (oxjob #3260): the helpers and the SQL files' pins. Run: python3 -m pytest tests/"""
+import re
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(HERE))
+import ctm  # noqa: E402
+
+P = {"prefix": "x.y.m_", "out": "x.y.out_", "source": "x.y.registrations", "run_date": "2026-12-10", "max_change": "0.05",
+     "types_on": "sponsors,sites:facility,awards", "since_date": ""}
+
+
+def test_contract_pins_are_the_works_shapes():
+    p = ctm.contract_pins()
+    assert p["INST_T"] == ("STRUCT<id: STRING, display_name: STRING, ror: STRING, country_code: STRING, type: STRING, "
+                           "lineage: ARRAY<STRING>>")
+    assert p["AUTHOR_T"].startswith("STRUCT<id: STRING, display_name: STRING")
+    assert "funder_award_id" in p["AWARD_T"] and "ror" in p["FUNDER_T"]
+
+
+def test_every_sql_file_fills_every_pin():
+    pins = ctm.pins(ctm.check_params(dict(P)))
+    for f in sorted((HERE / "sql").glob("*.sql")):
+        text = ctm.fill(f.read_text(), pins)
+        assert not re.search(r"__[A-Z][A-Z_]*__", text), f.name
+        assert ctm.statements(text), f.name
+
+
+def test_switches_and_incremental():
+    pins = ctm.pins(ctm.check_params(dict(P)))
+    assert pins["ON_SPONSORS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
+    assert pins["ON_SITES"] == "split(d.method, ':')[1] IN ('facility')"
+    assert ctm.switches("authorships:linked_paper+both")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'both'))"
+    # trial matcher answers: a slot takes one only for the forms its switch names; off matches no form
+    assert ctm.trial_matcher_forms("sites,trial_matcher:facility_city_country+affiliation") == "'facility_city_country', 'affiliation'"
+    assert ctm.trial_matcher_forms("sites") == "''"
+    assert ctm.trial_matcher_forms("trial_matcher") == ", ".join(f"'{f}'" for f in ctm.TM_FORMS)
+    assert "trial_matcher" not in ctm.switches("trial_matcher:affiliation")
+    sql = (Path(ctm.__file__).parent / "sql" / "institutions.sql").read_text()
+    forms = sql.split("CREATE OR REPLACE TABLE __P__org_forms", 1)[1].split("\n;\n", 1)[0]
+    assert set(re.findall(r"\d(?: AS rank)?, '([a-z_]+)'", forms)) == set(ctm.TM_FORMS)   # TM_FORMS = the forms asked
+    with pytest.raises(AssertionError, match=r"\(known: "):
+        ctm.trial_matcher_forms("trial_matcher:facility_city_countryy")
+    assert pins["INCREMENTAL"] == "false"
+    inc = ctm.pins(ctm.check_params(dict(P, since_date="2026-12-01")))
+    assert inc["INCREMENTAL"] == "true" and inc["SINCE"] == "2026-12-01"
+
+
+@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
+def test_bad_params_fail(bad):
+    with pytest.raises(AssertionError):
+        ctm.check_params(dict(P, **bad))
+
+
+def test_exclusions_empty_and_checked(tmp_path):
+    assert "WHERE false" in ctm.exclusions_sql()
+    f = tmp_path / "x.csv"
+    f.write_text("name,institution_id,reason,evidence\nAcme Site,123,wrong country,NCT000\n")
+    assert ctm.exclusions_sql(f) == "SELECT * FROM VALUES ('acme site', 123) AS ex(name, institution_id)"
+    f.write_text("name,institution_id,reason,evidence\nAcme,123,,\n")
+    with pytest.raises(AssertionError):
+        ctm.exclusions_sql(f)
+
+
+def py_re(sql_re):   # the pin is a SQL string literal body: one level of backslash escaping
+    return sql_re.replace("\\\\", "\\")
+
+
+@pytest.mark.parametrize("name,coded", [
+    ("1245.25.10043 Boehringer Ingelheim Investigational Site", True),
+    ("Novartis Investigative Site", True),
+    ("Research Site", True),
+    ("Local Institution", True),
+    ("Site 0012", True),
+    ("For additional information regarding investigative sites for this trial, contact ...", True),
+    ("Massachusetts General Hospital", False),
+    ("Retina Consultants of Arizona", False),
+    ("Site Management Organization Japan", False),
+])
+def test_coded_site_names(name, coded):
+    assert bool(re.search(py_re(ctm.CODED_SITE_RE), name)) == coded
+
+
+@pytest.mark.parametrize("name,person", [
+    ("Daniel F Martin, MD", True),
+    ("Glenn Jaffe,, MD", True),
+    ("Clinical Trials, Boehringer Ingelheim", False),
+    ("Medical Director", False),
+    ("Novartis Pharmaceuticals", False),
+])
+def test_not_a_person(name, person):
+    assert (not re.search(py_re(ctm.NOT_A_PERSON_RE), name)) == person
+
+
+class FakeSpark:
+    def __init__(self, last_run, last_full, exists=True, types_on=None):
+        types_on = ctm.types_on_key(P["types_on"]) if types_on is None else types_on
+        self.row = type("R", (), {"last_run": last_run, "last_full": last_full, "last_types_on": types_on})
+        self.catalog = type("C", (), {"tableExists": staticmethod(lambda name: exists)})
+
+    def sql(self, q):
+        return type("D", (), {"first": lambda _: self.row})()
+
+
+@pytest.mark.parametrize("spark,want", [
+    (FakeSpark(None, None, exists=False), ""),                                            # first run: full
+    (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 6)), "2026-12-07"),        # nightly: last run - 2 days
+    (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 2)), ""),                  # a week since the last full
+    (FakeSpark(ctm.dt.date(2026, 12, 9), None), ""),                                      # never a full run
+    (FakeSpark(ctm.dt.date(2026, 12, 9), ctm.dt.date(2026, 12, 6), types_on="sponsors"), ""),  # switches changed: full
+])
+def test_since_auto(spark, want):
+    p = ctm.resolve_since(spark, ctm.check_params(dict(P, since_date="auto")))
+    assert p["since_date"] == want
+    ctm.pins(p)
+
+
+def test_nih_institutes():
+    sql = ctm.nih_institutes_sql()
+    assert "('EY', 4320337350)" in sql and "'RG'" not in sql and "'SC'" not in sql

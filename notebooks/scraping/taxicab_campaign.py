@@ -14,6 +14,8 @@
 # MAGIC 2. its wave finished → score it (`campaign_results`), judge each host, maybe pause the campaign;
 # MAGIC 3. no wave open → check the caps, plan the next wave, queue it, launch **TaxiCab Rescrape** on the
 # MAGIC    campaign's own queue table with the campaign's own Zyte API key.
+# MAGIC    If no waiting URL can be taken because each is on a host #1712's shared breaker has open, the campaign
+# MAGIC    stays active and waits for the breakers to close (up to `breaker_wait_days` after its last wave), then pauses.
 # MAGIC
 # MAGIC **Pilot.** A host's first wave takes at most `pilot_first` (200) of its URLs; if it passes, its next
 # MAGIC waves take it to `pilot_total` (1,000); only then does it get full waves (`host_wave_cap` per wave).
@@ -114,6 +116,8 @@ DEFAULTS = {
     "zyte_total_cap_usd": 9000,
     "steady_usd_per_day": 100,       # non-campaign Zyte use; observed $51-80/day in Oct 2026
     "quiet_hours_utc": [2, 3, 4],    # no new waves while new-content runs peak (04:00 UTC) and End 2 End starts (03:00)
+    "breaker_wait_days": 7,          # an active campaign whose URLs left are all behind open host breakers waits this
+                                     # long after its last wave for them to close, then pauses (oxjob #3144)
 }
 
 w = WorkspaceClient()
@@ -625,13 +629,33 @@ def advance(c, s, totals):
         return
     plan = plan_wave(c, s, budget)
     if plan.n == 0:
-        left = one(f"""SELECT count(*) FROM {DB}.campaign_urls u
-                       LEFT JOIN {DB}.campaign_hosts h ON h.campaign = u.campaign AND h.host = u.host
-                       WHERE u.campaign = {camp} AND u.wave IS NULL AND coalesce(h.state, '') <> 'stopped'""")
-        if left == 0:
+        # oxjob #3144 (11 Dec 2026): a wave is trimmed URL by URL, so with $0.01+ left an empty plan means no
+        # waiting URL could be taken, almost always because its host is behind the shared breaker. Those
+        # breakers close on their own (2-day window, probed by every TaxiCab run), so the campaign waits for
+        # them instead of pausing: a paused campaign is never re-checked (25 campaigns, ~206K URLs on hosts
+        # whose breaker had since closed, sat paused as "doesn't fit the $ left"). Revert: this block's old
+        # 'paused' branch.
+        walled = breaker_hosts()
+        walled_sql = f"u.host IN ({', '.join(sq(h) for h in walled)})" if walled else "false"
+        r = q(f"""SELECT count(*) AS left_n, count_if({walled_sql}) AS walled_n FROM {DB}.campaign_urls u
+                  LEFT JOIN {DB}.campaign_hosts h ON h.campaign = u.campaign AND h.host = u.host
+                  WHERE u.campaign = {camp} AND u.wave IS NULL AND coalesce(h.state, '') <> 'stopped'""").collect()[0]
+        last = one(f"SELECT max(coalesce(ended_at, started_at)) FROM {DB}.campaign_waves WHERE campaign = {camp}")
+        idle_days = (now() - last.replace(tzinfo=timezone.utc)).total_seconds() / 86400 if last else 0
+        if r.left_n == 0:
             set_status(c, "complete", "every URL fetched, skipped or on a stopped host")
+        elif r.walled_n == r.left_n and idle_days < s["breaker_wait_days"]:
+            reason = f"waiting: all {r.left_n:,} URLs left are on hosts the shared host breaker has open"
+            if c["status_reason"] != reason:
+                set_status(c, c["status"], reason)
+            else:
+                print(f"[{c['campaign']}] {reason}")
+        elif r.walled_n == r.left_n:
+            set_status(c, "paused", f"all {r.left_n:,} URLs left have been on hosts the host breaker "
+                                    f"holds open for {idle_days:.0f}+ days")
         else:
-            set_status(c, "paused", f"next wave doesn't fit the ${budget:,.2f} left ({left:,} URLs waiting)")
+            set_status(c, "paused", f"no URL fits a wave: {r.left_n:,} left ({r.walled_n:,} on hosts the host "
+                                    f"breaker has open, the rest held by pilot quotas or price), ${budget:,.2f} left")
         return
     if c["status"] == "dry_run":
         print(f"[{c['campaign']}] DRY RUN: next wave {plan.n:,} URLs on {plan.hosts} hosts, est ${plan.usd:,.2f} (budget ${budget:,.2f})")

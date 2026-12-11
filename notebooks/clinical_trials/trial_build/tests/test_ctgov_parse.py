@@ -1,0 +1,162 @@
+"""The parser against #3244's contract (oxjob #3257). Run: python3 -m pytest notebooks/clinical_trials/trial_build/tests
+
+Golden files: trial_build/tests/golden/, a copy of the contract's golden/ at ../contract/PINNED_COMMIT, with the raw API
+records beside them in golden/raw/. SAMPLE_PAGE (optional env var) points at one saved API page of 1,000 studies.
+"""
+import copy
+import glob
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "lib"))
+sys.path.insert(0, HERE)
+import ctgov_parse as cp  # noqa: E402
+import render_ctgov as ref  # noqa: E402  (the vendored reference itself)
+
+GOLDEN = os.path.join(HERE, "golden")
+CANARY = "CANARY-3257-sponsor-prose-must-not-pass"
+
+
+def golden_pairs():
+    for path in sorted(glob.glob(os.path.join(GOLDEN, "NCT*.json"))):
+        nct = os.path.basename(path)[:-5]
+        raw = os.path.join(GOLDEN, "raw", nct + ".json")
+        yield nct, json.load(open(raw)), json.load(open(path))
+
+
+def test_every_golden_study_renders_exactly():
+    n = 0
+    for nct, raw, want in golden_pairs():
+        _, got, _ = cp.parse(json.dumps(raw))
+        assert got == want, nct
+        n += 1
+    assert n == 50
+
+
+def test_excluded_studies_render_to_none():
+    for nct in json.load(open(os.path.join(GOLDEN, "excluded.json"))):
+        nct = nct if isinstance(nct, str) else nct.get("nct") or nct.get("id")
+        raw = json.load(open(os.path.join(GOLDEN, "raw", nct + ".json")))
+        assert cp.parse(json.dumps(raw))[1] is None, nct
+
+
+def test_projection_changes_nothing_the_renderer_reads():
+    for nct, raw, _ in golden_pairs():
+        assert cp.parse(json.dumps(raw))[1] == ref.render(copy.deepcopy(raw), {}), nct
+
+
+def plant(study):
+    """Prose in every place a registry puts it, plus a field the allowlist has never heard of."""
+    s = copy.deepcopy(study)
+    p = s["protocolSection"]
+    p.setdefault("descriptionModule", {}).update(briefSummary=CANARY, detailedDescription=CANARY)
+    p.setdefault("eligibilityModule", {})["eligibilityCriteria"] = CANARY
+    p["statusModule"]["whyStopped"] = CANARY
+    for a in p.get("armsInterventionsModule", {}).get("armGroups", []):
+        a["description"] = CANARY
+    for i in p.get("armsInterventionsModule", {}).get("interventions", []):
+        i["description"] = CANARY
+    for k in ("primaryOutcomes", "secondaryOutcomes"):
+        for o in p.get("outcomesModule", {}).get(k, []):
+            o["description"] = CANARY
+    p["identificationModule"]["brandNewProseField"] = CANARY
+    p["sponsorCollaboratorsModule"].setdefault("leadSponsor", {})["note"] = CANARY
+    p["brandNewModule"] = {"text": CANARY}
+    s["resultsSection"] = {"participantFlowModule": {"recruitmentDetails": CANARY}}
+    s["documentSection"] = {"largeDocumentModule": {"noProtocolText": CANARY}}
+    return s
+
+
+def test_canary_never_passes_the_allowlist():
+    for nct, raw, _ in golden_pairs():
+        planted = plant(raw)
+        assert CANARY in json.dumps(planted)
+        study, record, sl = cp.parse(json.dumps(planted))
+        assert CANARY not in json.dumps(study), nct
+        assert CANARY not in json.dumps(record), nct
+        assert CANARY not in json.dumps(sl), nct
+
+
+def test_slots_positions_and_record_indexes():
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT01131676.json")))  # EMPA-REG: 615 sites, chair is the company
+    study, rec, sl = cp.parse(json.dumps(raw))
+    assert len(sl["sites"]) == len(rec["sites"]) == 615
+    assert [s["position"] for s in sl["sites"]] == list(range(615))
+    assert all(s["raw_institution_name"] == r["raw_institution_name"] for s, r in zip(sl["sites"], rec["sites"]))
+    kept = [o for o in sl["officials"] if o["record_index"] is not None]
+    assert len(kept) == len(rec["investigators"])
+    assert sl["lead_sponsor"]["raw_institution_name"] == rec["lead_sponsor"]["raw_institution_name"]
+    assert any(x["registry"] == "eudract" and x["number"] == "2009-016178-33" for x in sl["secondary_ids"])
+
+
+def test_position_keyed_matches():
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT00593450.json")))  # CATT: 59 sites, 5 officials
+    study, rec0, sl = cp.parse(json.dumps(raw))
+    inst = {"id": "https://openalex.org/I1", "display_name": "X", "ror": None, "country_code": "US",
+            "type": "education", "lineage": ["https://openalex.org/I1"]}
+    site3 = sl["sites"][3]["raw_institution_name"]
+    rec = cp.render(study, cp.matches(sites={3: (site3, inst)}))
+    hit = [i for i, s in enumerate(rec["sites"]) if s["institution"]["id"]]
+    assert 3 in hit and all(rec["sites"][i]["raw_institution_name"] == site3 for i in hit)
+    assert rec["institutions"] == [dict(inst, roles=["site"])] and rec["institutions_distinct_count"] == 1
+    # the same printed name matched two ways keeps neither
+    other = dict(inst, id="https://openalex.org/I2")
+    clash = cp.matches(sites={3: (site3, inst), 4: (site3, other)})
+    assert site3 not in clash["sites"]
+
+
+def test_phone_numbers_and_removed_emails_leave_names_and_affiliations():
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT00593450.json")))
+    raw = copy.deepcopy(raw)
+    off = raw["protocolSection"]["contactsLocationsModule"]["overallOfficials"]
+    off[0]["name"] = "Alexey Medvedchikov, +431801057896"
+    off[0]["affiliation"] = "[email removed]"
+    rec = cp.parse(json.dumps(raw))[1]
+    inv = rec["investigators"][0]
+    assert inv["raw_author_name"] == "Alexey Medvedchikov" and inv["author"]["display_name"] == "Alexey Medvedchikov"
+    assert inv["raw_affiliation_strings"] == [] and inv["affiliations"] == []
+
+
+def test_phone_pattern():
+    for text, want in [("Alexey Medvedchikov, +431801057896", "Alexey Medvedchikov"),
+                       ("+1 877 822 9493 (UCB)", "(UCB)"),
+                       ("Call 1-877-285-4559 now", "Call now"),
+                       ("Chapel Hill,NC 27599-7155", "Chapel Hill,NC 27599-7155"),
+                       ("Atakum 55139", "Atakum 55139"),
+                       ("[email removed]", None)]:
+        assert cp.clean_text(text) == want, text
+
+
+def test_doi_from_citation():
+    assert cp.doi_in("Zinman B, et al. N Engl J Med. 2015;373:2117. doi: 10.1056/NEJMoa1504720.") == "10.1056/nejmoa1504720"
+    assert cp.doi_in("no doi here") is None
+
+
+def test_projection_and_cleaning_change_only_phones_on_a_sample_page():
+    path = os.environ.get("SAMPLE_PAGE")
+    if not path:
+        return
+    for s in json.load(open(path))["studies"]:
+        nct = s["protocolSection"]["identificationModule"]["nctId"]
+        got, want = cp.parse(json.dumps(s))[1], ref.render(copy.deepcopy(s), {})
+        if got != want:  # the only intended difference: officials' names and affiliations, cleaned of phones
+            # and emails (a name the renderer dropped for its digits can come back as a person once cleaned)
+            assert set(k for k in got if got[k] != want[k]) <= {"investigators", "investigators_count"}, nct
+            if len(got["investigators"]) == len(want["investigators"]):
+                for g, w in zip(got["investigators"], want["investigators"]):
+                    assert g["contributor_roles"] == w["contributor_roles"], nct
+                    assert len(g["raw_author_name"]) <= len(w["raw_author_name"]), nct
+
+
+def test_vendored_renderer_is_the_pinned_reference():
+    """On desk, the vendored renderer equals #3244's at the pinned commit (skipped elsewhere)."""
+    import subprocess
+    pin = open(os.path.join(HERE, "..", "contract", "PINNED_COMMIT")).read().strip()
+    repo = os.path.expanduser("~/ox/oxjobs")
+    if not os.path.isdir(repo):
+        return
+    theirs = subprocess.run(["git", "-C", repo, "show", f"{pin}:working/clinical-trials-schema/work/render_ctgov.py"],
+                            capture_output=True, text=True).stdout
+    assert theirs == open(os.path.join(HERE, "..", "lib", "render_ctgov.py")).read()

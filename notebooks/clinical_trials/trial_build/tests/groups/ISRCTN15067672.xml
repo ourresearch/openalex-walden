@@ -1,0 +1,187 @@
+<fullTrial xmlns="http://www.67bricks.com/isrctn">
+  <trial lastUpdated="2025-10-03T13:41:11.970244983Z" version="75" isPublished="true" publicIdentifierType="isrctn" publicIdentifierCanonical="ISRCTN15067672" publicIdentifierDateAssigned="2020-02-07T15:50:20.262Z">
+    <isrctn dateAssigned="2020-02-07T15:50:20.262Z">15067672</isrctn>
+    <trialDescription thirdPartyFilesAcknowledgement="false">
+      <acknowledgment>true</acknowledgment>
+      <title>A randomised multicenter clinical trial for patients with multi-organ, colorectal cancer metastases comparing the combination of chemotherapy and removing as many visible tumors as possible by surgery or other means versus chemotherapy alone</title>
+      <scientificTitle>A randomized multicenter clinical trial for patients with multi-organ, colorectal cancer metastases comparing the combination of chemotherapy and maximal tumor debulking versus chemotherapy alone</scientificTitle>
+      <acronym>ORCHESTRA</acronym>
+      <ethicsApprovalRequired>Old ethics approval format</ethicsApprovalRequired>
+      <ethicsCommittees />
+      </trialDescription>
+    <externalRefs>
+      <doi>10.1186/ISRCTN15067672</doi>
+      <eudraCTNumber>2011-005003-32</eudraCTNumber>
+      <irasNumber>255338</irasNumber>
+      <clinicalTrialsGovNumber>NCT01792934</clinicalTrialsGovNumber>
+      <protocolSerialNumber>CPMS: 43762</protocolSerialNumber>
+      <secondaryNumbers>
+	<secondaryNumber id="96fc9416-17ac-476b-be4f-627e4bfa54d8" numberType="nct" canonicalSecondaryNumber="NCT01792934">NCT01792934</secondaryNumber>
+	<secondaryNumber id="dbe30dfe-9a14-484d-9e2f-aa7d7f4f6398" numberType="ctis" canonicalSecondaryNumber="CTIS2011-005003-32-00">2011-005003-32</secondaryNumber>
+	<secondaryNumber id="97b3afee-9776-4190-bf49-e0da64488dcf" numberType="iras" canonicalSecondaryNumber="IRAS255338">255338</secondaryNumber>
+	<secondaryNumber id="cd8fa7c7-c45c-49ee-9003-9dfaa50e4e57" numberType="cpms" canonicalSecondaryNumber="CPMS43762">43762</secondaryNumber>
+      </secondaryNumbers>
+    </externalRefs>
+    <trialDesign>
+      <studyDesign>Randomised; Interventional; Design type: Treatment, Radiotherapy, Surgery</studyDesign>
+      <primaryStudyDesign>Interventional</primaryStudyDesign>
+      <secondaryStudyDesign>Randomised controlled trial</secondaryStudyDesign>
+      <trialTypes>
+	<trialType>Treatment</trialType>
+      </trialTypes>
+      <overallEndDate>2025-07-01T00:00:00.000Z</overallEndDate>
+    </trialDesign>
+    <participants>
+      <recruitmentCountries>
+	<country>United Kingdom</country>
+	<country>England</country>
+	<country>Netherlands</country>
+      </recruitmentCountries>
+      <trialCentres>
+	<trialCentre id="430c8d83-59c7-4ffc-8c68-dd0bb50f7e8d">
+	  <name>University Hospital Southampton NHS Foundation Trust</name>
+	  <city>Southampton</city>
+	  <state />
+	  <country>United Kingdom</country>
+	  </trialCentre>
+	<trialCentre id="2f8ca873-f8fe-4fa3-b4c3-14f1328f8e00">
+	  <name>Royal Free London NHS Foundation Trust</name>
+	  <city>London</city>
+	  <state />
+	  <country>United Kingdom</country>
+	  </trialCentre>
+	<trialCentre id="4490f34a-059b-4a9b-8f2f-1171cacdb16b">
+	  <name>Royal Liverpool and Broadgreen University Hospitals NHS Trust</name>
+	  <city>Liverpool</city>
+	  <state />
+	  <country>United Kingdom</country>
+	  </trialCentre>
+	<trialCentre id="f0df7a24-8f6a-4135-811d-82d76443f7fd">
+	  <name>Hampshire Hospitals NHS Foundation Trust</name>
+	  <city>Basingstoke</city>
+	  <state />
+	  <country>United Kingdom</country>
+	  </trialCentre>
+      </trialCentres>
+      <participantTypes>
+	<participantType>Patient</participantType>
+      </participantTypes>
+      <inclusion>1. Patients with CRC metastases in ≥ 2 different organs and
+1.1. &gt;3 extrahepatic metastases or
+1.2. &gt;5 hepatic metastases not located to one lobe or
+1.3. ≥1 hepatic metastases and either positive para-aortal lymph nodes or celiac lymph nodes or adrenal metastases or pleural carcinomatosis or peritoneal carcinomatosis
+1.4. The primary tumor is excluded as metastatic site
+2. Feasible radical tumor debulking. Incomplete tumor debulking is allowed only if at least 80% of metastases can be treated
+3. Age &gt;= 18 years
+4. WHO performance status 0 – 1
+5. Life expectancy of at least 12 weeks
+6. Written informed consent</inclusion>
+      <ageRange>Adult</ageRange>
+      <lowerAgeLimit unit="years" value="18.0">18 Years</lowerAgeLimit>
+      <gender>All</gender>
+      <targetEnrolment>478</targetEnrolment>
+      <totalFinalEnrolment />
+      <exclusion>1. Prior (neo-)adjuvant chemotherapy for &lt; 6 months after last treatment and first detection of extrahepatic metastases, except for neoadjuvant capecitabin in the context of chemoradiation for rectal carcinoma
+2. Candidates for HIPEC
+3. Patients with liver metastases only
+4. Evidence of brain metastases
+5. History of other prior malignancy except for adequately treated basal cell or squamous cell skin cancer or in-situ carcinoma of any organ. Patients with other malignancies are eligible if they have remained disease free for at least 5 years
+6. History of cardiac disease: 
+6.1. Congestive heart failure &gt;NYHA class 2
+6.2. Active Coronary Artery Disease (defined as myocardial infarction within 6 months prior to screening)
+6.3. Cardiac arrhythmias requiring anti-arrhythmic therapy (beta blockers or digoxin are permitted)
+7. Uncontrolled hypertension. Blood pressure must be ≤160/95 mmHg at the time of screening on a stable antihypertensive regimen. Blood pressure must be stable on at least 3 separate measurements on at least 2 separate days
+8. Uncontrolled infections (&gt; grade 2 NCI-CTC version 4.0)
+9. Pregnant or breastfeeding women. Women of childbearing potential must have a negative pregnancy test performed within 7 days of the start of treatment. Both men and women enrolled in this trial must agree to use adequate barrier birth control measures (e.g., cervical cap, condom, and diaphragm) or intrauterine device during the course of the trial. Oral birth control methods alone will not be considered adequate on this study, because of the potential pharmacokinetic interaction between study drug and oral contraceptives. Concomitant use of oral and barrier contraceptives is advised. 
+10. Concurrent anticancer chemotherapy, immunotherapy or investigational drug therapy during the study or within 4 weeks of the start of study drug
+11. Concomitant chronic use of dexamethasone, anti-convulsants and anti-arrhythmic drugs other than digoxin or beta blockers
+12. Severe allergy for contrast media not controlled with premedication
+13. Substance abuse, medical, psychological or social conditions that may interfere with the subject’s participation in the study or evaluation of the study results
+14. Any condition that is unstable or could jeopardize the safety of the subject and their compliance in the study</exclusion>
+      <recruitmentStart>2013-05-01T00:00:00.000Z</recruitmentStart>
+      <recruitmentEnd>2023-07-01T00:00:00.000Z</recruitmentEnd>
+      <recruitmentStartStatusOverride />
+      <recruitmentStatusOverride />
+    </participants>
+    <conditions>
+      <condition>
+	<description>Multi-organ, colorectal cancer metastases</description>
+	<diseaseClass1>Cancer</diseaseClass1>
+	<diseaseClass2 />
+      </condition>
+    </conditions>
+    <interventions>
+      <intervention>
+	<interventionType>Mixed</interventionType>
+	<phase />
+	<drugNames />
+      </intervention>
+    </interventions>
+    <results>
+      <dataPolicies>
+	<dataPolicy>Other</dataPolicy>
+      </dataPolicies>
+      <publicationStage>Results</publicationStage>
+      <plainEnglishReport />
+    </results>
+    <outputs>
+      <output id="35b3d5e5-50b2-4875-bf2a-af982fbb348a" outputType="abstract" artefactType="ExternalLink" dateCreated="2024-06-05T00:00:00.000Z" dateUploaded="2025-03-04T00:00:00.000Z" peerReviewed="false" patientFacing="false" createdBy="">
+	<externalLink url="https://doi.org/10.1200/JCO.2024.42.17_suppl.LBA3502" />
+	<description />
+	<productionNotes />
+      </output>
+      <output id="e4f25ce9-0cad-4482-8388-c51d2b2e8208" outputType="hrasummary" artefactType="ExternalLink" dateCreated="" dateUploaded="2023-06-28T00:00:00.000Z" peerReviewed="false" patientFacing="false" createdBy="System">
+	<externalLink url="https://www.hra.nhs.uk/planning-and-improving-research/application-summaries/research-summaries/orchestra-trial/" />
+	<description />
+	<productionNotes>Added from spreadsheet</productionNotes>
+      </output>
+      <output id="8fcd0cef-0e5d-4a5e-a9a9-2412f59448f3" outputType="pis" artefactType="LocalFile" dateCreated="2019-10-01T00:00:00.000Z" dateUploaded="2020-02-07T00:00:00.000Z" peerReviewed="false" patientFacing="true" createdBy="Data migration">
+	<localFile fileId="d258ad1c-0620-4bac-9c45-163c519afbef" originalFilename="ISRCTN15067672_PIS_v3_01Oct19.pdf" downloadFilename="ISRCTN15067672_PIS_v3_01Oct19.pdf" version="v3" mimeType="application/pdf" length="115307" md5sum="89c5293f51c7cc4a11be76a347317330" />
+	<description />
+	<productionNotes>Unreferenced after processing basic results</productionNotes>
+      </output>
+      <output id="6fb4d2ce-66cf-402f-a59f-4d316308fca7" outputType="plainenglishresults" artefactType="ExternalLink" dateCreated="" dateUploaded="2025-10-03T00:00:00.000Z" peerReviewed="false" patientFacing="true" createdBy="">
+	<externalLink url="https://www.cancerresearchuk.org/about-cancer/find-a-clinical-trial/a-trial-looking-at-chemotherapy-with-other-treatments-for-bowel-cancer-that-has-spread-orchestra" />
+	<description />
+	<productionNotes />
+      </output>
+      <output id="bbb8c2f7-f659-40f7-b602-15ea23f2f166" outputType="trialwebsite" artefactType="ExternalLink" dateCreated="2025-11-11T00:00:00.000Z" dateUploaded="2025-11-11T00:00:00.000Z" peerReviewed="false" patientFacing="true" createdBy="Migration">
+	<externalLink url="https://dccg.nl/trial/orchestra" />
+	<description>Study website</description>
+	<productionNotes>Migrated from study website field</productionNotes>
+      </output>
+    </outputs>
+    <parties>
+      <funderId>3b97627f-98b9-4985-978e-14888c2fd201</funderId>
+      <contactId>3686a279-b60c-468e-9810-84dd0b15c495</contactId>
+      <sponsorId>f0043952-5044-4d81-8809-cc4e6a97bf8d</sponsorId>
+    </parties>
+    <miscellaneous>
+      <ipdSharingPlan>Yes</ipdSharingPlan>
+    </miscellaneous>
+    </trial>
+  <contact id="3686a279-b60c-468e-9810-84dd0b15c495">
+    <title>Dr</title>
+    <forename>Lotte</forename>
+    <surname>Bakkerus</surname>
+    <orcid>https://orcid.org/0000-0002-7168-3799</orcid>
+    <contactTypes>
+      <contactType>Scientific</contactType>
+    </contactTypes>
+    <contactDetails>
+      <city>Nijmegen</city>
+      <state />
+      <country>Netherlands</country>
+      </contactDetails>
+    <privacy>Public</privacy>
+  </contact>
+  <sponsor id="f0043952-5044-4d81-8809-cc4e6a97bf8d">
+    <organisation>Radboud University Medical Centre Nijmegen (Netherlands)</organisation>
+    <sponsorType>Hospital/treatment centre</sponsorType>
+    <commercialStatus>Non-commercial</commercialStatus>
+  </sponsor>
+  <funder id="3b97627f-98b9-4985-978e-14888c2fd201">
+    <name>KWF Kankerbestrijding</name>
+    <fundRef>http://dx.doi.org/10.13039/501100004622</fundRef>
+  </funder>
+</fullTrial>

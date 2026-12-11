@@ -1,0 +1,1652 @@
+[
+{
+"isrctn": "ISRCTN11034505",
+"nct": "NCT00949195",
+"signature": "ISRCTN11034505>|NCT00949195>ISRCTN11034505|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different designs (RCT of training vs observational pulmonary pressure study), different acronyms, protocol numbers and dates; citing the ISRCTN number alone doesn't make them the same.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN02202951",
+"nct": "NCT05477758",
+"signature": "ISRCTN02202951>|NCT05477758>ISRCTN02202951,ISRCTN45842879,ISRCTN95270332|x:ISRCTN45842879,ISRCTN95270332",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is a 2022 observational secondary data analysis, sponsored by Teesside, that pools CASPER and other trials. It is not the CASPER RCT itself.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN07355119",
+"nct": "NCT00222612",
+"signature": "ISRCTN07355119>NCT00222612|NCT00222612>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are UKALL 2003: same UK childhood ALL trial, MRD-based reduction/intensification randomisations, same October 2003 start; ISRCTN cites NCT00222612. Sponsor and phase differences are minor registry variations.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN11877362",
+"nct": "NCT00263666",
+"signature": "ISRCTN11877362>NCT00263666|NCT00263666>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number (444563-022), mutual NCT citation, identical design, vaccine, HIV-infected South African infant population and enrollment of 100. Sponsor and date differences reflect separate registrations.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN04968275",
+"nct": "NCT00220987",
+"signature": "ISRCTN04968275>NCT00175331,NCT00220987|NCT00220987>|x:NCT00175331",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical scientific title, the NICE-SUGAR acronym, the NHMRC grant 293201 and the April 2005 start. ISRCTN cites NCT00220987. Enrollment of 6104 matches the overall 6000 target, so this is the same protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN01022468",
+"nct": "NCT00134628",
+"signature": "ISRCTN01022468>NCT00134628|NCT00134628>ISRCTN85456814|x:ISRCTN02327449,ISRCTN19501634,ISRCTN46000377,ISRCTN85456814",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The ISRCTN record is HORTIS-VII, the laryngeal radionecrosis sub-study (target 42). The NCT record is the umbrella Project HORTIS (248 enrolled) and cites a different ISRCTN number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN02327449",
+"nct": "NCT00134628",
+"signature": "ISRCTN02327449>NCT00134628|NCT00134628>ISRCTN85456814|x:ISRCTN01022468,ISRCTN19501634,ISRCTN46000377,ISRCTN85456814",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT00134628 is the overall Project HORTIS master protocol (248 enrolled, multiple radiation injuries); ISRCTN02327449 is the HORTIS-I soft-tissue sub-trial (target 60).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN08860742",
+"nct": "NCT01387672",
+"signature": "ISRCTN08860742>NCT01387672|NCT01387672>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same title, NABT acronym, protocol number 062011, Canadian setting, start date and funders. ISRCTN cites this NCT; the larger enrollment reflects an added sub-study arm.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12286667",
+"nct": "NCT03419416",
+"signature": "ISRCTN12286667>NCT03098069,NCT03419416,NCT03506698|NCT03419416>|x:NCT03098069,NCT03506698",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Parallel KMC scale-up studies under one WHO programme: Uttar Pradesh, India versus Oromia, Ethiopia. Countries, sponsors, protocol numbers, dates and enrollment all differ, so these are sister trials.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02361684",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02361684>|x:NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "UK E-COMPARED feasibility trial (LSHTM sponsor, GB sites) versus the Spanish national E-COMPARED trial (Jaume I sponsor, Spain sites). Countries and sponsors don't overlap; parallel national trials.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02410616",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02410616>|x:NCT02361684,NCT02389660,NCT02449447,NCT02542891,NCT02796573",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are E-COMPARED national trials, but the UK feasibility trial (LSHTM sponsor, GB) and the Swiss trial (Bern sponsor, own protocol number) are in non-overlapping countries.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12286667",
+"nct": "NCT03506698",
+"signature": "ISRCTN12286667>NCT03098069,NCT03419416,NCT03506698|NCT03506698>|x:NCT03098069,NCT03419416",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Parallel country studies under one WHO KMC programme: India/Uttar Pradesh vs Ethiopia sites, with different protocol numbers, designs and dates. The ISRCTN cites sibling NCTs.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02449447",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02449447>|x:NCT02361684,NCT02389660,NCT02410616,NCT02542891,NCT02796573",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Separate national E-COMPARED trials: a UK feasibility trial sponsored by LSHTM versus a Swedish RCT sponsored by Linköping. Sponsors differ and the countries don't overlap; the UK record cites the other number only as a related trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12286667",
+"nct": "NCT03098069",
+"signature": "ISRCTN12286667>NCT03098069,NCT03419416,NCT03506698|NCT03098069>|x:NCT03419416,NCT03506698",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Parallel KMC scale-up sites: Uttar Pradesh (WHO-sponsored, 2018–2022) versus Haryana (Society for Applied Studies, 2016–2019). Registration 1 cites several sister NCTs, and the protocol numbers differ.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02389660",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02389660>|x:NCT02361684,NCT02410616,NCT02449447,NCT02542891,NCT02796573",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Separate national E-COMPARED trials: the UK feasibility trial sponsored by LSHTM versus the Polish trial sponsored by SWPS, with different countries, sponsors and protocol numbers. The NCT number is cited only as a related trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02542891",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02542891>|x:NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02796573",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The UK E-COMPARED feasibility trial (LSHTM, GB only) and the French E-COMPARED trial (INSERM, France only) have different sponsors and non-overlapping countries. They are parallel national trials in one programme.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12388725",
+"nct": "NCT02796573",
+"signature": "ISRCTN12388725>NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891,NCT02796573|NCT02796573>|x:NCT02361684,NCT02389660,NCT02410616,NCT02449447,NCT02542891",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "UK feasibility trial (LSHTM) versus a Danish non-inferiority trial (University of Southern Denmark) with its own protocol number. These are separate national E-COMPARED trials; the NCT appears only as a cited related number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN12730505",
+"nct": "NCT04155242",
+"signature": "ISRCTN12730505>|NCT04155242>ISRCTN12730505|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "BEST2 is a 2011–2016 case-control study of 1400. PROBAN is a 2020–2024 post-ablation biomarker study of 147 with a different acronym and design. The cited ISRCTN number alone isn't enough.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN11895196",
+"nct": "NCT03909815",
+"signature": "ISRCTN11895196>|NCT03909815>ISRCTN11895196|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the DUALITY dual-mobility vs standard cup RCT in hip fracture. The NCT record lists UK sites and cites the ISRCTN; the ISRCTN final enrollment of 1600 matches. Likely the UK registration.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN14072182",
+"nct": "NCT00196742",
+"signature": "ISRCTN14072182>NCT00196742|NCT00196742>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 1 is a Manchester investigator-initiated MRI substudy that draws on the Genzyme global Fabry Registry. The registry is a separate study with different sponsor, dates, scale and scope.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15281137",
+"nct": "NCT04324606",
+"signature": "ISRCTN15281137>NCT04324606|NCT04324606>|x:ISRCTN16270186",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical official title, COV001 acronym/protocol number, Oxford sponsor, UK only, phase I/II design, final enrollment 1077; ISRCTN cites the NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15391202",
+"nct": "NCT07055321",
+"signature": "ISRCTN15391202>|NCT07055321>ISRCTN15391202|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor Ethris, protocol ETH47-101, UK, healthy volunteers phase 1, identical start date 2023-11-29; NCT cites the ISRCTN number. Enrollment 73 actual vs target 88.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN13889738",
+"nct": "NCT00553215",
+"signature": "ISRCTN13889738>NCT00553215|NCT00553215>ISRCTN13889738|x:NCT00553124,NCT00553345,NCT00553566",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT record is an observational quality-of-life component (protocol CRUK-BCPP-2005-01-QOL) of BCPP. The ISRCTN record covers the programme plus the randomised SELENIB supplement trial. It is a sub-study, not the same.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15440804",
+"nct": "NCT06896643",
+"signature": "ISRCTN15440804>NCT06896643|NCT06896643>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor, protocol number 2024-32, Czech single-site observational study of urinary infection in bone surgery; ISRCTN cites the NCT number. Date and enrollment differences reflect timing.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN13889738",
+"nct": "NCT00553124",
+"signature": "ISRCTN13889738>NCT00553215|NCT00553124>ISRCTN13889738|x:NCT00553215,NCT00553345,NCT00553566",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical official title, matching protocol number (BCPP 2005-01), and a reciprocal ISRCTN citation. The ISRCTN record cites a different NCT number, likely a separate SELENIB registration, so confidence is not high.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15121868",
+"nct": "NCT00025441",
+"signature": "ISRCTN15121868>NCT00025441|NCT00025441>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The ISRCTN record is STS9507, a randomised trial run 1995–2000, likely MMT-95. NCT00025441 is MMT-98 for metastatic disease (STS-1998), phase 2, 1998–2010. The cited NCT is a related-trial link.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN13889738",
+"nct": "NCT00553345",
+"signature": "ISRCTN13889738>NCT00553215|NCT00553345>ISRCTN13889738|x:NCT00553124,NCT00553215,NCT00553566",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same title, sponsor and protocol BCPP-2005-01. This NCT record cites the ISRCTN. It looks like a PDQ split ([TREATMENT]) of one protocol, though the ISRCTN cites a sibling NCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN13889738",
+"nct": "NCT00553566",
+"signature": "ISRCTN13889738>NCT00553215|NCT00553566>ISRCTN13889738|x:NCT00553124,NCT00553215,NCT00553345",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN registers the programme's randomised selenium/vitamin E trial and links NCT00553215. NCT00553566 is the separately registered observational COHORT component, with different design and enrollment.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15792062",
+"nct": "NCT06275867",
+"signature": "ISRCTN15792062>NCT06275867|NCT06275867>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor protocol number SOPRIMA//T023635, LSE/Wits sponsors, South Africa, matching start and end dates, same design; ISRCTN cites this NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15730512",
+"nct": "NCT03286725",
+"signature": "ISRCTN15730512>NCT03286725|NCT03286725>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the EEF-funded 'Fit to Study' randomised PE trial in UK pupils with matching dates and similar enrollment (18261 vs 20000); the ISRCTN record cites this NCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16228603",
+"nct": "NCT00153101",
+"signature": "ISRCTN16228603>NCT00153101|NCT00153101>|x:ISRCTN75807641",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are ONTARGET by Boehringer Ingelheim, with telmisartan/ramipril arms, the same enrollment of 31546, overlapping countries, and the ISRCTN record cites NCT00153101. The NCT record also covers TRANSCEND, but that doesn't change the match.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16339579",
+"nct": "NCT07738536",
+"signature": "ISRCTN16339579>|NCT07738536>ISRCTN16339579|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "KETO-FAST is explicitly a translational substudy of FAST-ICU, with its own acronym, sponsor (Karolinska), single Swedish site and 200 participants versus 2160.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16270186",
+"nct": "NCT04324606",
+"signature": "ISRCTN16270186>NCT04324606|NCT04324606>|x:ISRCTN15281137",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "COV009 is an observational long-term follow-up/extension study of the COV001/COV002 trials. NCT04324606 is the original COV001 interventional Phase I/II trial, so the records describe distinct studies.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16632843",
+"nct": "NCT00143715",
+"signature": "ISRCTN16632843>NCT00143715|NCT00143715>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number MCT-66693, cross-referenced NCT ID, same intervention, population, overlapping countries, matching start date; enrollment target vs actual differences explainable.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17022695",
+"nct": "NCT02983136",
+"signature": "ISRCTN17022695>NCT02983136|NCT02983136>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different interventions and conditions (bladder distension in hip fracture vs aseptic technique/surgical wound infection), different dates and enrollment; same group, separate studies.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16865246",
+"nct": "NCT04457505",
+"signature": "ISRCTN16865246>NCT04457505|NCT04457505>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Chilean LungCOVID cohort (Univ. Concepción, ANID funding) versus Spanish CIBERESUCICOVID ICU cohort. Sponsors, countries and enrollment differ. The NCT citation only shows the two studies are related.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN15840751",
+"nct": "NCT03524131",
+"signature": "ISRCTN15840751>NCT03524131|NCT03524131>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different interventions (risk-personalised letters/telephone vs framed leaflets), non-overlapping dates (2015–2017 vs 2018), enrollments (2500 vs 12000) and sponsors. The cited NCT number alone doesn't establish identity.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17264730",
+"nct": "NCT00867347",
+"signature": "ISRCTN17264730>NCT00867347|NCT00867347>ISRCTN61126465|x:ISRCTN61126465",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different trials: conformal vs conventional pelvic radiotherapy (2001) versus the SPARE bladder-preservation vs cystectomy feasibility study (2007–2010). NCT00867347 cites ISRCTN61126465, not this ISRCTN.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17517446",
+"nct": "NCT00112073",
+"signature": "ISRCTN17517446>NCT00112073|NCT00112073>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different protocol numbers (AAB-001-202 PET trial vs AAB-001-201), non-overlapping countries (FI/GB vs US), and enrollment 30 vs 234; the cited NCT number is a related trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16703536",
+"nct": "NCT00049829",
+"signature": "ISRCTN16703536>NCT00049829|NCT00049829>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The UK registration describes HORIZON-PFT: zoledronic acid vs placebo for hip and vertebral fractures, similar enrollment, overlapping countries, Novartis, and cites NCT00049829. Its end date is inconsistent.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17676798",
+"nct": "NCT07975565",
+"signature": "ISRCTN17676798>|NCT07975565>ISRCTN17676798,ISRCTN48326533,ISRCTN49321933|x:ISRCTN48326533,ISRCTN49321933",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "APPS is a large ongoing multicentre registry (Spain/Austria, 50,000, through 2040) citing several ISRCTN studies; preNEWS-L is one completed Castilla y León study with a different acronym.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17589855",
+"nct": "NCT07065643",
+"signature": "ISRCTN17589855>NCT07065643|NCT07065643>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical title, GendAge acronym, sponsor, UK site, start date (2025-07-09) and target of 75. The ISRCTN record cites the NCT number, and both share reference 2-034-25.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN19501634",
+"nct": "NCT00134628",
+"signature": "ISRCTN19501634>NCT00134628|NCT00134628>ISRCTN85456814|x:ISRCTN01022468,ISRCTN02327449,ISRCTN46000377,ISRCTN85456814",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT00134628 is the umbrella Project HORTIS covering radiation injuries (248 enrolled), citing a different ISRCTN. The ISRCTN record is the HORTIS-III cystitis sub-trial (target 32).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN21576805",
+"nct": "NCT07059767",
+"signature": "ISRCTN21576805>|NCT07059767>ISRCTN21576805|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor, protocol number ETH47-201, UK-only, Phase 2 randomised, 50 participants, identical end date; NCT record cites this ISRCTN number. ISRCTN details are deferred.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN17584197",
+"nct": "NCT00162656",
+"signature": "ISRCTN17584197>NCT00162656|NCT00162656>|x:ISRCTN25173819",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both record the international FAB/LMB96 cooperative trial: same countries (FR, GB, US), the same COP/COPADM reduction randomisation, and the ISRCTN cites NCT00162656. The ISRCTN is the UK UKCCSG registration.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN19652633",
+"nct": "NCT00003016",
+"signature": "ISRCTN19652633>NCT00003016|NCT00003016>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the University of Oxford ATLAS trial of extended versus shorter adjuvant tamoxifen, starting 1995. The ISRCTN record cites NCT00003016; enrollment differences reflect estimate versus target.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN18148631",
+"nct": "NCT02409290",
+"signature": "ISRCTN18148631>NCT02409290|NCT02409290>|x:ISRCTN78372190",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Countries, start date (2016-03), enrollment of 588, and drugs including bedaquiline match. NCT protocol number cites 18148631, though the NCT record nominally covers both STREAM stages.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN22488978",
+"nct": "NCT00058032",
+"signature": "ISRCTN22488978>NCT00058032|NCT00058032>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are UKCTOCS: same sponsor (UCL), start date 2001-04-17 and actual enrollment of 202638. ISRCTN cites this NCT number and adds long-term follow-up within the same record.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN16745373",
+"nct": "NCT02924051",
+"signature": "ISRCTN16745373>NCT02924051|NCT02924051>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN cites the NCT number. Same motivational interviewing plus nutrition/cooking intervention and matching start/end dates. Design label and enrollment differ (target vs actual), which is plausible for one trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN19583050",
+"nct": "NCT00677937",
+"signature": "ISRCTN19583050>NCT00677937|NCT00677937>|x:ISRCTN80605705",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same acronym (PREVENTION), sponsor, NIHR funding, UK multi-ethnic pre-diabetes education trial, and ISRCTN cites the NCT. Differing protocol numbers and dates likely reflect separate internal references and updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN23584582",
+"nct": "NCT05908734",
+"signature": "ISRCTN23584582>NCT05488314,NCT05908734|NCT05908734>|x:NCT05488314",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN record covers the Kaleidoscope platform study and several sub-studies (METalmark, Polydamas, SwalloWTail). NCT05908734 registers only the Polydamas sub-study; a master protocol and its sub-trial count as different.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN23584582",
+"nct": "NCT05488314",
+"signature": "ISRCTN23584582>NCT05488314,NCT05908734|NCT05488314>|x:NCT05908734",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The ISRCTN record registers the Kaleidoscope platform covering three sub-studies (METalmark, Polydamas, SwalloWTail). NCT05488314 is only the METalmark sub-study: a master protocol versus one sub-trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN26727615",
+"nct": "NCT00003437",
+"signature": "ISRCTN26727615>NCT00003437|NCT00003437>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the MRC UK national ALL trial (ALL97): same sponsor, UK only, start January 1997, target 1800, and the ISRCTN record cites NCT00003437. Differing protocol numbers are registry-generated identifiers.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN25173819",
+"nct": "NCT00162656",
+"signature": "ISRCTN25173819>NCT00162656|NCT00162656>|x:ISRCTN17584197",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical title and FAB LMB96 regimen. The ISRCTN record cites the NCT number and appears to be the UK (UKCCSG) registration of the cooperative study. Dates and protocol suffix (9602 vs 9600) differ slightly.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN26016503",
+"nct": "NCT00413595",
+"signature": "ISRCTN26016503>NCT00413595,NCT00414583|NCT00413595>|x:NCT00414583",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN record is the SIFAP prevalence study (5000 target, ending 2009). NCT00413595 is sifap2, a 100-patient prognosis follow-up running to 2019. ISRCTN cites both NCT numbers and both protocols.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN22893535",
+"nct": "NCT01653912",
+"signature": "ISRCTN22893535>NCT01653912|NCT01653912>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both give EudraCT 2012-002483-27 and protocol PKB116611, the same afuresertib-plus-chemotherapy phase I/II design and 59 enrolled. The ISRCTN 'biologic study' wording leaves some sub-study doubt.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN31125511",
+"nct": "NCT00657397",
+"signature": "ISRCTN31125511>NCT00657397|NCT00657397>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records describe ANRS Methaville: methadone induction in French primary care, phase 3 RCT. Sponsor, country, enrollment (197) and dates match. ISRCTN cites this NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN26761144",
+"nct": "NCT00517153",
+"signature": "ISRCTN26761144>NCT00517153|NCT00517153>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor protocol number (OGT 918-007), same sponsor, drug, condition and randomised design; ISRCTN cites the NCT. Date and enrollment differences reflect target versus actual counts and updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN26016503",
+"nct": "NCT00414583",
+"signature": "ISRCTN26016503>NCT00413595,NCT00414583|NCT00414583>|x:NCT00413595",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the SIFAP prevalence study in young stroke patients: same 14 countries, 5000 enrollment, Shire funding, protocol II PV03/2006. The ISRCTN record also cites a second NCT and protocol number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN27785591",
+"nct": "NCT00003209",
+"signature": "ISRCTN27785591>NCT00003209|NCT00003209>|x:ISRCTN52711596,ISRCTN54178182",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different populations (recurrent vs adjuvant node-positive early-stage), different comparisons (chemo regimens vs chemoradiation vs radiotherapy), non-overlapping dates, and different protocol numbers (CE3004 vs EORTC-55954/MRC-CE04).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN31243262",
+"nct": "NCT01889680",
+"signature": "ISRCTN31243262>NCT01889680|NCT01889680>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different trials: neoadjuvant palbociclib plus letrozole in ER+ breast cancer (UK, ICR) versus ziv-aflibercept in metastatic colorectal cancer (NSABP). The cited NCT number looks erroneous.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN31488319",
+"nct": "NCT00072462",
+"signature": "ISRCTN31488319>NCT00078832|NCT00072462>ISRCTN31488319,ISRCTN37546358|x:NCT00078832,ISRCTN37546358",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "IBIS-II Prevention (anastrozole vs placebo, high-risk women) versus IBIS-II DCIS (tamoxifen vs anastrozole, DCIS patients): two parallel trials with different populations, comparators and ISRCTN numbers.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN31488319",
+"nct": "NCT00078832",
+"signature": "ISRCTN31488319>NCT00078832|NCT00078832>ISRCTN31488319|x:NCT00072462",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are IBIS-II anastrozole versus placebo prevention trials with the same sponsor, EudraCT number, enrollment of 3864 and end date. Each record cites the other, and their countries overlap.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN31514446",
+"nct": "NCT00002582",
+"signature": "ISRCTN31514446>NCT00002582|NCT00002582>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same ABC adjuvant breast cancer trial: same acronym, sponsor (ICR), UK sites, 1993 start, target 6000, and ISRCTN cites this NCT. Date differences reflect registry updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN26193242",
+"nct": "NCT01485952",
+"signature": "ISRCTN26193242>NCT01485952|NCT01485952>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records share EudraCT 2010-021563-32, sponsor, funder, SEN0014196, early HD population, randomised design and 2011 dates. ISRCTN looks like the UK portfolio registration, despite its imaging-focused title.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN32921044",
+"nct": "NCT03088189",
+"signature": "ISRCTN32921044>NCT03088189|NCT03088189>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT03088189 is a later observational follow-up of offspring neurodevelopment (2017–2022, 85 enrolled), distinct from the 2012–2015 preconception B12 RCT, despite the cross-cited number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN32312996",
+"nct": "NCT01472068",
+"signature": "ISRCTN32312996>NCT01472068|NCT01472068>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different sponsor protocol numbers (BMR-09-1008 vs BMR-11-1014), a three-arm RCT of 243 versus a single-arm German pilot of 21, and non-overlapping dates. The NCT citation alone doesn't link them.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN35317141",
+"nct": "NCT02759809",
+"signature": "ISRCTN35317141>NCT02759809|NCT02759809>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT02759809 is an observational kindergarten follow-up (2016–2018, 158 children) of the DoMINO randomised trial (2010–2015). A follow-up study is a separate study from the original trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN33288337",
+"nct": "NCT00644319",
+"signature": "ISRCTN33288337>NCT00644319|NCT00644319>ISRCTN33288337|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are TIME1, Oxford, UK, ibuprofen in malignant pleural effusion, start March 2007, enrollment 320. The records cite each other and share near-identical EudraCT numbers.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN37494643",
+"nct": "NCT00058201",
+"signature": "ISRCTN37494643>NCT00058201|NCT00058201>|x:ISRCTN96397434",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are ESPAC-3: the same three arms (5FU/folinic acid vs gemcitabine vs observation) in resected pancreatic cancer, with matching dates. The ISRCTN record cites NCT00058201, and the NCT record lists ESPAC-3 IDs.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN36489137",
+"nct": "NCT01061008",
+"signature": "ISRCTN36489137>NCT01061008|NCT01061008>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different sponsors (Leicester vs Bangor), dates (2013–2018 vs 2008–2012), interventions and enrollment. The cited NCT number appears erroneous or refers to a related study.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN35629817",
+"nct": "NCT00221260",
+"signature": "ISRCTN35629817>NCT00221260|NCT00221260>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the POET pilot study at UBC in Canada, CIHR-funded, target 250. ISRCTN cites this NCT number; the differing numbers look like grant versus ethics references.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN27178415",
+"nct": "NCT00180713",
+"signature": "ISRCTN27178415>NCT00180713|NCT00180713>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "German record uses the SiPHT acronym, the same simvastatin-versus-placebo PAH design and cites NCT00180713, whose sites include Germany. It looks like the German national registration, though sponsors differ.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN38934710",
+"nct": "NCT00900536",
+"signature": "ISRCTN38934710>NCT00492258|NCT00900536>ISRCTN38934710|x:NCT00492258",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is TRANSORCE, an observational translational sub-study of SORCE with its own protocol number. It is not the SORCE trial itself, despite citing its ISRCTN and EudraCT numbers.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN38934710",
+"nct": "NCT00492258",
+"signature": "ISRCTN38934710>NCT00492258|NCT00492258>ISRCTN38934710|x:NCT00900536",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records share the official SORCE title, the MRC sponsor, protocol RE05, EudraCT 2006-006079-19, UK sites, a June 2007 start and a 1656 target. Each cites the other's number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN37546358",
+"nct": "NCT00072462",
+"signature": "ISRCTN37546358>NCT00072462|NCT00072462>ISRCTN31488319,ISRCTN37546358|x:ISRCTN31488319",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records are IBIS-II DCIS: tamoxifen vs anastrozole, same sponsor and funder, 2980 enrolled, end date 2021-05-31, overlapping countries, and each cites the other's number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN45842879",
+"nct": "NCT05477758",
+"signature": "ISRCTN45842879>|NCT05477758>ISRCTN02202951,ISRCTN45842879,ISRCTN95270332|x:ISRCTN02202951,ISRCTN95270332",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is an observational secondary data analysis begun in 2022. It pools CASPER-PLUS and other trials, so it is a distinct study with its own sponsor, protocol number and dates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN40313497",
+"nct": "NCT01855152",
+"signature": "ISRCTN40313497>NCT01855152|NCT01855152>|x:ISRCTN62237498",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same WHELD programme grant, but the ISRCTN record is a 2011–2012 study of 16 units, while NCT01855152 is a 2013–2015 cluster RCT of 1000. These look like separate phases.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN46000377",
+"nct": "NCT00134628",
+"signature": "ISRCTN46000377>NCT00134628|NCT00134628>ISRCTN85456814|x:ISRCTN01022468,ISRCTN02327449,ISRCTN19501634,ISRCTN85456814",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The ISRCTN record is HORTIS-VIII, a prophylaxis sub-study (target 38). The NCT record is the overall Project HORTIS umbrella (248 enrolled), which cites a different ISRCTN number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN41458548",
+"nct": "NCT00560365",
+"signature": "ISRCTN41458548>NCT00560365|NCT00560365>ISRCTN41458548|x:ISRCTN93652154",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical official title and FACS acronym, mutual cross-references, Southampton sponsor, UK, and matching 2004 start. The observational label and 4760 enrollment are likely PDQ registration artefacts.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN47153584",
+"nct": "NCT01460472",
+"signature": "ISRCTN47153584>NCT01240447|NCT01460472>ISRCTN47153584|x:NCT01240447",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor protocol number (EC-AR-1E10-MAb-301), identical scientific title, sponsor, funders, design and target enrollment of 1082. The NCT record cites this ISRCTN number, and the countries largely overlap.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN47258104",
+"nct": "NCT00059371",
+"signature": "ISRCTN47258104>NCT00059371|NCT00059371>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Kisumu male circumcision trial: same intervention, population, start date (Feb 2002), NIH/CIHR funding; ISRCTN cites this NCT. Enrollment and end-date differences reflect target versus actual and record updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN43171322",
+"nct": "NCT00875758",
+"signature": "ISRCTN43171322>NCT00875758|NCT00875758>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN lists the NCT and US sites. The US record matches the same low- vs high-threshold PHVD intervention, enrolling 7 as one site's share. Its different acronym and protocol number limit confidence.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN47153584",
+"nct": "NCT01240447",
+"signature": "ISRCTN47153584>NCT01240447|NCT01240447>ISRCTN47153584|x:NCT01460472",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Despite mutual citation, the sponsor protocol numbers differ (EC-AR-1E10-MAb-301 vs AR-RACO-02-08), as do the phases (III vs II) and scale (1082 multinational target vs 7 enrolled, Argentina only).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN48326533",
+"nct": "NCT07975565",
+"signature": "ISRCTN48326533>|NCT07975565>ISRCTN17676798,ISRCTN48326533,ISRCTN49321933|x:ISRCTN17676798,ISRCTN49321933",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "APPS is a large multinational registry (50,000, Austria/Spain, to 2040) citing several ISRCTN studies. HITScore is one completed Castilla y León cohort of 1114, with its own protocol and acronym.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN41241584",
+"nct": "NCT00170209",
+"signature": "ISRCTN41241584>NCT00170209|NCT00170209>|x:ISRCTN53253537",
+"verdict": "unsure",
+"confidence": "low",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number MCT-44154 and cross-reference, but recruitment periods (2001–2007 vs 2011–2015), the paediatric population and the multinational sites differ. The NCT record may have been reused for a later trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN49817477",
+"nct": "NCT03705403",
+"signature": "ISRCTN49817477>NCT03705403|NCT03705403>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same ImmunoSABR phase II trial: identical intervention (L19-IL2 plus SABR), population, Maastricht sponsor, six countries, start/end dates and 88 enrolled. ISRCTN cites this NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN52183349",
+"nct": "NCT06728176",
+"signature": "ISRCTN52183349>NCT06728176|NCT06728176>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN cites NCT06728176 and protocol BDD23342/SCZ103, matching SCZ103. Same sponsor, UK, phase 1 randomised design, identical start date; enrollment is target versus actual.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN49321933",
+"nct": "NCT07975565",
+"signature": "ISRCTN49321933>|NCT07975565>ISRCTN17676798,ISRCTN48326533,ISRCTN49321933|x:ISRCTN17676798,ISRCTN48326533",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "APPS is an umbrella registry (2019–2040, 50,000 patients, Austria and Spain) citing three ISRCTN studies. preBIOs is one completed 2021–2024 Spanish component cohort, not the same protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN45455499",
+"nct": "NCT01647269",
+"signature": "ISRCTN45455499>NCT01647269|NCT01647269>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN cites this NCT; both are UK randomised crossover DBS trials in severe Tourette with similar size. Sponsor and dates differ, likely from the sponsor transferring to UCL and a delayed start.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN52711596",
+"nct": "NCT00003209",
+"signature": "ISRCTN52711596>NCT00003209|NCT00003209>|x:ISRCTN27785591,ISRCTN54178182",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Protocol numbers differ (CE3005 vs MRC-CE04/EORTC-55954), and the dates don't overlap (1990–1996 vs 1997 start). The cited NCT number alone doesn't make them one trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN53663626",
+"nct": "NCT01363388",
+"signature": "ISRCTN53663626>NCT01363388|NCT01363388>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number CL002_168 and ISRCTN cites this NCT. Same CCX168 phase 2 CLEAR design and overlapping countries. Amgen acquired ChemoCentryx; the differences reflect amendments and updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN53707238",
+"nct": "NCT00002163",
+"signature": "ISRCTN53707238>NCT00002163|NCT00002163>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same title, drug (1592U89/abacavir), Phase III design and condition, sponsor Glaxo Wellcome/GSK, and both cite protocol CNAB 3001. Each also cross-references the other, with overlapping countries.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN52689949",
+"nct": "NCT00002460",
+"signature": "ISRCTN52689949>NCT00002460|NCT00002460>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the Cancer Research Campaign adjuvant trial in women under 50, with the same sponsor and UK sites, and ISRCTN cites this NCT. Conflicting start dates and protocol numbers lower confidence.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN52780546",
+"nct": "NCT00786058",
+"signature": "ISRCTN52780546>NCT00786058|NCT00786058>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are CONKO-003: same protocol number, OFF regimen, gemcitabine-refractory pancreatic cancer, overlapping funders, and the ISRCTN record cites the NCT. The expanded-access label appears to be a misclassification.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN53325562",
+"nct": "NCT01220895",
+"signature": "ISRCTN53325562>NCT01220895|NCT01220895>|x:ISRCTN75391842",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same acronym (ASPECT), sponsor Cell Medica, unrelated-donor phase II design, UK, Oct 2010 start; ISRCTN cites the NCT. Protocol numbers likely from different bodies; enrollment is target versus actual.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN53253537",
+"nct": "NCT00170209",
+"signature": "ISRCTN53253537>NCT00170209|NCT00170209>|x:ISRCTN41241584",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same P4v9 acronym, 4RIF vs 9INH in children, CIHR funding, overlapping countries, matching 2011–2015 dates and similar enrollment; ISRCTN cites this NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN55318937",
+"nct": "NCT00334854",
+"signature": "ISRCTN55318937>NCT00334854|NCT00334854>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records share EudraCT 2005-001139-31 and the STS 2006 03 code, start 2006-03, and describe the EpSSG NRSTS protocol. The ISRCTN record is the UK registration with the UK share of enrollment.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN57878347",
+"nct": "NCT01443416",
+"signature": "ISRCTN57878347>NCT01443416|NCT01443416>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN cites this NCT number. Both are Oxford-sponsored phase 3 UK trials comparing a PCV10 vs PCV13 booster, starting April 2012. The enrollment difference reflects target versus actual.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN56416473",
+"nct": "NCT00002987",
+"signature": "ISRCTN56416473>NCT00002987|NCT00002987>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical VAPEC-B plus involved-field radiotherapy versus mantle radiotherapy design. Shared LY07 protocol number, and the ISRCTN cites this NCT. The lung-cancer condition is likely a data error.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN54702843",
+"nct": "NCT00369499",
+"signature": "ISRCTN54702843>NCT00369499|NCT00369499>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical STOP PAIN title and acronym, St Jude/Abbott sponsor, and the ISRCTN cites the NCT. The Dutch record with 50 patients looks like a national share of the 656 target.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN54618366",
+"nct": "NCT00182143",
+"signature": "ISRCTN54618366>NCT00182143|NCT00182143>ISRCTN54618366|x:ISRCTN94385648",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN record is the PROTECT pilot (2003–2005, target 128); NCT is the main phase 3 trial (2006–2010, 3659 enrolled). The cross-citations link related trials, not one protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN56319613",
+"nct": "NCT00003240",
+"signature": "ISRCTN56319613>NCT00003240|NCT00003240>|x:",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Record 1 is a 1990–1996 MIC chemoradiotherapy vs radiotherapy trial. Record 2 is the Big Lung Trial (1995, 1800 patients, multiple regimens and settings). The cited NCT number alone isn't decisive.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN61145589",
+"nct": "NCT00966888",
+"signature": "ISRCTN61145589>NCT00966888|NCT00966888>ISRCTN61145589|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are SUPREMO (BIG 2-04, MRC), the post-mastectomy chest wall radiotherapy RCT, and each cites the other's number. The enrollment and date differences reflect an early estimate versus later updates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN61126465",
+"nct": "NCT00867347",
+"signature": "ISRCTN61126465>NCT00867347|NCT00867347>ISRCTN61126465|x:ISRCTN17264730",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same SPARE feasibility trial: identical official title, sponsor ICR, shared protocol number ICR-CTSU/2006/10002, UK only, and the two records cite each other. Actual enrollment 45 versus target 110.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN63034289",
+"nct": "NCT05646628",
+"signature": "ISRCTN63034289>|NCT05646628>ISRCTN63034289|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is a nested qualitative sub-study of BASIL+ participants: observational, 10 interviewees, different sponsor. Registration 1 is the main BASIL+ randomised trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN62237498",
+"nct": "NCT01855152",
+"signature": "ISRCTN62237498>NCT01855152|NCT01855152>|x:ISRCTN40313497",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical scientific title and WHELD acronym, the same NIHR grant (RP-PG-0608), UK only, matching dates. The ISRCTN record cites this NCT number. The enrollment difference is a target revision.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN63723571",
+"nct": "NCT05644093",
+"signature": "ISRCTN63723571>NCT05644093|NCT05644093>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number CT026_003, identical design and title, same dates and enrollment of 14. Small Pharma became Cybin UK, and the ISRCTN record cites this NCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN65316374",
+"nct": "NCT01826903",
+"signature": "ISRCTN65316374>|NCT01826903>ISRCTN65316374|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT01826903 is an observational follow-up (2012–2014, Duke) of the Thinking Healthy Programme trial registered as ISRCTN65316374 (2005–2007, Manchester); follow-up study, not the original trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN67448752",
+"nct": "NCT00327873",
+"signature": "ISRCTN67448752>NCT00327873|NCT00327873>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same double-blind oxygen versus medical air trial in refractory dyspnea with PaO2>55: same funders, same countries (AU/GB/US), target 240. ISRCTN cites this NCT number; date differences are minor.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN63166587",
+"nct": "NCT04915027",
+"signature": "ISRCTN63166587>NCT04915027|NCT04915027>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same Rehabkompassen® multicentre pragmatic RCT in Swedish stroke patients, with matching funders and enrollment (1106). The ISRCTN record cites NCT04915027; date differences reflect separate registration timing.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN54178182",
+"nct": "NCT00003209",
+"signature": "ISRCTN54178182>NCT00003209|NCT00003209>|x:ISRCTN27785591,ISRCTN52711596",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records cite MRC CE04 and each other. They share nearly identical titles, the same design and population, UK sites, MRC involvement and overlapping dates. The enrollment difference reflects target versus estimate.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN59368779",
+"nct": "NCT00005588",
+"signature": "ISRCTN59368779>NCT00005588|NCT00005588>|x:",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN covers all of START (4451 patients, trials A and B); the NCT record registers only START Trial A, a sub-trial of the overall protocol, despite the cross-citation.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN64649191",
+"nct": "NCT00003436",
+"signature": "ISRCTN64649191>NCT00003436|NCT00003436>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the MRC childhood AML12 protocol: same sponsor, UK only, target 2000, randomised design, and the ISRCTN record cites this NCT number. The start-date gap likely reflects registration timing.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN68386084",
+"nct": "NCT00216346",
+"signature": "ISRCTN68386084>NCT00216346|NCT00216346>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical phase 3 injectable paromomycin vs amphotericin B trial for visceral leishmaniasis in India. Enrollment 667 in both, start dates match, and the ISRCTN record cites NCT00216346; WHO/TDR is involved in both.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN71334751",
+"nct": "NCT01615692",
+"signature": "ISRCTN71334751>NCT00143598|NCT01615692>ISRCTN71334751|x:NCT00143598,NCT01615705",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is an observational 36-month extension follow-up sub-study of SOX with a different protocol number (MOP-102610 vs MCT-63142), not the main randomised SOX trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN68784584",
+"nct": "NCT00002869",
+"signature": "ISRCTN68784584>NCT00002869|NCT00002869>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN cites this NCT number. Both are MRC chronic-phase CML trials (CML V) in the UK, starting April 1995, with an 800-patient target; the NCT record cites MRC-LEUK-CML-V.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN71334751",
+"nct": "NCT00143598",
+"signature": "ISRCTN71334751>NCT00143598|NCT00143598>ISRCTN71334751|x:NCT01615692,NCT01615705",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same SOX trial: matching protocol number MCT-63142, sponsor, funders, countries, design and dates. Records cross-cite each other; 806 actual enrollment versus 800 target.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN71334751",
+"nct": "NCT01615705",
+"signature": "ISRCTN71334751>NCT00143598|NCT01615705>ISRCTN71334751|x:NCT00143598,NCT01615692",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is the observational Bio-SOX biomarker sub-study with its own protocol number. Registration 1 is the parent randomised SOX stocking trial. A sub-study and its parent are different records.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN70595405",
+"nct": "NCT02066233",
+"signature": "ISRCTN70595405>NCT02066233|NCT02066233>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different sponsors (Nottingham vs Mayo), countries (UK vs US), protocol numbers and dates (2012–2013 vs 2014–2016). Same device, but the cited NCT number is a separate study.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN72730583",
+"nct": "NCT00788840",
+"signature": "ISRCTN72730583>NCT00788840|NCT00788840>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same acronym DEES, same sponsor (University of Surrey), detemir vs NPH (Insulatard) in type 2 diabetes, UK single-centre, overlapping dates; ISRCTN cites NCT00788840.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN73171002",
+"nct": "NCT00246129",
+"signature": "ISRCTN73171002>NCT00246129|NCT00246129>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number SMHREN0501, identical official title, same UK setting and comparison, the ISRCTN record cites NCT00246129, and enrollment of 123 actual matches the 120 target.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN73824458",
+"nct": "NCT00644930",
+"signature": "ISRCTN73824458>NCT00161070|NCT00644930>ISRCTN73824458|x:NCT00161070,NCT01963130",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Completely different trials: stroke antiplatelet RCT in Netherlands versus Turkish ventilation study in ARDS. The ISRCTN number cited as protocol number looks like a registrant error.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN73824458",
+"nct": "NCT00161070",
+"signature": "ISRCTN73824458>NCT00161070|NCT00161070>|x:NCT00644930,NCT01963130",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same ESPRIT title and acronym, same sponsor UMC Utrecht, same dates (1997-07 to 2006-12), same EC grant and interventions. ISRCTN cites the NCT number. Enrollment difference is plausibly target versus planned.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN75305839",
+"nct": "NCT00672477",
+"signature": "ISRCTN75305839>NCT00672477|NCT00672477>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different sponsors (Imperial/NIHR vs Bausch), populations (ICU vs advanced illness), dates (2015-2018 vs 2008-2013), and enrollment; cited NCT number alone doesn't establish identity.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN72868621",
+"nct": "NCT00004237",
+"signature": "ISRCTN72868621>NCT00004237|NCT00004237>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same three preoperative regimens for early breast cancer ≥3 cm, UK, starting 1998, and both cite the TOPIC2 protocol. The Phase II/III labels differ, likely a registry discrepancy.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN73824458",
+"nct": "NCT01963130",
+"signature": "ISRCTN73824458>NCT00161070|NCT01963130>ISRCTN73824458|x:NCT00161070,NCT00644930",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ESPRIT stroke-prevention RCT (aspirin/dipyridamole, NL, 1997–2006) versus a Turkish observational vildagliptin portal-pressure study (2012–2013). The ISRCTN cited as protocol number looks like a mistake.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN76456502",
+"nct": "NCT00423618",
+"signature": "ISRCTN76456502>NCT00423618|NCT00423618>ISRCTN76456502|x:NCT00900211",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same VORTEX acronym, title, UK population and design, 216 actual enrollment, and matching SA3002 protocol number. Each record cites the other. Sponsor differences are Sheffield university versus trust.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN76456502",
+"nct": "NCT00900211",
+"signature": "ISRCTN76456502>NCT00423618|NCT00900211>ISRCTN76456502|x:NCT00423618",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is VORTEX-BIOBANK, an observational tissue-collection ancillary study with a different sponsor. Registration 1 is the VORTEX randomised radiotherapy trial itself.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN77382043",
+"nct": "NCT06743698",
+"signature": "ISRCTN77382043>|NCT06743698>ISRCTN77382043|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is an observational mixed-methods process evaluation of the META trial, not the trial itself. It has a different sponsor (UCD), 60 participants and its own dates.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN75391842",
+"nct": "NCT01220895",
+"signature": "ISRCTN75391842>NCT01220895|NCT01220895>|x:ISRCTN53325562",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same sponsor protocol number CM-2009-01, sponsor, title and population, and ISRCTN cites the NCT. Phase, randomisation, start and enrollment discrepancies leave some doubt.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN77346223",
+"nct": "NCT00002514",
+"signature": "ISRCTN77346223>NCT00002514|NCT00002514>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "UKALL XII is the joint MRC–ECOG E2993 trial. Each record cites the other's IDs, and the GB versus US sites reflect the two national arms of one protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN74743444",
+"nct": "NCT00097669",
+"signature": "ISRCTN74743444>NCT00097669|NCT00097669>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same VITATOPS acronym, B-vitamin versus placebo for secondary stroke prevention, identical 20-country list, 8000 target vs 8164 actual. ISRCTN cites the NCT number. Sponsor and date differences reflect the UK arm.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN78617680",
+"nct": "NCT00831740",
+"signature": "ISRCTN78617680>NCT00831740|NCT00831740>|x:NCT00158106",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical title, acronym, sponsor, HTA grant 02/11/04, stroke population, enrollment 170 and end date; the records cite each other. The start-date difference reflects registration timing.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN78617680",
+"nct": "NCT00158106",
+"signature": "ISRCTN78617680>NCT00831740|NCT00158106>ISRCTN78617680|x:NCT00831740",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT00158106 is the ACT NoW Pilot Study (60 participants, ending 2005). The ISRCTN record is the main trial (target 170, to 2010) and cites another NCT, NCT00831740.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN78797542",
+"nct": "NCT00272220",
+"signature": "ISRCTN78797542>NCT00272220|NCT00272220>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same University of Washington randomized trial of peer-delivered mDOT for HAART adherence in Mozambique, started October 2004, with target 367 versus 350 actual. ISRCTN cites the NCT. 'US' country reflects sponsor location.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN79659320",
+"nct": "NCT00962533",
+"signature": "ISRCTN79659320>NCT00962533|NCT00962533>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different interventions (peginterferon/adefovir vs telbivudine), sponsors (Roche vs Nanfang), protocol numbers, dates and enrollment; the cited NCT number appears erroneous.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN81504663",
+"nct": "NCT01150084",
+"signature": "ISRCTN81504663>NCT01150084|NCT01150084>ISRCTN01150084|x:ISRCTN01150084",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical scientific title, sponsor, UK site, start and end dates; ISRCTN record cites this NCT number. Enrollment target 68 versus actual 75. Bupa funder present in both.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN75807641",
+"nct": "NCT00153101",
+"signature": "ISRCTN75807641>NCT00153101|NCT00153101>|x:ISRCTN16228603",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The NCT record mainly registers ONTARGET (ramipril vs telmisartan vs combination, 31,546 patients) and only mentions TRANSCEND as a parallel study. The ISRCTN record covers TRANSCEND alone (6,000 target).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN78372190",
+"nct": "NCT02409290",
+"signature": "ISRCTN78372190>NCT02409290|NCT02409290>|x:ISRCTN18148631",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT record matches STREAM Stage 2: 2016 start, 588 enrolled, bedaquiline arm, mostly different countries. ISRCTN78372190 is Stage 1: 2011 start, 424 enrolled. Separate stages.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN81927110",
+"nct": "NCT01827046",
+"signature": "ISRCTN81927110>NCT01827046|NCT01827046>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same MISTIE III phase 3 trial: same sponsor, NIH grant U01NS080824, protocol ICH02, identical country set, matching dates, 500 target vs 499 actual; ISRCTN cites the NCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN84465237",
+"nct": "NCT00351260",
+"signature": "ISRCTN84465237>NCT00351260|NCT00351260>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same title (British Bifurcation Coronary Study, old/new/evolving strategies), Brighton/Royal Sussex sponsor, UK, 500 enrolled, randomised stenting comparison; ISRCTN cites this NCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN77394655",
+"nct": "NCT05382286",
+"signature": "ISRCTN77394655>NCT05382286|NCT05382286>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Cited NCT number is erroneous: BRCA-P denosumab prevention trial versus ASCENT-04 sacituzumab/pembrolizumab metastatic TNBC trial. They differ in sponsor, intervention, population and EudraCT number.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN88373119",
+"nct": "NCT00005863",
+"signature": "ISRCTN88373119>NCT00005863|NCT00005863>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the MRC AML-HR trial in high-risk AML in the UK, with matching start and end dates. ISRCTN cites the NCT number, and NCT cites MRC-LEUK-AML-HR.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN86951400",
+"nct": "NCT02105714",
+"signature": "ISRCTN86951400>NCT02105714|NCT02105714>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN record is an exploratory case-control study in Dabou (2012–2013, 320). The NCT record is the later four-country NIDIAG diagnostic study (2014–2016, 2800).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN83842641",
+"nct": "NCT06293625",
+"signature": "ISRCTN83842641>NCT06293625|NCT06293625>|x:",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ISRCTN is the FOxTROT umbrella protocol (FOxTROT 2–5, Leeds). The NCT is FOxTROT2France, one elderly sub-trial with its own Dijon sponsor, protocol number and enrollment.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN89547571",
+"nct": "NCT01092637",
+"signature": "ISRCTN89547571>NCT00147030,NCT01092637|NCT01092637>ISRCTN89547571|x:NCT00147030",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT01092637 is the TOBY Children observational school-age follow-up (started 2009) of the original TOBY randomised trial (2002–2008), a separate follow-up study despite cross-cited IDs.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN88015476",
+"nct": "NCT00038129",
+"signature": "ISRCTN88015476>NCT00038129|NCT00038129>|x:",
+"verdict": "same",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are SPRINT, reamed vs non-reamed nailing of tibial shaft fractures, and the ISRCTN record cites the NCT number. The NCT record looks like the NIH-funded US-site registration of the same protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN85456814",
+"nct": "NCT00134628",
+"signature": "ISRCTN85456814>NCT00134628|NCT00134628>ISRCTN85456814|x:ISRCTN01022468,ISRCTN02327449,ISRCTN19501634,ISRCTN46000377",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The NCT record is the umbrella Project HORTIS covering radiation tissue injuries generally (248 enrolled). The ISRCTN is the HORTIS-IV proctitis sub-trial (target 150): a sub-trial versus its master protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN89994856",
+"nct": "NCT05994560",
+"signature": "ISRCTN89994856>NCT05994560|NCT05994560>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same protocol number (324-19 vs 324/19), Ramón y Cajal sponsor, Spain, randomised uterine artery occlusion in laparoscopic myomectomy, 80 enrolled, matching dates; ISRCTN cites NCT05994560.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN86769081",
+"nct": "NCT00237549",
+"signature": "ISRCTN86769081>NCT00237549|NCT00237549>|x:",
+"verdict": "different",
+"confidence": "medium",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The ISRCTN record looks like ADDITION-Cambridge (Cambridge sponsor, Wellcome funding, screening cost-effectiveness). The NCT record is the Aarhus-led ADDITION-Europe collaboration. Enrollment and end dates also differ widely.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN89547571",
+"nct": "NCT00147030",
+"signature": "ISRCTN89547571>NCT00147030,NCT01092637|NCT00147030>ISRCTN89547571|x:NCT01092637",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical TOBY title, sponsor, funder, design and 325 enrollment; the NCT record's protocol number is the ISRCTN number. Its UK-only site list overlaps the ISRCTN countries.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN93127929",
+"nct": "NCT00002476",
+"signature": "ISRCTN93127929>NCT00002476|NCT00002476>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the UKHAN1 trial: same sponsor (CRUK), same chemoradiotherapy design in advanced head and neck cancer, same 1990-01 start, UK sites, and each record cites the other.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN87982915",
+"nct": "NCT01915615",
+"signature": "ISRCTN87982915>NCT01915615|NCT01915615>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same HCMR acronym, near-identical title, identical NIH grant U01HL117006-01A1 and 2750 enrollment; Oxford co-leads. Design and date differences look like registry labelling and update timing.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN93652154",
+"nct": "NCT00560365",
+"signature": "ISRCTN93652154>NCT00560365|NCT00560365>ISRCTN41458548|x:ISRCTN41458548",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 1 is a FACS add-on observational diagnostic analysis by Oxford (2013). NCT00560365 is the main FACS trial, whose own ISRCTN is ISRCTN41458548.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN80605705",
+"nct": "NCT00677937",
+"signature": "ISRCTN80605705>NCT00677937|NCT00677937>|x:ISRCTN19583050",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Same Leicester sponsor and NIHR funder, matching diabetes-prevention education RCT, near-identical dates (2009–2014), UK only, and the ISRCTN cites this NCT. Enrollment difference reflects target versus actual.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN95270332",
+"nct": "NCT05477758",
+"signature": "ISRCTN95270332>|NCT05477758>ISRCTN02202951,ISRCTN45842879,ISRCTN95270332|x:ISRCTN02202951,ISRCTN45842879",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Registration 2 is an observational secondary data analysis, started in 2022, pooling several trials including SHARD (1522 participants). It is not the original 2014 SHARD RCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN96397434",
+"nct": "NCT00058201",
+"signature": "ISRCTN96397434>NCT00058201|NCT00058201>|x:ISRCTN37494643",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "ESPAC-4 (gemcitabine ± capecitabine, 2008–2017) and ESPAC-3 (5-FU/leucovorin vs gemcitabine vs observation, 2001–2010) are successive trials. The NCT number is only cited.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN97108008",
+"nct": "NCT00727584",
+"signature": "ISRCTN97108008>NCT00727584|NCT00727584>ISRCTN97555949|x:ISRCTN97555949",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "NCT record is the SCORAD feasibility study (100 patients, 2007–2009, cites ISRCTN97555949); ISRCTN record is the later phase III SCORAD III (700 patients, 2009–2017).",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN94385648",
+"nct": "NCT00182143",
+"signature": "ISRCTN94385648>NCT00182143|NCT00182143>ISRCTN54618366|x:ISRCTN54618366",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical title and acronym, same dalteparin vs UFH comparison, CIHR funding, start date and countries. Enrollment 3650 target vs 3659 actual, and ISRCTN cites this NCT.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN97144519",
+"nct": "NCT00003421",
+"signature": "ISRCTN97144519>NCT00003421|NCT00003421>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both are the UK LY09 trial in advanced Hodgkin's with matching drug regimens, UK sites, 1998 start and ~800 enrollment. ISRCTN cites NCT00003421 and both give the LY09 protocol.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN98745687",
+"nct": "NCT05379595",
+"signature": "ISRCTN98745687>NCT05379595|NCT05379595>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Different trials: OrigAMI-4 in head and neck cancer (61186372HNC2002) versus OrigAMI-1 in colorectal cancer (61186372GIC2002). Protocol numbers and EU numbers differ; the NCT citation is a cross-reference to a related trial.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN95821329",
+"nct": "NCT00227331",
+"signature": "ISRCTN95821329>NCT00227331|NCT00227331>|x:",
+"verdict": "different",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "The NCT record is the original APPIS (1998–2000, Boston Medical Center, injectable penicillin). The ISRCTN record is APPIS II (Pakistan, 2005–2008, outpatient ampicillin), a later trial that cites it.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN99312021",
+"nct": "NCT05438043",
+"signature": "ISRCTN99312021>NCT05438043|NCT05438043>|x:",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Both records are the same Janssen phase 3b daratumumab long-term extension study. They share protocol 54767414MMY3030 and EU CT 2022-500138-27-00, overlapping countries, and the ISRCTN record cites NCT05438043.",
+"judged_at": "2026-12-10"
+},
+{
+"isrctn": "ISRCTN97555949",
+"nct": "NCT00727584",
+"signature": "ISRCTN97555949>NCT00727584|NCT00727584>ISRCTN97555949|x:ISRCTN97108008",
+"verdict": "same",
+"confidence": "high",
+"judge": "claude-opus-5-5 rubric-v2",
+"reason": "Identical SCORAD feasibility title, matching protocol number BRD/07/010, UK, CRUK/UCL, same target of 100 and similar dates, and the two records cross-cite each other. The 686 final count is unexplained.",
+"judged_at": "2026-12-10"
+}
+]

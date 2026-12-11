@@ -1,0 +1,316 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02646124",
+  "display_name": "Diazepam Use With Standard Management for Acute Low Back Pain",
+  "scientific_title": "Adding Diazepam to Standard Management of Acute, Non-radicular Low Back Pain. An Emergency Department Based Randomized Comparative Effectiveness Study",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2015,
+  "registration_date": "2015-12-31",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02646124"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02646124",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02646124",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02646124",
+    "doi": null,
+    "display_name": "Diazepam Use With Standard Management for Acute Low Back Pain",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2015-12-31",
+    "first_posted_date": "2016-01-05",
+    "start_date": "2015-06-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2016-02-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2016-05-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": false,
+    "enrollment": 114,
+    "enrollment_is_estimated": false,
+    "results_posted_date": "2018-07-03",
+    "last_updated_date": "2018-08-01"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2018-07-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2015,
+  "start_date": "2015-06-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2016,
+  "primary_completion_date": "2016-02-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2016,
+  "completion_date": "2016-05-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": false,
+  "results_posted_year": 2018,
+  "results_posted_date": "2018-07-03",
+  "enrollment": 114,
+  "enrollment_is_estimated": false,
+  "investigators_count": 0,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Montefiore Medical Center",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Montefiore Medical Center"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Montefiore Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Montefiore Medical Center",
+      "city": "The Bronx",
+      "country_code": "US"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "US"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Low Back Pain"
+  ],
+  "interventions": [
+    {
+      "display_name": "Naproxen",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "Placebo",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Placebo Diazepam"
+      ]
+    },
+    {
+      "display_name": "Diazepam",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Diazepam",
+      "type": "experimental",
+      "intervention_names": [
+        "Naproxen",
+        "Diazepam"
+      ]
+    },
+    {
+      "label": "Placebo",
+      "type": "active-comparator",
+      "intervention_names": [
+        "Naproxen",
+        "Placebo"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Change in Functional Impairment as Measured by the Roland Morris Disability Questionnaire",
+      "time_frame": "Between baseline and one week after emergency department discharge"
+    }
+  ],
+  "secondary_outcomes_count": 4,
+  "secondary_outcomes": [
+    {
+      "measure": "Number of Participants With Moderate or Severe Pain, as Measured on an Ordinal Scale",
+      "time_frame": "1 week after discharge from emergency department"
+    },
+    {
+      "measure": "Number of Participants Who Required Analgesic Medication for Low Back Pain Within the Previous 24 Hours",
+      "time_frame": "One week after discharge from the emergency department"
+    },
+    {
+      "measure": "Number of Participants Who Required Analgesic Medication for Low Back Pain Within the Previous 72 Hours",
+      "time_frame": "Assessed three months after emergency department discharge"
+    },
+    {
+      "measure": "Participants Satisfied With Treatment",
+      "time_frame": "1 week"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 21,
+    "maximum_age_years": 69,
+    "raw_minimum_age": "21 Years",
+    "raw_maximum_age": "69 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D017116",
+      "descriptor_name": "Low Back Pain",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009288",
+      "descriptor_name": "Naproxen",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D003975",
+      "descriptor_name": "Diazepam",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02646124",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02646124",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02646124",
+      "doi": null,
+      "display_name": "Diazepam Use With Standard Management for Acute Low Back Pain",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2015-12-31",
+      "first_posted_date": "2016-01-05",
+      "start_date": "2015-06-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2016-02-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2016-05-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": false,
+      "enrollment": 114,
+      "enrollment_is_estimated": false,
+      "results_posted_date": "2018-07-03",
+      "last_updated_date": "2018-08-01"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

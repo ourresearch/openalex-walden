@@ -1,0 +1,156 @@
+{
+ "615 sites, 42 countries, EudraCT secondary ID (EMPA-REG OUTCOME)": [
+  "NCT01131676"
+ ],
+ "Three registries cite each other; platform trial (RECOVERY)": [
+  "NCT04381936"
+ ],
+ "NIH grant in secondary IDs, results posted (CATT)": [
+  "NCT00593450"
+ ],
+ "Observational cohort, two NIH grants, no phase (PRE-DETERMINE)": [
+  "NCT01114269"
+ ],
+ "Two phases (phase 1 and 2)": [
+  "NCT03769025"
+ ],
+ "Two phases (phase 2 and 3)": [
+  "NCT02686697"
+ ],
+ "Early phase 1": [
+  "NCT03973125"
+ ],
+ "Phase 4": [
+  "NCT03151525"
+ ],
+ "Status UNKNOWN (last known recruiting)": [
+  "NCT05066425"
+ ],
+ "Status UNKNOWN (last known active, not recruiting)": [
+  "NCT05542225"
+ ],
+ "Status WITHHELD": [
+  "NCT02506400"
+ ],
+ "Withdrawn (enrollment 0)": [
+  "NCT06413225"
+ ],
+ "Terminated (has a reason for stopping)": [
+  "NCT02989168"
+ ],
+ "Suspended": [
+  "NCT00708825"
+ ],
+ "Enrolling by invitation": [
+  "NCT06011460"
+ ],
+ "Not yet recruiting (estimated dates)": [
+  "NCT06749925"
+ ],
+ "Recruiting": [
+  "NCT06626503"
+ ],
+ "Active, not recruiting": [
+  "NCT04708418"
+ ],
+ "Expanded access (left out of the entity)": [
+  "NCT00811525",
+  "NCT00905593"
+ ],
+ "Observational patient registry": [
+  "NCT04598776"
+ ],
+ "ISRCTN or other registry number in secondary IDs": [
+  "NCT01398085"
+ ],
+ "CTIS number in secondary IDs": [
+  "NCT07796646"
+ ],
+ "NIH grant number in secondary IDs": [
+  "NCT04413591"
+ ],
+ "Other grant number in secondary IDs": [
+  "NCT00394576"
+ ],
+ "Lead sponsor class INDUSTRY, many collaborators": [
+  "NCT04178525"
+ ],
+ "Lead sponsor class NIH": [
+  "NCT00341991"
+ ],
+ "Lead sponsor class FED": [
+  "NCT07099625"
+ ],
+ "Lead sponsor class OTHER_GOV": [
+  "NCT02556060"
+ ],
+ "Lead sponsor class NETWORK": [
+  "NCT00047125"
+ ],
+ "Lead sponsor class INDIV (a person)": [
+  "NCT00361036"
+ ],
+ "Sub-investigator official": [
+  "NCT01007071"
+ ],
+ "No sites listed": [
+  "NCT03125525"
+ ],
+ "Removed countries": [
+  "NCT03519711"
+ ],
+ "Infants: maximum age under a year": [
+  "NCT05807191"
+ ],
+ "Female only": [
+  "NCT07095725"
+ ],
+ "Male only": [
+  "NCT03143725"
+ ],
+ "Healthy volunteers": [
+  "NCT04482725"
+ ],
+ "Device intervention, sham comparator": [
+  "NCT01629823"
+ ],
+ "Behavioral intervention, no-intervention arm": [
+  "NCT07175025"
+ ],
+ "Biological intervention": [
+  "NCT04139525"
+ ],
+ "Procedure and radiation": [
+  "NCT02182687"
+ ],
+ "Dietary supplement": [
+  "NCT02839525"
+ ],
+ "Genetic intervention": [
+  "NCT00900523"
+ ],
+ "Combination product": [
+  "NCT06829277"
+ ],
+ "Diagnostic test": [
+  "NCT04163250"
+ ],
+ "Old record, registered before 2001 (no enrollment type)": [
+  "NCT00001230"
+ ],
+ "Sites in Iran and South Korea (ISO long names)": [
+  "NCT02173925"
+ ],
+ "Site in the Democratic Republic of the Congo": [
+  "NCT01685827"
+ ],
+ "Results posted, phase 3 drug RCT": [
+  "NCT02646124"
+ ],
+ "Non-randomized interventional": [
+  "NCT03213925"
+ ],
+ "Single-group interventional, no allocation": [
+  "NCT01997125"
+ ]
+}

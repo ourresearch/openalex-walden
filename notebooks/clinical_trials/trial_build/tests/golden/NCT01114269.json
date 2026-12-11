@@ -1,0 +1,1527 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT01114269",
+  "display_name": "PRE-DETERMINE Cohort Study",
+  "scientific_title": "PRE-DETERMINE: Biologic Markers and MRI SCD Cohort Study",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2010,
+  "registration_date": "2010-04-29",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT01114269"
+  },
+  "primary_registration": {
+    "id": "nct:NCT01114269",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT01114269",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT01114269",
+    "doi": null,
+    "display_name": "PRE-DETERMINE Cohort Study",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+      "display_name": "Active, not recruiting"
+    },
+    "raw_status": "ACTIVE_NOT_RECRUITING",
+    "registration_date": "2010-04-29",
+    "first_posted_date": "2010-05-03",
+    "start_date": "2007-07-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2027-11-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2027-11-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 5764,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2026-11-13"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "status_verified_date": "2026-11-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2007,
+  "start_date": "2007-07-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2027,
+  "primary_completion_date": "2027-11-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2027,
+  "completion_date": "2027-11-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 5764,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Christine M Albert",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Christine M Albert, M.D., M.P.H.",
+      "raw_affiliation_strings": [
+        "Brigham and Women's Hospital"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Brigham and Women's Hospital",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Brigham and Women's Hospital",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Brigham and Women's Hospital"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Abbott Medical Devices",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Abbott Medical Devices"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northwestern University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northwestern University"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Quintiles, Inc.",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Quintiles, Inc."
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Roche Diagnostic Ltd.",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Roche Diagnostic Ltd."
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Heart, Lung, and Blood Institute (NHLBI)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cedars-Sinai Medical Center",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cedars-Sinai Medical Center"
+    }
+  ],
+  "sites_count": 90,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Alaska Heart Institute",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Alaska Heart Institute",
+      "city": "Anchorage",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Phoenix Heart, PLLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Phoenix Heart, PLLC",
+      "city": "Glendale",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cardiovascular Consultants",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cardiovascular Consultants",
+      "city": "Phoenix",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Beaver Medical Group/Clinical Care Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Beaver Medical Group/Clinical Care Research",
+      "city": "Banning",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Memorial Health System",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Memorial Health System",
+      "city": "Colorado Springs",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Colorado Heart and Vascular",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Colorado Heart and Vascular",
+      "city": "Denver",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Bay Area Cardiology Associates, P.A.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Bay Area Cardiology Associates, P.A.",
+      "city": "Brandon",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Florida - Gainsville",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Florida - Gainsville",
+      "city": "Gainesville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Reliable Clinical Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Reliable Clinical Research",
+      "city": "Miami",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mount Sinai Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mount Sinai Medical Center",
+      "city": "Miami Beach",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Florida Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Florida Hospital",
+      "city": "Orlando",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Orlando Regional Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Orlando Regional Medical Center",
+      "city": "Orlando",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Palm Beach Gardens Research Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Palm Beach Gardens Research Center",
+      "city": "Palm Beach Gardens",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Velella Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Velella Research",
+      "city": "Sarasota",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Tallahassee Research Institute, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Tallahassee Research Institute, Inc.",
+      "city": "Tallahassee",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cardiology Associates of Palm Beach - West Palm Beach",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cardiology Associates of Palm Beach - West Palm Beach",
+      "city": "West Palm Beach",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Georgia Heart Specialist",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Georgia Heart Specialist",
+      "city": "Covington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northeast Georgia Heart Center, P.C.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northeast Georgia Heart Center, P.C.",
+      "city": "Gainesville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Chicago",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Chicago",
+      "city": "Chicago",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Advocate Medical Group",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Advocate Medical Group",
+      "city": "Chicago",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Advocate Medical Group - Heart and Vascular of IL",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Advocate Medical Group - Heart and Vascular of IL",
+      "city": "Chicago",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Consultants in Cardiovascular Medicine",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Consultants in Cardiovascular Medicine",
+      "city": "Melrose Park",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Community Heart and Vascular",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Community Heart and Vascular",
+      "city": "Anderson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Iowa Heart Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Iowa Heart Center",
+      "city": "West Des Moines",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The University of Kansas",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The University of Kansas",
+      "city": "Kansas City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Baptist Health Lexington",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Baptist Health Lexington",
+      "city": "Lexington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Leonard J. Chabert Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Leonard J. Chabert Medical Center",
+      "city": "Houma",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Maine Research Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Maine Research Associates",
+      "city": "Auburn",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Maine Research Associates - Lewiston",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Maine Research Associates - Lewiston",
+      "city": "Lewiston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Maryland Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Maryland Medical Center",
+      "city": "Baltimore",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Primary Care Cardiology Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Primary Care Cardiology Research",
+      "city": "Ayer",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Brigham and Women's Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Brigham and Women's Hospital",
+      "city": "Boston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "NECCR Internal Medicine and Cardiology Associates, LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "NECCR Internal Medicine and Cardiology Associates, LLC",
+      "city": "Fall River",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Hawthorn Medical Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Hawthorn Medical Associates",
+      "city": "North Dartmouth",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Baystate Cardiology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Baystate Cardiology",
+      "city": "Springfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Michigan Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Michigan Medical Center",
+      "city": "Ann Arbor",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Oakwood Hospital & Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Oakwood Hospital & Medical Center",
+      "city": "Dearborn",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "McLaren Medical Center - Macomb",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "McLaren Medical Center - Macomb",
+      "city": "Mount Clemens",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Michigan Heart",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Michigan Heart",
+      "city": "Ypsilanti",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Minneapolis VA Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Minneapolis VA Medical Center",
+      "city": "Minneapolis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Missouri Health Care",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Missouri Health Care",
+      "city": "Columbia",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Glacier View Cardiology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Glacier View Cardiology",
+      "city": "Kalispell",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "The Cardiac Center of Creighton University",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "The Cardiac Center of Creighton University",
+      "city": "Omaha",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Advanced Heartcare, LLC",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Advanced Heartcare, LLC",
+      "city": "Bridgewater",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "St. Joseph Regional Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "St. Joseph Regional Medical Center",
+      "city": "Paterson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "New Mexico VA Healthcare Systems",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "New Mexico VA Healthcare Systems",
+      "city": "Albuquerque",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Albany Associates Cardiology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Albany Associates Cardiology",
+      "city": "Albany",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Maimonides Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Maimonides Medical Center",
+      "city": "Brooklyn",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Buffalo General Hospital/Kaleida Health",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Buffalo General Hospital/Kaleida Health",
+      "city": "Buffalo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Jamaica Hospital Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Jamaica Hospital Medical Center",
+      "city": "Jamaica",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mid-Valley Cardiology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mid-Valley Cardiology",
+      "city": "Kingston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Winthrop-University Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Winthrop-University Hospital",
+      "city": "Mineola",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Gotham Cardiovascular",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Gotham Cardiovascular",
+      "city": "New York",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Columbia University Health Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Columbia University Health Center",
+      "city": "New York",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Stony Brook University Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Stony Brook University Medical Center",
+      "city": "Stony Brook",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "St. Elizabeth Medical Center - Hotvedt",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "St. Elizabeth Medical Center - Hotvedt",
+      "city": "Utica",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Asheville Cardiology Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Asheville Cardiology Associates",
+      "city": "Asheville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Eastern Carolina Cardiovascular",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Eastern Carolina Cardiovascular",
+      "city": "Elizabeth City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northstate Clinical Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northstate Clinical Research",
+      "city": "Lenoir",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Pinehurst Medical Clinic, Inc.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Pinehurst Medical Clinic, Inc.",
+      "city": "Pinehurst",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Sanford Cardiology",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Sanford Cardiology",
+      "city": "Sanford",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Wake Forest",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Wake Forest",
+      "city": "Winston-Salem",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northeast Ohio Cardiovascular Specialists",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northeast Ohio Cardiovascular Specialists",
+      "city": "Akron",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Cincinnati",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Cincinnati",
+      "city": "Cincinnati",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "MetroHealth Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "MetroHealth Medical Center",
+      "city": "Cleveland",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "North Ohio Research, Ltd.",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "North Ohio Research, Ltd.",
+      "city": "Elyria",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mercy Medical Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mercy Medical Associates",
+      "city": "Fairfield",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Northwest Ohio Cardiology Consultants/The Toledo Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Northwest Ohio Cardiology Consultants/The Toledo Hospital",
+      "city": "Toledo",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Oklahoma City VA Medical Center Veterans Research and Education Foundation",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Oklahoma City VA Medical Center Veterans Research and Education Foundation",
+      "city": "Oklahoma City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Oklahoma Foundation for Cardiovascular Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Oklahoma Foundation for Cardiovascular Research",
+      "city": "Oklahoma City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Abington Memorial Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Abington Memorial Hospital",
+      "city": "Abington",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "St. Luke's Bethlehem",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "St. Luke's Bethlehem",
+      "city": "Bethlehem",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Doylestown Cardiology Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Doylestown Cardiology Associates",
+      "city": "Doylestown",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Allegheny General Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Allegheny General Hospital",
+      "city": "Pittsburgh",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Pittsburgh Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Pittsburgh Medical Center",
+      "city": "Pittsburgh",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "AnMed Health",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "AnMed Health",
+      "city": "Anderson",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "VA Medical Center - Charleston",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "VA Medical Center - Charleston",
+      "city": "Charleston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Carolina Cardiology Associates",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Carolina Cardiology Associates",
+      "city": "Rock Hill",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Black Hills Cardiovascular Research",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Black Hills Cardiovascular Research",
+      "city": "Rapid City",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cardiovasular Research of Knoxville",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cardiovasular Research of Knoxville",
+      "city": "Knoxville",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Memphis VA Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Memphis VA Medical Center",
+      "city": "Memphis",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "St. Luke's Episcopal Hospital",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "St. Luke's Episcopal Hospital",
+      "city": "Houston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Non-Invasive Cardiovascular PA",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Non-Invasive Cardiovascular PA",
+      "city": "Houston",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Providence Health Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Providence Health Center",
+      "city": "Waco",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Intermountain Medical Center",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Intermountain Medical Center",
+      "city": "Murray",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Cardiovascular Associates Virginia Beach",
+        "ror": null,
+        "country_code": "US",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Cardiovascular Associates Virginia Beach",
+      "city": "Virginia Beach",
+      "country_code": "US"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Alberta",
+        "ror": null,
+        "country_code": "CA",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Alberta",
+      "city": "Edmonton",
+      "country_code": "CA"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vancouver General Hospital",
+        "ror": null,
+        "country_code": "CA",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vancouver General Hospital",
+      "city": "Vancouver",
+      "country_code": "CA"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Mississauga Clinical Research Centre",
+        "ror": null,
+        "country_code": "CA",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Mississauga Clinical Research Centre",
+      "city": "Mississauga",
+      "country_code": "CA"
+    },
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Transcatheter Medical, Inc. Centro Cardiovascular de Caguas y del Caribe",
+        "ror": null,
+        "country_code": "PR",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Transcatheter Medical, Inc. Centro Cardiovascular de Caguas y del Caribe",
+      "city": "Rio Piedras",
+      "country_code": "PR"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "CA",
+    "PR",
+    "US"
+  ],
+  "countries_distinct_count": 3,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Coronary Artery Disease",
+    "Left Ventricular Dysfunction",
+    "Sudden Cardiac Death"
+  ],
+  "interventions": [],
+  "arms": [],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Sudden and/or arrhythmic cardiac death or resuscitated ventricular fibrillation.",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    }
+  ],
+  "secondary_outcomes_count": 5,
+  "secondary_outcomes": [
+    {
+      "measure": "ICD Shock",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    },
+    {
+      "measure": "ICD Implantation",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    },
+    {
+      "measure": "Total Cardiac Mortality",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    },
+    {
+      "measure": "Total Mortality",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    },
+    {
+      "measure": "Non-Sudden or Arrhythmic Causes of Mortality",
+      "time_frame": "Median follow-up estimated to be 10.7 years"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D003324",
+      "descriptor_name": "Coronary Artery Disease",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D018487",
+      "descriptor_name": "Ventricular Dysfunction, Left",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D016757",
+      "descriptor_name": "Death, Sudden, Cardiac",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009203",
+      "descriptor_name": "Myocardial Infarction",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT01114269",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT01114269",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT01114269",
+      "doi": null,
+      "display_name": "PRE-DETERMINE Cohort Study",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+        "display_name": "Active, not recruiting"
+      },
+      "raw_status": "ACTIVE_NOT_RECRUITING",
+      "registration_date": "2010-04-29",
+      "first_posted_date": "2010-05-03",
+      "start_date": "2007-07-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2027-11-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2027-11-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 5764,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2026-11-13"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}
