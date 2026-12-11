@@ -78,7 +78,8 @@ def _rerender(files, parsers):
                 # a group: the lead's record plus the unions SCHEMA lists from its served members (each member's
                 # silver record, rendered alone); a partner that isn't served adds its number to ids and nothing else
                 lead_ids = (js(r.record) or {}).get("ids") or {}
-                members = [x for x in js(r.member_records, []) if x]
+                members = [js(x) for x in js(r.member_records, []) if isinstance(x, str)]  # silver records, as JSON text
+                members = [x for x in members if x]
                 grouped = js(r.grouped_ids, {})
                 add = {}
                 for x in members:
