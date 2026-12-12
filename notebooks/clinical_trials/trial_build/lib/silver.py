@@ -36,7 +36,7 @@ SHARED = RENDERER + ["sources/common/registry_trial.py"]   # what every parser b
 PARSER_FILES = {"ctgov_parse": ["trial_build/lib/ctgov_parse.py"] + RENDERER,
                 "parse_isrctn": ["sources/isrctn/parse_isrctn.py", "sources/isrctn/isrctn_harvest.py"],
                 **{f"parse_{r}": SHARED + [f"sources/{r}/parse_{r}.py"] for r in (
-                    "drks", "eclaire", "healthcanada", "humres", "renis", "repec", "tfda")}}
+                    "drks", "eclaire", "healthcanada", "humres", "renis", "tfda")}}
 
 
 def parser_bundle(lib_dir, names):

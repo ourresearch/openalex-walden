@@ -18,7 +18,7 @@ resources:
       tasks:
         - task_key: fetch
           for_each_task:
-            inputs: '["drks", "eclaire", "humres", "renis", "repec", "healthcanada", "tfda"]'
+            inputs: '["drks", "eclaire", "humres", "renis", "healthcanada", "tfda"]'
             concurrency: 4
             task:
               task_key: fetch_registry

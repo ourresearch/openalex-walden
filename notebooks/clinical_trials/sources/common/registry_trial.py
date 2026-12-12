@@ -62,6 +62,7 @@ COUNTRY.update({"Republic of Korea": "KR", "South Korea": "KR", "Türkiye": "TR"
 _COUNTRY_FOLD = {k.casefold(): v for k, v in COUNTRY.items()}
 GRANT_TYPE = re.compile(r"grant|award|funding|funder", re.I)
 NCT_NUMBER = re.compile(r"^NCT\d{8}$")
+EUCTR_NUMBER = re.compile(r"^EUCTR(\d{4}-\d{6}-\d{2})(?:-[A-Z]{2})?$", re.I)
 
 
 def country_code(name):
@@ -360,8 +361,11 @@ def registry_number(value, typ=None):
     if GRANT_TYPE.search(typ or ""):
         return None, None
     v = re.sub(r"[\s;,.]+$", "", (value or "").strip()).replace(" ", "")
+    mt = EUCTR_NUMBER.match(v)   # the WHO portal's spelling of an EudraCT number: EUCTR2007-005793-31-NL
+    if mt:
+        return "eudract", mt.group(1)
     if NCT_NUMBER.match(v.upper()):
-        return "nct", v.upper()
+        return (None, None) if v.upper() == "NCT00000000" else ("nct", v.upper())   # a placeholder, not a trial
     got = rc.ids_from_secondary([{"id": v, "type": "CTIS" if (typ or "").lower() == "ctis" else None}])
     return next(iter(got.items())) if got else (None, None)
 
