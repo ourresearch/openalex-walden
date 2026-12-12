@@ -10,6 +10,10 @@ It drops a slash left dangling at the end, and a "/ ..." tail that names a credi
 ("and/or", "n-6 / n-3"), a book review's citation. The rule is measured in oxjob #3359 (work/rule.py is this file's twin): on
 100 fresh titles it cut, two blind judges read 100 right; 60 of 60 bilingual titles unchanged.
 
+A second source fills the same column with plain SQL (iucn_assessors_sql): an IUCN Red List account ("Lutra lutra: Loy, A., Kranz,
+A. & ..."). IUCN deposits the assessors inside the title at Crossref, and prints the species name alone as the title of its own page.
+The accounts are the DOIs 10.2305/iucn.*.rlts.*, 255,059 works. IUCN's books and journals, with real colons, have other DOIs.
+
 How it is served (the pattern of abstract_number.py, ruling D7): nothing is removed from `title`, so every merge key, match
 key, topic and model input reads the title as deposited. CreateWorksEnriched stores the dropped end in the build column
 `title_author_statement`, before the content hash, which reads it when set; the publishers serve
@@ -515,6 +519,8 @@ CURATED_FIELDS_TABLE = "openalex.works.work_curated_fields"
 DECISIONS_TABLE = "openalex.works.title_author_statement_decisions"
 TONIGHT_TABLE = "openalex.works.title_author_statement_tonight"
 FUNCTION = "openalex.common.title_author_statement"
+IUCN_DOI = "https://doi.org/10.2305/iucn.%.rlts.%"
+IUCN_ASSESSORS = r"(\s*:(?:\s+[^:]*)?)$"  # from the last colon: "Oncorhynchus nerka (FRASER RIVER, LOWER: Harrison River (late)): Rand, P.S."
 ENRICHED_NOTEBOOK = "notebooks/end2end/CreateWorksEnriched.ipynb"
 COLUMN_CELL = "-- oxjob #3359: openalex_works_base does not carry title_author_statement"
 STRIP_CELL = "-- oxjob #3359: the library catalogue's author statement a work's served title drops."
@@ -579,6 +585,21 @@ return {{"suffix": _r[0], "why": _r[1]}}
 $$"""
 
 
+def iucn_assessors_sql(build_table=BUILD_TABLE, curated_table=CURATED_FIELDS_TABLE):
+    """SELECT (id, suffix): the assessors at the end of each IUCN Red List account's title, one row a work, curated titles left
+    out. What is left must close its brackets: a title deposited clean ("... (FRASER RIVER, LOWER: Harrison River (late))") stays."""
+    pattern = IUCN_ASSESSORS.replace("\\", "\\\\")
+    return f"""SELECT id, suffix
+    FROM (
+      SELECT w.id, w.title, regexp_extract(w.title, '{pattern}', 1) AS suffix
+      FROM {build_table} w
+      LEFT ANTI JOIN (SELECT DISTINCT work_id FROM {curated_table} WHERE title IS NOT NULL) c ON c.work_id = w.id
+      WHERE w.doi LIKE '{IUCN_DOI}' AND w.title_abstract_number IS NULL AND w.title RLIKE '[a-z].*{pattern}'
+    )
+    WHERE regexp_count(left(title, length(title) - length(suffix)), '[(]') = regexp_count(left(title, length(title) - length(suffix)), '[)]')
+    QUALIFY row_number() OVER (PARTITION BY id ORDER BY title) = 1"""
+
+
 def strip_cell_sql(switch_on=None, build_table=BUILD_TABLE, published_table=PUBLISHED_TABLE, decisions_table=DECISIONS_TABLE,
                    tonight_table=TONIGHT_TABLE, curated_table=CURATED_FIELDS_TABLE, function=FUNCTION):
     """The CreateWorksEnriched cell that sets the column, after title_abstract_number's and before the content hash's."""
@@ -601,7 +622,8 @@ SELECT 'title author statement: switched off (author_statement.STRIP_SWITCH_ON),
 -- final slash (~3.5M), without curated titles and titles that already drop an abstract number (so no title loses both ends).
 -- (3) the rule's answer for those that are new or changed (title, byline names, type, or the rule itself). All answers stay
 -- in {decisions_table} (suffix NULL = keep the title whole), with the reason, for audits.
--- (4) the answers go onto the build.
+-- (4) the answers go onto the build, with the assessors that IUCN Red List accounts carry in their title ("Lutra lutra: Loy, A.,
+-- Kranz, A. & ..." is served "Lutra lutra", as IUCN's own page prints it). Those DOIs are left out of (2): one suffix a work.
 -- Any error: last night's values are kept where title and type are unchanged, and the night publishes as usual.
 -- The nightly run owns the function and the tables. Never create them by hand: its CREATE OR REPLACE would then be refused.
 BEGIN
@@ -639,6 +661,7 @@ BEGIN
     FROM {build_table} w
     LEFT ANTI JOIN {curated} c ON c.work_id = w.id
     WHERE contains(w.title, '/') AND w.title RLIKE '\\\\s/|/\\\\s|/\\\\W*$' AND w.title_abstract_number IS NULL
+      AND NOT coalesce(w.doi LIKE '{IUCN_DOI}', false)
   )
   QUALIFY row_number() OVER (PARTITION BY id ORDER BY title, type) = 1;
   MERGE INTO {decisions_table} AS t
@@ -655,10 +678,14 @@ BEGIN
   WHEN NOT MATCHED THEN INSERT (work_id, inputs_hash, suffix, why, decided_at) VALUES (s.id, s.inputs_hash, s.suffix, s.why, current_timestamp());
   MERGE INTO {build_table} AS t
   USING (
+    SELECT id, suffix FROM (
     SELECT n.id, d.suffix
     FROM {tonight_table} n
     JOIN {decisions_table} d ON d.work_id = n.id AND d.inputs_hash = n.inputs_hash
     WHERE d.suffix IS NOT NULL
+    UNION ALL
+    {iucn_assessors_sql(build_table, curated_table)}
+    ) QUALIFY row_number() OVER (PARTITION BY id ORDER BY suffix) = 1
   ) AS s
   ON t.id = s.id
   WHEN MATCHED THEN UPDATE SET t.{col} = s.suffix;
