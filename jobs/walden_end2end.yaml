@@ -802,6 +802,42 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 60000
           retry_on_timeout: true
+        # Source 6 (12 Dec): the stored ScienceDirect, Atypon and Silverchair pages that last night's Seat_Emails queued, read for
+        # the addresses printed beside the authors, on the same small node after the JATS read. Same gate. Revert: drop this
+        # task and its gate, and the Seat_Emails depends_on line naming it.
+        - task_key: Seat_Emails_Pages
+          timeout_seconds: 3600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          depends_on:
+            - task_key: Seat_Emails_JATS
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmailsPages
+            source: GIT
+            base_parameters:
+              max_minutes: "30"
+          libraries:
+            - pypi:
+                package: beautifulsoup4==4.12.3
+            - pypi:
+                package: lxml==5.3.0
+          job_cluster_key: seat_emails_jats_cpu
+        - task_key: Seat_Emails_Pages_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Seat_Emails_Pages
+          run_if: ALL_DONE
+          sql_task:
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Seat_Emails_Pages.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         - task_key: Seat_Emails
           timeout_seconds: 1800
           max_retries: 1
@@ -809,6 +845,7 @@ resources:
           depends_on:
             - task_key: Author_Matching
             - task_key: Seat_Emails_JATS_Gate
+            - task_key: Seat_Emails_Pages_Gate
           notebook_task:
             notebook_path: notebooks/authors/SeatEmails
             source: GIT
