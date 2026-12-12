@@ -62,6 +62,23 @@ WORKS_TWINS = {
 }
 
 
+# An email address, by the test the renderers cut them with (render_ctgov.EMAIL, parse_isrctn.EMAIL; contract v2.1), in
+# ASCII: what this finds, they would have cut, so a scrubbed string never trips it.
+EMAIL_RE = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+
+
+def email_in_json_sql(col):
+    """SQL: the JSON string in `col` holds an email-shaped string. Nothing public may carry one (SCHEMA § 7), so the
+    index sync and the snapshot export refuse to write when any document does. JSON escapes (`\\n`, `\\"`) are blanked
+    first, so an escape's letter is never read as part of an address."""
+    return f"instr({col}, '@') > 0 AND regexp_replace({col}, r'\\\\.', ' ') RLIKE r'{EMAIL_RE}'"
+
+
+def link_types(fields):
+    """The link types a work's clinical_trials[] may carry: the contract's works_side enum."""
+    return next(w["enum"] for w in fields["works_side"] if w["path"] == "works.clinical_trials[].link_type")
+
+
 def load_fields(path=FIELDS_PATH):
     with open(path, "rb") as f:
         raw = f.read()

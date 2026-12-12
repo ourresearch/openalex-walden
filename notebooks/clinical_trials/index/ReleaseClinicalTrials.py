@@ -72,6 +72,9 @@ require(links is not None and links.operation in WRITES and links.timestamp >= s
 n_links = one(f"SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}").n
 dups = one(f"SELECT count(*) n FROM (SELECT work_id FROM {LINKS} VERSION AS OF {links.version} GROUP BY work_id HAVING count(*) > 1)").n
 require(dups == 0, f"LINKS_NOT_UNIQUE: {dups} duplicate work_ids")
+kinds = {r.t for r in spark.sql(f"""SELECT DISTINCT explode(clinical_trials.link_type) t FROM {LINKS}
+                                    VERSION AS OF {links.version}""").collect()}
+require(kinds <= set(tm.link_types(fields)), f"LINK_TYPE_NOT_IN_CONTRACT: {sorted(kinds - set(tm.link_types(fields)))}")
 prev = one(f"SELECT counts FROM {RELEASE} ORDER BY created_at DESC LIMIT 1") if spark.catalog.tableExists(RELEASE) else None
 prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and prev.counts else None
 # Links build empty until #3259 serves a pathway (links/config.json "served"); empty is fine then, and the drop fuse

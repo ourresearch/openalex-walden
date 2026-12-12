@@ -38,10 +38,8 @@ assert build, "NO_SUCCEEDED_GOLD_BUILD"
 b = build[0].asDict()
 fields, sha = tm.load_fields()
 assert b["contract_sha256"] == sha, f"CONTRACT_MISMATCH: repo {sha[:12]} gold {b['contract_sha256'][:12]}"
-cfg.update({"gold_run_id": str(b["run_id"]), "write_redirects": False, "work_prefix": f"openalex.clinical_trials.build_v{version}_"})
-for key in ("api", "entities", "aliases"):
-    if b.get(f"{key}_table_version") is not None:
-        cfg[f"{key}_version"] = int(b[f"{key}_table_version"])
+cfg.update({"gold_run_id": str(b["run_id"]), "write_redirects": False, "work_prefix": f"openalex.clinical_trials.build_v{version}_",
+            **sct.pinned_versions(b)})
 assert not es.indices.exists(index=INDEX), f"{INDEX} exists: pick the next version, or delete it by hand if it is a failed build"
 print("gold run", b["run_id"], "api version", b["api_table_version"], "contract", sha[:12], "->", INDEX)
 
