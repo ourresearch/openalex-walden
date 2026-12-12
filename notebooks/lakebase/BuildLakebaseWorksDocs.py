@@ -313,6 +313,11 @@ empty_study_design_array = F.array().cast("array<struct<id:string,display_name:s
 # oxjob #2264: is_pulled reaches openalex_works on the first End 2 End run after it ships; a run before that must not
 # fail on the missing column.
 is_pulled_col = F.coalesce(F.col("is_pulled"), F.lit(False)) if "is_pulled" in df.columns else F.lit(False)
+# oxjob #2788: the work's own statement that AI was used to make it. The two columns reach openalex_works on the first
+# End 2 End run after they ship; a run before that must not fail on them. No statement found: false and no string.
+has_ai_disclosure_col = (F.coalesce(F.col("has_ai_disclosure"), F.lit(False)) if "has_ai_disclosure" in df.columns
+                         else F.lit(False))
+ai_disclosure_col = F.col("ai_disclosure") if "ai_disclosure" in df.columns else F.lit(None).cast("string")
 # oxjob #2481: reviewed_by_count reaches openalex_works on the first End 2 End run after it ships; a sync run before
 # that (the manual full sync) must not fail on the missing column. NULL on a work nothing reviews (the API serves 0).
 reviewed_by_count_col = F.col("reviewed_by_count") if "reviewed_by_count" in df.columns else F.lit(None).cast("int")
@@ -461,6 +466,8 @@ df_transformed = (
         F.col("lineage"),
         F.col("child_works_count"),
         reviewed_by_count_col.alias("reviewed_by_count"),  # oxjob #2481
+        has_ai_disclosure_col.alias("has_ai_disclosure"),  # oxjob #2788
+        ai_disclosure_col.alias("ai_disclosure"),
         pull_notice_works_col.alias("pull_notice_works"),  # oxjob #2264
         F.col("referenced_works"),
         F.col("referenced_works_count"),
