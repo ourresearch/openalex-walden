@@ -34,7 +34,7 @@ import re
 import registry_trial as rt
 
 PARSER_VERSION = "healthcanada-1"
-SOURCE_ID = "https://openalex.org/S_TBD"
+SOURCE_ID = "https://openalex.org/S7407161263"
 SOURCE_NAME = "Health Canada Clinical Trials Database"
 LICENSE = "other-oa"   # Open Government Licence - Canada: open with attribution, no value of its own in the list
 PAGE = "https://clinical-trials-search.canada.ca/en/search?search_api_fulltext="

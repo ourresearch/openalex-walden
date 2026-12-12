@@ -33,7 +33,7 @@ import unicodedata
 import registry_trial as rt
 
 PARSER_VERSION = "tfda-1"
-SOURCE_ID = "https://openalex.org/S_TBD"
+SOURCE_ID = "https://openalex.org/S7407161264"
 SOURCE_NAME = "Taiwan FDA Drug Clinical Trials"
 LICENSE = "other-oa"    # Open Government Data License (Taiwan) 1.0, as works under other government open licences
 LANDING = "https://data.gov.tw/dataset/177198"
