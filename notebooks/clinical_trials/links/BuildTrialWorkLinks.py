@@ -21,8 +21,12 @@ dbutils.widgets.text("verdicts", "openalex.clinical_trials.trial_work_link_verdi
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 # a night that would empty more than this share of the works that had links stops before publishing
 dbutils.widgets.text("max_shrink", "0.2")
+# so does a night where the current question has not read more than this share of the pairs that need it: an unread pair
+# serves no results or protocol, so switching the question before its sweep is complete would empty links quietly
+dbutils.widgets.text("max_unread", "0.02")
 I = {k: dbutils.widgets.get(k) for k in ("trial_lookup", "verdicts", "out_schema")}
 MAX_SHRINK = float(dbutils.widgets.get("max_shrink"))
+MAX_UNREAD = float(dbutils.widgets.get("max_unread"))
 O = I["out_schema"] + "."
 # served pathways: 'link_type|held_by|decided_by', each listed only after its held-out bar passed (EXPLORE.md, #3259)
 SERVED = json.load(open(os.path.join(os.getcwd(), "config.json")))["served"]
@@ -31,6 +35,20 @@ assert not bad, f"config.json: malformed pathways {bad}"
 print("served pathways:", SERVED or "none")
 dups = spark.sql(f"SELECT count(*) - count(DISTINCT registry, number) FROM {I['trial_lookup']}").first()[0]
 assert dups == 0, f"trial_lookup has {dups} duplicate (registry, number) rows: a number must resolve to one trial or none"
+
+# COMMAND ----------
+
+# Coverage: every pair the model types or checks, by rule, with no verdict for the current question.
+cov = spark.sql(f"""SELECT t.rule_id, count(*) AS pairs, count_if(v.work_id IS NULL) AS unread
+FROM {O}trial_work_link_typed t
+LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
+  ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id
+WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)} GROUP BY 1 ORDER BY 1""").collect()
+need, unread = sum(r["pairs"] for r in cov), sum(r["unread"] for r in cov)
+print(f"{twl.QUESTION_VERSION} has read {need - unread:,} of {need:,} pairs; unread by rule:", {r["rule_id"]: r["unread"] for r in cov})
+assert not need or unread / need <= MAX_UNREAD, (
+    f"{unread:,} of {need:,} pairs have no {twl.QUESTION_VERSION} verdict (> {MAX_UNREAD:.0%}): stopping before publishing; "
+    "run TypeTrialWorkLinks until its queue is empty")
 
 # COMMAND ----------
 
