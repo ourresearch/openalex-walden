@@ -468,7 +468,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
           1 claimants, e.status FROM {S}trial_keys k LEFT JOIN {S}trial_id_aliases a ON a.old_id = k.stable_id
         JOIN {S}trial_entities e ON e.stable_id = coalesce(a.canonical_id, k.stable_id)),
       cites AS (
-        SELECT m.s.registry, m.s.number, m.s.type = 'NCT_ALIAS' is_alias, count(DISTINCT m.stable_id) claimants,
+        SELECT m.s.registry, m.s.number, coalesce(m.s.type = 'NCT_ALIAS', false) is_alias, count(DISTINCT m.stable_id) claimants,
           min(m.stable_id) any_id
         FROM (SELECT t.stable_id, r.registry, r.registration_number, explode(r.secondary_ids) s
               FROM {S}trial_members t JOIN {S}registrations r USING (registry, registration_number)) m
