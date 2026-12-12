@@ -1,0 +1,39 @@
+resources:
+  jobs:
+    Weekly_Clinical_Trial_Registries:
+      name: Weekly Clinical Trial Registries
+      tags: {area: clinical-trials, stage: weekly}
+      # Full harvests of the smaller clinical-trial registries (oxjob #3265) into the landing folders. It only lands
+      # files: the Nightly Clinical Trials job's load_raw takes every complete run it hasn't seen, so a registry that
+      # fails here keeps last week's records and never touches the nightly. Kept out of the nightly on purpose: these
+      # registries change slowly, some ask for slow crawls, and a slow site must not delay the night.
+      # Each harvest is one polite single-threaded client; a short or unclean run writes no manifest and fails its task.
+      # Sundays 09:23 UTC, so a harvest is in well before the nightly's 23:17 UTC.
+      schedule:
+        quartz_cron_expression: 0 23 9 ? * SUN
+        timezone_id: UTC
+        pause_status: PAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 43200
+      tasks:
+        - task_key: fetch
+          for_each_task:
+            inputs: '["drks", "omon", "eclaire", "humres", "renis", "repec", "healthcanada", "tfda"]'
+            concurrency: 4
+            task:
+              task_key: fetch_registry
+              notebook_task:
+                notebook_path: notebooks/clinical_trials/sources/common/FetchRegistry
+                source: GIT
+                base_parameters: {registry: "{{input}}"}
+              environment_key: stdlib
+              timeout_seconds: 28800
+              max_retries: 0
+      environments:
+        - environment_key: stdlib
+          spec:
+            client: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main

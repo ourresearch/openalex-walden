@@ -1,0 +1,125 @@
+"""Which registrations share one trial, decided as whole groups (SCHEMA § 11; oxjob #3265).
+
+A trial holds at most MAX_GROUP registrations and at most one per registry, and never two registrations of a held
+pair. `plan` applies that to one run of the ids stage: given the trials that exist, the new registrations and the
+grouped pairs, it says which trials merge, which new registrations join a trial, which follow a new lead, and which
+pairs it refused and why. `settle` applies the same limits where the pairs are written, so a group that can't stand is
+held there, with its reason, before the ids stage reads it. Plain Python on the driver: the pairs are a few tens of thousands.
+"""
+MAX_GROUP = 5
+TOO_BIG = f"the trial would hold more than {MAX_GROUP} registrations"
+SAME_REGISTRY = "the trial would hold two registrations of one registry"
+HELD = "a held pair would share one trial"
+DAMPED = "a split separated these registrations recently, or twice"
+
+
+def registry(reg_id):
+    return reg_id.split(":", 1)[0]
+
+
+class Groups:
+    """Sets of registration ids that may join only while the limits hold."""
+
+    def __init__(self, held, damped=()):
+        self.group, self.members = {}, {}
+        self.held, self.damped = {}, {}
+        for store, pairs in ((self.held, held), (self.damped, damped)):
+            for a, b in pairs:
+                store.setdefault(a, set()).add(b)
+                store.setdefault(b, set()).add(a)
+
+    def add(self, name, regs):
+        self.members[name] = set(regs)
+        for r in regs:
+            if r in self.group:
+                raise ValueError(f"{r} is in two groups")
+            self.group[r] = name
+
+    def refusal(self, a, b):
+        """Why the groups of registrations a and b may not join, or None."""
+        ga, gb = self.members[self.group[a]], self.members[self.group[b]]
+        if {registry(x) for x in ga} & {registry(x) for x in gb}:
+            return SAME_REGISTRY
+        if len(ga) + len(gb) > MAX_GROUP:
+            return TOO_BIG
+        small, large = sorted((ga, gb), key=len)
+        if any(self.held.get(x, set()) & large for x in small):
+            return HELD
+        if any(self.damped.get(x, set()) & large for x in small):
+            return DAMPED
+        return None
+
+    def join(self, a, b):
+        """Join b's group into a's; the refusal, or None when they share one group now."""
+        na, nb = self.group[a], self.group[b]
+        if na == nb:
+            return None
+        why = self.refusal(a, b)
+        if why is None:
+            for r in self.members.pop(nb):
+                self.group[r] = na
+                self.members[na].add(r)
+        return why
+
+
+def settle(pairs, held):
+    """pairs: [(a, b)] registration ids the rule would group, strongest first; held: pairs that must stay apart.
+    Returns {pair: reason} for the pairs that would make a group the limits forbid."""
+    g = Groups(held)
+    for r in sorted({x for p in pairs for x in p}):
+        g.add(r, {r})
+    out = {}
+    for a, b in pairs:
+        why = g.join(a, b)
+        if why:
+            out[(a, b)] = why
+    return out
+
+
+def plan(trials, new, pairs, held, damped=()):
+    """trials {stable_id: [registration ids keyed on it]}; new {registration id: lead sort key} for candidates with no key;
+    pairs [(a, b)], every registration in `trials` or `new`; held, damped: pairs that must not be brought together.
+    Returns {merges: [(loser, survivor, a, b)], joins: [(reg, target id)], follows: [(reg, lead reg)],
+    refused: [(kind, a, b, survivor or target, other or None, reason)]}."""
+    g = Groups(held, damped)
+    for sid, regs in trials.items():
+        g.add(sid, regs)
+    for r in new:
+        g.add(r, {r})
+    trial_of = {r: sid for sid, regs in trials.items() for r in regs}
+    # existing trials first (an ID already public keeps its group), then joins to them, then new with new
+    order = lambda p: (sum(x in new for x in p), *sorted(p))  # noqa: E731
+    pairs = sorted({tuple(sorted(p)) for p in pairs}, key=order)
+    why, by = {}, {}
+    for a, b in pairs:
+        before = {trial_of[x] for x in g.members[g.group[a]] | g.members[g.group[b]] if x in trial_of}
+        reason = g.join(a, b)
+        if reason:
+            why[(a, b)] = reason
+        elif a in trial_of and b in trial_of:
+            for sid in before:   # the first pair that brought two trials together is the merge's stated reason
+                by.setdefault(sid, (a, b))
+    merges, joins, follows = [], [], []
+    for regs in g.members.values():
+        sids = sorted({trial_of[r] for r in regs if r in trial_of})
+        fresh = sorted((r for r in regs if r in new), key=lambda r: new[r])
+        for loser in sids[1:]:
+            merges.append((loser, sids[0], *by[loser]))
+        if sids:
+            joins += [(r, sids[0]) for r in fresh]
+        else:
+            follows += [(r, fresh[0]) for r in fresh[1:]]
+    survivor = {s: sorted({trial_of[r] for r in regs if r in trial_of})[0]
+                for regs in g.members.values() for s in {trial_of[r] for r in regs if r in trial_of}}
+    home = lambda r: survivor.get(trial_of.get(r))  # noqa: E731
+    refused = []
+    for (a, b), reason in why.items():
+        if g.group[a] == g.group[b]:
+            continue   # a later pair brought them together after all
+        if a in new and b not in new:
+            a, b = b, a
+        kind = "merge_refused" if b not in new else "join_refused"
+        refused.append((kind, b if kind == "join_refused" else a, a if kind == "join_refused" else b,
+                        home(a), home(b) if kind == "merge_refused" else None, reason))
+    return {"merges": sorted(merges), "joins": sorted(joins), "follows": sorted(follows), "refused": sorted(
+        refused, key=lambda r: (r[0], r[1], r[2]))}
