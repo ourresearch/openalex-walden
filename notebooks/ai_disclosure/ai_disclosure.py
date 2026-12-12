@@ -116,9 +116,23 @@ def locate(text, start, end):
 
 
 def publish(slice_):
-    """The string users see: whitespace runs collapsed, cut at MAX_WORDS with an ellipsis."""
-    w = slice_.split()
-    return " ".join(w) if len(w) <= MAX_WORDS else " ".join(w[:MAX_WORDS]) + "…"
+    """The string users see: whitespace runs collapsed; a slice the PDF breaks off mid-sentence trimmed back to its last full
+    sentence (when one of 8+ words remains); cut at MAX_WORDS with an ellipsis."""
+    t = " ".join(slice_.split())
+    if t and t[-1] not in ".!?。！？…)]}\"'”’»":
+        ends = [m.end() for m in re.finditer(r"(?<![A-Z])(?<!vs)(?<!e\.g)(?<!i\.e)[.!?。！？][\"”’)\]]?(?=\s+[^\sa-z])", t)]
+        if ends and len(t[:ends[-1]].split()) >= 8:
+            t = t[:ends[-1]]
+    w = t.split()
+    return t if len(w) <= MAX_WORDS else " ".join(w[:MAX_WORDS]) + "…"
+
+
+def finish(row, label):
+    """The statement, cut from the source by code, and how that went."""
+    if not label or not label["ai_used"]:
+        return {"statement": None, "statement_words": None, "statement_why": None}
+    s, why = locate(row.get("text") or "", label["statement_start"], label["statement_end"])
+    return {"statement": publish(s) if s else None, "statement_words": len(s.split()) if s else 0, "statement_why": why}
 
 
 def params(row, model, effort):
