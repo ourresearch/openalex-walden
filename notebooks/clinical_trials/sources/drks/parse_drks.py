@@ -37,7 +37,7 @@ import urllib.parse
 import registry_trial as rt
 
 PARSER_VERSION = "drks-1"   # bump when a change moves any parsed value
-SOURCE_ID = "https://openalex.org/S_TBD"
+SOURCE_ID = "https://openalex.org/S7407161257"
 SOURCE_NAME = "German Clinical Trials Register (DRKS)"
 PAGE = "https://drks.de/search/en/trial/"
 CC_BY_FROM = "2025-01-01"

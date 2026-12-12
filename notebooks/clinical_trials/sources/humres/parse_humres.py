@@ -34,7 +34,7 @@ import re
 import registry_trial as rt
 
 PARSER_VERSION = "humres-1"
-SOURCE_ID = "https://openalex.org/S_TBD"
+SOURCE_ID = "https://openalex.org/S7407161258"
 SOURCE_NAME = "HumRes (Human Research Switzerland)"
 LICENSE = "other-oa"     # reuse without consent by HumRes's own terms, not by a standard licence
 PAGE = "https://www.humanforschung-schweiz.ch/en/trial-search/study-detail/"
