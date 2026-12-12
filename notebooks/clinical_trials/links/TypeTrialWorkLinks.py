@@ -108,7 +108,8 @@ display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_wor
 
 # The queue: pairs only the model can type, and those of the rules it checks (CHECKED_RULES), with no verdict yet for
 # this question and this card (a changed abstract, type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card. Materialized
-# before the loop, so appending verdicts can't change what is being read. Classes the rules trust most go first.
+# before the loop, so appending verdicts can't change what is being read. Pairs this question never read go first (a
+# pair with no verdict serves nothing; one whose card changed still serves its last verdict), then small classes.
 VERDICT_COLS = ("registry STRING, registration_number STRING, work_id BIGINT, relation STRING, confidence DOUBLE, "
                 "probabilities MAP<STRING, DOUBLE>, question_version STRING, card_hash BIGINT, model STRING")
 ERRORS = I["verdicts"] + "_errors"
@@ -138,8 +139,11 @@ LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {E
   WHERE question_version = '{twl.QUESTION_VERSION}' GROUP BY ALL HAVING count(*) >= 3) e
   ON e.registry = h.registry AND e.registration_number = h.registration_number AND e.work_id = h.work_id
   AND e.card_hash = h.card_hash
-ORDER BY CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1
-  WHEN 'M1_names_one_trial' THEN 2 ELSE 3 END, xxhash64(registry, registration_number, work_id)
+LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id, TRUE AS was_read FROM {I['verdicts']}
+  WHERE question_version = '{twl.QUESTION_VERSION}') d
+  ON d.registry = h.registry AND d.registration_number = h.registration_number AND d.work_id = h.work_id
+ORDER BY coalesce(d.was_read, FALSE), CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1
+  WHEN 'M1_names_one_trial' THEN 2 ELSE 3 END, xxhash64(h.registry, h.registration_number, h.work_id)
 LIMIT {MAX_PAIRS}""")
 n_queue = spark.table(T("trial_work_link_queue")).count()
 print(f"queue: {n_queue:,} pairs for {twl.QUESTION_VERSION}")
