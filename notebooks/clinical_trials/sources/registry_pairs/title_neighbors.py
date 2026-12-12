@@ -1,8 +1,8 @@
 """The registrations whose titles mean nearly the same as a national register's, in any language (oxjob #3265).
 
 Two registrations of one trial often share no number, and their titles no word: one is German, the other English. This
-step finds each such record's nearest titles with a multilingual text model, only as candidates: `pair_any.decide` holds
-every one of them, and the model review (`pair_judge_any.py`) decides.
+step finds each such record's nearest titles with a multilingual text model, only as candidates: a small model screens
+them and the model review decides (`pair_judge_any.py`).
 
 `refresh(spark, sides, vectors, neighbors, registries)`: sides is BuildRegistryPairs' table (registry, number, side JSON).
 1. Every title and scientific title not yet in `vectors` is embedded (about $3 per million texts; a normal night has a
@@ -12,8 +12,10 @@ every one of them, and the model review (`pair_judge_any.py`) decides.
 """
 MODEL = "databricks-qwen3-embedding-0-6b"
 DIMS = 256
-TOP = 3
-MIN_SCORE = 0.70       # cosine; below this a known pair is rare and a strange one common (measured in #3265)
+# Both measured in #3265 on pairs where one record cites the other (Swiss and Argentine registers, mostly in another
+# language than ClinicalTrials.gov): these settings find 83% and 96% of them, 3 and 0.75 find 80% and 94%.
+TOP = 8
+MIN_SCORE = 0.75       # cosine; 0.70 would find 3% more for 60% more screening
 BLOCKS = 24            # target titles per block: about 55,000 of 1.3M, 30 MB as 16-bit floats
 MAX_NEW = 2_000_000    # texts embedded in one run: more means something is wrong upstream
 
