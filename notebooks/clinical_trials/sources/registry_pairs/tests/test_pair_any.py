@@ -96,15 +96,15 @@ PAIR = ("drks:DRKS00000001", "nct:NCT00000001")
 
 def test_titles_that_mean_the_same_are_only_candidates():
     assert not rows(GERMAN, ENGLISH)
-    (got,) = rows(GERMAN, ENGLISH, near=[PAIR]).values()
+    (got,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values()
     assert (got["decision"], got["hold_reason"], got["evidence"]) == ("candidate", "title only", "similar title")
-    (yes,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got)).values()
+    (yes,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got)).values()
     assert (yes["decision"], yes["evidence"]) == ("group", "similar title; model-confirmed")
-    (no,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "different")).values()
+    (no,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "different")).values()
     assert no["decision"] == "hold"
-    (screened,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "different", "low")).values()
+    (screened,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "different", "low")).values()
     assert screened["decision"] == "candidate" and pa.to_review([screened]) == []   # dropped by the screen: not asked again
-    (unsure,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "same", "medium")).values()
+    (unsure,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "same", "medium")).values()
     assert unsure["decision"] == "candidate"
 
 
@@ -120,7 +120,7 @@ def test_a_candidate_keeps_nothing_apart_and_a_different_verdict_does():
 
 def test_two_confirmed_partners_of_one_registry_settle_nothing():
     other = dict(ENGLISH, number="NCT00000002")
-    near = [PAIR, (PAIR[0], "nct:NCT00000002")]
+    near = [(*PAIR, 0.9), (PAIR[0], "nct:NCT00000002", 0.89)]
     first = rows(GERMAN, ENGLISH, other, near=near)
     v = {k: x for r in first.values() for k, x in verdict(r).items()}
     assert {x["hold_reason"] for x in rows(GERMAN, ENGLISH, other, near=near, verdicts=v).values()} == {"two confirmed"}
@@ -131,7 +131,7 @@ def test_only_pairs_that_could_still_join_are_reviewed():
     trial, sister = side("nct", "NCT00000001"), side("nct", "NCT00000002")
     r = list(rows(cited, trial, sister).values())
     assert len(r) == 2 and pa.to_review(r) == []   # the cited trial is its partner: the one with the same title can't join
-    r = list(rows(GERMAN, ENGLISH, near=[PAIR]).values())
+    r = list(rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values())
     assert pa.to_review(r) == r and pa.to_review(r, weakest="same protocol code") == []
 
 
@@ -186,3 +186,16 @@ def test_the_clinicaltrials_gov_side_reads_numbers_inside_text():
                     json.dumps({"leadSponsor": {"name": "Example University Hospital"}}))
     assert s["cites"] == {"drks": ["DRKS00000001"], "eudract": ["2010-018912-24"]} and s["protocol"] == ["ABC-123-301"]
     assert "p:ABC123301" in pa.link_keys(s) and "e:2010-018912-24" in pa.link_keys(s)
+
+
+def test_near_titles_are_asked_for_records_with_no_partner_yet_nearest_first():
+    a, b = PAIR
+    joined = rows(GERMAN, ENGLISH, near=[(a, b, 0.9)])
+    pair = joined[PAIR]
+    assert pa.to_review(list(joined.values()))
+    # the national record already shares a trial with an ISRCTN one: its near titles wait for no one
+    national = a if a.split(":")[0] not in pa.WHOLE_TRIAL else b
+    assert pa.to_review(list(joined.values()), settled=[(national, "isrctn:ISRCTN00000001", "group")]) == []
+    near = [dict(pair, b=f"nct:NCT{i:08d}", a=national, near=s) for i, s in enumerate((0.95, 0.94, 0.80))]
+    assert [r["near"] for r in pa.nearest(near)] == [0.95, 0.94]
+    assert [pa.towards(dict(a=x, b=national)) for x in ("nct:NCT1", "isrctn:ISRCTN1", "renis:IS1")] == [0, 1, 2]

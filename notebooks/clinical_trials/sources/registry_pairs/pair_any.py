@@ -40,6 +40,7 @@ SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generi
 CODE_TITLE = 0.6
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
 STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
+WHOLE_TRIAL = ("nct", "isrctn")     # registers whose record covers the whole trial; every other one is national
 WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
 # ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
 NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
@@ -131,12 +132,20 @@ def isrctn_side(record, slots):
             "protocol": [s["id"] for s in slots["secondary_ids"] if not s.get("registry")]}
 
 
+def facts(side):
+    """What every comparison of a record reads, worked out once: a record is in up to a hundred near-title pairs."""
+    # what a model verdict was given on: it stands until what either record cites, or its title, changes
+    signature = f"{rid(side)}>{';'.join(link_keys(side))}|{side['registry']}:{fold(side['title'])[:80]}"
+    return {"titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
+            "sponsors": [toks(x) for x in side["sponsors"]], "substudy": pr.substudy(side["title"], side["sci"]),
+            "signature": signature}
+
+
 def likeness(a, b):
-    """(title similarity, same acronym, sponsor similarity), as pair_rule scores them."""
-    title = max(pr.jac(toks(x), toks(y)) for x in (a["title"], a["sci"]) for y in (b["title"], b["sci"]))
-    acronym = bool(pr.acr(a["acronym"]) and pr.acr(a["acronym"]) == pr.acr(b["acronym"]))
-    sponsor = max([pr.jac(toks(x), toks(y)) for x in a["sponsors"] for y in b["sponsors"]] or [0])
-    return title, acronym, sponsor
+    """(title similarity, same acronym, sponsor similarity) of two records' facts, as pair_rule scores them."""
+    title = max(pr.jac(x, y) for x in a["titles"] for y in b["titles"])
+    sponsor = max([pr.jac(x, y) for x in a["sponsors"] for y in b["sponsors"]] or [0])
+    return title, bool(a["acronym"] and a["acronym"] == b["acronym"]), sponsor
 
 
 def rid(side):
@@ -144,12 +153,23 @@ def rid(side):
 
 
 def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=()):
-    """sides: every registration that could pair (served registries). skip: registry pairs decided elsewhere, whose
-    grouped and held pairs come in as `settled` [(a, b, 'group' | 'hold')], so whole groups are judged with them.
-    near [(a, b)]: pairs whose titles mean nearly the same. verdicts {(a, b): {signature, verdict, confidence, judge}}.
-    One row per candidate pair, a < b by registration id:
-    {a, b, decision ('group' | 'hold' | 'candidate'), hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, conflicts}."""
+    """Every candidate pair with its decision: `candidates`, then `finish`."""
+    return finish(candidates(sides, skip, near), verdicts or {}, settled)
+
+
+def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
+    """What the records alone say, before any verdict and before whole groups are judged (`finish`).
+    sides: every registration that could pair (served registries). skip: registry pairs decided elsewhere.
+    near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
+    One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
+    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts}."""
     by_id = {rid(s): s for s in sides}
+    known = {}
+
+    def fact(i):
+        if i not in known:
+            known[i] = facts(by_id[i])
+        return known[i]
     evidence = collections.defaultdict(set)
 
     def add(x, y, why):
@@ -176,13 +196,15 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
             if tg.registry(x) == tg.registry(y):
                 continue
             if why == "same protocol code":
-                title, _, sponsor = likeness(by_id[x], by_id[y])
+                title, _, sponsor = likeness(fact(x), fact(y))
                 if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("NAME ")):
                     continue
             add(x, y, why)
-    for x, y in near:
+    score = {}
+    for x, y, how_near in near:
         if x in by_id and y in by_id:
             add(x, y, "similar title")
+            score[tuple(sorted((x, y)))] = how_near
 
     def level(pair):
         e = evidence[pair]
@@ -203,7 +225,7 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
         return held | {f"{reg}:{n}" for n in by_id[x]["cites"].get(reg, [])} - {y}
     rows = []
     for (a, b) in sorted(evidence):
-        x, y, lv = by_id[a], by_id[b], level((a, b))
+        x, y, lv = fact(a), fact(b), level((a, b))
         title, acronym, sponsor = likeness(x, y)
         if lv == "both cite":
             agree = title >= 0.3 or acronym or sponsor >= 0.5
@@ -211,21 +233,20 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
             agree = ((acronym and (title >= 0.2 or sponsor >= 0.8)) or title >= 0.6 or (title >= 0.4 and sponsor >= 0.5))
         own = STRENGTH[lv]
         conflicts = [] if own >= STRENGTH["same title"] else sorted(rivals(a, b, own) | rivals(b, a, own))
-        sub = pr.substudy(x["title"], x["sci"]) != pr.substudy(y["title"], y["sci"])
+        sub = x["substudy"] != y["substudy"]
         reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
                   else "protocol code only" if lv == "same protocol code" and title < CODE_TITLE
                   else None if agree else "no agreement")
-        # what a model verdict was given on: it stands until what either record cites, or its title, changes
-        sig = lambda s: f"{rid(s)}>{';'.join(link_keys(s))}|{tg.registry(rid(s))}:{fold(s['title'])[:80]}"  # noqa: E731
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
-                     "conflicts": conflicts, "title_sim": round(title, 3), "acronym_eq": acronym,
-                     "sponsor_sim": round(sponsor, 3), "signature": f"{sig(x)}||{sig(y)}||x:{','.join(conflicts)}"})
-    return finish(rows, verdicts or {}, settled)
+                     "conflicts": conflicts, "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
+                     "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}||{y['signature']}||x:{','.join(conflicts)}"})
+    return rows
 
 
 def finish(rows, verdicts, settled=()):
     """Model verdicts on held pairs (only same/high groups one), then whole groups: strongest pairs first, a pair
-    whose group could not stand is held."""
+    whose group could not stand is held. `rows` (from `candidates`) stay as they are: the answer is new rows."""
+    rows = [dict(r) for r in rows]
     strong = lambda r: STRENGTH[r["evidence"].split(";")[0]]  # noqa: E731
     for r in rows:
         v = verdicts.get((r["a"], r["b"]))
@@ -259,16 +280,41 @@ def finish(rows, verdicts, settled=()):
     return rows
 
 
-def to_review(rows, settled=(), weakest="similar title"):
-    """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
-    groups, as they stand, are different and may join. weakest: leave out evidence weaker than this."""
+def _groups(rows, settled):
     g = tg.Groups([(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold" and r["verdict"]])
     joined = [(a, b) for a, b, d in settled if d == "group"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "group"]
     for x in sorted({x for p in joined for x in p} | {x for r in rows for x in (r["a"], r["b"])}):
         g.add(x, {x})
     for a, b in joined:
         g.join(a, b)
+    return g
+
+
+def to_review(rows, settled=(), weakest="similar title"):
+    """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
+    groups, as they stand, are different and may join. weakest: leave out evidence weaker than this.
+    A near title is worth a review only for a national register's record that would otherwise be a trial of its own."""
+    g = _groups(rows, settled)
+    alone = lambda x: tg.registry(x) not in WHOLE_TRIAL and len(g.members[g.group[x]]) == 1  # noqa: E731
     out = [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
            and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
+           and (r["evidence"] != "similar title" or alone(r["a"]) or alone(r["b"]))
            and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
-    return sorted(out, key=lambda r: (STRENGTH[r["evidence"]], -r["title_sim"], r["a"], r["b"]))
+    return sorted(out, key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
+
+
+def towards(row):
+    """Which registers a near title is looked for in first: 0 ClinicalTrials.gov, 1 ISRCTN, 2 another national register."""
+    regs = {tg.registry(row["a"]), tg.registry(row["b"])}
+    return next((i for i, r in enumerate(WHOLE_TRIAL) if r in regs), len(WHOLE_TRIAL))
+
+
+def nearest(rows, within=0.02):
+    """Of near-title rows, each record's nearest and any within this much of it: two trials of one programme can have
+    almost the same title, and when both are confirmed neither groups."""
+    best = {}
+    for r in rows:
+        for x in (r["a"], r["b"]):
+            if tg.registry(x) not in WHOLE_TRIAL:
+                best[x] = max(best.get(x, 0), r["near"])
+    return [r for r in rows if any(x in best and r["near"] >= best[x] - within for x in (r["a"], r["b"]))]

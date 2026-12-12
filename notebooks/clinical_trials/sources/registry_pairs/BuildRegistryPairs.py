@@ -217,7 +217,7 @@ for r in final:
 # Every other pair of served registries (pair_any.py). Sides come from each registry's own parser; ClinicalTrials.gov's
 # from two modules of its record, kept only when it shares a number, an EU trial number, a protocol code or a title with
 # one of the others, or their titles mean nearly the same.
-any_rows, judged_any, left_open = [], 0, 0
+any_rows, judged_any, screened, left_open = [], 0, 0, 0
 if MORE:
     parser_files = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
                     **{n: open(os.path.join(HERE, n), encoding="utf-8").read() for n in ("pair_rule.py", "pair_any.py", "pair_judge.py", "pair_judge_any.py")},
@@ -290,7 +290,8 @@ if MORE:
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the model has judged stays a candidate when a nearer title pushes it off the list.
-    near = [(r.a, r.b) for r in spark.sql(f"SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {VERDICTS_ANY}").collect()]
+    near = [tuple(r) for r in spark.sql(f"""SELECT a, b, max(score) score FROM (SELECT a, b, score FROM {NEIGHBORS}
+                                            UNION ALL SELECT a, b, 0 FROM {VERDICTS_ANY}) GROUP BY 1, 2""").collect()]
     more_sql = ", ".join(f"'{r}'" for r in MORE)
     kept = spark.sql(f"""WITH k AS (SELECT DISTINCT explode(keys) key FROM {ANY_SIDES} WHERE registry IN ({more_sql})),
           hit AS (SELECT DISTINCT s.registry, s.number FROM (SELECT registry, number, explode(keys) key FROM {ANY_SIDES}
@@ -303,10 +304,16 @@ if MORE:
     rights_any = {f"{r.registry}:{r.number}": r.rights for r in kept}
     print(f"sides that could pair: {len(sides)}")
     settled = [(f"isrctn:{r['isrctn']}", f"nct:{r['nct']}", r["decision"]) for r in final]
-    stood = {}
+    stood, passed = {}, set()   # verdicts by pair and signature; near titles the screen let through, still to review
     for v in spark.table(VERDICTS_ANY).orderBy("judged_at").collect():   # the latest verdict on a signature wins
-        stood[(v.a, v.b, v.signature)] = v.asDict()
-    latest = lambda rs: {(r["a"], r["b"]): stood[(r["a"], r["b"], r["signature"])] for r in rs if (r["a"], r["b"], r["signature"]) in stood}  # noqa: E731
+        if v.verdict == "maybe":
+            passed.add((v.a, v.b, v.signature))
+        else:
+            stood[(v.a, v.b, v.signature)] = v.asDict()
+    key = lambda r: (r["a"], r["b"], r["signature"])  # noqa: E731
+    candidates = pair_any.candidates(sides, near=near)
+    print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
+
     def model_answers(rows, model, rubric):
         """{index in rows: the model's text} for the pairs it answered, each asked with both records' cards."""
         ids = spark.createDataFrame([(x,) for x in sorted({x for r in rows for x in (r["a"], r["b"])})], "id string")
@@ -332,35 +339,54 @@ if MORE:
         if new:
             spark.createDataFrame(pd.DataFrame(new)).select("a", "b", "signature", "verdict", "confidence", "judge",
                                                             "reason", "judged_at").write.mode("append").saveAsTable(VERDICTS_ANY)
-            stood.update({(v["a"], v["b"], v["signature"]): v for v in new})
+            stood.update({key(v): v for v in new if v["verdict"] != "maybe"})
         return len(new)
 
+    def in_parts(rows, size):   # each part's answers are saved before the next is asked, so a failed run wastes little
+        return (rows[i:i + size] for i in range(0, len(rows), size))
+
     def review(rows):
-        read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(rows, MODEL, pair_judge_any.RUBRIC).items()} if rows else {}
-        return keep(rows, {i: v for i, v in read.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}")
+        got = 0
+        for part in in_parts(rows, 2000):
+            read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, MODEL, pair_judge_any.RUBRIC).items()}
+            got += keep(part, {i: v for i, v in read.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}")
+        return got
 
     def screen(rows):
-        """The rows worth a review. One the small model drops is remembered as different, low: see pair_any.finish."""
-        read = {i: pair_judge_any.parse_screen(t) for i, t in model_answers(rows, SCREEN_MODEL, pair_judge_any.SCREEN).items()} if rows else {}
-        keep(rows, {i: {"verdict": "different", "confidence": "low", "reason": "screened out"} for i, yes in read.items() if yes is False},
-             f"{SCREEN_MODEL} {pair_judge_any.SCREEN_VERSION}")
-        return [r for i, r in enumerate(rows) if read.get(i)]
+        """Asks the small model which near titles are worth a review. A no is remembered as different, low (see
+        pair_any.finish), a yes as 'maybe': no verdict, only not asked again."""
+        for part in in_parts(rows, 40000):
+            read = {i: pair_judge_any.parse_screen(t) for i, t in model_answers(part, SCREEN_MODEL, pair_judge_any.SCREEN).items()}
+            keep(part, {i: {"verdict": "maybe" if yes else "different", "confidence": "low", "reason": "screen: yes" if yes else "screened out"}
+                        for i, yes in read.items() if yes is not None}, f"{SCREEN_MODEL} {pair_judge_any.SCREEN_VERSION}")
+            passed.update(key(part[i]) for i, yes in read.items() if yes)
 
     def standing():
-        first = pair_any.decide(sides, settled=settled, near=near)
-        return pair_any.decide(sides, settled=settled, near=near, verdicts=latest(first))
-    # Evidence by number, code or the same title first; then near titles, for records that still could join.
-    for weakest in ("same title", "similar title"):
-        open_rows = pair_any.to_review(standing(), settled, weakest)
-        near_rows = [r for r in open_rows if r["evidence"] == "similar title"][:MAX_SCREEN]
-        worth = [r for r in open_rows if r["evidence"] != "similar title"] + screen(near_rows)
-        ask = worth[:max(0, MAX_JUDGE - judged_any)]
-        got = review(ask)
-        judged_any += got
-        print(f"review down to '{weakest}': {len(open_rows)} open, {len(near_rows)} near titles screened, {len(worth)} worth a review, "
-              f"{len(ask)} asked, {got} verdicts")
-    still_open = pair_any.to_review(standing(), settled)
-    left_open = len(still_open)
+        return pair_any.finish(candidates, {(r["a"], r["b"]): stood[key(r)] for r in candidates if key(r) in stood}, settled)
+
+    def ask(rows, what):
+        part = rows[:max(0, MAX_JUDGE - judged_any)]
+        got = review(part)
+        print(f"{dt.datetime.now():%H:%M} {what}: {len(rows)} to review, {len(part)} asked, {got} verdicts")
+        return got
+    # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
+    # nearest first, because most records need no second question.
+    judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
+    screened = 0
+    for register in range(len(pair_any.WHOLE_TRIAL) + 1):
+        for turn in range(3):
+            open_rows = [r for r in pair_any.to_review(standing(), settled)
+                         if r["evidence"] == "similar title" and pair_any.towards(r) == register]
+            fresh = [r for r in open_rows if key(r) not in passed][:max(0, MAX_SCREEN - screened)]
+            screen(fresh)
+            screened += len(fresh)
+            worth = [r for r in open_rows if key(r) in passed]
+            print(f"near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
+            got = ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
+            judged_any += got
+            if not got:
+                break
+    left_open = len(pair_any.to_review(standing(), settled))
     # A near title isn't evidence enough to write down before a review has looked at it.
     any_rows = [r for r in standing() if not r["evidence"].startswith("similar title") or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
     for r in any_rows:
@@ -394,4 +420,4 @@ dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups,
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
                                   "other_candidates": sum(1 for r in any_rows if r["decision"] == "candidate"),
-                                  "other_judged": judged_any, "other_unreviewed": left_open}))
+                                  "other_judged": judged_any, "other_screened": screened, "other_unreviewed": left_open}))
