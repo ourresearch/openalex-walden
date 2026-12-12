@@ -291,7 +291,10 @@ with_match_signals AS (
       'id', author_id,
       'display_name', candidate_display_name,
       'v_kind', v_kind,
-      'has_topic', (size(topic_ids) > 0 AND size(candidate_topic_ids) > 0 AND arrays_overlap(candidate_topic_ids, topic_ids))
+      'has_topic', (size(topic_ids) > 0 AND size(candidate_topic_ids) > 0 AND arrays_overlap(candidate_topic_ids, topic_ids)),
+      -- oxjob #3318: both sides known and nothing shared (see weak_binds below)
+      'inst_differs', (size(institution_ids) > 0 AND size(candidate_institution_ids) > 0 AND NOT arrays_overlap(candidate_institution_ids, institution_ids)),
+      'topic_differs', (size(topic_ids) > 0 AND size(candidate_topic_ids) > 0 AND NOT arrays_overlap(candidate_topic_ids, topic_ids))
     ) AS candidate_obj,
     
     (size(institution_ids) > 0 AND size(candidate_institution_ids) > 0 
@@ -499,9 +502,31 @@ aggregated_counts AS (
            pn_first, pn_first_initial, pn_middle, pn_last, work_source_ids
 ),
 
+-- oxjob #3318: a bind that rests on ONE signal beside the name (s5 = shared source, s3 = shared topic) is refused, and the seat is
+-- AMBIGUOUS, when seat and profile both have institutions and share none, or (s5) both have topics, share none, and 6+ profiles fit the
+-- name (s1_n1 + s1_n2 counts them). Opus 5.5 on night 2026-12-12: 16 of 111 such institution clashes were the same person, 16 of 68 such
+-- source-only binds; the s5 / s3 binds kept read 83% / 78%. Refuse only: it never makes a bind, and a refused seat doesn't fall through to s3 or v6.
+-- Revert: drop this CTE, read final_decision FROM aggregated_counts again, and drop the weak_bind_refused lines.
+weak_binds AS (
+  SELECT *,
+    COALESCE(CASE
+      WHEN s1_n1 = 1 OR s1_n2 = 1 OR s1_n5 = 1 OR s6_n1 = 1 OR s6_n2 = 1 OR s6_n5 = 1 OR s6_n6 = 1
+        OR s2_n1 = 1 OR s2_n2 = 1 OR s2_n5 = 1 OR s2_n6 = 1 OR s4_n1 = 1 OR s4_n2 = 1 OR s4_n5 = 1 OR s4_n6 = 1 THEN FALSE
+      WHEN s5_n1 = 1 THEN match_s5_n1.inst_differs OR (match_s5_n1.topic_differs AND s1_n1 + s1_n2 >= 6)
+      WHEN s5_n2 = 1 THEN match_s5_n2.inst_differs OR (match_s5_n2.topic_differs AND s1_n1 + s1_n2 >= 6)
+      WHEN s5_n5 = 1 THEN match_s5_n5.inst_differs OR (match_s5_n5.topic_differs AND s1_n1 + s1_n2 >= 6)
+      WHEN s5_n6 = 1 THEN match_s5_n6.inst_differs OR (match_s5_n6.topic_differs AND s1_n1 + s1_n2 >= 6)
+      WHEN s3_n1 = 1 THEN match_s3_n1.inst_differs
+      WHEN s3_n2 = 1 THEN match_s3_n2.inst_differs
+      WHEN s3_n5 = 1 THEN match_s3_n5.inst_differs
+    END, FALSE) AS weak_bind_refused
+  FROM aggregated_counts
+),
+
 final_decision AS (
 SELECT
   ac.tuple_key,
+  weak_bind_refused,
   ac.work_id,
   ac.author_sequence,
   ac.block_key,
@@ -515,6 +540,7 @@ SELECT
   -- MATCH OUTCOME (all n8 tiers retired, oxjob #691: 11-63% judge-measured precision)
   CASE 
     WHEN om.orcid_author_id IS NOT NULL THEN 'MATCHED'
+    WHEN weak_bind_refused THEN 'AMBIGUOUS'   -- oxjob #3318
     WHEN (
       s1_n1=1 OR s1_n2=1 OR s1_n5=1 OR 
       s6_n1=1 OR s6_n2=1 OR s6_n5=1 OR s6_n6=1 OR
@@ -530,6 +556,7 @@ SELECT
 
   -- NAME-BASED AUTHOR ID (existing name-pattern cascade)
   CASE 
+    WHEN weak_bind_refused THEN NULL   -- oxjob #3318
     WHEN s1_n1 = 1 THEN match_s1_n1.id
     WHEN s1_n2 = 1 THEN match_s1_n2.id
     WHEN s1_n5 = 1 THEN match_s1_n5.id
@@ -572,6 +599,7 @@ SELECT
   -- name_author_id above, so this names the tier that produced that id.
   -- Consumed by AuthorshipDailyMetrics; no matching logic reads it.
   CASE 
+    WHEN weak_bind_refused THEN NULL   -- oxjob #3318
     WHEN s1_n1 = 1 THEN 's1_n1'
     WHEN s1_n2 = 1 THEN 's1_n2'
     WHEN s1_n5 = 1 THEN 's1_n5'
@@ -607,15 +635,15 @@ SELECT
   END AS name_match_tier,
 
   -- oxjob #1341: reading pair and topic overlap of the chosen variant match (observability)
-  CASE WHEN v6_n1 = 1 THEN match_v6_n1.v_kind WHEN v6_n2 = 1 THEN match_v6_n2.v_kind WHEN v6_n5 = 1 THEN match_v6_n5.v_kind END AS via_kind,
-  CASE WHEN v6_n1 = 1 THEN match_v6_n1.has_topic WHEN v6_n2 = 1 THEN match_v6_n2.has_topic WHEN v6_n5 = 1 THEN match_v6_n5.has_topic END AS via_has_topic,
+  CASE WHEN weak_bind_refused THEN NULL WHEN v6_n1 = 1 THEN match_v6_n1.v_kind WHEN v6_n2 = 1 THEN match_v6_n2.v_kind WHEN v6_n5 = 1 THEN match_v6_n5.v_kind END AS via_kind,
+  CASE WHEN weak_bind_refused THEN NULL WHEN v6_n1 = 1 THEN match_v6_n1.has_topic WHEN v6_n2 = 1 THEN match_v6_n2.has_topic WHEN v6_n5 = 1 THEN match_v6_n5.has_topic END AS via_has_topic,
 
   -- ORCID tier (global, most-cited holder). orcid_match_count = GLOBAL number
   -- of profiles holding the ORCID (0 = no holder or no usable ORCID).
   COALESCE(om.orcid_match_count, 0) AS orcid_match_count,
   om.orcid_author_id
 
-FROM aggregated_counts ac
+FROM weak_binds ac
 LEFT JOIN orcid_matches om
   ON ac.work_id = om.work_id
   AND ac.author_sequence = om.author_sequence
@@ -665,4 +693,5 @@ JOIN final_decision fd
 -- 94.7% of 150, under the 98% bar. Revert: drop the last ON line.
 LEFT JOIN (SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false) vd
   ON vd.run_date = current_date() AND vd.work_id = ap.work_id AND vd.author_sequence = ap.author_sequence AND vd.vec_author_id IS NOT NULL
-  AND NOT (ap.is_rematch AND fd.name_author_id IS NULL)
+  -- oxjob #3318: a refused weak bind was still a pick, so the vector may still replace it
+  AND NOT (ap.is_rematch AND fd.name_author_id IS NULL AND NOT fd.weak_bind_refused)
