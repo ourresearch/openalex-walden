@@ -12,6 +12,8 @@ Added for trials:
 - The sync refuses to write unless the live mapping and settings equal the ones generated from the contract
   (trials_mapping.py), the index's `_meta.contract_sha256` is the contract gold was projected from, and gold's schema
   names nothing the contract doesn't (the mapping is also `dynamic: strict`, so Elasticsearch refuses such a field).
+  One exception, checked the same way after: when the contract only added fields (or changed no mapped field), the
+  first run whose gold carries it puts them on the live index in place (check_index(upgrade=True)).
 - Gold's api, entity and alias tables are read at one pinned version each, so a delete or redirect is authorized by
   the same generation the documents come from.
 - A document is sent when it is new, its updated_date moved, or its payload hash differs from the one last sent to
@@ -162,18 +164,36 @@ class Sync:
         return name
 
     # -- the run ---------------------------------------------------------------------------------------------------
-    def check_index(self, contract_sha):
+    def check_index(self, contract_sha, upgrade=False):
         """The live mapping and settings must be exactly the generated ones, built from the contract gold was projected
-        from, and gold's schema must name nothing the contract doesn't."""
+        from, and gold's schema must name nothing the contract doesn't. With `upgrade`, a live mapping that lacks only
+        fields the contract added (or only its `_meta`) is brought to it first: put in place, read back, compared again
+        (observe mode prints the put instead). That happens in the first run whose gold carries the new contract, so no
+        hand step races the nightly. Anything else (a changed type, a field the contract dropped) still refuses:
+        rebuild with BuildClinicalTrialsV1. Added fields can't be removed in place; reverting such a contract means a
+        rebuild too."""
         fields, sha = tm.load_fields()
         require(sha == contract_sha, f"CONTRACT_MISMATCH: repo {sha[:12]} gold {str(contract_sha)[:12]}")
         body = tm.build_mapping(fields, sha)
-        live = self.client.indices.get_mapping(index=self.index)[self.index]["mappings"]
-        diff = tm.mapping_diff(live, body["mappings"])
-        require(not diff, f"INDEX_MAPPING_NOT_CONTRACT: {diff[:5]}")
         settings = self.client.indices.get_settings(index=self.index)[self.index]["settings"]
         sdiff = tm.settings_diff(settings, body["settings"])
         require(not sdiff, f"INDEX_SETTINGS_NOT_CONTRACT: {sdiff}")
+        live = self.client.indices.get_mapping(index=self.index)[self.index]["mappings"]
+        diff = tm.mapping_diff(live, body["mappings"])
+        if diff and upgrade:
+            patch, added, refusals = tm.additive_patch(live, body["mappings"])
+            require(not refusals, f"INDEX_MAPPING_NOT_CONTRACT: {refusals[:5]}")
+            old = (live.get("_meta") or {}).get("contract_sha256", "")
+            print(f"{self.index}: contract {old[:12]} -> {sha[:12]}, {len(added)} mapping paths added: {added}")
+            if self.cfg["mode"] == "elasticsearch":
+                self.client.indices.put_mapping(index=self.index, properties=patch["properties"], meta=patch["_meta"])
+                self.counts["mapping_paths_added"] = len(added)
+                live = self.client.indices.get_mapping(index=self.index)[self.index]["mappings"]
+                diff = tm.mapping_diff(live, body["mappings"])
+            else:
+                print("observe mode: not put (the elasticsearch run puts it)")
+                diff = []
+        require(not diff, f"INDEX_MAPPING_NOT_CONTRACT: {diff[:5]}")
         outside = tm.schema_outside_contract(self.sql(f"SELECT * FROM {self.t('api')} LIMIT 0").schema, fields)
         require(not outside, f"GOLD_SCHEMA_OUTSIDE_CONTRACT: {outside[:10]}")
         if self.cfg.get("write_redirects", True):
@@ -187,7 +207,17 @@ class Sync:
         as content_hash, never reach the index; nested leaves are held to the contract by check_index and the strict
         mapping)."""
         c = self.cfg
-        cols = ", ".join(f"a.`{f}`" for f in tm.top_level_fields(tm.load_fields()[0]) if f != "id")
+        # A field is in gold only once its step has run over every record (contract legend: fills): day-one and build
+        # fields always, matching / links / later ones from the night their step joins. Project what gold has; a missing
+        # day-one or build field is a broken build.
+        fields = tm.load_fields()[0]
+        have = set(self.sql(f"SELECT * FROM {self.t('api')} LIMIT 0").columns)
+        fills = {e["path"]: e.get("fills") for e in fields["fields"]}
+        top = [f for f in tm.top_level_fields(fields) if f != "id"]
+        missing = [f for f in top if f not in have and fills.get(f) in ("day-one", "build")]
+        require(not missing, f"GOLD_MISSING_FIELDS: {missing[:10]}")
+        cols = ", ".join(f"a.`{f}`" for f in top if f in have)
+        print("fields not in gold yet (their step hasn't run):", [f for f in top if f not in have])
         docs = self.table("docs", f"""SELECT *, xxhash64(document_json) doc_hash FROM (
             SELECT concat('{ID_PREFIX}', a.id) id, a.updated_date, a.registration_number,
                    to_json(struct(concat('{ID_PREFIX}', a.id) AS id, {cols}), map('ignoreNullFields', 'false')) document_json
@@ -304,7 +334,7 @@ def run(spark, dbutils, cfg, run_id, contract_sha):
     started_at = spark.sql("SELECT current_timestamp() t").collect()[0].t
     s = Sync(spark, dbutils, cfg, run_id)
     try:
-        s.check_index(contract_sha)
+        s.check_index(contract_sha, upgrade=True)
         s.stage()
         if cfg["mode"] == "elasticsearch":
             s.publish(contract_sha)

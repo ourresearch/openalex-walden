@@ -52,7 +52,7 @@ body = tm.build_mapping(fields, sha)
 es.indices.create(index=INDEX, settings={**body["settings"], "number_of_replicas": 0}, mappings=body["mappings"])
 if not es.indices.exists(index=cfg["redirect_index"]):
     es.indices.create(index=cfg["redirect_index"], settings={"number_of_shards": 1, "number_of_replicas": 1},
-                      mappings={"dynamic": False, "properties": {"id": {"type": "keyword"}, "merge_into_id": {"type": "keyword"}}})
+                      mappings={"dynamic": "strict", "properties": {"id": {"type": "keyword"}, "merge_into_id": {"type": "keyword"}}})
 es.indices.update_aliases(actions=[{"add": {"index": INDEX, "alias": BUILD_ALIAS}}])
 
 # COMMAND ----------

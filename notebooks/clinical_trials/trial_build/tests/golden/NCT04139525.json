@@ -1,0 +1,319 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT04139525",
+  "display_name": "Comparison of Citrate and Heparin Anticoagulation During Hemodialysis With MCO PES-PVP (Theranova) Membrane",
+  "scientific_title": "Comparison of Citrate and Heparin Anticoagulation During Hemodialysis With Medium Cut-off Polyarylethersulphone- Polyvinylpirrolidone (Theranova) Membrane",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2019,
+  "registration_date": "2019-10-12",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT04139525"
+  },
+  "primary_registration": {
+    "id": "nct:NCT04139525",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT04139525",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT04139525",
+    "doi": null,
+    "display_name": "Comparison of Citrate and Heparin Anticoagulation During Hemodialysis With MCO PES-PVP (Theranova) Membrane",
+    "status": null,
+    "raw_status": "UNKNOWN",
+    "registration_date": "2019-10-12",
+    "first_posted_date": "2019-10-25",
+    "start_date": "2020-09-15",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2022-12-01",
+    "primary_completion_date_precision": "month",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2022-12-01",
+    "completion_date_precision": "month",
+    "completion_date_is_estimated": true,
+    "enrollment": 32,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2022-06-07"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [],
+  "status": null,
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/active-not-recruiting",
+    "display_name": "Active, not recruiting"
+  },
+  "status_verified_date": "2022-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2020,
+  "start_date": "2020-09-15",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2022,
+  "primary_completion_date": "2022-12-01",
+  "primary_completion_date_precision": "month",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2022,
+  "completion_date": "2022-12-01",
+  "completion_date_precision": "month",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 32,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Marija Malgaj Vrečko",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Marija Malgaj Vrečko, MD",
+      "raw_affiliation_strings": [
+        "University Medical Centre Ljubljana"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "University Medical Centre Ljubljana",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Marija Malgaj Vrečko",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Marija Malgaj Vrečko"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University Medical Centre Ljubljana",
+        "ror": null,
+        "country_code": "SI",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University Medical Centre Ljubljana",
+      "city": "Ljubljana",
+      "country_code": "SI"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "SI"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "End Stage Renal Disease",
+    "Haemodialysis",
+    "Anticoagulation"
+  ],
+  "interventions": [
+    {
+      "display_name": "unfractionated heparin",
+      "type": {
+        "id": "https://openalex.org/intervention-types/biological",
+        "display_name": "Biological"
+      },
+      "other_names": []
+    },
+    {
+      "display_name": "8% trisodium citrate",
+      "type": {
+        "id": "https://openalex.org/intervention-types/biological",
+        "display_name": "Biological"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "unfractionated heparin and 8% trisodium citrate",
+      "type": "experimental",
+      "intervention_names": [
+        "unfractionated heparin",
+        "8% trisodium citrate"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 3,
+  "primary_outcomes": [
+    {
+      "measure": "Clearance of beta-2 microglobulin",
+      "time_frame": "At the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "Clearance of phosphate",
+      "time_frame": "At the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "Serum concentration of C3a, C5a, myeloperoxidase and PF-4",
+      "time_frame": "At the start, after 15 minutes and at the end of each hemodialysis procedure."
+    }
+  ],
+  "secondary_outcomes_count": 5,
+  "secondary_outcomes": [
+    {
+      "measure": "Clearance of urea",
+      "time_frame": "At the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "Clearance of creatinine",
+      "time_frame": "At the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "Clearance of p-cresol",
+      "time_frame": "At the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "White blood cell count",
+      "time_frame": "At the start, after 15 minutes and at the end of each hemodialysis procedure."
+    },
+    {
+      "measure": "Blood platelet count",
+      "time_frame": "At the start, after 15 minutes and at the end of each hemodialysis procedure."
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": null,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D007676",
+      "descriptor_name": "Kidney Failure, Chronic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D006493",
+      "descriptor_name": "Heparin",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C514290",
+      "descriptor_name": "trisodium citrate",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT04139525",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT04139525",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT04139525",
+      "doi": null,
+      "display_name": "Comparison of Citrate and Heparin Anticoagulation During Hemodialysis With MCO PES-PVP (Theranova) Membrane",
+      "status": null,
+      "raw_status": "UNKNOWN",
+      "registration_date": "2019-10-12",
+      "first_posted_date": "2019-10-25",
+      "start_date": "2020-09-15",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2022-12-01",
+      "primary_completion_date_precision": "month",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2022-12-01",
+      "completion_date_precision": "month",
+      "completion_date_is_estimated": true,
+      "enrollment": 32,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2022-06-07"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

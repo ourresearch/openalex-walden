@@ -1,0 +1,336 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT02556060",
+  "display_name": "Lamotrigine for Ketamine Dependence Trial",
+  "scientific_title": "Lamotrigine for Ketamine Dependence: A Randomized, Double-Blind, Placebo-Controlled Trial",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2015,
+  "registration_date": "2015-09-08",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT02556060"
+  },
+  "primary_registration": {
+    "id": "nct:NCT02556060",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT02556060",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT02556060",
+    "doi": null,
+    "display_name": "Lamotrigine for Ketamine Dependence Trial",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2015-09-08",
+    "first_posted_date": "2015-09-22",
+    "start_date": "2015-09-01",
+    "start_date_precision": "month",
+    "start_date_is_estimated": null,
+    "primary_completion_date": "2017-05-01",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2017-05-01",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 30,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2018-02-01"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/randomized-controlled-trial",
+      "display_name": "Randomized Controlled Trial"
+    },
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/phase-2",
+      "display_name": "Phase 2"
+    },
+    {
+      "id": "https://openalex.org/trial-phases/phase-3",
+      "display_name": "Phase 3"
+    }
+  ],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2018-01-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2015,
+  "start_date": "2015-09-01",
+  "start_date_precision": "month",
+  "start_date_is_estimated": null,
+  "primary_completion_year": 2017,
+  "primary_completion_date": "2017-05-01",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2017,
+  "completion_date": "2017-05-01",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 30,
+  "enrollment_is_estimated": false,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Shih-Ku Lin",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Shih-Ku Lin, MD",
+      "raw_affiliation_strings": [
+        "Taipei City Hospital"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Taipei City Hospital",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Taipei City Hospital",
+      "ror": null,
+      "country_code": null,
+      "type": "government",
+      "lineage": []
+    },
+    "raw_institution_name": "Taipei City Hospital"
+  },
+  "collaborators": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Chang Gung Memorial Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Chang Gung Memorial Hospital"
+    }
+  ],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Taipei City Hospital and Psychiatric Center",
+        "ror": null,
+        "country_code": "TW",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Taipei City Hospital and Psychiatric Center",
+      "city": "Taipei",
+      "country_code": "TW"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "TW"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Addiction"
+  ],
+  "interventions": [
+    {
+      "display_name": "Lamotrigine",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Lamofree ER"
+      ]
+    },
+    {
+      "display_name": "Placebo",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": [
+        "Identical to Lamofree ER"
+      ]
+    }
+  ],
+  "arms": [
+    {
+      "label": "lamotrigine",
+      "type": "experimental",
+      "intervention_names": [
+        "Lamotrigine",
+        "Placebo"
+      ]
+    },
+    {
+      "label": "Placebo",
+      "type": "placebo-comparator",
+      "intervention_names": [
+        "Lamotrigine",
+        "Placebo"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Urine drug screen",
+      "time_frame": "12 weeks"
+    }
+  ],
+  "secondary_outcomes_count": 2,
+  "secondary_outcomes": [
+    {
+      "measure": "subjective visual analogue scales of craving",
+      "time_frame": "12 weeks"
+    },
+    {
+      "measure": "Retention rate",
+      "time_frame": "12 weeks"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 65,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "65 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D016739",
+      "descriptor_name": "Behavior, Addictive",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000077213",
+      "descriptor_name": "Lamotrigine",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT02556060",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT02556060",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT02556060",
+      "doi": null,
+      "display_name": "Lamotrigine for Ketamine Dependence Trial",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2015-09-08",
+      "first_posted_date": "2015-09-22",
+      "start_date": "2015-09-01",
+      "start_date_precision": "month",
+      "start_date_is_estimated": null,
+      "primary_completion_date": "2017-05-01",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2017-05-01",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 30,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2018-02-01"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

@@ -4,16 +4,18 @@ resources:
       name: Nightly Clinical Trials
       tags: {area: clinical-trials, stage: nightly}
       # The trial entity's nightly (oxjob #3255 build; this job #3261), the Nightly Grants pattern: ClinicalTrials.gov
-      # incremental to bronze and silver (#3257), registry numbers in papers (#3258), trial-work links (#3259) and
+      # incremental and the ISRCTN full harvest (#3265) to bronze and silver (#3257), registry numbers in papers (#3258), trial-work links (#3259) and
       # matching (#3260), gold (#3257), then the index sync and the release (#3261). Only the release task writes the
       # `_release` tables and `trial_release`, which the End 2 End's works join and the snapshot read, so a failed night
-      # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:00 UTC start, 3 h timeout.
-      # PAUSED until two green hand-run nights; pause_status below is what every bundle deploy applies (a UI unpause
-      # is undone by the next push).
+      # leaves yesterday's release in place and never blocks the End 2 End (03:00 UTC). 23:17 UTC start (an odd minute,
+      # as ISRCTN asks of harvesters), 3 h timeout.
+      # UNPAUSED 11 Dec 2026 after the first green hand run; the two green nights before launch are scheduled runs
+      # (Fri and Sat CT). pause_status below is what every bundle deploy applies (a UI change is undone by the next
+      # push); to stop the nightly, set it to PAUSED and push main.
       schedule:
-        quartz_cron_expression: 0 0 23 * * ?
+        quartz_cron_expression: 0 17 23 * * ?
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       timeout_seconds: 10800
       queue:
@@ -25,25 +27,52 @@ resources:
             source: GIT
             base_parameters: {mode: auto}
           environment_key: stdlib
+        # #3265: every run is a full ISRCTN harvest (~12 min, 29K records), which is also LoadRaw's removals check.
+        # ISRCTN asks for one single-threaded client: one task, no retries (a failed run writes no manifest, so the
+        # loader skips it and the night goes on with yesterday's ISRCTN records).
+        - task_key: fetch_isrctn
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/sources/isrctn/FetchIsrctn
+            source: GIT
+            base_parameters: {mode: full}
+          environment_key: stdlib
+          timeout_seconds: 5400
+          max_retries: 0
         - task_key: load_raw
-          depends_on: [{task_key: fetch_ctgov}]
+          depends_on: [{task_key: fetch_ctgov}, {task_key: fetch_isrctn}]
+          run_if: AT_LEAST_ONE_SUCCESS
           notebook_task:
             notebook_path: notebooks/clinical_trials/ingest/LoadRaw
             source: GIT
           environment_key: stdlib
-        - task_key: build_silver_ids
+        # #3265: pairs of registrations that are one trial across registries (the grouping in the ids stage reads
+        # them); an LLM judges only new held pairs (a few a night, cents). A failure publishes nothing and yesterday's
+        # pairs stand, so the build goes on either way.
+        - task_key: registry_pairs
           depends_on: [{task_key: load_raw}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/sources/registry_pairs/BuildRegistryPairs
+            source: GIT
+            base_parameters: {table_prefix: "", max_judge: "200"}
+          environment_key: stdlib
+          timeout_seconds: 3600
+          max_retries: 0
+        - task_key: build_silver_ids
+          depends_on: [{task_key: load_raw}, {task_key: registry_pairs}]
+          # load_raw must succeed (registry_pairs can't without it); a registry_pairs failure alone doesn't stop the night
+          run_if: AT_LEAST_ONE_SUCCESS
           notebook_task:
             notebook_path: notebooks/clinical_trials/trial_build/BuildClinicalTrials
             source: GIT
             base_parameters: {stages: "silver,ids"}
           environment_key: stdlib
-        # #3258: registry numbers in papers (task name, notebook and parameters to confirm with #3258)
+        # #3258: registry numbers in papers, incremental from its own watermarks (defaults mode=incremental,
+        # gate=approved); needs nothing upstream in this job and no End 2 End. Fails loudly on a missing watermark,
+        # stale-pattern candidates or a >5% shrink of work_registry_mentions.
         - task_key: find_mentions
           notebook_task:
-            notebook_path: notebooks/clinical_trials/mentions/FindRegistryMentions
+            notebook_path: notebooks/clinical_trials/mentions/StageRegistryMentions
             source: GIT
-            base_parameters: {since_date: auto}
           environment_key: stdlib
         # #3260: institutions, authors, awards and funders for changed trials
         - task_key: match
@@ -58,7 +87,7 @@ resources:
               source: openalex.clinical_trials.registrations
               run_date: "{{job.start_time.iso_date}}"
               max_change: "0.05"
-              types_on: ""
+              types_on: "sponsors,sites:facility_city_country,affiliations,authorships,awards,funders,trial_matcher:facility_city_country+affiliation"
               since_date: auto
           environment_key: stdlib
         - task_key: publish_matches
@@ -89,7 +118,11 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/links/BuildTrialWorkLinks
             source: GIT
-            base_parameters: *links
+            # its own widgets only; max_shrink keeps its default (stops if >20% of linked works would lose every link)
+            base_parameters:
+              trial_lookup: openalex.clinical_trials.trial_lookup
+              verdicts: openalex.clinical_trials.trial_work_link_verdicts
+              out_schema: openalex.clinical_trials
           environment_key: stdlib
         - task_key: build_gold
           depends_on: [{task_key: build_silver_ids}, {task_key: publish_matches}, {task_key: build_links}]
@@ -128,6 +161,17 @@ resources:
             source: GIT
             base_parameters:
               databricks_run_id: "{{job.run_id}}"
+          environment_key: stdlib
+        # groupings the ids stage could not settle by itself: prints them by kind; fails (and alerts, naming the
+        # remedy) only past max_open rows. Runs whatever happened above, like freshness.
+        - task_key: group_review
+          depends_on: [{task_key: build_silver_ids}]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/trial_build/CheckGroupReview
+            source: GIT
+            base_parameters:
+              max_open: "200"
           environment_key: stdlib
       environments:
         - environment_key: stdlib

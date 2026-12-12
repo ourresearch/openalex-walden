@@ -18,7 +18,6 @@ include:
   - jobs/create_or_update_funders.yaml
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
-  - jobs/seat_emails_weekly.yaml  # oxjob #3157
   - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
   - jobs/meta_tags_daily.yaml
   - jobs/cyberleninka_feed_daily.yaml  # oxjob #2195
@@ -97,6 +96,8 @@ include:
   - jobs/vector_matcher_nightly.yaml
   - jobs/nightly_grants.yaml
   - jobs/award_investigator_authors.yaml
+  - jobs/clinical_trials_matching.yaml
+  - jobs/nightly_clinical_trials.yaml  # oxjob #3261 (PAUSED until two green hand-run nights)
   - jobs/produce_nih_pubmed_relinks.yaml
   - jobs/wunpaywall_weekly_data_feed.yaml
   - jobs/unpaywall_lakebase_stale_check.yaml

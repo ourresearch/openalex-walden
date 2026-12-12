@@ -1,0 +1,275 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT03973125",
+  "display_name": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma",
+  "scientific_title": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma: Short-term Follow-up of Anatomical and Functional Responses",
+  "acronym": "IVCCCH",
+  "alternate_titles": [],
+  "registration_year": 2019,
+  "registration_date": "2019-06-02",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT03973125"
+  },
+  "primary_registration": {
+    "id": "nct:NCT03973125",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT03973125",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT03973125",
+    "doi": null,
+    "display_name": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma",
+    "status": null,
+    "raw_status": "UNKNOWN",
+    "registration_date": "2019-06-02",
+    "first_posted_date": "2019-06-04",
+    "start_date": "2014-08-28",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2020-01-01",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2020-01-01",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 50,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2019-06-04"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/clinical-trial",
+      "display_name": "Clinical Trial"
+    }
+  ],
+  "phases": [
+    {
+      "id": "https://openalex.org/trial-phases/early-phase-1",
+      "display_name": "Early Phase 1"
+    }
+  ],
+  "status": null,
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "status_verified_date": "2019-06-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2014,
+  "start_date": "2014-08-28",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2020,
+  "primary_completion_date": "2020-01-01",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2020,
+  "completion_date": "2020-01-01",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 50,
+  "enrollment_is_estimated": true,
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Chenjin Jin",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-chair",
+          "display_name": "Study chair"
+        }
+      ],
+      "raw_author_name": "Chenjin Jin, Ph.D.",
+      "raw_affiliation_strings": [
+        "Zhongshan Ophthalmic Center, Sun Yat-sen University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Zhongshan Ophthalmic Center, Sun Yat-sen University",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Sun Yat-sen University",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Sun Yat-sen University"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Kunbei Lai",
+        "ror": null,
+        "country_code": "CN",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Kunbei Lai",
+      "city": "Guangzhou",
+      "country_code": "CN"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "CN"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Circumscribed Choroidal Haemangioma"
+  ],
+  "interventions": [
+    {
+      "display_name": "conbercept",
+      "type": {
+        "id": "https://openalex.org/intervention-types/drug",
+        "display_name": "Drug"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Treatment group",
+      "type": "experimental",
+      "intervention_names": [
+        "conbercept"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Best-corrected visual acuity",
+      "time_frame": "half a year"
+    }
+  ],
+  "secondary_outcomes_count": 1,
+  "secondary_outcomes": [
+    {
+      "measure": "Central foveal thickness",
+      "time_frame": "half a year"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": true,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 12,
+    "maximum_age_years": 90,
+    "raw_minimum_age": "12 Years",
+    "raw_maximum_age": "90 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "C527363",
+      "descriptor_name": "KH902 fusion protein",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT03973125",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT03973125",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT03973125",
+      "doi": null,
+      "display_name": "Application of Intravitreal Conbercept Injection as a Primary Treatment for Exudative Circumscribed Choroidal Haemangioma",
+      "status": null,
+      "raw_status": "UNKNOWN",
+      "registration_date": "2019-06-02",
+      "first_posted_date": "2019-06-04",
+      "start_date": "2014-08-28",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2020-01-01",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2020-01-01",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 50,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2019-06-04"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

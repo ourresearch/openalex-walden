@@ -1,0 +1,254 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT04163250",
+  "display_name": "Use of Urinary Cell-Cycle Arrest Biomarkers in Contrast-Associated Nephropathy After Coronary Angiography",
+  "scientific_title": "Prognostic Value of Urinary TIMP-2/ IGFBP7 in Intra-Arterial Contrast-Associated Acute Kidney Injury",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2019,
+  "registration_date": "2019-11-10",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT04163250"
+  },
+  "primary_registration": {
+    "id": "nct:NCT04163250",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT04163250",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT04163250",
+    "doi": null,
+    "display_name": "Use of Urinary Cell-Cycle Arrest Biomarkers in Contrast-Associated Nephropathy After Coronary Angiography",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/completed",
+      "display_name": "Completed"
+    },
+    "raw_status": "COMPLETED",
+    "registration_date": "2019-11-10",
+    "first_posted_date": "2019-11-14",
+    "start_date": "2019-06-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2021-03-30",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": false,
+    "completion_date": "2021-03-30",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": false,
+    "enrollment": 194,
+    "enrollment_is_estimated": false,
+    "results_posted_date": null,
+    "last_updated_date": "2021-08-17"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/completed",
+    "display_name": "Completed"
+  },
+  "status_verified_date": "2021-08-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2019,
+  "start_date": "2019-06-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2021,
+  "primary_completion_date": "2021-03-30",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": false,
+  "completion_year": 2021,
+  "completion_date": "2021-03-30",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": false,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 194,
+  "enrollment_is_estimated": false,
+  "investigators_count": 0,
+  "investigators": [],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Eva de Miguel Balsa",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Eva de Miguel Balsa"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Hospital General Universitario de Elche",
+        "ror": null,
+        "country_code": "ES",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Hospital General Universitario de Elche",
+      "city": "Elche",
+      "country_code": "ES"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "ES"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Contrast-induced Nephropathy"
+  ],
+  "interventions": [
+    {
+      "display_name": "Urinary determination of TIMP-2/ IGFBP7",
+      "type": {
+        "id": "https://openalex.org/intervention-types/diagnostic-test",
+        "display_name": "Diagnostic test"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Patients with ACS undergoing cardiac catheterization",
+      "type": null,
+      "intervention_names": [
+        "Urinary determination of TIMP-2/ IGFBP7"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 1,
+  "primary_outcomes": [
+    {
+      "measure": "Contrast-Associated Acute Kidney Injury",
+      "time_frame": "up to 72 hours of exposure"
+    }
+  ],
+  "secondary_outcomes_count": 2,
+  "secondary_outcomes": [
+    {
+      "measure": "Mortality",
+      "time_frame": "up to 30 days"
+    },
+    {
+      "measure": "Need of renal replacement techniques",
+      "time_frame": "From exposure to contrasts to three months"
+    }
+  ],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": true,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": true,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 21,
+    "maximum_age_years": null,
+    "raw_minimum_age": "21 Years",
+    "raw_maximum_age": null
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [
+    {
+      "descriptor_ui": "D058186",
+      "descriptor_name": "Acute Kidney Injury",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT04163250",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT04163250",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT04163250",
+      "doi": null,
+      "display_name": "Use of Urinary Cell-Cycle Arrest Biomarkers in Contrast-Associated Nephropathy After Coronary Angiography",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/completed",
+        "display_name": "Completed"
+      },
+      "raw_status": "COMPLETED",
+      "registration_date": "2019-11-10",
+      "first_posted_date": "2019-11-14",
+      "start_date": "2019-06-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2021-03-30",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": false,
+      "completion_date": "2021-03-30",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": false,
+      "enrollment": 194,
+      "enrollment_is_estimated": false,
+      "results_posted_date": null,
+      "last_updated_date": "2021-08-17"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

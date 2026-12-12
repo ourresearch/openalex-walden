@@ -15,5 +15,7 @@
  "canary": "OPENALEX-CANARY-3257",
  "canary_nct": "NCT00000102",
  "ledger_table": "openalex.clinical_trials.trial_sync_ledger",
- "write_redirects": true
+ "write_redirects": true,
+ "link_works_growth_fuse": 1.25,
+ "link_works_first_max": 2000000
 }

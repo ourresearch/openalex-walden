@@ -1,8 +1,10 @@
 """The clinical-trials Elasticsearch index, generated from the schema contract (oxjob #3261).
 
-The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from
-(`fields.json` beside this file until that copy reaches main). Jason checks the schema before launch and may change it, so the
-mapping is never hand-written: change the contract, copy it here, regenerate, rebuild (615K docs, minutes).
+The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from. The
+schema may still change before launch, so the mapping is never hand-written: change the contract, vendor it there,
+regenerate, rebuild (615K docs, minutes). A contract change that only adds fields can instead be put on the live index
+in place: the first sync on gold built from it puts them (`additive_patch`; check one before it lands with
+`upgrade_trials_mapping.py`).
 
 Rules (each one a line below, so a review reads them in one place):
 - The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
@@ -32,10 +34,9 @@ import json
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# One contract in the repo: the copy gold is built from (#3257 vendors it), so the index, the sync's contract check and
-# gold's contract_sha256 always name the same file. index/fields.json is only the fallback until that copy is on main.
-GOLD_FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
-FIELDS_PATH = GOLD_FIELDS_PATH if os.path.exists(GOLD_FIELDS_PATH) else os.path.join(HERE, "fields.json")
+# One contract in the repo: the copy gold is built from (#3257 vendors #3244's contract there), so the index, the sync's
+# contract check and gold's contract_sha256 always name the same file.
+FIELDS_PATH = os.path.join(os.path.dirname(HERE), "trial_build", "contract", "fields.json")
 
 LOWER = {"type": "keyword", "normalizer": "lower", "ignore_above": 1024}
 KEYWORD_LOWER = {"type": "keyword", "ignore_above": 1024, "fields": {"lower": LOWER}}
@@ -83,14 +84,14 @@ def _string_mapping(path, e, searched_parent):
     # a searched list's unflagged labels are searched with it (outcome measures); its codes stay keywords
     searched = bool(e.get("search")) or (searched_parent and not flagged and e.get("class") == "label")
     if searched:
-        fields = {"keyword": {"type": "keyword", "ignore_above": 256}}
+        fields = {"keyword": {"type": "keyword", "ignore_above": 1024}}   # whole titles (ClinicalTrials.gov: up to 600)
         if flagged:
-            fields["lower"] = {**LOWER, "ignore_above": 256}
+            fields["lower"] = copy.deepcopy(LOWER)
         return {"type": "text", "fields": fields}
     if flagged:
         return copy.deepcopy(KEYWORD_LOWER)
     if e.get("class") == "label":
-        return {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 256}}}
+        return {"type": "text", "fields": {"keyword": {"type": "keyword", "ignore_above": 1024}}}
     return {"type": "keyword", "ignore_above": 1024}
 
 
@@ -243,6 +244,38 @@ def mapping_diff(live_mappings, expected_mappings):
         if e != l:
             out.append((k, e, l))
     return out
+
+
+def additive_patch(live_mappings, expected_mappings):
+    """The put_mapping body that brings a live index to the generated mappings when the contract only ADDED fields
+    (Elasticsearch adds a field in place; it never changes or removes one). Returns (body, added, refusals): `body` is
+    {"properties": the added subtrees, with their ancestors' type, "_meta": the generated _meta}; `refusals` is every
+    difference that is not an added path or _meta (a changed type, a removed field, dynamic, templates). Any refusal
+    means rebuild instead (BuildClinicalTrialsV1 with the next version). Mapped fields can't be removed in place, so
+    a later contract that drops them also needs a rebuild."""
+    exp = flatten(expected_mappings.get("properties"))
+    added, refusals = [], []
+    for p, e, l in mapping_diff(live_mappings, expected_mappings):
+        if p == "_meta":
+            continue
+        if l is None and p in exp:
+            added.append(p)
+        else:
+            refusals.append((p, e, l))
+
+    def missing(exp_props, live_props):
+        """Expected nodes absent from live, whole; an existing object keeps its own type (nested) so ES merges."""
+        out = {}
+        for name, node in exp_props.items():
+            if name not in live_props:
+                out[name] = copy.deepcopy(node)
+            elif "properties" in node:
+                sub = missing(node["properties"], live_props[name].get("properties", {}))
+                if sub:
+                    out[name] = {**{k: copy.deepcopy(v) for k, v in node.items() if k != "properties"}, "properties": sub}
+        return out
+    props = missing(expected_mappings.get("properties", {}), live_mappings.get("properties", {}))
+    return {"properties": props, "_meta": copy.deepcopy(expected_mappings.get("_meta"))}, sorted(added), refusals
 
 
 def settings_diff(live_settings, expected_settings):

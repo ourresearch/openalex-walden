@@ -14,7 +14,8 @@ This checks:
 - PublishWorks is one code cell holding the publish, which reads the candidate.
 - jobs/walden_end2end.yaml runs Works_Enriched -> Guardrails (reading the candidate) -> Publish_Works ->
   Optimize_Works_Enriched, and nothing else depends on Works_Enriched or on Guardrails, so no task can read
-  openalex_works between tonight's build and its accepted publish.
+  openalex_works between tonight's build and its accepted publish. One task runs beside Optimize_Works_Enriched
+  (BESIDE_OPTIMIZE, oxjob #2198): it depends on Publish_Works alone and stages the ES sync's works from the published table.
 - Guardrails' CANDIDATE_DEFINITION is the view's SELECT, word for word (whitespace and case aside). Checks 1-2 read the
   view's tables directly only while the live view has exactly that definition; a view changed without Guardrails would
   still be judged right, by reading the view, but ~1.6 min slower every night.
@@ -103,13 +104,15 @@ def tasks(yaml_text):
 # Each task depends on exactly the one before it, and is the only task that does: nothing reads openalex_works between
 # tonight's build and its accepted publish (every other reader depends on Optimize_Works_Enriched).
 CHAIN = ["Works_Enriched", "Guardrails", "Publish_Works", "Optimize_Works_Enriched"]
+# oxjob #2198: reads the published table beside Optimize, on its warehouse (stages tonight's works for the ES sync).
+BESIDE_OPTIMIZE = {"Stage_Works_For_Sync": "notebooks/end2end/StageWorksForSync"}
 
 
 def job_problems(yaml_text):
     t = tasks(yaml_text)
     out = [f"{JOB}: no task {k}" for k in CHAIN if k not in t]
     for up, down in zip(CHAIN, CHAIN[1:]):
-        after = sorted(k for k, v in t.items() if up in v["deps"])
+        after = sorted(k for k, v in t.items() if up in v["deps"] and not (up == "Publish_Works" and k in BESIDE_OPTIMIZE))
         if t.get(down, {}).get("deps") != [up] or after != [down]:
             out.append(f"{JOB}: {down} must depend on {up} alone, and be the only task that does (found {down} -> "
                        f"{t.get(down, {}).get('deps')}, tasks after {up}: {after}); other readers depend on "
@@ -120,6 +123,10 @@ def job_problems(yaml_text):
                    f"content_table: {BUILD}), not the published table")
     if t.get("Publish_Works", {}).get("notebook") != "notebooks/end2end/PublishWorks":
         out.append(f"{JOB}: Publish_Works must run notebooks/end2end/PublishWorks")
+    for k, nb in BESIDE_OPTIMIZE.items():
+        if k in t and (t[k]["deps"] != ["Publish_Works"] or t[k]["notebook"] != nb):
+            out.append(f"{JOB}: {k} runs beside Optimize_Works_Enriched: it must depend on Publish_Works alone and run {nb} "
+                       f"(found {t[k]['deps']}, {t[k]['notebook']})")
     return out
 
 
@@ -207,6 +214,12 @@ def self_test():
     assert job_problems(job(sync_dep="Guardrails")), "a reader right after Guardrails runs before the publish"
     assert job_problems(job(sync_dep="Works_Enriched")), "a reader right after Works_Enriched"
     assert job_problems(job(sync_dep="Publish_Works")), "a reader beside Optimize"
+    stage = ("        - task_key: Stage_Works_For_Sync\n          depends_on:\n            - task_key: {dep}\n"
+             "          notebook_task:\n            notebook_path: notebooks/end2end/StageWorksForSync\n")
+    assert job_problems(job(extra=stage.format(dep="Publish_Works"))) == [], job_problems(job(extra=stage.format(dep="Publish_Works")))
+    assert job_problems(job(extra=stage.format(dep="Guardrails"))), "the stage before the publish"
+    assert job_problems(job(extra=stage.replace("Stage_Works_For_Sync", "Other").format(dep="Publish_Works"))), \
+        "only the listed task runs beside Optimize"
     print("self-test OK")
 
 

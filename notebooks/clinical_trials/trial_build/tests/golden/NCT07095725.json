@@ -1,0 +1,368 @@
+{
+  "id": "https://openalex.org/R_TBD",
+  "doi": null,
+  "registration_number": "NCT07095725",
+  "display_name": "Effect of Primary Dysmenorrhea on Muscle Activity in Young Adult Females",
+  "scientific_title": "Effect of Primary Dysmenorrhea on Abdominal and Back Muscles Activity in Young Adult Females",
+  "acronym": null,
+  "alternate_titles": [],
+  "registration_year": 2025,
+  "registration_date": "2025-07-23",
+  "ids": {
+    "openalex": "https://openalex.org/R_TBD",
+    "nct": "NCT07095725"
+  },
+  "primary_registration": {
+    "id": "nct:NCT07095725",
+    "source": {
+      "id": "https://openalex.org/S4306506416",
+      "display_name": "ClinicalTrials.gov",
+      "issn_l": null,
+      "issn": null,
+      "is_oa": true,
+      "is_in_doaj": false,
+      "is_core": false,
+      "is_suspected_hijacked": false,
+      "listed_in": [],
+      "host_organization": null,
+      "host_organization_name": null,
+      "host_organization_lineage": [],
+      "host_organization_lineage_names": [],
+      "type": "repository"
+    },
+    "registration_number": "NCT07095725",
+    "landing_page_url": "https://clinicaltrials.gov/study/NCT07095725",
+    "doi": null,
+    "display_name": "Effect of Primary Dysmenorrhea on Muscle Activity in Young Adult Females",
+    "status": {
+      "id": "https://openalex.org/trial-statuses/recruiting",
+      "display_name": "Recruiting"
+    },
+    "raw_status": "RECRUITING",
+    "registration_date": "2025-07-23",
+    "first_posted_date": "2025-07-31",
+    "start_date": "2025-07-01",
+    "start_date_precision": "day",
+    "start_date_is_estimated": false,
+    "primary_completion_date": "2025-10-20",
+    "primary_completion_date_precision": "day",
+    "primary_completion_date_is_estimated": true,
+    "completion_date": "2025-11-20",
+    "completion_date_precision": "day",
+    "completion_date_is_estimated": true,
+    "enrollment": 72,
+    "enrollment_is_estimated": true,
+    "results_posted_date": null,
+    "last_updated_date": "2025-08-05"
+  },
+  "study_designs": [
+    {
+      "id": "https://openalex.org/study-designs/observational-study",
+      "display_name": "Observational Study"
+    }
+  ],
+  "phases": [],
+  "status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "last_known_status": {
+    "id": "https://openalex.org/trial-statuses/recruiting",
+    "display_name": "Recruiting"
+  },
+  "status_verified_date": "2025-07-01",
+  "status_verified_date_precision": "month",
+  "start_year": 2025,
+  "start_date": "2025-07-01",
+  "start_date_precision": "day",
+  "start_date_is_estimated": false,
+  "primary_completion_year": 2025,
+  "primary_completion_date": "2025-10-20",
+  "primary_completion_date_precision": "day",
+  "primary_completion_date_is_estimated": true,
+  "completion_year": 2025,
+  "completion_date": "2025-11-20",
+  "completion_date_precision": "day",
+  "completion_date_is_estimated": true,
+  "results_posted_year": null,
+  "results_posted_date": null,
+  "enrollment": 72,
+  "enrollment_is_estimated": true,
+  "investigators_count": 4,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Mahenour Esmail Shendy, Bachelor of Physical Therapy",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Mahenour Esmail Shendy, Bachelor of Physical Therapy",
+      "raw_affiliation_strings": [
+        "Teaching Assistant of Physical Therapy For Women's Health- Misr University for Science and Technology"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Teaching Assistant of Physical Therapy For Women's Health- Misr University for Science and Technology",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Doaa Ahmed Osman, Assistant Professor",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-chair",
+          "display_name": "Study chair"
+        }
+      ],
+      "raw_author_name": "Doaa Ahmed Osman, Assistant Professor",
+      "raw_affiliation_strings": [
+        "Physical Therapy for Women's Health - Faculty of Physical Therapy- Cairo University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Physical Therapy for Women's Health - Faculty of Physical Therapy- Cairo University",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Manal Ahmed Elshafei, Lecturer",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Manal Ahmed Elshafei, Lecturer",
+      "raw_affiliation_strings": [
+        "Physical Therapy for Women's Health - Faculty of Physical Therapy- Cairo University"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Physical Therapy for Women's Health - Faculty of Physical Therapy- Cairo University",
+          "institution_ids": []
+        }
+      ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Ihab Kamal Younis, lecturer",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/study-director",
+          "display_name": "Study director"
+        }
+      ],
+      "raw_author_name": "Ihab Kamal Younis, lecturer",
+      "raw_affiliation_strings": [
+        "Obstetrics and Gynecology department - Faculty of Medicine Misr university for science and technology"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Obstetrics and Gynecology department - Faculty of Medicine Misr university for science and technology",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "lead_sponsor": {
+    "institution": {
+      "id": null,
+      "display_name": "Cairo University",
+      "ror": null,
+      "country_code": null,
+      "type": null,
+      "lineage": []
+    },
+    "raw_institution_name": "Cairo University"
+  },
+  "collaborators": [],
+  "sites_count": 1,
+  "sites": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Misr University for Science and Technology",
+        "ror": null,
+        "country_code": "EG",
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Misr University for Science and Technology",
+      "city": "Giza",
+      "country_code": "EG"
+    }
+  ],
+  "institutions": [],
+  "countries": [
+    "EG"
+  ],
+  "countries_distinct_count": 1,
+  "institutions_distinct_count": 0,
+  "conditions": [
+    "Primary Dysmenorrhea"
+  ],
+  "interventions": [
+    {
+      "display_name": "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level",
+      "type": {
+        "id": "https://openalex.org/intervention-types/diagnostic-test",
+        "display_name": "Diagnostic test"
+      },
+      "other_names": []
+    }
+  ],
+  "arms": [
+    {
+      "label": "Group A: Mild dysmenorrhea",
+      "type": null,
+      "intervention_names": [
+        "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
+      ]
+    },
+    {
+      "label": "Group B: Moderate dysmenorrhea",
+      "type": null,
+      "intervention_names": [
+        "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
+      ]
+    },
+    {
+      "label": "Group C: Severe dysmenorhhea",
+      "type": null,
+      "intervention_names": [
+        "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level"
+      ]
+    }
+  ],
+  "primary_outcomes_count": 2,
+  "primary_outcomes": [
+    {
+      "measure": "Activity of rectus abdominis muscle",
+      "time_frame": "3 months"
+    },
+    {
+      "measure": "Activity of erector spinae muscle at L3 vertebrae Level",
+      "time_frame": "3 Month"
+    }
+  ],
+  "secondary_outcomes_count": 0,
+  "secondary_outcomes": [],
+  "other_outcomes_count": 0,
+  "other_outcomes": [],
+  "eligibility": {
+    "accepts_female": true,
+    "accepts_male": false,
+    "accepts_children": false,
+    "accepts_adults": true,
+    "accepts_older_adults": false,
+    "accepts_healthy_volunteers": false,
+    "minimum_age_years": 18,
+    "maximum_age_years": 25,
+    "raw_minimum_age": "18 Years",
+    "raw_maximum_age": "25 Years"
+  },
+  "cited_by_count": 0,
+  "primary_topic": null,
+  "topics": [],
+  "keywords": [],
+  "mesh": [],
+  "registrations_count": 1,
+  "registrations": [
+    {
+      "id": "nct:NCT07095725",
+      "source": {
+        "id": "https://openalex.org/S4306506416",
+        "display_name": "ClinicalTrials.gov",
+        "issn_l": null,
+        "issn": null,
+        "is_oa": true,
+        "is_in_doaj": false,
+        "is_core": false,
+        "is_suspected_hijacked": false,
+        "listed_in": [],
+        "host_organization": null,
+        "host_organization_name": null,
+        "host_organization_lineage": [],
+        "host_organization_lineage_names": [],
+        "type": "repository"
+      },
+      "registration_number": "NCT07095725",
+      "landing_page_url": "https://clinicaltrials.gov/study/NCT07095725",
+      "doi": null,
+      "display_name": "Effect of Primary Dysmenorrhea on Muscle Activity in Young Adult Females",
+      "status": {
+        "id": "https://openalex.org/trial-statuses/recruiting",
+        "display_name": "Recruiting"
+      },
+      "raw_status": "RECRUITING",
+      "registration_date": "2025-07-23",
+      "first_posted_date": "2025-07-31",
+      "start_date": "2025-07-01",
+      "start_date_precision": "day",
+      "start_date_is_estimated": false,
+      "primary_completion_date": "2025-10-20",
+      "primary_completion_date_precision": "day",
+      "primary_completion_date_is_estimated": true,
+      "completion_date": "2025-11-20",
+      "completion_date_precision": "day",
+      "completion_date_is_estimated": true,
+      "enrollment": 72,
+      "enrollment_is_estimated": true,
+      "results_posted_date": null,
+      "last_updated_date": "2025-08-05"
+    }
+  ],
+  "sustainable_development_goals": [],
+  "awards": [],
+  "funders": [],
+  "results_works_count": 0,
+  "results_works": [],
+  "protocol_works_count": 0,
+  "protocol_works": [],
+  "registration_works_count": 0,
+  "registration_works": [],
+  "referenced_works_count": 0,
+  "referenced_works": [],
+  "counts_by_year": [],
+  "updated_date": "2027-01-15T03:00:00",
+  "created_date": "2027-01-15"
+}

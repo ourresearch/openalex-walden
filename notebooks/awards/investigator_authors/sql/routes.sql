@@ -80,7 +80,8 @@ nk AS (SELECT DISTINCT p.rec AS core, p.person_key, p.given_key, k FROM pe p LAT
        WHERE p.src = 'nih' AND p.rec IS NOT NULL),
 cw AS (SELECT DISTINCT p.rec AS core, a.work_id FROM pe p JOIN __P__paper_authors a ON a.award_id = p.award_id
        WHERE p.src = 'nih' AND p.rec IS NOT NULL),
-ca AS (SELECT DISTINCT cw.core, au.author_id FROM cw JOIN openalex.works.work_authors au ON au.work_id = cw.work_id WHERE au.author_id IS NOT NULL),
+ca AS (SELECT DISTINCT cw.core, au.author_id FROM cw JOIN openalex.works.work_authors_curated au ON au.work_id = cw.work_id
+       WHERE au.author_id IS NOT NULL),   -- the seats as served (oxjob #3302), as paper_authors
 nc AS (  -- one ask per (core, person), not per yearly record
   SELECT nk.core, nk.person_key, count(DISTINCT ca.author_id) AS n, min(ca.author_id) AS author_id
   FROM nk JOIN ca ON ca.core = nk.core JOIN pn ON pn.author_id = ca.author_id AND pn.last_key = nk.k

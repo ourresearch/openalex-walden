@@ -128,8 +128,9 @@ CORDIS and ERC organisations and countries come from `CreateCordisRecipients`, a
 the newest CORDIS object's `organisations_json` (every organisation CORDIS lists on the project). Roles keep CORDIS's label:
 coordinator `lead`, participant `partner`, thirdParty `third_party`, associatedPartner `associated_partner`,
 internationalPartner `international_partner`, and CORDIS's own MSCA `partner` `partner_organisation`. Country rows and their
-EC-contribution shares come from the beneficiaries only (coordinator and participants). `institution_awarded` stays the
-coordinator's.
+EC-contribution shares come from the beneficiaries only (coordinator and participants), and so do organisation shares:
+a lead or partner row's share is its EC contribution over the beneficiaries' total (#3291); the other roles' share is null.
+`institution_awarded` stays the coordinator's.
 
 `recipients[]` contains `{id, display_name, ror, country_code, role, share, basis, asserted_by}`.
 It is sorted deterministically, capped at 100 for display, and uncapped in `recipients_full` for filters and hashing.
