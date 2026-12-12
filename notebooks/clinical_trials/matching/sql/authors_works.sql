@@ -8,16 +8,26 @@
 --                cleaned (given + family, middle initials kept), as bylines spell it (initials with dots, capitals only at
 --                the start of a word), else as printed. A name with no parse has no block key, so the matcher finds no
 --                candidate for it. Trial names are never added to author_names: works' rebind counts tokens over all of it.
---   institutions the official's affiliation as matched (affiliation_decisions), with every ancestor, as works' seats
+--   institutions the official's affiliation as matched (affiliation_decisions), with every ancestor, as works' seats. A
+--                registry that prints no affiliation (ISRCTN) says where the trial is run: its lead sponsor's institution
+--                and, when they are three at most, its sites'. They are evidence for the match, never served as the
+--                person's affiliation
 --   orcid        the registry's ORCID (ISRCTN), as silver normalises it
---   topics       the topics of the trial's own papers (registry references typed RESULT or DERIVED, authors.sql's
---                papers); a trial with none has no topic signal, as a work with no topic
+--   topics       the topics of the trial's own papers (inputs.sql's papers); a trial with none has no topic signal, as a work with no topic
 --   sources      the journals of those papers: a trial has no journal of its own
 CREATE OR REPLACE TABLE __P__works_batch CLUSTER BY (work_id) AS
-WITH s AS (
-  SELECT p.registry, p.registration_number, p.position, p.insts, trim(p.raw_author_name) AS printed,
+WITH places AS (
+  SELECT registry, registration_number, collect_set(CASE WHEN role = 'lead-sponsor' THEN institution_id END) AS sponsor,
+    collect_set(CASE WHEN role = 'site' THEN institution_id END) AS sites
+  FROM __P__org_decisions WHERE institution_id IS NOT NULL GROUP BY 1, 2
+),
+s AS (
+  SELECT p.registry, p.registration_number, p.position,
+    CASE WHEN p.affiliation IS NOT NULL THEN p.insts
+         ELSE array_union(coalesce(t.sponsor, array()), CASE WHEN size(t.sites) <= 3 THEN t.sites ELSE array() END) END AS insts, trim(p.raw_author_name) AS printed,
     trim(concat_ws(' ', p.given_name, p.family_name)) AS cleaned, o.raw_orcid
   FROM __P__people_keyed p JOIN __P__official_slots o USING (registry, registration_number, position)
+  LEFT JOIN places t USING (registry, registration_number)
 ),
 variants AS (   -- bylines print "Wolfram H. Jager" and "Jonathan Favre" where a registry has "Wolfram H Jager" and "Jonathan FAVRE"
   SELECT s.registry, s.registration_number, s.position, v.pri, v.name

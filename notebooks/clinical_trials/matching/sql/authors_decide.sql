@@ -7,7 +7,8 @@
 -- Order, as the works matcher orders its own evidence (ORCID first):
 --   1. works_orcid        the registry's ORCID names a profile
 --   2. linked_paper, name_institution  as before: one author between them binds; two different authors = route_conflict
---   3. works_name_*       the works matcher's name cascade, only where 1 and 2 named nobody: it fills, never overrides,
+--   3. works_name_*       (_trial_institution: the official has no printed affiliation, the institution shared is the
+--      trial's sponsor's or site's) the works matcher's name cascade, only where 1 and 2 named nobody: it fills, never overrides,
 --      and a fill never takes a decision of 1-2 away: one that names an author already bound on the trial to a person
 --      whose name contradicts it is held itself. Without a shared institution it judged 83% on trials (PREREG_bars.md): a trial
 --      has no coauthors, and its papers' journals and topics are shared by namesakes. Where it disagrees with 2 it mostly
@@ -20,7 +21,8 @@ CREATE OR REPLACE TABLE __P__official_decisions CLUSTER BY (registration_number)
 WITH wk AS (
   SELECT s.registry, s.registration_number, s.position, p.existing_author_id AS author_id,
     CASE WHEN p.match_method = 'orcid' THEN 'works_orcid'
-         WHEN arrays_overlap(p.institution_ids, m.institution_ids) THEN 'works_name_institution'
+         WHEN arrays_overlap(p.institution_ids, m.institution_ids)
+           THEN CASE WHEN s.affiliation IS NULL THEN 'works_name_trial_institution' ELSE 'works_name_institution' END
          ELSE 'works_name_no_institution' END AS method,
     to_json(named_struct('tier', coalesce(p.name_match_tier, p.match_method), 'outcome', p.match_outcome)) AS evidence
   FROM __P__works_pending p
@@ -33,7 +35,7 @@ r AS (
     collect_list(named_struct('method', method, 'author_id', author_id, 'evidence', evidence)) AS named,
     max(CASE WHEN method = 'works_orcid' THEN author_id END) AS orcid_author,
     collect_set(CASE WHEN method IN ('linked_paper', 'name_institution') THEN author_id END) AS old_authors,
-    max(CASE WHEN method IN ('works_name_institution', 'works_name_no_institution') THEN author_id END) AS name_author
+    max(CASE WHEN startswith(method, 'works_name_') THEN author_id END) AS name_author
   FROM (SELECT registry, registration_number, position, author_id, method, evidence FROM __P__routes
         UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM wk)
   WHERE method IN (__AUTHOR_METHODS__)
