@@ -2,8 +2,10 @@
 -- oxjob #2788: one row per work that says AI was used to make it. CreateWorksEnriched reads this table.
 -- A yes needs (the same rule as ai_disclosure.checker): the screen's yes alone on a declaration pattern or a Formal Papers
 -- record it is sure of; otherwise the screen and the second reader agreeing, and for the weaker abstracts (abs_t2, abs_t3)
--- the second reader highly confident. Only the text the work has now counts: a text that is gone takes its disclosure with
--- it. While a changed text waits to be read, the decision on the one before it stands.
+-- and full texts that only name a chatbot (ft_named) the second reader highly confident (12 Dec 2026, judged by two outside
+-- models: ft_named 97.5% right without that, 99.0% with it on a fresh 200; every other class 99-100%).
+-- Only the text the work has now counts: a text that is gone takes its disclosure with it. While a changed text waits to
+-- be read, the decision on the one before it stands.
 CREATE OR REPLACE TABLE {{target}} CLUSTER BY (work_id)
 COMMENT 'oxjob #2788: works that say AI was used to make them, with their own statement (code cuts it from the source; first 100 words). did_the_work and ai_systems are internal, not served.' AS
 WITH r AS (
@@ -17,7 +19,7 @@ d AS (
     CASE WHEN NOT s.ai_used THEN FALSE
          WHEN s.stratum IN ('ft_decl', 'abs_formal') AND s.confidence = 'high' THEN TRUE
          WHEN c.work_id IS NULL THEN NULL
-         ELSE c.ai_used AND (s.stratum NOT IN ('abs_t2', 'abs_t3') OR c.confidence = 'high') END AS yes,
+         ELSE c.ai_used AND (s.stratum NOT IN ('abs_t2', 'abs_t3', 'ft_named') OR c.confidence = 'high') END AS yes,
     -- the second reader's quote; the screen's only when the second reader's could not be placed, never when it chose none
     CASE WHEN c.work_id IS NULL OR (c.statement IS NULL AND c.statement_why <> 'empty') THEN s.statement ELSE c.statement END AS statement,
     coalesce(c.did_the_work, s.did_the_work) AS did_the_work, coalesce(c.ai_systems, s.ai_systems) AS ai_systems
