@@ -48,8 +48,7 @@ def test_shared_eu_number_of_a_parent_trial_is_held():
     assert got["decision"] == "hold"
 
 
-def test_protocol_code_and_title_group_once_the_rule_is_cleared(monkeypatch):
-    monkeypatch.setattr(pa, "CODE_GROUPS", True)
+def test_protocol_code_and_title_group():
     a = side("healthcanada", "123456", protocol=["ABC-123-301"], sponsors=["EXAMPLE CANADA INC"])
     (got,) = rows(a, side("nct", "NCT00000001", protocol=["ABC 123 301 (WALK 1)"], sponsors=["Example"])).values()
     assert (got["decision"], got["evidence"]) == ("group", "same protocol code")

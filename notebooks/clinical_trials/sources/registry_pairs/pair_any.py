@@ -12,7 +12,8 @@ A candidate pair comes from different registries and
 - both print the same sponsor protocol code and name the same sponsor or share most of the title, or
 - their titles are the same words (sister trials of one programme often share a title), or
 - their titles mean nearly the same, in any language (`near`, from title_neighbors.py).
-The first two group by rule. For a shared code (CODE_GROUPS) and for titles alone the model review decides.
+The first two group by rule; a shared code groups by rule only when the titles agree too (CODE_TITLE), and titles alone
+never do: the model review decides.
 A citing or EU-number pair groups when neither record is tied as strongly to a second record of the other registry, neither alone is a
 sub-study, and the records agree (pair_rule's thresholds: a looser bar when both cite each other). Everything else is
 held for the model review. `decide` then holds any pair whose whole group could not stand (trial_groups.settle).
@@ -34,8 +35,9 @@ import trial_groups as tg
 RULE_VERSION = "pairs-any-v3"
 EU = re.compile(r"^(\d{4}-\d{6}-\d{2})(?:-\d{2})?$")   # the EU CT suffix counts resubmissions of one trial
 SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generic word ("001-2020"), not a trial's code
-CODE_GROUPS = False      # may a shared protocol code group by rule? Not until it is measured on Health Canada too (#3265)
-CODE_TITLE = 0.6         # ... and then only when the two titles share at least this much of their words
+# A shared protocol code groups by rule when the two titles share at least CODE_TITLE of their words. Measured in #3265
+# against links the registries print: ISRCTN 419 of 426 right, Health Canada 38 of 38 (and 200 of 200 by the model review).
+CODE_TITLE = 0.6
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
 STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
 WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
@@ -211,7 +213,7 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
         conflicts = [] if own >= STRENGTH["same title"] else sorted(rivals(a, b, own) | rivals(b, a, own))
         sub = pr.substudy(x["title"], x["sci"]) != pr.substudy(y["title"], y["sci"])
         reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
-                  else "protocol code only" if lv == "same protocol code" and not (CODE_GROUPS and title >= CODE_TITLE)
+                  else "protocol code only" if lv == "same protocol code" and title < CODE_TITLE
                   else None if agree else "no agreement")
         # what a model verdict was given on: it stands until what either record cites, or its title, changes
         sig = lambda s: f"{rid(s)}>{';'.join(link_keys(s))}|{tg.registry(rid(s))}:{fold(s['title'])[:80]}"  # noqa: E731
