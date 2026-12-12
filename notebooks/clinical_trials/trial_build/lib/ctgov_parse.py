@@ -215,7 +215,9 @@ def slots(d):
                        "affiliation": clean_text(o.get("affiliation")),
                        "record_index": kept_o.index(i) if i in kept_o else None}
                       for i, o in enumerate(officials)]
-                     # the responsible-party investigator the record adds after the officials (contract v2.1)
+                     # the responsible-party investigator the record adds after the officials (contract v2.1). Its
+                     # record_index is its place when listed on its own: gold folds it into the official who is the
+                     # same person (v2.3: by name or matched author), and this slot stays, so matching keeps its rows
                      + ([{"position": len(officials), "raw_author_name": rp["investigatorFullName"], "role": rp["type"],
                           "affiliation": clean_text(rp.get("investigatorAffiliation")), "record_index": len(kept_o)}]
                         if rp else []),
