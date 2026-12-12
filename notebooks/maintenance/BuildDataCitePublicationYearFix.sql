@@ -32,11 +32,13 @@
 --     (DataCite clients awzy.*), whose record states only the day it went online (or 1970-01-01 and the year in its
 --     issue label), takes 1 Jan of the year it was printed: openalex.works.datacite_back_issue_years, one row per DOI
 --     (K10plus's catalogue record for the DOI or its volume; else the record's issue label), when that year is earlier
---     than the stored date's. It wins over every other rule for its DOIs (the 1970 class's 126_late rows). A DOI whose
+--     than the stored date's. It wins over every other rule for its DOIs (the 1970 class's 126_late rows), except a 126 or
+--     2947 row that gives the same year, often with its day. A DOI whose
 --     stored date already has that year takes no row from a rule that would move it to another year (126_late's
 --     1970-01-01); a printed year later than the stored date's is left alone (born-digital issues, ~50 DOIs).
 --     Added without a full rebuild by notebooks/maintenance/MergeDataCiteBackIssueYears.sql (a MERGE: those DOIs held
---     126_late rows). Revert alone: DELETE ... WHERE rule = '3338_tue', then re-insert openalex.oxlane.oxjob3338_fix_replaced.
+--     126_late rows). Revert alone: DELETE ... WHERE rule = '3338_tue', then re-insert openalex.oxlane.oxjob3338_fix_replaced
+--     (that notebook's header has the statement).
 --
 -- Reads locations_w_types (the parsed dates, before CreateLocationsMapped's override), never locations_mapped, so a
 -- re-run rebuilds the same rows instead of finding the fixed dates and emptying the table. Records re-parsed under the
@@ -79,7 +81,7 @@ lt AS (
   WHERE provenance = 'datacite'
   QUALIFY ROW_NUMBER() OVER (PARTITION BY provenance, native_id_namespace, native_id ORDER BY updated_date DESC) = 1
 ),
--- oxjob #3338: every DOI with a known printed year; it takes no row from any other rule
+-- oxjob #3338: every DOI with a known printed year; it takes a row from another rule only when that gives the same year
 back_issue AS (
   SELECT lt.native_id_namespace, lt.native_id, y.publication_year, y.year, lt.published_date AS fix_old_date,
          make_date(y.year, 1, 1) AS fix_new_date, y.year < year(lt.published_date) AS moves
@@ -139,13 +141,15 @@ UNION ALL
 SELECT f.native_id_namespace, f.native_id, f.publication_year, f.fix_old_date, f.fix_new_date, f.rule, current_timestamp() AS built_at
 FROM fix126 f
 LEFT ANTI JOIN back_issue b ON b.native_id_namespace = f.native_id_namespace AND b.native_id = f.native_id
-                            AND (b.moves OR b.year <> year(f.fix_new_date))
+                            AND b.year <> year(f.fix_new_date)
 WHERE f.fix_new_date IS NOT NULL AND f.fix_new_date <> f.fix_old_date
 UNION ALL
-SELECT native_id_namespace, native_id, publication_year, fix_old_date, fix_new_date, '3338_tue' AS rule,
+SELECT b.native_id_namespace, b.native_id, b.publication_year, b.fix_old_date, b.fix_new_date, '3338_tue' AS rule,
        current_timestamp() AS built_at
-FROM back_issue
-WHERE moves
+FROM back_issue b
+LEFT ANTI JOIN fix126 f ON f.native_id_namespace = b.native_id_namespace AND f.native_id = b.native_id
+                        AND f.fix_new_date <> f.fix_old_date AND year(f.fix_new_date) = b.year
+WHERE b.moves
 
 -- COMMAND ----------
 
