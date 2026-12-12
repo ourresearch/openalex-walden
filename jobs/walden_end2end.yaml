@@ -681,12 +681,44 @@ resources:
             notebook_path: notebooks/end2end/PrepareAuthorRematch
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2121: a merged work keeps its authors. Fills the surviving work's empty seats with the author the merged-away copy
+        # had (classes whose blind check passed 95%; CarryMergedAuthors' header). Before the two matchers: left to them, the
+        # same seats got another profile 43% of the time, mostly new one-paper ones (night 12-12). ~1.5 min on an X-Large
+        # with 4.4M merges in scope. Optional for the night: its gate passes whatever its result. Switch:
+        # openalex.works.merged_author_carry_control (off | shadow | on). Revert: mode off, or drop this task and its gate and
+        # the two depends_on lines naming the gate.
+        - task_key: Carry_Merged_Authors
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Author_Rematch
+            - task_key: Merged_Work_Ids_Map
+          notebook_task:
+            notebook_path: notebooks/end2end/CarryMergedAuthors
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
+        - task_key: Carry_Merged_Authors_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Carry_Merged_Authors
+          run_if: ALL_DONE
+          # Fails only when Carry_Merged_Authors never ran (upstream failed), so a repair re-runs this gate after it.
+          sql_task:
+            warehouse_id: 4d37bf76372a2901
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Carry_Merged_Authors.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
         # oxjob #1401 / #1348: vector matcher for tonight's new seats (seat-vector band + Claude Sonnet 5.5 zone judge) ->
         # openalex.authors.vector_match_decisions, which MatchAuthors cell 9 LEFT JOINs. Stopgap judge, to be replaced by a distilled one.
         - task_key: Vector_Matcher
           depends_on:
             - task_key: Author_Affiliations
             - task_key: Author_Rematch
+            - task_key: Carry_Merged_Authors_Gate  # oxjob #2121
             - task_key: Topics
           run_job_task:
             job_id: ${resources.jobs.Vector_Matcher_Nightly.id}
@@ -721,6 +753,7 @@ resources:
           depends_on:
             - task_key: Author_Affiliations
             - task_key: Author_Rematch
+            - task_key: Carry_Merged_Authors_Gate  # oxjob #2121
             - task_key: Topics
             - task_key: Vector_Matcher_Gate
             # oxjob #2198: its seat institutions come from Frontfill's raw_affiliation_strings_institutions_mv (cell 4); the
