@@ -48,22 +48,29 @@ if mode == "classify":
 
 # COMMAND ----------
 
-if mode in ("retire", "revert") and not tables:
-    from datetime import datetime, timezone
-    from databricks.sdk import WorkspaceClient
-    now = datetime.now(timezone.utc)
-    running = list(WorkspaceClient().jobs.list_runs(job_id=616701029470182, active_only=True))
-    assert not running and not (now.hour == 2 and now.minute >= 30), (
-        "END_2_END_RUNNING, or it starts within 30 minutes (03:00 UTC): it rewrites the IDs this reads and purges the pins of "
-        "ledgered works. Run this after it finishes")
+from datetime import datetime, timezone
+from databricks.sdk import WorkspaceClient
 
+
+def end_2_end_clear():
+    """A retire or a revert must not overlap the End 2 End (03:00 UTC): it rewrites the IDs these read and purges the pins of
+    ledgered works. Every mode looks, so a missing permission shows on a night that changes nothing."""
+    now = datetime.now(timezone.utc)
+    running = [r.run_id for r in WorkspaceClient().jobs.list_runs(job_id=616701029470182, active_only=True)]
+    near = bool(running) or (now.hour == 2 and now.minute >= 30)
+    print("End 2 End running or within 30 minutes:", near, running)
+    assert not near or tables or mode == "observe", "END_2_END_RUNNING, or it starts within 30 minutes: run this after it finishes"
+
+
+end_2_end_clear()
 if mode == "revert":
     c.revert(batch_id)
     print(json.dumps(c.counts))
-    dbutils.notebook.exit(json.dumps(c.counts))     # the answers stay until the works are back; a later night drops them
+    dbutils.notebook.exit(json.dumps(c.counts))     # the answers stay until the records are back; a later night drops them
 
 c.read_release()
 c.keep_joined()
+c.settle()
 if mode == "retire":
     c.prepare(batch_id, fuse)
 else:
@@ -72,26 +79,15 @@ display(spark.sql(f"""SELECT disposition, registry, count(*) AS copies, min(regi
   FROM {c.o}plan GROUP BY ALL ORDER BY 1, 2"""))
 c.resolve(planned=mode == "retire")
 c.still_live()
-
-# COMMAND ----------
-
-from elasticsearch import Elasticsearch, helpers
-
-client = Elasticsearch(hosts=[dbutils.secrets.get(scope="elastic", key="elastic_url")], request_timeout=120, max_retries=3,
-                       retry_on_timeout=True)
-# a retired copy has at most three answers: its DOI, its work and an ID merged into it
-c.counts.update(rc.publish(client, helpers, c.answers(), index, max_delete=2000 + 3 * c.reverted()))
-if mode == "retire":
-    c.commit()     # last: the works leave only once their answers are live
 print(json.dumps(c.counts))
 
 # COMMAND ----------
 
+# every alarm comes before the first thing anyone reads changes: a night that fails here keeps yesterday's answers
 n, limit = c.counts["unresolved"], int(dbutils.widgets.get("max_unresolved"))
 assert n <= limit, (f"COPIES_UNRESOLVED: {n} retired copies name a registration the trials release no longer holds (limit {limit}). "
-                    "They answer with their last known trial if it is still released, else with a plain 404, and stay out of works. "
                     "Remedy: find why the numbers left trial_lookup "
-                    f"(SELECT * FROM {c.o}resolution WHERE unresolved), usually a registry fetch that shrank; the next "
+                    f"(SELECT * FROM {c.o}resolution_next WHERE unresolved), usually a registry fetch that shrank; the next "
                     "good release clears it. Owner: oxjob #3317, then the clinical trials upkeep job.")
 assert c.counts["still_live"] <= 50, (f"COPIES_STILL_LIVE: {c.counts['still_live']} works retired over 30 h ago are still served and "
                                       "hold no other record: CreateSuperLocations no longer drops the active rows of "
@@ -100,3 +96,16 @@ n = c.held_long()
 assert n <= 100, (f"COPIES_HELD: {n} copies have waited over 14 days for their trial, in neither works nor trials (limit 100). Remedy: "
                   f"find why their numbers never reach trial_lookup (SELECT * FROM {c.o}tombstones WHERE disposition = 'hold'), "
                   "usually a registry fetch that stopped. Owner: as above.")
+
+# COMMAND ----------
+
+from elasticsearch import Elasticsearch, helpers
+
+client = Elasticsearch(hosts=[dbutils.secrets.get(scope="elastic", key="elastic_url")], request_timeout=120, max_retries=3,
+                       retry_on_timeout=True)
+c.counts.update(rc.publish(client, helpers, c.answers(), index))
+if mode == "retire":
+    end_2_end_clear()
+    c.commit()     # the works leave only once their answers are live
+c.swap()
+print(json.dumps(c.counts))

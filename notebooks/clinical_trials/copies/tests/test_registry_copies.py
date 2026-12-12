@@ -61,12 +61,9 @@ def test_publish_sends_only_what_changed():
     assert es.ops == [("index", W1)] and es.docs == {W1: R2, D1: R1}
 
 
-def test_publish_refuses_a_mass_delete_before_writing():
+def test_publish_drops_what_no_longer_answers():
     es = FakeES({W1: R1, D1: R1})
-    with pytest.raises(rc.CopiesError, match="ANSWERS_DELETE_FUSE"):
-        rc.publish(es, es, {}, max_delete=1)
-    assert es.ops == [] and len(es.docs) == 2
-    assert rc.publish(es, es, {}, max_delete=10**9)["dropped"] == 2   # a batch revert
+    assert rc.publish(es, es, {D1: R1})["dropped"] == 1 and es.docs == {D1: R1}
 
 
 def test_publish_checks_the_count():
@@ -104,7 +101,7 @@ def test_dev_run_must_name_its_own_tables():
 
 def test_the_works_leave_only_after_their_answers_are_live():
     nb = open(os.path.join(HERE, "RegistryCopies.py")).read()
-    steps = [nb.index(x) for x in ("c.read_release()", "c.prepare(batch_id, fuse)", "c.resolve(planned=mode == \"retire\")",
-                                   "rc.publish(client", "c.commit()")]
-    assert steps == sorted(steps) and nb.count("c.commit()") == 1
-    assert nb.index("c.check_tables()") < steps[0]
+    steps = [nb.index(x) for x in ("c.check_tables()", "c.read_release()", "c.prepare(batch_id, fuse)",
+                                   "c.resolve(planned=mode == \"retire\")", "COPIES_UNRESOLVED", "COPIES_STILL_LIVE", "COPIES_HELD",
+                                   "rc.publish(client", "c.commit()", "c.swap()")]
+    assert steps == sorted(steps) and nb.count("c.commit()") == 1 == nb.count("c.swap()")
