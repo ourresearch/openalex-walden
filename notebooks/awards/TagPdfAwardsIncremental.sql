@@ -718,8 +718,51 @@ WHEN MATCHED AND w.decision IS NULL THEN UPDATE SET w.decision = d.decision,
 
 -- COMMAND ----------
 
+-- This run's release (oxjob #2373, 9 Dec): the works whose strings are all decided go on to steps 3b-5, oldest first, until
+-- the texts of their new tag links (the finder's, checked in step 3c) reach a run's budget: 25,000 texts or $8 at list,
+-- counted as step 3c's fuse counts them. The rest stay in the queue, decided, and go first on a later run. A day's finds
+-- were ~8K tag texts, but a re-parse batch can bring many times that (9 Dec: 154,428 tag claims on 75,429 works, #2820's
+-- theses among them), and the 3-day drop releases a whole day's works at once. Without this, a run over step 3c's fuses
+-- (30,000 texts, $10) stopped before step 6c, every decided work stayed queued, and each later run carried more and stopped
+-- too. Works with no new tag link always go. The fuses stay, as the alarm for this budget failing.
+CREATE OR REPLACE TEMP VIEW release_settings AS SELECT 25000 AS tag_texts, 8.0 AS tag_list_dollars;
+
+-- COMMAND ----------
+
+CREATE OR REPLACE TABLE openalex.pdf.funder_claims_release_run AS
+WITH decided AS (
+  SELECT work_id, min(found_at) AS found_at
+  FROM openalex.pdf.funder_claims
+  GROUP BY work_id
+  HAVING bool_and(decision IS NOT NULL)
+),
+tag_texts AS (
+  SELECT DISTINCT work_id, all_sections
+  FROM openalex.pdf.funder_claims
+  WHERE source = 'pdf_tag' AND decision IN ('link', 'keep') AND decided_funder_id IS NOT NULL
+),
+works AS (
+  SELECT d.work_id, d.found_at, count(t.work_id) AS tag_texts,
+    coalesce(sum((length(t.all_sections) + 3000) / 3 * 0.10 / 1000000 + 400 * 0.50 / 1000000), 0) AS tag_list_dollars
+  FROM decided d
+  LEFT JOIN tag_texts t ON t.work_id = d.work_id
+  GROUP BY d.work_id, d.found_at
+),
+queued AS (
+  SELECT work_id, tag_texts,
+    sum(tag_texts) OVER (ORDER BY found_at, work_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS texts_so_far,
+    sum(tag_list_dollars) OVER (ORDER BY found_at, work_id ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS dollars_so_far
+  FROM works
+)
+SELECT q.work_id
+FROM queued q
+CROSS JOIN release_settings st
+WHERE q.tag_texts = 0 OR (q.texts_so_far <= st.tag_texts AND q.dollars_so_far <= st.tag_list_dollars);
+
+-- COMMAND ----------
+
 -- This run's staging: step 3's table (same columns) now holds the queued pairs the matcher answered, with its funder, of
--- works whose strings are all decided: a work's strings go through steps 3c-5 together, as they were found, so "only a
+-- this run's released works (all their strings decided): a work's strings go through steps 3c-5 together, as they were found, so "only a
 -- funding sentence (or a landing page) gave this pair" (steps 3c, 4a, 4b) still compares all of them. The string stays the
 -- row's funder_name (End 2 End serves a row while its string is on the keep list); the display name, ROR and DOI are the
 -- answer's own.
@@ -728,7 +771,7 @@ SELECT DISTINCT w.work_id, w.all_sections, w.funder_name, fa.display_name AS fun
   concat('https://openalex.org/F', w.decided_funder_id) AS funder_id, w.decided_funder_id AS funder_id_numeric,
   fa.ids.ror AS ror_id, fa.ids.doi AS doi, w.source
 FROM openalex.pdf.funder_claims w
-LEFT ANTI JOIN (SELECT DISTINCT work_id FROM openalex.pdf.funder_claims WHERE decision IS NULL) u ON u.work_id = w.work_id
+LEFT SEMI JOIN openalex.pdf.funder_claims_release_run r ON r.work_id = w.work_id
 LEFT JOIN openalex.funders.funders_api fa ON fa.id = w.decided_funder_id
 WHERE w.decision IN ('link', 'keep') AND w.decided_funder_id IS NOT NULL;
 
@@ -823,7 +866,8 @@ GROUP BY s.work_id, s.all_sections, s.funder_id;
 
 -- A run with far more texts to check than a day's PDFs give (a re-parse campaign let into the window) stops here, before
 -- it spends: it needs a priced backfill instead (#2712 work/). The checkpoint does not advance. The finder's tag texts (works
--- with a new link from a GROBID tag the keep list lacks; ~8K a night expected from Fri 4 Dec's window) have their own fuses:
+-- with a new link from a GROBID tag the keep list lacks; ~8K a night expected from Fri 4 Dec's window; step 3a's release
+-- paces them under 25,000 / $8 a run, so these fire only if that pacing fails) have their own fuses:
 -- over 30,000 texts, or over $10 at Haiku 5.5's list price ($0.10 per million input tokens, ~3 characters a token with the
 -- prompt's ~3,000; $0.50 per million output tokens, ~400 a text with its thinking). ai_query bills bulk passes several times
 -- list (#2858), so $10 at list is the night's ceiling, not its bill.
@@ -1512,29 +1556,35 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- COMMAND ----------
 
--- Step 6c (oxjob #2373): the pairs of works whose strings were all decided leave the queue (linked by step 4 or dropped),
+-- Step 6c (oxjob #2373): the pairs of this run's released works leave the queue (linked by step 4 or dropped; a decided work
+-- held back by step 3a's release budget stays, decided, and goes first on a later run),
 -- and so do strings still unanswered after 14 days (the matcher answers a string the night after it is found; step 6d
 -- fails the run when strings wait past 5 days). It runs before step 6, so a run that fails earlier leaves the queue as it
 -- was and the next run takes the same pairs again.
-SELECT count_if(w.decision = 'link' AND u.work_id IS NULL) AS linked, count_if(w.decision = 'keep' AND u.work_id IS NULL) AS kept_the_lists,
-  count_if(w.decision = 'drop' AND u.work_id IS NULL) AS dropped,
+SELECT count_if(w.decision = 'link' AND r.work_id IS NOT NULL) AS linked,
+  count_if(w.decision = 'keep' AND r.work_id IS NOT NULL) AS kept_the_lists,
+  count_if(w.decision = 'drop' AND r.work_id IS NOT NULL) AS dropped,
   count_if(w.decision IS NOT NULL AND u.work_id IS NOT NULL) AS decided_held_with_their_work,
+  count_if(w.decision IS NOT NULL AND u.work_id IS NULL AND r.work_id IS NULL) AS decided_held_for_a_later_run,
   count_if(w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 14 DAYS) AS expired,
   count_if(w.decision IS NULL AND w.found_at >= cp.run_cutoff - INTERVAL 14 DAYS) AS still_waiting
 FROM openalex.pdf.funder_claims w
 CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
-LEFT JOIN (SELECT DISTINCT work_id FROM openalex.pdf.funder_claims WHERE decision IS NULL) u ON u.work_id = w.work_id;
+LEFT JOIN (SELECT DISTINCT work_id FROM openalex.pdf.funder_claims WHERE decision IS NULL) u ON u.work_id = w.work_id
+LEFT JOIN openalex.pdf.funder_claims_release_run r ON r.work_id = w.work_id;
 
 -- COMMAND ----------
 
 MERGE INTO openalex.pdf.funder_claims w
 USING (
-  SELECT q.work_id, bool_and(q.decision IS NOT NULL) AS decided, max(cp.run_cutoff) AS run_cutoff
+  SELECT q.work_id, bool_and(q.decision IS NOT NULL) AND bool_or(r.work_id IS NOT NULL) AS released,
+    max(cp.run_cutoff) AS run_cutoff
   FROM openalex.pdf.funder_claims q
   CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  LEFT JOIN openalex.pdf.funder_claims_release_run r ON r.work_id = q.work_id
   GROUP BY q.work_id
 ) d
-ON w.work_id = d.work_id AND (d.decided OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS))
+ON w.work_id = d.work_id AND (d.released OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS))
 WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------
@@ -1562,3 +1612,20 @@ SELECT CASE WHEN count(*) > 1000
 FROM openalex.pdf.funder_claims w
 CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
 WHERE w.decision IS NULL AND w.found_at < cp.run_cutoff - INTERVAL 5 DAYS;
+
+-- COMMAND ----------
+
+-- Step 6e (oxjob #2373, 9 Dec): step 3a's release holds decided works back while their tag checks are over a run's budget.
+-- More than 1,000 works held for over 5 days means the finds outrun the budget night after night (queue them as a priced
+-- backfill, or raise the budget): the run fails here, after its writes, so the failure email says so.
+SELECT CASE WHEN count(*) > 1000
+  THEN raise_error(concat('oxjob #2373: ', count(*), ' decided works held back by the release budget (step 3a) for more ',
+    'than 5 days; queue them as a priced backfill or raise the budget'))
+  END AS release_backlog_check
+FROM (
+  SELECT w.work_id
+  FROM openalex.pdf.funder_claims w
+  CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  GROUP BY w.work_id
+  HAVING bool_and(w.decision IS NOT NULL) AND min(w.found_at) < max(cp.run_cutoff) - INTERVAL 5 DAYS
+);

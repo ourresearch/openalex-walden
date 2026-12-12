@@ -150,16 +150,19 @@ def test_the_only_country_rule_is_473s_guard_on_the_lists_pairs():
 
 def test_a_work_links_when_all_its_strings_are_decided():
     """Steps 3c, 4a and 4b decide "only a funding sentence / a landing page gave this pair" among a work's rows, so a work's
-    strings go through them together, as when they were found in one run."""
+    strings go through them together, as when they were found in one run. Step 3a's release (oxjob #2373, 9 Dec) holds only
+    works whose strings are all decided, and paces them under step 3c's fuses (test_tag_pdf_release_pacing.py)."""
     rebuild = squash(cell(f'INSERT OVERWRITE {STAGING}\nSELECT DISTINCT w.work_id'))
-    assert (f'LEFT ANTI JOIN (SELECT DISTINCT work_id FROM {QUEUE} WHERE decision IS NULL) u ON u.work_id = w.work_id' in rebuild)
+    assert 'LEFT SEMI JOIN openalex.pdf.funder_claims_release_run r ON r.work_id = w.work_id' in rebuild
+    release = squash(cell('CREATE OR REPLACE TABLE openalex.pdf.funder_claims_release_run AS'))
+    assert f'FROM {QUEUE} GROUP BY work_id HAVING bool_and(decision IS NOT NULL)' in release
     leave = squash(cell(f'MERGE INTO {QUEUE} w\nUSING (\n  SELECT q.work_id'))
-    assert 'bool_and(q.decision IS NOT NULL) AS decided' in leave and 'GROUP BY q.work_id' in leave
+    assert 'bool_and(q.decision IS NOT NULL) AND bool_or(r.work_id IS NOT NULL) AS released' in leave and 'GROUP BY q.work_id' in leave
 
 
 def test_queue_leaves_only_when_decided_or_stale_and_before_the_window_closes():
     leave = squash(cell(f'MERGE INTO {QUEUE} w\nUSING (\n  SELECT q.work_id'))
-    assert ('ON w.work_id = d.work_id AND (d.decided OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS)) '
+    assert ('ON w.work_id = d.work_id AND (d.released OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS)) '
             'WHEN MATCHED THEN DELETE') in leave
     alarm = squash(cell('AS queue_check'))   # claims waiting past 5 days fail the run after its writes: never a silent expiry
     assert 'raise_error' in alarm and "w.found_at < cp.run_cutoff - INTERVAL 5 DAYS" in alarm and 'count(*) > 1000' in alarm
@@ -181,7 +184,8 @@ def test_writes_only_its_tables():
                       'openalex.pdf.pdf_sentence_checks_run', 'openalex.pdf.pdf_sentence_checks', QUEUE,
                       'openalex.pdf.award_number_candidates_run', 'openalex.pdf.award_number_checks_run',
                       'openalex.pdf.award_number_checks', 'openalex.pdf.funder_sections_run',
-                      'openalex.pdf.award_short_codes_run', 'openalex.pdf.award_short_code_drops'}, writes
+                      'openalex.pdf.award_short_codes_run', 'openalex.pdf.award_short_code_drops',
+                      'openalex.pdf.funder_claims_release_run'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 
 
