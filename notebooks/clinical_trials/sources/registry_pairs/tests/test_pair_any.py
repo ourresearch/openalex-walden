@@ -1,0 +1,105 @@
+"""The any-registry pair rule on made-up records."""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "..", "..")
+sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(ROOT, "sources", "isrctn"), os.path.join(ROOT, "sources", "common"),
+                os.path.join(ROOT, "trial_build", "lib")]
+import pair_any as pa  # noqa: E402
+
+TITLE = "Daily walking programme for knee osteoarthritis in older adults"
+OTHER = "Inhaled budesonide for moderate asthma in schoolchildren"
+
+
+def side(registry, number, title=TITLE, cites=None, sponsors=("Example University Hospital",), protocol=(), acronym=None):
+    return {"registry": registry, "number": number, "cites": cites or {}, "title": title, "sci": None, "acronym": acronym,
+            "sponsors": list(sponsors), "protocol": list(protocol)}
+
+
+def rows(*sides, **kw):
+    return {(r["a"], r["b"]): r for r in pa.decide(list(sides), **kw)}
+
+
+def test_one_way_citation_with_the_same_title_groups():
+    r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}), side("nct", "NCT00000001"))
+    assert r[("drks:DRKS00000001", "nct:NCT00000001")]["decision"] == "group"
+
+
+def test_one_way_citation_of_another_trial_is_held():
+    r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}),
+             side("nct", "NCT00000001", title=OTHER, sponsors=["Another Institute"]))
+    (got,) = r.values()
+    assert (got["decision"], got["hold_reason"]) == ("hold", "no agreement")
+
+
+def test_shared_eu_number_groups_on_agreement_whatever_the_suffix():
+    r = rows(side("omon", "NL-OMON1", cites={"ctis": ["2023-500001-12-00"]}),
+             side("nct", "NCT00000001", cites={"ctis": ["2023-500001-12-01"]}))
+    (got,) = r.values()
+    assert (got["decision"], got["evidence"]) == ("group", "same EU number")
+
+
+def test_shared_eu_number_of_a_parent_trial_is_held():
+    r = rows(side("omon", "NL-OMON1", cites={"eudract": ["2010-018912-24"]}),
+             side("nct", "NCT00000001", title=TITLE + ": extension study", cites={"eudract": ["2010-018912-24"]}))
+    (got,) = r.values()
+    assert got["decision"] == "hold"
+
+
+def test_protocol_code_and_sponsor_only_go_to_the_model():
+    a, b = side("healthcanada", "123456", protocol=["ABC-123-301"]), side("nct", "NCT00000001", protocol=["ABC 123 301"])
+    (got,) = rows(a, b).values()
+    assert (got["decision"], got["hold_reason"]) == ("hold", "protocol code only")
+    key = (got["a"], got["b"])
+    v = {"signature": got["signature"], "verdict": "same", "confidence": "high", "judge": "m"}
+    (after,) = rows(a, b, verdicts={key: v}).values()
+    assert after["decision"] == "group" and after["evidence"].endswith("model-confirmed")
+    (stale,) = rows(a, b, verdicts={key: dict(v, signature="older")}).values()
+    assert stale["decision"] == "hold"
+
+
+def test_a_code_with_another_sponsor_is_no_candidate():
+    assert not rows(side("healthcanada", "123456", protocol=["ABC-123-301"]),
+                    side("nct", "NCT00000001", protocol=["ABC-123-301"], sponsors=["Unrelated Pharma"]))
+
+
+def test_two_records_of_one_registry_citing_one_trial_are_held():
+    r = rows(side("omon", "NL-OMON1", cites={"nct": ["NCT00000001"]}), side("omon", "NL-OMON2", cites={"nct": ["NCT00000001"]}),
+             side("nct", "NCT00000001"))
+    assert {x["hold_reason"] for x in r.values()} == {"conflict"} and len(r) == 2
+
+
+def test_a_record_citing_two_trials_is_held_even_when_we_hold_one():
+    (got,) = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001", "NCT00000002"]}), side("nct", "NCT00000001")).values()
+    assert (got["hold_reason"], got["conflicts"]) == ("conflict", ["nct:NCT00000002"])
+
+
+def test_isrctn_with_clinicaltrials_gov_is_decided_elsewhere():
+    assert not rows(side("isrctn", "ISRCTN00000001", cites={"nct": ["NCT00000001"]}), side("nct", "NCT00000001"))
+
+
+def test_a_group_is_judged_whole():
+    """DRKS agrees with both, but the two others are a held pair: the weaker tie is held."""
+    r = rows(side("nct", "NCT00000001"), side("isrctn", "ISRCTN00000001"),
+             side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"], "isrctn": ["ISRCTN00000001"]}),
+             settled=[("isrctn:ISRCTN00000001", "nct:NCT00000001", "hold")])
+    assert sorted(x["decision"] for x in r.values()) == ["group", "hold"]
+
+
+def test_titles_in_other_scripts_and_accents():
+    a = side("eclaire", "1", title="Étude de la marche", cites={"nct": ["NCT00000001"]})
+    b = side("nct", "NCT00000001", title="Etude de la Marche")
+    (got,) = rows(a, b).values()
+    assert got["title_sim"] == 1.0
+    (none,) = rows(dict(a, title="健走計畫"), b).values()
+    assert none["title_sim"] == 0.0
+
+
+def test_the_clinicaltrials_gov_side_reads_numbers_inside_text():
+    s = pa.nct_side("NCT00000001", json.dumps({"orgStudyIdInfo": {"id": "ABC-123-301"}, "briefTitle": TITLE,
+                    "secondaryIdInfos": [{"id": "DRKS-ID: DRKS00000001", "type": "REGISTRY"}, {"id": "2010-018912-24", "type": "EUDRACT_NUMBER"}]}),
+                    json.dumps({"leadSponsor": {"name": "Example University Hospital"}}))
+    assert s["cites"] == {"drks": ["DRKS00000001"], "eudract": ["2010-018912-24"]} and s["protocol"] == ["ABC-123-301"]
+    assert "p:ABC123301" in pa.link_keys(s) and "e:2010-018912-24" in pa.link_keys(s)
