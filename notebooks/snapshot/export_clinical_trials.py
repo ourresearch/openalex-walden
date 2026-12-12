@@ -11,7 +11,7 @@
 # MAGIC (role OpenAlexSnapshotReader, policy OpenAlexSnapshotReadFull: `openalex-snapshots/*`) and `aws s3 sync` whole dated
 # MAGIC folders, so a folder there is published the moment it is written, manifest or not, and CC0 files can't be recalled.
 # MAGIC So the checks run on the private Unity Catalog table written first: its rows equal the release's count, no id
-# MAGIC twice, no canary text, and every ISRCTN registration is a bronze record whose rights its `sources.csv` row clears
+# MAGIC twice, no canary text, no email address, and every ISRCTN registration is a bronze record whose rights its `sources.csv` row clears
 # MAGIC (Jason's ISRCTN answer lives there), covering at least that row's floor. A failure stops the task before a file is
 # MAGIC written. `write_files=false` builds and checks only: a rehearsal, with `table` pointed at a scratch table.
 
@@ -76,6 +76,10 @@ if n_ids != n:
 leaks = snap.filter(F.instr(F.lower(F.to_json(F.struct(*cols))), CANARY.lower()) > 0).limit(5).select("id").collect()
 if leaks:
     problems.append(f"CANARY_IN_SNAPSHOT: {[r.id for r in leaks]}")
+# No email-shaped string in any field (contract v2.1), by the same test the index sync applies; ids only, never an address.
+mails = snap.select("id", F.to_json(F.struct(*cols)).alias("j")).filter(F.expr(tm.email_in_json_sql("j"))).limit(5).select("id").collect()
+if mails:
+    problems.append(f"EMAIL_IN_SNAPSHOT: {[r.id for r in mails]}")
 
 # ISRCTN: every registration in the snapshot is a bronze record its sources.csv row clears ("cc0" alone keeps out the
 # records ISRCTN licenses only by permission); a served registry covers at least its row floor of those records.
