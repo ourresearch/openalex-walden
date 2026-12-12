@@ -175,7 +175,7 @@ WHERE updated_date >= {SINCE_SQL}
 # abstract_number.display_title_sql() verbatim (a test checks the copy); a table without the column serves title.
 # oxjob #3359: the same for a library catalogue's author statement at the end of a title ("The stars / by Edgar Morin"),
 # stored in title_author_statement; a table without that column (last published before it shipped) reads it as NULL.
-D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NULL AND title_author_statement IS NULL THEN title ELSE substr(title, 1 + CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END, length(title) - CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END - CASE WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN length(title_author_statement) ELSE 0 END) END"
+D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN substr(title, length(title_abstract_number) + 1) WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN substr(title, 1, length(title) - length(title_author_statement)) ELSE title END"
 _rows = spark.sql(SQL_QUERY)
 df = (
     _rows

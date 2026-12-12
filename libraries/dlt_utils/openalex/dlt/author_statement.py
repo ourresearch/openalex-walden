@@ -302,6 +302,7 @@ def _title_after(text, words):
 
 def _tail_reason(tail, auth, work_type=None):
     """(why the tail is a statement of responsibility, None) or (None, why not)."""
+    tail = unicodedata.normalize("NFC", tail)               # so the offsets _tokens gives fit the text they are used on
     lead = _LEAD.match(tail)
     s = tail[lead.end():] if lead else tail
     if not _WORD.search(s):
@@ -370,15 +371,15 @@ def _tail_reason(tail, auth, work_type=None):
         sur = [any(_like(t[0], people) for t in (c[-2:] if len(c) >= 3 else c[-1:])) for c in ct]
         if sur[0] and not re.search(r"\d|[|]", chunks[0]) and not _title_after(first, 1) and (2 <= len(first_toks) <= 4 or len(chunks) >= 2 and all(sur)):
             why = "credited surname in a name"             # "Emmanuel Kant" credited as Immanuel; "Gauthier et Deschamps"
-    if not why and auth and re.match(r"(?:Insee|SSM) ?(?:[^\W\d_]|\(|$)", s):
+    if not why and auth and re.match(r"(?:Insee|SSM)(?![^\W\d_])", s):
         why = named                                         # the French statistical offices, credited under their long names
     # 2. names, or role words and names, with a credited one among them
     if not why and any(_credited_in(c, auth) for c in _SPLIT.split(body)[:12] if c):
-        if opener_raw and (lower or _name_chunk(chunks[0])):
+        if opener_raw and (lower or chunks and _name_chunk(chunks[0])):
             why = "opener + credited later"
         elif lower:
             why = "role words + credited"
-        elif all(_name_chunk(c) for c in chunks[:3]) and ":" not in chunks[0] and not re.search(r"\d", first) and first_toks[0] not in ("a", "an", "the") or ";" in body and re.match(r"^[^\W\d_]{2,6}\s*[,;]", s) and s[:2].isupper():
+        elif chunks and first_toks and all(_name_chunk(c) for c in chunks[:3]) and ":" not in chunks[0] and not re.search(r"\d", first) and first_toks[0] not in ("a", "an", "the") or ";" in body and re.match(r"^[^\W\d_]{2,6}\s*[,;]", s) and s[:2].isupper():
             why = "name list with a credited one"
     if not why and lower:                                   # "sacada de la que escribió el padre Miguel Venegas"
         for a in auth:
@@ -399,7 +400,7 @@ def _tail_reason(tail, auth, work_type=None):
         person = _name_chunk(chunks[0]) and len(_WORD.findall(chunks[0])) >= 2 if chunks else False
         some = any(len(t) >= 4 and t in credited for t in first_toks)
         if (work_type in _JOURNAL or work_type == "dissertation") and not some and not _ROLE_STEM.search(opener_raw) and (
-                not _OPENER.match(s) or work_type != "dissertation" and auth and (not person and not re.match(r"(?:an?|one|the authors?) [a-z]", body) or _PEOPLE_PLURAL.search(chunks[0]))):
+                not _OPENER.match(s) or work_type != "dissertation" and auth and (not person and not re.match(r"(?:an?|one|the authors?) [a-z]", body) or chunks and _PEOPLE_PLURAL.search(chunks[0]))):
             return None, "opener, not a name"
         if lower and (not soft or person or some):
             return "opener, not credited", None
@@ -413,6 +414,7 @@ def _tail_reason(tail, auth, work_type=None):
 
 def _ends_with_other(kept, tail, auth):
     """kept ends with a credited author whom tail does not name ("... 森田絢子 / 木村恭子 / 永尾達也")."""
+    kept = unicodedata.normalize("NFC", kept)
     kt, tt = _fold(kept), set(_WORD.findall(_fold(tail)))
     flat_k, flat_t = "".join(_WORD.findall(kt)), "".join(_WORD.findall(_fold(tail)))
     end = _WORD.findall(kt)[-4:]
@@ -489,7 +491,7 @@ def statement(title, authors, work_type=None):
     # a second statement inside what is left is several works in one title ("A / Porter. B / Graham"): leave it whole
     kept = title[:cut]
     for sep in _SEP.finditer(kept):
-        inner = re.split(r"\s/\s", kept[sep.end():])[0]
+        inner = unicodedata.normalize("NFC", re.split(r"\s/\s", kept[sep.end():])[0])
         it = _tokens(inner)
         if it and any(_name_at(it, inner, 0, a)[0] == "strong" for a in auth) or _OPENER.match(inner) and inner[:1].islower():
             if why.startswith("dangling slash"):
@@ -506,7 +508,6 @@ def statement(title, authors, work_type=None):
 # ---- end of the SQL function's body (everything above, from the imports on, runs inside Unity Catalog) ----
 
 STATEMENT_COLUMN = "title_author_statement"
-RULE_VERSION = "2026-12-12"  # change it with the rule: every stored answer is then asked again, once
 STRIP_SWITCH_ON = True
 BUILD_TABLE = "openalex.works.openalex_works_build"
 PUBLISHED_TABLE = "openalex.works.openalex_works"
@@ -516,7 +517,6 @@ TONIGHT_TABLE = "openalex.works.title_author_statement_tonight"
 FUNCTION = "openalex.common.title_author_statement"
 ENRICHED_NOTEBOOK = "notebooks/end2end/CreateWorksEnriched.ipynb"
 COLUMN_CELL = "-- oxjob #3359: openalex_works_base does not carry title_author_statement"
-FUNCTION_CELL = "-- oxjob #3359: the rule that finds a library catalogue's author statement at the end of a title"
 STRIP_CELL = "-- oxjob #3359: the library catalogue's author statement a work's served title drops."
 _GENERATED = """-- GENERATED from libraries/dlt_utils/openalex/dlt/author_statement.py: edit the module, then regenerate with its
 -- write_enriched_cells() (python3, from libraries/dlt_utils). A test fails when this cell and the module differ."""
@@ -532,10 +532,8 @@ ALTER TABLE {build_table} ADD COLUMNS (
 )"""
 
 
-def function_cell_sql(function=FUNCTION):
-    """The cell that creates the rule as a Python SQL function. Its body runs on every call, so the rule is built once
-    per worker and kept in a global (35 ms a row without that, 0.1 ms with it)."""
-    import textwrap
+def _rule_body():
+    """The rule's source, from the imports to the marker above, as the SQL function runs it."""
     from pathlib import Path
     src = Path(__file__).read_text(encoding="utf-8")
     body = src.split('"""', 2)[2].split("\n\n# ---- end of the SQL function's body", 1)[0].strip("\n")
@@ -543,11 +541,21 @@ def function_cell_sql(function=FUNCTION):
         raise ValueError("the rule's source holds $$, which ends the SQL function's body")
     # The notebook runner splits a cell at every semicolon, even inside $$ (scripts/check_notebook_sql_dollar.py): written
     # as \\x3b, which a Python string and a regex both read as a semicolon.
-    body = body.replace(";", "\\x3b")
-    return f"""{FUNCTION_CELL} (Python SQL UDF).
-{_GENERATED}
--- In the body, \\x3b stands for a semicolon.
-CREATE OR REPLACE FUNCTION {function}(title STRING, authors ARRAY<STRING>, work_type STRING)
+    return body.replace(";", "\\x3b")
+
+
+def rule_version():
+    """A fingerprint of the rule's source: any change to it asks every stored answer again, once."""
+    import hashlib
+    return hashlib.sha256(_rule_body().encode("utf-8")).hexdigest()[:12]
+
+
+def function_sql(function=FUNCTION):
+    """CREATE FUNCTION for the rule. Its body runs on every call, so the rule is built once per worker and kept in a global
+    (35 ms a row without that, 0.1 ms with it), under its version: a warm worker never answers with an older rule. An
+    error on one title keeps that title whole and says so in `why`; it never stops the night."""
+    import textwrap
+    return f"""CREATE OR REPLACE FUNCTION {function}(title STRING, authors ARRAY<STRING>, work_type STRING)
 RETURNS STRUCT<suffix: STRING, why: STRING>
 LANGUAGE PYTHON
 DETERMINISTIC
@@ -555,25 +563,30 @@ COMMENT 'oxjob #3359: the end of a title that is a library catalogue''s author s
 AS $$
 global _author_statement
 try:
-    _author_statement
+    _ready = _author_statement[0] == "{rule_version()}"
 except NameError:
+    _ready = False
+if not _ready:
     def _make():
-{textwrap.indent(body, " " * 8)}
+{textwrap.indent(_rule_body(), " " * 8)}
         return statement
-    _author_statement = _make()
-_r = _author_statement(title, list(authors) if authors is not None else [], work_type)
+    _author_statement = ("{rule_version()}", _make())
+try:
+    _r = _author_statement[1](title, list(authors) if authors is not None else [], work_type)
+except Exception as _e:
+    _r = (None, "error: " + type(_e).__name__)
 return {{"suffix": _r[0], "why": _r[1]}}
 $$"""
 
 
 def strip_cell_sql(switch_on=None, build_table=BUILD_TABLE, published_table=PUBLISHED_TABLE, decisions_table=DECISIONS_TABLE,
                    tonight_table=TONIGHT_TABLE, curated_table=CURATED_FIELDS_TABLE, function=FUNCTION):
-    """The CreateWorksEnriched cell that sets the column, before the content hash cell."""
+    """The CreateWorksEnriched cell that sets the column, after title_abstract_number's and before the content hash's."""
     on = STRIP_SWITCH_ON if switch_on is None else switch_on
     col = STATEMENT_COLUMN
     header = f"""{STRIP_CELL}
 {_GENERATED}
--- Rule {RULE_VERSION}, switch STRIP_SWITCH_ON = {on}. "The stars / by Edgar Morin" is served "The stars". `title` keeps the
+-- Rule {rule_version()}, switch STRIP_SWITCH_ON = {on}. "The stars / by Edgar Morin" is served "The stars". `title` keeps the
 -- whole line, so every key, matcher, topic and model input reads the title as deposited. sync_works, BuildLakebaseWorksDocs
 -- and export_works serve the title without it (abstract_number.display_title_sql). The content hash below reads the column
 -- when set, so a work re-stamps when its statement starts, changes or stops."""
@@ -582,39 +595,52 @@ def strip_cell_sql(switch_on=None, build_table=BUILD_TABLE, published_table=PUBL
 -- Switched off: this cell changes nothing and {col} stays NULL on every work.
 SELECT 'title author statement: switched off (author_statement.STRIP_SWITCH_ON), {col} stays NULL' AS title_author_statement"""
     schema, table = published_table.split(".")[1:]
+    curated = f"(SELECT DISTINCT work_id FROM {curated_table} WHERE title IS NOT NULL)"
     return header + f"""
--- (1) tonight's titles with a set-off or final slash (~3.5M), curated titles left out. (2) the rule, only on those new or
--- changed (title, byline names, type) since it last ran: {decisions_table} keeps its answers
--- (suffix NULL = keep the title whole), with the reason, for audits. (3) the answers go onto the build.
--- Any error: last night's values are kept and the night publishes as usual.
+-- (1) the rule, as a Python SQL function (in its body, \\x3b stands for a semicolon). (2) tonight's titles with a set-off or
+-- final slash (~3.5M), without curated titles and titles that already drop an abstract number (so no title loses both ends).
+-- (3) the rule's answer for those that are new or changed (title, byline names, type, or the rule itself). All answers stay
+-- in {decisions_table} (suffix NULL = keep the title whole), with the reason, for audits.
+-- (4) the answers go onto the build.
+-- Any error: last night's values are kept where title and type are unchanged, and the night publishes as usual.
+-- The nightly run owns the function and the tables. Never create them by hand: its CREATE OR REPLACE would then be refused.
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION
   BEGIN
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
-      SELECT 'title author statement: the cut and its fallback both failed; no {col} tonight' AS title_author_statement;
+      SELECT 'title author statement: the cut and its fallback both failed, no {col} tonight' AS title_author_statement;
     IF (SELECT count(*) FROM openalex.information_schema.columns WHERE table_schema = '{schema}' AND table_name = '{table}' AND column_name = '{col}') > 0 THEN
       MERGE INTO {build_table} AS t
-      USING (SELECT id, {col} FROM {published_table} WHERE {col} IS NOT NULL) AS p
+      USING (
+        SELECT w.id, w.title, w.type, w.{col}
+        FROM {published_table} w
+        LEFT ANTI JOIN {curated} c ON c.work_id = w.id
+        WHERE w.{col} IS NOT NULL
+      ) AS p
       ON t.id = p.id
-      WHEN MATCHED THEN UPDATE SET t.{col} = p.{col};
+      WHEN MATCHED AND t.title = p.title AND t.type <=> p.type AND t.title_abstract_number IS NULL
+        THEN UPDATE SET t.{col} = p.{col};
     END IF;
-    SELECT 'title author statement failed; last night''s {col} kept' AS title_author_statement;
+    SELECT 'title author statement failed, last night''s {col} kept' AS title_author_statement;
   END;
+  {function_sql(function)};
   CREATE TABLE IF NOT EXISTS {decisions_table} (
     work_id BIGINT NOT NULL,
     inputs_hash BIGINT NOT NULL COMMENT 'xxhash64 of the rule version, title, type and byline names the answer was given for',
-    suffix STRING COMMENT 'the end of the title to drop, with its slash; NULL = the title stays whole',
-    why STRING COMMENT 'the rule''s reason, for the cut or for keeping the title',
+    suffix STRING COMMENT 'the end of the title to drop, with its slash. NULL = the title stays whole',
+    why STRING COMMENT 'the rule''s reason, for the cut or for keeping the title. error: ... = the rule failed on this title',
     decided_at TIMESTAMP
   ) COMMENT 'oxjob #3359: the rule''s answer for every title with a set-off or final slash. Written by CreateWorksEnriched, safe to drop (the next run asks again).';
   CREATE OR REPLACE TABLE {tonight_table} AS
-  SELECT id, title, type, authors, xxhash64('{RULE_VERSION}', title, type, authors) AS inputs_hash
+  SELECT id, title, type, authors,
+    xxhash64('{rule_version()}', title, coalesce(type, ''), coalesce(to_json(authors), '')) AS inputs_hash
   FROM (
     SELECT w.id, w.title, w.type, transform(w.authorships, a -> coalesce(a.raw_author_name, a.author.display_name)) AS authors
     FROM {build_table} w
-    LEFT ANTI JOIN (SELECT work_id FROM {curated_table} WHERE title IS NOT NULL) c ON c.work_id = w.id
-    WHERE w.title RLIKE '\\\\s/|/\\\\s|/\\\\W*$'
-  );
+    LEFT ANTI JOIN {curated} c ON c.work_id = w.id
+    WHERE contains(w.title, '/') AND w.title RLIKE '\\\\s/|/\\\\s|/\\\\W*$' AND w.title_abstract_number IS NULL
+  )
+  QUALIFY row_number() OVER (PARTITION BY id ORDER BY title, type) = 1;
   MERGE INTO {decisions_table} AS t
   USING (
     SELECT id, inputs_hash, r.suffix AS suffix, r.why AS why
@@ -645,11 +671,11 @@ def _enriched_notebook_path():
 
 
 def _cells():
-    return {COLUMN_CELL: column_cell_sql(), FUNCTION_CELL: function_cell_sql(), STRIP_CELL: strip_cell_sql()}
+    return {COLUMN_CELL: column_cell_sql(), STRIP_CELL: strip_cell_sql()}
 
 
 def enriched_cells_in_notebook(path=None):
-    """{marker: source text} of the three cells as CreateWorksEnriched.ipynb holds them."""
+    """{marker: source text} of the two cells as CreateWorksEnriched.ipynb holds them."""
     import json
     nb = json.loads((path or _enriched_notebook_path()).read_text(encoding="utf-8"))
     sources = ["".join(c["source"]) for c in nb["cells"]]
@@ -657,7 +683,7 @@ def enriched_cells_in_notebook(path=None):
 
 
 def write_enriched_cells(path=None):
-    """Rewrite the three cells in CreateWorksEnriched.ipynb from the module (keeps every other cell byte for byte)."""
+    """Rewrite the two cells in CreateWorksEnriched.ipynb from the module (keeps every other cell byte for byte)."""
     import json
     path = path or _enriched_notebook_path()
     nb = json.loads(path.read_text(encoding="utf-8"))
@@ -668,6 +694,6 @@ def write_enriched_cells(path=None):
             if src.startswith(key):
                 cell["source"] = new if isinstance(cell["source"], str) else new.splitlines(keepends=True)
                 found.add(key)
-    if len(found) != 3:
-        raise ValueError(f"expected the three #3359 cells in {path}, found {len(found)}")
+    if len(found) != 2:
+        raise ValueError(f"expected the two #3359 cells in {path}, found {len(found)}")
     path.write_text(json.dumps(nb, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")

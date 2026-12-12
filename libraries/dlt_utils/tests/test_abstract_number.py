@@ -235,10 +235,11 @@ def test_display_title_twins():
     assert display_title("A title that changed since", "#303 ") == "A title that changed since"  # stale prefix: whole
     assert display_title("#303 Risk", None) == "#303 Risk" and display_title(None, "#303 ") is None
     sql = display_title_sql()
-    assert sql.startswith("CASE WHEN title_abstract_number IS NULL AND title_author_statement IS NULL THEN title ELSE ")
+    assert sql.startswith("CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number))")
+    assert sql.endswith("ELSE title END")
     # oxjob #3359: the library catalogue's author statement at the end, alone and with a number in front
     assert display_title("The stars / by Edgar Morin", None, " / by Edgar Morin") == "The stars"
-    assert display_title("12. The stars / by Edgar Morin", "12. ", " / by Edgar Morin") == "The stars"
+    assert display_title("Abstract 123 / by Smith", "Abstract 123 ", " / by Smith") == "/ by Smith"  # never both ends
     assert display_title("The stars, retitled", None, " / by Edgar Morin") == "The stars, retitled"  # stale: whole
 
 

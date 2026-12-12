@@ -518,24 +518,23 @@ PUBLISH_FILES = (  # from the walden repo root; each holds display_title_sql() v
 
 
 def display_title(title, prefix, statement=None):
-    """The title a work is served with: without its abstract number and without the library catalogue's author statement
-    at its end (oxjob #3359, author_statement.py) when one is stored (display_title_sql's twin)."""
-    if not title:
-        return title
-    start = len(prefix) if prefix and title.startswith(prefix) else 0
-    end = len(statement) if statement and title.endswith(statement) else 0
-    return title[start:len(title) - end]
+    """The title a work is served with: without its abstract number, or without the library catalogue's author statement at
+    its end (oxjob #3359, author_statement.py), whichever is stored (display_title_sql's twin). Never both: a title that
+    drops a number keeps its statement, so nothing can come out empty."""
+    if title and prefix and title.startswith(prefix):
+        return title[len(prefix):]
+    if title and statement and title.endswith(statement):
+        return title[:len(title) - len(statement)]
+    return title
 
 
 def display_title_sql(title_col="title", prefix_col=TITLE_PREFIX_COLUMN, statement_col=STATEMENT_COLUMN):
     """SQL: the served title. Drops the stored prefix only when the title still starts with it, and the stored author
     statement only when the title still ends with it (a title that changed since they were stored is served whole)."""
-    starts = f"{prefix_col} IS NOT NULL AND substr({title_col}, 1, length({prefix_col})) = {prefix_col}"
-    ends = f"{statement_col} IS NOT NULL AND endswith({title_col}, {statement_col})"
-    return (f"CASE WHEN {prefix_col} IS NULL AND {statement_col} IS NULL THEN {title_col} ELSE substr({title_col}, "
-            f"1 + CASE WHEN {starts} THEN length({prefix_col}) ELSE 0 END, length({title_col}) "
-            f"- CASE WHEN {starts} THEN length({prefix_col}) ELSE 0 END "
-            f"- CASE WHEN {ends} THEN length({statement_col}) ELSE 0 END) END")
+    return (f"CASE WHEN {prefix_col} IS NOT NULL AND substr({title_col}, 1, length({prefix_col})) = {prefix_col} "
+            f"THEN substr({title_col}, length({prefix_col}) + 1) "
+            f"WHEN {statement_col} IS NOT NULL AND endswith({title_col}, {statement_col}) "
+            f"THEN substr({title_col}, 1, length({title_col}) - length({statement_col})) ELSE {title_col} END")
 
 
 def work_prefixes_sql(works_table=BUILD_TABLE, series_table=SERIES_TABLE, excluded_table=EXCLUDED_TABLE,

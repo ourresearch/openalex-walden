@@ -741,7 +741,7 @@ elif MODE == "verify":
     # oxjob #1162 (ruling D7): sync_works serves display_name without the conference abstract number CreateWorksEnriched
     # stores in title_abstract_number, and without the author statement in title_author_statement (oxjob #3359).
     # abstract_number.display_title_sql() verbatim (a test checks the copy).
-    D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NULL AND title_author_statement IS NULL THEN title ELSE substr(title, 1 + CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END, length(title) - CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END - CASE WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN length(title_author_statement) ELSE 0 END) END"
+    D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN substr(title, length(title_abstract_number) + 1) WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN substr(title, 1, length(title) - length(title_author_statement)) ELSE title END"
     v_cols = spark.sql(f"SELECT * FROM {v_tbl} LIMIT 0").columns
     d7_title = D7_DISPLAY_TITLE if "title_abstract_number" in v_cols else "title"
     if "title_author_statement" not in v_cols:  # oxjob #3359: a version published before the column shipped
