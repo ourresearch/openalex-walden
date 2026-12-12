@@ -25,6 +25,7 @@ dbutils.widgets.dropdown("mode", "observe", ["classify", "observe", "retire", "r
 dbutils.widgets.text("batch_id", "")                  # retire and revert: required
 dbutils.widgets.text("fuse_max", "2000")              # the most copies one run may classify or retire
 dbutils.widgets.text("max_unresolved", "200")         # retired copies whose number the release no longer holds
+dbutils.widgets.text("max_joined", "50")              # retired works another record joined before they left
 dbutils.widgets.text("tables_json", "")               # dev: other table names (registry_copies.TABLES)
 dbutils.widgets.text("index", "clinical-trials-registry-copies")
 sys.path.insert(0, os.getcwd())
@@ -69,7 +70,7 @@ if mode == "revert":
     dbutils.notebook.exit(json.dumps(c.counts))     # the answers stay until the records are back; a later night drops them
 
 c.read_release()
-c.keep_joined()
+c.keep_joined(int(dbutils.widgets.get("max_joined")))
 c.settle()
 if mode == "retire":
     c.prepare(batch_id, fuse)
@@ -83,7 +84,7 @@ print(json.dumps(c.counts))
 
 # COMMAND ----------
 
-# every alarm comes before the first thing anyone reads changes: a night that fails here keeps yesterday's answers
+# these come before the first thing anyone reads changes: a night that fails here keeps yesterday's answers
 n, limit = c.counts["unresolved"], int(dbutils.widgets.get("max_unresolved"))
 assert n <= limit, (f"COPIES_UNRESOLVED: {n} retired copies name a registration the trials release no longer holds (limit {limit}). "
                     "Remedy: find why the numbers left trial_lookup "
@@ -92,10 +93,6 @@ assert n <= limit, (f"COPIES_UNRESOLVED: {n} retired copies name a registration 
 assert c.counts["still_live"] <= 50, (f"COPIES_STILL_LIVE: {c.counts['still_live']} works retired over 30 h ago are still served and "
                                       "hold no other record: CreateSuperLocations no longer drops the active rows of "
                                       f"{c.o}tombstones (check that join first), or no End 2 End has finished. Owner: as above.")
-n = c.held_long()
-assert n <= 100, (f"COPIES_HELD: {n} copies have waited over 14 days for their trial, in neither works nor trials (limit 100). Remedy: "
-                  f"find why their numbers never reach trial_lookup (SELECT * FROM {c.o}tombstones WHERE disposition = 'hold'), "
-                  "usually a registry fetch that stopped. Owner: as above.")
 
 # COMMAND ----------
 
@@ -109,3 +106,11 @@ if mode == "retire":
     c.commit()     # the works leave only once their answers are live
 c.swap()
 print(json.dumps(c.counts))
+
+# COMMAND ----------
+
+# last: a registry that stopped sending must not stop the other copies' answers
+n = c.held_long()
+assert n <= 100, (f"COPIES_HELD: {n} copies have waited over 14 days for their trial, in neither works nor trials (limit 100). Remedy: "
+                  f"find why their numbers never reach trial_lookup (SELECT * FROM {c.o}tombstones WHERE disposition = 'hold'), "
+                  "usually a registry fetch that stopped. Owner: as above.")

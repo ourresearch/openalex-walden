@@ -102,6 +102,6 @@ def test_dev_run_must_name_its_own_tables():
 def test_the_works_leave_only_after_their_answers_are_live():
     nb = open(os.path.join(HERE, "RegistryCopies.py")).read()
     steps = [nb.index(x) for x in ("c.check_tables()", "c.read_release()", "c.prepare(batch_id, fuse)",
-                                   "c.resolve(planned=mode == \"retire\")", "COPIES_UNRESOLVED", "COPIES_STILL_LIVE", "COPIES_HELD",
-                                   "rc.publish(client", "c.commit()", "c.swap()")]
+                                   "c.resolve(planned=mode == \"retire\")", "COPIES_UNRESOLVED", "COPIES_STILL_LIVE",
+                                   "rc.publish(client", "c.commit()", "c.swap()", "COPIES_HELD")]
     assert steps == sorted(steps) and nb.count("c.commit()") == 1 == nb.count("c.swap()")

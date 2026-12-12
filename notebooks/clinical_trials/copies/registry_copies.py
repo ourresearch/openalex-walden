@@ -88,7 +88,7 @@ class Copies:
             registry STRING NOT NULL, registration_number STRING NOT NULL, work_id BIGINT, merged_work_ids ARRAY<BIGINT>,
             disposition STRING NOT NULL, trial_id BIGINT, release_id STRING, retired_at TIMESTAMP NOT NULL,
             active BOOLEAN NOT NULL, restored_at TIMESTAMP)
-          COMMENT 'oxjob #3317: registry-copy DOIs whose Crossref record left works. Append-only; active is flipped only by a batch revert (copies/RegistryCopies, mode=revert); restored_at says when a reverted copy was a location again. Read by CreateSuperLocations, TypeTrialWorkLinks and CreateWunpaywall: never drop or empty it while they read it.'""")
+          COMMENT 'oxjob #3317: registry-copy DOIs whose Crossref record left works. Append-only; active is flipped only by a batch revert (copies/RegistryCopies, mode=revert); restored_at says when a reverted copy was back in a live work. Read by CreateSuperLocations, TypeTrialWorkLinks and CreateWunpaywall: never drop or empty it while they read it.'""")
         self.sql(f"""CREATE TABLE IF NOT EXISTS {o}resolution (id STRING, kind STRING, trial_id BIGINT, unresolved BOOLEAN,
           served BOOLEAN, doi STRING, registry STRING, registration_number STRING, retired_at TIMESTAMP)""")
         for name in BACKUPS:
@@ -239,7 +239,7 @@ class Copies:
     # -- revert ------------------------------------------------------------------------------------------------------
     def revert(self, batch_id):
         """Bring one batch's copies back as the same works on the next End 2 End; every other batch stays out. Reads no
-        trials table, so a broken trials night can't block it. Their answers stay until their records are locations again.
+        trials table, so a broken trials night can't block it. Their answers stay until their works are back.
         Safe to run again. Never while an End 2 End is running (it purges the pins of ledgered works)."""
         o, t = self.o, self.t
         require(batch_id and "'" not in batch_id, "BATCH_ID_MISSING")
@@ -265,9 +265,9 @@ class Copies:
         self.sql(f"MERGE INTO {t['pins']} t USING {back} s ON {on} "
                  "WHEN MATCHED AND t.work_id <> s.work_id THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *")
         ids = f"(SELECT work_id FROM {mine} AND work_id IS NOT NULL)"
-        self.sql(f"DELETE FROM {t['denylist']} WHERE endpoint = '{MIRRORS}' AND work_id IN {ids}")
-        # off the ledger: the nightly purge drops the pins of ledgered works and refuses to adopt their IDs
+        # off the ledger before any record is let in: the nightly purge drops the pins of ledgered works and refuses their IDs
         self.sql(f"DELETE FROM {t['ledger']} WHERE work_id IN {ids}")
+        self.sql(f"DELETE FROM {t['denylist']} WHERE endpoint = '{MIRRORS}' AND work_id IN {ids}")
         # last: from here the next End 2 End lets the records in, so their IDs must already be back
         self.sql(f"UPDATE {o}tombstones SET active = false WHERE batch_id = '{batch_id}'")
         self.counts.update(reverted_batch=batch_id, reverted=n)
@@ -275,16 +275,17 @@ class Copies:
 
     # -- resolve -----------------------------------------------------------------------------------------------------
     def settle(self):
-        """Note which reverted copies are locations again: from then on they answer as works, for good."""
+        """Note which reverted copies are back in a live work: from then on they answer as works, for good."""
         o, t = self.o, self.t
         self.sql(f"""UPDATE {o}tombstones SET restored_at = current_timestamp() WHERE NOT active AND restored_at IS NULL
-          AND doi IN (SELECT native_id FROM {t['mapped']} WHERE provenance = 'crossref' AND native_id IS NOT NULL)""")
+          AND doi IN (SELECT m.native_id FROM {t['mapped']} m LEFT SEMI JOIN {t['works']} w ON w.id = m.work_id
+                      WHERE m.provenance = 'crossref' AND m.native_id IS NOT NULL)""")
 
     def resolve(self, planned=False, fuse=2000):
         """Tonight's answers, in `resolution_next`: every retired ID and DOI -> the trial that holds its registration now, so merges, splits and registry aliases
         carry through; with `planned`, the copies about to retire too. A number the release doesn't hold keeps its last known
         trial, followed through merges, and counts as `unresolved`; it is `served` only if that trial is released.
-        A reverted copy answers until it is a location again. `swap` makes them the committed ones."""
+        A reverted copy answers until its work is back. `swap` makes them the committed ones."""
         o = self.o
         soon = f"""UNION ALL SELECT doi, registry, registration_number, work_id,
               CASE WHEN disposition = 'retire_work' THEN merged_work_ids END, disposition, trial_id, current_timestamp()
@@ -347,9 +348,9 @@ class Copies:
                 self.sql(f"SELECT id, trial_id FROM {self.o}resolution_next WHERE served").collect()}
 
     def held_long(self, days=14):
-        """Copies kept out of works for weeks with no trial to answer for them."""
-        return self.count(f"""{self.o}tombstones WHERE active AND disposition = 'hold'
-          AND retired_at < current_timestamp() - INTERVAL {int(days)} DAYS""")
+        """Copies kept out of works for weeks with no trial to answer for them, tonight's release included."""
+        return self.count(f"""{self.o}tombstones t LEFT SEMI JOIN {self.o}plan p ON p.doi = t.doi AND p.disposition = 'hold'
+          WHERE t.active AND t.disposition = 'hold' AND t.retired_at < current_timestamp() - INTERVAL {int(days)} DAYS""")
 
 
 def check_dev(tables, index):
