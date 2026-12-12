@@ -13,7 +13,9 @@ Money: a batch is sent only while (spent this run + what the open batches hold b
 all runs stays under --max-total-usd; a batch that doesn't fit is cut to what does. The rest waits for the next run. The
 first screen batch goes alone: the rest follow once it came back with under 5% errors (else the run fails).
 Corrections: a work in openalex.works.work_ai_disclosure_suppressed is never served, whatever a later read says.
-An error is never an answer: the passage is read again next run, at most 3 times.
+An error is never an answer: the passage is read again next run, at most 3 times. A refusal is final: Claude's safety filter
+declines some passages from papers on dangerous pathogens (about 600 of 2.46M in the backfill); they stay unread, the work
+stays without a disclosure, and they are not tried again (retried together, they tripped the 5% stop on 12 Dec 2026).
 
     argv: [--max-usd 15] [--max-total-usd 3000] [--days-back 5] [--queue 1] [--strata ft_decl,...] [--max-open 16]
           [--per-batch 15000] [--limit 0] [--max-minutes 600] [--max-change-pct 5]
@@ -94,9 +96,9 @@ KEY = "x.work_id = q.work_id AND x.text_kind = q.text_kind AND x.text_hash = q.t
 
 
 def left_over(role):
-    """Queued passages with no answer for this role, not in an open batch, not failed 3 times."""
+    """Queued passages with no answer for this role, not in an open batch, not refused, not failed 3 times."""
     return f"""LEFT ANTI JOIN (SELECT work_id, text_kind, text_hash FROM {READS} WHERE reader_version = '{VER}' AND role = '{role}'
-      GROUP BY 1, 2, 3 HAVING count_if(ai_used IS NOT NULL) > 0 OR count(*) >= 3
+      GROUP BY 1, 2, 3 HAVING count_if(ai_used IS NOT NULL) > 0 OR count_if(error = 'refusal') > 0 OR count(*) >= 3
       UNION ALL SELECT i.work_id, i.text_kind, i.text_hash FROM (SELECT explode(items) AS i FROM {OPEN} WHERE role = '{role}')) x ON {KEY}"""
 
 
