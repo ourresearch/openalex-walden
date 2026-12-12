@@ -5,6 +5,8 @@ longer named and two facts added that only other registries need: a national reg
 trial, and titles can be in different languages. Cards come from each registration's rendered record, so one function
 serves every registry. Change the rubric or the cards only with a new version and a new gate run. Stdlib only.
 """
+import re
+
 import pair_judge as pj
 
 RUBRIC_VERSION = "any-v1"
@@ -51,3 +53,32 @@ def prompt(card_a, card_b):
 
 
 parse_verdict = pj.parse_verdict
+
+# The screen: a small model reads every pair that shares only a near title and drops the plainly different ones, so the
+# reviewer above sees what is left. It can only drop: it never groups two records. Measured in #3265 (judge_any.py, phase screen).
+SCREEN_VERSION = "screen-v1"
+SCREEN = """You will see two registrations of clinical studies from two registries. Could they record the SAME trial: one study,
+with the same participants, registered twice? A careful reviewer checks every pair you let through, so answer "yes"
+whenever there is a real chance, and "no" only when a fact on the two cards rules it out.
+
+Rules it out:
+- another intervention, or another exposure or question in a study without one;
+- another disease, or participants who can't overlap (adults against children, patients against healthy volunteers);
+- another sponsor or lead hospital with nothing in common, unless one may be the local branch, partner or contract firm of the other;
+- another study of one programme: another phase, another dose question, an extension or follow-up of the other;
+- starts more than two years apart.
+
+Does not rule it out: another language or wording; a missing fact; a national register giving only its own country's
+sites, participants or dates; dates some months apart; another number of participants.
+
+Answer with one JSON object and nothing else: {"could_be": "yes" | "no", "why": "<at most 12 words>"}"""
+
+
+def screen_prompt(card_a, card_b):
+    return SCREEN + "\n\nRegistration 1\n" + card_a + "\n\nRegistration 2\n" + card_b
+
+
+def parse_screen(text):
+    """True (let it through), False (drop it), or None for an unreadable answer (asked again next run)."""
+    mt = re.search(r'"could_be"\s*:\s*"(yes|no)"', text or "", re.I)
+    return None if mt is None else mt.group(1).lower() == "yes"
