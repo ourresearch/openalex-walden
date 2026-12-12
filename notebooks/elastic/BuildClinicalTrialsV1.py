@@ -70,7 +70,8 @@ except Exception as e:
 
 # replicas on, then the read alias moves here in one call (the API reads the alias)
 es.indices.put_settings(index=INDEX, settings={"number_of_replicas": body["settings"]["number_of_replicas"]})
-health = es.cluster.health(index=INDEX, wait_for_status="green", timeout="15m")
+# the replica copy takes minutes: the client must wait as long as the call asks for, not its own 180 s
+health = es.options(request_timeout=960, max_retries=0).cluster.health(index=INDEX, wait_for_status="green", timeout="15m")
 assert health["status"] == "green" and not health.get("timed_out"), f"NOT_GREEN: {health['status']}"
 es.indices.update_aliases(actions=[{"remove": {"index": INDEX, "alias": BUILD_ALIAS}}])
 if dbutils.widgets.get("swap_alias").lower() == "true":

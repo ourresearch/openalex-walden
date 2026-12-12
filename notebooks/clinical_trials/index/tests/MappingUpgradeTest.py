@@ -15,12 +15,13 @@
 
 # COMMAND ----------
 
-import json, os, sys
+import json, os, sys, tempfile
 HERE = os.getcwd()
 sys.path.insert(0, os.path.dirname(HERE))
 import trials_mapping as tm
 import sync_clinical_trials as sct
 from elasticsearch import Elasticsearch, BadRequestError
+from pyspark.sql import functions as F
 
 VOL = "/Volumes/openalex/oxjobs/data/clinical-trials-nightly-index-snapshot/"
 dbutils.widgets.text("old_fields", "")       # empty: the new contract without ADDED, as if a commit had just added them
@@ -39,7 +40,7 @@ ADDED = ("secondary_ids", "masking", "conditions_mesh", "registrations[].license
 if not OLD_PATH:
     body = json.load(open(NEW_PATH))
     body["fields"] = [e for e in body["fields"] if not any(e["path"] == p or e["path"].startswith((p + ".", p + "[")) for p in ADDED)]
-    OLD_PATH = "/tmp/ct3261_fields_before.json"
+    OLD_PATH = os.path.join(tempfile.mkdtemp(), "fields_before.json")
     json.dump(body, open(OLD_PATH, "w"))
 OLD, OLD_SHA = LOAD(OLD_PATH)
 NEW, NEW_SHA = LOAD(NEW_PATH)
@@ -69,7 +70,12 @@ def gold(fields):
     cols = tm.top_level_fields(fields)
     sel = ["CAST(id AS BIGINT) id"] + [f"`{c}`" for c in cols if c not in ("id", "updated_date", "created_date")] + \
           ["CAST(updated_date AS TIMESTAMP) updated_date", "CAST(created_date AS DATE) created_date", "'h' content_hash"]
-    raw.selectExpr(*sel).write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(T + "api")
+    df, known = raw.selectExpr(*sel), {e["path"] for e in fields["fields"]}
+    for e in NEW["fields"]:                                # a field the contract adds inside an array it already has
+        top, _, leaf = e["path"].partition("[].")
+        if leaf and "." not in leaf and e["path"] not in known and top in cols:
+            df = df.withColumn(top, F.transform(top, lambda x: x.dropFields(leaf)))
+    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(T + "api")
 
 
 for t in ("sync_runs", "ledger"):
