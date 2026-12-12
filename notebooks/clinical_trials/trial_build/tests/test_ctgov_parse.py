@@ -78,6 +78,35 @@ def test_one_person_is_one_investigator():
     assert [r["id"].rsplit("/")[-1] for r in one["contributor_roles"]] == ["study-chair", "principal-investigator"]
 
 
+def test_merged_investigator_keeps_both_entries():
+    """Contract v2.5: one person listed twice is one entry with both affiliations and institutions; two officials are
+    one person only by the same letters or the same matched author; an email address is nobody."""
+    for a, b in [("Suniti Solomon, MD", "Sunil S Solomon, PhD"), ("Bo Christensen, MD, PhD", "Morten B Christensen, MD, PhD"),
+                 ("Li Wang", "Lei Wang"), ("Michael R Rickels, MD, MA", "Michael Ridell, PhD")]:
+        assert not ref.same_name(a, b) and not ref.same_name(b, a), (a, b)
+    for a, b in [("Khalid Siddiqui, MBBS-FCPS", "Khalid Siddiqui"), ("Nimer Assy, MD", "ASSY NIMER, MD"), ("ShenFeng", "Feng Shen, MD")]:
+        assert ref.same_name(a, b) and ref.same_name(b, a), (a, b)
+    assert not ref.is_person_official("[email removed]") and not ref.is_person_official("someone@example.org")
+    assert ref.is_person_official("Jane Doe [email removed]")
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT02556060.json")))
+    raw["protocolSection"]["sponsorCollaboratorsModule"]["responsibleParty"] = {"type": "SPONSOR"}
+    off = raw["protocolSection"]["contactsLocationsModule"]["overallOfficials"]
+    off[:] = [{"name": "Nimer Assy, MD", "affiliation": "Ziv Medical Center", "role": "STUDY_CHAIR"},
+              {"name": "ASSY NIMER, MD", "affiliation": "ziv medical center.", "role": "STUDY_CHAIR"},
+              {"name": "Nimer Assy", "affiliation": "Bar-Ilan University", "role": "PRINCIPAL_INVESTIGATOR"},
+              {"name": "[email removed]", "affiliation": "Ziv Medical Center", "role": "STUDY_CHAIR"}]
+    inst = lambda n, cc: {"id": f"https://openalex.org/I{n}", "display_name": str(n), "ror": None, "country_code": cc,  # noqa: E731
+                          "type": "education", "lineage": [f"https://openalex.org/I{n}"]}
+    key = lambda o: ref.match_key("nct:NCT02556060", "investigator", o["name"], o["affiliation"])  # noqa: E731
+    (one,) = ref.render(copy.deepcopy(raw), {"investigators": {
+        key(off[0]): {"institutions": [inst(2, "IL")]}, key(off[2]): {"institutions": [inst(1, "US")]}}})["investigators"]
+    assert one["raw_affiliation_strings"] == ["Ziv Medical Center", "Bar-Ilan University"]
+    assert [a["institution_ids"] for a in one["affiliations"]] == [["https://openalex.org/I2"], ["https://openalex.org/I1"]]
+    assert [i["id"] for i in one["institutions"]] == ["https://openalex.org/I1", "https://openalex.org/I2"]
+    assert one["countries"] == ["IL", "US"]
+    assert [r["id"].rsplit("/")[-1] for r in one["contributor_roles"]] == ["study-chair", "principal-investigator"]
+
+
 def test_excluded_studies_render_to_none():
     for nct in json.load(open(os.path.join(GOLDEN, "excluded.json"))):
         nct = nct if isinstance(nct, str) else nct.get("nct") or nct.get("id")
