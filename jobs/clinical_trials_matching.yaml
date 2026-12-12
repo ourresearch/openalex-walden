@@ -40,11 +40,12 @@ resources:
         # trial_matcher:facility_city_country+affiliation: the affiliation matcher's student-decided answers to strings it had
         # never seen, for sites asked as "facility, city, country" (96.0%) and investigator affiliations (97.5%); sponsor
         # names (91.9%) stay off. authorships: officials by the trial's own papers (linked_paper) and by name at the matched
-        # institution (name_institution), then the works author matcher run on the trial (works_cascade.sql) where its pick
-        # shares an institution with the official (works_name_institution, 96.8%, 99.5% and 97.0% on three draws); without one it
-        # failed its bar, and works_orcid waits for a registry that prints ORCIDs
+        # institution (name_institution), then the works author matcher run on the trial (works_cascade.sql) by the ORCID the
+        # registry prints (works_orcid, 97.0%), or where its pick shares an institution with the official
+        # (works_name_institution, 96.8-99.5% on four draws) or, when no affiliation is printed, with the trial's sponsor or
+        # sites (works_name_trial_institution, 99.0%); a pick that shares none failed its bar and stays off
         - name: types_on
-          default: "sponsors,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_name_institution,awards,funders,trial_matcher:facility_city_country+affiliation"
+          default: "sponsors,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution,awards,funders,trial_matcher:facility_city_country+affiliation"
         # empty: a full run; auto: see above; a date: registrations whose inputs changed, or updated on or after it
         - name: since_date
           default: ""
