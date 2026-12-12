@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS openalex.works.work_ai_disclosure_scanned (
 CREATE OR REPLACE TABLE openalex.works.work_ai_disclosure_todo AS
 WITH t AS (
   SELECT id AS work_id, 'fulltext' AS text_kind, fulltext_hash AS text_hash FROM openalex.works.openalex_works
-  WHERE NOT is_xpac AND publication_year BETWEEN 2023 AND year(current_date()) + 1 AND has_fulltext
+  WHERE NOT is_xpac AND publication_year BETWEEN 2023 AND year(current_date()) + 1 AND has_fulltext AND fulltext_hash IS NOT NULL
     AND updated_date >= '{{since}}'
   UNION ALL
   SELECT id, 'abstract', xxhash64(abstract) FROM openalex.works.openalex_works
@@ -38,7 +38,7 @@ WITH base AS (
         JOIN openalex.works.work_ai_disclosure_todo t ON t.work_id = o.id AND t.text_kind = 'fulltext') w
   JOIN openalex.works.work_fulltext f ON f.work_id = w.id
   WHERE length(f.fulltext) > 1000
-    AND lower(f.fulltext) RLIKE r'(chat ?gpt|gpt-?[3-6]|openai|claude|gemini|deepseek|copilot|language model|[^a-z]llms?[^a-z]|generative (ai|artificial)|artificial intelligence|[^a-z]ai[- ](assisted|generated|tool|use|usage|disclosure|declaration|statement)|inteligencia artificial|intelig[êe]ncia artificial|intelligence artificielle|k[üu]nstliche[rn]? intelligenz)'
+    AND lower(f.fulltext) RLIKE r'(chat ?gpt|gpt-?[3-6]|openai|claude|gemini|deepseek|copilot|qwen|llama|[^a-z]genai[^a-z]|language model|[^a-z]llms?[^a-z]|generative (ai|artificial)|artificial intelligence|autonomously|[^a-z]ai[- ](assisted|generated|agent|system|model|tool|use|usage|disclosure|declaration|statement)|inteligencia artificial|intelig[êe]ncia artificial|intelligence artificielle|k[üu]nstliche[rn]? intelligenz)'
 ),
 p AS (
   SELECT *,
@@ -77,7 +77,7 @@ FROM q3 WHERE a1 > 0 OR b1 > 0 OR c1 > 0 OR n1 > 0;
 
 INSERT INTO openalex.works.work_ai_disclosure_queue
 WITH t AS (
-  SELECT o.id, t.text_hash, o.publication_year, o.type, o.title, o.primary_location.source.display_name AS source_name,
+  SELECT o.id, t.text_hash, o.publication_year, o.type, o.title, o.primary_location.source.display_name AS source_name, o.primary_location.source.id AS source_id,
     o.abstract, o.has_fulltext, lower(o.abstract) AS ab,
     '(chat ?gpt|gpt-?[3-6]|gpt-?4o|openai|o[134]-(mini|pro|preview)|claude|anthropic|gemini|deepseek|qwen|llama|grok|copilot|large language models?|llms?|generative (ai|artificial intelligence)|gen ?ai|ai[ -](systems?|agents?|models?|tools?|assistants?|scientists?|co-?scientists?|researchers?|mathematicians?|pipelines?)|artificial intelligence|alphaproof|alphaevolve|alphageometry|axiomprover|ai scientist|agentic|autonomous (ai|agents?|research agents?)|language models?)' AS ait
   FROM openalex.works.openalex_works o
@@ -98,8 +98,10 @@ c AS (
     ELSE 0
   END AS tier
   FROM t WHERE ab RLIKE ait
+    -- the same terms as whole words (ait alone matches hallmark, oxygen air)
+    AND ab RLIKE '(chat ?gpt|gpt-?[3-6]|gpt-?4o|openai|(^|[^a-z])(o[134]-(mini|pro|preview)|claude|gemini|llama|grok|copilot|llms?|gen ?ai|ai[ -](systems?|agents?|models?|tools?|assistants?|scientists?|co-?scientists?|researchers?|mathematicians?|pipelines?))([^a-z]|$)|anthropic|deepseek|qwen|language models?|generative (ai|artificial intelligence)|artificial intelligence|alphaproof|alphaevolve|alphageometry|axiomprover|ai scientist|agentic|autonomous (ai|agents?|research agents?))'
 )
-SELECT id, 'abstract', text_hash, IF(source_name = 'Formal Papers', 'abs_formal', concat('abs_t', tier)), publication_year,
+SELECT id, 'abstract', text_hash, IF(source_id = 'https://openalex.org/S7407156659', 'abs_formal', concat('abs_t', tier)), publication_year,
   type, title, source_name, abstract, current_timestamp()
 FROM c WHERE tier IN (1, 2) OR (tier = 3 AND NOT coalesce(has_fulltext, FALSE));
 
