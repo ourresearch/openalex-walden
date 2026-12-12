@@ -36,7 +36,7 @@ import urllib.parse
 import registry_trial as rt
 
 PARSER_VERSION = "eclaire-1"
-SOURCE_ID = "https://openalex.org/S_TBD"
+SOURCE_ID = "https://openalex.org/S7407161261"
 SOURCE_NAME = "ECLAIRE"
 LICENSE = "other-oa"   # open data by its terms, with no licence named
 RECORD_URL = "https://eclaire-api.sante.gouv.fr/R4/ResearchStudy/"
