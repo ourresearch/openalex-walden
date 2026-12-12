@@ -9,8 +9,9 @@
 # MAGIC stands until either record's cited numbers change. Apart is the default.
 # MAGIC
 # MAGIC Every other pair of registries `sources.csv` serves is decided by `pair_any.py` (the same rule, plus shared EU trial
-# MAGIC numbers and sponsor protocol codes as candidates) and reviewed with `pair_judge_any.py`; its verdicts are in
-# MAGIC `registry_pair_verdicts_any`. With only ISRCTN and ClinicalTrials.gov served, that part does nothing.
+# MAGIC numbers, sponsor protocol codes and near titles in any language, `title_neighbors.py`, as candidates) and reviewed
+# MAGIC with `pair_judge_any.py`; its verdicts are in `registry_pair_verdicts_any`. With only ISRCTN and ClinicalTrials.gov
+# MAGIC served, that part does nothing.
 # MAGIC
 # MAGIC Writes `registry_pairs` (one row per pair in each direction) and appends new verdicts to
 # MAGIC `registry_pair_verdicts` (seeded from the 10 Dec 2026 review). Refuses to publish when the grouped pairs of any two
@@ -37,6 +38,7 @@ import pair_judge  # noqa: E402
 import pair_judge_any  # noqa: E402
 import pair_rule  # noqa: E402
 import silver  # noqa: E402
+import title_neighbors  # noqa: E402
 
 dbutils.widgets.text("schema", "openalex.clinical_trials", "catalog.schema")
 dbutils.widgets.text("table_prefix", "", "'' in production; 'dev_' (or dev<job>_) writes dev_registry_pairs etc.")
@@ -58,6 +60,8 @@ RAW = f"{SCHEMA}.{PREFIX if MORE else ''}clinical_trials_raw"   # a dev run of a
 PAIRS = f"{SCHEMA}.{PREFIX}registry_pairs"
 VERDICTS = f"{SCHEMA}.{PREFIX}registry_pair_verdicts"
 VERDICTS_ANY = f"{SCHEMA}.{PREFIX}registry_pair_verdicts_any"
+NEIGHBORS = f"{SCHEMA}.{PREFIX}registry_title_neighbors"
+VECTORS = f"{SCHEMA}.{PREFIX}registry_title_vectors"
 DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
@@ -206,9 +210,9 @@ for r in final:
 # COMMAND ----------
 
 # Every other pair of served registries (pair_any.py). Sides come from each registry's own parser; ClinicalTrials.gov's
-# from two modules of its record, kept only when it shares a number, an EU trial number or a protocol code with one of
-# the others.
-any_rows, judged_any = [], 0
+# from two modules of its record, kept only when it shares a number, an EU trial number, a protocol code or a title with
+# one of the others, or their titles mean nearly the same.
+any_rows, judged_any, left_open = [], 0, 0
 if MORE:
     parser_files = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), set(MORE.values()) | {"parse_isrctn"}),
                     **{n: open(os.path.join(HERE, n), encoding="utf-8").read() for n in ("pair_rule.py", "pair_any.py")},
@@ -262,10 +266,18 @@ if MORE:
         print(f"sides {e.registry}: {e.n}, {e.bad} unreadable; e.g. {e.example}")
         if e.bad > max(5, 0.001 * e.n):
             raise RuntimeError(f"PAIR_SIDES: {e.registry} {e.bad} of {e.n} records unreadable")
+    title_neighbors.refresh(spark, ANY_SIDES, VECTORS, NEIGHBORS, list(MORE))
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {VERDICTS_ANY} (a STRING, b STRING, signature STRING, verdict STRING,
+      confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
+      COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
+    # A pair the model has judged stays a candidate when a nearer title pushes it off the list.
+    near = [(r.a, r.b) for r in spark.sql(f"SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {VERDICTS_ANY}").collect()]
     more_sql = ", ".join(f"'{r}'" for r in MORE)
     kept = spark.sql(f"""WITH k AS (SELECT DISTINCT explode(keys) key FROM {ANY_SIDES} WHERE registry IN ({more_sql})),
           hit AS (SELECT DISTINCT s.registry, s.number FROM (SELECT registry, number, explode(keys) key FROM {ANY_SIDES}
-                  WHERE registry IN ('nct', 'isrctn')) s JOIN k USING (key))
+                  WHERE registry IN ('nct', 'isrctn')) s JOIN k USING (key)
+                  UNION SELECT split(x, ':', 2)[0], split(x, ':', 2)[1] FROM (SELECT explode(array(a, b)) x FROM
+                    (SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {VERDICTS_ANY})))
         SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s WHERE s.side IS NOT NULL
           AND (s.registry IN ({more_sql}) OR EXISTS (SELECT 1 FROM hit h WHERE h.registry = s.registry AND h.number = s.number))""").collect()
     sides = [json.loads(r.side) for r in kept]
@@ -273,21 +285,15 @@ if MORE:
     rights_any = {f"{r.registry}:{r.number}": r.rights for r in kept}
     print(f"sides that could pair: {len(sides)}")
     settled = [(f"isrctn:{r['isrctn']}", f"nct:{r['nct']}", r["decision"]) for r in final]
-    spark.sql(f"""CREATE TABLE IF NOT EXISTS {VERDICTS_ANY} (a STRING, b STRING, signature STRING, verdict STRING,
-      confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
-      COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     stood = {}
     for v in spark.table(VERDICTS_ANY).orderBy("judged_at").collect():   # the latest verdict on a signature wins
         stood[(v.a, v.b, v.signature)] = v.asDict()
     latest = lambda rs: {(r["a"], r["b"]): stood[(r["a"], r["b"], r["signature"])] for r in rs if (r["a"], r["b"], r["signature"]) in stood}  # noqa: E731
-    any_rows = pair_any.decide(sides, settled=settled)
-    ask = [r for r in any_rows if r["decision"] == "hold" and not r["hold_reason"].startswith("group:")
-           and (r["a"], r["b"], r["signature"]) not in stood]
-    print(f"other registries: {len(any_rows)} candidate pairs; held without a verdict: {len(ask)} (reviewing at most {MAX_JUDGE})")
-    ask = ask[:MAX_JUDGE]
-    if ask:
-        parse_ct = importlib.import_module("ctgov_parse")
-        parse_any = {reg: importlib.import_module(m) for reg, m in {**MORE, "isrctn": "parse_isrctn"}.items()}
+    parse_ct = importlib.import_module("ctgov_parse")
+    parse_any = {reg: importlib.import_module(m) for reg, m in {**MORE, "isrctn": "parse_isrctn"}.items()}
+
+    def review(ask):
+        """The model's verdict on each pair of `ask`, saved, and added to `stood`. Returns how many it gave."""
         want = sorted({x for r in ask for x in (r["a"], r["b"])})
         spark.createDataFrame([tuple(x.split(":", 1)) for x in want], "registry string, registration_number string").createOrReplaceTempView("pairs_any_want")
         cards = {}
@@ -298,7 +304,7 @@ if MORE:
                 cards[i] = pair_judge_any.card(rec, side_of[i], rec["primary_registration"]["source"]["display_name"],
                                                national=r.registry in MORE and bool(study.get("national")))
         prompts = [(i, pair_judge_any.prompt(cards[r["a"]], cards[r["b"]])) for i, r in enumerate(ask) if r["a"] in cards and r["b"] in cards]
-        spark.createDataFrame(prompts, "i int, prompt string").createOrReplaceTempView("pairs_any_prompts")
+        spark.createDataFrame(prompts, "i int, prompt string").repartition(16).createOrReplaceTempView("pairs_any_prompts")
         new = []
         for a in spark.sql(f"SELECT i, ai_query('{MODEL}', prompt, failOnError => false) AS r FROM pairs_any_prompts").collect():
             v = pair_judge_any.parse_verdict(a.r.result) if a.r is not None else None
@@ -306,13 +312,25 @@ if MORE:
                 r = ask[a.i]
                 new.append({"a": r["a"], "b": r["b"], "signature": r["signature"], **v,
                             "judge": f"{MODEL} {pair_judge_any.RUBRIC_VERSION}", "judged_at": NOW})
-        judged_any = len(new)
-        print(f"model verdicts: {len(new)} of {len(ask)} asked")
         if new:
             spark.createDataFrame(pd.DataFrame(new)).select("a", "b", "signature", "verdict", "confidence", "judge",
                                                             "reason", "judged_at").write.mode("append").saveAsTable(VERDICTS_ANY)
             stood.update({(v["a"], v["b"], v["signature"]): v for v in new})
-    any_rows = pair_any.decide(sides, settled=settled, verdicts=latest(any_rows))
+        return len(new)
+
+    def standing():
+        first = pair_any.decide(sides, settled=settled, near=near)
+        return pair_any.decide(sides, settled=settled, near=near, verdicts=latest(first))
+    # Evidence by number or code first; then titles, asked only of records that still could join.
+    for weakest in ("same protocol code", "similar title"):
+        open_rows = pair_any.to_review(standing(), settled, weakest)
+        ask = open_rows[:max(0, MAX_JUDGE - judged_any)]
+        got = review(ask) if ask else 0
+        judged_any += got
+        print(f"review down to '{weakest}': {len(open_rows)} open, {len(ask)} asked, {got} verdicts")
+        left_open = len(open_rows) - got
+    # A near title no verdict stands on isn't evidence enough to write down.
+    any_rows = [r for r in standing() if r["verdict"] or not r["evidence"].startswith("similar title")]
     for r in any_rows:
         a, b = r["a"].split(":", 1), r["b"].split(":", 1)
         for x, y, yid in ((a, b, r["b"]), (b, a, r["a"])):
@@ -339,7 +357,9 @@ if spark.catalog.tableExists(PAIRS):
                       "string, decided_at timestamp, judge string, hold_reason string, verdict string, confidence string")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(PAIRS))
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different registries, one row per pair in each "
-          f"direction; decision group or hold (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
+          f"direction; decision group, hold (apart) or candidate (undecided, keeps nothing apart) (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
-                                  "other_held": sum(1 for r in any_rows if r["decision"] == "hold"), "other_judged": judged_any}))
+                                  "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
+                                  "other_candidates": sum(1 for r in any_rows if r["decision"] == "candidate"),
+                                  "other_judged": judged_any, "other_unreviewed": left_open}))

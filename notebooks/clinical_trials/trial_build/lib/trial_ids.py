@@ -179,7 +179,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     if has_verdict:
         _zero(spark, "PAIR_VERDICT_KNOWN", f"""SELECT 1 FROM {PAIRS} WHERE (verdict IS NOT NULL AND verdict NOT IN ('same', 'different', 'unsure'))
           OR (confidence IS NOT NULL AND confidence NOT IN ('high', 'medium', 'low'))""")
-    _zero(spark, "PAIR_DECISION_KNOWN", f"SELECT 1 FROM {PAIRS} WHERE decision IS NULL OR decision NOT IN ('group', 'hold')")
+    _zero(spark, "PAIR_DECISION_KNOWN", f"SELECT 1 FROM {PAIRS} WHERE decision IS NULL OR decision NOT IN ('group', 'hold', 'candidate')")
     _zero(spark, "PAIR_KEYS_WELL_FORMED", f"""SELECT 1 FROM {PAIRS} WHERE coalesce(registry, '') = '' OR coalesce(partner_registry, '') = ''
       OR coalesce(registration_number, '') = '' OR coalesce(partner_number, '') = ''
       OR trim(registration_number) <> registration_number OR trim(partner_number) <> partner_number""")

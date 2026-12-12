@@ -10,12 +10,14 @@ A candidate pair comes from different registries and
 - both print the same EU trial number (EudraCT or EU CT: one trial application, though a record may also print its
   parent trial's), or
 - both print the same sponsor protocol code and name the same sponsor or share most of the title, or
-- their titles are the same words (sister trials of one programme often share a title).
-The first two group by rule; a shared code groups by rule only when the titles agree too (CODE_TITLE), and a shared
-title never does: the model review decides.
+- their titles are the same words (sister trials of one programme often share a title), or
+- their titles mean nearly the same, in any language (`near`, from title_neighbors.py).
+The first two group by rule. For a shared code (CODE_GROUPS) and for titles alone the model review decides.
 A citing or EU-number pair groups when neither record is tied as strongly to a second record of the other registry, neither alone is a
 sub-study, and the records agree (pair_rule's thresholds: a looser bar when both cite each other). Everything else is
 held for the model review. `decide` then holds any pair whose whole group could not stand (trial_groups.settle).
+A pair with nothing in common but a title or a code says nothing against the two sharing a trial until the model calls
+them different, so until then its decision is 'candidate', which groups nothing and, unlike 'hold', keeps nothing apart.
 Stdlib only.
 """
 import collections
@@ -29,12 +31,14 @@ import pair_rule as pr
 import registry_trial as rt
 import trial_groups as tg
 
-RULE_VERSION = "pairs-any-v2"
+RULE_VERSION = "pairs-any-v3"
 EU = re.compile(r"^(\d{4}-\d{6}-\d{2})(?:-\d{2})?$")   # the EU CT suffix counts resubmissions of one trial
 SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generic word ("001-2020"), not a trial's code
-CODE_TITLE = 0.6         # share of title words two records with one protocol code must have in common to group by rule
+CODE_GROUPS = False      # may a shared protocol code group by rule? Not until it is measured on Health Canada too (#3265)
+CODE_TITLE = 0.6         # ... and then only when the two titles share at least this much of their words
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
-STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4}
+STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
+WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
 # ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
 NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
 
@@ -100,7 +104,7 @@ def nct_side(number, identification, sponsors):
         {"id": x.get("id"), "type": x.get("type")} for x in idm.get("secondaryIdInfos") or []]}
     nums, codes = {}, []
     for v, ty in rt._secondary(f):
-        found = [rt.registry_number(part, ty) for part in {v, *re.split(r"[\s;,/()]+", v)}]   # "DRKS-ID DRKS00012345"
+        found = [rt.pair_number(part, ty) for part in {v, *re.split(r"[\s;,/()]+", v)}]   # "DRKS-ID DRKS00012345"
         for k, n in found:
             if k and n not in nums.setdefault(k, []):
                 nums[k].append(n)
@@ -116,7 +120,7 @@ def isrctn_side(record, slots):
     """An ISRCTN record's side from its parser's output."""
     nums = {}
     for s in slots["secondary_ids"]:
-        k, n = (s["registry"], s["number"]) if s.get("registry") else rt.registry_number(s["id"], s.get("type"))
+        k, n = (s["registry"], s["number"]) if s.get("registry") else rt.pair_number(s["id"], s.get("type"))
         if k and n and n not in nums.setdefault(k, []):
             nums[k].append(n)
     return {"registry": "isrctn", "number": record["registration_number"], "cites": nums,
@@ -137,11 +141,12 @@ def rid(side):
     return f"{side['registry']}:{side['number']}"
 
 
-def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()):
+def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=()):
     """sides: every registration that could pair (served registries). skip: registry pairs decided elsewhere, whose
     grouped and held pairs come in as `settled` [(a, b, 'group' | 'hold')], so whole groups are judged with them.
-    verdicts {(a, b): {signature, verdict, confidence, judge}}. One row per candidate pair, a < b by registration id:
-    {a, b, decision, hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, conflicts}."""
+    near [(a, b)]: pairs whose titles mean nearly the same. verdicts {(a, b): {signature, verdict, confidence, judge}}.
+    One row per candidate pair, a < b by registration id:
+    {a, b, decision ('group' | 'hold' | 'candidate'), hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, conflicts}."""
     by_id = {rid(s): s for s in sides}
     evidence = collections.defaultdict(set)
 
@@ -173,6 +178,9 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
                 if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("NAME ")):
                     continue
             add(x, y, why)
+    for x, y in near:
+        if x in by_id and y in by_id:
+            add(x, y, "similar title")
 
     def level(pair):
         e = evidence[pair]
@@ -200,10 +208,10 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
         else:
             agree = ((acronym and (title >= 0.2 or sponsor >= 0.8)) or title >= 0.6 or (title >= 0.4 and sponsor >= 0.5))
         own = STRENGTH[lv]
-        conflicts = sorted(rivals(a, b, own) | rivals(b, a, own))
+        conflicts = [] if own >= STRENGTH["same title"] else sorted(rivals(a, b, own) | rivals(b, a, own))
         sub = pr.substudy(x["title"], x["sci"]) != pr.substudy(y["title"], y["sci"])
-        reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if lv == "same title"
-                  else "protocol code only" if lv == "same protocol code" and title < CODE_TITLE
+        reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
+                  else "protocol code only" if lv == "same protocol code" and not (CODE_GROUPS and title >= CODE_TITLE)
                   else None if agree else "no agreement")
         # what a model verdict was given on: it stands until what either record cites, or its title, changes
         sig = lambda s: f"{rid(s)}>{';'.join(link_keys(s))}|{tg.registry(rid(s))}:{fold(s['title'])[:80]}"  # noqa: E731
@@ -216,20 +224,48 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
 def finish(rows, verdicts, settled=()):
     """Model verdicts on held pairs (only same/high groups one), then whole groups: strongest pairs first, a pair
     whose group could not stand is held."""
+    strong = lambda r: STRENGTH[r["evidence"].split(";")[0]]  # noqa: E731
     for r in rows:
         v = verdicts.get((r["a"], r["b"]))
         r["judge"] = r["verdict"] = r["confidence"] = None
-        if v is None or v["signature"] != r["signature"] or r["decision"] != "hold":
-            continue
-        r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
-        if (v["verdict"], v["confidence"]) == ("same", "high"):
-            r.update(decision="group", hold_reason=None, evidence=r["evidence"] + "; model-confirmed")
-    strength = lambda r: (STRENGTH[r["evidence"].split(";")[0]], "model" in r["evidence"], -r["title_sim"], r["a"], r["b"])  # noqa: E731
+        if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold":
+            r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
+            if (v["verdict"], v["confidence"]) == ("same", "high"):
+                r.update(decision="group", hold_reason=None, evidence=r["evidence"] + "; model-confirmed")
+        if r["decision"] == "hold" and strong(r) >= WEAK and r["verdict"] != "different":
+            r["decision"] = "candidate"
+    # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing
+    confirmed = collections.defaultdict(list)
+    for r in rows:
+        if "model" in r["evidence"]:
+            for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
+                confirmed[(x, tg.registry(y))].append(r)
+    for rs in confirmed.values():
+        best = min(map(strong, rs))
+        if len(rs) > 1 and sum(strong(r) == best for r in rs) > 1:
+            for r in rs:
+                r.update(decision="hold" if strong(r) < WEAK else "candidate", hold_reason="two confirmed")
+    order = lambda r: (strong(r), "model" in r["evidence"], -r["title_sim"], r["a"], r["b"])  # noqa: E731
     group = [(a, b) for a, b, d in settled if d == "group"] + [
-        (r["a"], r["b"]) for r in sorted((r for r in rows if r["decision"] == "group"), key=strength)]
+        (r["a"], r["b"]) for r in sorted((r for r in rows if r["decision"] == "group"), key=order)]
     held = [(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold"]
     refused = tg.settle(group, held)
     for r in rows:
         if (r["a"], r["b"]) in refused:
             r.update(decision="hold", hold_reason="group: " + refused[(r["a"], r["b"])])
     return rows
+
+
+def to_review(rows, settled=(), weakest="similar title"):
+    """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
+    groups, as they stand, are different and may join. weakest: leave out evidence weaker than this."""
+    g = tg.Groups([(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold" and r["verdict"]])
+    joined = [(a, b) for a, b, d in settled if d == "group"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "group"]
+    for x in sorted({x for p in joined for x in p} | {x for r in rows for x in (r["a"], r["b"])}):
+        g.add(x, {x})
+    for a, b in joined:
+        g.join(a, b)
+    out = [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
+           and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
+           and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
+    return sorted(out, key=lambda r: (STRENGTH[r["evidence"]], -r["title_sim"], r["a"], r["b"]))

@@ -90,7 +90,9 @@ def harvest(studies, **kw):
 
 
 # --- harvester -------------------------------------------------------------------------------------------------------
-def test_one_row_per_study_of_people():
+def test_one_row_per_study_of_people(monkeypatch):
+    assert [r["registration_number"] for r in harvest([TRIAL, SURVEY])] == ["IS099001"]   # a title alone doesn't count yet
+    monkeypatch.setattr(h, "TITLE_RULE", True)
     got = harvest([TRIAL, SURVEY, study(ID_RENIS=99002, SITUACION_REGISTRO="PENDIENTE REVISADO")])
     assert [r["registration_number"] for r in got] == ["IS099001", "IS000007"]
     assert set(got[0]) == {"registration_number", "raw_format", "raw", "registry_last_updated", "registry_version", "rights"}
@@ -123,7 +125,7 @@ def test_a_protocol_number_is_not_cut_as_a_phone():
     ({"PROPOSITO_OBSERVACIONAL": "Formación RRHH"}, "out: staff training"),
     ({"TITULO_COMPLETO_ENSAYO": "Precios", "REGISTRO_SECUNDARIO": "NCT 09999998"}, "in: cites ClinicalTrials.gov"),
     ({"TITULO_COMPLETO_ENSAYO": "Parche", "TIPO_ESTUDIO": "Experimental", "FASE_INVESTIGACION_EXP": "Fase 2"}, "in: has a phase"),
-    ({"TITULO_COMPLETO_ENSAYO": "MORTALIDAD POR CÁNCER"}, "in: title names people"),
+    ({"TITULO_COMPLETO_ENSAYO": "MORTALIDAD POR CÁNCER"}, "out: only the title names people"),
     ({"TIPO_REGISTRO": "Disposición ANMAT", "TITULO_COMPLETO_ENSAYO": "X"}, "in: ANMAT trial"),
     ({"SITUACION_REGISTRO": "EN REVISION"}, "out: EN REVISION")])
 def test_scope(change, why):

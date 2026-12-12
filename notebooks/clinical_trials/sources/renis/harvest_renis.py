@@ -11,8 +11,8 @@ can't be read: it never returns part of a file.
 What becomes a row (`scope()`): RENIS lists all health research, also laboratory work, mosquito surveys and drug-price
 studies. A row is a study the ministry has admitted ("HABILITADO"; the others await its review) that is
 - a pharmacology trial regulated by ANMAT, the medicines agency, or
-- an experimental study with a trial phase, or one citing a ClinicalTrials.gov number, or
-- a study whose title names people (patients, children, deaths, breastfeeding ...),
+- an experimental study with a trial phase, or one citing a ClinicalTrials.gov number
+  (a study whose title alone names people waits for TITLE_RULE),
 and neither basic science, staff training, a review or costing, nor about animals or cells. `SCOPE` counts every row by its reason.
 
 What is stored (`clean()`): only the columns in KEEP. The file names each study's contact person with an email
@@ -55,7 +55,9 @@ PHONE = re.compile(r"\b(?:tel(?:[eé]fono)?s?|cel(?:ular)?|fax|whatsapp)\b\.?\s*
                    r"|\+\d{1,3}[\s.-]?\(?\d[\d\s().-]{6,}\d", re.I)
 NCT = re.compile(r"NCT\s*\d{8}", re.I)
 
-# Words in a title (lower case, no accents) that say the study is of people.
+# Words in a title (lower case, no accents) that say the study is of people. These studies stay out (about 1,090): of 60
+# read by hand about 5 were health-services research, and the rule must be right on 98% of a sample first (#3265).
+TITLE_RULE = False
 PEOPLE = re.compile(
     r"\b(?:pacientes?|personas?|personal de (?:la )?salud|nin[oae]s?|ninez|infancias?|adolescen\w+|adult[oae]s?|"
     r"mujer(?:es)?|varon(?:es)?|hombres?|embaraz\w+|gestantes?|puerper\w+|madres|padres|neonat\w+|recien nacid\w+|"
@@ -105,7 +107,9 @@ def scope(row):
         return "in: cites ClinicalTrials.gov"
     if NOT_A_STUDY.search(title):
         return "out: review, costing or software"
-    return "in: title names people" if PEOPLE.search(title) else "out: title names no people"
+    if PEOPLE.search(title):
+        return "in: title names people" if TITLE_RULE else "out: only the title names people"
+    return "out: title names no people"
 
 
 # The portal sends its own certificate without the one that links it to a trusted root, so Python can't verify it. This is

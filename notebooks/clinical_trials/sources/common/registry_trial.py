@@ -379,6 +379,17 @@ def registry_number(value, typ=None):
     return next(iter(got.items())) if got else (None, None)
 
 
+FRENCH_FILE = re.compile(r"^\d{4}-A\d{5}-\d{2}$")
+
+
+def pair_number(value, typ=None):
+    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's: ECLAIRE files
+    studies under it. Only for pairing: a record that prints one is not thereby in ECLAIRE."""
+    key, number = registry_number(value, typ)
+    v = re.sub(r"[\s;,.]+$", "", (value or "").strip()).upper()
+    return ("eclaire", v) if key is None and not GRANT_TYPE.search(typ or "") and FRENCH_FILE.match(v) else (key, number)
+
+
 def slots(f):
     """Silver's typed facts (silver.SLOTS_SCHEMA); record_index: the item's place in the rendered list, or None."""
     sponsors = _sponsors(f)
@@ -420,7 +431,7 @@ def side(f):
     """What the pair rule and judge read of one registration (sources/registry_pairs)."""
     nums = {}
     for v, ty in _secondary(f):
-        k, n = registry_number(v, ty)
+        k, n = pair_number(v, ty)
         if k and n not in nums.setdefault(k, []):
             nums[k].append(n)
     sponsors = _sponsors(f)
