@@ -121,3 +121,36 @@ def test_since_auto(spark, want):
 def test_nih_institutes():
     sql = ctm.nih_institutes_sql()
     assert "('EY', 4320337350)" in sql and "'RG'" not in sql and "'SC'" not in sql
+
+
+def test_author_methods():
+    every = "'linked_paper', 'name_institution', 'works_orcid', 'works_name_institution', 'works_name_no_institution'"
+    assert ctm.author_methods("sponsors,authorships") == every
+    assert ctm.author_methods("sponsors") == every   # authorships off serves nothing; the decisions still weigh every route
+    assert ctm.author_methods("authorships:linked_paper+name_institution") == "'linked_paper', 'name_institution'"
+    with pytest.raises(AssertionError):
+        ctm.author_methods("authorships:vector")
+
+
+def test_works_cascade_is_what_match_authors_renders():
+    import gen_works_cascade as g
+    sql = g.render(g.source_statement())
+    assert (HERE / "sql" / "works_cascade.sql").read_text(encoding="utf-8") == sql, "re-run gen_works_cascade.py"
+    stand_ins = {"__P__works_batch", "__P__works_topics", "__P__works_sources"}
+    assert g.relations(sql) <= g.ALLOWED | stand_ins   # no works table is joined on a trial's synthetic seat id
+    assert g.relations("SELECT * FROM `a`.`b`.`c` JOIN tmp_view v ON true") == {"`a`.`b`.`c`", "tmp_view"}
+    # authors_decide.sql recomputes this signal (works_name_institution): change both together
+    assert re.search(r"arrays_overlap\(candidate_institution_ids, institution_ids\)\)? as has_inst", sql)
+    assert "c.institution_ids as candidate_institution_ids" in sql and "FROM openalex.authors.authors_for_matching" in sql
+    for t in ("__P__works_batch", "__P__works_topics", "__P__works_sources", "__P__works_pending"):
+        assert t in sql
+
+
+def test_yaml_switches_fill_every_pin():
+    for job in ("clinical_trials_matching", "nightly_clinical_trials"):
+        text = (HERE.parents[2] / "jobs" / f"{job}.yaml").read_text(encoding="utf-8")
+        found = set(re.findall(r'"([^"\n]*\bauthorships\b[^"\n]*)"', text))
+        assert found, job
+        for types_on in found:
+            pins = ctm.pins(ctm.check_params(dict(P, types_on=types_on)))
+            assert "works_name_no_institution" not in pins["AUTHOR_METHODS"], job   # below its bar (PREREG_bars.md)

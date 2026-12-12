@@ -81,13 +81,13 @@ resources:
             notebook_path: notebooks/clinical_trials/matching/RunSql
             source: GIT
             base_parameters: &matching
-              sql: inputs.sql,institutions.sql,awards.sql,authors.sql
+              sql: inputs.sql,institutions.sql,awards.sql,authors.sql,authors_works.sql,works_cascade.sql,authors_decide.sql
               prefix: openalex.clinical_trials.matching_
               out: openalex.clinical_trials.trial_
               source: openalex.clinical_trials.registrations
               run_date: "{{job.start_time.iso_date}}"
               max_change: "0.05"
-              types_on: "sponsors,sites:facility_city_country,affiliations,authorships,awards,funders,trial_matcher:facility_city_country+affiliation"
+              types_on: "sponsors,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_name_institution,awards,funders,trial_matcher:facility_city_country+affiliation"
               since_date: auto
           environment_key: stdlib
         - task_key: publish_matches

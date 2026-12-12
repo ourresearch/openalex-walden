@@ -7,8 +7,7 @@
 --                     whose name agrees (same-person rule 2), and no other official of the trial shares its key
 --   name_institution  exactly one profile with the official's family key and full first name and an affiliation at
 --                     the official's institution (or under it) in the window: 3 years before the start to 5 after
--- Two routes naming different authors: held (route_conflict). One author named for two officials of a trial printed
--- differently ("John A Smith", "John B Smith"): held; the same name printed twice (PI and chair) is one person.
+-- authors_decide.sql settles conflicts between routes and authors shared by two officials.
 --
 -- People: a printed name cleaned of degrees and titles. ClinicalTrials.gov prints "First M Last, MD, PhD" (dots, stray
 -- commas: "Glenn Jaffe,, MD"); a few print "Last, First" (read so only when the part before the comma is one word, or
@@ -22,11 +21,12 @@ WITH orgs AS (   -- an official printed as the sponsor or a collaborator (an org
   WHERE role <> 'site' AND coalesce(class, '') <> 'INDIV' AND raw_name IS NOT NULL
 ),
 o AS (
-  SELECT s.*, coalesce(r.start_year, r.registration_year) AS y0, og.nm IS NOT NULL AS is_org,
+  SELECT s.*, coalesce(r.start_year, r.registration_year) AS y0, og.nm IS NOT NULL OR co.nm IS NOT NULL AS is_org,
     transform(split(regexp_replace(regexp_replace(coalesce(s.raw_author_name, ''), '(?i)^((dr|prof|professor|mr|mrs|ms|mx|sir|dame)[.]? +)+', ''), '[.]', ''), ','), x -> trim(x)) AS parts
   FROM __P__official_slots s JOIN __P__regs r USING (registry, registration_number)
   LEFT JOIN orgs og ON og.registry = s.registry AND og.registration_number = s.registration_number
     AND og.nm = lower(trim(s.raw_author_name))
+  LEFT JOIN __P__company_names co ON co.nm = regexp_replace(lower(s.raw_author_name), '[^\\p{L}0-9]+', '')
 ),
 d AS (  -- a part after the first comma made only of degrees, honours or credentials (MD, PhD, MPH, FRCPC, RN...)
   SELECT o.*, filter(slice(parts, 2, greatest(size(parts) - 1, 1)), x -> x <> '' AND size(filter(split(x, '[ /&]+'), t -> t <> ''
@@ -125,29 +125,3 @@ r_inst AS (
 )
 SELECT * FROM r_paper UNION ALL SELECT * FROM r_inst
 ;
--- One decision per official slot, with a named status
-CREATE OR REPLACE TABLE __P__official_decisions CLUSTER BY (registration_number) AS
-WITH r AS (
-  SELECT registry, registration_number, position, array_sort(collect_set(method)) AS methods,
-    array_sort(collect_set(author_id)) AS authors, to_json(collect_list(named_struct('method', method, 'author_id', author_id,
-      'evidence', evidence))) AS evidence
-  FROM __P__routes GROUP BY 1, 2, 3
-),
-b AS (
-  SELECT p.registry, p.registration_number, p.position, p.raw_author_name, p.not_a_person, p.given_key, p.fam_keys,
-    trim(p.printed_name) AS person_key, r.methods, r.authors, r.evidence,
-    CASE WHEN size(r.authors) = 1 THEN r.authors[0] END AS bound
-  FROM __P__people p LEFT JOIN r USING (registry, registration_number, position)
-),
-x AS (SELECT b.*, size(collect_set(person_key) OVER (PARTITION BY registry, registration_number, bound)) AS bound_people FROM b)
-SELECT registry, registration_number, position, raw_author_name,
-  CASE WHEN bound IS NOT NULL AND bound_people = 1 THEN bound END AS author_id, methods, evidence,
-  CASE WHEN not_a_person THEN 'not_a_person'
-       WHEN size(fam_keys) = 0 OR given_key IS NULL THEN 'no_name_key'
-       WHEN size(authors) > 1 THEN 'route_conflict'
-       WHEN bound IS NOT NULL AND bound_people > 1 THEN 'guard_shared_author'
-       WHEN bound IS NOT NULL THEN 'matched'
-       ELSE 'no_match' END AS status
-FROM x
-;
-SELECT status, array_join(methods, '+') AS methods, count(*) AS n FROM __P__official_decisions GROUP BY 1, 2 ORDER BY 3 DESC

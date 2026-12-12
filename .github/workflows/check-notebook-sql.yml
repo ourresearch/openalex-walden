@@ -48,6 +48,8 @@ jobs:
         run: python3 scripts/check_notebook_sql_dollar.py notebooks
       - name: Awards notebook is what sources.csv and sources/*.sql render
         run: python3 scripts/gen_awards_sql.py --check
+      - name: Clinical trial investigators run MatchAuthors' own decision statement (oxjob #3260; after a MatchAuthors change, re-run the script)
+        run: python3 notebooks/clinical_trials/matching/gen_works_cascade.py --check
       - name: openalex_works is written only by Publish_Works, after Guardrails accepts the candidate (oxjob #2004, #2052)
         run: |
           python3 scripts/check_works_enriched_publish.py --self-test

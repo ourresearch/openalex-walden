@@ -36,6 +36,9 @@ TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders"
 # "authorships:linked_paper" (a route among the official's routes). The rest of the type serves nothing.
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
 TM_FORMS = ("name", "facility_city_country", "facility_city", "facility", "affiliation")   # the forms institutions.sql asks
+# Officials' routes to authors: authors.sql's two, then the works author matcher's binds (works_cascade.sql): by ORCID, by
+# name with a shared institution, by name without one.
+AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution", "works_name_no_institution")
 
 
 def tokens(types_on):
@@ -49,12 +52,22 @@ def tokens(types_on):
     return out
 
 
+def method_list(types_on, kind, known, off):
+    """The methods types_on gives a type, as an SQL list: the type alone = every known method, the type absent = off."""
+    methods = dict(tokens(types_on)).get(kind)
+    methods = off if methods is None else methods or known
+    assert set(methods) <= {*known, *off}, f"types_on: {kind} {methods} (known: {known})"
+    return ", ".join(f"'{m}'" for m in methods)
+
+
 def trial_matcher_forms(types_on):
-    """The forms whose trial matcher answers a slot may take, as an SQL list: 'trial_matcher' alone = every form,
-    'trial_matcher:a+b' = those, off = none ('' matches no form)."""
-    forms = [f for t, methods in tokens(types_on) if t == "trial_matcher" for f in (methods or TM_FORMS)]
-    assert set(forms) <= set(TM_FORMS), f"types_on: trial_matcher forms {forms} (known: {TM_FORMS})"
-    return ", ".join(f"'{f}'" for f in forms) or "''"
+    """The forms whose trial matcher answers a slot may take (off: '' matches no form)."""
+    return method_list(types_on, "trial_matcher", TM_FORMS, ("",))
+
+
+def author_methods(types_on):
+    """The routes official decisions weigh (off: every one, since publish.sql then serves no author anyway)."""
+    return method_list(types_on, "authorships", AUTHOR_METHODS, AUTHOR_METHODS)
 
 
 def switches(types_on):
@@ -70,6 +83,8 @@ def switches(types_on):
             assert t in METHOD_FILTERS, f"types_on: {t} takes no methods"
             out[t] = METHOD_FILTERS[t].format(", ".join(f"'{m}'" for m in methods))
     return out
+
+
 NF = "openalex.awards.award_investigator_"   # the awards job's name functions and profile name keys, shared on purpose
 
 
@@ -90,6 +105,7 @@ def check_params(p):
     assert 0 < float(p["max_change"]) <= 1, p["max_change"]
     switches(p["types_on"])
     trial_matcher_forms(p["types_on"])
+    author_methods(p["types_on"])
     assert p["since_date"] in ("", "auto") or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
     return p
 
@@ -245,6 +261,7 @@ NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|p
 
 
 SITE_MAX_KM = 50   # institutions.sql: a site's match must lie within this distance of the site (tuned on the dev half)
+COMPANY_MIN_TRIALS = 10   # inputs.sql: an industry sponsor of this many trials is a company, not a person
 
 
 def nih_institutes_sql(path=HERE / "nih_institute_funders.csv"):
@@ -289,12 +306,13 @@ def pins(p, fields=None):
            "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
     out.update({f"ON_{t.upper()}": v for t, v in switches(p["types_on"]).items()})
     out["TM_FORMS"] = trial_matcher_forms(p["types_on"])
+    out["AUTHOR_METHODS"] = author_methods(p["types_on"])
     out.update(contract_pins(fields))
     out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
                 "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
-                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_MAX_KM": SITE_MAX_KM, "TYPES_ON": types_on_key(p["types_on"])})
+                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_MAX_KM": SITE_MAX_KM, "COMPANY_MIN_TRIALS": COMPANY_MIN_TRIALS, "TYPES_ON": types_on_key(p["types_on"])})
     return out
 
 

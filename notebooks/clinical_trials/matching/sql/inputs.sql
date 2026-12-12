@@ -41,10 +41,23 @@ SELECT registry, registration_number, 'site', l.position, nullif(trim(l.raw_inst
   CAST(l.lat AS DOUBLE), CAST(l.lon AS DOUBLE)
 FROM r LATERAL VIEW explode(sites) t AS l
 ;
--- Officials (overallOfficials): position = the index silver gives; the affiliation as printed.
+-- Companies: industry sponsors of __COMPANY_MIN_TRIALS__+ trials, by letters and digits, so authors.sql knows an official
+-- printed as one ("Bristol Myers Squibb", 64 trials) is not a person. Read from every registration, since a nightly run
+-- holds only changed ones. People are industry sponsors too, on at most 5 trials each (11 Dec 2026; companies 16+).
+CREATE OR REPLACE TABLE __P__company_names AS
+SELECT regexp_replace(lower(o.nm), '[^\\p{L}0-9]+', '') AS nm
+FROM (SELECT registry, registration_number,
+        explode(concat(array(named_struct('nm', lead_sponsor.raw_institution_name, 'class', lead_sponsor.class)),
+          transform(coalesce(collaborators, array()), c -> named_struct('nm', c.raw_institution_name, 'class', c.class)))) AS o
+      FROM __SRC__)
+WHERE o.class = 'INDUSTRY' AND o.nm IS NOT NULL
+GROUP BY 1 HAVING count(DISTINCT struct(registry, registration_number)) >= __COMPANY_MIN_TRIALS__
+;
+-- Officials (overallOfficials): position = the index silver gives; the affiliation as printed, the ORCID as silver
+-- normalises it (ISRCTN).
 CREATE OR REPLACE TABLE __P__official_slots CLUSTER BY (registration_number) AS
 SELECT s.registry, s.registration_number, o.position, nullif(trim(o.raw_author_name), '') AS raw_author_name, o.role,
-  nullif(trim(o.affiliation), '') AS affiliation
+  nullif(trim(o.affiliation), '') AS affiliation, nullif(trim(o.raw_orcid), '') AS raw_orcid
 FROM __P__src s
 LATERAL VIEW explode(s.officials) t AS o
 ;

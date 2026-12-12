@@ -39,9 +39,12 @@ resources:
         # match types served (PREREG_bars.md, oxjob #3260); a type left out keeps its statuses and serves null objects.
         # trial_matcher:facility_city_country+affiliation: the affiliation matcher's student-decided answers to strings it had
         # never seen, for sites asked as "facility, city, country" (96.0%) and investigator affiliations (97.5%); sponsor
-        # names (91.9%) stay off
+        # names (91.9%) stay off. authorships: officials by the trial's own papers (linked_paper) and by name at the matched
+        # institution (name_institution), then the works author matcher run on the trial (works_cascade.sql) where its pick
+        # shares an institution with the official (works_name_institution, 96.8%, 99.5% and 97.0% on three draws); without one it
+        # failed its bar, and works_orcid waits for a registry that prints ORCIDs
         - name: types_on
-          default: "sponsors,sites:facility_city_country,affiliations,authorships,awards,funders,trial_matcher:facility_city_country+affiliation"
+          default: "sponsors,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_name_institution,awards,funders,trial_matcher:facility_city_country+affiliation"
         # empty: a full run; auto: see above; a date: registrations whose inputs changed, or updated on or after it
         - name: since_date
           default: ""
@@ -50,7 +53,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/matching/RunSql
             base_parameters:
-              sql: inputs.sql,institutions.sql,awards.sql,authors.sql
+              sql: inputs.sql,institutions.sql,awards.sql,authors.sql,authors_works.sql,works_cascade.sql,authors_decide.sql
             source: GIT
           environment_key: Default
         - task_key: publish
