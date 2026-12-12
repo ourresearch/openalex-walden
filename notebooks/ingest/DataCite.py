@@ -358,6 +358,65 @@ def _not_heritage_client(client_col):
     return ~F.coalesce(F.lower(client_col).isin(*sorted(HERITAGE_DATACITE_CLIENTS)), F.lit(False))
 
 
+# oxjob #3342 (Dec 2026): two DataCite clients the #1647 heritage removal left in as 'no clean split' do split, by
+# fields every record carries (heritage material leaves where the holder already splits it: Jason + Kyle, 6 Nov 2026).
+# Their archive part is not ingested; their scholarship and their digitized old print stay.
+# - cul.columbia (10.7916), landing page on Columbia's Digital Library Collections (dlc.library.columbia.edu or its
+#   staging host): a record that is a PART of an item (title 'page 4', 'Image 174', 'Leaf 1 verso', 'Side B', a bare
+#   number ...) leaves, and so does every record of the archive projects lcaaj, carnegie and biggert. Whole items
+#   behind /resolve/ URLs stay (no field names their project, and they include digitized printed books), as do the
+#   /durst/ and /catalog/ projects (digitized old print: 6 Nov 2026, Q2) and the University Seminars' papers.
+#   Academic Commons, the journals host and every other host stay.
+# - usc.dl (10.25549): the DOI's collection code names the USC Digital Library collection. Only collections listed in
+#   USC_DL_ARCHIVE_CODES are dropped (none yet); theses (usctheses), InscriptiFact and any collection not listed are ingested.
+# Records already in datacite_works leave through openalex.works.location_denylist (endpoint oxjob3342_columbia_dlc),
+# the same rules record for record. Revert: revert this commit (or empty COLUMBIA_DLC_HOSTS and
+# USC_DL_ARCHIVE_CODES), then backfill the gap for the two clients; oxjobs #3342 work/REVERT.md.
+COLUMBIA_DLC_HOSTS = ("dlc.library.columbia.edu", "dlc-staging.library.columbia.edu")
+COLUMBIA_DLC_KEEP_PROJECTS = ("durst", "catalog")
+COLUMBIA_DLC_ARCHIVE_PROJECTS = ("lcaaj", "carnegie", "biggert")
+COLUMBIA_DLC_PART_RE = (
+    r"(?i)^(.*[ ,;:.\]\[(-])?(page|pages|p\.|image|images|leaf|leaves|folio|ff?\.|side|reel|part|frame|copy|plate|sheet|disc|tape|track|item|box|folder|q\.)(\s*[0-9][0-9ivxlc]*|\s+[0-9ivxlc]+)[a-z]?(\s*(recto|verso|r|v))?\s*$"
+    r"|^(preservation image|transcript|video|audio|side [ab]|recto|verso|cover|back cover|front cover|spine|[0-9]+[a-z]?|[0-9]+f)$"
+)
+# The seminar papers, and a whole volume of a digitized old book ('Quốc triều đăng khoa lục. Q.04').
+COLUMBIA_DLC_KEEP_TITLE_RE = r"(?i)^\s*(speaker.?s paper|seminar conclusion paper)\b.*seminar [0-9]+|^\s*\S.{3,}\.\s*q\.\s*[0-9]+\s*$"
+# Records of works that stay although the rules above would drop them (oxjob #3342): 3 letters whose works are cited or
+# have another location, 16 held on desk (openalex.works.oxjob3342_desk_holds: research manuscripts and reports in the
+# Carnegie-Myrdal files, volumes of old books, two whole recordings).
+COLUMBIA_DLC_KEEP_DOIS = (
+    "10.7916/d8-h62t-6r93", "10.7916/d8-1her-zx05", "10.7916/d8-r1bt-j504",
+    "10.7916/d8-fqcw-n951", "10.7916/d8-nvs4-2733", "10.7916/d8-3852-1w29", "10.7916/d8-yjqj-ef92",
+    "10.7916/d8-f1qb-v433", "10.7916/d8-5r9c-9q21", "10.7916/d8-k5j9-dw50", "10.7916/d8-s9j0-3j37",
+    "10.7916/7hcv-6d52", "10.7916/3gcx-e545",
+    "10.7916/d8-afbf-f686", "10.7916/d8-j0p3-ef04", "10.7916/d8-xs0n-gt44", "10.7916/d8-34tv-9d51",
+    "10.7916/d8-jhv7-t929", "10.7916/d8-vdk0-rq37",
+)
+# USC side not live yet: its archive collections failed their sample bar on 12 Dec 2026 (4 of 200 scholarly: research
+# photographs and an essay inside archive collections), so the list stays empty until a fresh bar passes (oxjobs #3342;
+# candidate list in work/out/usc_archive_codes.tsv there).
+USC_DL_ARCHIVE_CODES = frozenset()
+
+
+def _not_split_heritage(client_col, doi_col, url_col, title_col):
+    """True unless the record is on the archive side of cul.columbia's or usc.dl's own split (oxjob #3342)."""
+    client = F.lower(client_col)
+    host = F.lower(F.regexp_extract(url_col, r"^https?://([^/:?]+)", 1))
+    project = F.lower(F.regexp_extract(url_col, r"^https?://[^/]+/([^/?]+)", 1))
+    title = F.trim(title_col)
+    code = F.regexp_extract(F.lower(doi_col), r"^10\.25549/([a-z]+)", 1)
+    columbia_dlc = (
+        (client == "cul.columbia")
+        & host.isin(*COLUMBIA_DLC_HOSTS)
+        & ~project.isin(*COLUMBIA_DLC_KEEP_PROJECTS)
+        & ~F.lower(doi_col).isin(*COLUMBIA_DLC_KEEP_DOIS)
+        & ~F.coalesce(title.rlike(COLUMBIA_DLC_KEEP_TITLE_RE), F.lit(False))
+        & (project.isin(*COLUMBIA_DLC_ARCHIVE_PROJECTS) | F.coalesce(title.rlike(COLUMBIA_DLC_PART_RE), F.lit(False)))
+    )
+    usc_archive = (client == "usc.dl") & code.isin(*sorted(USC_DL_ARCHIVE_CODES)) if USC_DL_ARCHIVE_CODES else F.lit(False)
+    return ~F.coalesce(columbia_dlc | usc_archive, F.lit(False))
+
+
 # oxjob #693: `container` is the journal DataCite says the record is published in, filled from relatedItems or an IsPartOf
 # relatedIdentifier. When it names the journal by ISSN, e-ISSN or ISSN-L that no IsPartOf/IsPublishedIn relatedIdentifier
 # already carries, the ISSN joins `ids` (relationship IsPublishedIn), so CreateLocationsWithSources' container-ISSN tier
@@ -443,6 +502,11 @@ def datacite_parsed():
         # Records already in datacite_works leave through CreateSuperLocations' anti-join on
         # openalex.works.oxjob1647_heritage_removed. Revert: empty the list (or revert the commit).
         .filter(_not_heritage_client(F.col("relationships.client.data.id")))
+        # oxjob #3342: the archive side of cul.columbia's and usc.dl's own split (see _not_split_heritage).
+        .filter(_not_split_heritage(
+            F.col("relationships.client.data.id"), F.col("id"), F.col("attributes.url"),
+            F.get(F.col("attributes.titles"), 0)["title"],
+        ))
         .repartition(2000)
         .withColumn("native_id", F.col("id"))
         .withColumn("native_id_namespace",
