@@ -72,6 +72,13 @@
    },
    "description": "bare registry numbers, one per registry"
   },
+  "secondary_ids": {
+   "type": "array",
+   "items": {
+    "type": "string"
+   },
+   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids; filter and search secondary_ids"
+  },
   "primary_registration": {
    "type": "object",
    "properties": {
@@ -179,12 +186,15 @@
      "type": "string"
     },
     "landing_page_url": {
+     "type": "string"
+    },
+    "doi": {
      "type": [
       "string",
       "null"
      ]
     },
-    "doi": {
+    "license": {
      "type": [
       "string",
       "null"
@@ -340,6 +350,7 @@
     "registration_number",
     "landing_page_url",
     "doi",
+    "license",
     "display_name",
     "status",
     "raw_status",
@@ -389,29 +400,38 @@
   "phases": {
    "type": "array",
    "items": {
-    "type": "object",
-    "properties": {
-     "id": {
-      "type": "string",
-      "enum": [
-       "https://openalex.org/trial-phases/early-phase-1",
-       "https://openalex.org/trial-phases/phase-1",
-       "https://openalex.org/trial-phases/phase-2",
-       "https://openalex.org/trial-phases/phase-3",
-       "https://openalex.org/trial-phases/phase-4"
-      ]
-     },
-     "display_name": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "id",
-     "display_name"
-    ],
-    "additionalProperties": false
+    "type": "integer",
+    "enum": [
+     0,
+     1,
+     2,
+     3,
+     4
+    ]
    },
-   "description": "/trial-phases"
+   "description": "numbers 0-4, ascending; 0 = Phase 0 (ClinicalTrials.gov's Early Phase 1); a combined phase lists both ([1, 2]); sub-phases (2a, 2b) count as their phase; empty = no phase (Not applicable) or not stated; filter phases:3"
+  },
+  "masking": {
+   "type": [
+    "integer",
+    "null"
+   ],
+   "enum": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    null
+   ],
+   "description": "how many of participant, care provider, investigator and outcomes assessor are masked (blinded): 0 = open label, 2 = double-blind (ClinicalTrials.gov's none, single, double, triple, quadruple); null when the registry doesn't say. The registry's own level: registries count different parties, so compare levels within one registry; across registries use is_masked"
+  },
+  "is_masked": {
+   "type": [
+    "boolean",
+    "null"
+   ],
+   "description": "true when the registry reports any blinding (a level above 0, or 'blinded' with no count, as ANZCTR, DRKS and CTRI often say); false for open label; null when not stated. The blinding filter that works across registries (v2.2, #3265)"
   },
   "status": {
    "type": [
@@ -651,11 +671,7 @@
        }
       },
       "required": [
-       "id",
-       "display_name",
-       "type",
-       "orcid",
-       "observed_orcids"
+       "display_name"
       ],
       "additionalProperties": false,
       "description": "id null until matched"
@@ -702,14 +718,7 @@
          }
         }
        },
-       "required": [
-        "id",
-        "display_name",
-        "ror",
-        "country_code",
-        "type",
-        "lineage"
-       ],
+       "required": [],
        "additionalProperties": false
       }
      },
@@ -750,7 +759,8 @@
       "description": "new /contributor-roles values: principal-investigator, study-chair, study-director, sub-investigator, scientific-contact"
      },
      "raw_author_name": {
-      "type": "string"
+      "type": "string",
+      "description": "searchable, as works' raw_author_name.search: finds a person's trials before (or without) an author match"
      },
      "raw_affiliation_strings": {
       "type": "array",
@@ -759,7 +769,8 @@
         "string",
         "null"
        ]
-      }
+      },
+      "description": "searchable, as works' raw_affiliation_strings.search"
      },
      "raw_orcid": {
       "type": [
@@ -787,8 +798,7 @@
         }
        },
        "required": [
-        "raw_affiliation_string",
-        "institution_ids"
+        "raw_affiliation_string"
        ],
        "additionalProperties": false
       }
@@ -796,93 +806,16 @@
     },
     "required": [
      "author",
-     "institutions",
-     "countries",
      "contributor_roles",
      "raw_author_name",
      "raw_affiliation_strings",
-     "raw_orcid",
-     "affiliations"
+     "raw_orcid"
     ],
     "additionalProperties": false
    },
    "description": "each entry has a work authorship's shape; filters match within one entry (nested)"
   },
-  "lead_sponsor": {
-   "type": [
-    "object",
-    "null"
-   ],
-   "properties": {
-    "institution": {
-     "type": [
-      "object",
-      "null"
-     ],
-     "properties": {
-      "id": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "display_name": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "ror": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "country_code": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "type": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "lineage": {
-       "type": "array",
-       "items": {
-        "type": [
-         "string",
-         "null"
-        ]
-       }
-      }
-     },
-     "required": [
-      "id",
-      "display_name",
-      "ror",
-      "country_code",
-      "type",
-      "lineage"
-     ],
-     "additionalProperties": false,
-     "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
-    },
-    "raw_institution_name": {
-     "type": "string"
-    }
-   },
-   "required": [
-    "institution",
-    "raw_institution_name"
-   ],
-   "additionalProperties": false,
-   "description": "null when the registry withholds it"
-  },
-  "collaborators": {
+  "sponsors": {
    "type": "array",
    "items": {
     "type": "object",
@@ -934,25 +867,33 @@
        }
       },
       "required": [
-       "id",
        "display_name",
-       "ror",
        "country_code",
-       "type",
-       "lineage"
+       "type"
       ],
-      "additionalProperties": false
+      "additionalProperties": false,
+      "description": "id null until matched; type from ClinicalTrials.gov's class; null for a person (class INDIV)"
      },
      "raw_institution_name": {
-      "type": "string"
+      "type": "string",
+      "description": "searchable: finds an institution's trials before (or without) a match"
+     },
+     "is_lead": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "true for the lead sponsor the registry names (ClinicalTrials.gov's leadSponsor; a sole ISRCTN sponsor); null when the registry lists sponsors without saying which leads; never by position"
      }
     },
     "required": [
      "institution",
-     "raw_institution_name"
+     "raw_institution_name",
+     "is_lead"
     ],
     "additionalProperties": false
-   }
+   },
+   "description": "the lead sponsor first, then the collaborators, as the registry lists them; filter sponsors.institution.id, and lead_sponsor.* for the lead alone"
   },
   "sites_count": {
    "type": "integer"
@@ -1006,12 +947,9 @@
        }
       },
       "required": [
-       "id",
        "display_name",
-       "ror",
        "country_code",
-       "type",
-       "lineage"
+       "type"
       ],
       "additionalProperties": false
      },
@@ -1019,7 +957,8 @@
       "type": [
        "string",
        "null"
-      ]
+      ],
+      "description": "searchable"
      },
      "city": {
       "type": [
@@ -1081,30 +1020,9 @@
         "null"
        ]
       }
-     },
-     "roles": {
-      "type": "array",
-      "items": {
-       "type": "string",
-       "enum": [
-        "lead-sponsor",
-        "collaborator",
-        "investigator",
-        "site"
-       ]
-      },
-      "description": "lead-sponsor, collaborator, site, investigator"
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "ror",
-     "country_code",
-     "type",
-     "lineage",
-     "roles"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "every matched institution once, any role"
@@ -1128,6 +1046,50 @@
     "type": "string"
    },
    "description": "conditions.search"
+  },
+  "conditions_mesh": {
+   "type": "array",
+   "items": {
+    "type": "object",
+    "properties": {
+     "descriptor_ui": {
+      "type": "string"
+     },
+     "descriptor_name": {
+      "type": "string"
+     },
+     "qualifier_ui": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "qualifier_name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "always null"
+     },
+     "is_major_topic": {
+      "type": [
+       "boolean",
+       "null"
+      ],
+      "description": "always null"
+     }
+    },
+    "required": [
+     "descriptor_ui",
+     "descriptor_name",
+     "qualifier_ui",
+     "qualifier_name",
+     "is_major_topic"
+    ],
+    "additionalProperties": false
+   },
+   "description": "the condition terms alone (ClinicalTrials.gov's condition browse module), so trials can be grouped by disease; mesh holds conditions and interventions"
   },
   "interventions": {
    "type": "array",
@@ -1203,22 +1165,6 @@
        "null"
       ]
      },
-     "type": {
-      "type": [
-       "string",
-       "null"
-      ],
-      "enum": [
-       "experimental",
-       "active-comparator",
-       "placebo-comparator",
-       "sham-comparator",
-       "no-intervention",
-       "other",
-       null
-      ],
-      "description": "plain string: experimental, active-comparator, placebo-comparator, sham-comparator, no-intervention, other"
-     },
      "intervention_names": {
       "type": "array",
       "items": {
@@ -1231,7 +1177,6 @@
     },
     "required": [
      "label",
-     "type",
      "intervention_names"
     ],
     "additionalProperties": false
@@ -1340,7 +1285,7 @@
       "boolean",
       "null"
      ],
-     "description": "under 18 can join; null when a stated age bound doesn't parse"
+     "description": "under 18 can join; null when a stated age bound doesn't parse. Booleans, not named groups: the EU register and ISRCTN state ages only as groups"
     },
     "accepts_adults": {
      "type": [
@@ -1439,10 +1384,7 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     },
     "field": {
@@ -1461,10 +1403,7 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     },
     "domain": {
@@ -1483,21 +1422,11 @@
        ]
       }
      },
-     "required": [
-      "id",
-      "display_name"
-     ],
+     "required": [],
      "additionalProperties": false
     }
    },
-   "required": [
-    "id",
-    "display_name",
-    "score",
-    "subfield",
-    "field",
-    "domain"
-   ],
+   "required": [],
    "additionalProperties": false
   },
   "topics": {
@@ -1530,10 +1459,7 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      },
      "field": {
@@ -1552,10 +1478,7 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      },
      "domain": {
@@ -1574,21 +1497,11 @@
         ]
        }
       },
-      "required": [
-       "id",
-       "display_name"
-      ],
+      "required": [],
       "additionalProperties": false
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score",
-     "subfield",
-     "field",
-     "domain"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -1616,11 +1529,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -1780,12 +1689,15 @@
       "type": "string"
      },
      "landing_page_url": {
+      "type": "string"
+     },
+     "doi": {
       "type": [
        "string",
        "null"
       ]
      },
-     "doi": {
+     "license": {
       "type": [
        "string",
        "null"
@@ -1941,6 +1853,7 @@
      "registration_number",
      "landing_page_url",
      "doi",
+     "license",
      "display_name",
      "status",
      "raw_status",
@@ -1988,11 +1901,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "score"
-    ],
+    "required": [],
     "additionalProperties": false
    }
   },
@@ -2026,13 +1935,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "funder_award_id",
-     "funder_id",
-     "funder_display_name"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "{id, display_name, funder_award_id, funder_id, funder_display_name}"
@@ -2055,11 +1958,7 @@
       ]
      }
     },
-    "required": [
-     "id",
-     "display_name",
-     "ror"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "only from explicit funding statements and matched awards"
@@ -2077,15 +1976,6 @@
    "type": "integer"
   },
   "protocol_works": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
-  },
-  "registration_works_count": {
-   "type": "integer"
-  },
-  "registration_works": {
    "type": "array",
    "items": {
     "type": "string"
@@ -2116,14 +2006,40 @@
       "type": "integer"
      }
     },
-    "required": [
-     "year",
-     "results_works_count",
-     "cited_by_count"
-    ],
+    "required": [],
     "additionalProperties": false
    },
    "description": "by year of the linked work"
+  },
+  "has_content": {
+   "type": "object",
+   "properties": {
+    "markdown": {
+     "type": "boolean",
+     "description": "filter has_content.markdown:true"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "the registry record's full text, kept as a separate document under its registration's licence (SCHEMA § 7)"
+  },
+  "content_urls": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "properties": {
+    "markdown": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "description": "https://content.openalex.org/clinical-trials/{R id}.md: the primary registration's full record as Markdown, its licence that registration's `license`"
+    }
+   },
+   "required": [],
+   "additionalProperties": false,
+   "description": "null until the document exists"
   },
   "updated_date": {
    "type": "string",
@@ -2145,9 +2061,12 @@
   "registration_year",
   "registration_date",
   "ids",
+  "secondary_ids",
   "primary_registration",
   "study_designs",
   "phases",
+  "masking",
+  "is_masked",
   "status",
   "last_known_status",
   "status_verified_date",
@@ -2170,15 +2089,13 @@
   "enrollment_is_estimated",
   "investigators_count",
   "investigators",
-  "lead_sponsor",
-  "collaborators",
+  "sponsors",
   "sites_count",
   "sites",
-  "institutions",
   "countries",
   "countries_distinct_count",
-  "institutions_distinct_count",
   "conditions",
+  "conditions_mesh",
   "interventions",
   "arms",
   "primary_outcomes_count",
@@ -2188,25 +2105,9 @@
   "secondary_outcomes",
   "other_outcomes",
   "eligibility",
-  "cited_by_count",
-  "primary_topic",
-  "topics",
-  "keywords",
   "mesh",
   "registrations_count",
   "registrations",
-  "sustainable_development_goals",
-  "awards",
-  "funders",
-  "results_works_count",
-  "results_works",
-  "protocol_works_count",
-  "protocol_works",
-  "registration_works_count",
-  "registration_works",
-  "referenced_works_count",
-  "referenced_works",
-  "counts_by_year",
   "updated_date",
   "created_date"
  ],

@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02506400"
   },
+  "secondary_ids": [
+    "Icare-0022"
+  ],
   "primary_registration": {
     "id": "nct:NCT02506400",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02506400",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02506400",
     "doi": null,
+    "license": null,
     "display_name": "[Trial of device that is not approved or cleared by the U.S. FDA]",
     "status": null,
     "raw_status": "WITHHELD",
@@ -54,6 +58,8 @@
   },
   "study_designs": [],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": null,
   "last_known_status": null,
   "status_verified_date": null,
@@ -76,8 +82,7 @@
   "enrollment_is_estimated": null,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": null,
-  "collaborators": [],
+  "sponsors": [],
   "sites_count": 0,
   "sites": [],
   "institutions": [],
@@ -85,6 +90,7 @@
   "countries_distinct_count": 0,
   "institutions_distinct_count": 0,
   "conditions": [],
+  "conditions_mesh": [],
   "interventions": [],
   "arms": [],
   "primary_outcomes_count": 0,
@@ -122,6 +128,7 @@
       "registration_number": "NCT02506400",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02506400",
       "doi": null,
+      "license": null,
       "display_name": "[Trial of device that is not approved or cleared by the U.S. FDA]",
       "status": null,
       "raw_status": "WITHHELD",
@@ -149,11 +156,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

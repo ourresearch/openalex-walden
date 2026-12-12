@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT05066425"
   },
+  "secondary_ids": [
+    "21839"
+  ],
   "primary_registration": {
     "id": "nct:NCT05066425",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT05066425",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT05066425",
     "doi": null,
+    "license": null,
     "display_name": "Soluble Corn Fiber for Promoting Executive Function Study",
     "status": null,
     "raw_status": "UNKNOWN",
@@ -63,6 +67,8 @@
     }
   ],
   "phases": [],
+  "masking": 2,
+  "is_masked": true,
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
@@ -88,18 +94,19 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University of Illinois at Urbana-Champaign",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Illinois at Urbana-Champaign",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Illinois at Urbana-Champaign",
+      "is_lead": true
     },
-    "raw_institution_name": "University of Illinois at Urbana-Champaign"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -109,7 +116,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Tate and Lyle Ingredients Americas LLC"
+      "raw_institution_name": "Tate and Lyle Ingredients Americas LLC",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -137,6 +145,7 @@
   "conditions": [
     "Health"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "Soluble Corn Fiber",
@@ -158,14 +167,12 @@
   "arms": [
     {
       "label": "Soluble Corn Fiber",
-      "type": "experimental",
       "intervention_names": [
         "Soluble Corn Fiber"
       ]
     },
     {
       "label": "Maltodextrin",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Maltodextrin"
       ]
@@ -259,6 +266,7 @@
       "registration_number": "NCT05066425",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT05066425",
       "doi": null,
+      "license": null,
       "display_name": "Soluble Corn Fiber for Promoting Executive Function Study",
       "status": null,
       "raw_status": "UNKNOWN",
@@ -286,11 +294,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

@@ -10,9 +10,12 @@
   "registration_date": "2020-07-20",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT04482725",
-    "utn": "U1111-1250-7817"
+    "nct": "NCT04482725"
   },
+  "secondary_ids": [
+    "NN9838-4703",
+    "U1111-1250-7817"
+  ],
   "primary_registration": {
     "id": "nct:NCT04482725",
     "source": {
@@ -34,6 +37,7 @@
     "registration_number": "NCT04482725",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT04482725",
     "doi": null,
+    "license": null,
     "display_name": "Injection Site Pain Comparison of Excipient Solutions",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -67,11 +71,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-1",
-      "display_name": "Phase 1"
-    }
+    1
   ],
+  "masking": 4,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -100,18 +103,20 @@
   "enrollment_is_estimated": false,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Novo Nordisk A/S",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
-    },
-    "raw_institution_name": "Novo Nordisk A/S"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Novo Nordisk A/S",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Novo Nordisk A/S",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -136,6 +141,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Obesity"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D009765",
+      "descriptor_name": "Obesity",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -230,7 +244,6 @@
   "arms": [
     {
       "label": "S1",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -247,7 +260,6 @@
     },
     {
       "label": "S2",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -264,7 +276,6 @@
     },
     {
       "label": "S3",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -281,7 +292,6 @@
     },
     {
       "label": "S4",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -298,7 +308,6 @@
     },
     {
       "label": "S5",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -315,7 +324,6 @@
     },
     {
       "label": "S6",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -332,7 +340,6 @@
     },
     {
       "label": "S7",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -349,7 +356,6 @@
     },
     {
       "label": "S8",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -366,7 +372,6 @@
     },
     {
       "label": "S9",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -383,7 +388,6 @@
     },
     {
       "label": "S10",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -400,7 +404,6 @@
     },
     {
       "label": "S11",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -417,7 +420,6 @@
     },
     {
       "label": "S12",
-      "type": "experimental",
       "intervention_names": [
         "Trial product 1",
         "Trial product 2",
@@ -492,6 +494,7 @@
       "registration_number": "NCT04482725",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT04482725",
       "doi": null,
+      "license": null,
       "display_name": "Injection Site Pain Comparison of Excipient Solutions",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -522,11 +525,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

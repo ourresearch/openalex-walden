@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06413225"
   },
+  "secondary_ids": [
+    "CP 21-001-UK01"
+  ],
   "primary_registration": {
     "id": "nct:NCT06413225",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT06413225",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT06413225",
     "doi": null,
+    "license": null,
     "display_name": "Multi-Centre Post-Market Data Collection",
     "status": {
       "id": "https://openalex.org/trial-statuses/withdrawn",
@@ -62,6 +66,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/withdrawn",
     "display_name": "Withdrawn"
@@ -90,18 +96,19 @@
   "enrollment_is_estimated": false,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Synergy Spine Solutions",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Synergy Spine Solutions",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Synergy Spine Solutions",
+      "is_lead": true
     },
-    "raw_institution_name": "Synergy Spine Solutions"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -111,7 +118,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "MCRA"
+      "raw_institution_name": "MCRA",
+      "is_lead": false
     }
   ],
   "sites_count": 2,
@@ -152,6 +160,22 @@
   "conditions": [
     "Cervical Degenerative Disc Disease"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011843",
+      "descriptor_name": "Radiculopathy",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013118",
+      "descriptor_name": "Spinal Cord Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Synergy cervical disc system",
@@ -165,14 +189,12 @@
   "arms": [
     {
       "label": "Prospective",
-      "type": null,
       "intervention_names": [
         "Synergy cervical disc system"
       ]
     },
     {
       "label": "Retrospective",
-      "type": null,
       "intervention_names": [
         "Synergy cervical disc system"
       ]
@@ -269,6 +291,7 @@
       "registration_number": "NCT06413225",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT06413225",
       "doi": null,
+      "license": null,
       "display_name": "Multi-Centre Post-Market Data Collection",
       "status": {
         "id": "https://openalex.org/trial-statuses/withdrawn",
@@ -299,11 +322,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

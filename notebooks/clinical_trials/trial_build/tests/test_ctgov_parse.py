@@ -35,6 +35,19 @@ def test_every_golden_study_renders_exactly():
     assert n == 50
 
 
+def test_officials_slot_points_at_the_rendered_investigators():
+    added = 0
+    for nct, raw, want in golden_pairs():
+        _, _, sl = cp.parse(json.dumps(raw))
+        kept = [o for o in sl["officials"] if o["record_index"] is not None]
+        assert [o["record_index"] for o in kept] == list(range(len(want["investigators"]))), nct
+        for o in kept:
+            assert want["investigators"][o["record_index"]]["raw_author_name"] == o["raw_author_name"], nct
+        n_off = len(((raw["protocolSection"].get("contactsLocationsModule") or {}).get("overallOfficials")) or [])
+        added += any(o["position"] == n_off for o in sl["officials"])
+    assert added == 12   # the responsible-party investigators v2.1 adds (CHANGELOG 16:45 CT)
+
+
 def test_excluded_studies_render_to_none():
     for nct in json.load(open(os.path.join(GOLDEN, "excluded.json"))):
         nct = nct if isinstance(nct, str) else nct.get("nct") or nct.get("id")
@@ -62,6 +75,10 @@ def plant(study):
         for o in p.get("outcomesModule", {}).get(k, []):
             o["description"] = CANARY
     p["identificationModule"]["brandNewProseField"] = CANARY
+    p["identificationModule"].setdefault("orgStudyIdInfo", {})["link"] = CANARY
+    di = p.setdefault("designModule", {}).setdefault("designInfo", {})
+    di["interventionModelDescription"] = CANARY
+    di.setdefault("maskingInfo", {}).update(maskingDescription=CANARY, whoMasked=[CANARY])
     p["sponsorCollaboratorsModule"].setdefault("leadSponsor", {})["note"] = CANARY
     p["brandNewModule"] = {"text": CANARY}
     s["resultsSection"] = {"participantFlowModule": {"recruitmentDetails": CANARY}}
@@ -87,7 +104,7 @@ def test_slots_positions_and_record_indexes():
     assert all(s["raw_institution_name"] == r["raw_institution_name"] for s, r in zip(sl["sites"], rec["sites"]))
     kept = [o for o in sl["officials"] if o["record_index"] is not None]
     assert len(kept) == len(rec["investigators"])
-    assert sl["lead_sponsor"]["raw_institution_name"] == rec["lead_sponsor"]["raw_institution_name"]
+    assert rec["sponsors"][0]["is_lead"] and sl["lead_sponsor"]["raw_institution_name"] == rec["sponsors"][0]["raw_institution_name"]
     assert any(x["registry"] == "eudract" and x["number"] == "2009-016178-33" for x in sl["secondary_ids"])
 
 
@@ -100,7 +117,7 @@ def test_position_keyed_matches():
     rec = cp.render(study, cp.matches(sites={3: (site3, inst)}))
     hit = [i for i, s in enumerate(rec["sites"]) if s["institution"]["id"]]
     assert 3 in hit and all(rec["sites"][i]["raw_institution_name"] == site3 for i in hit)
-    assert rec["institutions"] == [dict(inst, roles=["site"])] and rec["institutions_distinct_count"] == 1
+    assert rec["institutions"] == [inst] and rec["institutions_distinct_count"] == 1
     # the same printed name matched two ways keeps neither
     other = dict(inst, id="https://openalex.org/I2")
     clash = cp.matches(sites={3: (site3, inst), 4: (site3, other)})
@@ -160,3 +177,14 @@ def test_vendored_renderer_is_the_pinned_reference():
     theirs = subprocess.run(["git", "-C", repo, "show", f"{pin}:working/clinical-trials-schema/work/render_ctgov.py"],
                             capture_output=True, text=True).stdout
     assert theirs == open(os.path.join(HERE, "..", "lib", "render_ctgov.py")).read()
+
+
+def test_old_email_markers_never_served():
+    nct, raw, want = next(iter(golden_pairs()))
+    raw = copy.deepcopy(raw)
+    ident = raw["protocolSection"]["identificationModule"]
+    ident["secondaryIdInfos"] = (ident.get("secondaryIdInfos") or []) + [{"id": "[email removed]"}]
+    ident["officialTitle"] = (ident.get("officialTitle") or "T") + " (email: [email removed])"
+    rec = cp.parse(json.dumps(raw))[1]
+    assert "email removed" not in json.dumps(rec) and "removed" not in json.dumps(rec["secondary_ids"])
+

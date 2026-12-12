@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01997125"
   },
+  "secondary_ids": [
+    "2013H0164"
+  ],
   "primary_registration": {
     "id": "nct:NCT01997125",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT01997125",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01997125",
     "doi": null,
+    "license": null,
     "display_name": "Reanimation in Tetraplegia",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -62,6 +66,8 @@
     }
   ],
   "phases": [],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -119,18 +125,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Marcia Bockbrader",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Marcia Bockbrader"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Marcia Bockbrader",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Marcia Bockbrader",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -156,6 +164,22 @@
   "conditions": [
     "Spinal Cord Injury (Quadraplegia)"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D013119",
+      "descriptor_name": "Spinal Cord Injuries",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D011782",
+      "descriptor_name": "Quadriplegia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Neural Bridge System",
@@ -172,7 +196,6 @@
   "arms": [
     {
       "label": "Open Label",
-      "type": "experimental",
       "intervention_names": [
         "Neural Bridge System"
       ]
@@ -244,6 +267,7 @@
       "registration_number": "NCT01997125",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01997125",
       "doi": null,
+      "license": null,
       "display_name": "Reanimation in Tetraplegia",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -274,11 +298,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

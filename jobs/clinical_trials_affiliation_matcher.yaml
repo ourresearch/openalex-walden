@@ -1,0 +1,64 @@
+# oxjob #3260: once a week, the affiliation matcher answers the strings that only clinical trials print (a site asked as
+# "facility, city, country", an investigator's affiliation) and no stored answer covers. The matching job
+# (clinical_trials_matching.yaml, and nightly inside Nightly Clinical Trials) puts them in matching_matcher_queue; this
+# job writes their answers straight into matching_matcher_answers (insert-only: a string already there is skipped, so a
+# rerun is safe and an empty queue exits). The matching job's next weekly full run serves them.
+# About 300 new strings a night (Dec 2026), so about 2,000 a week: one GPU for under 30 min, under $3 with Jev.
+# Friday 14:30 CT: clear of the new-institutions sweep (09:00), the backlog job (10:30), the trials nightly (17:17) and
+# End 2 End, which share the matcher's cache of name embeddings (two starts at once can fail; hence the retry).
+# Revert a run: DELETE FROM openalex.clinical_trials.matching_matcher_answers WHERE run_at >= '<the run's start, UTC>'.
+resources:
+  jobs:
+    Clinical_Trials_Affiliation_Matcher:
+      name: Clinical Trials Affiliation Matcher
+      tags: {area: clinical_trials, stage: detail}
+      schedule:
+        quartz_cron_expression: "0 30 14 ? * FRI"
+        timezone_id: America/Chicago
+        pause_status: UNPAUSED
+      timeout_seconds: 14400
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: match
+          notebook_task:
+            notebook_path: notebooks/institutions/AffiliationMatcherNightly
+            source: GIT
+            base_parameters:
+              queue_table: openalex.clinical_trials.matching_matcher_queue
+              target_table: openalex.clinical_trials.matching_matcher_answers
+              cards: live
+              # Only answers the student decided are served (institutions.sql). A string it is unsure of that Jev doesn't
+              # reach keeps the label 'student', so Jev must reach them all: max_strings binds long before its limits
+              # (828,685 strings cost $67 of Jev in Dec 2026). A longer queue drains over several runs.
+              max_strings: "100000"
+              max_minutes: "180"
+              jev_deadline_min: "150"
+              jev_rps: "40"
+              jev_threads: "32"
+              max_usd: "30"
+          job_cluster_key: matcher-gpu
+          max_retries: 1
+          min_retry_interval_millis: 600000
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      job_clusters:
+        - job_cluster_key: matcher-gpu
+          new_cluster:
+            cluster_name: ""
+            spark_version: 15.4.x-gpu-ml-scala2.12
+            spark_conf:
+              spark.master: "local[*]"
+              spark.databricks.cluster.profile: singleNode
+            custom_tags:
+              ResourceClass: SingleNode
+            aws_attributes:
+              first_on_demand: 1
+              availability: SPOT_WITH_FALLBACK
+              zone_id: auto
+              ebs_volume_count: 0
+            node_type_id: g6e.4xlarge
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            num_workers: 0

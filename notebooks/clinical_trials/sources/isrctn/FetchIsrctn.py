@@ -15,7 +15,8 @@
 # MAGIC The client is single-threaded with a pause between requests, as ISRCTN asks; schedule it at an odd minute.
 # MAGIC Each record's `rights` says what its metadata may be used for ('cc0' or 'isrctn-permission',
 # MAGIC `isrctn_harvest.py`); private contacts, contact details, CC BY sections and stray emails are removed before
-# MAGIC anything is written (`isrctn_harvest.clean`).
+# MAGIC anything is written (`isrctn_harvest.clean`). Public contacts' email addresses go only to `emails_table`, in catalog
+# MAGIC `openalex_restricted`, for author matching (`ingest/lib/contact_emails.py`); never to the landing files or bronze.
 # MAGIC A failed or retried attempt leaves a folder without a manifest, which the loader ignores.
 
 # COMMAND ----------
@@ -29,16 +30,20 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 sys.path.insert(0, os.getcwd())
+sys.path.insert(0, os.path.join(os.getcwd(), "..", "..", "ingest", "lib"))
+import contact_emails as ce  # noqa: E402
 import isrctn_harvest as h  # noqa: E402
 
 dbutils.widgets.dropdown("mode", "full", ["full", "incremental"], "full (scheduled) or incremental (manual)")
 dbutils.widgets.text("since", "", "incremental only: records edited since YYYY-MM-DD")
 dbutils.widgets.text("prefix", "s3://openalex-ingest/clinical-trials/isrctn/", "output prefix")
 dbutils.widgets.text("per_file", "2000", "records per parquet file")
+dbutils.widgets.text("emails_table", ce.TABLE, "internal table for contacts' emails; empty = don't keep them")
 MODE = dbutils.widgets.get("mode")
 SINCE = dbutils.widgets.get("since").strip()
 PREFIX = dbutils.widgets.get("prefix").rstrip("/") + "/"
 PER_FILE = int(dbutils.widgets.get("per_file"))
+EMAILS = dbutils.widgets.get("emails_table").strip()
 STAGE = "/Volumes/openalex/clinical_trials/staging/isrctn_fetch"   # serverless can't cp from a local file: path
 
 SCHEMA = pa.schema([
@@ -72,6 +77,7 @@ print(f"mode {mode}, since {since}, expected {expected} records, into {out_dir}"
 # COMMAND ----------
 
 files, buf, n, newest = [], [], 0, None
+emails = {}   # {registration number: rows}: ~29K records' addresses, a few MB, written once after the harvest
 
 
 def flush():
@@ -88,7 +94,7 @@ def flush():
 
 
 try:
-    for row in h.harvest(run_id, since=since):
+    for row in h.harvest(run_id, since=since, before_clean=lambda tr: emails.update([ce.isrctn(tr)]) if EMAILS else None):
         buf.append(row)
         n += 1
         lu = row["registry_last_updated"]
@@ -117,6 +123,7 @@ manifest = {"registry": "isrctn", "run_id": run_id, "mode": mode, "since": since
             "records": n, "expected_records": expected if mode == "full" else None, "files": files, "started_at": started.isoformat() + "Z",
             "finished_at": dt.datetime.now(dt.timezone.utc).replace(tzinfo=None).isoformat() + "Z",
             "source_timestamp": newest.isoformat() + "Z" if newest else None,
-            "dropped_unknown_paths": dict(h.DROPPED_UNKNOWN)}   # new ISRCTN fields kept out until reviewed
+            "dropped_unknown_paths": dict(h.DROPPED_UNKNOWN),   # new ISRCTN fields kept out until reviewed
+            "contact_emails": ce.write(spark, EMAILS, "isrctn", emails, started, run_id)}
 dbutils.fs.put(out_dir + "_MANIFEST.json", json.dumps(manifest, indent=1), overwrite=False)
 print(json.dumps(manifest, indent=1))

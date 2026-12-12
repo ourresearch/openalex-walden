@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02646124"
   },
+  "secondary_ids": [
+    "2015-4639"
+  ],
   "primary_registration": {
     "id": "nct:NCT02646124",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02646124",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02646124",
     "doi": null,
+    "license": null,
     "display_name": "Diazepam Use With Standard Management for Acute Low Back Pain",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,15 +70,11 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    2,
+    3
   ],
+  "masking": 3,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -101,20 +101,51 @@
   "results_posted_date": "2018-07-03",
   "enrollment": 114,
   "enrollment_is_estimated": false,
-  "investigators_count": 0,
-  "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Montefiore Medical Center",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Montefiore Medical Center"
-  },
-  "collaborators": [],
+  "investigators_count": 1,
+  "investigators": [
+    {
+      "author": {
+        "id": null,
+        "display_name": "Benjamin W. Friedman",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Benjamin W. Friedman, MD",
+      "raw_affiliation_strings": [
+        "Montefiore Medical Center"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Montefiore Medical Center",
+          "institution_ids": []
+        }
+      ]
+    }
+  ],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Montefiore Medical Center",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Montefiore Medical Center",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -139,6 +170,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Low Back Pain"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D017116",
+      "descriptor_name": "Low Back Pain",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -171,7 +211,6 @@
   "arms": [
     {
       "label": "Diazepam",
-      "type": "experimental",
       "intervention_names": [
         "Naproxen",
         "Diazepam"
@@ -179,7 +218,6 @@
     },
     {
       "label": "Placebo",
-      "type": "active-comparator",
       "intervention_names": [
         "Naproxen",
         "Placebo"
@@ -276,6 +314,7 @@
       "registration_number": "NCT02646124",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02646124",
       "doi": null,
+      "license": null,
       "display_name": "Diazepam Use With Standard Management for Acute Low Back Pain",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -306,11 +345,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

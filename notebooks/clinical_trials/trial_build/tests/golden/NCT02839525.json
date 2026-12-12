@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02839525"
   },
+  "secondary_ids": [
+    "51384015.5.0000.5345"
+  ],
   "primary_registration": {
     "id": "nct:NCT02839525",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02839525",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02839525",
     "doi": null,
+    "license": null,
     "display_name": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,6 +70,8 @@
     }
   ],
   "phases": [],
+  "masking": 2,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -92,12 +98,12 @@
   "results_posted_date": null,
   "enrollment": 2,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
         "id": null,
-        "display_name": "Claudia Dornelles Schneider, Doctor",
+        "display_name": "Claudia Dornelles Schneider",
         "type": null,
         "orcid": null,
         "observed_orcids": []
@@ -121,20 +127,50 @@
           "institution_ids": []
         }
       ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Letícia Chisini Loss",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Letícia Chisini Loss",
+      "raw_affiliation_strings": [
+        "Federal University of Health Science of Porto Alegre"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Federal University of Health Science of Porto Alegre",
+          "institution_ids": []
+        }
+      ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Federal University of Health Science of Porto Alegre",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Federal University of Health Science of Porto Alegre"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Federal University of Health Science of Porto Alegre",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Federal University of Health Science of Porto Alegre",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -160,6 +196,7 @@
   "conditions": [
     "Muscle Damage"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "Omega 3",
@@ -197,7 +234,6 @@
   "arms": [
     {
       "label": "Omega 3",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Omega 3",
         "Eccentric exercise"
@@ -205,7 +241,6 @@
     },
     {
       "label": "Isolate whey protein",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Isolate whey protein",
         "Eccentric exercise"
@@ -213,7 +248,6 @@
     },
     {
       "label": "Omega 3 and Isolate whey protein",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Omega 3 and Isolate whey protein",
         "Eccentric exercise"
@@ -288,6 +322,7 @@
       "registration_number": "NCT02839525",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02839525",
       "doi": null,
+      "license": null,
       "display_name": "The Effect of Nutritional Interventions on Exercise-induced Muscle Damage",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -318,11 +353,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

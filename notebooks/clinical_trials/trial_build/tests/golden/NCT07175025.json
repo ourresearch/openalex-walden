@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT07175025"
   },
+  "secondary_ids": [
+    "K23HD115845"
+  ],
   "primary_registration": {
     "id": "nct:NCT07175025",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT07175025",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
     "doi": null,
+    "license": null,
     "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
     "status": {
       "id": "https://openalex.org/trial-statuses/recruiting",
@@ -66,6 +70,8 @@
     }
   ],
   "phases": [],
+  "masking": 2,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -123,18 +129,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Indiana University",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Indiana University",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Indiana University",
+      "is_lead": true
     },
-    "raw_institution_name": "Indiana University"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -144,7 +151,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)"
+      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -173,6 +181,22 @@
     "PTSD - Post Traumatic Stress Disorder",
     "PTSD (Childbirth-Related)"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D003130",
+      "descriptor_name": "Combat Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D013313",
+      "descriptor_name": "Stress Disorders, Post-Traumatic",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Narrative Exposure Therapy (NET)",
@@ -186,14 +210,12 @@
   "arms": [
     {
       "label": "Treatment Group",
-      "type": "experimental",
       "intervention_names": [
         "Narrative Exposure Therapy (NET)"
       ]
     },
     {
       "label": "Usual Care Group",
-      "type": "no-intervention",
       "intervention_names": []
     }
   ],
@@ -317,6 +339,7 @@
       "registration_number": "NCT07175025",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT07175025",
       "doi": null,
+      "license": null,
       "display_name": "The New Empowerment After eXposure to Trauma (NEXT) Study",
       "status": {
         "id": "https://openalex.org/trial-statuses/recruiting",
@@ -347,11 +370,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

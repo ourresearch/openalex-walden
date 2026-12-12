@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03125525"
   },
+  "secondary_ids": [
+    "CorfuHC"
+  ],
   "primary_registration": {
     "id": "nct:NCT03125525",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT03125525",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03125525",
     "doi": null,
+    "license": null,
     "display_name": "Clinical Experience With Transcutaneous Supraorbital Nerve Stimulation in Refractory Migraine",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -62,6 +66,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -88,7 +94,7 @@
   "results_posted_date": null,
   "enrollment": 37,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -117,20 +123,50 @@
           "institution_ids": []
         }
       ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "KONSTANTINOS SPINGOS",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "KONSTANTINOS SPINGOS",
+      "raw_affiliation_strings": [
+        "Corfu Headache Clinic"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Corfu Headache Clinic",
+          "institution_ids": []
+        }
+      ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Corfu Headache Clinic",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Corfu Headache Clinic"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Corfu Headache Clinic",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Corfu Headache Clinic",
+      "is_lead": true
+    }
+  ],
   "sites_count": 0,
   "sites": [],
   "institutions": [],
@@ -139,6 +175,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Migraine"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D008881",
+      "descriptor_name": "Migraine Disorders",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -155,7 +200,6 @@
   "arms": [
     {
       "label": "Active treatment patients",
-      "type": null,
       "intervention_names": [
         "Cefaly device"
       ]
@@ -225,6 +269,7 @@
       "registration_number": "NCT03125525",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03125525",
       "doi": null,
+      "license": null,
       "display_name": "Clinical Experience With Transcutaneous Supraorbital Nerve Stimulation in Refractory Migraine",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -255,11 +300,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

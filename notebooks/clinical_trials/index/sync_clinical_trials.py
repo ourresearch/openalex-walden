@@ -20,8 +20,12 @@ Added for trials:
   this index (a ledger), so a change that forgot to move updated_date still goes out.
 - A canary (prohibited text planted in bronze) must not be in any projected document (literal, case-insensitive,
   every document every night, before any write), nor in the canary trial's stored document afterwards.
+- No projected document may hold an email-shaped string (contract v2.1): checked on every document before any write.
 - Redirects are checked before any write: one target per old id, never itself, never another old id, always a trial
-  in this generation, and no old id is also a live trial.
+  in this generation, and no old id is also a live trial. Besides merged-away R IDs they hold the numbers a registry
+  itself retired for a trial (ClinicalTrials.gov's nctIdAliases: trial_lookup kind 'alias'), keyed as the API reads
+  them: `<ids key>:<number in capitals>` (`nct:NCT00000123`). A night that would drop many of those refuses
+  (REGISTRY_ALIAS_FUSE), so a fetch that stops returning them can't quietly break the redirects.
 
 Modes: 'observe' (scan, stage, check; write nothing to search) and 'elasticsearch'.
 """
@@ -31,6 +35,21 @@ import trials_mapping as tm
 
 PARTITIONS = 8                                   # one primary shard: few concurrent bulk streams
 ID_PREFIX = "https://openalex.org/R"
+REGISTRY_ID = "^[a-z][a-z0-9_-]*:[A-Z0-9][A-Z0-9/._-]*$"    # a retired registry number's redirect id, as the API looks it up
+GOLD_INPUTS = ("api", "entities", "aliases", "lookup")
+
+
+def pinned_versions(build, need=("api", "entities", "lookup")):
+    """{<key>_version: Delta version} of gold's inputs, as a trial_build_runs row (a dict) records them (trial_lookup's is
+    in `details`). Refuses a build that doesn't record one in `need`: the current version may come from a later build that
+    failed. Another missing one is left out, and the sync then pins the one current at its start."""
+    out = {f"{k}_version": int(build[f"{k}_table_version"]) for k in GOLD_INPUTS if build.get(f"{k}_table_version") is not None}
+    read = (json.loads(build.get("details") or "{}").get("gold") or {}).get("input_versions") or {}
+    if read.get("trial_lookup") is not None:
+        out["lookup_version"] = int(read["trial_lookup"])
+    missing = [k for k in need if f"{k}_version" not in out]
+    require(not missing, f"GOLD_VERSIONS_NOT_RECORDED: build {build.get('run_id')} has no version for {missing}")
+    return out
 
 
 class SyncError(RuntimeError):
@@ -78,9 +97,9 @@ def partition_writer(host, index, mode, deleting=False):
 
 
 class Sync:
-    """One run. cfg keys: api_table, aliases_table, entities_table (bare names), api_version, entities_version,
-    aliases_version (Delta versions to pin; None = the version current at the start), runs_table, ledger_table,
-    work_prefix (artifact tables, replaced each run; a build uses its own), read_alias, redirect_index,
+    """One run. cfg keys: api_table, aliases_table, entities_table, lookup_table (bare names), api_version,
+    entities_version, aliases_version, lookup_version (Delta versions to pin; None = the version current at the start),
+    runs_table, ledger_table, work_prefix (artifact tables, replaced each run; a build uses its own), read_alias, redirect_index,
     write_redirects (False for a rebuild: only the nightly writes redirects), secret_scope, secret_key, mode,
     first_watermark, delete_fuse (share), canary, canary_nct (the real trial whose bronze prose carries the canary),
     gold_run_id."""
@@ -98,11 +117,12 @@ class Sync:
             counts STRING, error STRING)""")
         spark.sql(f"CREATE TABLE IF NOT EXISTS {cfg['ledger_table']} (index_name STRING, id STRING, doc_hash BIGINT)")
         self.index = self.alias_target()
-        for key in ("api", "entities", "aliases"):        # pin every gold input once, for the whole run
+        for key in GOLD_INPUTS:                            # pin every gold input once, for the whole run
             v = cfg.get(f"{key}_version")
             if v is None:
                 v = spark.sql(f"DESCRIBE HISTORY {cfg[key + '_table']} LIMIT 1").collect()[0].version
             self.versions[key] = int(v)
+        self.counts["lookup_version"] = self.versions["lookup"]   # the runs table has columns for the other three
 
     # -- helpers ---------------------------------------------------------------------------------------------------
     def t(self, key):
@@ -228,6 +248,7 @@ class Sync:
         self.zero("EXPECTED_ID_DUPLICATE", f"SELECT id FROM {exp} GROUP BY id HAVING count(*) > 1")
         if c.get("canary"):
             self.zero("CANARY_IN_DOCUMENTS", f"SELECT id FROM {docs} WHERE instr(lower(document_json), lower('{c['canary']}')) > 0")
+        self.zero("EMAIL_IN_DOCUMENTS", f"SELECT id FROM {docs} WHERE {tm.email_in_json_sql('document_json')}")
         cur = self.table("current_before", f"SELECT id, CAST(updated_date AS TIMESTAMP) updated_date FROM {self.observe(self.index, 'docs')}")
         wm = self.sql(f"""SELECT max(started_at) w FROM {c['runs_table']}
                           WHERE status = 'SUCCEEDED' AND index_name = '{self.index}'""").collect()[0].w
@@ -249,8 +270,14 @@ class Sync:
         self.zero("PUBLIC_REVERSE_GATE", f"SELECT * FROM {self.w}stale_dispositions WHERE disposition = 'UNAUTHORIZED'")
         n_stale, n_exp = self.count("stale", stale), self.counts["expected"]
         require(n_stale <= float(c.get("delete_fuse", 0.05)) * n_exp, f"DELETE_FUSE: {n_stale} stale of {n_exp}")
+        # a redirect to a trial its registry removed (GONE) is not published: there is nothing left to land on
+        gone = f"(SELECT stable_id FROM {self.t('entities')} WHERE status = 'GONE')"
         red = self.table("redirects", f"""SELECT concat('{ID_PREFIX}', old_id) id, concat('{ID_PREFIX}', canonical_id) merge_into_id
-            FROM {self.t('aliases')}""")
+            FROM {self.t('aliases')} a LEFT ANTI JOIN {gone} g ON g.stable_id = a.canonical_id
+            UNION ALL SELECT concat(registry, ':', upper(number)), concat('{ID_PREFIX}', trial_id)
+            FROM {self.t('lookup')} l LEFT ANTI JOIN {gone} g ON g.stable_id = l.trial_id
+            WHERE kind = 'alias' AND trial_id IS NOT NULL""")
+        self.zero("REDIRECT_ID_SHAPE", f"SELECT * FROM {red} WHERE id NOT LIKE '{ID_PREFIX}%' AND NOT id RLIKE r'{REGISTRY_ID}'")
         self.zero("REDIRECT_NULL", f"SELECT * FROM {red} WHERE id IS NULL OR merge_into_id IS NULL")
         self.zero("REDIRECT_DUPLICATE", f"SELECT id FROM {red} GROUP BY id HAVING count(*) > 1")
         self.zero("REDIRECT_TO_SELF", f"SELECT * FROM {red} WHERE id = merge_into_id")
@@ -259,6 +286,13 @@ class Sync:
         self.zero("REDIRECTED_ID_STILL_ACTIVE", f"SELECT r.* FROM {red} r JOIN {exp} e ON e.id = r.id")
         for name in ("current_before", "upserts", "redirects"):
             self.count(name, self.w + name)
+        if c.get("write_redirects", True):
+            held = f"SELECT id FROM {self.observe(c['redirect_index'], 'redirects')} WHERE id NOT LIKE '{ID_PREFIX}%'"
+            n_held = self.sql(f"SELECT count(*) n FROM ({held})").collect()[0].n
+            n_gone = self.sql(f"SELECT count(*) n FROM ({held} EXCEPT SELECT id FROM {red})").collect()[0].n
+            self.counts["registry_aliases_dropped"] = n_gone
+            require(n_gone <= max(50, float(c.get("delete_fuse", 0.05)) * n_held),
+                    f"REGISTRY_ALIAS_FUSE: {n_gone} of {n_held} registry-number redirects would go")
 
     def publish(self, contract_sha):
         """Documents, then redirects (verified exactly), then deletes (verified); then the mapping, the alias and the
@@ -277,10 +311,14 @@ class Sync:
             self.write(f"SELECT id, merge_into_id FROM {w}redirects", ri, "redirects")
             self.refresh(ri)
             red = self.observe(ri, "redirects")
-            # an un-merge (an id ACTIVE again) leaves a redirect behind: delete exactly those
+            # an un-merge (an id ACTIVE again) leaves a redirect behind, and so does a number its registry no longer
+            # retires for one trial (checked against the fuse in stage) and a target that went GONE: delete exactly those
             unmerged = self.table("redirects_unmerged", f"SELECT id FROM {red} EXCEPT SELECT id FROM {w}redirects")
             if self.count("redirects_unmerged", unmerged):
-                self.zero("UNMERGE_NOT_ACTIVE", f"SELECT u.id FROM {unmerged} u LEFT JOIN {w}expected e USING (id) WHERE e.id IS NULL")
+                self.zero("UNMERGE_NOT_ACTIVE", f"SELECT u.id FROM {unmerged} u LEFT JOIN {w}expected e USING (id) "
+                          f"LEFT ANTI JOIN (SELECT concat('{ID_PREFIX}', a.old_id) id FROM {self.t('aliases')} a "
+                          f"JOIN {self.t('entities')} s ON s.stable_id = a.canonical_id AND s.status = 'GONE') g ON g.id = u.id "
+                          f"WHERE e.id IS NULL AND NOT u.id RLIKE r'{REGISTRY_ID}'")
                 self.write(f"SELECT id FROM {unmerged}", ri, "delete", deleting=True)
                 self.refresh(ri)
                 red = self.observe(ri, "redirects")

@@ -6,6 +6,7 @@ import sys
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "lib"))
+import contact_emails as ce  # noqa: E402
 import ctgov_fetch as cf  # noqa: E402
 import landing  # noqa: E402
 
@@ -50,7 +51,7 @@ def test_bronze_row_shape_and_hash():
     assert r["registry"] == "nct" and r["registration_number"] == "NCT00000001" and r["raw_format"] == "json"
     assert r["registry_last_updated"] == datetime(2026, 12, 9, tzinfo=timezone.utc)
     assert r["content_hash"] == landing.sha256(r["raw"])
-    assert "pharma.example.com" not in r["raw"] and '"affiliation":"[email removed]"' in r["raw"]
+    assert "pharma.example.com" not in r["raw"] and '"affiliation":null' in r["raw"]   # cut, not marked (v2.1)
     json.loads(r["raw"])
     again = cf.bronze_row(copy.deepcopy(STUDY), at, "other-run", "s3://y")
     assert again["content_hash"] == r["content_hash"]  # same content, same hash, whatever the run
@@ -79,4 +80,30 @@ def test_email_redaction_never_breaks_an_escape():
     row = cf.bronze_row(study, landing.utcnow(), "nct-1", "page-00001.parquet")
     back = json.loads(row["raw"])  # must parse
     text = back["protocolSection"]["descriptionModule"]["briefSummary"]
-    assert "@example.org" not in text and text.startswith("line one\n[email removed]"), text
+    assert "@example.org" not in text and "removed" not in text and text.startswith("line one\n, caf\u00e9"), text
+
+
+def test_email_in_a_list_drops_the_item_and_is_cut_from_text():
+    study = {"protocolSection": {"identificationModule": {
+        "nctId": "NCT00000001", "orgStudyIdInfo": {"id": "STUDY-7 (contact: a.b@uni.example.org)"},
+        "nctIdAliases": ["NCT00000002"]},
+        "conditionsModule": {"keywords": ["asthma", "x@uni.example.org"]}}}
+    back = json.loads(cf.bronze_row(study, landing.utcnow(), "nct-1", "p")["raw"])["protocolSection"]
+    assert back["identificationModule"]["orgStudyIdInfo"]["id"] == "STUDY-7"
+    assert back["conditionsModule"]["keywords"] == ["asthma"]
+
+
+def test_contact_emails_read_before_the_strip_and_never_landed():
+    study = copy.deepcopy(STUDY)
+    study["protocolSection"]["contactsLocationsModule"]["centralContacts"].append(
+        {"name": "Two  Addresses", "role": "CONTACT", "email": "One@Uni.example.org; two@uni.example.org"})
+    got = [(r["kind"], r["role"], r["person_name"], r["email"], r["facility"], r["city"]) for r in ce.ctgov(study)]
+    assert got == [("central_contact", "CONTACT", "Ann Contact", "a@x.org", None, None),
+                   ("central_contact", "CONTACT", "Two  Addresses", "one@uni.example.org", None, None),   # as printed
+                   ("central_contact", "CONTACT", "Two  Addresses", "two@uni.example.org", None, None),
+                   ("site_contact", "CONTACT", "Site Desk", "d@x.org", "Site A", "Lyon"),
+                   ("site_contact", "PRINCIPAL_INVESTIGATOR", "Dr Site PI", "p@x.org", "Site A", "Lyon"),
+                   ("results_contact", None, "Director", "r@x.org", "Co", None)]
+    row = cf.bronze_row(study, datetime(2026, 12, 10, tzinfo=timezone.utc), "run1", "s3://x/page-00001.parquet")
+    assert "@" not in row["raw"] and set(row) == {n for n, _ in landing.BRONZE_COLUMNS}
+    assert ce.write(None, "", "nct", {"NCT00000001": got}, None, "run1") == {"records": 0, "addresses": 0}   # no table

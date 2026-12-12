@@ -12,6 +12,10 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06626503"
   },
+  "secondary_ids": [
+    "STUDY24040087",
+    "1U01HD116257-01"
+  ],
   "primary_registration": {
     "id": "nct:NCT06626503",
     "source": {
@@ -33,6 +37,7 @@
     "registration_number": "NCT06626503",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT06626503",
     "doi": null,
+    "license": null,
     "display_name": "Evaluation of Analgesia for Spine Fusion Elective Surgery in Children",
     "status": {
       "id": "https://openalex.org/trial-statuses/recruiting",
@@ -66,11 +71,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
+  "masking": 1,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -128,18 +132,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Senthil Sadhasivam",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Senthil Sadhasivam",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Senthil Sadhasivam",
+      "is_lead": true
     },
-    "raw_institution_name": "Senthil Sadhasivam"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -149,7 +154,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)"
+      "raw_institution_name": "Eunice Kennedy Shriver National Institute of Child Health and Human Development (NICHD)",
+      "is_lead": false
     }
   ],
   "sites_count": 4,
@@ -216,6 +222,7 @@
   "conditions": [
     "Idiopathic Scoliosis"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "Methadone based ERAS",
@@ -241,14 +248,12 @@
   "arms": [
     {
       "label": "Methadone-Based ERAS Group",
-      "type": "experimental",
       "intervention_names": [
         "Methadone based ERAS"
       ]
     },
     {
       "label": "Non-Methadone-Based Group",
-      "type": "active-comparator",
       "intervention_names": [
         "Non-methadone based group"
       ]
@@ -342,6 +347,7 @@
       "registration_number": "NCT06626503",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT06626503",
       "doi": null,
+      "license": null,
       "display_name": "Evaluation of Analgesia for Spine Fusion Elective Surgery in Children",
       "status": {
         "id": "https://openalex.org/trial-statuses/recruiting",
@@ -372,11 +378,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

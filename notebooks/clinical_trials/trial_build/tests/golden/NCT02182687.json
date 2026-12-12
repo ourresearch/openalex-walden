@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02182687"
   },
+  "secondary_ids": [
+    "LCID 2014-026"
+  ],
   "primary_registration": {
     "id": "nct:NCT02182687",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02182687",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02182687",
     "doi": null,
+    "license": null,
     "display_name": "Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) as Bridge to Liver Transplant",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,11 +70,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    2
   ],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -128,18 +131,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Lahey Clinic",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Lahey Clinic",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Lahey Clinic",
+      "is_lead": true
     },
-    "raw_institution_name": "Lahey Clinic"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -149,7 +153,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Varian Medical Systems"
+      "raw_institution_name": "Varian Medical Systems",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -177,6 +182,15 @@
   "conditions": [
     "Hepatocellular Carcinoma",
     "HCC"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D006528",
+      "descriptor_name": "Carcinoma, Hepatocellular",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -213,14 +227,12 @@
   "arms": [
     {
       "label": "Arm A",
-      "type": "other",
       "intervention_names": [
         "Stereotactic Body Radiation Therapy (SBRT)"
       ]
     },
     {
       "label": "Arm B",
-      "type": "other",
       "intervention_names": [
         "Trans-Arterial Chemoembolization (TACE)",
         "Doxorubin"
@@ -335,6 +347,7 @@
       "registration_number": "NCT02182687",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02182687",
       "doi": null,
+      "license": null,
       "display_name": "Stereotactic Body Radiation Therapy (SBRT) Versus Trans-Arterial Chemoembolization (TACE) as Bridge to Liver Transplant",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -365,11 +378,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

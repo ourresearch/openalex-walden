@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02556060"
   },
+  "secondary_ids": [
+    "TCHIRB-102309"
+  ],
   "primary_registration": {
     "id": "nct:NCT02556060",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02556060",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02556060",
     "doi": null,
+    "license": null,
     "display_name": "Lamotrigine for Ketamine Dependence Trial",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,15 +70,11 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    2,
+    3
   ],
+  "masking": 2,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -101,7 +101,7 @@
   "results_posted_date": null,
   "enrollment": 30,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -130,20 +130,49 @@
           "institution_ids": []
         }
       ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Lin, Shih-Ku",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Lin, Shih-Ku",
+      "raw_affiliation_strings": [
+        "Taipei City Hospital"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "Taipei City Hospital",
+          "institution_ids": []
+        }
+      ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Taipei City Hospital",
-      "ror": null,
-      "country_code": null,
-      "type": "government",
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Taipei City Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "Taipei City Hospital",
+      "is_lead": true
     },
-    "raw_institution_name": "Taipei City Hospital"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -153,7 +182,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Chang Gung Memorial Hospital"
+      "raw_institution_name": "Chang Gung Memorial Hospital",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -181,6 +211,15 @@
   "conditions": [
     "Addiction"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D016739",
+      "descriptor_name": "Behavior, Addictive",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Lamotrigine",
@@ -206,7 +245,6 @@
   "arms": [
     {
       "label": "lamotrigine",
-      "type": "experimental",
       "intervention_names": [
         "Lamotrigine",
         "Placebo"
@@ -214,7 +252,6 @@
     },
     {
       "label": "Placebo",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Lamotrigine",
         "Placebo"
@@ -296,6 +333,7 @@
       "registration_number": "NCT02556060",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02556060",
       "doi": null,
+      "license": null,
       "display_name": "Lamotrigine for Ketamine Dependence Trial",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -326,11 +364,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

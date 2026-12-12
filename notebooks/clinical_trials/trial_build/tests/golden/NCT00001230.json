@@ -12,6 +12,10 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00001230"
   },
+  "secondary_ids": [
+    "880083",
+    "88-I-0083"
+  ],
   "primary_registration": {
     "id": "nct:NCT00001230",
     "source": {
@@ -33,6 +37,7 @@
     "registration_number": "NCT00001230",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00001230",
     "doi": null,
+    "license": null,
     "display_name": "Host Response to Infection and Treatment in Filarial Diseases",
     "status": {
       "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -62,6 +67,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -119,18 +126,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "National Institute of Allergy and Infectious Diseases (NIAID)",
-      "ror": null,
-      "country_code": null,
-      "type": "government",
-      "lineage": []
-    },
-    "raw_institution_name": "National Institute of Allergy and Infectious Diseases (NIAID)"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Institute of Allergy and Infectious Diseases (NIAID)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Institute of Allergy and Infectious Diseases (NIAID)",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -160,6 +169,43 @@
     "Mansonelliasis",
     "Onchocerciasis"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D005368",
+      "descriptor_name": "Filariasis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D006373",
+      "descriptor_name": "Helminthiasis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D010272",
+      "descriptor_name": "Parasitic Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D008368",
+      "descriptor_name": "Mansonelliasis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009855",
+      "descriptor_name": "Onchocerciasis",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Diethylcarbamazine",
@@ -173,7 +219,6 @@
   "arms": [
     {
       "label": "1",
-      "type": null,
       "intervention_names": [
         "Diethylcarbamazine"
       ]
@@ -290,6 +335,7 @@
       "registration_number": "NCT00001230",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00001230",
       "doi": null,
+      "license": null,
       "display_name": "Host Response to Infection and Treatment in Filarial Diseases",
       "status": {
         "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -320,11 +366,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }
