@@ -342,6 +342,25 @@ if stopped:
 
 # COMMAND ----------
 
+# Refresh, so both copies of every shard show the new values. Left to refresh_interval (1h), each copy refreshes on its
+# own clock, and for up to an hour the two disagree on cited_by_percentile_year, the first key of the API's default
+# sort: pages of one cursor walk served by different copies skipped works and repeated others (oxjob #3344, 12 Dec
+# 2026: 8 of 18 walks short 16 min after this task ended). sync_works ends with the same call every night.
+# A failure only prints: those copies then refresh within the hour, as before.
+if chunks:
+    t0, client = time.time(), es_client()
+    try:
+        shards = client.options(request_timeout=600, max_retries=0, retry_on_timeout=False) \
+            .indices.refresh(index=ELASTIC_INDEX)["_shards"]
+        print(f"{now_ct():%H:%M} CT refresh of {ELASTIC_INDEX}: {shards['successful']} of {shards['total']} shard copies "
+              f"in {time.time() - t0:.0f} s, {shards['failed']} failed")
+    except Exception as e:
+        print(f"{now_ct():%H:%M} CT refresh of {ELASTIC_INDEX} FAILED after {time.time() - t0:.0f} s: {str(e)[:300]}")
+    finally:
+        client.close()
+
+# COMMAND ----------
+
 log_row(row_kind="run", chunk=stopped, writers=WRITERS,
         resent_or_new=int(counts.get("resent", 0) + counts.get("new", 0)), gone=int(counts.get("gone", 0)),
         past_lines=int(past), pushed=int(n_push), ok=tot["ok"], missing=tot["missing"], failed=tot["failed"],
