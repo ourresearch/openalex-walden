@@ -168,7 +168,7 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/copies/RegistryCopies
             source: GIT
-            base_parameters: {mode: observe, databricks_run_id: "{{job.run_id}}"}
+            base_parameters: {mode: observe, batch_id: "nightly-{{job.run_id}}"}
           environment_key: search
           max_retries: 0
         # the fuse: runs whatever happened above; fails (and alerts, naming the remedy) when tonight made no release

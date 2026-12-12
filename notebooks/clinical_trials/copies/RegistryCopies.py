@@ -22,8 +22,7 @@
 import json, os, sys
 
 dbutils.widgets.dropdown("mode", "observe", ["classify", "observe", "retire", "revert"])
-dbutils.widgets.text("batch_id", "")                  # retire: default nightly-<run id>; revert: required
-dbutils.widgets.text("databricks_run_id", "")
+dbutils.widgets.text("batch_id", "")                  # retire and revert: required
 dbutils.widgets.text("fuse_max", "2000")              # the most copies one run may classify or retire
 dbutils.widgets.text("max_unresolved", "200")         # retired copies whose number the release no longer holds
 dbutils.widgets.text("tables_json", "")               # dev: other table names (registry_copies.TABLES)
@@ -36,9 +35,7 @@ fuse = int(dbutils.widgets.get("fuse_max"))
 batch_id = dbutils.widgets.get("batch_id").strip()
 tables = json.loads(dbutils.widgets.get("tables_json") or "{}")
 index = dbutils.widgets.get("index").strip()
-dev = bool(tables)
-if dev and (index == rc.INDEX or any(tables.get(k, rc.TABLES[k]) == rc.TABLES[k] for k in ("out", "pins", "id_map", "merged", "ledger"))):
-    raise ValueError("a dev run names its own index and its own copies of every table this notebook writes")
+rc.check_dev(tables, index)
 c = rc.Copies(spark, tables)
 c.ddl()
 
@@ -51,22 +48,22 @@ if mode == "classify":
 
 # COMMAND ----------
 
-if mode == "revert" and not dev:
+if mode == "revert" and not tables:
     from databricks.sdk import WorkspaceClient
     running = list(WorkspaceClient().jobs.list_runs(job_id=616701029470182, active_only=True))
     assert not running, "END_2_END_RUNNING: revert after it finishes (it purges the pins of ledgered works)"
-c.read_release()
-if mode == "observe":
-    print("would retire", c.plan())
-elif mode == "retire":
-    c.retire(batch_id or f"nightly-{dbutils.widgets.get('databricks_run_id') or 'manual'}", fuse)
-else:
+if mode == "revert":
     c.revert(batch_id)
-if mode != "revert":
+else:
+    c.read_release()
+    if mode == "retire":
+        c.retire(batch_id, fuse)
+    else:
+        print("would retire", c.plan())
     display(spark.sql(f"""SELECT disposition, registry, count(*) AS copies, min(registration_number) AS example
       FROM {c.o}plan GROUP BY ALL ORDER BY 1, 2"""))
-c.resolve()
-c.still_live()
+    c.resolve()
+    c.still_live()
 
 # COMMAND ----------
 
@@ -79,6 +76,8 @@ print(json.dumps(c.counts))
 
 # COMMAND ----------
 
+if mode == "revert":
+    dbutils.notebook.exit(json.dumps(c.counts))
 n, limit = c.counts["unresolved"], int(dbutils.widgets.get("max_unresolved"))
 assert n <= limit, (f"COPIES_UNRESOLVED: {n} retired copies name a registration the trials release no longer holds (limit {limit}). "
                     "They answer with their last known trial and stay out of works, so nothing is lost. Remedy: find why the numbers "

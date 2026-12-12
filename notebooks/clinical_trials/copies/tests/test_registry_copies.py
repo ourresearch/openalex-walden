@@ -83,6 +83,9 @@ def test_copy_pattern(doi, ok):
 
 
 def test_one_pattern_everywhere():
+    sys.path.insert(0, os.path.join(HERE, "..", "links", "lib"))
+    from trial_work_links import COPY_DOI_PREFIXES      # a family added there must be retired here too
+    assert {p.replace("[.]", ".").split("[")[0] for p in rc.COPY_DOI.replace("^", "").split("|")} == set(COPY_DOI_PREFIXES.values())
     nb = json.load(open(os.path.join(ROOT, "notebooks/end2end/CreateSuperLocations.ipynb")))
     src = "".join("".join(c["source"]) for c in nb["cells"])
     assert src.count(f"rlike '{rc.COPY_DOI}'") == 1
@@ -90,6 +93,11 @@ def test_one_pattern_everywhere():
 
 
 def test_dev_run_must_name_its_own_tables():
-    src = open(os.path.join(HERE, "RegistryCopies.py")).read()
-    assert "a dev run names its own index" in src
-    assert set(re.findall(r'"(\w+)"', re.search(r"for k in \(([^)]*)\)", src).group(1))) == {"out", "pins", "id_map", "merged", "ledger"}
+    dev = {k: "dev." + k for k in ("out", "pins", "id_map", "ledger", "denylist")}
+    rc.check_dev({}, rc.INDEX)
+    rc.check_dev(dev, "dev-index")
+    with pytest.raises(ValueError):
+        rc.check_dev(dev, rc.INDEX)
+    for k in dev:
+        with pytest.raises(ValueError):
+            rc.check_dev({x: v for x, v in dev.items() if x != k}, "dev-index")

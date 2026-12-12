@@ -11,6 +11,7 @@ Tables, all `{out}registry_copy_*`:
 - `resolution`  each retired W ID, each ID merged into it, and each copy DOI -> the trial that holds the registration
                 now; rebuilt every run, published to Elasticsearch for the API's 404 answers.
 - `backup_*`    the identity rows of each batch's works, taken before its tombstones (the revert).
+- `candidates`  scratch: the copies `plan` is deciding on.
 
 A copy is retired only once its registration belongs to a trial of the last release (`trial_release`), every input read at
 the version that release names. New copies never enter works at all: CreateSuperLocations also leaves out copies Crossref
@@ -23,6 +24,15 @@ COPY_DOI = "^10[.]1186/isrctn[0-9]{8}$|^10[.]31525/ct1-nct[0-9]{8}$"
 KINDS = "('registration', 'grouped', 'alias')"
 RETIRED = "('retire_work', 'remove_record_keep_work', 'no_work')"
 INDEX = "clinical-trials-registry-copies"
+# endpoint of the location_denylist rows for records that are another deposit of the same registration (a university
+# repository's); listed by hand before a batch, taken off by its revert
+MIRRORS = "oxjob3317_registry_mirror"
+# identity rows the nightly purge (TrackDeletedWorks) deletes for a work that left: table -> (its work column, how a backed-up
+# row finds itself). merged_work_ids is never purged.
+BACKUPS = {
+    "pins": ("work_id", "t.provenance = s.provenance AND t.native_id_namespace = s.native_id_namespace AND t.native_id = s.native_id"),
+    "id_map": ("id", "t.id = s.id AND t.doi <=> s.doi AND t.pmid <=> s.pmid AND t.arxiv <=> s.arxiv AND t.title_author <=> s.title_author"),
+}
 MAPPING = {"dynamic": "strict", "properties": {"id": {"type": "keyword"}, "clinical_trial_id": {"type": "keyword"}}}
 
 TABLES = {
@@ -31,7 +41,6 @@ TABLES = {
     "mapped": "openalex.works.locations_mapped",
     "denylist": "openalex.works.location_denylist",
     "id_map": "openalex.works.work_id_map",
-    "merged": "openalex.works.merged_work_ids",
     "merged_map": "openalex.works.merged_work_ids_map",
     "ledger": "openalex.works.deleted_works",
     "works": "openalex.works.openalex_works",
@@ -67,6 +76,9 @@ class Copies:
         rows = self.sql(q).collect()
         return rows[0] if rows else None
 
+    def count(self, source):
+        return int(self.one(f"SELECT count(*) AS n FROM {source}").n)
+
     def ddl(self):
         o, t = self.o, self.t
         self.sql(f"""CREATE TABLE IF NOT EXISTS {o}crosswalk (doi STRING, registry STRING, registration_number STRING,
@@ -77,9 +89,9 @@ class Copies:
             active BOOLEAN NOT NULL)
           COMMENT 'oxjob #3317: registry-copy DOIs whose Crossref record left works. Append-only; active is flipped only by a batch revert (copies/RegistryCopies, mode=revert). Read by CreateSuperLocations, TypeTrialWorkLinks and CreateWunpaywall: never drop or empty it while they read it.'""")
         self.sql(f"""CREATE TABLE IF NOT EXISTS {o}resolution (id STRING, kind STRING, trial_id BIGINT, unresolved BOOLEAN,
-          doi STRING, registry STRING, registration_number STRING, retired_at TIMESTAMP, release_id STRING)""")
-        for name, src in (("pins", "pins"), ("id_map", "id_map"), ("merged", "merged")):
-            self.sql(f"CREATE TABLE IF NOT EXISTS {o}backup_{name} AS SELECT '' AS batch_id, * FROM {t[src]} WHERE false")
+          doi STRING, registry STRING, registration_number STRING, retired_at TIMESTAMP)""")
+        for name in BACKUPS:
+            self.sql(f"CREATE TABLE IF NOT EXISTS {o}backup_{name} AS SELECT '' AS batch_id, * FROM {t[name]} WHERE false")
 
     # -- classify --------------------------------------------------------------------------------------------------
     def classify(self, fuse=2000):
@@ -90,13 +102,11 @@ class Copies:
           FROM {self.t['crossref']} c LEFT ANTI JOIN {o}crosswalk x ON x.doi = c.native_id
           WHERE (c.native_id LIKE '10.1186/isrctn%' OR c.native_id LIKE '10.31525/ct1-nct%') AND c.native_id RLIKE '{COPY_DOI}'
           GROUP BY c.native_id"""
-        n = int(self.one(f"SELECT count(*) AS n FROM ({new})").n)
-        have = int(self.one(f"SELECT count(*) AS n FROM {o}crosswalk").n)
+        n, have = self.count(f"({new})"), self.count(f"{o}crosswalk")
         require(not have or n <= fuse, f"CLASSIFY_FUSE: {n} new copy DOIs in one night (limit {fuse}); none added")
         if n:
-            self.sql(f"""MERGE INTO {o}crosswalk t USING ({new}) s ON t.doi = s.doi
-              WHEN NOT MATCHED THEN INSERT (doi, registry, registration_number, crossref_type, created_at)
-              VALUES (s.doi, s.registry, s.registration_number, s.crossref_type, current_timestamp())""")
+            self.sql(f"""INSERT INTO {o}crosswalk (doi, registry, registration_number, crossref_type, created_at)
+              SELECT doi, registry, registration_number, crossref_type, current_timestamp() FROM ({new})""")
         self.counts.update(classified=n, crosswalk=have + n)
 
     # -- the release everything is read from -------------------------------------------------------------------------
@@ -134,34 +144,37 @@ class Copies:
         stay                     a work whose registration is in no released trial (expanded access, vanished numbers)
         wait                     not a work, and its trial isn't released yet"""
         o, t = self.o, self.t
+        cand = f"{o}candidates"     # a table, so the pins are read once
+        self.sql(f"""CREATE OR REPLACE TABLE {cand} AS
+          SELECT c.doi, c.registry, c.registration_number, h.trial_id, p.work_id
+          FROM {o}crosswalk c
+          LEFT JOIN {self.held} h ON h.registry = c.registry AND h.number = c.registration_number
+          LEFT JOIN {t['pins']} p ON p.provenance = 'crossref' AND p.native_id_namespace = 'doi' AND p.native_id = c.doi
+          LEFT ANTI JOIN {o}tombstones x ON x.doi = c.doi""")
         self.sql(f"""CREATE OR REPLACE TABLE {o}plan AS
-          WITH cand AS (
-            SELECT c.doi, c.registry, c.registration_number, h.trial_id, p.work_id
-            FROM {o}crosswalk c
-            LEFT JOIN {self.held} h ON h.registry = c.registry AND h.number = c.registration_number
-            LEFT JOIN {t['pins']} p ON p.provenance = 'crossref' AND p.native_id_namespace = 'doi' AND p.native_id = c.doi
-            LEFT ANTI JOIN {o}tombstones x ON x.doi = c.doi),
-          leaving AS (SELECT doi FROM cand WHERE trial_id IS NOT NULL
-                      UNION SELECT doi FROM {o}tombstones WHERE active),
+          WITH leaving AS (SELECT doi FROM {cand} WHERE trial_id IS NOT NULL
+                        UNION SELECT doi FROM {o}tombstones WHERE active),
           -- records the work keeps: not a leaving copy, not on the location denylist (a repository's own deposit of the
           -- same registration is listed there before its batch runs, so it doesn't keep the work alive)
           kept AS (
             SELECT m.work_id, count(*) AS n FROM {t['mapped']} m
-            LEFT SEMI JOIN cand k ON k.work_id = m.work_id AND k.trial_id IS NOT NULL
+            LEFT SEMI JOIN {cand} k ON k.work_id = m.work_id AND k.trial_id IS NOT NULL
             LEFT ANTI JOIN leaving l ON m.provenance = 'crossref' AND m.native_id = l.doi
             LEFT ANTI JOIN {t['denylist']} d ON d.provenance = m.provenance AND d.native_id_namespace = m.native_id_namespace
               AND d.native_id = m.native_id
             GROUP BY m.work_id),
-          merged AS (SELECT merge_into_id AS work_id, array_sort(collect_set(id)) AS ids FROM {t['merged_map']} GROUP BY 1)
+          merged AS (
+            SELECT m.merge_into_id AS work_id, array_sort(collect_set(m.id)) AS ids FROM {t['merged_map']} m
+            LEFT SEMI JOIN {cand} k ON k.work_id = m.merge_into_id GROUP BY 1)
           SELECT c.*, coalesce(k.n, 0) AS kept_records, g.ids AS merged_work_ids,
             CASE WHEN c.trial_id IS NULL AND c.work_id IS NULL THEN 'wait' WHEN c.trial_id IS NULL THEN 'stay'
                  WHEN c.work_id IS NULL THEN 'no_work' WHEN k.n > 0 THEN 'remove_record_keep_work'
                  ELSE 'retire_work' END AS disposition
-          FROM cand c LEFT JOIN kept k ON k.work_id = c.work_id LEFT JOIN merged g ON g.work_id = c.work_id""")
+          FROM {cand} c LEFT JOIN kept k ON k.work_id = c.work_id LEFT JOIN merged g ON g.work_id = c.work_id""")
         n = {r.disposition: int(r.n) for r in
              self.sql(f"SELECT disposition, count(*) AS n FROM {o}plan GROUP BY 1").collect()}
-        dup = self.one(f"SELECT count(*) AS n FROM (SELECT doi FROM {o}plan GROUP BY doi HAVING count(*) > 1)").n
-        require(int(dup) == 0, f"PLAN_NOT_UNIQUE: {dup} copy DOIs planned twice")
+        dup = self.count(f"(SELECT doi FROM {o}plan GROUP BY doi HAVING count(*) > 1)")
+        require(dup == 0, f"PLAN_NOT_UNIQUE: {dup} copy DOIs planned twice")
         self.counts["plan"] = n
         return sum(v for k, v in n.items() if k in RETIRED)
 
@@ -169,7 +182,7 @@ class Copies:
         """Retire what the plan says, as one batch: back up identity, then add the tombstones in one commit."""
         o, t = self.o, self.t
         require(batch_id and "'" not in batch_id, "BATCH_ID_MISSING")
-        if int(self.one(f"SELECT count(*) AS n FROM {o}tombstones WHERE batch_id = '{batch_id}'").n):
+        if self.count(f"{o}tombstones WHERE batch_id = '{batch_id}'"):
             print(f"batch {batch_id} is already retired (a repaired run); going on to the answers")
             return 0
         n = self.plan()
@@ -177,13 +190,14 @@ class Copies:
                            "this notebook by hand with fuse_max set to its size x1.2, after its pre-clear")
         if not n:
             return 0
-        gone = f"(SELECT work_id FROM {o}plan WHERE disposition = 'retire_work')"
-        for name, src, key in (("pins", "pins", "work_id"), ("id_map", "id_map", "id"), ("merged", "merged", "winner_work_id")):
-            self.sql(f"""INSERT INTO {o}backup_{name} REPLACE WHERE batch_id = '{batch_id}'
-              SELECT '{batch_id}' AS batch_id, s.* FROM {t[src]} s LEFT SEMI JOIN {gone} g ON g.work_id = s.{key}""")
-        pinned = self.one(f"""SELECT count(*) AS n FROM {gone} g LEFT ANTI JOIN
-          (SELECT work_id FROM {o}backup_pins WHERE batch_id = '{batch_id}') b ON b.work_id = g.work_id""").n
-        require(int(pinned) == 0, f"BACKUP_INCOMPLETE: {pinned} works have no pin in the backup")
+        if self.counts["plan"].get("retire_work"):
+            gone = f"(SELECT work_id FROM {o}plan WHERE disposition = 'retire_work')"
+            for name, (key, _) in BACKUPS.items():
+                self.sql(f"""INSERT INTO {o}backup_{name} REPLACE WHERE batch_id = '{batch_id}'
+                  SELECT '{batch_id}' AS batch_id, s.* FROM {t[name]} s LEFT SEMI JOIN {gone} g ON g.work_id = s.{key}""")
+            missing = self.count(f"{gone} g LEFT ANTI JOIN (SELECT work_id FROM {o}backup_pins WHERE batch_id = '{batch_id}') b "
+                                 "ON b.work_id = g.work_id")
+            require(missing == 0, f"BACKUP_INCOMPLETE: {missing} works have no pin in the backup")
         self.sql(f"""MERGE INTO {o}tombstones t USING (SELECT * FROM {o}plan WHERE disposition IN {RETIRED}) s ON t.doi = s.doi
           WHEN NOT MATCHED THEN INSERT (batch_id, doi, registry, registration_number, work_id, merged_work_ids, disposition,
             trial_id, release_id, retired_at, active)
@@ -195,21 +209,24 @@ class Copies:
 
     # -- revert ------------------------------------------------------------------------------------------------------
     def revert(self, batch_id):
-        """Bring one batch's copies back as the same works on the next End 2 End; every other batch stays out. Safe to run
-        again. Never while an End 2 End is running (it purges the pins of ledgered works)."""
+        """Bring one batch's copies back as the same works on the next End 2 End, and drop their answers; every other batch
+        stays out. Reads no trials table, so a broken trials night can't block it. Safe to run again. Never while an
+        End 2 End is running (it purges the pins of ledgered works)."""
         o, t = self.o, self.t
-        n = int(self.one(f"SELECT count(*) AS n FROM {o}tombstones WHERE batch_id = '{batch_id}'").n)
+        n = self.count(f"{o}tombstones WHERE batch_id = '{batch_id}'")
         require(n, f"NO_SUCH_BATCH: {batch_id}")
         gone = f"(SELECT work_id FROM {o}tombstones WHERE batch_id = '{batch_id}' AND disposition = 'retire_work')"
-        self.sql(f"UPDATE {o}tombstones SET active = false WHERE batch_id = '{batch_id}'")
         # off the ledger first: the nightly purge drops the pins of ledgered works and refuses to adopt their IDs
         self.sql(f"DELETE FROM {t['ledger']} WHERE work_id IN {gone}")
-        for name, src, on in (
-                ("pins", "pins", "t.provenance = s.provenance AND t.native_id_namespace = s.native_id_namespace AND t.native_id = s.native_id"),
-                ("id_map", "id_map", "t.id = s.id AND t.doi <=> s.doi AND t.pmid <=> s.pmid AND t.arxiv <=> s.arxiv AND t.title_author <=> s.title_author"),
-                ("merged", "merged", "t.loser_work_id = s.loser_work_id AND t.winner_work_id = s.winner_work_id")):
-            self.sql(f"""MERGE INTO {t[src]} t USING (SELECT * EXCEPT (batch_id) FROM {o}backup_{name} WHERE batch_id = '{batch_id}') s
-              ON {on} WHEN NOT MATCHED THEN INSERT *""")
+        for name, (key, on) in BACKUPS.items():
+            # a denylisted mirror kept its record but lost its pin, so it may hold a new work ID by now: it gets its old one back
+            moved = f"WHEN MATCHED AND t.{key} <> s.{key} THEN UPDATE SET *" if name == "pins" else ""
+            self.sql(f"""MERGE INTO {t[name]} t USING (SELECT * EXCEPT (batch_id) FROM {o}backup_{name} WHERE batch_id = '{batch_id}') s
+              ON {on} {moved} WHEN NOT MATCHED THEN INSERT *""")
+        self.sql(f"DELETE FROM {t['denylist']} WHERE endpoint = '{MIRRORS}' AND work_id IN {gone}")
+        # last: from here the next End 2 End lets the records in, so their IDs must already be back
+        self.sql(f"UPDATE {o}tombstones SET active = false WHERE batch_id = '{batch_id}'")
+        self.sql(f"DELETE FROM {o}resolution WHERE doi IN (SELECT doi FROM {o}tombstones WHERE batch_id = '{batch_id}')")
         self.counts.update(reverted_batch=batch_id, reverted=n)
         return n
 
@@ -220,22 +237,19 @@ class Copies:
         unresolved."""
         o = self.o
         self.sql(f"""CREATE OR REPLACE TABLE {o}resolution AS
-          WITH last AS (SELECT doi, max(trial_id) AS trial_id FROM {o}resolution WHERE kind = 'doi' GROUP BY doi),
-          r AS (
+          WITH r AS (
             SELECT t.*, h.trial_id IS NULL AS unresolved,
               coalesce(h.trial_id, a.canonical_id, p.trial_id, t.trial_id) AS now_trial
             FROM {o}tombstones t
             LEFT JOIN {self.held} h ON h.registry = t.registry AND h.number = t.registration_number
-            LEFT JOIN last p ON p.doi = t.doi
+            LEFT JOIN {o}resolution p ON p.doi = t.doi AND p.kind = 'doi'     -- the last run's answer
             LEFT JOIN {self.aliases} a ON a.old_id = coalesce(p.trial_id, t.trial_id)
             WHERE t.active),
           ids AS (
             SELECT concat('https://doi.org/', doi) AS id, 'doi' AS kind, * FROM r
             UNION ALL SELECT concat('https://openalex.org/W', work_id), 'work', * FROM r WHERE disposition = 'retire_work'
-            UNION ALL SELECT concat('https://openalex.org/W', m), 'merged_work', r.* FROM r LATERAL VIEW explode(merged_work_ids) e AS m
-              WHERE disposition = 'retire_work')
-          SELECT id, kind, now_trial AS trial_id, unresolved, doi, registry, registration_number, retired_at,
-            '{self.release_id}' AS release_id FROM ids""")
+            UNION ALL SELECT concat('https://openalex.org/W', m), 'merged_work', r.* FROM r LATERAL VIEW explode(merged_work_ids) e AS m)
+          SELECT id, kind, now_trial AS trial_id, unresolved, doi, registry, registration_number, retired_at FROM ids""")
         c = self.one(f"""SELECT count(*) AS n, count(DISTINCT id) AS ids, count_if(kind = 'doi') AS dois,
           count_if(kind = 'doi' AND unresolved) AS unresolved FROM {o}resolution""")
         require(int(c.n) == int(c.ids), f"RESOLUTION_NOT_UNIQUE: {c.n} rows, {c.ids} ids")
@@ -243,14 +257,19 @@ class Copies:
 
     def still_live(self, hours=30):
         """Works this table says are gone that OpenAlex still serves an End 2 End later (a new record joined them)."""
-        n = int(self.one(f"""SELECT count(*) AS n FROM {self.o}tombstones t LEFT SEMI JOIN {self.t['works']} w ON w.id = t.work_id
-          WHERE t.active AND t.disposition = 'retire_work' AND t.retired_at < current_timestamp() - INTERVAL {int(hours)} HOURS""").n)
-        self.counts["still_live"] = n
-        return n
+        self.counts["still_live"] = self.count(f"""{self.o}tombstones t LEFT SEMI JOIN {self.t['works']} w ON w.id = t.work_id
+          WHERE t.active AND t.disposition = 'retire_work' AND t.retired_at < current_timestamp() - INTERVAL {int(hours)} HOURS""")
 
     def answers(self):
         return {r.id: f"https://openalex.org/R{int(r.trial_id)}" for r in
                 self.sql(f"SELECT id, trial_id FROM {self.o}resolution").collect()}
+
+
+def check_dev(tables, index):
+    """A run on other tables must not write any production one."""
+    writes = ("out", "pins", "id_map", "ledger", "denylist")
+    if tables and (index == INDEX or any(tables.get(k, TABLES[k]) == TABLES[k] for k in writes)):
+        raise ValueError(f"a dev run names its own index and its own {', '.join(writes)}")
 
 
 def publish(client, helpers, docs, index=INDEX, max_delete=2000):
