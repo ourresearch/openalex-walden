@@ -35,16 +35,20 @@ import trials_mapping as tm
 
 PARTITIONS = 8                                   # one primary shard: few concurrent bulk streams
 ID_PREFIX = "https://openalex.org/R"
+REGISTRY_ID = "^[a-z][a-z0-9_-]*:[A-Z0-9][A-Z0-9/._-]*$"    # a retired registry number's redirect id, as the API looks it up
 GOLD_INPUTS = ("api", "entities", "aliases", "lookup")
 
 
-def pinned_versions(build):
-    """{<key>_version: Delta version} of gold's inputs, as a trial_build_runs row (a dict) records them; a version it
-    doesn't record is left out, and the sync then pins the one current at its start. trial_lookup's is in `details`."""
+def pinned_versions(build, need=("api", "entities", "lookup")):
+    """{<key>_version: Delta version} of gold's inputs, as a trial_build_runs row (a dict) records them (trial_lookup's is
+    in `details`). Refuses a build that doesn't record one in `need`: the current version may come from a later build that
+    failed. Another missing one is left out, and the sync then pins the one current at its start."""
     out = {f"{k}_version": int(build[f"{k}_table_version"]) for k in GOLD_INPUTS if build.get(f"{k}_table_version") is not None}
     read = (json.loads(build.get("details") or "{}").get("gold") or {}).get("input_versions") or {}
     if read.get("trial_lookup") is not None:
         out["lookup_version"] = int(read["trial_lookup"])
+    missing = [k for k in need if f"{k}_version" not in out]
+    require(not missing, f"GOLD_VERSIONS_NOT_RECORDED: build {build.get('run_id')} has no version for {missing}")
     return out
 
 
@@ -118,6 +122,7 @@ class Sync:
             if v is None:
                 v = spark.sql(f"DESCRIBE HISTORY {cfg[key + '_table']} LIMIT 1").collect()[0].version
             self.versions[key] = int(v)
+        self.counts["lookup_version"] = self.versions["lookup"]   # the runs table has columns for the other three
 
     # -- helpers ---------------------------------------------------------------------------------------------------
     def t(self, key):
@@ -265,10 +270,14 @@ class Sync:
         self.zero("PUBLIC_REVERSE_GATE", f"SELECT * FROM {self.w}stale_dispositions WHERE disposition = 'UNAUTHORIZED'")
         n_stale, n_exp = self.count("stale", stale), self.counts["expected"]
         require(n_stale <= float(c.get("delete_fuse", 0.05)) * n_exp, f"DELETE_FUSE: {n_stale} stale of {n_exp}")
+        # a redirect to a trial its registry removed (GONE) is not published: there is nothing left to land on
+        gone = f"(SELECT stable_id FROM {self.t('entities')} WHERE status = 'GONE')"
         red = self.table("redirects", f"""SELECT concat('{ID_PREFIX}', old_id) id, concat('{ID_PREFIX}', canonical_id) merge_into_id
-            FROM {self.t('aliases')}
+            FROM {self.t('aliases')} a LEFT ANTI JOIN {gone} g ON g.stable_id = a.canonical_id
             UNION ALL SELECT concat(registry, ':', upper(number)), concat('{ID_PREFIX}', trial_id)
-            FROM {self.t('lookup')} WHERE kind = 'alias' AND trial_id IS NOT NULL""")
+            FROM {self.t('lookup')} l LEFT ANTI JOIN {gone} g ON g.stable_id = l.trial_id
+            WHERE kind = 'alias' AND trial_id IS NOT NULL""")
+        self.zero("REDIRECT_ID_SHAPE", f"SELECT * FROM {red} WHERE id NOT LIKE '{ID_PREFIX}%' AND NOT id RLIKE r'{REGISTRY_ID}'")
         self.zero("REDIRECT_NULL", f"SELECT * FROM {red} WHERE id IS NULL OR merge_into_id IS NULL")
         self.zero("REDIRECT_DUPLICATE", f"SELECT id FROM {red} GROUP BY id HAVING count(*) > 1")
         self.zero("REDIRECT_TO_SELF", f"SELECT * FROM {red} WHERE id = merge_into_id")
@@ -303,11 +312,13 @@ class Sync:
             self.refresh(ri)
             red = self.observe(ri, "redirects")
             # an un-merge (an id ACTIVE again) leaves a redirect behind, and so does a number its registry no longer
-            # retires for one trial (checked against the fuse in stage): delete exactly those
+            # retires for one trial (checked against the fuse in stage) and a target that went GONE: delete exactly those
             unmerged = self.table("redirects_unmerged", f"SELECT id FROM {red} EXCEPT SELECT id FROM {w}redirects")
             if self.count("redirects_unmerged", unmerged):
                 self.zero("UNMERGE_NOT_ACTIVE", f"SELECT u.id FROM {unmerged} u LEFT JOIN {w}expected e USING (id) "
-                          f"WHERE e.id IS NULL AND u.id LIKE '{ID_PREFIX}%'")
+                          f"LEFT ANTI JOIN (SELECT concat('{ID_PREFIX}', a.old_id) id FROM {self.t('aliases')} a "
+                          f"JOIN {self.t('entities')} s ON s.stable_id = a.canonical_id AND s.status = 'GONE') g ON g.id = u.id "
+                          f"WHERE e.id IS NULL AND NOT u.id RLIKE r'{REGISTRY_ID}'")
                 self.write(f"SELECT id FROM {unmerged}", ri, "delete", deleting=True)
                 self.refresh(ri)
                 red = self.observe(ri, "redirects")

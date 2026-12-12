@@ -64,14 +64,14 @@ WORKS_TWINS = {
 
 # An email address, by the test the renderers cut them with (render_ctgov.EMAIL, parse_isrctn.EMAIL; contract v2.1), in
 # ASCII: what this finds, they would have cut, so a scrubbed string never trips it.
-EMAIL_RE = r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"
+EMAIL_RE = r"[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+"
 
 
 def email_in_json_sql(col):
     """SQL: the JSON string in `col` holds an email-shaped string. Nothing public may carry one (SCHEMA § 7), so the
-    index sync and the snapshot export refuse to write when any document does. JSON escapes (`\\n`, `\\"`) are blanked
-    first, so an escape's letter is never read as part of an address."""
-    return f"instr({col}, '@') > 0 AND regexp_replace({col}, r'\\\\.', ' ') RLIKE r'{EMAIL_RE}'"
+    index sync and the snapshot export refuse to write when any document does. JSON escapes (`\\n`, `\\"`, `\\u000b`) are
+    blanked first, so an escape's letter is never read as part of an address."""
+    return f"instr({col}, '@') > 0 AND regexp_replace({col}, r'\\\\(u[0-9a-fA-F]{{4}}|.)', ' ') RLIKE r'{EMAIL_RE}'"
 
 
 def link_types(fields):

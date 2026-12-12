@@ -5,6 +5,8 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import trials_mapping as tm  # noqa: E402
@@ -57,13 +59,17 @@ def test_v1_fields_are_gone():
 
 
 def test_email_gate_finds_only_what_the_renderers_cut():
-    """The gate's test is the renderers' in ASCII: an address is found, and nothing they leave in a string trips it."""
+    """The gate's test is the renderers', written for Spark: an address is found, and nothing they leave trips it."""
     sys.path.insert(0, str(HERE.parent.parent / "trial_build" / "lib"))
+    sys.path.insert(0, str(HERE.parent.parent / "sources" / "isrctn"))
     import render_ctgov
-    assert tm.EMAIL_RE == render_ctgov.EMAIL.pattern
-    gate = lambda s: bool(re.search(tm.EMAIL_RE, re.sub(r"\\.", " ", s), re.ASCII))
+    import parse_isrctn
+    as_python = tm.EMAIL_RE.replace(r"\p{L}\p{N}_", r"\w")      # Python's \w is letters, digits and _ in any script
+    assert as_python == render_ctgov.EMAIL.pattern == parse_isrctn.EMAIL.pattern
+    gate = lambda s: bool(re.search(as_python, re.sub(r"\\(u[0-9a-fA-F]{4}|.)", " ", s)))
+    assert "(u[0-9a-fA-F]{4}|.)" in tm.email_in_json_sql("j") and gate('{"a":"José@clinica.es"}')
     assert gate('{"a":"Site, j.doe+x@uni-koeln.de"}') and gate('{"a":"Müller@uni.de x@y.org"}')
-    for s in ('{"a":"Team@Home"}', r'{"a":"line\n@home.org"}', '{"a":"1 mg @ 2.5 ml"}', '{"a":"a@","b":"c.d"}'):
+    for s in ('{"a":"Team@Home"}', r'{"a":"line\n@home.org"}', r'{"a":"tab\u000b@home.org"}', '{"a":"1 mg @ 2.5 ml"}', '{"a":"a@","b":"c.d"}'):
         assert not gate(s), s
     for s in ("j.doe@uni.de", "x@y.org and z@q.net", "José@clinica.es", "a@b.c.d"):
         assert not gate(render_ctgov.scrub_emails({"t": s})["t"] or "")
@@ -75,7 +81,16 @@ def test_gold_versions_come_from_the_build_row():
     row = {"api_table_version": 8, "entities_table_version": 28, "aliases_table_version": None,
            "details": json.dumps({"gold": {"input_versions": {"trial_lookup": 6}}})}
     assert sct.pinned_versions(row) == {"api_version": 8, "entities_version": 28, "lookup_version": 6}
-    assert sct.pinned_versions({"details": None}) == {}
+    with pytest.raises(sct.SyncError, match="GOLD_VERSIONS_NOT_RECORDED.*lookup"):     # never a later build's version
+        sct.pinned_versions({**row, "details": None})
+
+
+def test_registry_redirect_ids():
+    import sync_clinical_trials as sct
+    for ok in ("nct:NCT00000123", "isrctn:ISRCTN12345678", "euctr:2004-000446-20", "ctri:CTRI/2020/01/022789"):
+        assert re.match(sct.REGISTRY_ID, ok), ok
+    for bad in ("https://openalex.org/R5", "NCT00000123", "nct:", "nct:NCT00000123 ", "nct:nct00000123"):
+        assert not re.match(sct.REGISTRY_ID, bad), bad
 
 
 def test_generation_is_deterministic():
