@@ -350,7 +350,8 @@ NO_CODE = re.compile(r"^\W*(?:n\W?a|none|nil|null|unknown|unspecified|not\b.*|no
 def _secondary(f):
     """[(id, type)] as printed, once each, the sponsor's protocol codes first. A value with no digit is a placeholder,
     unless it is a protocol code that reads as a name ("OPTIMISE")."""
-    rows, seen = [], {f["number"].upper()}
+    # the record's own number isn't a second one, unless it is also another register's (ECLAIRE files under EU numbers)
+    rows, seen = [], set() if registry_number(f["number"])[0] not in (None, f["registry"]) else {f["number"].upper()}
     for s in sorted(f.get("secondary") or [], key=lambda s: s.get("type") != "protocol"):   # stable: registry order kept
         v = re.sub(r"\s+", " ", s.get("id") or "").strip(" ,;.")
         named = s.get("type") == "protocol" and len(v) >= 4 and not NO_CODE.match(v)

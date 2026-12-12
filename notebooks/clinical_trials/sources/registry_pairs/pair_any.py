@@ -96,7 +96,7 @@ def nct_side(number, identification, sponsors):
     """A ClinicalTrials.gov record's side from two of its modules (JSON text), so the raw record isn't parsed whole."""
     idm, sc = json.loads(identification or "{}"), json.loads(sponsors or "{}")
     org = (idm.get("orgStudyIdInfo") or {}).get("id")
-    f = {"number": number, "secondary": [{"id": org, "type": "protocol"}] + [
+    f = {"registry": "nct", "number": number, "secondary": [{"id": org, "type": "protocol"}] + [
         {"id": x.get("id"), "type": x.get("type")} for x in idm.get("secondaryIdInfos") or []]}
     nums, codes = {}, []
     for v, ty in rt._secondary(f):
