@@ -90,7 +90,7 @@
   "results_posted_date": null,
   "enrollment": 50,
   "enrollment_is_estimated": true,
-  "investigators_count": 2,
+  "investigators_count": 1,
   "investigators": [
     {
       "author": {
@@ -106,6 +106,10 @@
         {
           "id": "https://openalex.org/contributor-roles/study-chair",
           "display_name": "Study chair"
+        },
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
         }
       ],
       "raw_author_name": "Chenjin Jin, Ph.D.",
@@ -116,34 +120,6 @@
       "affiliations": [
         {
           "raw_affiliation_string": "Zhongshan Ophthalmic Center, Sun Yat-sen University",
-          "institution_ids": []
-        }
-      ]
-    },
-    {
-      "author": {
-        "id": null,
-        "display_name": "Jin Chen-jin",
-        "type": null,
-        "orcid": null,
-        "observed_orcids": []
-      },
-      "institutions": [],
-      "countries": [],
-      "contributor_roles": [
-        {
-          "id": "https://openalex.org/contributor-roles/principal-investigator",
-          "display_name": "Principal investigator"
-        }
-      ],
-      "raw_author_name": "Jin Chen-jin",
-      "raw_affiliation_strings": [
-        "Sun Yat-sen University"
-      ],
-      "raw_orcid": null,
-      "affiliations": [
-        {
-          "raw_affiliation_string": "Sun Yat-sen University",
           "institution_ids": []
         }
       ]

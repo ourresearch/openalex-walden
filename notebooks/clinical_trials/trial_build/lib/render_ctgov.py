@@ -197,6 +197,63 @@ def name_key(raw):
     return (words[0][0], words[-1]) if len(words) >= 2 else tuple(words)
 
 
+
+NOT_DECOMPOSED = str.maketrans({"ı": "i", "ø": "o", "ł": "l", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe"})
+WRITTEN_OUT = str.maketrans({"ö": "oe", "ü": "ue", "ä": "ae"})
+
+
+def name_readings(raw):
+    """The word lists a printed name can be read as, with titles, degrees, case and accents folded: the part before
+    the first comma, or the whole name when what follows isn't a degree ("Chen, Yueh Chung"); a hyphen as a space or
+    as nothing; umlauts as plain letters or written out ("Döhner", "Doehner")."""
+    head, *tail = DEGREES.sub("", TITLES.sub(" ", raw or "")).split(",")
+    texts = [head]
+    if any(t.strip() and not _is_credential(t) for t in tail):
+        texts.append(" ".join([head] + [t for t in tail if t.strip() and not _is_credential(t)]))
+    out = []
+    for text in texts:
+        text = re.sub(r"(?<=\w)['’`´](?=\w)", "", unicodedata.normalize("NFC", DEGREES.sub("", text.strip())).casefold())
+        for t in (re.sub(r"(?<=\w)[-_](?=\w)", sep, text) for sep in (" ", "")):
+            for v in (t, t.translate(WRITTEN_OUT)):
+                v = unicodedata.normalize("NFKD", v.translate(NOT_DECOMPOSED))
+                words = re.findall(r"[^\W\d_]+", "".join(c for c in v if not unicodedata.combining(c)))
+                if words and words not in out:
+                    out.append(words)
+    return out
+
+
+def _named_in(a, b):
+    """Every word of `a` (two or more) is in `b`, each word used once; an initial stands for its word, and at least
+    one word agrees in full."""
+    left, rest = list(b), []
+    for w in a:
+        if len(w) > 1 and w in left:
+            left.remove(w)
+        else:
+            rest.append(w)
+    if len(a) < 2 or len(rest) == len(a):
+        return False
+    for w in rest:
+        hit = next((x for x in left if x == w or (1 in (len(w), len(x)) and w[0] == x[0])), None)
+        if hit is None:
+            return False
+        left.remove(hit)
+    return True
+
+
+def same_person(p, q):
+    """Two printed names on one trial that name one person: same first initial and surname (name_key); or the same
+    letters, in either name order ("ShenFeng", "Feng Shen, MD"); or every word of one in the other ("Sandra L Giron",
+    "Sandra Lorena Girón Vargas"). For one trial's own lists only: across trials it would join namesakes."""
+    if name_key(p) == name_key(q):
+        return True
+    for a in name_readings(p):
+        for b in name_readings(q):
+            if "".join(a) in ("".join(b), "".join(b[1:] + b[:1]), "".join(b[-1:] + b[:-1])) or _named_in(a, b) or _named_in(b, a):
+                return True
+    return False
+
+
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
@@ -437,12 +494,18 @@ def render(d, m):
 
     rp = spon.get("responsibleParty") or {}
     rp_name = rp.get("investigatorFullName") or ""
-    if (rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name)
-            and name_key(rp_name) not in {name_key(i["raw_author_name"]) for i in investigators}):
-        # the registry's named responsible investigator, when no overall official already names them (v2.1, Astra #12)
-        investigators.append(investigator(rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
-                                          matched("investigators", "investigator", rp_name,
-                                                  rp.get("investigatorAffiliation") or "") or {}))
+    if rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name):
+        # the registry's named responsible investigator (v2.1, Astra #12). One person is one entry (v2.3): when an
+        # overall official is the same person, by name or by matched author, the official's entry stands and gains
+        # the role; otherwise the investigator is added
+        pi = investigator(rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
+                          matched("investigators", "investigator", rp_name, rp.get("investigatorAffiliation") or "") or {})
+        same = [i for i in investigators if same_person(rp_name, i["raw_author_name"])
+                or (pi["author"].get("id") and pi["author"]["id"] == i["author"].get("id"))]
+        if not same:
+            investigators.append(pi)
+        elif not any(x in i["contributor_roles"] for i in same for x in pi["contributor_roles"]):
+            same[0]["contributor_roles"] = same[0]["contributor_roles"] + pi["contributor_roles"]
 
     sites = []
     for loc in cl.get("locations", []):
