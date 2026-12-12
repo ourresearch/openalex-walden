@@ -1,3 +1,4 @@
 registry,folder,fetcher,parser,cadence,row_floor_pct,enabled,served,rights_cleared
 nct,ctgov,notebooks/clinical_trials/ingest/FetchCtgov,ctgov_parse,daily,98,true,true,
 isrctn,isrctn,notebooks/clinical_trials/sources/isrctn/FetchIsrctn,parse_isrctn,daily,98,true,true,cc0|isrctn-permission
+humres,humres,notebooks/clinical_trials/sources/common/FetchRegistry,parse_humres,weekly,98,true,false,humres-open-terms
