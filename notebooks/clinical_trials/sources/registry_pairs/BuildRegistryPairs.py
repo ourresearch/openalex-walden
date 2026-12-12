@@ -39,7 +39,7 @@ import pair_rule  # noqa: E402
 import silver  # noqa: E402
 
 dbutils.widgets.text("schema", "openalex.clinical_trials", "catalog.schema")
-dbutils.widgets.text("table_prefix", "", "'' in production; 'dev_' writes dev_registry_pairs etc.")
+dbutils.widgets.text("table_prefix", "", "'' in production; 'dev_' (or dev<job>_) writes dev_registry_pairs etc.")
 dbutils.widgets.text("max_judge", "200", "most held pairs the model reviews in one run")
 dbutils.widgets.text("model", "databricks-claude-opus-5-5", "serving endpoint (the gate ran on this model)")
 dbutils.widgets.text("serve_also", "", "dev only: registries paired in this run beyond those sources.csv serves")
@@ -47,7 +47,7 @@ SCHEMA = dbutils.widgets.get("schema")
 PREFIX = dbutils.widgets.get("table_prefix")
 MAX_JUDGE = int(dbutils.widgets.get("max_judge"))
 MODEL = dbutils.widgets.get("model")
-assert PREFIX in ("", "dev_"), PREFIX
+assert PREFIX == "" or PREFIX.startswith("dev"), PREFIX
 SERVE_ALSO = {x.strip() for x in dbutils.widgets.get("serve_also").split(",") if x.strip()}
 if SERVE_ALSO and not PREFIX:   # prod pairs only what sources.csv serves
     raise ValueError("serve_also is for dev runs (table_prefix set) only")
