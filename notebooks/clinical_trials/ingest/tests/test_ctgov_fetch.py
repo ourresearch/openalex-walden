@@ -93,6 +93,13 @@ def test_email_in_a_list_drops_the_item_and_is_cut_from_text():
     assert back["conditionsModule"]["keywords"] == ["asthma"]
 
 
+def test_an_address_typed_into_a_contacts_name_is_cut():
+    name = lambda n: ce._rows("contact", None, n, "a@x.org")[0]["person_name"]  # noqa: E731
+    assert name("Ann Contact, b.c@uni.example.org") == "Ann Contact"
+    assert name("b.c@uni.example.org") is None
+    assert name("Desk @ Site A") == "Desk @ Site A"   # no address: as printed
+
+
 def test_contact_emails_read_before_the_strip_and_never_landed():
     study = copy.deepcopy(STUDY)
     study["protocolSection"]["contactsLocationsModule"]["centralContacts"].append(
