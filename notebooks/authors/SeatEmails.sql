@@ -628,7 +628,9 @@ GROUP BY work_id, author_sequence, author_id, raw_author_name, email
 -- (openalex_restricted.author_emails.oxjob3157_page_emails, one row per page, each address already tied by the reader to one name of the
 -- work's byline), re-tied to today's seats. Page -> work: its DOI in location_work_ids. Name -> seat: the same raw name at
 -- the same place, else the one seat of the work with that raw name. Left out: a (work, address) tied to two seats, an
--- address tied to 3 or more different family names (a shared mailbox), role mailboxes (as in s1b), the delete list.
+-- address tied to 3 or more different family names (a shared mailbox), role mailboxes (as in s1b), the delete list. Where
+-- one family name, accents folded, stands on 90% or more of such an address's papers (marin, marín, marın), it is one
+-- person's address: that name keeps its ties and the stray ones go (12 Dec 2026).
 -- Revert: DROP TABLE openalex_restricted.author_emails.seat_emails_s6.
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s6
 COMMENT 'oxjob #3157 source 6: author emails printed on stored landing pages, tied to seats (internal only, never served)'
@@ -642,11 +644,16 @@ WITH em AS (
       '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
     AND NOT regexp_extract(t.email, '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
     AND NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE lower(z.email_sha256) = sha2(lower(trim(t.email)), 256))  -- the delete list
-), shared AS (
-  SELECT email FROM (   -- the family name, letters only, without "MD", "Jr." and the like
-    SELECT email, regexp_replace(lower(CASE WHEN n LIKE '%,%' THEN split(n, ',')[0] ELSE element_at(split(n, '\\s+'), -1) END), '[^\\p{L}]', '') AS family
-    FROM (SELECT email, trim(regexp_replace(name, '(?i)([,\\s]+(jr|sr|ii|iii|iv|m\\.?d|ph\\.?d|mph|m\\.?sc|rn|dds|d\\.?o|mbbs|frcp|frcs|facs)\\.?)+\\s*$', '')) AS n FROM em)
-  ) GROUP BY email HAVING count(DISTINCT family) >= 3
+), fam AS (   -- the family name, letters only, without "MD", "Jr." and the like; family also with accents folded
+  SELECT *, regexp_replace(translate(family_raw,
+    'àáâãäåèéêëìíîïòóôõöøùúûüýÿñçšžłśźżćńřčěůğşıőűąęāēīōūďťţľĺŕėįųģķļņǎǐǒǔẽĩũțșăđðơư', 'aaaaaaeeeeiiiioooooouuuuyyncszlszzcnrceugsiouaeaeioudttllreiugklnaioueiutsaddou'), '[^\\p{L}]', '') AS family
+  FROM (SELECT * EXCEPT (n), regexp_replace(lower(CASE WHEN n LIKE '%,%' THEN split(n, ',')[0] ELSE element_at(split(n, '\\s+'), -1) END), '[^\\p{L}\\p{M}]', '') AS family_raw
+  FROM (SELECT *, trim(regexp_replace(name, '(?i)([,\\s]+(jr|sr|ii|iii|iv|m\\.?d|ph\\.?d|mph|m\\.?sc|rn|dds|d\\.?o|mbbs|frcp|frcs|facs)\\.?)+\\s*$', '')) AS n FROM em))
+), shared AS (   -- addresses tied to 3 or more family names, with the one on 90% or more of their papers, if any
+  SELECT r.email AS shared_email, IF(max(m.k) >= 0.9 * sum(m.k), max_by(m.family, m.k), NULL) AS main_family
+  FROM (SELECT email FROM fam WHERE family <> '' GROUP BY email HAVING count(DISTINCT family_raw) >= 3) r
+  JOIN (SELECT email, family, count(DISTINCT doi) AS k FROM fam WHERE family <> '' GROUP BY email, family) m ON m.email = r.email
+  GROUP BY r.email
 ), pw AS (
   SELECT DISTINCT p.file_key, l.work_id
   FROM (SELECT DISTINCT file_key, doi FROM em) p
@@ -659,14 +666,14 @@ WITH em AS (
 ), t AS (
   SELECT em.*, s.work_id, s.author_sequence, s.author_id, s.raw_author_name,
          size(collect_set(s.author_sequence) OVER (PARTITION BY s.work_id, em.email)) AS n_seats
-  FROM em JOIN pw ON pw.file_key = em.file_key
+  FROM fam em JOIN pw ON pw.file_key = em.file_key
   JOIN seats s ON s.work_id = pw.work_id AND s.raw_author_name = em.name AND (s.n_same = 1 OR s.author_sequence = em.seq)
-  WHERE em.email NOT IN (SELECT email FROM shared)
 )
 SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
   'landing_page_body' AS source, min(file_key) AS source_id, concat('page author: ', raw_author_name) AS evidence,
   concat('page_', min_by(how, file_key)) AS how, count(DISTINCT file_key) AS n_pages, current_timestamp() AS collected_at
-FROM t WHERE n_seats = 1
+FROM t LEFT JOIN shared h ON h.shared_email = t.email
+WHERE t.n_seats = 1 AND (h.shared_email IS NULL OR h.main_family = t.family)
 GROUP BY work_id, author_sequence, author_id, raw_author_name, email
 
 -- COMMAND ----------
