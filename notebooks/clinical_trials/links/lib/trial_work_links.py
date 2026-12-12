@@ -39,10 +39,10 @@ QUESTION_VERSION = "jev-q2"  # the model question whose verdicts count; a new qu
 # the model mostly lacks trial facts (a number from a registry not loaded), and the paper names this one trial.
 CHECKED_RULES = ("R6_trial_report_type",)
 CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
-# A registry-listed paper that never names the trial is often a sister study's: `results` there needs the model's
-# p(results) at or above this (chosen on the dev split, checked on the held-out split); below it, decided_by ends
-# ':low' and the link is kept unserved.
-RESULTS_FLOOR = {"M3_listed_result": 0.80}
+# A registry-listed paper that never names the trial is often a sister study's: `results` there needs the model to find
+# it more likely than everything else together, p(results) >= 0.5 (held out 95%; a cut at 0.80 reads 98%, but four in
+# five of the links it drops are real results); below it, decided_by ends ':low' and the link is kept unserved.
+RESULTS_FLOOR = {"M3_listed_result": 0.5}
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
 # from the paper's own record (PubMed's registry field), so the paper names it. `result` / `protocol`: the registry
