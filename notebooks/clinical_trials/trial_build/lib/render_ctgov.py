@@ -241,17 +241,44 @@ def _named_in(a, b):
     return True
 
 
+def same_name(p, q):
+    """Two printed names with the same letters, titles aside, in either name order ("ShenFeng", "Feng Shen, MD")."""
+    turns = lambda w: {"".join(w), "".join(w[1:] + w[:1]), "".join(w[-1:] + w[:-1])}  # noqa: E731
+    return any("".join(a) in turns(b) or "".join(b) in turns(a) for a in name_readings(p) for b in name_readings(q))
+
+
 def same_person(p, q):
-    """Two printed names on one trial that name one person: same first initial and surname (name_key); or the same
-    letters, in either name order ("ShenFeng", "Feng Shen, MD"); or every word of one in the other ("Sandra L Giron",
-    "Sandra Lorena Girón Vargas"). For one trial's own lists only: across trials it would join namesakes."""
-    if name_key(p) == name_key(q):
-        return True
-    for a in name_readings(p):
-        for b in name_readings(q):
-            if "".join(a) in ("".join(b), "".join(b[1:] + b[:1]), "".join(b[-1:] + b[:-1])) or _named_in(a, b) or _named_in(b, a):
-                return True
-    return False
+    """same_name, or the same first initial and surname (name_key), or every word of one name in the other ("Sandra L
+    Giron", "Sandra Lorena Girón Vargas"). Only for a trial's responsible party against its officials, who are usually
+    one person. Two officials who share an initial and a surname ("Li Wang", "Lei Wang"; "Suniti Solomon", "Sunil S
+    Solomon") may be two people, so officials are compared with each other by same_name. Never across trials."""
+    return name_key(p) == name_key(q) or same_name(p, q) or any(
+        _named_in(a, b) or _named_in(b, a) for a in name_readings(p) for b in name_readings(q))
+
+
+def add_investigator(people, new, same):
+    """One person is one entry (contract v2.3, v2.4): when `new` is someone already listed (`same` says so for the
+    printed names, or both matched one author), the first entry stands and gains the other's roles, affiliations and
+    institutions; otherwise `new` is added."""
+    aid = new["author"].get("id")
+    old = next((i for i in people if (aid and i["author"].get("id") == aid)
+                or same(new["raw_author_name"], i["raw_author_name"])), None)
+    if old is None:
+        people.append(new)
+        return
+    if aid and not old["author"].get("id"):
+        old["author"] = new["author"]
+    old["contributor_roles"] = old["contributor_roles"] + [r for r in new["contributor_roles"]
+                                                           if r not in old["contributor_roles"]]
+    had = {a.casefold().strip(" .,") for a in old["raw_affiliation_strings"]}
+    for a in new["affiliations"]:  # an affiliation printed twice is listed once
+        if a["raw_affiliation_string"].casefold().strip(" .,") not in had:
+            old["raw_affiliation_strings"] = old["raw_affiliation_strings"] + [a["raw_affiliation_string"]]
+            old["affiliations"] = old["affiliations"] + [a]
+    ids = {i.get("id") for i in old["institutions"]}
+    old["institutions"] = sorted(old["institutions"] + [i for i in new["institutions"] if i.get("id") not in ids],
+                                 key=lambda i: i.get("id") or "")  # the contract's order: by id
+    old["countries"] = sorted({i["country_code"] for i in old["institutions"] if i.get("country_code")})
 
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -489,23 +516,17 @@ def render(d, m):
         name = o.get("name", "")
         if not is_person_official(name, sponsor_names):
             continue  # an organization or a role named as an official: no person to credit
-        investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
-                                          matched("investigators", "investigator", name, o.get("affiliation") or "") or {}))
+        add_investigator(investigators, investigator(
+            name, ROLE.get(o.get("role")), o.get("affiliation"),
+            matched("investigators", "investigator", name, o.get("affiliation") or "") or {}), same_name)
 
     rp = spon.get("responsibleParty") or {}
     rp_name = rp.get("investigatorFullName") or ""
     if rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name):
-        # the registry's named responsible investigator (v2.1, Astra #12). One person is one entry (v2.3): when an
-        # overall official is the same person, by name or by matched author, the official's entry stands and gains
-        # the role; otherwise the investigator is added
-        pi = investigator(rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
-                          matched("investigators", "investigator", rp_name, rp.get("investigatorAffiliation") or "") or {})
-        same = [i for i in investigators if same_person(rp_name, i["raw_author_name"])
-                or (pi["author"].get("id") and pi["author"]["id"] == i["author"].get("id"))]
-        if not same:
-            investigators.append(pi)
-        elif not any(x in i["contributor_roles"] for i in same for x in pi["contributor_roles"]):
-            same[0]["contributor_roles"] = same[0]["contributor_roles"] + pi["contributor_roles"]
+        # the registry's named responsible investigator (v2.1, Astra #12)
+        add_investigator(investigators, investigator(
+            rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
+            matched("investigators", "investigator", rp_name, rp.get("investigatorAffiliation") or "") or {}), same_person)
 
     sites = []
     for loc in cl.get("locations", []):

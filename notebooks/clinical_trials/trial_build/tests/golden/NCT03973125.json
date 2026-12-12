@@ -114,12 +114,17 @@
       ],
       "raw_author_name": "Chenjin Jin, Ph.D.",
       "raw_affiliation_strings": [
-        "Zhongshan Ophthalmic Center, Sun Yat-sen University"
+        "Zhongshan Ophthalmic Center, Sun Yat-sen University",
+        "Sun Yat-sen University"
       ],
       "raw_orcid": null,
       "affiliations": [
         {
           "raw_affiliation_string": "Zhongshan Ophthalmic Center, Sun Yat-sen University",
+          "institution_ids": []
+        },
+        {
+          "raw_affiliation_string": "Sun Yat-sen University",
           "institution_ids": []
         }
       ]
