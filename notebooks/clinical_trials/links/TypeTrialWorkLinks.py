@@ -2,9 +2,9 @@
 # MAGIC %md
 # MAGIC # Trial-work links, step 1 of 2: find and type the pairs (oxjob #3259)
 # MAGIC
-# MAGIC Finds every candidate (trial number, work) pair, types what the rules can decide, and asks Jev about the rest:
-# MAGIC only pairs with no verdict yet for the current question (`QUESTION_VERSION`), so a night costs minutes and a
-# MAGIC new question re-queues everything. Writes `trial_work_link_typed` (every pair, its ways, flags and rule) and
+# MAGIC Finds every candidate (trial number, work) pair, types what the rules can decide, and asks Jev about the rest
+# MAGIC and, as a check, about the pairs of `CHECKED_RULES`: only pairs with no verdict yet for the current question
+# MAGIC (`QUESTION_VERSION`), so a night costs minutes and a new question re-queues everything. Writes `trial_work_link_typed` (every pair, its ways, flags and rule) and
 # MAGIC appends to `trial_work_link_verdicts`. Step 2 (`BuildTrialWorkLinks`) turns them into links and served fields.
 # MAGIC Rules, question and reasons: `lib/trial_work_links.py`.
 
@@ -106,8 +106,8 @@ display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_wor
 
 # COMMAND ----------
 
-# The queue: pairs only the model can type, with no verdict yet for this question and this card (a changed abstract,
-# type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card. Materialized
+# The queue: pairs only the model can type, and those of the rules it checks (CHECKED_RULES), with no verdict yet for
+# this question and this card (a changed abstract, type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card. Materialized
 # before the loop, so appending verdicts can't change what is being read. Classes the rules trust most go first.
 VERDICT_COLS = ("registry STRING, registration_number STRING, work_id BIGINT, relation STRING, confidence DOUBLE, "
                 "probabilities MAP<STRING, DOUBLE>, question_version STRING, card_hash BIGINT, model STRING")
@@ -128,7 +128,7 @@ WITH c AS (
   FROM {T('trial_work_link_typed')} t
   JOIN {T('trial_work_link_work_facts')} w ON w.work_id = t.work_id
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
-  WHERE t.rule_type = 'model'),
+  WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
 h AS (SELECT c.*, xxhash64(to_json(trial), to_json(work), n_named) AS card_hash FROM c)
 SELECT h.* FROM h
 LEFT ANTI JOIN (SELECT * FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v

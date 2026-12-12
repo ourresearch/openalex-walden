@@ -12,7 +12,10 @@ The link types (SCHEMA § 5.1, contract v2; one work can hold several links to o
 - `citation` held by the trial: the registry lists the work as a `BACKGROUND` reference (`referenced_works`).
   `RESULT` or `DERIVED` references that turn out to be neither results nor protocol give no trial-held link (case 6).
 - `results` and `protocol` (held by the work): typed per pair by the rules below where they decide, else by the
-  model verdicts (Jev, `TypeTrialWorkLinks`), which sit append-only in the verdicts table.
+  model verdicts (Jev, `TypeTrialWorkLinks`), which sit append-only in the verdicts table. `results` means data
+  measured after the participants enrolled: a paper of baseline data only (who enrolled, screening or recruitment
+  flow, a cross-sectional read of baseline measurements) is not results; it keeps its `citation` when it names the
+  number.
 
 Registry copies (SCHEMA § 1, contract v2): works whose DOI is a registry record's copy (~65K: ISRCTN's own DOIs and
 Case Medical Research's ClinicalTrials.gov copies) are trials, not works, and leave works (#3317 runs the removal).
@@ -29,7 +32,17 @@ kept for measurement and never served (the 10 Nov ruling).
 import datetime as dt
 
 LINK_TYPES = ("results", "protocol", "citation")
-QUESTION_VERSION = "jev-q1"  # the model question whose verdicts count; a new question re-queues every model pair
+QUESTION_VERSION = "jev-q2"  # the model question whose verdicts count; a new question re-queues every model pair
+# Rules whose `results` the model also reads: a pair counts only once the model has read it, and not when the model
+# says the paper is one of CHECK_REJECTS (trial-typed papers are often baseline, screening or recruitment reports, or
+# design papers: 93-97% results by the rule alone on held-out cards). `unrelated` and `cannot_tell` don't reject: there
+# the model mostly lacks trial facts (a number from a registry not loaded), and the paper names this one trial.
+CHECKED_RULES = ("R6_trial_report_type",)
+CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
+# A registry-listed paper that never names the trial is often a sister study's: `results` there needs the model's
+# p(results) at or above this (chosen on the dev split, checked on the held-out split); below it, decided_by ends
+# ':low' and the link is kept unserved.
+RESULTS_FLOOR = {"M3_listed_result": 0.80}
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
 # from the paper's own record (PubMed's registry field), so the paper names it. `result` / `protocol`: the registry
@@ -276,22 +289,31 @@ SELECT *, {rtype} AS rule_type FROM r"""
 
 def links_sql(typed, verdicts, served_paths, question_version=QUESTION_VERSION):
     """One row per link. `verdicts`: registry, registration_number, work_id, relation, question_version, decided_at
-    (append-only; the latest for this question counts). `served_paths`: the pathways whose held-out bar passed, as
+    probabilities (append-only; the latest for this question counts). `served_paths`: the pathways whose held-out bar passed, as
     'link_type|held_by|decided_by' (decided_by names the rule, or the model question and class), so a pathway nobody
-    measured, or a new question version, is never served until it is measured and listed (config.json)."""
+    measured, or a new question version, is never served until it is measured and listed (config.json). A checked
+    rule's pair (CHECKED_RULES) is decided_by 'rule:<rule>+<question>' once the model has read it, 'rule:<rule>' until
+    then, and gives no results link when the model rejects it."""
     served = _list(served_paths) if served_paths else "(NULL)"
+    low = "CASE " + " ".join(f"WHEN rule_id = '{k}' AND coalesce(p_results, 0) < {v} THEN ':low'"
+                             for k, v in RESULTS_FLOOR.items()) + " ELSE '' END"
     return f"""
 WITH v AS (
-  SELECT registry, registration_number, work_id, relation FROM (
+  SELECT registry, registration_number, work_id, relation, probabilities['results'] AS p_results FROM (
     SELECT *, row_number() OVER (PARTITION BY registry, registration_number, work_id ORDER BY decided_at DESC) AS k
     FROM {verdicts} WHERE question_version = '{question_version}') WHERE k = 1),
 t AS (
-  SELECT t.*, v.relation FROM {typed} t
+  SELECT t.*, v.relation, v.p_results FROM {typed} t
   LEFT JOIN v ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id),
 l AS (
   SELECT registry, registration_number, work_id, 'results' AS link_type, 'work' AS held_by,
-    CASE WHEN rule_type = 'results' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END AS decided_by, ways
-  FROM t WHERE rule_type = 'results' OR (rule_type = 'model' AND relation = 'results')
+    CASE WHEN rule_type = 'results' AND rule_id IN {_list(CHECKED_RULES)} AND relation IS NOT NULL
+           THEN 'rule:' || rule_id || '+{question_version}'
+         WHEN rule_type = 'results' THEN 'rule:' || rule_id
+         ELSE 'model:{question_version}:' || rule_id || {low} END AS decided_by, ways
+  FROM t WHERE (rule_type = 'results' AND NOT (rule_id IN {_list(CHECKED_RULES)}
+      AND coalesce(relation, '') IN {_list(CHECK_REJECTS)}))
+    OR (rule_type = 'model' AND relation = 'results')
   UNION ALL
   SELECT registry, registration_number, work_id, 'protocol', 'work',
     CASE WHEN rule_type = 'protocol' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END, ways
@@ -388,11 +410,16 @@ QUESTION = {"relation": {
     "instructions": (
         "How does this work relate to this clinical trial? Read what the work reports, not just whether it names the "
         "trial. A work published before the trial started cannot report its results. A paper that also names other "
-        "trials can still be this trial's results paper if its participants are this trial's."),
+        "trials can still be this trial's results paper if its participants are this trial's. If the paper uses a "
+        "trial's baseline data only, before any outcome, answer baseline_only."),
     "criteria": {
-        "results": "reports results from this trial's own participants: main, secondary, follow-up, subgroup, post hoc, "
-                   "ancillary, cost-effectiveness or pooled individual-participant analyses, a conference abstract of "
-                   "them, or baseline characteristics only",
+        "results": "reports what was measured in this trial's own participants after they enrolled (outcomes, safety, "
+                   "follow-up): main, secondary, follow-up, subgroup, post hoc, ancillary, cost-effectiveness or "
+                   "pooled individual-participant analyses, or a conference abstract of them; also the findings of a "
+                   "registered study that measures its participants only once",
+        "baseline_only": "uses this trial's participants or applicants but reports only how they were at the start: "
+                         "baseline characteristics, recruitment or screening flow, or a cross-sectional analysis of "
+                         "baseline measurements, with nothing measured later",
         "protocol": "this trial's protocol, statistical analysis plan, or design / rationale / methods paper, "
                     "including 'rationale, design and baseline characteristics' papers and protocol amendments",
         "other_reference": "refers to this trial but reports none of its participants' results and is not its "
