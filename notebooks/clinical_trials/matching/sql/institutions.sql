@@ -65,14 +65,18 @@ SELECT DISTINCT q.raw_affiliation_string FROM (
 -- Institution") are never matched: the printed name stays (SCHEMA § 3.4). A form's answer counts when it names exactly one live institution, in the slot's country
 -- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city;
 -- a site's answer counts only within __SITE_MAX_KM__ km of the site (the registry's coordinates vs the institution's;
--- a site or institution without coordinates counts nothing): a same-named hospital in another city is the commonest
--- wrong site match.
+-- a site printed without coordinates stands at its city's, inputs.sql; one that has neither counts nothing): a
+-- same-named hospital in another city is the commonest wrong site match.
+-- A sponsor or collaborator no string answer decides takes the institution of the ROR id the registry prints beside it
+-- (ISRCTN). It fills and never overrules: the two agree on 98%, and where they differ the string answer is mostly right
+-- (11 Dec 2026: ISRCTN's id for "Washington State University" is the National Institutes of Health's). A reviewed wrong
+-- pair never counts here either.
 -- The slot takes the answer of its most specific counting form. When counting forms name different institutions, a
 -- "facility, city, country" answer wins (the form whose bar was measured with this rule, PREREG_bars.md sites v2);
 -- otherwise the slot is 'conflict' (held, printed name stays). A reviewed wrong pair (institution_exclusions.csv)
 -- never counts, whether listed by the string asked or by the printed name.
 CREATE OR REPLACE TABLE __P__org_decisions CLUSTER BY (registration_number) AS
-WITH ins AS (SELECT id, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
+WITH ins AS (SELECT id, ror, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
   try_cast(geo.longitude AS DOUBLE) AS lon FROM openalex.institutions.institutions_api),
 sovereign AS (SELECT * FROM VALUES   -- territories and their states, as Nightly Grants' api_payload.sql guards recipients
   ('PR', 'US'), ('VI', 'US'), ('GU', 'US'), ('AS', 'US'), ('MP', 'US'), ('UM', 'US'), ('PW', 'US'), ('FM', 'US'), ('MH', 'US'),
@@ -122,22 +126,30 @@ d AS (
     count(DISTINCT CASE WHEN counts THEN iid END) AS n_distinct,
     max(n_ids > 1) AS any_multi, max(answered_by IS NULL) AS any_unanswered, max(n_ids = 1 AND NOT counts) AS any_guarded
   FROM c GROUP BY 1, 2, 3, 4
+),
+by_ror AS (
+  SELECT s.registry, s.registration_number, s.role, s.position, min(i.id) AS id
+  FROM __P__org_slots s JOIN ins i ON i.ror = s.ror
+  LEFT ANTI JOIN ex ON ex.institution_id = i.id AND ex.name = lower(trim(s.raw_name))
+  WHERE s.role <> 'site' AND coalesce(s.class, '') <> 'INDIV' GROUP BY 1, 2, 3, 4
 )
 SELECT * EXCEPT (best_iid), CASE WHEN status = 'matched' THEN best_iid END AS institution_id FROM (
 SELECT s.registry, s.registration_number, s.role, s.position, s.raw_name AS raw_institution_name, s.city, s.country_code, s.class,
-  d.best_iid,
+  coalesce(d.best_iid, ror.id) AS best_iid,
   CASE WHEN s.role = 'site' AND cs.position IS NOT NULL THEN 'coded_site'
        WHEN coalesce(s.class, '') = 'INDIV' THEN 'person'
        WHEN d.n_distinct = 1 THEN 'matched'
        WHEN d.n_distinct > 1 AND d.best_form = 'facility_city_country' THEN 'matched'
        WHEN d.n_distinct > 1 THEN 'conflict'
+       WHEN ror.id IS NOT NULL THEN 'matched'
        WHEN d.any_multi THEN 'ambiguous'
        WHEN d.any_guarded THEN 'guarded'
        WHEN d.any_unanswered THEN 'unanswered'
        ELSE 'no_match' END AS status,
-  CASE WHEN d.n_distinct >= 1 THEN concat('matcher:', d.best_form, ':', d.best_by) END AS method
+  CASE WHEN d.n_distinct >= 1 THEN concat('matcher:', d.best_form, ':', d.best_by) WHEN ror.id IS NOT NULL THEN 'registry:ror' END AS method
 FROM (SELECT * FROM __P__org_slots WHERE coalesce(raw_name, '') <> '') s
 LEFT JOIN d USING (registry, registration_number, role, position)
+LEFT JOIN by_ror ror USING (registry, registration_number, role, position)
 LEFT JOIN coded_sites cs ON cs.registry = s.registry AND cs.registration_number = s.registration_number
   AND cs.position = s.position AND s.role = 'site'
 )

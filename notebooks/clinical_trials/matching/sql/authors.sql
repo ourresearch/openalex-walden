@@ -3,7 +3,7 @@
 -- definition of "same name": its functions (openalex.awards.award_investigator_name_tokens, _family_keys, _names_agree) and every live
 -- profile's name keys (openalex.awards.award_investigator_profile_names, rebuilt by that job each night).
 -- Easy matches only (SCHEMA § 6): an official is linked when a trial signal and the name name one author:
---   linked_paper      on the trial's own papers (registry references typed RESULT or DERIVED), exactly one author
+--   linked_paper      on the trial's own papers (inputs.sql), exactly one author
 --                     whose name agrees (same-person rule 2), and no other official of the trial shares its key
 --   name_institution  exactly one profile with the official's family key and full first name and an affiliation at
 --                     the official's institution (or under it) in the window: 3 years before the start to 5 after

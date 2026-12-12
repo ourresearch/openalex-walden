@@ -37,8 +37,9 @@ TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders"
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
 TM_FORMS = ("name", "facility_city_country", "facility_city", "facility", "affiliation")   # the forms institutions.sql asks
 # Officials' routes to authors: authors.sql's two, then the works author matcher's binds (works_cascade.sql): by ORCID, by
-# name with a shared institution, by name without one.
-AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution", "works_name_no_institution")
+# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one.
+AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution",
+                  "works_name_trial_institution", "works_name_no_institution")
 
 
 def tokens(types_on):

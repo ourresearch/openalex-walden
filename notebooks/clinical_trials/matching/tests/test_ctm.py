@@ -124,7 +124,7 @@ def test_nih_institutes():
 
 
 def test_author_methods():
-    every = "'linked_paper', 'name_institution', 'works_orcid', 'works_name_institution', 'works_name_no_institution'"
+    every = "'linked_paper', 'name_institution', 'works_orcid', 'works_name_institution', 'works_name_trial_institution', 'works_name_no_institution'"
     assert ctm.author_methods("sponsors,authorships") == every
     assert ctm.author_methods("sponsors") == every   # authorships off serves nothing; the decisions still weigh every route
     assert ctm.author_methods("authorships:linked_paper+name_institution") == "'linked_paper', 'name_institution'"
