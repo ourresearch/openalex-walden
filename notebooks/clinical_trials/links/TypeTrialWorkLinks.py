@@ -11,7 +11,7 @@
 # COMMAND ----------
 
 import json, os, sys, time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from concurrent.futures import ThreadPoolExecutor, wait
 
 sys.path.insert(0, os.path.join(os.getcwd(), "lib"))
 REPO_ROOT = os.path.abspath(os.path.join(os.getcwd(), "..", "..", ".."))
@@ -27,10 +27,13 @@ dbutils.widgets.text("work_references", "openalex.works.work_references")
 dbutils.widgets.text("copy_tombstones", "openalex.clinical_trials.registry_copy_tombstones")  # #3317, once it exists
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 dbutils.widgets.text("max_pairs", "400000")   # a night's ceiling; the rest waits for the next night
+dbutils.widgets.text("max_usd", "25")   # Jev dollars for one question in 7 days, summed across runs and restarts
 dbutils.widgets.dropdown("dry_run", "false", ["true", "false"])
 I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references",
                                          "copy_tombstones", "out_schema")}
 MAX_PAIRS = int(dbutils.widgets.get("max_pairs"))
+MAX_USD = float(dbutils.widgets.get("max_usd"))
+CHUNK = 20000
 DRY = dbutils.widgets.get("dry_run") == "true"
 O = I["out_schema"] + "."
 WORKS = "openalex.works.openalex_works"
@@ -113,10 +116,13 @@ display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_wor
 VERDICT_COLS = ("registry STRING, registration_number STRING, work_id BIGINT, relation STRING, confidence DOUBLE, "
                 "probabilities MAP<STRING, DOUBLE>, question_version STRING, card_hash BIGINT, model STRING")
 ERRORS = I["verdicts"] + "_errors"
+SPEND = I["verdicts"] + "_spend"
 if not DRY:
     spark.sql(f"CREATE TABLE IF NOT EXISTS {I['verdicts']} ({VERDICT_COLS}, decided_at TIMESTAMP)")
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {ERRORS} (registry STRING, registration_number STRING, work_id BIGINT,
       question_version STRING, card_hash BIGINT, status INT, error STRING, at TIMESTAMP)""")
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {SPEND} (question_version STRING, what STRING, batch INT, pairs INT, usd DOUBLE,
+      at TIMESTAMP)""")
 ctas("trial_work_link_queue", f"""
 WITH c AS (
   SELECT t.registry, t.registration_number, t.work_id, t.n_named, t.rule_id,
@@ -131,7 +137,11 @@ WITH c AS (
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
   WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
 h AS (SELECT c.*, xxhash64(to_json(trial), to_json(work), n_named) AS card_hash FROM c)
-SELECT h.* FROM h
+SELECT * EXCEPT (n), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
+SELECT h.*, row_number() OVER (ORDER BY coalesce(d.was_read, FALSE),
+  CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1 WHEN 'M1_names_one_trial' THEN 2
+  ELSE 3 END, xxhash64(h.registry, h.registration_number, h.work_id)) AS n
+FROM h
 LEFT ANTI JOIN (SELECT * FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
   ON v.registry = h.registry AND v.registration_number = h.registration_number AND v.work_id = h.work_id
   AND v.card_hash = h.card_hash
@@ -142,9 +152,7 @@ LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {E
 LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id, TRUE AS was_read FROM {I['verdicts']}
   WHERE question_version = '{twl.QUESTION_VERSION}') d
   ON d.registry = h.registry AND d.registration_number = h.registration_number AND d.work_id = h.work_id
-ORDER BY coalesce(d.was_read, FALSE), CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1
-  WHEN 'M1_names_one_trial' THEN 2 ELSE 3 END, xxhash64(h.registry, h.registration_number, h.work_id)
-LIMIT {MAX_PAIRS}""")
+) WHERE n <= {MAX_PAIRS}""")
 n_queue = spark.table(T("trial_work_link_queue")).count()
 print(f"queue: {n_queue:,} pairs for {twl.QUESTION_VERSION}")
 if DRY or n_queue == 0:
@@ -155,38 +163,57 @@ if DRY or n_queue == 0:
 client = sd.JevClient(dbutils.secrets.get(scope="typesafe", key="api_key"), concurrency=64, rps=200,
                       broker_token=sd.broker_token(dbutils), job="clinical_trial_links")
 CHOICES = set(twl.QUESTION["relation"]["criteria"])
-CHUNK = 20000
+RESERVE = 0.0000625   # dollars a pair, set aside before a batch is read (measured: 0.0000572)
+BATCH_SECONDS = 900   # a batch takes ~100 s; calls still out by then are left for the next run
+
+
+def book(what, batch, pairs, usd):
+    spark.sql(f"""INSERT INTO {SPEND} VALUES ('{twl.QUESTION_VERSION}', '{what}', {batch}, {pairs}, {usd:.6f},
+      current_timestamp())""")
+
+
+def spent():
+    return spark.sql(f"""SELECT coalesce(sum(usd), 0) usd FROM {SPEND}
+      WHERE question_version = '{twl.QUESTION_VERSION}' AND at > current_timestamp() - INTERVAL 7 DAYS""").collect()[0]["usd"]
+
+
+# One query per batch, not one iterator held open over the whole queue: on 11 Dec 2026 a run died and its retry hung
+# between batches. Each batch's dollars are set aside before it is read and settled after, so a run that dies in the
+# middle still counts, and the cap holds across restarts.
 rows_all = errs_all = 0
-it = spark.table(T("trial_work_link_queue")).toLocalIterator()
-done = False
-while not done:
-    chunk = []
-    for r in it:
-        chunk.append(r.asDict(recursive=True))
-        if len(chunk) == CHUNK:
-            break
-    else:
-        done = True
-    if not chunk:
+for batch in range((n_queue - 1) // CHUNK + 1):
+    chunk = [r.asDict(recursive=True) for r in spark.sql(
+        f"SELECT * EXCEPT (batch) FROM {T('trial_work_link_queue')} WHERE batch = {batch}").collect()]
+    reserve, so_far = len(chunk) * RESERVE, spent()
+    if so_far + reserve > MAX_USD:
+        print(f"STOPPED AT THE CAP: ${so_far:.2f} spent on {twl.QUESTION_VERSION} in 7 days, the next batch needs "
+              f"${reserve:.2f}, max_usd is ${MAX_USD:.2f}; {n_queue - rows_all - errs_all:,} pairs left unread")
         break
+    book("set aside", batch, len(chunk), reserve)
+    usd0 = client.usd
     rows, errs = [], []
-    with ThreadPoolExecutor(64) as ex:
-        futs = {ex.submit(client.decide, twl.state(c), twl.QUESTION): c for c in chunk}
-        for f in as_completed(futs):
-            c = futs[f]
-            key = (c["registry"], c["registration_number"], int(c["work_id"]))
-            try:
-                r = f.result()
-                a = (r.get("answers") or {}).get("relation") or {}
-                if not r.get("ok") or a.get("choice") not in CHOICES:
-                    errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), int(r.get("status") or -2),
-                                       str(r.get("error") or "malformed answer")[:300]))
-                    continue  # errors are never verdicts: the pair stays queued (3 strikes per card)
-                rows.append(key + (a["choice"], float(a.get("confidence") or 0),
-                                   {k: float(v) for k, v in (a.get("probabilities") or {}).items()},
-                                   twl.QUESTION_VERSION, int(c["card_hash"]), r.get("model") or "jev"))
-            except Exception as e:  # never lose the chunk to one bad thread
-                errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), -1, repr(e)[:300]))
+    ex = ThreadPoolExecutor(64)
+    futs = {ex.submit(client.decide, twl.state(c), twl.QUESTION): c for c in chunk}
+    finished, late = wait(futs, timeout=BATCH_SECONDS)
+    ex.shutdown(wait=False, cancel_futures=True)   # never block on a stuck call; its pair stays queued
+    for f in finished:
+        c = futs[f]
+        key = (c["registry"], c["registration_number"], int(c["work_id"]))
+        try:
+            r = f.result()
+            a = (r.get("answers") or {}).get("relation") or {}
+            if not r.get("ok") or a.get("choice") not in CHOICES:
+                errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), int(r.get("status") or -2),
+                                   str(r.get("error") or "malformed answer")[:300]))
+                continue  # errors are never verdicts: the pair stays queued (3 strikes per card)
+            rows.append(key + (a["choice"], float(a.get("confidence") or 0),
+                               {k: float(v) for k, v in (a.get("probabilities") or {}).items()},
+                               twl.QUESTION_VERSION, int(c["card_hash"]), r.get("model") or "jev"))
+        except Exception as e:  # never lose the chunk to one bad call
+            errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), -1, repr(e)[:300]))
+    if late:
+        print(f"batch {batch}: {len(late):,} calls not back after {BATCH_SECONDS} s; their pairs stay queued")
+    book("settled", batch, len(rows), client.usd - usd0 - reserve)
     if rows:
         (spark.createDataFrame(rows, VERDICT_COLS).selectExpr("*", "current_timestamp() AS decided_at")
          .write.mode("append").saveAsTable(I["verdicts"]))
@@ -195,7 +222,8 @@ while not done:
                                "card_hash BIGINT, status INT, error STRING")
          .selectExpr("*", "current_timestamp() AS at").write.mode("append").saveAsTable(ERRORS))
     rows_all += len(rows); errs_all += len(errs)
-    print(f"{rows_all:,} verdicts, {errs_all:,} errors, ${client.usd:.2f}", flush=True)
-    if len(errs) > len(chunk) / 2:
-        raise RuntimeError(f"{len(errs):,} of {len(chunk):,} calls failed in one chunk (first: {errs[0][-1]}); stopping")
+    print(f"{rows_all:,} verdicts, {errs_all:,} errors, ${client.usd:.2f} this run, ${spent():.2f} of ${MAX_USD:.2f}", flush=True)
+    if len(errs) + len(late) > len(chunk) / 2:
+        raise RuntimeError(f"{len(errs):,} of {len(chunk):,} calls failed and {len(late):,} never came back in one batch"
+                           f"{' (first: ' + errs[0][-1] + ')' if errs else ''}; stopping")
 print(f"done: {rows_all:,} verdicts appended, {errs_all:,} errors, ${client.usd:.2f}")
