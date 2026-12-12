@@ -60,7 +60,7 @@ COUNTRY = dict(rc.COUNTRY)
 COUNTRY.update({"Republic of Korea": "KR", "South Korea": "KR", "Türkiye": "TR", "Czech Republic": "CZ",
                 "USA": "US", "United States of America": "US", "UK": "GB", "Russia": "RU", "Viet Nam": "VN"})
 _COUNTRY_FOLD = {k.casefold(): v for k, v in COUNTRY.items()}
-GRANT_TYPE = re.compile(r"grant|award|funding|funder", re.I)
+GRANT_TYPE = re.compile(r"grant|award|funding|funder|förder|\bFKZ\b", re.I)
 NCT_NUMBER = re.compile(r"^NCT\d{8}$")
 EUCTR_NUMBER = re.compile(r"^EUCTR(\d{4}-\d{6}-\d{2})(?:-[A-Z]{2})?$", re.I)
 

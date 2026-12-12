@@ -48,8 +48,33 @@ def test_shared_eu_number_of_a_parent_trial_is_held():
     assert got["decision"] == "hold"
 
 
+def test_protocol_code_and_title_group():
+    a = side("healthcanada", "123456", protocol=["ABC-123-301"], sponsors=["EXAMPLE CANADA INC"])
+    (got,) = rows(a, side("nct", "NCT00000001", protocol=["ABC 123 301 (WALK 1)"], sponsors=["Example"])).values()
+    assert (got["decision"], got["evidence"]) == ("group", "same protocol code")
+
+
+def test_one_code_on_two_trials_is_held():
+    r = rows(side("healthcanada", "123456", protocol=["ABC-123-301"]), side("nct", "NCT00000001", protocol=["ABC-123-301"]),
+             side("nct", "NCT00000002", protocol=["ABC-123-301"]))
+    assert {x["hold_reason"] for x in r.values()} == {"conflict"} and len(r) == 2
+
+
+def test_the_same_title_alone_goes_to_the_model():
+    (got,) = rows(side("healthcanada", "123456", protocol=["A-1"]), side("nct", "NCT00000001", protocol=["B-2"])).values()
+    assert (got["decision"], got["hold_reason"]) == ("hold", "title only")
+
+
+def test_a_named_code_joins_only_with_a_like_title():
+    a = side("healthcanada", "123456", title=TITLE + " OPTIMISE", protocol=["OPTIMISE"])
+    (got,) = rows(a, side("nct", "NCT00000001", protocol=["Optimise"])).values()
+    assert got["evidence"] == "same protocol code"
+    assert not rows(a, side("nct", "NCT00000001", title=OTHER, protocol=["Optimise"]))
+
+
 def test_protocol_code_and_sponsor_only_go_to_the_model():
-    a, b = side("healthcanada", "123456", protocol=["ABC-123-301"]), side("nct", "NCT00000001", protocol=["ABC 123 301"])
+    a = side("healthcanada", "123456", protocol=["ABC-123-301"])
+    b = side("nct", "NCT00000001", title=OTHER, protocol=["ABC 123 301"])
     (got,) = rows(a, b).values()
     assert (got["decision"], got["hold_reason"]) == ("hold", "protocol code only")
     key = (got["a"], got["b"])
@@ -62,7 +87,7 @@ def test_protocol_code_and_sponsor_only_go_to_the_model():
 
 def test_a_code_with_another_sponsor_is_no_candidate():
     assert not rows(side("healthcanada", "123456", protocol=["ABC-123-301"]),
-                    side("nct", "NCT00000001", protocol=["ABC-123-301"], sponsors=["Unrelated Pharma"]))
+                    side("nct", "NCT00000001", title=OTHER, protocol=["ABC-123-301"], sponsors=["Unrelated Pharma"]))
 
 
 def test_two_records_of_one_registry_citing_one_trial_are_held():

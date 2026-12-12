@@ -3,3 +3,4 @@ nct,ctgov,notebooks/clinical_trials/ingest/FetchCtgov,ctgov_parse,daily,98,true,
 isrctn,isrctn,notebooks/clinical_trials/sources/isrctn/FetchIsrctn,parse_isrctn,daily,98,true,true,cc0|isrctn-permission
 humres,humres,notebooks/clinical_trials/sources/common/FetchRegistry,parse_humres,weekly,98,true,false,humres-open-terms
 healthcanada,healthcanada,notebooks/clinical_trials/sources/common/FetchRegistry,parse_healthcanada,weekly,98,true,false,ogl-canada
+drks,drks,notebooks/clinical_trials/sources/common/FetchRegistry,parse_drks,weekly,98,true,false,cc-by

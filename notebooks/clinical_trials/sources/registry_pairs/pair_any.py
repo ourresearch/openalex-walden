@@ -9,13 +9,17 @@ A candidate pair comes from different registries and
 - one record cites the other's number (both, or one way), or
 - both print the same EU trial number (EudraCT or EU CT: one trial application, though a record may also print its
   parent trial's), or
-- both print the same sponsor protocol code and name the same sponsor: only the model review may group these.
-It groups when neither record is tied as strongly to a second record of the other registry, neither alone is a
+- both print the same sponsor protocol code and name the same sponsor or share most of the title, or
+- their titles are the same words (sister trials of one programme often share a title).
+The first two group by rule; a shared code groups by rule only when the titles agree too (CODE_TITLE), and a shared
+title never does: the model review decides.
+A citing or EU-number pair groups when neither record is tied as strongly to a second record of the other registry, neither alone is a
 sub-study, and the records agree (pair_rule's thresholds: a looser bar when both cite each other). Everything else is
 held for the model review. `decide` then holds any pair whose whole group could not stand (trial_groups.settle).
 Stdlib only.
 """
 import collections
+import hashlib
 import itertools
 import json
 import re
@@ -25,10 +29,14 @@ import pair_rule as pr
 import registry_trial as rt
 import trial_groups as tg
 
-RULE_VERSION = "pairs-any-v1"
+RULE_VERSION = "pairs-any-v2"
 EU = re.compile(r"^(\d{4}-\d{6}-\d{2})(?:-\d{2})?$")   # the EU CT suffix counts resubmissions of one trial
 SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generic word ("001-2020"), not a trial's code
-STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3}
+CODE_TITLE = 0.6         # share of title words two records with one protocol code must have in common to group by rule
+TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
+STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4}
+# ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
+NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
 
 
 def fold(s):
@@ -45,6 +53,24 @@ def protocol_key(code):
     return k if len(k) >= 6 and re.search(r"\d", k) and not re.fullmatch(r"(19|20)\d{4,6}", k) else None
 
 
+def code_keys(side):
+    """Join keys of a record's protocol codes: each whole code, and each part of a longer text that reads as a code of
+    its own ("EFC16033 (GEMINI 1)"). A code with no digit ("OPTIMISE") is a name: it joins only with a like title."""
+    out = set()
+    for code in side["protocol"]:
+        parts = {x for cut in (r"[(),;/]+", r"[\s(),;/]+") for x in re.split(cut, code)} - {code}
+        out |= {protocol_key(code)} | {protocol_key(x) for x in parts if re.search(r"[A-Za-z]", x)}
+        name = re.sub(r"[^A-Z]", "", fold(code).upper())
+        if len(name) >= 5 and not re.search(r"\d", code):
+            out.add("NAME " + name)
+    return {k for k in out if k}
+
+
+def title_keys(side):
+    """Join keys of a record's titles: their words, in any order."""
+    return {" ".join(sorted(t)) for t in (toks(side["title"]), toks(side["sci"])) if len(t) >= TITLE_WORDS}
+
+
 def eu_numbers(side):
     out = set()
     for reg in ("eudract", "ctis"):
@@ -56,12 +82,13 @@ def eu_numbers(side):
 
 
 def link_keys(side):
-    """Every value two records of one trial could share: own and cited registry numbers, EU numbers, protocol codes.
-    Two records are worth comparing only when they share one."""
+    """Every value two records of one trial could share: own and cited registry numbers, EU numbers, protocol codes,
+    titles. Two records are worth comparing only when they share one."""
     keys = {f"n:{side['registry']}:{side['number']}"}
     keys |= {f"n:{r}:{n}" for r, ns in side["cites"].items() for n in ns if r not in ("eudract", "ctis", "utn")}
     keys |= {f"e:{n}" for n in eu_numbers(side)}
-    keys |= {f"p:{k}" for k in map(protocol_key, side["protocol"]) if k}
+    keys |= {f"p:{k}" for k in code_keys(side)}
+    keys |= {"t:" + hashlib.sha256(t.encode()).hexdigest()[:20] for t in title_keys(side)}
     return sorted(keys)
 
 
@@ -71,16 +98,18 @@ def nct_side(number, identification, sponsors):
     org = (idm.get("orgStudyIdInfo") or {}).get("id")
     f = {"number": number, "secondary": [{"id": org, "type": "protocol"}] + [
         {"id": x.get("id"), "type": x.get("type")} for x in idm.get("secondaryIdInfos") or []]}
-    nums = {}
+    nums, codes = {}, []
     for v, ty in rt._secondary(f):
-        for part in {v, *re.split(r"[\s;,/()]+", v)}:   # "DRKS-ID DRKS00012345", "EudraCT 2010-018912-24"
-            k, n = rt.registry_number(part, ty)
+        found = [rt.registry_number(part, ty) for part in {v, *re.split(r"[\s;,/()]+", v)}]   # "DRKS-ID DRKS00012345"
+        for k, n in found:
             if k and n not in nums.setdefault(k, []):
                 nums[k].append(n)
+        if not NOT_A_CODE.search(ty or "") and not any(k for k, _ in found):
+            codes.append(v)
     names = [(sc.get("leadSponsor") or {}).get("name")] + [c.get("name") for c in sc.get("collaborators") or []]
     return {"registry": "nct", "number": number, "cites": nums, "title": idm.get("briefTitle"),
             "sci": idm.get("officialTitle"), "acronym": idm.get("acronym"), "sponsors": [n for n in names if n],
-            "protocol": [org] if org else []}
+            "protocol": codes}
 
 
 def isrctn_side(record, slots):
@@ -129,20 +158,27 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
                     add(i, f"{reg}:{n}", "cites")
         for n in eu_numbers(s):
             shared[("same EU number", n)].add(i)
-        for k in filter(None, map(protocol_key, s["protocol"])):
+        for k in code_keys(s):
             shared[("same protocol code", k)].add(i)
-    for (why, _), ids in shared.items():
-        if why == "same protocol code" and len(ids) > SHARED_CODE_MAX:
+        for k in title_keys(s):
+            shared[("same title", k)].add(i)
+    for (why, key), ids in shared.items():
+        if why != "same EU number" and len(ids) > SHARED_CODE_MAX:
             continue
         for x, y in itertools.combinations(sorted(ids), 2):
-            if why == "same EU number" or likeness(by_id[x], by_id[y])[2] >= 0.5:
-                add(x, y, why)
+            if tg.registry(x) == tg.registry(y):
+                continue
+            if why == "same protocol code":
+                title, _, sponsor = likeness(by_id[x], by_id[y])
+                if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("NAME ")):
+                    continue
+            add(x, y, why)
 
     def level(pair):
         e = evidence[pair]
         cites = sum(x.endswith(" cites") for x in e)
         return ("both cite" if cites == 2 else "one cites" if cites else
-                "same EU number" if "same EU number" in e else "same protocol code")
+                next(w for w in STRENGTH if w in e))
     # what else of the partner's registry a record is tied to, and how strongly
     ties = collections.defaultdict(dict)
     for a, b in evidence:
@@ -166,7 +202,8 @@ def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=()
         own = STRENGTH[lv]
         conflicts = sorted(rivals(a, b, own) | rivals(b, a, own))
         sub = pr.substudy(x["title"], x["sci"]) != pr.substudy(y["title"], y["sci"])
-        reason = ("conflict" if conflicts else "sub-study" if sub else "protocol code only" if lv == "same protocol code"
+        reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if lv == "same title"
+                  else "protocol code only" if lv == "same protocol code" and title < CODE_TITLE
                   else None if agree else "no agreement")
         # what a model verdict was given on: it stands until what either record cites, or its title, changes
         sig = lambda s: f"{rid(s)}>{';'.join(link_keys(s))}|{tg.registry(rid(s))}:{fold(s['title'])[:80]}"  # noqa: E731
