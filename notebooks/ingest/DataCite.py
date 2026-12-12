@@ -380,6 +380,54 @@ def _container_issn_ids():
     )
 
 
+# oxjob #3339 (12 Dec 2026): volume, issue and pages, which the parser wrote as NULL for every record. A record states them
+# in a relatedItem with relationType IsPublishedIn: the journal, book or proceedings it is published in, with the volume,
+# issue and pages it takes there (10.82440/stz.v215i11.89189: Stimmen der Zeit 215 / 11 / 791-792). Read from the first
+# such item that states any of the four, and not from:
+#   - another relationType: a plant-name client cites the same book as IsPartOf / References on every record;
+#   - an item that is itself an article, chapter or paper (relatedItemType JournalArticle, BookChapter, ConferencePaper,
+#     DataPaper, PeerReview, Preprint): IGSN samples name the articles that describe them, whose pages are not theirs;
+#   - DataCite's derived `container`: 18 of 45 sampled were mis-parsed (volume 'IPAC2017').
+# A value is kept as stated (trimmed) when it is short and holds a digit or is a Roman numeral: volume and pages up to
+# 20 characters, issue up to 15. Longer or wordy values are labels, not numbers: OJS sends the whole issue label as the
+# issue on ~81K records ('Stimmen der Zeit, Bd. 144 (1948): Stimmen der Zeit, Band 144'), some clients a series title as
+# the volume ('Zeitschrift für Pädagogik, Beiheft'), others 'Articles In Press', 'online first', '-'. A dropped value never
+# drops the record's other fields. A last page only with a first page. relatedItems is array<string> (JSON) in
+# datacite_items' inferred schema, hence from_json. CreateWorksBase reads DataCite biblio only on works that hold no
+# Crossref record, so no Crossref value is overwritten or mixed with DataCite's. Records parsed before this rule:
+# openalex.works.datacite_biblio_fix (notebooks/maintenance/BuildDataCiteBiblioFix.sql, which copies these expressions
+# verbatim), applied by CreateLocationsMapped. Bar (12 Dec 2026, fresh random 60 of the changed works): the rule on the
+# live DataCite record = the mapped values 60/60 (oxjob #3339 work/bar_result_seed33391212.ndjson).
+# Revert: the four withColumn lines back to F.lit(None).cast("string"), drop _dc_biblio and these constants; then
+# CreateLocationsMapped's bf join and the table. Records re-parsed after the ship keep their biblio until re-parsed again.
+# The five expressions are written out (no f-strings), so tests read them from the source without running it.
+# A value: the item's field, trimmed, when it is 1..20 characters (issue 1..15) and holds a digit or is a Roman numeral.
+DATACITE_BIBLIO_ITEM_SQL = (
+    "get(filter(transform(attributes.relatedItems, x -> from_json(x, "
+    "'struct<relationType:string,relatedItemType:string,volume:string,issue:string,firstPage:string,lastPage:string>')), "
+    "r -> lower(trim(r.relationType)) = 'ispublishedin' AND NOT "
+    "coalesce(lower(trim(r.relatedItemType)) IN ('journalarticle', 'bookchapter', 'conferencepaper', "
+    "'datapaper', 'peerreview', 'preprint'), false) AND coalesce(nullif(trim(r.volume), ''), "
+    "nullif(trim(r.issue), ''), nullif(trim(r.firstPage), ''), nullif(trim(r.lastPage), '')) IS NOT "
+    "NULL), 0)")
+DATACITE_VOLUME_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.volume)) BETWEEN 1 AND 20 AND (trim(_dc_biblio.volume) RLIKE "
+    "'[0-9]' OR trim(_dc_biblio.volume) RLIKE '(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.volume) END")
+DATACITE_ISSUE_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.issue)) BETWEEN 1 AND 15 AND (trim(_dc_biblio.issue) RLIKE "
+    "'[0-9]' OR trim(_dc_biblio.issue) RLIKE '(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.issue) END")
+DATACITE_FIRST_PAGE_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.firstPage)) BETWEEN 1 AND 20 AND (trim(_dc_biblio.firstPage) "
+    "RLIKE '[0-9]' OR trim(_dc_biblio.firstPage) RLIKE '(?i)^[ivxlcdm]+$') THEN "
+    "trim(_dc_biblio.firstPage) END")
+DATACITE_LAST_PAGE_SQL = (
+    "CASE WHEN (CASE WHEN length(trim(_dc_biblio.firstPage)) BETWEEN 1 AND 20 AND "
+    "(trim(_dc_biblio.firstPage) RLIKE '[0-9]' OR trim(_dc_biblio.firstPage) RLIKE '(?i)^[ivxlcdm]+$') "
+    "THEN trim(_dc_biblio.firstPage) END) IS NOT NULL THEN CASE WHEN length(trim(_dc_biblio.lastPage)) "
+    "BETWEEN 1 AND 20 AND (trim(_dc_biblio.lastPage) RLIKE '[0-9]' OR trim(_dc_biblio.lastPage) RLIKE "
+    "'(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.lastPage) END END")
+
+
 @dlt.table(
     name="datacite_parsed",
     comment="Datacite works table in the Walden schema",
@@ -531,10 +579,11 @@ def datacite_parsed():
         .withColumn("created_date", F.to_date(F.col("attributes.created")))
         .withColumn("updated_date", F.to_date(F.col("attributes.updated")))
         .withColumn("updated_ts", F.to_timestamp(F.col("attributes.updated")))
-        .withColumn("issue", F.lit(None).cast("string"))
-        .withColumn("volume", F.lit(None).cast("string"))
-        .withColumn("first_page", F.lit(None).cast("string"))
-        .withColumn("last_page", F.lit(None).cast("string"))
+        .withColumn("_dc_biblio", F.expr(DATACITE_BIBLIO_ITEM_SQL))  # oxjob #3339 (not selected below)
+        .withColumn("issue", F.expr(DATACITE_ISSUE_SQL))
+        .withColumn("volume", F.expr(DATACITE_VOLUME_SQL))
+        .withColumn("first_page", F.expr(DATACITE_FIRST_PAGE_SQL))
+        .withColumn("last_page", F.expr(DATACITE_LAST_PAGE_SQL))
         .withColumn("is_retracted", F.lit(None).cast("boolean"))
         .withColumn(
             "abstract", F.substring(
