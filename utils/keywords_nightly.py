@@ -229,6 +229,26 @@ def check_statements(rows, target, queue, vocab_table="openalex.common.keywords_
     }
 
 
+def shard_match_statement(raw, queue, build_id):
+    """One row per Modal shard of the build (oxjob #3334): `testable` = its works with an English abstract of 200+ characters and at least two
+    raw keywords holding a word of 4+ letters; `no_match` = those of them where no keyword shares even a 5-letter word start with the work's
+    own title + abstract. A shard paired with another shard's outputs reads 45%+ no_match, a right one at most 0.22% (3,443 shards, Oct-Dec 2026)."""
+    return rf"""WITH j AS (
+        SELECT r.shard, transform(r.keywords, k -> lower(k)) AS ks, lower(concat_ws(' ', q.title, q.abstract)) AS tx
+        FROM {raw} r JOIN {queue} q ON concat('W', CAST(q.id AS STRING)) = r.id
+        WHERE r.build_id = '{build_id}' AND length(q.abstract) >= 200
+          AND size(array_intersect(split(lower(substr(q.abstract, 1, 400)), ' '), array('the', 'and', 'of', 'is', 'in', 'was', 'we', 'this'))) >= 4),
+      m AS (SELECT shard, size(filter(ks, k -> exists(split(k, '[^a-z0-9]+'), z -> length(z) >= 4))) AS usable,
+                   exists(ks, k -> exists(split(k, '[^a-z0-9]+'), z -> length(z) >= 4 AND contains(tx, substr(z, 1, 5)))) AS hit FROM j)
+      SELECT shard, count_if(usable >= 2) AS testable, count_if(usable >= 2 AND NOT hit) AS no_match FROM m GROUP BY shard"""
+
+
+def mismatched_shards(rows, max_share=0.02, min_testable=100):
+    """rows of shard_match_statement -> the shards whose keywords do not fit their own works (too few testable works = not judged)."""
+    return [(int(r["shard"]), int(r["no_match"]), int(r["testable"])) for r in rows
+            if int(r["testable"]) >= min_testable and int(r["no_match"]) > max_share * int(r["testable"])]
+
+
 def checks_pass(res):
     """res: {name: first row as dict}. Returns (ok, reasons)."""
     s, t = res["shape"], res["types"]

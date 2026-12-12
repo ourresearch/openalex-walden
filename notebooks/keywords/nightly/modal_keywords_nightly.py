@@ -20,6 +20,7 @@ import re
 import time
 
 import modal
+import modal.experimental
 
 app = modal.App("oxjob1322-keywords-nightly")
 vol = modal.Volume.from_name("oxjob1322")
@@ -39,6 +40,13 @@ WH_RX = re.compile(r"^[0-9a-f]{16}$")
 
 def user_text(w):   # = god/prompt_v3.user_text (the student's training prompt)
     return "\n".join([f"Title: {w.get('title') or '(none)'}", f"Abstract: {(w.get('abstract') or '(none)')[:6000]}", f"Venue: {w.get('journal') or '(unknown)'}"])
+
+
+def misaligned(prompts, outs):
+    """None when outs are the outputs of exactly these prompts, in order (each output echoes its prompt's token ids); else what is off."""
+    if len(outs) != len(prompts): return f"{len(outs)} outputs for {len(prompts)} prompts"
+    bad = [i for i, (p, o) in enumerate(zip(prompts, outs)) if o.prompt_token_ids is None or list(o.prompt_token_ids) != list(p["prompt_token_ids"])]
+    return f"{len(bad)} of {len(prompts)} outputs answer another prompt, the first at {bad[0]}" if bad else None
 
 
 def keyword_lps(tok, token_ids, logprobs, special=frozenset()):
@@ -75,13 +83,39 @@ class Tagger:
         if self.quant: kw["quantization"] = self.quant
         self.llm = LLM(**kw); self.tok = AutoTokenizer.from_pretrained(self.model); self.special = frozenset(self.tok.all_special_ids)
         self.sp = SamplingParams(temperature=0.0, max_tokens=192, stop=["\n"], logprobs=1)
+        self.dirty = False   # True once a generate call was cut off: its requests may still be in the engine (oxjob #3334)
+
+    def _retire(self):
+        """No more inputs for this container. `dirty` first: it holds even if the (experimental) Modal call fails."""
+        self.dirty = True
+        try: modal.experimental.stop_fetching_inputs()
+        except Exception as e: print(f"stop_fetching_inputs failed: {e!r}", flush=True)
+
+    def _generate(self, prompts):
+        """vLLM's outputs for `prompts`, checked to be these prompts' own (oxjob #3334). A call that is aborted (a timeout, a cancelled input) leaves its
+        requests in the engine, and the next `generate` in this container returns those outputs first: on 2026-12-11 three shards were paired with another
+        shard's outputs that way (73,004 works served another paper's keywords). On any doubt the container takes no more work and the shard fails, so
+        Modal's retry runs it on a clean one."""
+        if self.dirty: self._retire(); raise RuntimeError("this container's engine may hold another call's requests; retired (oxjob #3334)")
+        try:
+            outs = self.llm.generate(prompts, self.sp, use_tqdm=False)
+            why = misaligned(prompts, outs)
+        except BaseException:   # a cancelled input arrives here too (InputCancellation)
+            self._retire()
+            raise
+        if why:
+            self._retire()
+            raise RuntimeError(f"vLLM outputs are not this call's: {why}; container retired (oxjob #3334)")
+        return outs
 
     def _tag(self, texts, chunk=16384):
         """Chunks keep the GIL-bound tokenise / detokenise steps short so Modal's heartbeat gets through (one 118K-prompt call starved it, 2026-09-26)."""
         out = []
         for i in range(0, len(texts), chunk):
             prompts = [{"prompt_token_ids": self.tok(t + "\nKeywords:", add_special_tokens=False)["input_ids"][:560]} for t in texts[i:i + chunk]]
-            out += [keyword_lps(self.tok, o.outputs[0].token_ids, o.outputs[0].logprobs, self.special) for o in self.llm.generate(prompts, self.sp, use_tqdm=False)]
+            out += [keyword_lps(self.tok, o.outputs[0].token_ids, o.outputs[0].logprobs, self.special) for o in self._generate(prompts)]
+        if len(out) != len(texts):
+            raise RuntimeError(f"{len(out)} keyword lists for {len(texts)} works (oxjob #3334)")
         return out
 
     @modal.method()
@@ -105,7 +139,7 @@ class Tagger:
         out = self._tag([user_text(w) for w in rows]); t_gen = time.time() - t0 - t_fetch
         model = os.path.basename(self.model) + (f"+{self.quant}" if self.quant else "")
         body = gzip.compress("".join(json.dumps({"id": f"W{w['id']}", "keywords": k, "lp": lp, "model": model, "shard": shard}, ensure_ascii=False) + "\n"
-                                     for w, (k, lp) in zip(rows, out)).encode(), 6)
+                                     for w, (k, lp) in zip(rows, out, strict=True)).encode(), 6)
         r = httpx.put(f"{host}/api/2.0/fs/files{self.out_dir}/{shard:04d}.jsonl.gz?overwrite=true", headers={**H, "Content-Type": "application/octet-stream"}, content=body, timeout=600)
         if r.status_code >= 300: raise RuntimeError(f"shard {shard}: PUT {r.status_code} {r.text[:300]}")
         return {"shard": shard, "works": len(rows), "fetch_s": round(t_fetch, 1), "gen_s": round(t_gen, 1), "total_s": round(time.time() - t0, 1), "bytes": len(body)}

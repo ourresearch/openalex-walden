@@ -3,7 +3,8 @@
 # MAGIC # Keywords nightly 4/4: append the new works, replace the re-tagged ones (oxjobs #1322, #2085)
 # MAGIC
 # MAGIC Checks `<state_prefix>append_rows` (one row per work, none already in the target except re-tagged works, no NULLs, the served
-# MAGIC struct type, every keyword id + name in `openalex.common.keywords_v2`, every work in this build's queue) and only then MERGEs
+# MAGIC struct type, every keyword id + name in `openalex.common.keywords_v2`, every work in this build's queue, and in every Modal
+# MAGIC shard the keywords fit the works' own text: oxjob #3334) and only then MERGEs
 # MAGIC into `target`: new works' rows are inserted; a re-tagged work (queue `retag`: its text changed since it was tagged, oxjob #2085)
 # MAGIC gets its served row replaced, inserted, or deleted when it now has no keyword. Every row a re-tag replaces or deletes is first
 # MAGIC copied into `<state_prefix>replaced` with the build id (restore a build by MERGE from there). No other row is touched. Any
@@ -79,6 +80,16 @@ rows_n = int(res["shape"]["works"])
 ok, bad = kn.checks_pass(res)
 if not ok:
     raise RuntimeError("pre-append checks failed, NOTHING written: " + "; ".join(bad))
+match = [r.asDict() for r in spark.sql(kn.shard_match_statement(RAW, QUEUE, build_id)).collect()]   # oxjob #3334
+testable = sum(int(r["testable"]) for r in match)
+log(f"keywords against the works' own text: {testable:,} testable works in {len(match)} shards, {sum(int(r['no_match']) for r in match):,} match none")
+mism = kn.mismatched_shards(match)
+if mism:
+    raise RuntimeError("these shards carry other works' keywords, NOTHING written (untagged and changed works are queued again by the next run; a "
+                       "forced re-tag has to be started again): "
+                       + "; ".join(f"shard {s}: {n_bad:,} of {t:,} testable works match none of their keywords" for s, n_bad, t in mism))
+if n >= 100000 and not testable:
+    raise RuntimeError(f"no testable work in a build of {n:,}: the shard check read nothing, NOTHING written")
 log(f"checks pass: {rows_n:,} rows for build {build_id} ({n_retag:,} works re-tagged)")
 
 # Keep every served row a re-tag changes or deletes (not yet saved for this build, not already equal to its staged row: so a
