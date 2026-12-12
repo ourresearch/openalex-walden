@@ -115,6 +115,7 @@ include:
   - jobs/sdg_frontfill.yaml
   - jobs/register_sdg_classifier.yaml
   - jobs/study_design.yaml
+  - jobs/ai_disclosure.yaml  # oxjob #2788
   - jobs/keywords_nightly.yaml
   - jobs/award_topics.yaml
   - jobs/tag_pdf_awards_incremental.yaml
