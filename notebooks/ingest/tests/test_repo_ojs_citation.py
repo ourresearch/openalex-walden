@@ -1,0 +1,72 @@
+"""oxjob #3361: an OJS record states its volume, issue and pages only in dc:source, beside its ISSNs.
+
+Repo.py holds a pure-Python block (ojs_citation and its constants). Plain Python, no Spark: cut the block out of the
+notebook, write it out as a module, import it and run it on dc:source values read from harvested files (12 Dec 2026).
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+INGEST = Path(__file__).resolve().parents[1]
+REPO = (INGEST / "Repo.py").read_text()
+START = "# --- ojs citation block (oxjob #3361): start."
+END = "# --- ojs citation block (oxjob #3361): end ---"
+
+
+@pytest.fixture(scope="module")
+def ojs_citation(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("ojs")
+    (folder / "ojs_block_3361.py").write_text("import html\nimport re\n\n" + REPO[REPO.index(START):REPO.index(END)])
+    sys.path.insert(0, str(folder))
+    try:
+        import ojs_block_3361
+    finally:
+        sys.path.remove(str(folder))
+    return ojs_block_3361.ojs_citation
+
+
+@pytest.mark.parametrize("sources, expected", [
+    (["Scientific Behavior; Vol. 7 No. 2 (2024): Conducta científica; 34-59",
+      "Conducta científica ; Vol. 7 Núm. 2 (2024): Conducta científica; 34-59", "2710-9957"], ["7", "2", "34", "59"]),
+    (["Biosaia; Núm. 7 (2018)", "2254-3821"], [None, "7", None, None]),
+    (["Letras; n. 6: (Dez. 1993) – Literatura e História; 7-26", "2176-1485", "1519-3985"], [None, "6", "7", "26"]),
+    (["วารสาร; ปีที่ 15 ฉบับที่ 1 (2021): ปีที่ 15; 20-36"], ["15", "1", "20", "36"]),
+    (["مجلة; مجلد 2 عدد 3 (2026): مجلة; 112 - 146"], ["2", "3", "112", "146"]),
+    (["ALISHER NAVOIY; ##issue.vol## 1 ##issue.no## 2 (2021): М"], ["1", "2", None, None]),  # a locale string OJS lacked
+    (["Asien; Nr. 112/113 (2009): ASIEN (Juli/Oktober)", "Asien; 期 112/113 (2009): ASIEN"], [None, "112/113", None, None]),
+    (["Reproductive Medicine; No. 3 (40) (2019): Reproductive medicine; 29-36"], [None, "3 (40)", "29", "36"]),
+    (["Review; Vol. 3 No. 3–4 (2009): In Terror; 01–09"], ["3", "3-4", "1", "9"]),
+    (["Letras; n. 70 (2025): Literatura; e87401"], [None, "70", "e87401", None]),  # an article number
+    (["Observatorio Medioambiental; No 4 (2001); 151"], [None, "4", "151", None]),  # a start page
+    (["Science &amp;amp; Technique; № 4 (2002); 86-88"], [None, "4", "86", "88"]),  # escaped twice
+    (["Journal; Vol. 2020 No. 3 (2020); 10-20"], [None, "3", "10", "20"]),  # a year is no volume
+    (["B; Vol. 30 No. Supplement 1 (2024): B; 11-16"], ["30", None, "11", "16"]),
+    (["Ágora; No. 17.1 (2015); 199-235"], [None, None, "199", "235"]),
+    (["ACI; Vol 5, No 2 (S) (2019): Supplements"], ["5", None, None, None]),
+    (["J; Vol. 4 No. 3 (2026); 70-29"], ["4", "3", None, None]),  # a range that runs backwards
+    (["Boletín; Vol 3; 2019-2020"], ["3", None, None, None]),  # years
+    (["J; Vol. 4 No. 3 (2026); 5-9", "K; Vol. 5 No. 3 (2026); 5-9"], [None, "3", "5", "9"]),  # the values disagree
+    (["reponame:Repositório Institucional da UCB", "instname:Universidade Católica de Brasília", "instacron:UCB"], None),
+    (["https://www.ihgp.net.br/revista/index.php/revista/article/view/226"], None),
+    (["Francia-Recensio; 2018/1"], None),
+    (["2254-3821"], None),
+    ([], None),
+    ([None], None),
+])
+def test_citation(ojs_citation, sources, expected):
+    assert ojs_citation(sources) == expected
+
+
+def test_the_stored_shape_keeps_the_last_value_and_the_list():
+    fold = REPO[REPO.index("def fold_dc_wrapper"):REPO.index("MAX_TITLE_LENGTH = ")]
+    assert 'F.try_element_at(values[f.name], F.lit(-1))' in fold  # what a string read of a repeated element kept
+    assert '"dc_sources"' in fold and '"dc_titles"' in fold
+    reparse = (INGEST / "RepoReparse.py").read_text()
+    assert 'repo["_dc_record_struct"]' in reparse  # rebuilds stored rows with the stored shape, not the read one
+
+
+def test_pages_only_from_a_record_without_a_doi():
+    text = REPO.split(END, 1)[1]
+    assert '.withColumn("_ojs_pages", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = \'doi\')")' in text
+    assert 'F.col("_ojs_pages").getItem(2)' in text and 'F.col("_ojs_pages").getItem(3)' in text
