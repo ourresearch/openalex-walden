@@ -173,11 +173,14 @@ WHERE updated_date >= {SINCE_SQL}
 # oxjob #1162 (ruling D7): a conference abstract's leading number leaves the served title. CreateWorksEnriched stores it
 # in title_abstract_number (NULL on every other work); `title` itself keeps it for keys and models. This is
 # abstract_number.display_title_sql() verbatim (a test checks the copy); a table without the column serves title.
-D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN substr(title, length(title_abstract_number) + 1) ELSE title END"
+# oxjob #3359: the same for a library catalogue's author statement at the end of a title ("The stars / by Edgar Morin"),
+# stored in title_author_statement; a table without that column (last published before it shipped) reads it as NULL.
+D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NULL AND title_author_statement IS NULL THEN title ELSE substr(title, 1 + CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END, length(title) - CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN length(title_abstract_number) ELSE 0 END - CASE WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN length(title_author_statement) ELSE 0 END) END"
 _rows = spark.sql(SQL_QUERY)
 df = (
     _rows
-    .withColumn("title", F.expr(D7_DISPLAY_TITLE) if "title_abstract_number" in _rows.columns else F.col("title"))
+    .withColumn("title", F.expr(D7_DISPLAY_TITLE if "title_author_statement" in _rows.columns else D7_DISPLAY_TITLE.replace("title_author_statement", "CAST(NULL AS STRING)"))
+                if "title_abstract_number" in _rows.columns else F.col("title"))
     .withColumn("display_name", F.col("title"))
     # First cast to date/timestamp
     .withColumn("created_date", F.to_timestamp("created_date"))

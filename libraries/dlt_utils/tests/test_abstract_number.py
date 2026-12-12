@@ -235,8 +235,22 @@ def test_display_title_twins():
     assert display_title("A title that changed since", "#303 ") == "A title that changed since"  # stale prefix: whole
     assert display_title("#303 Risk", None) == "#303 Risk" and display_title(None, "#303 ") is None
     sql = display_title_sql()
-    assert sql.startswith("CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number))")
-    assert sql.endswith("ELSE title END")
+    assert sql.startswith("CASE WHEN title_abstract_number IS NULL AND title_author_statement IS NULL THEN title ELSE ")
+    # oxjob #3359: the library catalogue's author statement at the end, alone and with a number in front
+    assert display_title("The stars / by Edgar Morin", None, " / by Edgar Morin") == "The stars"
+    assert display_title("12. The stars / by Edgar Morin", "12. ", " / by Edgar Morin") == "The stars"
+    assert display_title("The stars, retitled", None, " / by Edgar Morin") == "The stars, retitled"  # stale: whole
+
+
+def test_display_title_sql_matches_its_twin():
+    import sqlite3
+    from openalex.dlt.abstract_number import display_title, display_title_sql
+    db = sqlite3.connect(":memory:")
+    db.create_function("endswith", 2, lambda t, x: None if t is None or x is None else int(t.endswith(x)))
+    for row in [("#303 Risk / by A. Lee", "#303 ", " / by A. Lee"), ("#303 Risk", "#303 ", None), ("Risk /", None, " /"),
+                ("Risk", "#303 ", " /"), ("Risk", None, None), (None, "#303 ", " /"), ("Les étoiles / par É. Zöé", None, " / par É. Zöé")]:
+        got = db.execute(f"SELECT {display_title_sql()} FROM (SELECT ? AS title, ? AS title_abstract_number, ? AS title_author_statement)", row).fetchone()[0]
+        assert got == display_title(*row), row
 
 
 def test_work_prefixes_sql_renders():
@@ -299,3 +313,4 @@ def test_publishers_serve_the_display_title():
         text = (root / f).read_text(encoding="utf-8")
         assert display_title_sql().replace('"', '\\"') in text or display_title_sql() in text, f
         assert "title_abstract_number" in text, f
+        assert "title_author_statement" in text.replace(display_title_sql(), ""), f  # and a table without the column still reads
