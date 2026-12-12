@@ -689,6 +689,8 @@ resources:
         # the two depends_on lines naming the gate.
         - task_key: Carry_Merged_Authors
           timeout_seconds: 1200
+          max_retries: 1
+          min_retry_interval_millis: 60000
           depends_on:
             - task_key: Author_Rematch
             - task_key: Merged_Work_Ids_Map
