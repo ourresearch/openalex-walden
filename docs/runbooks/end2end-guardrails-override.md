@@ -24,8 +24,9 @@ parameter is the fallback (section 3b).
   `records_changed_by_run` and the diff in the morning, then decide.
 - **Cap every pre-clear to the planned size** (Casey, 2026-10-06): `--max-changed N` for
   `guardrails_override` (Check 1's threshold becomes N), `--max-deleted N` for
-  `deleted_works_guard_override` (TrackDeletedWorks and the ES delete abort above N even with the
-  override). N = the planned change plus a normal night's stamps plus headroom; recent unforced
+  `deleted_works_guard_override` (TrackDeletedWorks and the ES delete abort above N or above their own
+  0.5% line, ~2.25M works, whichever is larger: a row raises the line, never lowers it, since
+  12 Dec 2026, oxjob #2871). N = the planned change plus a normal night's stamps plus headroom; recent unforced
   nights stamp 3–7M.
 - **Name every planned loss: a row raises only the checks it names** (oxjob #2005, from the
   Thu 5 Nov 2026 run). `--max-loss works=N,abstracts=N,...` sets each loss check's threshold to N

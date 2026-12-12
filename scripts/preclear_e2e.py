@@ -13,7 +13,8 @@ curation decline gates off. So name every planned change on the same command lin
     --add N           your change's stamps (x1.2), added to the row's cap inside the UPDATE itself, so a raise can't be
                       built on a stale read (a new row starts at the 7.5M line + N). Prefer it to --raise --max-changed
     --max-loss works=N,abstracts=N,...   losses (each check's line is 2M works; citations 5%; curations 10 rows)
-    --max-deleted N   works that may disappear (TrackDeletedWorks / delete_works); also names works=N on the
+    --max-deleted N   works that may disappear (TrackDeletedWorks / delete_works abort above N or above 0.5% of live
+                      works, whichever is larger: a row never lowers their line, #2871); also names works=N on the
                       night's guardrails_override row (filed or raised in place for you)
     --add-deleted N   your change's deletions (x1.2), added to the deleted_works row's cap inside the UPDATE itself (a new
                       row starts at N); the night's works_total loss rises to at least the new cap. Prefer it to
