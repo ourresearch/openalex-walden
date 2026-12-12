@@ -161,8 +161,8 @@ resources:
               overrides_json: ""
           environment_key: stdlib
         # #3317: copies whose trial this release holds leave works in the next End 2 End (at most fuse_max a night, else
-        # none and an alert), and every retired W ID and DOI answers with its trial. Only after a release; a failure here
-        # changes nothing in works. mode=observe (plans, retires nothing) until the first batch has run by hand, then retire.
+        # none and an alert), and every retired W ID and DOI answers with its trial. Only after a release; the answers go
+        # live before the list changes, so a failure here changes nothing in works. mode=observe (plans, retires nothing) until the first batch has run by hand, then retire.
         - task_key: retire_copies
           depends_on: [{task_key: release}]
           notebook_task:

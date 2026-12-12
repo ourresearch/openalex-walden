@@ -88,8 +88,7 @@ def test_one_pattern_everywhere():
     assert {p.replace("[.]", ".").split("[")[0] for p in rc.COPY_DOI.replace("^", "").split("|")} == set(COPY_DOI_PREFIXES.values())
     nb = json.load(open(os.path.join(ROOT, "notebooks/end2end/CreateSuperLocations.ipynb")))
     src = "".join("".join(c["source"]) for c in nb["cells"])
-    assert src.count(f"rlike '{rc.COPY_DOI}'") == 1
-    assert src.count("registry_copy_tombstones where active) rct on rct.doi = c.native_id") == 1
+    assert src.count("registry_copy_tombstones where active) rct on rct.doi = c.native_id") == 1     # the tombstones alone decide
 
 
 def test_dev_run_must_name_its_own_tables():
@@ -101,3 +100,11 @@ def test_dev_run_must_name_its_own_tables():
     for k in dev:
         with pytest.raises(ValueError):
             rc.check_dev({x: v for x, v in dev.items() if x != k}, "dev-index")
+
+
+def test_the_works_leave_only_after_their_answers_are_live():
+    nb = open(os.path.join(HERE, "RegistryCopies.py")).read()
+    steps = [nb.index(x) for x in ("c.read_release()", "c.prepare(batch_id, fuse)", "c.resolve(planned=mode == \"retire\")",
+                                   "rc.publish(client", "c.commit()")]
+    assert steps == sorted(steps) and nb.count("c.commit()") == 1
+    assert nb.index("c.check_tables()") < steps[0]
