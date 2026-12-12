@@ -145,6 +145,19 @@ def test_dump_is_read_whole_at_any_chunk_size(streamed, n):
     assert list(h.records([b" [ ]\n"])) == []
 
 
+def test_the_dumps_small_text_files_are_known_and_changed_terms_stop_the_harvest():
+    def dump(**files):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("DRKS_all_20261212.json", b"[]")
+            for name, text in files.items():
+                z.writestr(name + ".txt", text)
+        return [out.getvalue()]
+    assert b"".join(h.unzip(dump(JSON_specification="x", Please_open_this_file="y"))) == b"[]"
+    with pytest.raises(RuntimeError, match="Terms_of_Use.txt changed"):
+        list(h.unzip(dump(Terms_of_Use="other terms")))
+
+
 def test_a_dump_that_breaks_off_or_is_damaged_fails():
     z = zipped(json.dumps([BASE] * 3).encode())
     for cut in (10, 40, len(z) // 3):
@@ -156,7 +169,7 @@ def test_a_dump_that_breaks_off_or_is_damaged_fails():
     for body in (b'[{"a":1},{"b":', b'[{"a":1}', b"", b'{"a":1}', b'[{"a":1}] x', b"<html>"):
         with pytest.raises(h.DumpError):
             list(h.records([body]))
-    with pytest.raises(RuntimeError, match="second file"):
+    with pytest.raises(RuntimeError, match="doesn't know"):
         list(h.unzip([zipped(b"[]", extra=b"[]")]))
     with pytest.raises(h.DumpError, match="no zip file"):
         list(h.unzip([b"<!DOCTYPE html>" + b" " * 60]))

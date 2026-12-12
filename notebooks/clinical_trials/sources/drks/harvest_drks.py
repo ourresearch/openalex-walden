@@ -244,8 +244,25 @@ def unzip(chunks):
         want = struct.unpack("<I", tail[:4])[0], struct.unpack("<I", tail[8:12])[0]
     if (crc, size & 0xFFFFFFFF) != want:
         raise DumpError(f"the zip's checksum or length is wrong: {(crc, size)} for {want}")
-    if b"PK\x03\x04" in tail:
-        raise RuntimeError("the dump holds a second file: read it before harvesting")
+    for name, crc in listed(tail)[1:]:
+        if name not in OTHER_FILES:
+            raise RuntimeError(f"the dump holds a file this reader doesn't know: {name!r}. Read it before harvesting")
+        if OTHER_FILES[name] not in (None, crc):
+            raise RuntimeError(f"the dump's {name} changed: read it before harvesting")
+
+
+# the small text files beside the records -> the checksum of the one that must not change unread
+OTHER_FILES = {"JSON_specification.txt": None, "Terms_of_Use.txt": 0x2d149bd7, "Please_open_this_file.txt": None}
+
+
+def listed(tail):
+    """[(name, checksum)] of a zip's own list of its files, which ends it."""
+    out, i = [], tail.find(b"PK\x01\x02")
+    while i >= 0 and tail[i:i + 4] == b"PK\x01\x02":
+        n, extra, comment = struct.unpack("<HHH", tail[i + 28:i + 34])
+        out.append((tail[i + 46:i + 46 + n].decode("utf-8", "replace"), struct.unpack("<I", tail[i + 16:i + 20])[0]))
+        i += 46 + n + extra + comment
+    return out
 
 
 def records(chunks):
