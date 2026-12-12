@@ -1,12 +1,12 @@
 {
   "served": [
-    "results|work|rule:R6_trial_report_type",
-    "results|work|model:jev-q1:M1_names_one_trial",
-    "results|work|model:jev-q1:M2_names_several_trials",
-    "results|work|model:jev-q1:M3_listed_result",
+    "results|work|rule:R6_trial_report_type+jev-q2",
+    "results|work|model:jev-q2:M1_names_one_trial",
+    "results|work|model:jev-q2:M2_names_several_trials",
+    "results|work|model:jev-q2:M3_listed_result",
     "protocol|work|rule:R1_pubtype_protocol",
-    "protocol|work|model:jev-q1:R2_title_protocol",
-    "protocol|work|model:jev-q1:M5_protocol_title_trial_type",
+    "protocol|work|model:jev-q2:R2_title_protocol",
+    "protocol|work|model:jev-q2:M5_protocol_title_trial_type",
     "citation|work|names_number",
     "citation|trial|listed_background"
   ],
