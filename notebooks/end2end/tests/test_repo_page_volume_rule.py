@@ -33,7 +33,9 @@ def sql_regexes(cell):
 
 
 CELL = table_cell()
-RX = sql_regexes(CELL)
+# oxjob #3361: the raw <meta> lines are parsed once, in the repo_page_tags cell; the volumes cell reads that table
+TAGS_CELL = next(c for c in cells() if 'CREATE OR REPLACE TABLE openalex.works.repo_page_tags' in c)
+RX = sql_regexes(TAGS_CELL) + sql_regexes(CELL)
 NAME_RX = next(r for r in RX if 'name|property' in r)
 CONTENT_RX = next(r for r in RX if 'content' in r)
 VOL_RX = next(r for r in RX if r.startswith('^(0*[1-9][0-9]{0,3})'))
@@ -107,7 +109,7 @@ def test_main_statement_fills_only():
 
 
 def test_empty_content_is_no_value():
-    assert "t.n = 'citation_volume' AND t.c <> ''" in CELL and "t.n = 'citation_issue' AND t.c <> ''" in CELL
+    assert "t.n = 'citation_volume' AND t.c <> ''" in TAGS_CELL and "t.n = 'citation_issue' AND t.c <> ''" in TAGS_CELL
 
 
 def test_curations_win():
