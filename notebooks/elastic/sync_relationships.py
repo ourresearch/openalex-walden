@@ -106,8 +106,6 @@ VOCAB = [
      "pooled analysis."),
     ("protocol", "Protocol",
      "The work is a clinical trial's protocol or statistical analysis plan, whenever it was published."),
-    ("registration", "Registration",
-     "The work is a copy of one of a clinical trial's registry records."),
 ]
 
 # oxjob #2724: the part-of values retired on 7 Dec 2026. A row is published only while works still carry the value
@@ -277,7 +275,8 @@ STANDARD_TERMS = {
     ],
     # oxjob #3261 (SCHEMA § 5.1; crosswalk in oxjob #3244 evidence/prior-art-aggregators-and-links.md). Crossref's
     # clinical-trial numbers say when a paper appeared relative to the results (preResults, results, postResults), not
-    # what it is, so each is narrower or broader than ours; no standard names a registry copy.
+    # what it is, so each is narrower or broader than ours. A copy of a registry record is no work (contract v2), so no
+    # link type names one.
     "results": [
         ("ClinicalTrials.gov", "RESULT", _CTGOV, "close"),
         ("FHIR", "ResearchStudy.result", _FHIR_STUDY + "#ResearchStudy.result", "close"),
@@ -289,7 +288,6 @@ STANDARD_TERMS = {
         ("SPIRIT", "protocol", "https://www.spirit-statement.org/", "related"),
         ("Crossref", "preResults", _CROSSREF_TRIALS, "broad"),
     ],
-    "registration": [],
 }
 assert set(STANDARD_TERMS) == {v[0] for v in VOCAB + RETIRED}, "every relationship, retired ones too, lists its standard terms"
 MATCH_LEVELS = ("exact", "close", "broad", "narrow", "related")
@@ -369,13 +367,13 @@ formalization_sql = """
     SELECT 'formalization' AS slug, COUNT(DISTINCT origin_work_id) AS works_count
     FROM openalex.works.work_links WHERE relationship = 'formalization'"""
 
-# results, protocol, registration (oxjob #3261): the works that carry a link of that kind to a clinical trial. Before the
+# results, protocol (oxjob #3261): the works that carry a link of that kind to a clinical trial. Before the
 # works carry clinical_trials (the End 2 End that ships it), counts are 0 and the records link to no works list.
 works_have_trials = "clinical_trials" in spark.table("openalex.works.openalex_works").columns
 trial_links_sql = """
     SELECT t.link_type AS slug, COUNT(DISTINCT w.id) AS works_count
     FROM openalex.works.openalex_works w LATERAL VIEW explode(w.clinical_trials) AS t
-    WHERE t.link_type IN ('results', 'protocol', 'registration')
+    WHERE t.link_type IN ('results', 'protocol')
     GROUP BY t.link_type""" if works_have_trials else \
     "SELECT CAST(NULL AS STRING) AS slug, CAST(0 AS BIGINT) AS works_count WHERE FALSE"
 trial_url = ("CONCAT('https://api.openalex.org/works?filter=clinical_trials.link_type:', v.slug)" if works_have_trials
@@ -405,7 +403,6 @@ SELECT
       WHEN 'formalization' THEN CAST(NULL AS STRING)
       WHEN 'results' THEN {trial_url}
       WHEN 'protocol' THEN {trial_url}
-      WHEN 'registration' THEN {trial_url}
       ELSE CONCAT('https://api.openalex.org/works?filter=parent_works.relationship:', v.slug)
     END AS works_api_url,
     -- review joined the vocabulary on 21 Nov 2026 (oxjob #2481); the pull notices on 23 Nov (oxjob #2264); the rest on 14 Nov.
@@ -419,8 +416,8 @@ SELECT
          WHEN v.slug = 'subwork' THEN TIMESTAMP '2026-12-07 00:00:00'
          -- formalization (oxjob #2997): live 8 Dec 2026.
          WHEN v.slug = 'formalization' THEN TIMESTAMP '2026-12-08 00:00:00'
-         -- results, protocol, registration (oxjob #3261): written 11 Dec 2026, hidden by the API until trials launch.
-         WHEN v.slug IN ('results', 'protocol', 'registration') THEN TIMESTAMP '2026-12-11 00:00:00'
+         -- results, protocol (oxjob #3261): written 11 Dec 2026, hidden by the API until trials launch.
+         WHEN v.slug IN ('results', 'protocol') THEN TIMESTAMP '2026-12-11 00:00:00'
          ELSE TIMESTAMP '2026-11-14 00:00:00' END AS created_date,
     CAST(NULL AS TIMESTAMP) AS updated_date
 FROM work_relationship_vocab v
