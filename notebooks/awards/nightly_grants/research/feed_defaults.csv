@@ -33,6 +33,7 @@ rwjf_grants_explorer,mixed,,,yes,RWJF: health policy and leadership programmes; 
 mitacs_projects,true,funder_default,1,no,research funder feed: Mitacs
 usaspending_cdc,mixed,,,no,CDC assistance: a few research programmes inside prevention and emergency programmes (#1518 E: 8% research in sample)
 bdns_aei,true,funder_default,1,no,research funder feed: Agencia Estatal de Investigación
+aei_finder,true,funder_default,1,no,research funder feed: Agencia Estatal de Investigación
 nhmrc,true,funder_default,1,no,research funder feed: National Health and Medical Research Council
 humboldt,true,funder_default,1,yes,research funder feed: Alexander von Humboldt-Stiftung
 trdizin_tubitak_projects,true,funder_default,1,no,research funder feed: Türkiye Bilimsel ve Teknolojik Araştırma Kurumu
@@ -421,3 +422,9 @@ fysiografen_anslagstilldelning,true,funder_default,1,no,research funder feed: Ku
 ons_foundation,true,funder_default,1,yes,research funder feed: Oncology Nursing Society Foundation
 letten_prize,true,funder_default,1,no,research prize: Letten Foundation
 bacp,true,funder_default,1,no,research funder feed: British Association for Counselling and Psychotherapy
+rscf,true,funder_default,1,no,research funder feed: Russian Science Foundation
+rfbr,true,funder_default,1,no,research funder feed: Russian Foundation for Basic Research
+capes_dri,true,funder_default,1,no,research funder feed: Coordenação de Aperfeiçoamento de Pessoal de Nível Superior (international programmes)
+jiangxi_nsf,true,funder_default,1,no,research funder feed: Natural Science Foundation of Jiangxi Province
+liaoning_nsf,true,funder_default,1,no,research funder feed: Natural Science Foundation of Liaoning Province
+nssfc,true,funder_default,1,no,research funder feed: National Social Science Fund of China

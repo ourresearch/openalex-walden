@@ -731,6 +731,56 @@ resources:
             notebook_path: notebooks/end2end/MatchAuthors
             source: GIT
             warehouse_id: dbe304ffcfe49bf9  # jobs-3xl (oxjob #2833)
+        # oxjob #3157: author email addresses per seat (catalog openalex_restricted, schema author_emails), INTERNAL ONLY:
+        # no table End 2 End syncs reads them, and no email field may ever be added to an ES, PostgreSQL, S3 or snapshot
+        # export. A leaf of the night: nothing waits for it, so a failure never holds the publish path. Reads the new GROBID
+        # TEIs and landing-page meta tags, then re-ties every source to seats after Author_Matching, the night's last writer
+        # of work_authors (Apply_Work_Author_Curations only builds the view over it), obeying the delete list
+        # seat_emails_suppress. A few minutes on jobs-xl. A manual rebuild is this task alone (run-now with
+        # "only": ["Seat_Emails"] and the reason parameter; seat_emails_allow_large_change "true" passes a planned drop),
+        # which max_concurrent_runs keeps apart from the nightly. Seat_Emails_JATS reads the JATS fronts of PMC articles
+        # not read yet (NLM's public bucket, a few minutes on one small node) at the start of the night; its gate lets
+        # Seat_Emails run whatever its result, with the articles read so far. Revert: drop these three tasks, the
+        # seat_emails_jats_cpu cluster and the job parameter.
+        - task_key: Seat_Emails_JATS
+          timeout_seconds: 3600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmailsJats
+            source: GIT
+            base_parameters:
+              max_minutes: "30"
+          job_cluster_key: seat_emails_jats_cpu
+        - task_key: Seat_Emails_JATS_Gate
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Seat_Emails_JATS
+          run_if: ALL_DONE
+          sql_task:
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl
+            file:
+              path: notebooks/end2end/gate_guarded_task_ran.sql
+              source: GIT
+            parameters:
+              guarded_state: "{{tasks.Seat_Emails_JATS.result_state}}"
+          max_retries: 2
+          min_retry_interval_millis: 60000
+          retry_on_timeout: true
+        - task_key: Seat_Emails
+          timeout_seconds: 1800
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          depends_on:
+            - task_key: Author_Matching
+            - task_key: Seat_Emails_JATS_Gate
+          notebook_task:
+            notebook_path: notebooks/authors/SeatEmails
+            source: GIT
+            base_parameters:
+              tei_lookback_days: "7"     # TEIs parsed in the last 7 days that the store lacks: covers a missed week
+              allow_large_change: "{{job.parameters.seat_emails_allow_large_change}}"
+            warehouse_id: 3996dc0a9b183ce3  # jobs-xl (X-Large)
         - task_key: Apply_Work_Author_Curations
           timeout_seconds: 3600  # never over 2.2 min so far, but 14 Oct doubled the curations (28.7M); generous until it has history
           depends_on:
@@ -855,6 +905,17 @@ resources:
             notebook_path: notebooks/end2end/OptimizeWorksEnriched
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2198: openalex_works has no full text (it is in work_fulltext). Beside Optimize, on its warehouse: the
+        # view openalex_works_with_fulltext (created once) and works_to_sync, tonight's works for the ES sync, whole, with
+        # their text; the sync reads only that table, so its cluster never joins the text.
+        - task_key: Stage_Works_For_Sync
+          timeout_seconds: 1800
+          depends_on:
+            - task_key: Publish_Works
+          notebook_task:
+            notebook_path: notebooks/end2end/StageWorksForSync
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #784: ledger works that vanished from openalex_works. Runs after
         # Guardrails so a pathological run is stopped before it can ledger the loss.
         # Feeds Delete_Works_from_Elasticsearch and the snapshot's deleted_ids.csv.
@@ -894,7 +955,7 @@ resources:
         - task_key: Sync_to_Elasticsearch
           timeout_seconds: 37200
           depends_on:
-            - task_key: Optimize_Works_Enriched  # after Guardrails -> Publish_Works (oxjob #2052)
+            - task_key: Stage_Works_For_Sync  # tonight's works, after Publish_Works (oxjob #2052, #2198)
           notebook_task:
             notebook_path: notebooks/elastic/sync_works
             base_parameters:
@@ -1088,6 +1149,25 @@ resources:
           max_retries: 2
           min_retry_interval_millis: 120000
       job_clusters:
+        # oxjob #3157: Seat_Emails_JATS, network-bound (S3 range reads of NLM's public bucket), one small node
+        - job_cluster_key: seat_emails_jats_cpu
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: rd-fleet.xlarge  # a fleet type: m5d and md-fleet nodes waited 15+ min for capacity on 11 Dec
+            num_workers: 0
+            aws_attributes:
+              zone_id: auto
+              availability: SPOT_WITH_FALLBACK
+              first_on_demand: 1
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              oxjob: "3157"
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
         # oxjob #2437: Confirm_Author_Types, network-bound (model calls), one small node
         - job_cluster_key: author_type_cpu
           new_cluster:
@@ -1211,6 +1291,9 @@ resources:
         - name: deleted_locations_guard_override
           default: "false"
         - name: wunpaywall_guard_override
+          default: "false"
+        # oxjob #3157: "true" lets Seat_Emails replace seat_emails with a table more than 3% smaller (a planned drop)
+        - name: seat_emails_allow_large_change
           default: "false"
         # Not a bypass (oxjob #1642): a manual run, any run the 03:00 UTC schedule didn't start, says why here as
         # '<oxjob>: <why>, <who>'. Databricks records the service principal as every run's creator, so this is the only

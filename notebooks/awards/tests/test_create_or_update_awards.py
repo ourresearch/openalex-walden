@@ -179,7 +179,8 @@ def test_keying_rule_a():
     """Rohan, 30 Nov (keying card A), as opt-in per source after the independent review: only a mapping that says
     '-- keying: award' gets rule A; every other source keeps the number key and its guards exactly as before."""
     award = [r['source'] for r in ROWS if r['keying'] == 'award']
-    assert len(award) == 9 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    assert len(award) == 12 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    assert {'nssfc', 'liaoning_nsf', 'jiangxi_nsf'} <= set(award)   # unserved funders, Dec 2026: rosters that print no number (oxjob #2014)
     # a number-keyed source: a row with no number is still invalid; its repeated numbers are still duplicate keys
     assert "OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))\n OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))" in GUARD
     assert 'SELECT i.* FROM awards_incoming i WHERE NOT i._ak\n    UNION ALL' in CANDIDATE   # no dedupe for them
@@ -235,7 +236,8 @@ SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet'
                 's3://openalex-ingest/awards/foekat/bmbf_legacy_published_20260127.parquet': 3,   # Foerderkatalog BMBF, BMWE, BMV
                 's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1,   # NHMRC's 1993-2016 file
                 's3://openalex-ingest/awards/dod/dod_fy_extension_2017_2019_2025.parquet': 1,   # DOD's FY extension
-                's3://openalex-ingest/awards/nih/nih_abstracts.parquet': 1}        # nih_exporter: ExPORTER's project abstracts (#2427)
+                's3://openalex-ingest/awards/nih/nih_abstracts.parquet': 1,        # nih_exporter: ExPORTER's project abstracts (#2427)
+                's3://openalex-ingest/awards/aei/aei_grants.parquet': 1}   # aei_finder: bdns_aei's object, its BDNS hold (#3301)
 # a side object (read besides a row's own object) -> how many mappings read it
 
 

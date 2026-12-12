@@ -2,7 +2,9 @@
 
 The contract is `../trial_build/contract/fields.json`, the copy of oxjob #3244's contract that gold is built from. The
 schema may still change before launch, so the mapping is never hand-written: change the contract, vendor it there,
-regenerate, rebuild (615K docs, minutes).
+regenerate, rebuild (615K docs, minutes). A contract change that only adds fields can instead be put on the live index
+in place: the first sync on gold built from it puts them (`additive_patch`; check one before it lands with
+`upgrade_trials_mapping.py`).
 
 Rules (each one a line below, so a review reads them in one place):
 - The root is `dynamic: strict`: Elasticsearch rejects any document carrying a field the contract doesn't name, at
@@ -242,6 +244,38 @@ def mapping_diff(live_mappings, expected_mappings):
         if e != l:
             out.append((k, e, l))
     return out
+
+
+def additive_patch(live_mappings, expected_mappings):
+    """The put_mapping body that brings a live index to the generated mappings when the contract only ADDED fields
+    (Elasticsearch adds a field in place; it never changes or removes one). Returns (body, added, refusals): `body` is
+    {"properties": the added subtrees, with their ancestors' type, "_meta": the generated _meta}; `refusals` is every
+    difference that is not an added path or _meta (a changed type, a removed field, dynamic, templates). Any refusal
+    means rebuild instead (BuildClinicalTrialsV1 with the next version). Mapped fields can't be removed in place, so
+    a later contract that drops them also needs a rebuild."""
+    exp = flatten(expected_mappings.get("properties"))
+    added, refusals = [], []
+    for p, e, l in mapping_diff(live_mappings, expected_mappings):
+        if p == "_meta":
+            continue
+        if l is None and p in exp:
+            added.append(p)
+        else:
+            refusals.append((p, e, l))
+
+    def missing(exp_props, live_props):
+        """Expected nodes absent from live, whole; an existing object keeps its own type (nested) so ES merges."""
+        out = {}
+        for name, node in exp_props.items():
+            if name not in live_props:
+                out[name] = copy.deepcopy(node)
+            elif "properties" in node:
+                sub = missing(node["properties"], live_props[name].get("properties", {}))
+                if sub:
+                    out[name] = {**{k: copy.deepcopy(v) for k, v in node.items() if k != "properties"}, "properties": sub}
+        return out
+    props = missing(expected_mappings.get("properties", {}), live_mappings.get("properties", {}))
+    return {"properties": props, "_meta": copy.deepcopy(expected_mappings.get("_meta"))}, sorted(added), refusals
 
 
 def settings_diff(live_settings, expected_settings):

@@ -16,6 +16,12 @@
 #   since 16 Oct); thirdParty -> third_party, associatedPartner -> associated_partner, internationalPartner ->
 #   international_partner, and CORDIS's own `partner` (H2020 MSCA partner organisations) -> partner_organisation. A role
 #   CORDIS adds later stops the run (CORDIS_ROLE_UNKNOWN) rather than dropping or guessing.
+#   A beneficiary's row (lead, partner) carries share = its EC contribution / the beneficiaries' total (two CORDIS entries
+#   with the same name, role and country: their sum), when every beneficiary has a contribution and the total is > 0
+#   (share_basis ec_contribution; oxjob #3291, ZD 29720). The other roles' share stays NULL: associated and MSCA partner
+#   organisations get no EU money, and a third party's contribution sits inside its beneficiary's (all 24 Horizon Europe
+#   projects with a third party > 0 on 11 Dec: beneficiaries' total = ecMaxContribution). So an award's organisation
+#   shares sum to 1 and, per country, to its country share where it has one.
 # - one country row per (award, organisation country), basis organisation_location, from the beneficiaries only (coordinator
 #   and participants, the organisations that sign and receive EU money). Share = the country's EC contribution / the award's,
 #   only when every beneficiary has a country and a contribution and the total is > 0 (share_basis ec_contribution); else
@@ -84,13 +90,16 @@ o AS (
 ),
 b AS (SELECT * FROM o WHERE role IN {BENEFICIARIES}),
 t AS (
-  SELECT provenance, funder_award_id, sum(ec) total, count_if(ec IS NULL OR ec < 0 OR country_code IS NULL) = 0 complete
+  SELECT provenance, funder_award_id, sum(ec) total, count_if(ec IS NULL OR ec < 0 OR country_code IS NULL) = 0 complete,
+         count_if(ec IS NULL OR ec < 0) = 0 paid
   FROM b GROUP BY provenance, funder_award_id
 ),
 r AS (
-  SELECT DISTINCT provenance, funder_id, funder_award_id, 'organisation' kind, country_code, name, role,
-         'organisations_json.name' source_field, CAST(NULL AS DOUBLE) share
-  FROM o
+  SELECT o.provenance, o.funder_id, o.funder_award_id, 'organisation' kind, o.country_code, o.name, o.role,
+         'organisations_json.name' source_field,
+         CASE WHEN any_value(t.paid) AND any_value(t.total) > 0 THEN round(sum(o.ec) / any_value(t.total), 6) END share
+  FROM o LEFT JOIN t ON t.provenance = o.provenance AND t.funder_award_id = o.funder_award_id AND o.role IN {BENEFICIARIES}
+  GROUP BY o.provenance, o.funder_id, o.funder_award_id, o.country_code, o.name, o.role
   UNION ALL
   SELECT b.provenance, b.funder_id, b.funder_award_id, 'country', b.country_code, CAST(NULL AS STRING), CAST(NULL AS STRING),
          'organisations_json.country',

@@ -284,9 +284,9 @@ def test_enriched_notebook_order_and_hash():
     column, strip = first(ENRICHED_COLUMN_CELL), first(ENRICHED_STRIP_CELL)
     alt_column = first("-- oxjob #1610: openalex_works_base does not carry alternate_titles")
     joins = first("-- oxjob #2198: the ready joins, in one MERGE")  # sets type
-    fulltext = first("-------- Merge related_works + fulltext")
+    related = first("-------- Merge related_works + has_fulltext")  # oxjob #2198: was "+ fulltext"
     hashed = first("-- Per-run scratch (recreated every run")
-    assert alt_column < column < joins < strip < fulltext < hashed  # type is final, the fulltext MERGE stays last, then the hash
+    assert alt_column < column < joins < strip < related < hashed  # type is final, the related_works MERGE, then the hash
     assert "CASE WHEN title_abstract_number IS NOT NULL THEN CONCAT('title_abstract_number:', title_abstract_number) END" \
         in srcs[hashed]
 
