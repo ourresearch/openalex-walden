@@ -232,7 +232,8 @@ def finish(rows, verdicts, settled=()):
             r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
             if (v["verdict"], v["confidence"]) == ("same", "high"):
                 r.update(decision="group", hold_reason=None, evidence=r["evidence"] + "; model-confirmed")
-        if r["decision"] == "hold" and strong(r) >= WEAK and r["verdict"] != "different":
+        # only a firm "different" keeps two records apart that share no number; the screen's is a low one
+        if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
             r["decision"] = "candidate"
     # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing
     confirmed = collections.defaultdict(list)

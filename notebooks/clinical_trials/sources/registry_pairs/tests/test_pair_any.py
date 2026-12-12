@@ -103,6 +103,8 @@ def test_titles_that_mean_the_same_are_only_candidates():
     assert (yes["decision"], yes["evidence"]) == ("group", "similar title; model-confirmed")
     (no,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "different")).values()
     assert no["decision"] == "hold"
+    (screened,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "different", "low")).values()
+    assert screened["decision"] == "candidate" and pa.to_review([screened]) == []   # dropped by the screen: not asked again
     (unsure,) = rows(GERMAN, ENGLISH, near=[PAIR], verdicts=verdict(got, "same", "medium")).values()
     assert unsure["decision"] == "candidate"
 

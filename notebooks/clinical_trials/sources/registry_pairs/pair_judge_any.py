@@ -48,8 +48,11 @@ def card(record, side, source_name, national=False):
     ])
 
 
-def prompt(card_a, card_b):
-    return RUBRIC + "\n\nRegistration 1\n" + card_a + "\n\nRegistration 2\n" + card_b
+BETWEEN = ("\n\nRegistration 1\n", "\n\nRegistration 2\n")   # what goes before each card
+
+
+def prompt(card_a, card_b, rubric=None):
+    return (rubric or RUBRIC) + BETWEEN[0] + card_a + BETWEEN[1] + card_b
 
 
 parse_verdict = pj.parse_verdict
@@ -72,10 +75,6 @@ Does not rule it out: another language or wording; a missing fact; a national re
 sites, participants or dates; dates some months apart; another number of participants.
 
 Answer with one JSON object and nothing else: {"could_be": "yes" | "no", "why": "<at most 12 words>"}"""
-
-
-def screen_prompt(card_a, card_b):
-    return SCREEN + "\n\nRegistration 1\n" + card_a + "\n\nRegistration 2\n" + card_b
 
 
 def parse_screen(text):
