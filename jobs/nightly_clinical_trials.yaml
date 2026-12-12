@@ -66,6 +66,14 @@ resources:
             source: GIT
             base_parameters: {stages: "silver,ids"}
           environment_key: stdlib
+        # #3317: copy DOIs Crossref sent since last night (works that only copy a trial's registry record) join
+        # registry_copy_crosswalk. Seconds; insert-only; gold reads whichever version is current when it starts.
+        - task_key: classify_copies
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/copies/RegistryCopies
+            source: GIT
+            base_parameters: {mode: classify}
+          environment_key: search
         # #3258: registry numbers in papers, incremental from its own watermarks (defaults mode=incremental,
         # gate=approved); needs nothing upstream in this job and no End 2 End. Fails loudly on a missing watermark,
         # stale-pattern candidates or a >5% shrink of work_registry_mentions.
@@ -152,6 +160,17 @@ resources:
               job_start: "{{job.start_time.iso_datetime}}"
               overrides_json: ""
           environment_key: stdlib
+        # #3317: copies whose trial this release holds leave works in the next End 2 End (at most fuse_max a night, else
+        # none and an alert), and every retired W ID and DOI answers with its trial. Only after a release; a failure here
+        # changes nothing in works. mode=observe (plans, retires nothing) until the first batch has run by hand, then retire.
+        - task_key: retire_copies
+          depends_on: [{task_key: release}]
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/copies/RegistryCopies
+            source: GIT
+            base_parameters: {mode: observe, databricks_run_id: "{{job.run_id}}"}
+          environment_key: search
+          max_retries: 0
         # the fuse: runs whatever happened above; fails (and alerts, naming the remedy) when tonight made no release
         - task_key: freshness
           depends_on: [{task_key: release}]

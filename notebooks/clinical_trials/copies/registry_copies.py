@@ -120,7 +120,8 @@ class Copies:
           LEFT SEMI JOIN {trials} a ON a.id = l.trial_id
           WHERE l.kind IN {KINDS} AND l.status = 'ACTIVE')"""
         n = self.one(f"SELECT (SELECT count(*) FROM {trials}) AS trials, (SELECT count(DISTINCT trial_id) FROM {self.held}) AS held")
-        require(int(n.trials) > 0 and int(n.held) == int(n.trials),
+        # 99%, not all: one trial with no number must not stop the night, a half-written lookup must
+        require(int(n.trials) > 0 and int(n.held) >= 0.99 * int(n.trials),
                 f"LOOKUP_INCOMPLETE: release {r.release_id} has {n.trials} trials, its lookup names {n.held}")
         self.counts.update(release_id=self.release_id, trials=int(n.trials))
 
@@ -259,7 +260,7 @@ def publish(client, helpers, docs, index=INDEX, max_delete=2000):
             return dict(index_docs=0)          # nothing retired yet: the API reads a missing index as "no copies"
         client.indices.create(index=index, mappings=MAPPING, settings={"number_of_shards": 1})
     live = {h["_id"]: h["_source"].get("clinical_trial_id")
-            for h in helpers.scan(client, index=index, size=5000, _source=["clinical_trial_id"])}
+            for h in helpers.scan(client, index=index, size=5000, query={"query": {"match_all": {}}, "_source": ["clinical_trial_id"]})}
     send = [k for k, v in docs.items() if live.get(k) != v]
     drop = [k for k in live if k not in docs]
     require(len(drop) <= max_delete, f"ANSWERS_DELETE_FUSE: {len(drop)} answers would go (limit {max_delete}); index unchanged")
