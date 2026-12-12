@@ -96,10 +96,11 @@ def left_over(role):
 order = ", ".join(f"'{s}'" for s in PRIORITY)
 strata = ", ".join(f"'{s}'" for s in STRATA)
 sql(f"""CREATE OR REPLACE TABLE {PLAN} CLUSTER BY (chunk) AS
-  WITH t AS (SELECT q.* FROM {Q1} q {left_over('screen')} WHERE q.stratum IN ({strata})),
+  WITH t AS (SELECT q.* FROM {Q1} q {left_over('screen')} WHERE q.stratum IN ({strata})
+    {f'ORDER BY array_position(array({order}), q.stratum), xxhash64(q.work_id) LIMIT {LIMIT}' if LIMIT else ''}),
   n AS (SELECT stratum, ceil(count(*) / {PER_BATCH}) AS parts FROM t GROUP BY stratum)
   SELECT t.*, array_position(array({order}), t.stratum) * 10000 + pmod(xxhash64(t.work_id, t.text_kind), n.parts) AS chunk
-  FROM t JOIN n USING (stratum) {f'ORDER BY array_position(array({order}), t.stratum), xxhash64(t.work_id) LIMIT {LIMIT}' if LIMIT else ''}""")
+  FROM t JOIN n USING (stratum)""")
 chunks = [(int(r["chunk"]), int(r["n"])) for r in sql(f"SELECT chunk, count(*) AS n FROM {PLAN} GROUP BY chunk ORDER BY chunk").collect()]
 log(f"to screen: {sum(n for _, n in chunks):,} passages in {len(chunks)} batches, classes {STRATA}")
 
