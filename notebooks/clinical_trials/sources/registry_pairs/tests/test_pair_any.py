@@ -194,8 +194,34 @@ def test_near_titles_are_asked_for_records_with_no_partner_yet_nearest_first():
     pair = joined[PAIR]
     assert pa.to_review(list(joined.values()))
     # the national record already shares a trial with an ISRCTN one: its near titles wait for no one
-    national = a if a.split(":")[0] not in pa.WHOLE_TRIAL else b
+    national = a if a.split(":")[0] not in pa.ANCHORS else b
     assert pa.to_review(list(joined.values()), settled=[(national, "isrctn:ISRCTN00000001", "group")]) == []
     near = [dict(pair, b=f"nct:NCT{i:08d}", a=national, near=s) for i, s in enumerate((0.95, 0.94, 0.80))]
     assert [r["near"] for r in pa.nearest(near)] == [0.95, 0.94]
     assert [pa.towards(dict(a=x, b=national)) for x in ("nct:NCT1", "isrctn:ISRCTN1", "renis:IS1")] == [0, 1, 2]
+
+
+def test_a_record_that_may_be_a_trial_we_hold_waits_until_that_is_settled():
+    (first,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values()
+    out = lambda v=None: set(pa.held_out(list(rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=v).values())))  # noqa: E731
+    german = {"drks:DRKS00000001"}   # never the ClinicalTrials.gov record
+    assert out() == german and out(verdict(first, "same", "medium")) == german and out(verdict(first, "unsure", "low")) == german
+    assert out(verdict(first, "different", "low")) == out(verdict(first)) == set()
+    # the one ClinicalTrials.gov trial it could be already holds another German record: a number or the same title still counts
+    a = side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]})
+    second = dict(a, number="DRKS00000002")
+    waiting = pa.held_out(list(rows(a, second, side("nct", "NCT00000001")).values()))
+    assert set(waiting) == {"drks:DRKS00000001", "drks:DRKS00000002"}
+    # two records new to us: one of them may found the trial, with everything grouped to the other waiting with it
+    x, y = side("humres", "SNCTP000000001"), side("renis", "IS000001")
+    assert set(pa.held_out(list(rows(x, y).values()))) == {"renis:IS000001"}
+
+
+def test_of_two_filings_of_one_trial_the_earliest_number_joins_and_the_other_waits():
+    a, b = (side("healthcanada", n, protocol=["ABC-123-301"]) for n in ("99999", "100001"))
+    trial = side("nct", "NCT00000001", protocol=["ABC-123-301"])
+    first = rows(a, b, trial)
+    v = {k: x for r in first.values() for k, x in verdict(r).items()}
+    r = rows(a, b, trial, verdicts=v)
+    assert {k[0] for k, x in r.items() if x["decision"] == "group"} == {"healthcanada:99999"}
+    assert set(pa.held_out(list(r.values()))) == {"healthcanada:100001"}

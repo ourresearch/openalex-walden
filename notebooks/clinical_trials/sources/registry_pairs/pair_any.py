@@ -40,7 +40,7 @@ SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generi
 CODE_TITLE = 0.6
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
 STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
-WHOLE_TRIAL = ("nct", "isrctn")     # registers whose record covers the whole trial; every other one is national
+ANCHORS = ("nct", "isrctn")     # the registers the others are matched against first; `decide` gets their own pairs as settled
 WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
 # ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
 NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
@@ -258,15 +258,19 @@ def finish(rows, verdicts, settled=()):
         # only a firm "different" keeps two records apart that share no number; the screen's is a low one
         if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
             r["decision"] = "candidate"
-    # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing
+    # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing,
+    # except that a national register may file one trial twice: its earliest number joins, so the choice never flips
     confirmed = collections.defaultdict(list)
     for r in rows:
         if "model" in r["evidence"]:
             for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
                 confirmed[(x, tg.registry(y))].append(r)
-    for rs in confirmed.values():
+    for (x, reg), rs in confirmed.items():
         best = min(map(strong, rs))
         if len(rs) > 1 and sum(strong(r) == best for r in rs) > 1:
+            if tg.registry(x) in ANCHORS and reg not in ANCHORS:
+                other = lambda r: r["b"] if r["a"] == x else r["a"]  # noqa: E731
+                rs = sorted(rs, key=lambda r: (strong(r), len(other(r)), other(r)))[1:]
             for r in rs:
                 r.update(decision="hold" if strong(r) < WEAK else "candidate", hold_reason="two confirmed")
     order = lambda r: (strong(r), "model" in r["evidence"], -r["title_sim"], r["a"], r["b"])  # noqa: E731
@@ -290,23 +294,51 @@ def _groups(rows, settled):
     return g
 
 
+def _unanchored(g):
+    """Is a record, or the group it is in, without a record of the anchor registers: would it be a trial of its own?"""
+    return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
+
+
+def _open(rows, g, weakest="similar title"):
+    new = _unanchored(g)
+    return [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
+            and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
+            and (r["evidence"] != "similar title" or new(r["a"]) or new(r["b"]))
+            and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
+
+
 def to_review(rows, settled=(), weakest="similar title"):
     """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
     groups, as they stand, are different and may join. weakest: leave out evidence weaker than this.
-    A near title is worth a review only for a national register's record that would otherwise be a trial of its own."""
+    A near title is worth a review only for a record that would otherwise be a trial of its own."""
+    return sorted(_open(rows, _groups(rows, settled), weakest),
+                  key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
+
+
+def held_out(rows, settled=()):
+    """{record: why} for the records that may be a trial we hold already, which nothing has settled yet. A build gives
+    them no trial of their own (trial_ids.py): a trial missing for now is better than the same trial twice.
+    Of two records that are both new, only one waits for the other."""
     g = _groups(rows, settled)
-    alone = lambda x: tg.registry(x) not in WHOLE_TRIAL and len(g.members[g.group[x]]) == 1  # noqa: E731
-    out = [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
-           and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
-           and (r["evidence"] != "similar title" or alone(r["a"]) or alone(r["b"]))
-           and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
-    return sorted(out, key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
+    new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
+    for r in rows:
+        a, b = r["a"], r["b"]
+        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different":
+            continue
+        # a near title no one has judged counts only while it waits for a review: many trials have a like title
+        if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:
+            continue
+        both = [x for x in (a, b) if new(x)]
+        if both:
+            for x in sorted(g.members[g.group[max(both)]]):
+                out.setdefault(x, f"{r['evidence']}, {r['hold_reason']}: {a} and {b}" + (f", {r['verdict']} {r['confidence']}" if r["verdict"] else ""))
+    return out
 
 
 def towards(row):
     """Which registers a near title is looked for in first: 0 ClinicalTrials.gov, 1 ISRCTN, 2 another national register."""
     regs = {tg.registry(row["a"]), tg.registry(row["b"])}
-    return next((i for i, r in enumerate(WHOLE_TRIAL) if r in regs), len(WHOLE_TRIAL))
+    return next((i for i, r in enumerate(ANCHORS) if r in regs), len(ANCHORS))
 
 
 def nearest(rows, within=0.02):
@@ -315,6 +347,6 @@ def nearest(rows, within=0.02):
     best = {}
     for r in rows:
         for x in (r["a"], r["b"]):
-            if tg.registry(x) not in WHOLE_TRIAL:
+            if tg.registry(x) not in ANCHORS:
                 best[x] = max(best.get(x, 0), r["near"])
     return [r for r in rows if any(x in best and r["near"] >= best[x] - within for x in (r["a"], r["b"]))]

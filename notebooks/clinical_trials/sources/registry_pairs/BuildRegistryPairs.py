@@ -210,14 +210,14 @@ for r in final:
                     # the model's verdict on the pair as it stands (current signature); the ids stage splits an
                     # already-grouped pair only on different/high (oxjob #3257, work/GROUPING.md)
                     "verdict": judged["verdict"] if judged else None,
-                    "confidence": judged["confidence"] if judged else None})
+                    "confidence": judged["confidence"] if judged else None, "held_out": None})
 
 # COMMAND ----------
 
 # Every other pair of served registries (pair_any.py). Sides come from each registry's own parser; ClinicalTrials.gov's
 # from two modules of its record, kept only when it shares a number, an EU trial number, a protocol code or a title with
 # one of the others, or their titles mean nearly the same.
-any_rows, judged_any, screened, left_open = [], 0, 0, 0
+any_rows, judged_any, screened, left_open, held_out = [], 0, 0, 0, {}
 if MORE:
     parser_files = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
                     **{n: open(os.path.join(HERE, n), encoding="utf-8").read() for n in ("pair_rule.py", "pair_any.py", "pair_judge.py", "pair_judge_any.py")},
@@ -373,7 +373,7 @@ if MORE:
     # nearest first, because most records need no second question.
     judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
     screened = 0
-    for register in range(len(pair_any.WHOLE_TRIAL) + 1):
+    for register in range(len(pair_any.ANCHORS) + 1):
         for turn in range(3):
             open_rows = [r for r in pair_any.to_review(standing(), settled)
                          if r["evidence"] == "similar title" and pair_any.towards(r) == register]
@@ -386,16 +386,20 @@ if MORE:
             judged_any += got
             if not got:
                 break
-    left_open = len(pair_any.to_review(standing(), settled))
-    # A near title isn't evidence enough to write down before a review has looked at it.
-    any_rows = [r for r in standing() if not r["evidence"].startswith("similar title") or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
+    final_any = standing()
+    waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
+    left_open, held_out = len(waiting), pair_any.held_out(final_any, settled)
+    # A near title isn't evidence enough to write down before a review has looked at it, unless a record waits for it.
+    any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
+                or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
     for r in any_rows:
         a, b = r["a"].split(":", 1), r["b"].split(":", 1)
-        for x, y, yid in ((a, b, r["b"]), (b, a, r["a"])):
+        for x, y, xid, yid in ((a, b, r["a"], r["b"]), (b, a, r["b"], r["a"])):
             out.append({"registry": x[0], "registration_number": x[1], "partner_registry": y[0], "partner_number": y[1],
                         "decision": r["decision"], "evidence": r["evidence"], "partner_rights": rights_any.get(yid),
                         "rule_version": pair_any.RULE_VERSION, "decided_at": NOW, "judge": r["judge"],
-                        "hold_reason": r["hold_reason"], "verdict": r["verdict"], "confidence": r["confidence"]})
+                        "hold_reason": r["hold_reason"], "verdict": r["verdict"], "confidence": r["confidence"],
+                        "held_out": held_out.get(xid)})
 
 # COMMAND ----------
 
@@ -412,12 +416,14 @@ if spark.catalog.tableExists(PAIRS):
                                "(more than 5% fewer); nothing published. Check bronze and the rule before re-running.")
 (spark.createDataFrame(out, "registry string, registration_number string, partner_registry string, "
                       "partner_number string, decision string, evidence string, partner_rights string, rule_version "
-                      "string, decided_at timestamp, judge string, hold_reason string, verdict string, confidence string")
+                      "string, decided_at timestamp, judge string, hold_reason string, verdict string, confidence string, held_out string")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(PAIRS))
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different registries, one row per pair in each "
-          f"direction; decision group, hold (apart) or candidate (undecided, keeps nothing apart) (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
+          f"direction; decision group, hold (apart) or candidate (undecided, keeps nothing apart); held_out: why this "
+          f"registration gets no trial of its own yet (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
                                   "other_candidates": sum(1 for r in any_rows if r["decision"] == "candidate"),
-                                  "other_judged": judged_any, "other_screened": screened, "other_unreviewed": left_open}))
+                                  "other_judged": judged_any, "other_screened": screened, "other_unreviewed": left_open,
+                                  "held_out": pd.Series([x.split(":")[0] for x in held_out]).value_counts().to_dict()}))

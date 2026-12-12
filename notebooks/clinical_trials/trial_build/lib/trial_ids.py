@@ -13,6 +13,8 @@ groups (decision 'group', SCHEMA § 11) share one trial (work/GROUPING.md):
   `trial_splits` finishes a split a crash interrupted); the pair is not merged again by itself for SPLIT_DAMP_DAYS, nor
   ever after SPLIT_MAX splits; a grouping
   that goes away with no such verdict stays together (pending_split rows count it until the model check settles it);
+- a new registration #3265's pairs hold out (`held_out`: it may be a trial we have already, and nothing has settled
+  it yet) gets no ID until a later run's pairs let it go or group it; one that has an ID keeps it;
 - a partner that is not served (rights not cleared) gets no ID: its number resolves to the trial (`trial_lookup`
   kind 'grouped') and gold shows it in `ids` only.
 
@@ -185,6 +187,12 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       OR trim(registration_number) <> registration_number OR trim(partner_number) <> partner_number""")
     _zero(spark, "PAIR_ONE_DECISION", f"""SELECT 1 FROM {PAIRS} GROUP BY registry, registration_number, partner_registry, partner_number
       HAVING count(DISTINCT decision) > 1""")
+    held_out = 0
+    if "held_out" in pcols:
+        WAIT = _mat(spark, S, "held_out", f"""SELECT DISTINCT p.registry, p.registration_number FROM {PAIRS} p
+          LEFT ANTI JOIN {S}trial_keys k USING (registry, registration_number) WHERE p.held_out IS NOT NULL""")
+        held_out = _one(spark, f"SELECT count(*) n FROM {CAND} LEFT SEMI JOIN {WAIT} USING (registry, registration_number)").n
+        CAND = _mat(spark, S, "candidates_kept", f"SELECT * FROM {CAND} LEFT ANTI JOIN {WAIT} USING (registry, registration_number)")
     if not _one(spark, f"SELECT count(*) n FROM {PAIRS} WHERE decision = 'group'").n:
         raise RuntimeError("NO_GROUP_PAIRS: registry_pairs holds no group decision (#3265's writer fuses drops over 5%)")
     GP = _mat(spark, S, "group_pairs", f"""SELECT DISTINCT registry, registration_number, partner_registry, partner_number
@@ -553,6 +561,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       (SELECT count_if(kind = 'join_refused') FROM {S}trial_group_review WHERE run_id = '{run_id}') joins_refused,
       (SELECT count_if(kind = 'pending_split') FROM {S}trial_group_review WHERE run_id = '{run_id}') pending_splits,
       (SELECT count_if(trial_id IS NULL) FROM {S}trial_lookup) ambiguous_numbers""").first().asDict()
+    out["held_out"] = held_out
     out["bootstrap"] = "; ".join(boot.values()) or None
     for t in spark.sql(f"SHOW TABLES IN {S.split('.')[0]}.{S.split('.')[1]} LIKE '{S.split('.')[2]}ids_tmp_*'").collect():
         spark.sql(f"DROP TABLE IF EXISTS {S.split('.')[0]}.{S.split('.')[1]}.{t.tableName}")
