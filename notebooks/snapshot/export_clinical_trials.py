@@ -11,8 +11,8 @@
 # MAGIC (role OpenAlexSnapshotReader, policy OpenAlexSnapshotReadFull: `openalex-snapshots/*`) and `aws s3 sync` whole dated
 # MAGIC folders, so a folder there is published the moment it is written, manifest or not, and CC0 files can't be recalled.
 # MAGIC So the checks run on the private Unity Catalog table written first: its rows equal the release's count, no id
-# MAGIC twice, no canary text, no email address, and every ISRCTN registration is a bronze record whose rights its `sources.csv` row clears
-# MAGIC (Jason's ISRCTN answer lives there), covering at least that row's floor. A failure stops the task before a file is
+# MAGIC twice, no canary text, no email address, and every registration of a registry other than ClinicalTrials.gov is a bronze
+# MAGIC record whose rights that registry's `sources.csv` row clears, covering at least that row's floor. A failure stops the task before a file is
 # MAGIC written. `write_files=false` builds and checks only: a rehearsal, with `table` pointed at a scratch table.
 
 # COMMAND ----------
@@ -81,31 +81,41 @@ mails = snap.select("id", F.to_json(F.struct(*cols)).alias("j")).filter(F.expr(t
 if mails:
     problems.append(f"EMAIL_IN_SNAPSHOT: {[r.id for r in mails]}")
 
-# ISRCTN: every registration in the snapshot is a bronze record its sources.csv row clears ("cc0" alone keeps out the
-# records ISRCTN licenses only by permission); a served registry covers at least its row floor of those records.
+# Every registry but ClinicalTrials.gov: each registration in the snapshot is a live bronze record whose rights its
+# sources.csv row clears (for ISRCTN, "cc0" alone keeps out the records it licenses only by permission), a served
+# registry covers at least its row floor of those records, and no registration is of a registry that isn't served.
+# A registration's id is "<registry>:<number>".
 src_rows = {s["registry"]: s for s in load_rules.read_sources(os.path.join(HERE, "clinical_trials", "ingest", "sources.csv"))}
-isr = src_rows["isrctn"]
-cleared = isr["rights_cleared"] if isr["enabled"] and isr["served"] else []
-spark.createDataFrame([(r,) for r in cleared] or [("",)], "rights STRING").filter("rights <> ''").createOrReplaceTempView("ct_cleared")
+served = {k: s for k, s in src_rows.items() if s["enabled"] and s["served"] and k != "nct"}
+spark.createDataFrame([(k, r) for k, s in served.items() for r in s["rights_cleared"]] or [("", "")],
+                      "registry STRING, rights STRING").createOrReplaceTempView("ct_cleared")
 snap.createOrReplaceTempView("ct_snap")
-i = spark.sql(f"""
-WITH s AS (SELECT DISTINCT upper(r.registration_number) num FROM ct_snap LATERAL VIEW explode(registrations) z AS r
-           WHERE upper(r.registration_number) LIKE 'ISRCTN%'),
-b AS (SELECT upper(registration_number) num, max_by(rights, registry_last_updated) rights,
-             bool_and(source_removed_at IS NOT NULL) removed FROM {BRONZE} WHERE registry = 'isrctn' GROUP BY 1),
-ok AS (SELECT b.* FROM b LEFT SEMI JOIN ct_cleared c ON c.rights = b.rights WHERE NOT b.removed)
-SELECT (SELECT count(*) FROM s) in_snapshot,
-       (SELECT count(*) FROM s LEFT ANTI JOIN ok USING (num)) not_cleared,
-       (SELECT count(*) FROM ok) cleared_records,
-       (SELECT count(*) FROM s LEFT SEMI JOIN ok USING (num)) covered,
-       (SELECT count(*) FROM s JOIN b USING (num) WHERE b.rights = 'isrctn-permission') permission_only""").first()
-print(f"ISRCTN: rights cleared {cleared or 'none (not served)'}; in snapshot {i.in_snapshot:,} "
-      f"(covered {i.covered:,} of {i.cleared_records:,} cleared records; isrctn-permission {i.permission_only:,})")
-if i.not_cleared:
-    problems.append(f"ISRCTN_NOT_CLEARED: {i.not_cleared:,} registrations whose bronze rights {cleared} don't clear")
-if i.cleared_records and i.covered < isr["row_floor_pct"] / 100 * i.cleared_records:
-    problems.append(f"ISRCTN_COVERAGE: {i.covered:,} of {i.cleared_records:,} cleared records (< {isr['row_floor_pct']}%)")
-summary = dict(release_id=rel.release_id, rows=n, release_rows=n_release, isrctn=i.asDict(), problems=problems)
+registries = {r.registry: r for r in spark.sql(f"""
+WITH s AS (SELECT DISTINCT split(r.id, ':', 2)[0] registry, upper(split(r.id, ':', 2)[1]) num
+           FROM ct_snap LATERAL VIEW explode(registrations) z AS r WHERE r.id NOT LIKE 'nct:%'),
+b AS (SELECT registry, upper(registration_number) num, max_by(rights, registry_last_updated) rights,
+             bool_and(source_removed_at IS NOT NULL) removed FROM {BRONZE} WHERE registry <> 'nct' GROUP BY 1, 2),
+ok AS (SELECT b.* FROM b LEFT SEMI JOIN ct_cleared c USING (registry, rights) WHERE NOT b.removed)
+SELECT registry, count(s.num) in_snapshot, count_if(s.num IS NOT NULL AND ok.num IS NULL) not_cleared,
+       count(ok.num) cleared_records, count_if(s.num IS NOT NULL AND ok.num IS NOT NULL) covered
+FROM s FULL JOIN ok USING (registry, num) GROUP BY 1""").collect()}
+for reg in sorted({*registries, *served}):
+    i = registries.get(reg)
+    if reg not in served:
+        problems.append(f"REGISTRY_NOT_SERVED: {i.in_snapshot:,} {reg} registrations, and sources.csv doesn't serve {reg}")
+        continue
+    if i is None:
+        problems.append(f"REGISTRY_EMPTY: {reg} is served, and neither the snapshot nor bronze has a cleared record")
+        continue
+    print(f"{reg}: rights cleared {served[reg]['rights_cleared']}; in snapshot {i.in_snapshot:,} "
+          f"(covered {i.covered:,} of {i.cleared_records:,} cleared records)")
+    if not served[reg]["rights_cleared"]:
+        problems.append(f"NO_RIGHTS_NAMED: {reg} is served and its sources.csv row clears no rights")
+    if i.not_cleared:
+        problems.append(f"NOT_CLEARED: {i.not_cleared:,} {reg} registrations whose bronze rights aren't cleared")
+    if i.covered < served[reg]["row_floor_pct"] / 100 * i.cleared_records:
+        problems.append(f"COVERAGE: {reg} {i.covered:,} of {i.cleared_records:,} cleared records (< {served[reg]['row_floor_pct']}%)")
+summary = dict(release_id=rel.release_id, rows=n, release_rows=n_release, registries={k: r.asDict() for k, r in sorted(registries.items())}, problems=problems)
 print(json.dumps(summary, default=str))
 assert not problems, f"SNAPSHOT_CHECK_FAILED, no file written: {problems}"
 
