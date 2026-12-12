@@ -34,6 +34,7 @@ def card(record, side, source_name, national=False):
         f"Acronym: {v(r['acronym'])}",
         f"Sponsor's protocol codes: {pj._names(side['protocol'])}",
         f"Sponsors: {pj._names(side['sponsors'])}",
+        *([f"Filed by (may be a contract firm, not the sponsor): {side['applicant']}"] if side.get("applicant") else []),
         f"Design: {v(design)}; phases: {pj._names(pj.PHASE_NAME[x] for x in r['phases'])}",
         f"Conditions: {pj._names(r['conditions'])}",
         "Interventions: " + pj._names(i["display_name"] or (i["type"] or {}).get("display_name") for i in r["interventions"]),

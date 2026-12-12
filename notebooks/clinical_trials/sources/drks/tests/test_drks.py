@@ -437,5 +437,4 @@ def test_a_record_with_nothing_but_a_title_renders():
     assert r["display_name"] == "Nur ein Titel" and r["status"] is None and r["eligibility"] is None and r["is_masked"] is None
     assert r["sponsors"] == r["sites"] == r["countries"] == r["secondary_ids"] == [] and r["enrollment"] is None
     assert s["lead_sponsor"] is None and not s["has_results"] and p.side(f)["cites"] == {}
-    with pytest.raises(ValueError, match="without title"):
-        p.parse(h.row({"drksId": "DRKS00099997"})["raw"])
+    assert p.parse(h.row({"drksId": "DRKS00099997"})["raw"])[1:] == (None, None)   # no title: left out

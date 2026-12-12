@@ -27,6 +27,8 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
   enrollment, enrollment_is_estimated
   national        True when status, dates, sites and enrolment describe one country, not the whole trial: they stay on
                   the registration and the trial-wide fields are null (contract v2.6)
+  enrollment_trial_wide   beside a national record's own number: the whole trial's planned number, when it prints one
+  applicant       who filed the record, for the pair review only: never served, often a contract firm
   investigators   [{name, role, affiliation, orcid}]  role: a /contributor-roles slug of ROLE_NAME
   sponsors        [{name, is_lead, type, person, country_code, ror, class}]  type: a ROR type (company, government ...)
   funders         [name]
@@ -52,7 +54,7 @@ FACT_KEYS = {"registry", "number", "landing_page_url", "title", "source_id", "so
              "scientific_title", "acronym", "secondary", "study_type", "randomized", "phases", "masking", "is_masked",
              "status", "raw_status", "registration_date", "first_posted_date", "last_updated_date",
              "results_posted_date", "start", "primary_completion", "completion", "enrollment",
-             "enrollment_is_estimated", "national", "investigators", "sponsors", "funders", "sites", "countries",
+             "enrollment_is_estimated", "enrollment_trial_wide", "applicant", "national", "investigators", "sponsors", "funders", "sites", "countries",
              "conditions", "interventions", "references", "eligibility", "has_results"}
 DIV = {"year": 1, "month": 12, "week": 52.1775, "day": 365.25, "hour": 8766, "minute": 525960}
 # The reference renderer's table plus the names other registries print (extend in the registry's own parser).
@@ -303,8 +305,8 @@ def render(facts, m=None, today=None):
         "completion_year": y(cd_[0]), "completion_date": cd_[0], "completion_date_precision": cd_[1],
         "completion_date_is_estimated": cd_[2],
         "results_posted_year": y(first_results), "results_posted_date": first_results,
-        "enrollment": enrollment if wide else None,
-        "enrollment_is_estimated": enr_est if wide else None,
+        "enrollment": enrollment if wide else f.get("enrollment_trial_wide"),
+        "enrollment_is_estimated": enr_est if wide else True if f.get("enrollment_trial_wide") else None,
         "investigators_count": len(investigators),
         "investigators": investigators,
         "sponsors": sponsors,
@@ -406,6 +408,13 @@ def slots(f):
     }
 
 
+def parsed(f):
+    """(facts, record, slots), as silver asks of a parser. A registration with no title can't be served: no record."""
+    if not (f.get("title") or "").strip():
+        return f, None, None
+    return f, render(f), slots(f)
+
+
 def side(f):
     """What the pair rule and judge read of one registration (sources/registry_pairs)."""
     nums = {}
@@ -417,4 +426,5 @@ def side(f):
     return {"registry": f["registry"], "number": f["number"], "cites": nums, "title": f["title"],
             "sci": f.get("scientific_title"), "acronym": _short(f.get("acronym")),
             "sponsors": [s["name"] for s in sponsors],
-            "protocol": [v for v, ty in _secondary(f) if ty == "protocol"]}
+            "protocol": [v for v, ty in _secondary(f) if ty == "protocol"],
+            "applicant": f.get("applicant")}   # who filed it: often a contract firm, so never a sponsor, but a clue

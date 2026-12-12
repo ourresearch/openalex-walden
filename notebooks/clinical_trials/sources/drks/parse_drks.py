@@ -281,8 +281,7 @@ def unmapped(raw):
 
 
 def parse(raw):
-    f = facts(raw)
-    return f, rt.render(f), rt.slots(f)
+    return rt.parsed(facts(raw))
 
 
 def render(study, m):

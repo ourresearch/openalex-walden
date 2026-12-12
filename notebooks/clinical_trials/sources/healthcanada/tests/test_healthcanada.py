@@ -222,9 +222,8 @@ def test_a_record_with_nothing_else_renders():
     assert rec["eligibility"] is None and rec["primary_registration"]["raw_status"] is None
 
 
-def test_a_record_without_a_title_fails_loud():
-    with pytest.raises(ValueError, match="title"):
-        p.parse(json.dumps({**empty(), "protocol_title": " "}))
+def test_a_record_without_a_title_is_left_out():
+    assert p.parse(json.dumps({**empty(), "protocol_title": " "}))[1:] == (None, None)
 
 
 def misfits(schema, v, path="$"):
