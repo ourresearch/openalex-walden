@@ -19,7 +19,9 @@ def test_sources_csv_reads():
     rows = lr.read_sources(os.path.join(HERE, "..", "sources.csv"))
     by = {r["registry"]: r for r in rows}
     assert by["nct"]["served"] and by["nct"]["row_floor_pct"] == 98
-    assert by["isrctn"]["enabled"] and not by["isrctn"]["served"] and by["isrctn"]["rights_cleared"] == ["cc0"]
+    # ISRCTN cleared every record, the pre-2019 ones too (#3243, 11 Dec 2026)
+    assert by["isrctn"]["enabled"] and by["isrctn"]["served"]
+    assert by["isrctn"]["rights_cleared"] == ["cc0", "isrctn-permission"]
 
 
 def test_an_interrupted_pull_is_refused():
