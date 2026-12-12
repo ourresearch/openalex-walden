@@ -341,12 +341,18 @@ def render(facts, m=None, today=None):
     })
 
 
+NO_CODE = re.compile(r"^\W*(?:n\W?a|none|nil|null|unknown|unspecified|not\b.*|no\b.*|tb[acd]|pending|protocol|version\b.*|"
+                     r"keine?\b.*|aucune?\b.*|ningun[oa]?\b.*|sin\b.*)\W*$", re.I)
+
+
 def _secondary(f):
-    """[(id, type)] as printed, once each, the sponsor's protocol codes first; a value with no digit is a placeholder."""
+    """[(id, type)] as printed, once each, the sponsor's protocol codes first. A value with no digit is a placeholder,
+    unless it is a protocol code that reads as a name ("OPTIMISE")."""
     rows, seen = [], {f["number"].upper()}
     for s in sorted(f.get("secondary") or [], key=lambda s: s.get("type") != "protocol"):   # stable: registry order kept
         v = re.sub(r"\s+", " ", s.get("id") or "").strip(" ,;.")
-        if re.search(r"\d", v) and len(v) <= PROSE_CHARS and v.upper() not in seen:
+        named = s.get("type") == "protocol" and len(v) >= 4 and not NO_CODE.match(v)
+        if (re.search(r"\d", v) or named) and len(v) <= PROSE_CHARS and v.upper() not in seen:
             seen.add(v.upper())
             rows.append((v, s.get("type")))
     return rows
