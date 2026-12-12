@@ -68,15 +68,17 @@ SELECT DISTINCT q.raw_affiliation_string FROM (
 -- a site printed without coordinates stands at its city's, inputs.sql; one that has neither counts nothing): a
 -- same-named hospital in another city is the commonest wrong site match.
 -- A sponsor or collaborator no string answer decides takes the institution of the ROR id the registry prints beside it
--- (ISRCTN). It fills and never overrules: the two agree on 98%, and where they differ the string answer is mostly right
--- (11 Dec 2026: ISRCTN's id for "Washington State University" is the National Institutes of Health's). A reviewed wrong
--- pair never counts here either.
+-- (ISRCTN) when a second signal agrees: the trial matcher's own answer to the string (off by itself for names), or the
+-- printed name, less a closing "(UK)", being one of the institution's. The id alone judged 84.5% (PREREG_bars.md, draw J:
+-- predecessors, subsidiaries, "Washington State University" as the National Institutes of Health). It fills, never
+-- overrules, and a reviewed wrong pair never counts here either.
 -- The slot takes the answer of its most specific counting form. When counting forms name different institutions, a
 -- "facility, city, country" answer wins (the form whose bar was measured with this rule, PREREG_bars.md sites v2);
 -- otherwise the slot is 'conflict' (held, printed name stays). A reviewed wrong pair (institution_exclusions.csv)
 -- never counts, whether listed by the string asked or by the printed name.
 CREATE OR REPLACE TABLE __P__org_decisions CLUSTER BY (registration_number) AS
-WITH ins AS (SELECT id, ror, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
+WITH ins AS (SELECT id, ror, transform(concat(array(display_name), coalesce(display_name_alternatives, array())),
+    x -> regexp_replace(lower(x), '[^\\p{L}0-9]+', '')) AS names, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
   try_cast(geo.longitude AS DOUBLE) AS lon FROM openalex.institutions.institutions_api),
 sovereign AS (SELECT * FROM VALUES   -- territories and their states, as Nightly Grants' api_payload.sql guards recipients
   ('PR', 'US'), ('VI', 'US'), ('GU', 'US'), ('AS', 'US'), ('MP', 'US'), ('UM', 'US'), ('PW', 'US'), ('FM', 'US'), ('MH', 'US'),
@@ -130,8 +132,12 @@ d AS (
 by_ror AS (
   SELECT s.registry, s.registration_number, s.role, s.position, min(i.id) AS id
   FROM __P__org_slots s JOIN ins i ON i.ror = s.ror
+  LEFT JOIN __P__string_answers x ON x.s = s.raw_name
   LEFT ANTI JOIN ex ON ex.institution_id = i.id AND ex.name = lower(trim(s.raw_name))
-  WHERE s.role <> 'site' AND coalesce(s.class, '') <> 'INDIV' GROUP BY 1, 2, 3, 4
+  WHERE s.role <> 'site' AND coalesce(s.class, '') <> 'INDIV'
+    AND (x.institution_ids = array(i.id)
+      OR array_contains(i.names, regexp_replace(lower(regexp_replace(s.raw_name, ' *[(][^()]*[)] *$', '')), '[^\\p{L}0-9]+', '')))
+  GROUP BY 1, 2, 3, 4
 )
 SELECT * EXCEPT (best_iid), CASE WHEN status = 'matched' THEN best_iid END AS institution_id FROM (
 SELECT s.registry, s.registration_number, s.role, s.position, s.raw_name AS raw_institution_name, s.city, s.country_code, s.class,

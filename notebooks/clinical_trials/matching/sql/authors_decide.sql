@@ -30,14 +30,22 @@ WITH wk AS (
   LEFT JOIN openalex.authors.authors_for_matching m ON m.author_id = p.existing_author_id
   WHERE p.existing_author_id IS NOT NULL
 ),
+named AS (   -- a name printed twice on a trial with one affiliation is one person (ISRCTN lists each contact by role, the
+             -- ORCID on one of them): every copy has every copy's routes, so they get one answer
+  SELECT DISTINCT b.registry, b.registration_number, b.position, n.author_id, n.method, n.evidence
+  FROM (SELECT registry, registration_number, position, author_id, method, evidence FROM __P__routes
+        UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM wk) n
+  JOIN __P__people a USING (registry, registration_number, position)
+  JOIN __P__people b ON b.registry = a.registry AND b.registration_number = a.registration_number
+    AND b.raw_author_name = a.raw_author_name AND b.affiliation <=> a.affiliation
+),
 r AS (
   SELECT registry, registration_number, position,
     collect_list(named_struct('method', method, 'author_id', author_id, 'evidence', evidence)) AS named,
     max(CASE WHEN method = 'works_orcid' THEN author_id END) AS orcid_author,
     collect_set(CASE WHEN method IN ('linked_paper', 'name_institution') THEN author_id END) AS old_authors,
     max(CASE WHEN startswith(method, 'works_name_') THEN author_id END) AS name_author
-  FROM (SELECT registry, registration_number, position, author_id, method, evidence FROM __P__routes
-        UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM wk)
+  FROM named
   WHERE method IN (__AUTHOR_METHODS__)
   GROUP BY 1, 2, 3
 ),
