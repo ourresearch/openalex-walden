@@ -12,12 +12,13 @@ import re
 
 READER_VERSION = "v3.2"
 MAX_WORDS = 100
+MAX_CHARS = 1200
 SCREEN = ("claude-haiku-5-5", "low")
 CHECK_FULLTEXT = ("claude-sonnet-5-5", "medium")
 CHECK_ABSTRACT = ("claude-opus-5-5", "medium")
 PRICE = {"claude-haiku-5-5": (0.10, 0.50, 0.01), "claude-sonnet-5-5": (2.0, 10.0, 0.10),
          "claude-opus-5-5": (4.0, 20.0, 0.20)}  # $/MTok: input, output, cache read; a batch costs half
-WORST = {"claude-haiku-5-5": 0.0002, "claude-sonnet-5-5": 0.004, "claude-opus-5-5": 0.008}  # $ a batched read, reserved
+RESERVE = {"claude-haiku-5-5": 0.0002, "claude-sonnet-5-5": 0.004, "claude-opus-5-5": 0.008}  # $ a batched read held back while a batch is out: 2-3x what reads cost (0.00009, 0.0013, 0.003 on 12 Dec 2026)
 
 SYSTEM = """You read text from one scholarly work (its abstract, or excerpts of its full text joined by " [...] ") and decide whether the work itself says that AI was used to make it, and where it says so.
 
@@ -82,8 +83,15 @@ def _pattern(words):
     return r"\s+".join(out)
 
 
+NEGATES = re.compile(r"\b(no|not|none|never|neither|nor|without|non|nicht|kein\w*|ohne|sem|sin|ning[uú]n\w*|aucun\w*|sans)\b", re.I)
+AI_TERM = re.compile(r"\bai\b|\bia\b|\bki\b|artificial|artificiel|k[üu]nstlich|gpt|openai|claude|gemini|copilot|co-pilot|deepseek|llama|qwen|"
+                     r"grok|\bllms?\b|language model|generative|chatbot|deepl|grammarly|人工|生成", re.I)
+SENT_END = re.compile(r"(?<![A-Z])(?<!vs)(?<!e\.g)(?<!i\.e)(?<!et al)[.!?。！？][\"”’)\]]?(?=\s+[^\sa-z])")
+
+
 def locate(text, start, end):
-    """The source slice from the first words to the last words, or (None, why). Never returns text the source lacks."""
+    """The source slice from the first words to the last words, or (None, why). Never returns text the source lacks, a
+    slice whose place is a guess, or one whose sentence opens with a negation it leaves out ("No generative AI was used")."""
     sw, ew = start.split(), end.split()
     if not sw or not ew:
         return None, "empty"
@@ -97,6 +105,8 @@ def locate(text, start, end):
         starts = []
     if not starts:
         return None, "start not found"
+    if ns < min(len(sw), 5) and len(starts) > 1:
+        return None, "start ambiguous"
     best = None
     for s in starts:
         for ne in (len(ew), 5, 3):
@@ -105,26 +115,33 @@ def locate(text, start, end):
             m = re.search(_pattern(ew[-ne:]), text[s:])
             if m:
                 cand = text[s:s + m.end()]
-                if SEP.strip() not in cand and (best is None or len(cand) < len(best)):
-                    best = cand
+                if SEP.strip() not in cand and (best is None or len(cand) < len(best[1])):
+                    best = (s, cand)
                 break
     if best is None:
         return None, "end not found"
-    if len(best) > 4000:
+    s, cand = best
+    if len(cand) > 4000:
         return None, "too long"
-    return best, None
+    lead = text[max(0, s - 150):s].split(SEP.strip())[-1]
+    ends = [m.end() for m in SENT_END.finditer(lead + " X")]
+    if NEGATES.search(lead[ends[-1]:] if ends else lead[-60:]) and not cand[:1].isupper():
+        return None, "negated lead-in"
+    return cand, None
 
 
 def publish(slice_):
-    """The string users see: whitespace runs collapsed; a slice the PDF breaks off mid-sentence trimmed back to its last full
-    sentence (when one of 8+ words remains); cut at MAX_WORDS with an ellipsis."""
+    """The string users see: whitespace runs collapsed; a tail the PDF breaks off mid-sentence dropped when 8+ words of full
+    sentences remain and the tail names no AI; cut at MAX_WORDS (or MAX_CHARS, for scripts without spaces) with an ellipsis."""
     t = " ".join(slice_.split())
     if t and t[-1] not in ".!?。！？…)]}\"'”’»":
-        ends = [m.end() for m in re.finditer(r"(?<![A-Z])(?<!vs)(?<!e\.g)(?<!i\.e)[.!?。！？][\"”’)\]]?(?=\s+[^\sa-z])", t)]
-        if ends and len(t[:ends[-1]].split()) >= 8:
+        ends = [m.end() for m in SENT_END.finditer(t)]
+        if ends and len(t[:ends[-1]].split()) >= 8 and not AI_TERM.search(t[ends[-1]:]):
             t = t[:ends[-1]]
     w = t.split()
-    return t if len(w) <= MAX_WORDS else " ".join(w[:MAX_WORDS]) + "…"
+    if len(w) > MAX_WORDS:
+        t = " ".join(w[:MAX_WORDS]) + "…"
+    return t if len(t) <= MAX_CHARS else t[:MAX_CHARS].rstrip() + "…"
 
 
 def finish(row, label):
@@ -153,10 +170,11 @@ def checker(stratum, label):
     """The second reader a screen's yes needs, or None when the yes stands alone (or the answer is no).
 
     A yes on a declaration pattern that the screen is sure of was right 257 times in 258. Every other yes needs a
-    second reader to agree: Sonnet on full text (99% right), Opus on abstracts.
+    second reader to agree: Sonnet on full text (99% right), Opus on abstracts. abs_formal is one Google DeepMind collection
+    whose records all say they were "written autonomously by Gemini" (200 of 200). served.sql states the same rule.
     """
     if not label["ai_used"]:
         return None
-    if stratum == "ft_decl" and label["confidence"] == "high":
+    if stratum in ("ft_decl", "abs_formal") and label["confidence"] == "high":
         return None
     return CHECK_ABSTRACT if stratum.startswith("abs_") else CHECK_FULLTEXT
