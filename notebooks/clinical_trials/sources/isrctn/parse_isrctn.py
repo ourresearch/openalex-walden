@@ -313,8 +313,8 @@ def status(override, recruit_start, recruit_end, end, final, today):
     """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings). The contract's
     mapping gives the slug, but for "Stopped": terminated once a final enrolment is reported (its rule there)."""
     key, d = (override or "").strip().lower(), today.isoformat()
-    if key in ("stopped", "suspended"):
-        words = override
+    if key and key != "enrolling by invitation":
+        words = override   # "Stopped", "Suspended", and any word ISRCTN adds: never hidden behind a worked-out one
     elif end and d > end:
         words = "Completed"
     elif key == "enrolling by invitation":
@@ -326,7 +326,7 @@ def status(override, recruit_start, recruit_end, end, final, today):
     else:
         words = "Recruiting" if recruit_start else None
     slug = rc.word_id("trial-statuses", "isrctn", words)
-    return ("terminated" if key == "stopped" and final else slug), words
+    return ("terminated" if words == "Stopped" and final else slug), words
 
 
 def never_confirmed(raw_status, completion_date, last_updated_date, today):

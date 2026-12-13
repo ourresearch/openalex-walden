@@ -21,10 +21,15 @@ import registry_words as rw
 found = rw.new_word_lines([r.asDict() for r in spark.sql(
     f"SELECT * FROM {S}registry_new_words ORDER BY registrations DESC, registry, word").collect()])
 try:
-    found += rw.standard_changes(rw.fetch())
+    enums = rw.fetch()
 except Exception as e:
-    print(f"ClinicalTrials.gov's lists couldn't be read tonight ({type(e).__name__}: {e}); checked again tomorrow")
-print("\n".join(found) or "every word has a mapping, and ClinicalTrials.gov's lists are unchanged")
+    enums = None
+    print(f"ClinicalTrials.gov's lists NOT CHECKED: they couldn't be read tonight ({type(e).__name__}: {e}); tomorrow's run reads them again")
+if enums is not None:   # an answer we can't compare fails here, and alerts: the API changed
+    changes = rw.standard_changes(enums)
+    print("ClinicalTrials.gov's lists are " + ("not what ours mirror" if changes else "unchanged"))
+    found += changes
+print("\n".join(found) or "every word has a mapping")
 if found:
     raise RuntimeError("TRIALS_NEW_REGISTRY_WORD:\n" + "\n".join(found) + "\n"
         "What to do: these records are served with null and the registry's own words, so nothing is wrong on the site. Give "

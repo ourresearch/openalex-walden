@@ -74,6 +74,7 @@ def _parse_partitions(files, parsers):
             sys.path.insert(0, folder)
         mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
         take_new_words = importlib.import_module("render_ctgov").take_new_words
+        take_new_words()   # a worker is reused: what another stage's records left there is not this one's
         for b in batches:
             out = []
             for r in b.itertuples(index=False):
@@ -130,8 +131,8 @@ def run(spark, S, sources, lib_dir):
             raise RuntimeError(f"PARSE_ERROR_FUSE: {e.registry} {e.bad} of {e.n} failed to parse")
     spark.sql(f"""CREATE OR REPLACE TABLE {S}registry_new_words
       COMMENT 'Registry words the contract maps to no value, as of the last silver build: served as null with the raw words kept. CheckRegistryWords raises them (oxjob #3257).' AS
-      SELECT w[0] vocabulary, registry, w[2] word, count(DISTINCT registration_number) registrations, min(registration_number) example
-      FROM (SELECT registry, registration_number, explode(from_json(new_words, 'array<array<string>>')) w
+      SELECT w[0] vocabulary, w[1] registry, w[2] word, count(DISTINCT registration_number) registrations, min(registration_number) example
+      FROM (SELECT registration_number, explode(from_json(new_words, 'array<array<string>>')) w
             FROM {S}silver_parsed_stage WHERE new_words IS NOT NULL) GROUP BY ALL""")
     r = "record"
     spark.sql(f"""CREATE OR REPLACE TABLE {S}registrations CLUSTER BY (registry, registration_number)

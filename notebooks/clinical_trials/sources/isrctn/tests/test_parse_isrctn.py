@@ -130,6 +130,13 @@ def test_one_person_entered_twice_is_one_investigator():
     assert len(people("<forename>Augusta</forename><surname>King</surname>", "", {"investigators": {"Ada Lovelace": who, "Augusta King": who}})) == 1
 
 
+def test_a_status_word_isrctn_adds_is_reported_not_hidden():
+    p.rc.take_new_words()
+    r = p.render(RAW.replace("<recruitmentStatusOverride/>", "<recruitmentStatusOverride>Cancelled</recruitmentStatusOverride>"), today=TODAY)
+    assert r["status"] is None and r["primary_registration"]["raw_status"] == "Cancelled"
+    assert p.rc.take_new_words() == [("trial-statuses", "isrctn", "Cancelled")]
+
+
 def test_drug_or_device_says_no_type():
     r = p.render(RAW.replace("<interventionType>Drug<", "<interventionType>Drug/Device<"), today=TODAY)
     assert [(i["display_name"], i["type"]) for i in r["interventions"]] == [("Dexamethasone", None)]

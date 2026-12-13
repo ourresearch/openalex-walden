@@ -80,32 +80,44 @@ def settle(pairs, held):
     return out
 
 
-def leaving(founder, regs, pairs, different):
+def neighbours(pairs):
+    """{registration: the ones it is paired with}."""
+    near = {}
+    for a, b in pairs:
+        near.setdefault(a, set()).add(b)
+        near.setdefault(b, set()).add(a)
+    return near
+
+
+def reach(start, near, without=frozenset()):
+    """Every registration a chain of pairs ties to `start`, itself included, through none of `without`."""
+    seen, todo = set(), [start]
+    while todo:
+        r = todo.pop()
+        if r not in seen:
+            seen.add(r)
+            todo += near.get(r, set()) - without
+    return seen
+
+
+def leaving(founder, regs, near, different):
     """Which of one trial's registrations leave it, as a set. founder: the registration its ID was born from, which
-    stays; pairs: the grouped pairs among `regs`; different: the pairs the review found to be different trials.
-    A registration found different from the founder leaves. So does a set held together by its own pairs but by none to
-    the founder's, when the review found one of them different from a registration outside it, or when the only thing
+    stays; near: every grouped pair of the run (`neighbours`), so a chain may go through a registration of another trial
+    or of none yet; different: the pairs within the trial that the review found to be different trials.
+    A registration found different from the founder leaves. So does a set held together by its own pairs but by no chain
+    to the founder, when the review found one of them different from a registration outside it, or when the only thing
     that tied it here leaves. What merely lost its pair stays (pending_split counts it)."""
     if founder not in regs:
         return set()
-    near, apart = ({r: set() for r in regs} for _ in range(2))
-    for store, edges in ((near, pairs), (apart, different)):
-        for a, b in edges:
-            store[a].add(b)
-            store[b].add(a)
-    out = set(apart[founder])
+    apart = neighbours(different)
+    out = set(apart.get(founder, ()))
     while True:
-        rest, more = set(regs) - out, set()
+        rest, more = set(regs) - out - reach(founder, near, out), set()
         while rest:
-            part, todo = set(), [founder if founder in rest else min(rest)]
-            while todo:
-                r = todo.pop()
-                if r not in part:
-                    part.add(r)
-                    todo += near[r] - out
+            part = reach(min(rest), near, out)
+            if any(near.get(r, set()) & out or apart.get(r, set()) - part for r in part):
+                more |= part & rest
             rest -= part
-            if founder not in part and any(near[r] & out or apart[r] - part for r in part):
-                more |= part
         if not more:
             return out
         out |= more
