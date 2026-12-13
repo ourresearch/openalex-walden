@@ -47,7 +47,7 @@ def _words(vocabulary, key):
 
 WORDS = {"trial-statuses": _words("trial-statuses", "id"), "intervention-types": _words("intervention-types", "type")}
 NAMES = {v: {r["id"].rsplit("/", 1)[1]: r["display_name"] for r in rows} for v, rows in _contract_file("vocabularies.json").items() if v in WORDS}
-NEW_WORDS = []   # (vocabulary, registry, word) met since take_new_words(): words no mapping row names
+NEW_WORDS = set()   # (vocabulary, registry, word) met since take_new_words(): words no mapping row names
 
 
 def word_id(vocabulary, registry, word):
@@ -58,12 +58,13 @@ def word_id(vocabulary, registry, word):
         return None
     table, word = WORDS[vocabulary].get(registry, {}), word.strip()
     if word and word not in table:
-        NEW_WORDS.append((vocabulary, registry, word))
+        NEW_WORDS.add((vocabulary, registry, word))
     return table.get(word)
 
 
 def take_new_words():
-    out, NEW_WORDS[:] = list(NEW_WORDS), []
+    out = sorted(NEW_WORDS)
+    NEW_WORDS.clear()
     return out
 
 
