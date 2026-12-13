@@ -326,7 +326,7 @@ def status(override, recruit_start, recruit_end, end, final, today):
     else:
         words = "Recruiting" if recruit_start else None
     slug = rc.word_id("trial-statuses", "isrctn", words)
-    return ("terminated" if words == "Stopped" and final else slug), words
+    return ("terminated" if key == "stopped" and final else slug), words
 
 
 def never_confirmed(raw_status, completion_date, last_updated_date, today):

@@ -90,6 +90,7 @@ def test_status_by_day_and_override():
     assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2027, 6, 1))[0] == "active-not-recruiting"
     assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2029, 1, 1)) == ("completed", "Completed")
     assert p.status("Stopped", "2020-03-19", None, None, 12, TODAY) == ("terminated", "Stopped")
+    assert p.status("Stopped ", "2020-03-19", None, None, 12, TODAY)[0] == "terminated"
     assert p.status("Stopped", "2020-03-19", None, None, None, TODAY) == (None, "Stopped")
     assert p.status("Enrolling by Invitation", "2020-03-19", None, "2028-09-30", None, TODAY)[0] == "enrolling-by-invitation"
     assert p.status("Enrolling by Invitation", "2020-03-19", None, "2022-09-30", None, TODAY)[0] == "completed"
