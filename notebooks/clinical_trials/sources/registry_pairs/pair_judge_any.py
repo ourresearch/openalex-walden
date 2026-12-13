@@ -48,6 +48,13 @@ def card(record, side, source_name, national=False):
     ])
 
 
+def card_of(registry, raw, side, parser):
+    """The card of one bronze row, or None when its parser makes no record of it."""
+    study, rec, _ = parser.parse(raw)
+    return None if rec is None else card(rec, side, rec["primary_registration"]["source"]["display_name"],
+                                         national=registry not in ("nct", "isrctn") and bool(study.get("national")))
+
+
 BETWEEN = ("\n\nRegistration 1\n", "\n\nRegistration 2\n")   # what goes before each card
 
 

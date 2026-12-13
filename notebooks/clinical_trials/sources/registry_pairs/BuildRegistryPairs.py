@@ -39,6 +39,7 @@ import pair_judge_any  # noqa: E402
 import pair_rule  # noqa: E402
 import silver  # noqa: E402
 import title_neighbors  # noqa: E402
+import udf_modules  # noqa: E402
 
 dbutils.widgets.text("schema", "openalex.clinical_trials", "catalog.schema")
 dbutils.widgets.text("table_prefix", "", "'' in production; 'dev_' (or dev<job>_) writes dev_registry_pairs etc.")
@@ -59,7 +60,7 @@ if SERVE_ALSO and not PREFIX:   # prod pairs only what sources.csv serves
     raise ValueError("serve_also is for dev runs (table_prefix set) only")
 SOURCES = [s for s in load_rules.read_sources(os.path.join(ROOT, "ingest", "sources.csv"))
            if s["enabled"] and (s["served"] or s["registry"] in SERVE_ALSO)]
-MORE = {s["registry"]: s["parser"] for s in SOURCES if s["registry"] not in ("nct", "isrctn")}   # decided by pair_any
+MORE = {s["registry"]: s["parser"] for s in SOURCES if s["registry"] not in pair_any.ANCHORS}   # decided by pair_any
 RAW = f"{SCHEMA}.{PREFIX if MORE else ''}clinical_trials_raw"   # a dev run of a new registry reads dev bronze
 PAIRS = f"{SCHEMA}.{PREFIX}registry_pairs"
 VERDICTS = f"{SCHEMA}.{PREFIX}registry_pair_verdicts"
@@ -71,30 +72,20 @@ SEEN = f"{SCHEMA}.{PREFIX}registry_pairs_seen"
 DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
-# Module texts for the workers (they can't see this folder): written to a temp dir there and imported.
+# Module texts for the workers (they can't see this folder); parse_isrctn's bundle has the contract's renderer and lists.
 FILES = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), {"parse_isrctn"}),
-         "pair_rule.py": open(os.path.join(HERE, "pair_rule.py"), encoding="utf-8").read()}
+         **udf_modules.bundle(HERE, ["pair_rule.py"])}
 
 # COMMAND ----------
 
 
 def _sides(kind):
-    files = FILES
+    files, ensure = FILES, udf_modules.make_ensure()
 
     def run(batches):
-        import hashlib, importlib, json as j, os as o, sys as s, tempfile
+        import importlib, json as j
         import pandas as pd_
-        folder = o.path.join(tempfile.gettempdir(), "pairs_" + hashlib.sha256("".join(files.values()).encode()).hexdigest()[:12])
-        if folder not in s.path:
-            o.makedirs(folder, exist_ok=True)
-            for name, text in files.items():
-                path = o.path.join(folder, name)
-                if not o.path.exists(path):
-                    tmp = path + f".{o.getpid()}"
-                    with open(tmp, "w", encoding="utf-8") as f:
-                        f.write(text)
-                    o.replace(tmp, path)
-            s.path.insert(0, folder)
+        ensure(files)
         pr = importlib.import_module("pair_rule")
         for b in batches:
             out = []
@@ -113,7 +104,7 @@ isr_rows = (spark.sql(f"""SELECT registration_number, rights, raw FROM {RAW}
                           WHERE registry = 'isrctn' AND source_removed_at IS NULL""")
             .repartition(32).mapInPandas(_sides("isrctn"), SIDE_SCHEMA).collect())
 isr = {r.number: json.loads(r.side) if r.side else None for r in isr_rows}
-rights = {r.number: r.rights for r in isr_rows}
+isr_rights = {f"isrctn:{r.number}": r.rights for r in isr_rows}
 bad_i = [r for r in isr_rows if r.error]
 cited = sorted({n for s in isr.values() if s for n in s["ncts"]})
 print(f"ISRCTN: {len(isr)} live records, {len(bad_i)} unreadable, {len(cited)} NCT numbers cited")
@@ -197,21 +188,29 @@ if todo:
 
 # COMMAND ----------
 
+PAIR_SCHEMA = ("registry string, registration_number string, partner_registry string, partner_number string, decision string, "
+               "evidence string, partner_rights string, rule_version string, decided_at timestamp, judge string, hold_reason string, "
+               "verdict string, confidence string, held_out string")
+
+
+def both_ways(a, b, rights, held_out, rule_version, row):
+    """One pair as two rows, one from each registration's side. rights, held_out: by registration id."""
+    for x, y in ((a, b), (b, a)):
+        (reg, num), (preg, pnum) = x.split(":", 1), y.split(":", 1)
+        yield {"registry": reg, "registration_number": num, "partner_registry": preg, "partner_number": pnum,
+               "partner_rights": rights.get(y), "held_out": held_out.get(x), "rule_version": rule_version, "decided_at": NOW,
+               **{k: row.get(k) for k in ("decision", "evidence", "judge", "hold_reason", "verdict", "confidence")}}
+
+
 current = {(r["isrctn"], r["nct"]): r["signature"] for r in rows}
 final = pair_rule.apply_verdicts(rows, {(i, n): v for (i, n, s), v in verdicts.items() if current.get((i, n)) == s})
 out = []
 for r in final:
     judged = verdicts.get((r["isrctn"], r["nct"], r["signature"]))
-    for reg, num, preg, pnum, prights in (("isrctn", r["isrctn"], "nct", r["nct"], None),
-                                          ("nct", r["nct"], "isrctn", r["isrctn"], rights.get(r["isrctn"]))):
-        out.append({"registry": reg, "registration_number": num, "partner_registry": preg, "partner_number": pnum,
-                    "decision": r["decision"], "evidence": r["evidence"], "partner_rights": prights,
-                    "rule_version": pair_rule.RULE_VERSION, "decided_at": NOW,
-                    "judge": judged["judge"] if judged else None, "hold_reason": r["hold_reason"],
-                    # the model's verdict on the pair as it stands (current signature); the ids stage splits an
-                    # already-grouped pair only on different/high (oxjob #3257, work/GROUPING.md)
-                    "verdict": judged["verdict"] if judged else None,
-                    "confidence": judged["confidence"] if judged else None, "held_out": None})
+    # verdict: the model's on the pair as it stands (current signature); the ids stage splits an already-grouped pair only
+    # on different/high (oxjob #3257, work/GROUPING.md)
+    out += both_ways(f"isrctn:{r['isrctn']}", f"nct:{r['nct']}", isr_rights, {}, pair_rule.RULE_VERSION,
+                     {**r, **{k: judged[k] if judged else None for k in ("judge", "verdict", "confidence")}})
 
 # COMMAND ----------
 
@@ -220,55 +219,35 @@ for r in final:
 # one of the others, or their titles mean nearly the same.
 any_rows, judged_any, screened, left_open, held_out = [], 0, 0, 0, {}
 if MORE:
-    parser_files = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
-                    **{n: open(os.path.join(HERE, n), encoding="utf-8").read() for n in ("pair_rule.py", "pair_any.py", "pair_judge.py", "pair_judge_any.py")},
-                    "trial_groups.py": open(os.path.join(ROOT, "trial_build", "lib", "trial_groups.py"), encoding="utf-8").read()}
+    LIB = os.path.join(ROOT, "trial_build", "lib")
+    parser_files = {**silver.parser_bundle(LIB, set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
+                    **udf_modules.bundle(HERE, ["pair_rule.py", "pair_any.py", "pair_judge.py", "pair_judge_any.py"]),
+                    **udf_modules.bundle(LIB, ["trial_groups.py"])}
 
     def _on_workers(files, parsers, want):
         """want 'side': a record's pair side and join keys. want 'card': what the model reviews are shown of it."""
+        ensure = udf_modules.make_ensure()
+
         def run(batches):
-            import hashlib, importlib, json as j, os as o, sys as s, tempfile
+            import importlib, json as j
             import pandas as pd_
-            folder = o.path.join(tempfile.gettempdir(), "any_" + hashlib.sha256("".join(k + v for k, v in sorted(files.items())).encode()).hexdigest()[:12])
-            if folder not in s.path:
-                o.makedirs(folder, exist_ok=True)
-                for name, text in files.items():
-                    path = o.path.join(folder, name)
-                    if not o.path.exists(path):
-                        tmp = path + f".{o.getpid()}"
-                        with open(tmp, "w", encoding="utf-8") as f:
-                            f.write(text)
-                        o.replace(tmp, path)
-                s.path.insert(0, folder)
+            ensure(files)
             pa, ja = importlib.import_module("pair_any"), importlib.import_module("pair_judge_any")
             mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
-
-            def make_side(r):
-                if r.registry == "nct":
-                    side = pa.nct_side(r.registration_number, r.ident, r.spon)
-                else:
-                    study, rec, sl = mods[r.registry].parse(r.raw)
-                    side = (None if rec is None else pa.isrctn_side(rec, sl) if r.registry == "isrctn"
-                            else mods[r.registry].side(study))
-                return (r.registry, r.registration_number, r.rights, j.dumps(side) if side else None,
-                        pa.link_keys(side) if side else [], None)
-
-            def make_card(r):
-                study, rec, _ = mods[r.registry].parse(r.raw)
-                national = r.registry not in ("nct", "isrctn") and bool(study.get("national"))
-                return (f"{r.registry}:{r.registration_number}", None if rec is None else ja.card(
-                    rec, j.loads(r.side), rec["primary_registration"]["source"]["display_name"], national=national))
             for b in batches:
                 out = []
                 for r in b.itertuples(index=False):
                     if want == "card":   # its record parsed once already today: an error here should be seen
-                        out.append(make_card(r))
+                        out.append((r.registry, r.registration_number, ja.card_of(r.registry, r.raw, j.loads(r.side), mods[r.registry])))
                         continue
+                    side = err = None
                     try:
-                        out.append(make_side(r))
+                        side = pa.side_of(r, mods[r.registry])
+                        keys = pa.link_keys(side) if side else []
                     except Exception as e:  # counted below
-                        out.append((r.registry, r.registration_number, r.rights, None, [], f"{type(e).__name__}: {e}"[:300]))
-                yield pd_.DataFrame(out, columns=["id", "card"] if want == "card" else ["registry", "number", "rights", "side", "keys", "error"])
+                        side, keys, err = None, [], f"{type(e).__name__}: {e}"[:300]
+                    out.append((r.registry, r.registration_number, r.rights, j.dumps(side) if side else None, keys, err))
+                yield pd_.DataFrame(out, columns=["registry", "number", "card"] if want == "card" else ["registry", "number", "rights", "side", "keys", "error"])
         return run
 
     regs_sql = ", ".join(f"'{r}'" for r in ["isrctn", *MORE])
@@ -294,7 +273,7 @@ if MORE:
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
-    READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '%{pair_judge_any.SCREEN_VERSION}')"
+    READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%')"
     near = [tuple(r) for r in spark.sql(f"""SELECT a, b, max(score) score FROM (SELECT a, b, score FROM {NEIGHBORS}
                                             UNION ALL SELECT a, b, 0 FROM {READ}) GROUP BY 1, 2""").collect()]
     KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
@@ -312,25 +291,32 @@ if MORE:
     rights_any = {f"{r.registry}:{r.number}": r.rights for r in kept}
     print(f"sides that could pair: {len(sides)}")
     settled = [(f"isrctn:{r['isrctn']}", f"nct:{r['nct']}", r["decision"]) for r in final]
-    stood, passed = {}, set()   # verdicts by pair and signature; near titles the screen let through, still to review
-    for v in spark.table(VERDICTS_ANY).orderBy("judged_at").collect():   # the latest verdict on a signature wins
-        if v.verdict == "maybe":
-            passed.add((v.a, v.b, v.signature))
-        else:
-            stood[(v.a, v.b, v.signature)] = v.asDict()
     key = lambda r: (r["a"], r["b"], r["signature"])  # noqa: E731
     candidates = pair_any.candidates(sides, near=near)
     print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
+    stood, passed = {}, set()   # verdicts by pair and signature; near titles the screen let through, still to review
+    asked_about = {key(r) for r in candidates}
+    for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), judged_at) v FROM {VERDICTS_ANY}
+                           GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():   # the latest verdict on a signature wins
+        k = (v.a, v.b, v.signature)
+        if k in asked_about and v.v.verdict == "maybe":
+            passed.add(k)
+        elif k in asked_about:
+            stood[k] = {"signature": v.signature, **v.v.asDict()}
+    carded = set()   # the records whose card this run has written
 
     def model_answers(rows, model, rubric):
         """{index in rows: the model's text} for the pairs it answered, each asked with both records' cards."""
-        ids = spark.createDataFrame([(x,) for x in sorted({x for r in rows for x in (r["a"], r["b"])})], "id string")
-        ids.createOrReplaceTempView("pairs_any_want")
-        (spark.sql(f"""SELECT r.registry, r.registration_number, r.raw, s.side FROM {RAW} r
-            JOIN pairs_any_want w ON w.id = concat(r.registry, ':', r.registration_number)
-            JOIN {ANY_SIDES} s ON s.registry = r.registry AND s.number = r.registration_number""")
-         .repartition(64).mapInPandas(_on_workers(parser_files, PARSERS, "card"), "id string, card string")
-         .where("card IS NOT NULL").write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(CARDS))
+        want = sorted({x for r in rows for x in (r["a"], r["b"])} - carded)
+        if want:   # joined on the table's own key, so only these records' raw text is read
+            spark.createDataFrame([x.split(":", 1) for x in want], "registry string, number string").createOrReplaceTempView("pairs_any_want")
+            (spark.sql(f"""SELECT r.registry, r.registration_number, r.raw, s.side FROM {RAW} r
+                JOIN pairs_any_want w ON w.registry = r.registry AND w.number = r.registration_number
+                JOIN {ANY_SIDES} s ON s.registry = r.registry AND s.number = r.registration_number""")
+             .repartition(64).mapInPandas(_on_workers(parser_files, PARSERS, "card"), "registry string, number string, card string")
+             .where("card IS NOT NULL").selectExpr("concat(registry, ':', number) id", "card")
+             .write.mode("append" if carded else "overwrite").option("overwriteSchema", "false" if carded else "true").saveAsTable(CARDS))
+            carded.update(want)
         spark.createDataFrame([(i, r["a"], r["b"]) for i, r in enumerate(rows)], "i int, a string, b string").createOrReplaceTempView("pairs_any_ask")
         one, two = pair_judge_any.BETWEEN
         (spark.sql(f"SELECT p.i, a.card card_a, b.card card_b FROM pairs_any_ask p JOIN {CARDS} a ON a.id = p.a JOIN {CARDS} b ON b.id = p.b")
@@ -403,13 +389,7 @@ if MORE:
     any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
                 or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
     for r in any_rows:
-        a, b = r["a"].split(":", 1), r["b"].split(":", 1)
-        for x, y, xid, yid in ((a, b, r["a"], r["b"]), (b, a, r["b"], r["a"])):
-            out.append({"registry": x[0], "registration_number": x[1], "partner_registry": y[0], "partner_number": y[1],
-                        "decision": r["decision"], "evidence": r["evidence"], "partner_rights": rights_any.get(yid),
-                        "rule_version": pair_any.RULE_VERSION, "decided_at": NOW, "judge": r["judge"],
-                        "hold_reason": r["hold_reason"], "verdict": r["verdict"], "confidence": r["confidence"],
-                        "held_out": held_out.get(xid)})
+        out += both_ways(r["a"], r["b"], rights_any, held_out, pair_any.RULE_VERSION, r)
 
 # COMMAND ----------
 
@@ -421,12 +401,10 @@ if spark.catalog.tableExists(PAIRS):
     now = pd.Series([(o["registry"], o["partner_registry"]) for o in out if o["decision"] == "group"]).value_counts().to_dict()
     for p in spark.sql(f"SELECT registry, partner_registry, count(*) n FROM {PAIRS} WHERE decision = 'group' GROUP BY 1, 2").collect():
         got = now.get((p.registry, p.partner_registry), 0)
-        if got < DROP_FUSE * p.n and p.n - got > (0 if p.registry in ("isrctn", "nct") and p.partner_registry in ("isrctn", "nct") else 20):
+        if got < DROP_FUSE * p.n and p.n - got > (0 if {p.registry, p.partner_registry} == set(pair_any.ANCHORS) else 20):
             raise RuntimeError(f"PAIRS_DROP_FUSE: {got} grouped {p.registry}-{p.partner_registry} pairs against {p.n} last run "
                                "(more than 5% fewer); nothing published. Check bronze and the rule before re-running.")
-(spark.createDataFrame(out, "registry string, registration_number string, partner_registry string, "
-                      "partner_number string, decision string, evidence string, partner_rights string, rule_version "
-                      "string, decided_at timestamp, judge string, hold_reason string, verdict string, confidence string, held_out string")
+(spark.createDataFrame(out, PAIR_SCHEMA)
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(PAIRS))
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different registries, one row per pair in each "
           f"direction; decision group, hold (apart) or candidate (undecided, keeps nothing apart); held_out: why this "
@@ -437,8 +415,7 @@ if MORE:
     spark.sql(f"""CREATE OR REPLACE TABLE {SEEN}
       COMMENT 'The registrations registry_pairs covers; one that is missing gets no trial of its own (oxjob #3265, trial_ids.py)' AS
       SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s
-      LEFT ANTI JOIN (SELECT DISTINCT t.registry, t.number FROM neighbor_texts t LEFT ANTI JOIN {VECTORS} v ON v.text_hash = t.text_hash) m
-        ON m.registry = s.registry AND m.number = s.number WHERE s.side IS NOT NULL""")
+      LEFT ANTI JOIN titles_left t ON t.registry = s.registry AND t.number = s.number WHERE s.side IS NOT NULL""")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
