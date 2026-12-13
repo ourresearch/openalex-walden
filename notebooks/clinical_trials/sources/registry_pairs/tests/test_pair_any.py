@@ -120,10 +120,28 @@ def test_a_candidate_keeps_nothing_apart_and_a_different_verdict_does():
 
 def test_two_confirmed_partners_of_one_registry_settle_nothing():
     other = dict(ENGLISH, number="NCT00000002")
-    near = [(*PAIR, 0.9), (PAIR[0], "nct:NCT00000002", 0.89)]
+    near = [(*PAIR, 0.9), (PAIR[0], "nct:NCT00000002", 0.85)]
     first = rows(GERMAN, ENGLISH, other, near=near)
     v = {k: x for r in first.values() for k, x in verdict(r).items()}
     assert {x["hold_reason"] for x in rows(GERMAN, ENGLISH, other, near=near, verdicts=v).values()} == {"two confirmed"}
+
+
+def test_a_title_pair_waits_while_a_twin_is_not_ruled_out():
+    other = dict(ENGLISH, number="NCT00000002")
+    twin = (PAIR[0], "nct:NCT00000002")
+    for score, said, want in ((0.89, ("different", "high"), "group"), (0.89, ("unsure", "medium"), "candidate"), (0.89, None, "candidate"),
+                              (0.85, ("unsure", "medium"), "group")):
+        near = [(*PAIR, 0.9), (*twin, score)]
+        first = rows(GERMAN, ENGLISH, other, near=near)
+        v = {**verdict(first[PAIR]), **(verdict(first[twin], *said) if said else {})}
+        assert rows(GERMAN, ENGLISH, other, near=near, verdicts=v)[PAIR]["decision"] == want, (score, said)
+
+
+def test_a_record_that_prints_another_trials_number_never_joins_on_a_verdict():
+    german = dict(GERMAN, cites={"nct": ["NCT00000009"]})   # a number we don't hold
+    first = rows(german, ENGLISH, near=[(*PAIR, 0.9)])
+    got = rows(german, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(first[PAIR]))[PAIR]
+    assert (got["decision"], got["hold_reason"]) == ("candidate", "prints another trial's number")
 
 
 def test_only_pairs_that_could_still_join_are_reviewed():

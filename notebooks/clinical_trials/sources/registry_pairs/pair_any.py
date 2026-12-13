@@ -32,7 +32,7 @@ import pair_rule as pr
 import registry_trial as rt
 import trial_groups as tg
 
-RULE_VERSION = "pairs-any-v3"
+RULE_VERSION = "pairs-any-v4"
 EU = re.compile(r"^(\d{4}-\d{6}-\d{2})(?:-\d{2})?$")   # the EU CT suffix counts resubmissions of one trial
 SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generic word ("001-2020"), not a trial's code
 # A shared protocol code groups by rule when the two titles share at least CODE_TITLE of their words. Measured in #3265
@@ -47,6 +47,7 @@ ANCHORS = tg.ANCHORS     # the registers the others are matched against first; `
 # The parts of a side that say which trial it is: a verdict stands until one changes. Showing the model one more fact must
 # not go in here, or every saved verdict is asked again. (Its dates, size and status change often and say little.)
 SIGNED = ("registry", "number", "cites", "title", "sci", "acronym", "sponsors", "protocol", "applicant")
+TWIN = 0.02              # titles this close to each other can't tell two trials of one programme apart
 WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
 # ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
 NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
@@ -185,7 +186,7 @@ def candidates(sides, near=()):
     sides: every registration that could pair (served registries); pairs of two ANCHORS are decided by pair_rule.
     near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
     One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
-    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts}."""
+    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts, elsewhere}."""
     by_id = {rid(s): s for s in sides}
     known = {}
 
@@ -244,6 +245,10 @@ def candidates(sides, near=()):
         reg = tg.registry(y)
         held = {k for k, v in ties[(x, reg)].items() if k != y and v <= max(own, 1)}
         return held | {f"{reg}:{n}" for n in by_id[x]["cites"].get(reg, [])} - {y}
+
+    def elsewhere(x, y):
+        """Does x print a number of y's registry that isn't y's?"""
+        return any(f"{tg.registry(y)}:{n}" != y for n in by_id[x]["cites"].get(tg.registry(y), []))
     rows = []
     for (a, b) in sorted(evidence):
         x, y, lv = fact(a), fact(b), level((a, b))
@@ -261,14 +266,15 @@ def candidates(sides, near=()):
                   else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase)
                   else None if agree else "no agreement")
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
-                     "conflicts": conflicts, "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
+                     "conflicts": conflicts, "elsewhere": elsewhere(a, b) or elsewhere(b, a), "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
                      "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}|{y['signature']}|{','.join(conflicts)}"})
     return rows
 
 
 def finish(rows, verdicts, settled=(), known=frozenset()):
-    """Model verdicts on held pairs (only same/high groups one), then whole groups: strongest pairs first, a pair
-    whose group could not stand is held. known: the records that have a trial already. `rows` (from `candidates`) stay as they are: the answer is new rows."""
+    """Model verdicts on held pairs, then whole groups: strongest pairs first, a pair whose group could not stand is held.
+    Only same/high groups a pair, and never two records of which one prints the number of another trial in the other's
+    registry (often a parent or sister trial's, under this trial's title). known: the records that have a trial already. `rows` (from `candidates`) stay as they are: the answer is new rows."""
     rows = [dict(r) for r in rows]
     strong = lambda r: STRENGTH[r["evidence"].split(";")[0]]  # noqa: E731
     for r in rows:
@@ -276,11 +282,14 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
         r["judge"] = r["verdict"] = r["confidence"] = None
         if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold":
             r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
-            if (v["verdict"], v["confidence"]) == ("same", "high"):
+            if (v["verdict"], v["confidence"]) == ("same", "high") and r["elsewhere"]:
+                r["hold_reason"] = "prints another trial's number"
+            elif (v["verdict"], v["confidence"]) == ("same", "high"):
                 r.update(decision="group", hold_reason=None, evidence=r["evidence"] + "; model-confirmed")
         # only a firm "different" keeps two records apart that share no number; the screen's is a low one
         if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
             r["decision"] = "candidate"
+    _twins(rows)
     # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing,
     # except that a national register may file one trial twice: the record that has a trial already stays, else the
     # earliest number joins, so the choice never flips
@@ -306,6 +315,23 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
         if (r["a"], r["b"]) in refused:
             r.update(decision="hold", hold_reason="group: " + refused[(r["a"], r["b"])])
     return rows
+
+
+def _twins(rows):
+    """Takes back a confirmed pair that rests on titles alone while a twin, another record of the same registry with as near
+    a title, is not judged different: two trials of one programme can share every word of their title."""
+    close = lambda r: 1.0 if r["evidence"].startswith("same title") else r["near"]  # noqa: E731
+    title = lambda r: STRENGTH[r["evidence"].split(";")[0]] >= STRENGTH["same title"]  # noqa: E731
+    near = collections.defaultdict(list)
+    for r in rows:
+        for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
+            if title(r) and tg.registry(x) not in ANCHORS:
+                near[(x, tg.registry(y))].append(r)
+    back = [r for r in rows if r["decision"] == "group" and "model" in r["evidence"] and title(r)
+            and any(t is not r and t["verdict"] != "different" and close(t) >= close(r) - TWIN
+                    for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in near[(x, tg.registry(y))])]
+    for r in back:
+        r.update(decision="candidate", hold_reason="a twin by title")
 
 
 def _groups(rows, settled):
@@ -366,7 +392,7 @@ def towards(row):
     return next((i for i, r in enumerate(ANCHORS) if r in regs), len(ANCHORS))
 
 
-def nearest(rows, within=0.02):
+def nearest(rows, within=TWIN):
     """Of near-title rows, each record's nearest and any within this much of it: two trials of one programme can have
     almost the same title, and when both are confirmed neither groups."""
     best = {}
