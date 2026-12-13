@@ -38,6 +38,10 @@ assert dups == 0, f"trial_lookup has {dups} duplicate (registry, number) rows: a
 
 # COMMAND ----------
 
+# The typed pairs must come from this version's rules: an older table would pass its unchecked pairs off as settled.
+known = {r for r, _, _ in twl.RULES}
+old = {r["rule_id"] for r in spark.sql(f"SELECT DISTINCT rule_id FROM {O}trial_work_link_typed").collect()} - known
+assert not old, f"trial_work_link_typed holds rules this version doesn't have ({sorted(old)}): run TypeTrialWorkLinks first"
 # Coverage: every pair the model types or checks, by rule, with no verdict for the current question.
 cov = spark.sql(f"""SELECT t.rule_id, count(*) AS pairs, count_if(v.work_id IS NULL) AS unread
 FROM {O}trial_work_link_typed t
