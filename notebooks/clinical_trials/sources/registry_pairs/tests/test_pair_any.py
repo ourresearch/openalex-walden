@@ -191,6 +191,10 @@ def test_a_nearly_identical_title_needs_more_than_the_small_models_no():
         assert bool(pa.to_review(got.values())) == (PAIR[0] in pa.held_out(got.values())) == waits
         got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: ("different", "high")}))
         assert not pa.to_review(got.values()) and not pa.held_out(got.values())
+    # only the nearest one: the small model's no to the next stands
+    other, next_one, near = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002"), [(*PAIR, 0.96), (PAIR[0], "nct:NCT00000002", 0.95)]
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(rows(GERMAN, ENGLISH, other, near=near), {PAIR: no, next_one: no}))
+    assert [(r["a"], r["b"]) for r in pa.to_review(got.values())] == [PAIR]
 
 
 def test_a_doubtful_no_does_not_outweigh_a_shared_title():

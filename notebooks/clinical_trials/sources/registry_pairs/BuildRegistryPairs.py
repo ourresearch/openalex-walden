@@ -416,10 +416,10 @@ if MORE:
             if not open_rows:
                 break
             now = open_rows if turn == 2 else pair_any.nearest(open_rows)
-            fresh = [r for r in now if key(r) not in passed and r["near"] < pair_any.SAME_WORDS][:max(0, MAX_SCREEN - screened)]
+            fresh = [r for r in now if key(r) not in passed and not r["straight"]][:max(0, MAX_SCREEN - screened)]
             screen(fresh)
             screened += len(fresh)
-            worth = [r for r in now if key(r) in passed or r["near"] >= pair_any.SAME_WORDS]
+            worth = [r for r in now if key(r) in passed or r["straight"]]
             print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
             judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
             rivals()

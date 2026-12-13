@@ -393,8 +393,8 @@ def _unanchored(g):
     return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
 
 
-# Titles this near go to the judge, whatever the small model says of them. On records that would start a trial, its "no" to their nearest
-# title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 180 below (#3265).
+# A record's nearest title in a register goes to the judge when it is this near, whatever the small model says of it. On records that would
+# start a trial, its "no" to that title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 180 below (#3265).
 SAME_WORDS = 0.92
 
 
@@ -406,14 +406,21 @@ APART = {tg.HELD, tg.PRINTS, tg.DAMPED}   # why two groups may not join that als
 
 
 def _open(rows, g, weakest="similar title"):
-    """The rows worth a review: unread, or a nearly identical title that only the small model turned down. A trial that is full, or that holds a record of this one's register already, can't
+    """The rows worth a review: unread, or a record's nearest title, nearly identical, that only the small model turned down
+    (marked `straight`: it goes to the judge without asking the small model). A trial that is full, or that holds a record of this one's register already, can't
     take it in, but may still be its trial: a register may file one trial twice, and the second must not start another."""
-    new = _unanchored(g)
+    new, best = _unanchored(g), {}
+    for r in rows:
+        for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
+            best[(x, tg.registry(y))] = max(best.get((x, tg.registry(y)), 0), r["near"])
+    for r in rows:
+        r["straight"] = r["near"] >= SAME_WORDS and any(
+            tg.registry(x) not in ANCHORS and r["near"] >= best[(x, tg.registry(y))] for x, y in ((r["a"], r["b"]), (r["b"], r["a"])))
 
     def worth(r):
         one_new, refusal = new(r["a"]) or new(r["b"]), g.refusal(r["a"], r["b"])
         return (one_new or r["evidence"] != "similar title") and (refusal is None or one_new and refusal not in APART)
-    return [r for r in rows if r["decision"] != "group" and (not r["verdict"] or r["near"] >= SAME_WORDS and _screened_out(r)) and not (r["hold_reason"] or "").startswith("group:")
+    return [r for r in rows if r["decision"] != "group" and (not r["verdict"] or r["straight"] and _screened_out(r)) and not (r["hold_reason"] or "").startswith("group:")
             and STRENGTH[r["evidence"]] <= STRENGTH[weakest] and g.group[r["a"]] != g.group[r["b"]] and worth(r)]
 
 
