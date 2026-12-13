@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.53-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.59-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -15,7 +15,8 @@ import unicodedata
 from functools import reduce
 import pandas as pd
 
-from openalex.dlt.normalize import walden_works_schema, normalize_license
+from openalex.dlt.normalize import walden_works_schema
+from openalex.dlt.pdf_license import pdf_license
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 
 # COMMAND ----------
@@ -342,85 +343,15 @@ def extract_fields(xml_content):
         "fulltext": fulltext
     }
 
-def normalize_license(text):
-    if not text:
-        return None
-
-    normalized_text = text.replace(" ", "").replace("-", "").lower()
-
-    license_lookups = [
-        # publisher-specific
-        ("elsevier.com/openaccess/userlicense", None),
-        ("pubs.acs.org/page/policy/authorchoice_termsofuse.html", "other-oa"),
-        # oxjob #1228: a publisher's own licence for its paid open access option, registered only on OA articles,
-        # counts as open (help.openalex.org Licenses: publisher-specific open licences, like ACS AuthorChoice above).
-        # IEEE OAPA.html (IEEE.html, the copyright transfer, stays unmapped); Optica #VOR-OA (#VOR, #AM, #GOV and
-        # #OPG-OO stay unmapped). Keep in step with the copies in PDF.py and RepoBackfill.py (oxjob #991).
-        ("licenseinformation/oapa.html", "other-oa"),
-        ("10.1364/oa_license_v1#voroa", "other-oa"),
-        ("10.1364/oa_license_v2#voroa", "other-oa"),
-        ("arxiv.orgperpetual", "other-oa"),
-        ("arxiv.orgnonexclusive", "other-oa"),
-        # oxjob #1169: the UK Open Government Licence (nationalarchives.gov.uk/doc/open-government-licence) and the
-        # Open Government Licence - Canada (open.canada.ca/en/open-government-licence-canada) are open licences like
-        # CC BY; Crown-copyright articles and Natural Resources Canada's GEOSCAN reports (10.4095) carry them.
-        ("opengovernmentlicence", "other-oa"),
-        ("opengovernmentlicense", "other-oa"),
-        
-        # creative Commons licenses
-        # Text form ("CC BY-NC-ND 4.0") and URL form
-        # ("creativecommons.org/licenses/by-nc-nd/4.0") differ once hyphens are
-        # stripped, so each flavor needs both keys. Longest-first.
-        ("ccbyncnd", "cc-by-nc-nd"),
-        ("licenses/byncnd", "cc-by-nc-nd"),
-        ("ccbyncsa", "cc-by-nc-sa"),
-        ("licenses/byncsa", "cc-by-nc-sa"),
-        ("ccbynd", "cc-by-nd"),
-        ("licenses/bynd", "cc-by-nd"),
-        ("ccbysa", "cc-by-sa"),
-        ("licenses/bysa", "cc-by-sa"),
-        ("ccbync", "cc-by-nc"),
-        ("licenses/bync", "cc-by-nc"),
-        ("ccby", "cc-by"),
-        # plain BY needs a trailing boundary, or a malformed flavor
-        # (licenses/by-n345667c-nd) resolves to the most permissive answer.
-        ("creativecommons.org/licenses/by/", "cc-by"),
-        ("licenses/by/", "cc-by"),
-        ("licenses/by4", "cc-by"),
-        ("licenses/by3", "cc-by"),
-        ("licenses/by2", "cc-by"),
-        ("licenses/by1", "cc-by"),
-        
-        # public domain
-        ("publicdomain", "public-domain"),
-
-        # open Access patterns
-        ("infoeureposematicsaccess", "other-oa"),
-        ("openaccess", "other-oa"),
-        
-        # software/Dataset licenses
-        ("mit ", "mit"),
-        ("gpl3", "gpl-3"),
-        ("gpl2", "gpl-2"),
-        # ("gpl", "gpl"),  too many results with this
-        ("apache2", "apache-2.0")
-    ]
-
-    for lookup, license in license_lookups:
-        if lookup in normalized_text:
-            if license == "public-domain" and "worksnotinthepublicdomain" in normalized_text:
-                continue
-            return license
-    return None
-
 @pandas_udf(fields_schema)
 def extract_fields_udf(xml_series: pd.Series) -> pd.DataFrame:
     results = [extract_fields(xml) for xml in xml_series]
     return pd.DataFrame(results)
 
 @pandas_udf(StringType())
-def normalize_license_udf(license_series: pd.Series) -> pd.Series:
-    return license_series.apply(normalize_license)
+def pdf_license_udf(xml_series: pd.Series, doi_series: pd.Series) -> pd.Series:
+    # the licence the paper states for itself; a licence word about anything else in the text gives none (oxjob #3362)
+    return pd.Series([pdf_license(xml, doi) for xml, doi in zip(xml_series, doi_series)], dtype=object)
 
 # COMMAND ----------
 
@@ -524,7 +455,7 @@ def pdf_parse():
    parsed_df = (
        df
        .withColumn("fields", extract_fields_udf(col("xml_content")))
-       .withColumn("license", normalize_license_udf(col("xml_content")))
+       .withColumn("license", pdf_license_udf(col("xml_content"), when(lower(col("native_id_namespace")) == "doi", col("native_id"))))
    )
 
    version_column = when(
@@ -686,6 +617,15 @@ def _removed_pdf_urls():
         return spark.createDataFrame([], "native_id STRING, _pdf_removed BOOLEAN")
 
 
+def _corrected_licenses():
+    # Licences re-read from stored parses that pdf_license can't give back on a full refresh: the backfill's rows (their
+    # stored licence came from matching words anywhere in the text) and the files a model read differently. One row per
+    # PDF URL and parse; license NULL = the paper states none. Oxjob #3362.
+    # No fallback on purpose: a refresh that silently skipped this table would bring the old licences back.
+    return spark.read.table("openalex.pdf.pdf_corrected_licenses").select(
+        col("native_id"), col("grobid_uuid").alias("_grobid_uuid"), col("license").alias("_corrected_license"), lit(True).alias("_corrected"))
+
+
 def _junk_reference(x):
     # A GROBID "reference" that isn't one (oxjob #2188): no letters, a section heading, a link label, a
     # table-of-contents line (unless what precedes the dot leaders is a dated reference), or a publisher's note /
@@ -732,12 +672,15 @@ def pdf_combined():
     return (
         dlt.read_stream("pdf_parse").unionByName(dlt.read_stream("pdf_backfill"))
         .join(_removed_pdf_urls(), "native_id", "left")
+        .withColumn("_grobid_uuid", expr("regexp_replace(try_element_at(filter(ids, x -> x.namespace = 'docs.parsed-pdf'), 1).id, '\\\\.xml\\\\.gz$', '')"))
+        .join(_corrected_licenses(), ["native_id", "_grobid_uuid"], "left")
+        .withColumn("license", when(col("_corrected"), col("_corrected_license")).otherwise(col("license")))
         .withColumn(
             "is_oa",
             col("is_oa") & ~_front_matter_url("native_id") & ~coalesce(col("_pdf_removed"), lit(False)),
         )
         .withColumn("references", expr(CLEAN_REFERENCES))
-        .drop("_pdf_removed")
+        .drop("_pdf_removed", "_grobid_uuid", "_corrected_license", "_corrected")
     )
 
 # COMMAND ----------

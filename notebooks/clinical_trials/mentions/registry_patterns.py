@@ -33,6 +33,9 @@ PATTERN_VERSION = "2026-12-10.4"
 CONTRACT_KEYS = ("nct", "eudract", "ctis", "isrctn", "chictr", "anzctr", "drks", "ctri", "jrct", "umin", "irct",
                  "ntr", "omon", "pactr", "rebec", "cris", "tctr", "slctr", "repec", "lbctr", "itmctr", "rpcec", "japic",
                  "jma", "chinadrugtrials", "utn")
+# Contract keys no pattern looks for in papers yet. ECLAIRE's numbers are EudraCT, EU CT or French file numbers; Argentina's,
+# Canada's and Taiwan's are too plain to read out of context; a Swiss one (SNCTP000001234) could get a pattern.
+NOT_SEARCHED = ("eclaire", "humres", "renis", "healthcanada", "tfda")
 
 # Regex escapes both engines read: whitespace incl. no-break, thin and ideographic spaces, BOM and soft hyphen.
 _WS = "\\s\\u00a0\\u2000-\\u200b\\u202f\\u205f\\u3000\\ufeff\\u00ad"

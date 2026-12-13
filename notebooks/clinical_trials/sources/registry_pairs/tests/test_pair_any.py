@@ -1,0 +1,241 @@
+"""The any-registry pair rule on made-up records."""
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..", "..", "..")
+sys.path[:0] = [os.path.join(HERE, ".."), os.path.join(ROOT, "sources", "isrctn"), os.path.join(ROOT, "sources", "common"),
+                os.path.join(ROOT, "trial_build", "lib")]
+import pair_any as pa  # noqa: E402
+
+TITLE = "Daily walking programme for knee osteoarthritis in older adults"
+OTHER = "Inhaled budesonide for moderate asthma in schoolchildren"
+
+
+def side(registry, number, title=TITLE, cites=None, sponsors=("Example University Hospital",), protocol=(), acronym=None):
+    return {"registry": registry, "number": number, "cites": cites or {}, "title": title, "sci": None, "acronym": acronym,
+            "sponsors": list(sponsors), "protocol": list(protocol)}
+
+
+def rows(*sides, **kw):
+    return {(r["a"], r["b"]): r for r in pa.decide(list(sides), **kw)}
+
+
+def test_one_way_citation_with_the_same_title_groups():
+    r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}), side("nct", "NCT00000001"))
+    assert r[("drks:DRKS00000001", "nct:NCT00000001")]["decision"] == "group"
+
+
+def test_one_way_citation_of_another_trial_is_held():
+    r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}),
+             side("nct", "NCT00000001", title=OTHER, sponsors=["Another Institute"]))
+    (got,) = r.values()
+    assert (got["decision"], got["hold_reason"]) == ("hold", "no agreement")
+
+
+def test_shared_eu_number_groups_on_agreement_whatever_the_suffix():
+    r = rows(side("omon", "NL-OMON1", cites={"ctis": ["2023-500001-12-00"]}),
+             side("nct", "NCT00000001", cites={"ctis": ["2023-500001-12-01"]}))
+    (got,) = r.values()
+    assert (got["decision"], got["evidence"]) == ("group", "same EU number")
+
+
+def test_shared_eu_number_of_a_parent_trial_is_held():
+    r = rows(side("omon", "NL-OMON1", cites={"eudract": ["2010-018912-24"]}),
+             side("nct", "NCT00000001", title=TITLE + ": extension study", cites={"eudract": ["2010-018912-24"]}))
+    (got,) = r.values()
+    assert got["decision"] == "hold"
+
+
+def test_protocol_code_and_title_group():
+    a = side("healthcanada", "123456", protocol=["ABC-123-301"], sponsors=["EXAMPLE CANADA INC"])
+    (got,) = rows(a, side("nct", "NCT00000001", protocol=["ABC 123 301 (WALK 1)"], sponsors=["Example"])).values()
+    assert (got["decision"], got["evidence"]) == ("group", "same protocol code")
+
+
+def test_one_code_on_two_trials_is_held():
+    r = rows(side("healthcanada", "123456", protocol=["ABC-123-301"]), side("nct", "NCT00000001", protocol=["ABC-123-301"]),
+             side("nct", "NCT00000002", protocol=["ABC-123-301"]))
+    assert {x["hold_reason"] for x in r.values()} == {"conflict"} and len(r) == 2
+
+
+def test_the_same_title_alone_goes_to_the_model():
+    (got,) = rows(side("healthcanada", "123456", protocol=["A-1"]), side("nct", "NCT00000001", protocol=["B-2"])).values()
+    assert (got["decision"], got["hold_reason"]) == ("candidate", "title only")
+
+
+def test_a_named_code_joins_only_with_a_like_title():
+    a = side("healthcanada", "123456", title=TITLE + " OPTIMISE", protocol=["OPTIMISE"])
+    (got,) = rows(a, side("nct", "NCT00000001", protocol=["Optimise"])).values()
+    assert got["evidence"] == "same protocol code"
+    assert not rows(a, side("nct", "NCT00000001", title=OTHER, protocol=["Optimise"]))
+
+
+def test_protocol_code_and_sponsor_only_go_to_the_model():
+    a = side("healthcanada", "123456", protocol=["ABC-123-301"])
+    b = side("nct", "NCT00000001", title=OTHER, protocol=["ABC 123 301"])
+    (got,) = rows(a, b).values()
+    assert (got["decision"], got["hold_reason"]) == ("candidate", "protocol code only")
+    key = (got["a"], got["b"])
+    v = {"signature": got["signature"], "verdict": "same", "confidence": "high", "judge": "m"}
+    (after,) = rows(a, b, verdicts={key: v}).values()
+    assert after["decision"] == "group" and after["evidence"].endswith("model-confirmed")
+    (stale,) = rows(a, b, verdicts={key: dict(v, signature="older")}).values()
+    assert stale["decision"] == "candidate"
+
+
+def verdict(row, word="same", sure="high"):
+    return {(row["a"], row["b"]): {"signature": row["signature"], "verdict": word, "confidence": sure, "judge": "m"}}
+
+
+GERMAN = side("drks", "DRKS00000001", title="Bewegungstherapie bei Kniearthrose im hoeheren Alter", sponsors=["Beispielklinik"])
+ENGLISH = side("nct", "NCT00000001", title="Exercise therapy for knee osteoarthritis in older adults", sponsors=["Example Clinic"])
+PAIR = ("drks:DRKS00000001", "nct:NCT00000001")
+
+
+def test_titles_that_mean_the_same_are_only_candidates():
+    assert not rows(GERMAN, ENGLISH)
+    (got,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values()
+    assert (got["decision"], got["hold_reason"], got["evidence"]) == ("candidate", "title only", "similar title")
+    (yes,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got)).values()
+    assert (yes["decision"], yes["evidence"]) == ("group", "similar title; model-confirmed")
+    (no,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "different")).values()
+    assert no["decision"] == "hold"
+    (screened,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "different", "low")).values()
+    assert screened["decision"] == "candidate" and pa.to_review([screened]) == []   # dropped by the screen: not asked again
+    (unsure,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=verdict(got, "same", "medium")).values()
+    assert unsure["decision"] == "candidate"
+
+
+def test_a_candidate_keeps_nothing_apart_and_a_different_verdict_does():
+    a, b = side("humres", "SNCTP000000001", cites={"nct": ["NCT00000001"]}), side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]})
+    three = (a, b, side("nct", "NCT00000001"))
+    r = rows(*three)
+    weak = r[("drks:DRKS00000001", "humres:SNCTP000000001")]
+    assert weak["decision"] == "candidate" and sum(x["decision"] == "group" for x in r.values()) == 2
+    r = rows(*three, verdicts=verdict(weak, "different"))
+    assert sorted(x["decision"] for x in r.values()) == ["group", "hold", "hold"]
+
+
+def test_two_confirmed_partners_of_one_registry_settle_nothing():
+    other = dict(ENGLISH, number="NCT00000002")
+    near = [(*PAIR, 0.9), (PAIR[0], "nct:NCT00000002", 0.89)]
+    first = rows(GERMAN, ENGLISH, other, near=near)
+    v = {k: x for r in first.values() for k, x in verdict(r).items()}
+    assert {x["hold_reason"] for x in rows(GERMAN, ENGLISH, other, near=near, verdicts=v).values()} == {"two confirmed"}
+
+
+def test_only_pairs_that_could_still_join_are_reviewed():
+    cited = side("humres", "SNCTP000000001", cites={"nct": ["NCT00000001"]})
+    trial, sister = side("nct", "NCT00000001"), side("nct", "NCT00000002")
+    r = list(rows(cited, trial, sister).values())
+    assert len(r) == 2 and pa.to_review(r) == []   # the cited trial is its partner: the one with the same title can't join
+    r = list(rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values())
+    assert pa.to_review(r) == r and pa.to_review(r, weakest="same protocol code") == []
+
+
+def test_a_french_file_number_cites_frances_register():
+    ids = json.dumps({"orgStudyIdInfo": {"id": "X1"}, "secondaryIdInfos": [{"id": "2031-A01234-56", "type": "OTHER"}], "briefTitle": TITLE})
+    nct = pa.nct_side("NCT00000001", ids, "{}")
+    assert nct["cites"] == {"eclaire": ["2031-A01234-56"]}
+    (got,) = rows(nct, side("eclaire", "2031-A01234-56")).values()
+    assert (got["decision"], got["evidence"]) == ("group", "one cites")
+
+
+def test_a_code_with_another_sponsor_is_no_candidate():
+    assert not rows(side("healthcanada", "123456", protocol=["ABC-123-301"]),
+                    side("nct", "NCT00000001", title=OTHER, protocol=["ABC-123-301"], sponsors=["Unrelated Pharma"]))
+
+
+def test_two_records_of_one_registry_citing_one_trial_are_held():
+    r = rows(side("omon", "NL-OMON1", cites={"nct": ["NCT00000001"]}), side("omon", "NL-OMON2", cites={"nct": ["NCT00000001"]}),
+             side("nct", "NCT00000001"))
+    assert {x["hold_reason"] for x in r.values()} == {"conflict"} and len(r) == 2
+
+
+def test_a_record_citing_two_trials_is_held_even_when_we_hold_one():
+    (got,) = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001", "NCT00000002"]}), side("nct", "NCT00000001")).values()
+    assert (got["hold_reason"], got["conflicts"]) == ("conflict", ["nct:NCT00000002"])
+
+
+def test_isrctn_with_clinicaltrials_gov_is_decided_elsewhere():
+    assert not rows(side("isrctn", "ISRCTN00000001", cites={"nct": ["NCT00000001"]}), side("nct", "NCT00000001"))
+
+
+def test_a_group_is_judged_whole():
+    """DRKS agrees with both, but the two others are a held pair: the weaker tie is held."""
+    r = rows(side("nct", "NCT00000001"), side("isrctn", "ISRCTN00000001"),
+             side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"], "isrctn": ["ISRCTN00000001"]}),
+             settled=[("isrctn:ISRCTN00000001", "nct:NCT00000001", "hold")])
+    assert sorted(x["decision"] for x in r.values()) == ["group", "hold"]
+
+
+def test_titles_in_other_scripts_and_accents():
+    a = side("eclaire", "1", title="Étude de la marche", cites={"nct": ["NCT00000001"]})
+    b = side("nct", "NCT00000001", title="Etude de la Marche")
+    (got,) = rows(a, b).values()
+    assert got["title_sim"] == 1.0
+    (none,) = rows(dict(a, title="健走計畫"), b).values()
+    assert none["title_sim"] == 0.0
+
+
+def test_the_clinicaltrials_gov_side_reads_numbers_inside_text():
+    s = pa.nct_side("NCT00000001", json.dumps({"orgStudyIdInfo": {"id": "ABC-123-301"}, "briefTitle": TITLE,
+                    "secondaryIdInfos": [{"id": "DRKS-ID: DRKS00000001", "type": "REGISTRY"}, {"id": "2010-018912-24", "type": "EUDRACT_NUMBER"}]}),
+                    json.dumps({"leadSponsor": {"name": "Example University Hospital"}}))
+    assert s["cites"] == {"drks": ["DRKS00000001"], "eudract": ["2010-018912-24"]} and s["protocol"] == ["ABC-123-301"]
+    assert "p:ABC123301" in pa.link_keys(s) and "e:2010-018912-24" in pa.link_keys(s)
+
+
+def test_near_titles_are_asked_for_records_with_no_partner_yet_nearest_first():
+    a, b = PAIR
+    joined = rows(GERMAN, ENGLISH, near=[(a, b, 0.9)])
+    pair = joined[PAIR]
+    assert pa.to_review(list(joined.values()))
+    # the national record already shares a trial with an ISRCTN one: its near titles wait for no one
+    national = a if a.split(":")[0] not in pa.ANCHORS else b
+    assert pa.to_review(list(joined.values()), settled=[(national, "isrctn:ISRCTN00000001", "group")]) == []
+    near = [dict(pair, b=f"nct:NCT{i:08d}", a=national, near=s) for i, s in enumerate((0.95, 0.94, 0.80))]
+    assert [r["near"] for r in pa.nearest(near)] == [0.95, 0.94]
+    assert [pa.towards(dict(a=x, b=national)) for x in ("nct:NCT1", "isrctn:ISRCTN1", "renis:IS1")] == [0, 1, 2]
+
+
+def test_a_record_that_may_be_a_trial_we_hold_waits_until_that_is_settled():
+    (first,) = rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)]).values()
+    out = lambda v=None: set(pa.held_out(list(rows(GERMAN, ENGLISH, near=[(*PAIR, 0.9)], verdicts=v).values())))  # noqa: E731
+    german = {"drks:DRKS00000001"}   # never the ClinicalTrials.gov record
+    assert out() == german and out(verdict(first, "same", "medium")) == german and out(verdict(first, "unsure", "low")) == german
+    assert out(verdict(first, "different", "low")) == out(verdict(first)) == set()
+    # the one ClinicalTrials.gov trial it could be already holds another German record: a number or the same title still counts
+    a = side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]})
+    second = dict(a, number="DRKS00000002")
+    waiting = pa.held_out(list(rows(a, second, side("nct", "NCT00000001")).values()))
+    assert set(waiting) == {"drks:DRKS00000001", "drks:DRKS00000002"}
+    # two records new to us: one of them may found the trial, with everything grouped to the other waiting with it
+    x, y = side("humres", "SNCTP000000001"), side("renis", "IS000001")
+    assert set(pa.held_out(list(rows(x, y).values()))) == {"renis:IS000001"}
+    # ... unless one of them has a trial already: then the other waits, whatever they are called
+    assert set(pa.held_out(list(rows(x, y).values()), known={"renis:IS000001"})) == {"humres:SNCTP000000001"}
+
+
+def test_of_two_filings_of_one_trial_the_earliest_number_joins_and_the_other_waits():
+    a, b = (side("healthcanada", n, protocol=["ABC-123-301"]) for n in ("99999", "100001"))
+    trial = side("nct", "NCT00000001", protocol=["ABC-123-301"])
+    first = rows(a, b, trial)
+    v = {k: x for r in first.values() for k, x in verdict(r).items()}
+    r = rows(a, b, trial, verdicts=v)
+    assert {k[0] for k, x in r.items() if x["decision"] == "group"} == {"healthcanada:99999"}
+    assert set(pa.held_out(list(r.values()))) == {"healthcanada:100001"}
+    r = rows(a, b, trial, verdicts=v, known={"healthcanada:100001"})   # the later one joined on an earlier night: it stays
+    assert {k[0] for k, x in r.items() if x["decision"] == "group"} == {"healthcanada:100001"}
+
+
+def test_a_shared_code_never_joins_two_phases_by_rule():
+    assert pa.phases("A Phase II/III trial", "Phase 1b study") == {"1", "2", "3"} and pa.phases("Multiphase imaging") == set()
+    a = side("healthcanada", "99999", title="Phase 2 study of example drug in advanced melanoma patients", protocol=["ABC-123"])
+    b = side("nct", "NCT00000001", title="Phase 3 study of example drug in advanced melanoma patients", protocol=["ABC-123"])
+    (r,) = rows(a, b).values()
+    assert (r["decision"], r["hold_reason"]) == ("candidate", "protocol code only")
+    (r,) = rows(a, dict(b, title=a["title"])).values()
+    assert r["decision"] == "group"

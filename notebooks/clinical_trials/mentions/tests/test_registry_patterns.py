@@ -230,7 +230,8 @@ def test_contract_keys_match_fields_json():
     fields = json.load(open(CONTRACT))["fields"]
     note = next(f["note"] for f in fields if f["path"] == "ids.<registry>")
     keys = note.split("keys:")[1].split(";")[0]
-    assert tuple(k.split("(")[0].strip() for k in keys.split(",")) == rp.CONTRACT_KEYS
+    keys = [k.split("(")[0].strip() for k in keys.split(",")]
+    assert tuple(k for k in keys if k not in rp.NOT_SEARCHED) == rp.CONTRACT_KEYS and set(rp.NOT_SEARCHED) <= set(keys)
 
 
 def test_sql_renders_every_rule():
