@@ -42,7 +42,11 @@ PHASE = re.compile(r"\b(?:phase|fase|faz|phas)\s*((?:iv|i{1,3}|[1-4])[ab]?(?:\s*
 ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
 STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
-ANCHORS = ("nct", "isrctn")     # the registers the others are matched against first; `decide` gets their own pairs as settled
+KIND = {"e": "same EU number", "p": "same protocol code", "t": "same title"}   # link_keys' prefixes as evidence
+ANCHORS = tg.ANCHORS     # the registers the others are matched against first; `decide` gets their own pairs as settled
+# The parts of a side that say which trial it is: a verdict stands until one changes. Showing the model one more fact must
+# not go in here, or every saved verdict is asked again. (Its dates, size and status change often and say little.)
+SIGNED = ("registry", "number", "cites", "title", "sci", "acronym", "sponsors", "protocol", "applicant")
 WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
 # ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
 NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
@@ -134,11 +138,18 @@ def isrctn_side(record, slots):
             "protocol": [s["id"] for s in slots["secondary_ids"] if not s.get("registry")]}
 
 
+def side_of(row, parser):
+    """The side of one bronze row, or None: ClinicalTrials.gov's from `ident` and `spon` (two modules of its record), any
+    other's from its registry's parser module."""
+    if row.registry == "nct":
+        return nct_side(row.registration_number, row.ident, row.spon)
+    study, rec, slots = parser.parse(row.raw)
+    return None if rec is None else isrctn_side(rec, slots) if row.registry == "isrctn" else parser.side(study)
+
+
 def facts(side):
     """What every comparison of a record reads, worked out once: a record is in up to a hundred near-title pairs."""
-    # a model verdict stands until anything in either record's side changes: a number, code, title, acronym or sponsor
-    # (not its dates, size or status, which change often and say little about which trial it is)
-    signature = hashlib.sha256(json.dumps(side).encode()).hexdigest()[:16]
+    signature = hashlib.sha256(json.dumps({k: v for k, v in side.items() if k in SIGNED}).encode()).hexdigest()[:16]
     return {"phases": phases(side["title"], side["sci"]), "titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
             "sponsors": [toks(x) for x in side["sponsors"]], "substudy": pr.substudy(side["title"], side["sci"]),
             "signature": signature}
@@ -164,14 +175,14 @@ def rid(side):
     return f"{side['registry']}:{side['number']}"
 
 
-def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=(), known=frozenset()):
+def decide(sides, verdicts=None, settled=(), near=(), known=frozenset()):
     """Every candidate pair with its decision: `candidates`, then `finish`."""
-    return finish(candidates(sides, skip, near), verdicts or {}, settled, known)
+    return finish(candidates(sides, near), verdicts or {}, settled, known)
 
 
-def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
+def candidates(sides, near=()):
     """What the records alone say, before any verdict and before whole groups are judged (`finish`).
-    sides: every registration that could pair (served registries). skip: registry pairs decided elsewhere.
+    sides: every registration that could pair (served registries); pairs of two ANCHORS are decided by pair_rule.
     near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
     One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
     hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts}."""
@@ -186,8 +197,8 @@ def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
 
     def add(x, y, why):
         a, b = sorted((x, y))
-        regs = tuple(sorted((tg.registry(a), tg.registry(b))))
-        if regs[0] != regs[1] and regs not in skip:
+        regs = {tg.registry(a), tg.registry(b)}
+        if len(regs) == 2 and regs != set(ANCHORS):
             evidence[(a, b)].add(why if why != "cites" else f"{x} cites")
     shared = collections.defaultdict(set)
     for i, s in by_id.items():
@@ -195,13 +206,11 @@ def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
             for n in nums:
                 if f"{reg}:{n}" in by_id:
                     add(i, f"{reg}:{n}", "cites")
-        for n in eu_numbers(s):
-            shared[("same EU number", n)].add(i)
-        for k in code_keys(s):
-            shared[("same protocol code", k)].add(i)
-        for k in title_keys(s):
-            shared[("same title", k)].add(i)
-    for (why, key), ids in shared.items():
+        for k in link_keys(s):
+            if k[0] in KIND:
+                shared[k].add(i)
+    for key, ids in shared.items():
+        why = KIND[key[0]]
         if why != "same EU number" and len(ids) > SHARED_CODE_MAX:
             continue
         for x, y in itertools.combinations(sorted(ids), 2):
@@ -209,7 +218,7 @@ def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
                 continue
             if why == "same protocol code":
                 title, _, sponsor = likeness(fact(x), fact(y))
-                if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("NAME ")):
+                if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("p:NAME ")):
                     continue
             add(x, y, why)
     score = {}

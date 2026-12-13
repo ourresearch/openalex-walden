@@ -50,13 +50,13 @@ SPLIT_SHARE = 0.001
 SPLIT_DAMP_DAYS = 30          # a pair a split separated is not merged again by itself for this long,
 SPLIT_MAX = 2                 # and never once splits have separated it this many times (a merge_refused row says so)
 # The lead registration of a group (SCHEMA "Which registration leads"): ClinicalTrials.gov, then the registries whose
-# records describe the whole trial, then national notices (one country's status, dates and size); within each, the
-# earliest registration date, then the registration id. One ordering, for a new group's founder and for trial_members'
-# is_primary.
-NATIONAL = ("eclaire", "healthcanada", "humres", "renis", "repec", "tfda")
-LEAD_ORDER = ("CASE WHEN {t}registry = 'nct' THEN 0 WHEN {t}registry IN (" + ", ".join(f"'{r}'" for r in NATIONAL)
-              + ") THEN 2 ELSE 1 END, coalesce({t}registration_date, DATE'9999-12-31'), "
-              "{t}registration_id")
+# records describe the whole trial, then national registers: first a record that says it covers the whole trial (its
+# parser's `national` is false), then notices of one country's status, dates and size. Within each, the earliest
+# registration date, then the registration id. One ordering, for a new group's founder and for trial_members' is_primary.
+NATIONAL = ("eclaire", "healthcanada", "humres", "renis", "tfda")
+LEAD_CLASS = ("CASE WHEN registry = 'nct' THEN 0 WHEN registry NOT IN (" + ", ".join(f"'{r}'" for r in NATIONAL)
+              + ") THEN 1 WHEN get_json_object(study, '$.national') = 'false' THEN 2 ELSE 3 END")   # the candidates' `lead`
+LEAD_ORDER = "{t}lead, coalesce({t}registration_date, DATE'9999-12-31'), {t}registration_id"
 
 DDL = """
 CREATE TABLE IF NOT EXISTS {S}trial_entities (
@@ -160,7 +160,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
     spark.sql(f"DELETE FROM {S}trial_group_review WHERE run_id = '{run_id}'")  # a retry of this run writes its rows afresh
 
     # 0. pre-flight, before anything permanent: the candidates are well formed and unique
-    CAND = _mat(spark, S, "candidates", f"""SELECT registry, registration_number, registration_id, registration_date
+    CAND = _mat(spark, S, "candidates", f"""SELECT registry, registration_number, registration_id, registration_date, {LEAD_CLASS} lead
       FROM {S}registrations
       WHERE in_entity AND (source_removed_at IS NULL OR source_removed_at > current_timestamp() - INTERVAL {GRACE_DAYS} DAYS)""")
     _zero(spark, "CANDIDATE_KEYS_WELL_FORMED", f"""SELECT 1 FROM {CAND} WHERE registry IS NULL OR registration_number IS NULL
@@ -350,8 +350,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
           SELECT t.stable_id FROM {S}trial_keys t JOIN {PAIRED} g USING (registry, registration_number)) s
         ON s.stable_id = k.stable_id""").collect():
         trials.setdefault(r.stable_id, []).append(r.registration_id)
-    fresh = {r.registration_id: (r.rank, str(r.day), r.registration_id) for r in spark.sql(f"""SELECT registration_id,
-        {LEAD_ORDER.format(t='').split(', coalesce')[0]} rank, coalesce(registration_date, DATE'9999-12-31') day
+    fresh = {r.registration_id: r.place for r in spark.sql(f"""SELECT registration_id, row_number() OVER (ORDER BY {LEAD_ORDER.format(t='')}) place
       FROM {NEW} JOIN {PAIRED} g USING (registry, registration_number)""").collect()}
     held = [(r.a, r.b) for r in spark.sql(f"""SELECT concat(registry, ':', registration_number) a,
         concat(partner_registry, ':', partner_number) b FROM {HOLD}
