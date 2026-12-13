@@ -74,9 +74,33 @@ def email_in_json_sql(col):
     return f"instr({col}, '@') > 0 AND regexp_replace({col}, r'\\\\(u[0-9a-fA-F]{{4}}|.)', ' ') RLIKE r'{EMAIL_RE}'"
 
 
-def link_types(fields):
-    """The link types a work's clinical_trials[] may carry: the contract's works_side enum."""
-    return next(w["enum"] for w in fields["works_side"] if w["path"] == "works.clinical_trials[].link_type")
+def works_side_types(fields):
+    """{column: Spark type} of the works fields, as the contract's `works_side` names them: what `work_clinical_trials`
+    must hold, and what CreateWorksBase seeds. `clinical_trials` is
+    array<struct<id:string,registration_numbers:array<string>,reports_results:boolean>> since contract v3."""
+    scalar = {"string": "string", "boolean": "boolean", "integer": "int", "list<string>": "array<string>"}
+    out, leaves = {}, {}
+    for w in fields["works_side"]:
+        col, _, leaf = w["path"][len("works."):].partition("[].")
+        if leaf:
+            leaves.setdefault(col, []).append(f"{leaf}:{scalar[w['type']]}")
+        else:
+            out[col] = scalar.get(w["type"])
+    return {c: t or f"array<struct<{','.join(leaves[c])}>>" for c, t in out.items()}
+
+
+def work_links_check_sql(fields, table):
+    """SQL, one row over `work_clinical_trials`: its entries, those that report results, and two counts that must be 0:
+    works with an entry that leaves a field empty the contract says is never null (`reports_results` above all: every
+    pair is judged before it is served), and works that list a trial, or a number with no trial yet, more than once."""
+    never_null = [w["path"].split("[].")[1] for w in fields["works_side"] if "[]." in w["path"] and not w.get("nullable")]
+    empty = " OR ".join(f"x.{f} IS NULL" for f in never_null)
+    key = "coalesce(x.id, concat_ws('|', x.registration_numbers))"
+    return f"""SELECT coalesce(sum(size(clinical_trials)), 0) AS entries,
+        coalesce(sum(size(filter(clinical_trials, x -> x.reports_results))), 0) AS entries_reporting_results,
+        count_if(exists(clinical_trials, x -> x IS NULL OR {empty})) AS works_with_an_empty_field,
+        count_if(size(array_distinct(transform(clinical_trials, x -> {key}))) <> size(clinical_trials)) AS works_listing_a_trial_twice
+        FROM {table}"""
 
 
 def values_sql(path):
