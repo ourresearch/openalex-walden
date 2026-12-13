@@ -12,11 +12,10 @@ About $0.0003 a record; a record is read again when its own title changes, and t
 1. Every title and scientific title, and every English title written for a record, not yet in `vectors` is embedded (about $3 per million texts; a normal night has a
    few thousand new ones). The first 256 of the model's 1,024 numbers are kept, scaled to length 1, as 16-bit floats.
 2. Every title of `registries` is compared with every title of every other registry, and the `TOP` records of each other
-   registry nearest to it, scoring at least `MIN_SCORE` (ISRCTN: its `FLOOR`) and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
+   registry nearest to it, scoring at least `MIN_SCORE` (or its registry's `FLOOR`) and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
    A record's own titles, its brief English title and its official one each get such a list; the English ones search `ENGLISH` only.
-   `score` is the best of them, `own`, `brief` and `official` the three apart (null below `MIN_SCORE`): an English title scores higher
-   than a German one whatever the trial, so which of two partners is nearer is asked of each kind by itself (pair_any._twins).
-   The pairs of `also` (a, b, same) are written whatever their rank, with their own scores, or 0 without a vector for both, and where one was
+   `score` is the best of them.
+   The pairs of `also` (a, b, same) are written whatever their rank, with their own score, or 0 without a vector for both, and where one was
    called the same trial, so is every partner within `TWIN` of it: what could contradict a match never falls off the list.
    `found` is false for pairs the search alone would not have listed, so a test of the search can leave them out.
    shortcut: every run compares everything (about 90,000 titles with 1.3M), though few change; past a few times that,
@@ -29,7 +28,9 @@ DIMS = 256
 # them by the record's own title, and with the English titles: Swiss 83% and 96%, Argentine 96% and 98%, French 98% and 99%.
 TOP = 8
 MIN_SCORE = 0.75       # cosine; 0.70 and a gap of 0.10 would find 0.5% more for a third more screening
-FLOOR = {"isrctn": 0.85}   # below it, 1 of the 1,833 pairs the judge read was one trial (above it, 79 of 1,144)
+# A higher floor where a low score is never the same trial. ISRCTN: below it, 1 of the 1,833 pairs the judge read was one trial (above it, 79
+# of 1,144). ClinicalTrials.gov: of 9,522 partners a record prints itself, 7 score below it (105 below 0.85).
+FLOOR = {"isrctn": 0.85, "nct": 0.80}
 GAP = 0.06
 ENGLISH = ("nct", "isrctn")   # the registries whose titles are in English
 PROMPT = """Below is one registration from a national registry of clinical studies. The same study may also be registered on ClinicalTrials.gov, where records are in English. Write the two titles it would have there: "brief", as a registrant would word it for the public, and "official", with the design, the drug or procedure, the condition and the participants. Keep drug names, acronyms and protocol codes as they are. Use only what the record says.
@@ -165,11 +166,10 @@ def refresh(spark, sides, titles, vectors, neighbors, registries, also=None):
         return pd.Series([float(f(p) @ f(q)) for p, q in zip(x, y)], dtype="float32")
     spark.sql(f"SELECT a, b, same FROM {also or '(SELECT 1 a, 1 b, true same WHERE false)'}").createOrReplaceTempView("neighbor_read")
     # the same comparisons as the search makes: an English title against the titles of an English registry only
-    spark.sql("""SELECT p.a, p.b, CASE WHEN x.kind = 'own' THEN y.kind ELSE x.kind END kind, x.vec xv, y.vec yv FROM neighbor_read p
+    spark.sql("""SELECT p.a, p.b, x.vec xv, y.vec yv FROM neighbor_read p
         JOIN neighbor_vecs x ON x.id = p.a JOIN neighbor_vecs y ON y.id = p.b
         WHERE x.kind = 'own' AND (y.kind = 'own' OR x.english) OR y.kind = 'own' AND y.english"""
-              ).select("a", "b", "kind", dot("xv", "yv").alias("score")).createOrReplaceTempView("neighbor_also")
-    by_kind = ", ".join(f"max(score) FILTER (WHERE kind = '{k}' AND score >= {MIN_SCORE}) {k}" for k in ("own", "brief", "official"))
+              ).select("a", "b", dot("xv", "yv").alias("score")).createOrReplaceTempView("neighbor_also")
     spark.sql(f"""CREATE OR REPLACE TABLE {neighbors}
         COMMENT 'Nearest titles between clinical trial registries: candidates for the model review, never pairs by themselves (title_neighbors.py)' AS
         WITH best AS (SELECT registry, number, kind, o_registry, least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
@@ -178,8 +178,8 @@ def refresh(spark, sides, titles, vectors, neighbors, registries, also=None):
           ranked AS (SELECT b.*, row_number() OVER (PARTITION BY b.registry, b.number, b.kind, b.o_registry ORDER BY b.score DESC, b.a, b.b) n,
                        max(b.score) OVER w top, min(CASE WHEN p.same THEN b.score END) OVER w same
                      FROM best b LEFT JOIN neighbor_read p ON p.a = b.a AND p.b = b.b WINDOW w AS (PARTITION BY b.registry, b.number, b.kind, b.o_registry))
-        SELECT a, b, max(score) score, {by_kind}, max(found) found FROM (
-          SELECT a, b, kind, score, n <= {TOP} AND score >= top - {GAP} found, coalesce(score >= same - {TWIN}, false) kept FROM ranked
-          UNION ALL SELECT a, b, kind, score, false, true FROM neighbor_also
-          UNION ALL SELECT a, b, 'none', 0, false, true FROM neighbor_read) GROUP BY 1, 2 HAVING max(found) OR max(kept)""")
+        SELECT a, b, max(score) score, max(found) found FROM (
+          SELECT a, b, score, n <= {TOP} AND score >= top - {GAP} found, coalesce(score >= same - {TWIN}, false) kept FROM ranked
+          UNION ALL SELECT a, b, score, false, true FROM neighbor_also
+          UNION ALL SELECT a, b, 0, false, true FROM neighbor_read) GROUP BY 1, 2 HAVING max(found) OR max(kept)""")
     print(f"near titles: {spark.table(neighbors).count()} candidate pairs")

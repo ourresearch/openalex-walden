@@ -279,7 +279,7 @@ if MORE:
     READ = f"(SELECT a, b, max(verdict = 'same') same FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%' GROUP BY 1, 2)"
     title_neighbors.write_english(spark, RAW, ANY_SIDES, TITLES_EN, list(MORE), SCREEN_MODEL)
     title_neighbors.refresh(spark, ANY_SIDES, TITLES_EN, VECTORS, NEIGHBORS, list(MORE), also=READ)
-    near = [tuple(r) for r in spark.sql(f"SELECT a, b, score, own, brief, official FROM {NEIGHBORS}").collect()]
+    near = [tuple(r) for r in spark.sql(f"SELECT a, b, score FROM {NEIGHBORS}").collect()]
     KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
     known = {r.registration_id for r in spark.sql(f"SELECT registration_id FROM {KEYS} WHERE registry IN ({regs_sql})").collect()} \
         if spark.catalog.tableExists(KEYS) else set()
