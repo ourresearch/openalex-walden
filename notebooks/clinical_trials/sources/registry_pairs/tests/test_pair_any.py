@@ -185,7 +185,7 @@ def test_a_second_record_of_one_register_is_read_before_it_starts_a_trial():
 
 def test_a_nearly_identical_title_needs_more_than_the_small_models_no():
     no = ("different", "low", "small screen-v1")
-    for score, waits in ((0.94, False), (0.96, True)):
+    for score, waits in ((pa.SAME_WORDS - 0.01, False), (pa.SAME_WORDS + 0.01, True)):
         first = rows(GERMAN, ENGLISH, near=[(*PAIR, score)])
         got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: no}))
         assert bool(pa.to_review(got.values())) == (PAIR[0] in pa.held_out(got.values())) == waits

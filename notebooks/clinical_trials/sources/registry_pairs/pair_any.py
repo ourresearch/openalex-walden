@@ -393,7 +393,9 @@ def _unanchored(g):
     return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
 
 
-SAME_WORDS = 0.95   # titles this near go to the judge, whatever the small model says of them
+# Titles this near go to the judge, whatever the small model says of them. On records that would start a trial, its "no" to their nearest
+# title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 180 below (#3265).
+SAME_WORDS = 0.92
 
 
 def _screened_out(r):
