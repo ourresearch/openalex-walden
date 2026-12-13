@@ -74,7 +74,8 @@ def test_closed_lists_are_checked_in_gold():
     tops = set(tm.top_level_fields(FIELDS))
     sql = tm.values_outside_enums_sql(FIELDS, "gold", tops)
     closed = {e["path"]: e["enum"] for e in FIELDS["fields"] if e.get("enum")}
-    assert {"status.id", "last_known_status.id", "registrations[].status.id", "interventions[].type.id", "phases[]"} <= set(closed)
+    assert {"status.id", "last_known_status.id", "registrations[].status.id", "interventions[].type.id", "phases[]",
+            "investigators[].contributor_roles[].id"} <= set(closed)
     for path, vals in closed.items():
         assert f"struct('{path}' AS path" in sql and all(f"'{v}'" in sql for v in vals), path
     assert "'interventions[].type.id'" not in tm.values_outside_enums_sql(FIELDS, "gold", tops - {"interventions"})
