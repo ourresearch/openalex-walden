@@ -164,12 +164,10 @@ def _only_native_ids(df):
     """The records whose native_id is in NATIVE_IDS. oxjob #3361: rows stored before dc_sources existed have none, so a
     native_ids_table may carry a dc_sources column (the values, read from the raw files some other way) for them."""
     ids = spark.table(NATIVE_IDS)
-    df = df.join(F.broadcast(ids.select("native_id").distinct()), "native_id", "left_semi")
-    if "dc_sources" not in ids.columns:
-        return df
-    stated = ids.filter("dc_sources IS NOT NULL").groupBy("native_id").agg(F.first("dc_sources").alias("_dc_sources"))
-    return (df.join(stated, "native_id", "left")
-            .withColumn("dc_sources", F.coalesce("dc_sources", "_dc_sources")).drop("_dc_sources"))
+    supplied = F.col("dc_sources") if "dc_sources" in ids.columns else F.lit(None).cast("array<string>")
+    ids = ids.groupBy("native_id").agg(F.first(supplied, ignorenulls=True).alias("_supplied"))
+    return (df.join(F.broadcast(ids), "native_id")
+            .withColumn("dc_sources", F.coalesce("dc_sources", "_supplied")).drop("_supplied"))
 
 
 def _keep_supplied_lists(df):

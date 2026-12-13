@@ -74,13 +74,14 @@ def test_citation(ojs_citation, sources, expected):
 
 def test_the_stored_shape_keeps_the_last_value_and_the_list():
     fold = REPO[REPO.index("def fold_dc_wrapper"):REPO.index("MAX_TITLE_LENGTH = ")]
-    assert 'F.try_element_at(values[f.name], F.lit(-1))' in fold  # what a string read of a repeated element kept
-    assert '"dc_sources"' in fold and '"dc_titles"' in fold
+    assert 'F.try_element_at(values, F.lit(-1))' in fold  # what a string read of a repeated element kept
+    assert 'DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles"}' in REPO
     reparse = (INGEST / "RepoReparse.py").read_text()
     assert 'repo["_dc_record_struct"]' in reparse  # rebuilds stored rows with the stored shape, not the read one
 
 
 def test_pages_only_from_a_record_without_a_doi():
     text = REPO.split(END, 1)[1]
-    assert '.withColumn("_ojs_pages", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = \'doi\')")' in text
+    assert 'no_doi = ~F.coalesce(F.expr("exists(ids, id -> id.namespace = \'doi\')")' in text
+    assert '.withColumn("_ojs_pages", F.when(no_doi, F.col("_ojs")))' in text
     assert 'F.col("_ojs_pages").getItem(2)' in text and 'F.col("_ojs_pages").getItem(3)' in text

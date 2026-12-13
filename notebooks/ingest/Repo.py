@@ -266,7 +266,7 @@ _dc_record_struct = StructType([
 # are single strings in the stored shape, and Spark's XML reader keeps the LAST of a repeated element in a string field:
 # OJS sends its citation first and its ISSNs after it, so every OJS record kept an ISSN and lost "Journal; Vol. 4 No. 8
 # (2025); 80-83". Read as lists here; fold_dc_wrapper stores the last value in the old field and the whole list beside it.
-DC_REPEATED = ("dc:source", "dc:title")
+DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles"}  # element: the column that holds its list
 _dc_read_struct = StructType([
     StructField(f.name, ArrayType(StringType()), True) if f.name in DC_REPEATED else f for f in _dc_record_struct.fields])
 
@@ -302,18 +302,11 @@ def fold_dc_wrapper(df):
   every value, in order, in the top-level dc_sources / dc_titles; NULL when there is one value or none. The citation
   parse reads dc_sources. Nothing reads dc_titles yet (oxjob #1965: the first title is the record's own)."""
   dc = F.coalesce(*[F.col(f"`ns0:metadata`.`{name}`") for name in ("ns1:dc", *DC_WRAPPER_ALIASES)])
-  values = {name: dc.getField(name) for name in DC_REPEATED}
-  stored = F.struct(*[
-      (F.try_element_at(values[f.name], F.lit(-1)) if f.name in DC_REPEATED else dc.getField(f.name)).alias(f.name)
-      for f in _dc_record_struct.fields])
-  return (
-      df.withColumn("dc_sources", F.when(F.size(values["dc:source"]) > 1, values["dc:source"]))
-      .withColumn("dc_titles", F.when(F.size(values["dc:title"]) > 1, values["dc:title"]))
-      .withColumn(
-          "ns0:metadata",
-          F.when(F.col("`ns0:metadata`").isNotNull(), F.struct(F.when(dc.isNotNull(), stored).alias("ns1:dc"))),
-      )
-  )
+  for name, column in DC_REPEATED.items():
+    values = dc.getField(name)
+    df = df.withColumn(column, F.when(F.size(values) > 1, values))
+    dc = dc.withField(f"`{name}`", F.try_element_at(values, F.lit(-1)))
+  return df.withColumn("ns0:metadata", F.when(F.col("`ns0:metadata`").isNotNull(), F.struct(dc.alias("ns1:dc"))))
 
 # COMMAND ----------
 
@@ -502,7 +495,7 @@ def iris_citation(relations):
 #     feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
 #   * Where the values of one record disagree on a field, the record states nothing for it.
 # Beside the same records' own article pages (citation_* tags, 152K records of 1,500 endpoints, 12 Dec 2026) it agrees on
-# the volume 99.9%, the issue 99.5%, the first page 99.96% and the last page 99.8%.
+# the volume 99.9%, the issue 99.7%, the first page 99.96% and the last page 99.8%.
 OJS_VOLUME_WORDS = frozenset(
     "vol v volume volumen volum tom tome tomo t т том bd band cilt årg årgang jg jahrgang évf letn letnik god tập jild жилд "
     "τόμ svezak diel ročník roč ტომ ปีที่ مجلد المجلد دوره खंड 卷 巻 ##issue.vol##".split())
@@ -510,33 +503,33 @@ OJS_ISSUE_WORDS = frozenset(
     "no n nr nro nº n.º n° n.° № nos núm num número numero number nomeri issue iss бр br αρ τεύχος szám št č číslo số sayı sayi "
     "ฉบับที่ عدد العدد شماره 期 号 號 编号 zk ##issue.no##".split())  # '##issue.no##': a locale string OJS lacked
 # the number ends at a space, comma, colon, full stop or the end, and a bracket after it holds a year ('(2024)', '(Dez. 1993)')
-OJS_NUMBER = (r"([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
-              r"(?!\s*\((?![^)]*[0-9]{4}))")
-OJS_LABEL_RE = re.compile(r"\s*([^0-9:(]{1,20}?)[\s.:,]*" + OJS_NUMBER
-                          + r"(?:[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*" + OJS_NUMBER + r")?")
+OJS_LABEL_RE = re.compile(
+    r"[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
+    r"(?!\s*\((?![^)]*[0-9]{4}))")
 # after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]"), not the plain issue
 OJS_SPECIAL_RE = re.compile(
     r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b", re.I)
-OJS_VOLUME_RE = re.compile(r"0*([1-9][0-9]{0,3})")
+OJS_VOLUME_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,3})")
 OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2})?(?: ?\([0-9]+\))?")
 OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
-OJS_LONE_PAGE_RE = re.compile(r"0*([1-9][0-9]{0,5}|e[0-9]{3,8})")
+OJS_LONE_PAGE_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,5}|e[0-9]{3,8})")
 OJS_YEAR_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
 
 
 def _ojs_label(part):
     """(volume, issue) an OJS issue label states ('Vol. 4 No. 8 (2025): Title'), each None when it names none."""
     volume = issue = None
-    m = OJS_LABEL_RE.match(part)
-    for g in (1, 3):
-        if not (m and m[g]):
+    end = 0
+    for _ in range(2):  # 'Vol. 4', then 'No. 8'
+        m = OJS_LABEL_RE.match(part, end)
+        if not m:
             break
-        word, number = m[g].lower().strip(" .,:"), m[g + 1]
+        word, number, end = m[1].lower(), m[2], m.end()
         if word in OJS_VOLUME_WORDS and volume is None:
             v = OJS_VOLUME_RE.fullmatch(number)
-            volume = v[1] if v and not re.fullmatch(r"(?:19|20)[0-9]{2}", v[1]) else None
+            volume = v[1] if v else None
         elif (word in OJS_ISSUE_WORDS and issue is None and OJS_ISSUE_RE.fullmatch(number)
-              and not OJS_SPECIAL_RE.match(part, m.end(g + 1))):
+              and not OJS_SPECIAL_RE.match(part, end)):
             issue = re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-")
     return volume, issue
 
@@ -549,7 +542,13 @@ def _ojs_pages(part, labelled):
         years = 1900 <= a and b <= 2099 and (not labelled or b - a < 2)
         return (m[1], m[2]) if a <= b <= a + 500 and not years else None
     m = OJS_LONE_PAGE_RE.fullmatch(part)
-    return (m[1], None) if m and not re.fullmatch(r"(?:19|20)[0-9]{2}", m[1]) else None
+    return (m[1], None) if m else None
+
+
+def _only(values):
+    """The one value stated; None when there is none or they disagree."""
+    values = values - {None}
+    return next(iter(values)) if len(values) == 1 else None
 
 
 def ojs_citation(sources):
@@ -561,9 +560,9 @@ def ojs_citation(sources):
         volume, issue = next((v for v in map(_ojs_label, parts[1:]) if any(v)), (None, None))
         volumes.add(volume)
         issues.add(issue)
-        if volume or issue or any(map(OJS_YEAR_RE.search, parts[1:-1])):
-            pages.add(_ojs_pages(parts[-1], bool(volume or issue)) if len(parts) > 2 else None)
-    volume, issue, page = (next(iter(s)) if len(s) == 1 else None for s in (x - {None} for x in (volumes, issues, pages)))
+        if len(parts) > 2 and (volume or issue or any(map(OJS_YEAR_RE.search, parts[1:-1]))):
+            pages.add(_ojs_pages(parts[-1], bool(volume or issue)))
+    volume, issue, page = _only(volumes), _only(issues), _only(pages)
     if not (volume or issue or page):
         return None
     return [volume, issue, *(page or (None, None))]
@@ -634,6 +633,7 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   TEI stream lets every copy through so the latest harvest (and a re-emitted CDF row, via _commit_version) wins
   in repo_works' _sequence instead. pdf_urls (oxjob #2429): a column of URLs the record itself says are PDFs; those
   urls are typed pdf whatever their text says."""
+  no_doi = ~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False))
   # every dc:source value: only streams read from the raw files since oxjob #3361 carry dc_sources
   _sources = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"))
   if "dc_sources" in df.columns:
@@ -842,15 +842,14 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         F.exists(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"), F.array().cast("array<string>")),
                  lambda x: F.coalesce(x.rlike(IRIS_RELATION_GATE), F.lit(False))),
         F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"))))
-    .withColumn("_iris_biblio", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False)),
-                                       F.col("_iris")))
+    .withColumn("_iris_biblio", F.when(no_doi, F.col("_iris")))
     # oxjob #3361: the citation an OJS record states in dc:source, [volume, issue, first_page, last_page] (ojs citation block
     # above), from every dc:source value the record has (dc_sources; the one stored string where it has only one). Below
     # the IRIS values. Pages only from a record with no DOI, as for IRIS; volume and issue from any record: a DOI's own
     # record outranks a repository record in CreateWorksBase, so they fill only what it leaves empty.
     # Revert: drop _ojs and _ojs_pages and the four coalesces; the raw values stay in repo_items.dc_sources.
     .withColumn("_ojs", ojs_citation_udf(F.when(F.exists(_sources, lambda x: x.contains(";")), _sources)))
-    .withColumn("_ojs_pages", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False)), F.col("_ojs")))
+    .withColumn("_ojs_pages", F.when(no_doi, F.col("_ojs")))
     .withColumn("issue", F.coalesce(F.col("_iris_biblio").getItem(2), F.col("_ojs").getItem(1)) if issue is None else issue)
     .withColumn("volume", F.coalesce(F.col("_iris_biblio").getItem(1), F.col("_ojs").getItem(0)) if volume is None else volume)
     .withColumn("first_page", F.coalesce(F.col("_iris_biblio").getItem(3), F.col("_ojs_pages").getItem(2))
