@@ -36,16 +36,75 @@ def test_every_golden_study_renders_exactly():
 
 
 def test_officials_slot_points_at_the_rendered_investigators():
-    added = 0
+    added, merged = 0, []
     for nct, raw, want in golden_pairs():
         _, _, sl = cp.parse(json.dumps(raw))
         kept = [o for o in sl["officials"] if o["record_index"] is not None]
-        assert [o["record_index"] for o in kept] == list(range(len(want["investigators"]))), nct
-        for o in kept:
-            assert want["investigators"][o["record_index"]]["raw_author_name"] == o["raw_author_name"], nct
+        assert [o["record_index"] for o in kept] == list(range(len(kept))), nct
         n_off = len(((raw["protocolSection"].get("contactsLocationsModule") or {}).get("overallOfficials")) or [])
         added += any(o["position"] == n_off for o in sl["officials"])
-    assert added == 12   # the responsible-party investigators v2.1 adds (CHANGELOG 16:45 CT)
+        if len(kept) > len(want["investigators"]):  # the responsible party is an official already listed (v2.3)
+            rp = kept.pop()
+            assert rp["position"] == n_off and any(
+                ref.same_person(rp["raw_author_name"], i["raw_author_name"]) for i in want["investigators"]), nct
+            merged.append(nct)
+        assert len(kept) == len(want["investigators"]), nct
+        for o in kept:
+            assert want["investigators"][o["record_index"]]["raw_author_name"] == o["raw_author_name"], nct
+    assert added == 12   # the responsible-party investigators silver adds after the officials (v2.1)
+    assert merged == ["NCT02556060", "NCT03973125"]
+
+
+def test_one_person_is_one_investigator():
+    """Pairs printed on one trial, the responsible party first, as the renderer asks (contract v2.3); the second list
+    is different people on one trial."""
+    for a, b in [("Zeliha Tülek", "Zeliha Tulek, PhD, Prof."), ("ShenFeng", "Feng Shen, MD"), ("Ji Xunming,MD,PhD", "Xunming Ji"),
+                 ("Prof. Dr. Hartmut Doehner", "Hartmut Döhner, MD"), ("Sandra Lorena Girón Vargas", "Sandra L Giron, Msc"),
+                 ("Cuesta-Vargas Antonio", "Antonio I Cuesta Vargas, PhD"), ("Antonio Guasch, M.D.", "Paolo Raggi and Antonio Guasch, MDs")]:
+        assert ref.same_person(a, b), (a, b)
+    for a, b in [("Aliaa Gamaleldin Aboulela", "Gamaleldin A. Elsawaf, PhD"), ("James C. Jackson", "Leslie J Crofford, MD"),
+                 ("Glenn Green", "Colleen G Le Prell, PhD"), ("Wei Zhang", "Wei Li, MD"), ("Ahmed Abdelshafy", "Amal A Yousif, MD")]:
+        assert not ref.same_person(a, b) and not ref.same_person(b, a), (a, b)
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT02556060.json")))
+    rp = raw["protocolSection"]["sponsorCollaboratorsModule"]["responsibleParty"]
+    off = raw["protocolSection"]["contactsLocationsModule"]["overallOfficials"][0]
+    rp["investigatorFullName"], off["role"] = "Someone Else", "STUDY_CHAIR"
+    key = lambda n, aff: ref.match_key("nct:NCT02556060", "investigator", n, aff)  # noqa: E731
+    who = {"author": {"id": "https://openalex.org/A1", "display_name": "S. Lin"}}
+    assert len(ref.render(copy.deepcopy(raw), {})["investigators"]) == 2
+    (one,) = ref.render(copy.deepcopy(raw), {"investigators": {   # two names, one matched author: one entry, both roles
+        key(off["name"], off.get("affiliation")): who, key("Someone Else", rp.get("investigatorAffiliation")): who}})["investigators"]
+    assert one["raw_author_name"] == off["name"]
+    assert [r["id"].rsplit("/")[-1] for r in one["contributor_roles"]] == ["study-chair", "principal-investigator"]
+
+
+def test_merged_investigator_keeps_both_entries():
+    """Contract v2.5: one person listed twice is one entry with both affiliations and institutions; two officials are
+    one person only by the same letters or the same matched author; an email address is nobody."""
+    for a, b in [("Suniti Solomon, MD", "Sunil S Solomon, PhD"), ("Bo Christensen, MD, PhD", "Morten B Christensen, MD, PhD"),
+                 ("Li Wang", "Lei Wang"), ("Michael R Rickels, MD, MA", "Michael Ridell, PhD")]:
+        assert not ref.same_name(a, b) and not ref.same_name(b, a), (a, b)
+    for a, b in [("Khalid Siddiqui, MBBS-FCPS", "Khalid Siddiqui"), ("Nimer Assy, MD", "ASSY NIMER, MD"), ("ShenFeng", "Feng Shen, MD")]:
+        assert ref.same_name(a, b) and ref.same_name(b, a), (a, b)
+    assert not ref.is_person_official("[email removed]") and not ref.is_person_official("someone@example.org")
+    assert ref.is_person_official("Jane Doe [email removed]")
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT02556060.json")))
+    raw["protocolSection"]["sponsorCollaboratorsModule"]["responsibleParty"] = {"type": "SPONSOR"}
+    off = raw["protocolSection"]["contactsLocationsModule"]["overallOfficials"]
+    off[:] = [{"name": "Nimer Assy, MD", "affiliation": "Ziv Medical Center", "role": "STUDY_CHAIR"},
+              {"name": "ASSY NIMER, MD", "affiliation": "ziv medical center.", "role": "STUDY_CHAIR"},
+              {"name": "Nimer Assy", "affiliation": "Bar-Ilan University", "role": "PRINCIPAL_INVESTIGATOR"},
+              {"name": "[email removed]", "affiliation": "Ziv Medical Center", "role": "STUDY_CHAIR"}]
+    inst = lambda n, cc: {"id": f"https://openalex.org/I{n}", "display_name": str(n), "ror": None, "country_code": cc,  # noqa: E731
+                          "type": "education", "lineage": [f"https://openalex.org/I{n}"]}
+    key = lambda o: ref.match_key("nct:NCT02556060", "investigator", o["name"], o["affiliation"])  # noqa: E731
+    (one,) = ref.render(copy.deepcopy(raw), {"investigators": {
+        key(off[0]): {"institutions": [inst(2, "IL")]}, key(off[2]): {"institutions": [inst(1, "US")]}}})["investigators"]
+    assert one["raw_affiliation_strings"] == ["Ziv Medical Center", "Bar-Ilan University"]
+    assert [a["institution_ids"] for a in one["affiliations"]] == [["https://openalex.org/I2"], ["https://openalex.org/I1"]]
+    assert [i["id"] for i in one["institutions"]] == ["https://openalex.org/I1", "https://openalex.org/I2"]
+    assert one["countries"] == ["IL", "US"]
+    assert [r["id"].rsplit("/")[-1] for r in one["contributor_roles"]] == ["study-chair", "principal-investigator"]
 
 
 def test_excluded_studies_render_to_none():

@@ -3,7 +3,8 @@
 # (SQL warehouse) from ES sync (compute), these small entities (10-100 rows) combine both
 # steps in a single notebook for simplicity.
 #
-# The "indexes" vocabulary (crossref, pubmed, datacite, doaj, arxiv) is fixed and tiny, so
+# The "indexes" vocabulary (crossref, pubmed, datacite, doaj, arxiv, and the DOI agencies medra, kisti, op and
+# airiti, whose works carry them in indexed_in since #2955-#2958; added here by #3353) is fixed and tiny, so
 # display_name/description/created_date are inlined below rather than kept in a base table.
 # Descriptions live in the ES docs (unlike source-types, which injects them API-side).
 
@@ -49,7 +50,11 @@ print("Hash snapshot complete")
 # MAGIC         ('pubmed',   'PubMed',   'PubMed, the National Library of Medicine''s index of biomedical and life sciences literature'),
 # MAGIC         ('datacite', 'DataCite', 'DataCite, a DOI registration agency focused on research data and other non-traditional scholarly outputs'),
 # MAGIC         ('doaj',     'DOAJ',     'The article index of DOAJ, the Directory of Open Access Journals: works DOAJ holds an article record of. Whether a journal is on the DOAJ journal list is a different attribute, is_in_doaj on the source'),
-# MAGIC         ('arxiv',    'arXiv',    'arXiv, the open-access preprint repository for physics, mathematics, computer science, and related fields')
+# MAGIC         ('arxiv',    'arXiv',    'arXiv, the open-access preprint repository for physics, mathematics, computer science, and related fields'),
+# MAGIC         ('medra',    'mEDRA',    'mEDRA, the multilingual European DOI Registration Agency, which registers DOIs for publishers mostly in Europe'),
+# MAGIC         ('kisti',    'KISTI',    'KISTI, the Korea Institute of Science and Technology Information, the DOI registration agency for Korean scholarly works'),
+# MAGIC         ('op',       'Publications Office of the EU', 'The Publications Office of the European Union, the DOI registration agency for publications of the EU institutions'),
+# MAGIC         ('airiti',   'Airiti',   'Airiti, a DOI registration agency for scholarly works from Taiwan and other Chinese-language publishers')
 # MAGIC     AS t(id, display_name, description)
 # MAGIC ),
 # MAGIC index_counts AS (

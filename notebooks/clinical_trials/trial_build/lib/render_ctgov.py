@@ -158,8 +158,10 @@ def is_person_official(name, sponsor_names=()):
     [Redacted], not an organization sponsor's name. Only the part before the first comma is tested (what follows is
     degrees, roles or an employer), except that "Surname, Given names" is read whole. The tested part must have
     no digits, @ or &, no word from NOT_A_PERSON, and two words or a surname with an initial. Measured by #3257
-    over all 541,038 ClinicalTrials.gov official rows (10 Dec 2026)."""
-    if not name or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
+    over all 541,038 ClinicalTrials.gov official rows (10 Dec 2026). An email address, or the "[email removed]" that
+    walden's fetch leaves in its place, is cut first: alone it names nobody (41 trials served a null name until v2.5)."""
+    name = EMAIL.sub(" ", (name or "").replace("[email removed]", " "))
+    if not name.strip() or REDACTED.match(name.strip()) or name.lower() in sponsor_names:
         return False
     bare = person_name(name)
     bare = re.sub(r"\s+", " ", TITLES.sub(" ", bare)).strip(" ,.;/-")  # titles anywhere: "Yuquan Zhang Professor"
@@ -195,6 +197,90 @@ def name_key(raw):
     """A loose key for one person across a registry's lists: first initial + surname, credentials dropped."""
     words = re.findall(r"[^\W\d_]+", unicodedata.normalize("NFKC", (raw or "").split(",")[0]).casefold())
     return (words[0][0], words[-1]) if len(words) >= 2 else tuple(words)
+
+
+
+NOT_DECOMPOSED = str.maketrans({"ı": "i", "ø": "o", "ł": "l", "đ": "d", "ß": "ss", "æ": "ae", "œ": "oe"})
+WRITTEN_OUT = str.maketrans({"ö": "oe", "ü": "ue", "ä": "ae"})
+
+
+def name_readings(raw):
+    """The word lists a printed name can be read as, with titles, degrees, case and accents folded: the part before
+    the first comma, or the whole name when what follows isn't a degree ("Chen, Yueh Chung"); a hyphen as a space or
+    as nothing; umlauts as plain letters or written out ("Döhner", "Doehner")."""
+    head, *tail = DEGREES.sub("", TITLES.sub(" ", raw or "")).split(",")
+    texts = [head]
+    if any(t.strip() and not _is_credential(t) for t in tail):
+        texts.append(" ".join([head] + [t for t in tail if t.strip() and not _is_credential(t)]))
+    out = []
+    for text in texts:
+        text = re.sub(r"(?<=\w)['’`´](?=\w)", "", unicodedata.normalize("NFC", DEGREES.sub("", text.strip())).casefold())
+        for t in (re.sub(r"(?<=\w)[-_](?=\w)", sep, text) for sep in (" ", "")):
+            for v in (t, t.translate(WRITTEN_OUT)):
+                v = unicodedata.normalize("NFKD", v.translate(NOT_DECOMPOSED))
+                words = re.findall(r"[^\W\d_]+", "".join(c for c in v if not unicodedata.combining(c)))
+                if words and words not in out:
+                    out.append(words)
+    return out
+
+
+def _named_in(a, b):
+    """Every word of `a` (two or more) is in `b`, each word used once; an initial stands for its word, and at least
+    one word agrees in full."""
+    left, rest = list(b), []
+    for w in a:
+        if len(w) > 1 and w in left:
+            left.remove(w)
+        else:
+            rest.append(w)
+    if len(a) < 2 or len(rest) == len(a):
+        return False
+    for w in rest:
+        hit = next((x for x in left if x == w or (1 in (len(w), len(x)) and w[0] == x[0])), None)
+        if hit is None:
+            return False
+        left.remove(hit)
+    return True
+
+
+def same_name(p, q):
+    """Two printed names with the same letters, titles aside, in either name order ("ShenFeng", "Feng Shen, MD")."""
+    turns = lambda w: {"".join(w), "".join(w[1:] + w[:1]), "".join(w[-1:] + w[:-1])}  # noqa: E731
+    return any("".join(a) in turns(b) or "".join(b) in turns(a) for a in name_readings(p) for b in name_readings(q))
+
+
+def same_person(p, q):
+    """same_name, or the same first initial and surname (name_key), or every word of one name in the other ("Sandra L
+    Giron", "Sandra Lorena Girón Vargas"). Only for a trial's responsible party against its officials, who are usually
+    one person. Two officials who share an initial and a surname ("Li Wang", "Lei Wang"; "Suniti Solomon", "Sunil S
+    Solomon") may be two people, so officials are compared with each other by same_name. Never across trials."""
+    return name_key(p) == name_key(q) or same_name(p, q) or any(
+        _named_in(a, b) or _named_in(b, a) for a in name_readings(p) for b in name_readings(q))
+
+
+def add_investigator(people, new, same):
+    """One person is one entry (contract v2.3, v2.4): when `new` is someone already listed (`same` says so for the
+    printed names, or both matched one author), the first entry stands and gains the other's roles, affiliations and
+    institutions; otherwise `new` is added."""
+    aid = new["author"].get("id")
+    old = next((i for i in people if (aid and i["author"].get("id") == aid)
+                or same(new["raw_author_name"], i["raw_author_name"])), None)
+    if old is None:
+        people.append(new)
+        return
+    if aid and not old["author"].get("id"):
+        old["author"] = new["author"]
+    old["contributor_roles"] = old["contributor_roles"] + [r for r in new["contributor_roles"]
+                                                           if r not in old["contributor_roles"]]
+    had = {a.casefold().strip(" .,") for a in old["raw_affiliation_strings"]}
+    for a in new["affiliations"]:  # an affiliation printed twice is listed once
+        if a["raw_affiliation_string"].casefold().strip(" .,") not in had:
+            old["raw_affiliation_strings"] = old["raw_affiliation_strings"] + [a["raw_affiliation_string"]]
+            old["affiliations"] = old["affiliations"] + [a]
+    ids = {i.get("id") for i in old["institutions"]}
+    old["institutions"] = sorted(old["institutions"] + [i for i in new["institutions"] if i.get("id") not in ids],
+                                 key=lambda i: i.get("id") or "")  # the contract's order: by id
+    old["countries"] = sorted({i["country_code"] for i in old["institutions"] if i.get("country_code")})
 
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
@@ -432,17 +518,17 @@ def render(d, m):
         name = o.get("name", "")
         if not is_person_official(name, sponsor_names):
             continue  # an organization or a role named as an official: no person to credit
-        investigators.append(investigator(name, ROLE.get(o.get("role")), o.get("affiliation"),
-                                          matched("investigators", "investigator", name, o.get("affiliation") or "") or {}))
+        add_investigator(investigators, investigator(
+            name, ROLE.get(o.get("role")), o.get("affiliation"),
+            matched("investigators", "investigator", name, o.get("affiliation") or "") or {}), same_name)
 
     rp = spon.get("responsibleParty") or {}
     rp_name = rp.get("investigatorFullName") or ""
-    if (rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name)
-            and name_key(rp_name) not in {name_key(i["raw_author_name"]) for i in investigators}):
-        # the registry's named responsible investigator, when no overall official already names them (v2.1, Astra #12)
-        investigators.append(investigator(rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
-                                          matched("investigators", "investigator", rp_name,
-                                                  rp.get("investigatorAffiliation") or "") or {}))
+    if rp.get("type") in ("PRINCIPAL_INVESTIGATOR", "SPONSOR_INVESTIGATOR") and is_person_official(rp_name):
+        # the registry's named responsible investigator (v2.1, Astra #12)
+        add_investigator(investigators, investigator(
+            rp_name, "principal-investigator", rp.get("investigatorAffiliation"),
+            matched("investigators", "investigator", rp_name, rp.get("investigatorAffiliation") or "") or {}), same_person)
 
     sites = []
     for loc in cl.get("locations", []):

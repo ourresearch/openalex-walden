@@ -28,8 +28,12 @@ _created = set()
 
 
 def _rows(kind, role, name, email_field, facility=None, city=None, country=None):
-    """One row per address in a contact's email field (some hold two); the name stripped, else as printed."""
-    name = (name or "").strip() or None
+    """One row per address in a contact's email field (some hold two); the name stripped, else as printed. An address
+    typed into the name is cut: the delete list is checked against `email` only."""
+    name = (name or "").strip()
+    if EMAIL.search(name):
+        name = EMAIL.sub("", name).strip(" ,;:-<>()")
+    name = name or None
     return [dict(kind=kind, role=role, person_name=name, facility=facility, city=city, country=country, email=e.lower())
             for e in EMAIL.findall(email_field or "")]
 

@@ -316,13 +316,35 @@ WHEN NOT MATCHED THEN INSERT (found_in, done_through, run_started) VALUES (s.fou
 FULLTEXT_SKIP_TYPES = ("peer-review", "erratum", "retraction", "paratext", "supplementary-materials",
                        "conference-abstract")
 
+# A whole supplement, issue or book stored as the full text of each of its papers makes every one of them name every
+# number in it (539 Critical Care 17 S2 abstracts each "named" NCT00672334, printed in one of them). The candidates
+# show it without rereading the text: the same token at the same offset of a text of the same length, with the same
+# characters on both sides. Held by this many works with different titles, the text belongs to none of them in
+# particular, and their full-text mentions are not staged. Types in FULLTEXT_SKIP_TYPES don't count as holders (a
+# paper's own supporting files and reviews carry its text), and two holders are left alone: usually one is right.
+SHARED_TEXT_WORKS = 3
+
+
+def shared_text_works_sql(schema=SCHEMA):
+    """work_id of every work whose full text is held by SHARED_TEXT_WORKS or more works with different titles."""
+    same = "token, char_offset, text_length, left_ctx, right_ctx"
+    title = r"left(regexp_replace(lower(title), '[^\\p{L}0-9]', ''), 60)"
+    return f"""WITH c AS (
+    SELECT DISTINCT k.work_id, w.t, {same} FROM {schema}.registry_number_candidates k
+    JOIN (SELECT id, {title} t FROM openalex.works.openalex_works
+      WHERE title IS NOT NULL AND type NOT IN {_in(FULLTEXT_SKIP_TYPES)}) w ON w.id = k.work_id
+    WHERE k.found_in = 'fulltext')
+  SELECT DISTINCT work_id FROM c JOIN (
+    SELECT {same} FROM c GROUP BY ALL HAVING count(DISTINCT t) >= {SHARED_TEXT_WORKS}) g USING ({same})"""
+
 
 def stage_text(found_in, schema=SCHEMA):
     """Classify a text source's candidates into its partition of the sources table."""
     skip = ""
     if found_in == "fulltext":
         skip = (f"\n      AND work_id NOT IN (SELECT id FROM openalex.works.openalex_works "
-                f"WHERE type IN {_in(FULLTEXT_SKIP_TYPES)} AND id IS NOT NULL)")
+                f"WHERE type IN {_in(FULLTEXT_SKIP_TYPES)} AND id IS NOT NULL)"
+                f"\n      AND work_id NOT IN ({shared_text_works_sql(schema)})")
     body = f"""  WITH tok AS (
     SELECT work_id, token, '{found_in}' kind, CAST(NULL AS STRING) hint, left_ctx, right_ctx,
       char_offset / greatest(text_length, 1) rel_pos

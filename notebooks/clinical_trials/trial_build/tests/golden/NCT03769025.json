@@ -118,6 +118,10 @@
         {
           "id": "https://openalex.org/contributor-roles/study-director",
           "display_name": "Study director"
+        },
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
         }
       ],
       "raw_author_name": "Kyle Kampman, MD",

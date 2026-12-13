@@ -84,11 +84,15 @@ def test_rights_not_cleared_never_leave_bronze():
     sys.path.insert(0, os.path.join(HERE, "..", "..", "ingest", "lib"))
     import load_rules as lr
     sources = lr.read_sources(os.path.join(HERE, "..", "..", "ingest", "sources.csv"))
-    served = [dict(s, served=True) if s["registry"] == "isrctn" else s for s in sources]  # as on launch night
-    keep = silver.keep_clause(served)
-    assert "(registry = 'isrctn' AND (rights = 'cc0'))" in keep
-    assert "isrctn-permission" not in keep and "isrctn' AND (rights IS NULL" not in keep
-    assert silver.keep_clause(sources).count("isrctn") == 0  # today: ISRCTN isn't served at all
+    # today: ISRCTN is served, both rights values cleared (#3243, 11 Dec 2026); a row with no rights value never passes
+    keep = silver.keep_clause(sources)
+    assert "(registry = 'isrctn' AND (rights = 'cc0' OR rights = 'isrctn-permission'))" in keep
+    assert "isrctn' AND (rights IS NULL" not in keep
+    # a rights value taken off the row, and a registry not served, both stay in bronze
+    cc0 = silver.keep_clause([dict(s, rights_cleared=["cc0"]) if s["registry"] == "isrctn" else s for s in sources])
+    assert "(registry = 'isrctn' AND (rights = 'cc0'))" in cc0 and "isrctn-permission" not in cc0
+    off = silver.keep_clause([dict(s, served=False) if s["registry"] == "isrctn" else s for s in sources])
+    assert "isrctn" not in off and "nct" in off
 
 
 def test_a_partner_beside_a_served_member_still_adds_only_its_number():

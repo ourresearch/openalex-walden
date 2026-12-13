@@ -44,10 +44,12 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Checker self-test
         run: python3 scripts/check_notebook_sql_dollar.py --self-test
-      - name: No dollar sign a job run would blank
+      - name: No dollar sign a job run would blank, no semicolon inside a $$ function body (oxjobs #1932, #1642)
         run: python3 scripts/check_notebook_sql_dollar.py notebooks
       - name: Awards notebook is what sources.csv and sources/*.sql render
         run: python3 scripts/gen_awards_sql.py --check
+      - name: Clinical trial investigators run MatchAuthors' own decision statement (oxjob #3260; after a MatchAuthors change, re-run the script)
+        run: python3 notebooks/clinical_trials/matching/gen_works_cascade.py --check
       - name: openalex_works is written only by Publish_Works, after Guardrails accepts the candidate (oxjob #2004, #2052)
         run: |
           python3 scripts/check_works_enriched_publish.py --self-test

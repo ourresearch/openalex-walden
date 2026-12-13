@@ -10,7 +10,7 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT01114269](NCT01114269.json) | Observational cohort, two NIH grants, no phase (PRE-DETERMINE) | Active, not recruiting | none | 90 | 1 |
 | [NCT03769025](NCT03769025.json) | Two phases (phase 1 and 2) | Completed | 1, 2 | 1 | 2 |
 | [NCT02686697](NCT02686697.json) | Two phases (phase 2 and 3) | Completed | 2, 3 | 1 | 1 |
-| [NCT03973125](NCT03973125.json) | Early phase 1 | null (last known: Recruiting; raw UNKNOWN) | 0 | 1 | 2 |
+| [NCT03973125](NCT03973125.json) | Early phase 1 | null (last known: Recruiting; raw UNKNOWN) | 0 | 1 | 1 |
 | [NCT03151525](NCT03151525.json) | Phase 4 | null (last known: Recruiting; raw UNKNOWN) | 4 | 1 | 0 |
 | [NCT05066425](NCT05066425.json) | Status UNKNOWN (last known recruiting) | null (last known: Recruiting; raw UNKNOWN) | none | 1 | 0 |
 | [NCT05542225](NCT05542225.json) | Status UNKNOWN (last known active, not recruiting) | null (last known: Active, not recruiting; raw UNKNOWN) | none | 1 | 0 |
@@ -30,7 +30,7 @@ Built by `work/build_contract.py` (oxjob #3244) from the ClinicalTrials.gov API 
 | [NCT04178525](NCT04178525.json) | Lead sponsor class INDUSTRY, many collaborators | Terminated | none | 5 | 1 |
 | [NCT00341991](NCT00341991.json) | Lead sponsor class NIH | Completed | none | 1 | 1 |
 | [NCT07099625](NCT07099625.json) | Lead sponsor class FED | Not yet recruiting | none | 2 | 1 |
-| [NCT02556060](NCT02556060.json) | Lead sponsor class OTHER_GOV | Completed | 2, 3 | 1 | 2 |
+| [NCT02556060](NCT02556060.json) | Lead sponsor class OTHER_GOV | Completed | 2, 3 | 1 | 1 |
 | [NCT00047125](NCT00047125.json) | Lead sponsor class NETWORK | Completed | 3 | 262 | 5 |
 | [NCT00361036](NCT00361036.json) | Lead sponsor class INDIV (a person) | Completed | 1 | 2 | 1 |
 | [NCT01007071](NCT01007071.json) | Sub-investigator official | Completed | 3 | 1 | 2 |
