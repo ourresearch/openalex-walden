@@ -78,12 +78,15 @@ want = tm.works_side_types(fields)
 have = {f.name: f.dataType.simpleString() for f in spark.sql(f"SELECT * FROM {links_at}").schema if f.name != "work_id"}
 require(have == want, f"LINKS_NOT_THE_CONTRACTS_SHAPE: {have}, contract {want}")
 entries = one(tm.work_links_check_sql(fields, links_at)).asDict()
-require(not entries["works_with_an_empty_field"] and not entries["works_listing_a_trial_twice"], f"LINKS_BAD_ENTRIES: {entries}")
+require(not entries["works_with_a_bad_entry"] and not entries["works_listing_a_trial_twice"], f"LINKS_BAD_ENTRIES: {entries}")
 prev = one(f"SELECT counts FROM {RELEASE} ORDER BY created_at DESC LIMIT 1") if spark.catalog.tableExists(RELEASE) else None
 prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and prev.counts else None
 # Links build empty until #3259 serves a pathway (links/config.json "served"); empty is fine then, and the drop fuse
 # below refuses a table that empties after it had links.
 require(prev_links is None or n_links >= 0.5 * prev_links, f"LINKS_DROP_FUSE: {n_links} rows, last release {prev_links}")
+prev_yes = json.loads(prev.counts).get("link_entries_reporting_results") if prev is not None and prev.counts else None
+require(not prev_yes or entries["entries_reporting_results"] >= 0.5 * prev_yes,        # a "no" on every entry has the right shape
+        f"RESULTS_DROP_FUSE: {entries['entries_reporting_results']} entries report results, last release {prev_yes}")
 # The works the End 2 End re-stamps for trials are those whose links change; a bug that links millions of works would
 # re-stamp them all. Once the works carry clinical_trials (Launch B's first End 2 End; before it nothing reads the
 # links, and Launch B's own step counts the re-stamps against #3259's count that day), the number of works with a link

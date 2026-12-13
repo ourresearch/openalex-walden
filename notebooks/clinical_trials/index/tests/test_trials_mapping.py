@@ -81,7 +81,8 @@ def test_works_list_each_trial_once_with_a_yes_or_no():
         "id": tm.KEYWORD_LOWER, "registration_numbers": tm.KEYWORD_LOWER, "reports_results": {"type": "boolean"}}}
     assert props["cited_by_clinical_trial_count"] == {"type": "long"}
     sql = tm.work_links_check_sql(WORKS_SIDE, "t")
-    assert "x.registration_numbers IS NULL OR x.reports_results IS NULL" in sql and "x.id IS NULL" not in sql
+    assert "work_id IS NULL OR clinical_trials IS NULL OR cited_by_clinical_trial_count IS NULL" in sql
+    assert "x IS NULL OR x.registration_numbers IS NULL OR x.reports_results IS NULL OR" in sql       # `id` may be null
     assert set(tm.works_side_types(FIELDS)) == set(tm.works_side_mapping(FIELDS)["properties"])      # the vendored contract's too
 
 

@@ -90,16 +90,21 @@ def works_side_types(fields):
 
 
 def work_links_check_sql(fields, table):
-    """SQL, one row over `work_clinical_trials`: its entries, those that report results, and two counts that must be 0:
-    works with an entry that leaves a field empty the contract says is never null (`reports_results` above all: every
-    pair is judged before it is served), and works that list a trial, or a number with no trial yet, more than once."""
-    never_null = [w["path"].split("[].")[1] for w in fields["works_side"] if "[]." in w["path"] and not w.get("nullable")]
-    empty = " OR ".join(f"x.{f} IS NULL" for f in never_null)
-    key = "coalesce(x.id, concat_ws('|', x.registration_numbers))"
+    """SQL, one row over `work_clinical_trials`: its entries, those that report results, and two counts that must be 0.
+    works_with_a_bad_entry: a column or a field the contract says is never null is empty (`reports_results` above all: every
+    pair is judged before it is served), an entry names no registration number, or an entry with no trial yet names more than
+    one (they collapse only once the trial resolves). works_listing_a_trial_twice: a trial, or a number with no trial yet, in
+    two entries."""
+    never_null = [w["path"][len("works."):] for w in fields["works_side"] if not w.get("nullable")]
+    column = " OR ".join(f"{c} IS NULL" for c in ["work_id"] + [c for c in never_null if "[]." not in c])
+    entry = " OR ".join(f"x.{c.split('[].')[1]} IS NULL" for c in never_null if "[]." in c)
     return f"""SELECT coalesce(sum(size(clinical_trials)), 0) AS entries,
         coalesce(sum(size(filter(clinical_trials, x -> x.reports_results))), 0) AS entries_reporting_results,
-        count_if(exists(clinical_trials, x -> x IS NULL OR {empty})) AS works_with_an_empty_field,
-        count_if(size(array_distinct(transform(clinical_trials, x -> {key}))) <> size(clinical_trials)) AS works_listing_a_trial_twice
+        count_if({column} OR exists(clinical_trials, x -> x IS NULL OR {entry} OR size(x.registration_numbers) = 0
+            OR exists(x.registration_numbers, n -> coalesce(trim(n), '') = '')
+            OR (x.id IS NULL AND size(x.registration_numbers) <> 1))) AS works_with_a_bad_entry,
+        count_if(size(array_distinct(transform(clinical_trials, x -> coalesce(x.id, get(x.registration_numbers, 0))))) <> size(clinical_trials))
+            AS works_listing_a_trial_twice
         FROM {table}"""
 
 
