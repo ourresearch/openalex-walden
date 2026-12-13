@@ -268,6 +268,22 @@ def test_a_word_the_mapping_lacks_is_null_and_reported_once():
     assert ref.take_new_words() == []   # known words without a value are not news
 
 
+def test_a_change_in_clinicaltrials_govs_lists_is_named():
+    import registry_words as rw
+    names = {"COMPLETED": "Completed", "ACTIVE_NOT_RECRUITING": "Active, not recruiting"}
+    label = lambda v, slug: names.get(v) or (ref.NAMES["trial-statuses"][slug] if slug else v)  # noqa: E731
+    enums = [{"type": "Status", "values": [{"value": v, "legacyValue": label(v, s)} for v, s in ref.WORDS["trial-statuses"]["nct"].items()]},
+             {"type": "InterventionType", "values": [{"value": v, "legacyValue": "Biological"} for v in ref.WORDS["intervention-types"]["nct"]]}]
+    assert rw.standard_changes(enums) == []
+    changed = copy.deepcopy(enums)
+    changed[0]["values"][0]["legacyValue"] = "Renamed"
+    changed[0]["values"].append({"value": "PAUSED", "legacyValue": "Paused"})
+    changed[1]["values"].pop()
+    assert len(rw.standard_changes(changed)) == 3
+    assert any("PAUSED" in x for x in rw.standard_changes(changed)) and any("dropped" in x for x in rw.standard_changes(changed))
+    assert len(rw.standard_changes([])) == 2   # an empty answer is news, not "the same"
+
+
 def test_two_years_before():
     import datetime as dt
     assert ref.two_years_before(dt.date(2026, 12, 12)) == "2024-12-12" and ref.two_years_before(dt.date(2028, 2, 29)) == "2026-02-28"
