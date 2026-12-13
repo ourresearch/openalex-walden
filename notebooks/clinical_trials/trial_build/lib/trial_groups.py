@@ -80,6 +80,37 @@ def settle(pairs, held):
     return out
 
 
+def leaving(founder, regs, pairs, different):
+    """Which of one trial's registrations leave it, as a set. founder: the registration its ID was born from, which
+    stays; pairs: the grouped pairs among `regs`; different: the pairs the review found to be different trials.
+    A registration found different from the founder leaves. So does a set held together by its own pairs but by none to
+    the founder's, when the review found one of them different from a registration outside it, or when the only thing
+    that tied it here leaves. What merely lost its pair stays (pending_split counts it)."""
+    if founder not in regs:
+        return set()
+    near, apart = ({r: set() for r in regs} for _ in range(2))
+    for store, edges in ((near, pairs), (apart, different)):
+        for a, b in edges:
+            store[a].add(b)
+            store[b].add(a)
+    out = set(apart[founder])
+    while True:
+        rest, more = set(regs) - out, set()
+        while rest:
+            part, todo = set(), [founder if founder in rest else min(rest)]
+            while todo:
+                r = todo.pop()
+                if r not in part:
+                    part.add(r)
+                    todo += near[r] - out
+            rest -= part
+            if founder not in part and any(near[r] & out or apart[r] - part for r in part):
+                more |= part
+        if not more:
+            return out
+        out |= more
+
+
 def plan(trials, new, pairs, held, damped=()):
     """trials {stable_id: [registration ids keyed on it]}; new {registration id: lead sort key} for candidates with no key;
     pairs [(a, b)], every registration in `trials` or `new`; held, damped: pairs that must not be brought together.
