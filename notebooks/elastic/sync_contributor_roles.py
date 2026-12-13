@@ -58,9 +58,9 @@ print("Hash snapshot complete")
 # carries the field, authorships have no contributor_roles: counts are 0 instead of failing the job.
 vocab = spark.createDataFrame(
     [(s, cr.DISPLAY_NAME[s], cr.DESCRIPTION[s], cr.credit_url(s),
-      [dict(zip(("vocabulary", "term", "url"), t)) for t in cr.STANDARD_TERMS[s]]) for s in cr.ROLES],
+      [dict(zip(("vocabulary", "term", "url", "match"), t)) for t in cr.STANDARD_TERMS[s]]) for s in cr.ROLES],
     "slug STRING, display_name STRING, description STRING, credit_url STRING, "
-    "standard_terms ARRAY<STRUCT<vocabulary: STRING, term: STRING, url: STRING>>",
+    "standard_terms ARRAY<STRUCT<vocabulary: STRING, term: STRING, url: STRING, match: STRING>>",
 )
 vocab.createOrReplaceTempView("contributor_role_vocab")
 
@@ -139,6 +139,7 @@ STANDARD_TERMS_MAPPING = {
         "vocabulary": {"type": "keyword"},
         "term": {"type": "keyword"},
         "url": {"type": "keyword", "index": False},
+        "match": {"type": "keyword"},             # the SKOS mapping level, as work-relationships (oxjob #3261)
     }
 }
 
@@ -202,8 +203,9 @@ try:
         print(f"Created index {INDEX_NAME} with explicit mapping")
     else:
         # oxjob #2075 D11: standard_terms joined the records after the index was created; adding a field is allowed
+        # (standard_terms.match, oxjob #3261, too)
         client.indices.put_mapping(index=INDEX_NAME, properties={"standard_terms": STANDARD_TERMS_MAPPING})
-    rows = [r.asDict(True) for r in spark.table(TABLE).collect()]   # sixteen rows
+    rows = [r.asDict(True) for r in spark.table(TABLE).collect()]   # twenty-one rows
     actions = [{"_op_type": "index", "_index": INDEX_NAME, "_id": r["id"], "_source": r} for r in rows]
     ok, errors = helpers.bulk(client, actions, raise_on_error=False)
     if errors:
