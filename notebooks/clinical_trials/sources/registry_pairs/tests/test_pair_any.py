@@ -239,3 +239,11 @@ def test_a_shared_code_never_joins_two_phases_by_rule():
     assert (r["decision"], r["hold_reason"]) == ("candidate", "protocol code only")
     (r,) = rows(a, dict(b, title=a["title"])).values()
     assert r["decision"] == "group"
+
+
+def test_a_medium_same_groups_only_when_the_second_model_is_sure():
+    import pair_judge_any as ja
+    v = lambda verdict, confidence: ja.second_opinion({"verdict": verdict, "confidence": confidence, "reason": "x"})  # noqa: E731
+    assert (v("same", "high")["verdict"], v("same", "high")["confidence"]) == ("same", "high")
+    for other in (("same", "medium"), ("unsure", "high"), ("different", "high")):
+        assert (v(*other)["verdict"], v(*other)["confidence"]) == ("same", "medium")   # undecided: never a firm "different"

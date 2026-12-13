@@ -10,7 +10,8 @@
 # MAGIC
 # MAGIC Every other pair of registries `sources.csv` serves is decided by `pair_any.py` (the same rule, plus shared EU trial
 # MAGIC numbers, sponsor protocol codes and near titles in any language, `title_neighbors.py`, as candidates) and reviewed
-# MAGIC with `pair_judge_any.py`; its verdicts are in `registry_pair_verdicts_any`. With only ISRCTN and ClinicalTrials.gov
+# MAGIC with `pair_judge_any.py`; its verdicts are in `registry_pair_verdicts_any`, and a "same" of medium confidence is read
+# MAGIC again by a model of another family. With only ISRCTN and ClinicalTrials.gov
 # MAGIC served, that part does nothing.
 # MAGIC
 # MAGIC Writes `registry_pairs` (one row per pair in each direction) and appends new verdicts to
@@ -45,6 +46,7 @@ dbutils.widgets.text("schema", "openalex.clinical_trials", "catalog.schema")
 dbutils.widgets.text("table_prefix", "", "'' in production; 'dev_' (or dev<job>_) writes dev_registry_pairs etc.")
 dbutils.widgets.text("max_judge", "200", "most held pairs the model reviews in one run")
 dbutils.widgets.text("model", "databricks-claude-opus-5-5", "serving endpoint (the gate ran on this model)")
+dbutils.widgets.text("second_model", "databricks-gpt-6-astra", "serving endpoint that reads the judge's medium-confidence 'same' pairs again")
 dbutils.widgets.text("max_screen", "20000", "most near-title pairs the small model screens in one run")
 dbutils.widgets.text("screen_model", "databricks-claude-haiku-5-5", "serving endpoint of the screen (measured on this model)")
 dbutils.widgets.text("serve_also", "", "dev only: registries paired in this run beyond those sources.csv serves")
@@ -52,6 +54,7 @@ SCHEMA = dbutils.widgets.get("schema")
 PREFIX = dbutils.widgets.get("table_prefix")
 MAX_JUDGE = int(dbutils.widgets.get("max_judge"))
 MODEL = dbutils.widgets.get("model")
+SECOND_MODEL = dbutils.widgets.get("second_model")
 MAX_SCREEN = int(dbutils.widgets.get("max_screen"))
 SCREEN_MODEL = dbutils.widgets.get("screen_model")
 assert PREFIX == "" or PREFIX.startswith("dev"), PREFIX
@@ -216,7 +219,7 @@ for r in final:
 # Every other pair of served registries (pair_any.py). Sides come from each registry's own parser; ClinicalTrials.gov's
 # from two modules of its record, kept only when it shares a number, an EU trial number, a protocol code or a title with
 # one of the others, or their titles mean nearly the same.
-any_rows, judged_any, screened, left_open, held_out = [], 0, 0, 0, {}
+any_rows, judged_any, seconded, screened, left_open, held_out = [], 0, 0, 0, 0, {}
 if MORE:
     LIB = os.path.join(ROOT, "trial_build", "lib")
     parser_files = {**silver.parser_bundle(LIB, set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
@@ -338,11 +341,26 @@ if MORE:
     def in_parts(rows, size):   # each part's answers are saved before the next is asked, so a failed run wastes little
         return (rows[i:i + size] for i in range(0, len(rows), size))
 
+    def second(rows):
+        """Has another model read the pairs the judge calls the same with medium confidence (pair_judge_any.second_opinion)."""
+        global seconded
+        medium = [r for r in rows if key(r) in stood and (stood[key(r)]["verdict"], stood[key(r)]["confidence"]) == ("same", "medium")
+                  and pair_judge_any.SECOND not in stood[key(r)]["judge"]][:max(0, MAX_JUDGE - seconded)]
+        for part in in_parts(medium, 2000):
+            read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, SECOND_MODEL, pair_judge_any.RUBRIC).items()}
+            keep(part, {i: pair_judge_any.second_opinion(v) for i, v in read.items() if v is not None},
+                 f"{MODEL} {pair_judge_any.RUBRIC_VERSION}{pair_judge_any.SECOND}{SECOND_MODEL}")
+        seconded += len(medium)
+        joined = sum(stood[key(r)]["confidence"] == "high" for r in medium)
+        if medium:
+            print(f"{dt.datetime.now():%H:%M} second model: {len(medium)} pairs of medium confidence read, {joined} confirmed")
+
     def review(rows, again=True):
         got = 0
         for part in in_parts(rows, 2000):
             read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, MODEL, pair_judge_any.RUBRIC).items()}
             got += keep(part, {i: v for i, v in read.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}")
+            second(part)
         # once more for the pairs that got no answer: a record's nearest titles should be judged in the same run
         missed = [r for r in rows if key(r) not in stood] if again else []
         return got + (review(missed, again=False) if missed else 0)
@@ -364,6 +382,7 @@ if MORE:
         got = review(part)
         print(f"{dt.datetime.now():%H:%M} {what}: {len(rows)} to review, {len(part)} asked, {got} verdicts")
         return len(part)   # what the budget counts: calls, answered or not
+    second(candidates)   # medium verdicts of earlier runs that no second model has read
     # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
     # nearest first, because most records need no second question.
     judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
@@ -419,5 +438,5 @@ dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups,
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
                                   "other_candidates": sum(1 for r in any_rows if r["decision"] == "candidate"),
-                                  "other_judged": judged_any, "other_screened": screened, "other_unreviewed": left_open,
+                                  "other_judged": judged_any, "other_second": seconded, "other_screened": screened, "other_unreviewed": left_open,
                                   "held_out": pd.Series([x.split(":")[0] for x in held_out]).value_counts().to_dict()}))

@@ -64,6 +64,18 @@ def prompt(card_a, card_b, rubric=None):
 
 parse_verdict = pj.parse_verdict
 
+# A "same" the judge gives with medium confidence (often right: a sparse national record, a country one registry leaves out)
+# is read again by a model of another family, on the same cards and rubric. The pair groups only when that one says the same
+# with high confidence; otherwise it stays medium, and undecided. Measured in #3265 (judge_any.py, phase second).
+SECOND = " + "       # in `judge`: both models have read the pair
+
+
+def second_opinion(v):
+    """The pair's verdict once the second model's `v` is in."""
+    agreed = (v["verdict"], v["confidence"]) == ("same", "high")
+    return {"verdict": "same", "confidence": "high" if agreed else "medium",
+            "reason": f"second model: {v['verdict']}, {v['confidence']}: {v['reason']}"}
+
 # The screen: a small model reads every pair that shares only a near title and drops the plainly different ones, so the
 # reviewer above sees what is left. It can only drop: it never groups two records. Measured in #3265 (judge_any.py, phase screen).
 SCREEN_VERSION = "screen-v1"
