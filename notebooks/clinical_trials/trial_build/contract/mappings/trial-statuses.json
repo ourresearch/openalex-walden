@@ -124,7 +124,7 @@
    "launch": true,
    "scope": "trial",
    "field": "recruitment status shown on the record",
-   "url": "https://www.isrctn.com/page/definitions",
+   "url": "https://www.isrctn.com/api/query/format/default?q=ISRCTN50189673",
    "total": 29177,
    "note": "",
    "rules": [
@@ -581,7 +581,7 @@
      "match": "close",
      "could_be": null,
      "count": 861,
-     "note": "Means recruiting only for experimental studies the ministry doesn't fund: see rules."
+     "note": "Means recruiting only for experimental studies the health ministry doesn't fund: the registry's manual tells the others to pick it whatever the study's state."
     },
     "Activo no incorporando": {
      "id": "active-not-recruiting",
@@ -1456,12 +1456,9 @@
      "note": ""
     },
     "Recruiting": {
-     "id": null,
-     "match": "broad",
-     "could_be": [
-      "recruiting",
-      "enrolling-by-invitation"
-     ],
+     "id": "recruiting",
+     "match": "narrow",
+     "could_be": null,
      "count": null,
      "note": "Someone must be enrolled already."
     },
@@ -1551,7 +1548,7 @@
    "field": "Overall Recruitment Status",
    "url": "https://www.thaiclinicaltrials.org/",
    "total": null,
-   "note": "New platform on 4 Jan 2027: read its list again.",
+   "note": "Read before the registry's new platform of 4 January 2027.",
    "rules": [],
    "raw_values": {
     "Pending (Not yet recruiting)": {
@@ -2135,7 +2132,7 @@
       "completed"
      ],
      "count": null,
-     "note": "Recrutamento concluído: \"Participants may, however, still be in follow-up.\""
+     "note": "Recrutamento concluído: the registry says participants may still be in follow-up."
     },
     "terminated": {
      "id": "terminated",
@@ -3091,6 +3088,51 @@
      "could_be": null,
      "count": 0,
      "note": ""
+    }
+   }
+  },
+  "russia": {
+   "name": "Russia's register of authorised clinical trials",
+   "launch": false,
+   "scope": "country",
+   "field": "текущее состояние клинического исследования",
+   "url": "https://rulaws.ru/acts/Prikaz-Minzdrava-Rossii-ot-23.12.2024-N-708n/",
+   "total": 11842,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "проводится": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": "under way"
+    },
+    "завершено": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "completed"
+    },
+    "приостановлено": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "suspended"
+    },
+    "прекращено": {
+     "id": "terminated",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "stopped"
     }
    }
   },

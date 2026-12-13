@@ -1,5 +1,5 @@
 {
- "_note": "DRAFT of contract v3: not live, not decided. Live is v2.8 in ../contract/. Built by work/build_v3_draft.py.",
+ "_note": "Contract v3.0, final 13 Dec 2026. Built by work/build_v3_draft.py.",
  "trial-statuses": [
   {
    "id": "https://openalex.org/trial-statuses/not-yet-recruiting",
@@ -524,7 +524,7 @@
      "vocabulary": "UMIN-CTR (Japan)",
      "term": "Medicine",
      "url": "https://www.umin.ac.jp/ctr/",
-     "match": "close"
+     "match": "broad"
     },
     {
      "vocabulary": "IRCT (Iran)",
@@ -584,13 +584,13 @@
      "vocabulary": "PACTR (Africa)",
      "term": "Treatment: Drugs",
      "url": "https://pactr.samrc.ac.za/",
-     "match": "close"
+     "match": "broad"
     },
     {
      "vocabulary": "SANCTR (South Africa)",
      "term": "Treatment: Drugs",
      "url": "https://sanctr.samrc.ac.za/",
-     "match": "close"
+     "match": "broad"
     },
     {
      "vocabulary": "NMRR (Malaysia)",
@@ -632,7 +632,7 @@
      "vocabulary": "NPCTR (Nepal)",
      "term": "Drug",
      "url": "https://npctr.nhrc.gov.np/",
-     "match": "exact"
+     "match": "broad"
     },
     {
      "vocabulary": "EDA (Egypt)",
@@ -644,7 +644,7 @@
      "vocabulary": "JMACCT-CTR (Japan, closed)",
      "term": "DRUG",
      "url": "https://dbcentre3.jmacct.med.or.jp/",
-     "match": "exact"
+     "match": "close"
     }
    ]
   },
@@ -892,7 +892,7 @@
      "vocabulary": "CTRI (India)",
      "term": "Biological",
      "url": "https://ctri.nic.in/",
-     "match": "close"
+     "match": "narrow"
     },
     {
      "vocabulary": "CTRI (India)",

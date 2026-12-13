@@ -1369,7 +1369,7 @@
   },
   "cited_by_count": {
    "type": "integer",
-   "description": "distinct works linked as citation or results (registry copies excluded)"
+   "description": "distinct works that list the trial in their clinical_trials"
   },
   "primary_topic": {
    "type": [
