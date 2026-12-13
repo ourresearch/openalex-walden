@@ -4,7 +4,7 @@
 # MAGIC
 # MAGIC Reads step 1's `trial_work_link_typed` and the verdicts, and rebuilds in full (deterministic; ~1.5M pairs):
 # MAGIC `trial_work_links` (one row per link: registry, registration_number, work_id, link_type, held_by; internal;
-# MAGIC link types results, protocol, citation: contract v2 has no `registration`),
+# MAGIC link types results and citation; `protocol` rows are kept unserved: contract v3 has no such link type),
 # MAGIC `work_clinical_trials` (the works field of SCHEMA § 9, exactly one row per work that has or had a link; an
 # MAGIC emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
 # MAGIC Which types are served: `config.json` (a type ships only above its bar). `R` ids come from `trial_lookup` here
@@ -22,7 +22,7 @@ dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 # a night that would empty more than this share of the works that had links stops before publishing
 dbutils.widgets.text("max_shrink", "0.2")
 # so does a night where the current question has not read more than this share of the pairs that need it: an unread pair
-# serves no results or protocol, so switching the question before its sweep is complete would empty links quietly
+# serves no results, so switching the question before its sweep is complete would empty links quietly
 dbutils.widgets.text("max_unread", "0.02")
 I = {k: dbutils.widgets.get(k) for k in ("trial_lookup", "verdicts", "out_schema")}
 MAX_SHRINK = float(dbutils.widgets.get("max_shrink"))
