@@ -299,6 +299,8 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
         r["judge"] = r["verdict"] = r["confidence"] = None
         if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold":
             r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
+            if (v["verdict"], v["confidence"]) == ("different", "low") and strong(r) < STRENGTH["similar title"]:
+                r["verdict"] = "unsure"   # a number, code or title they share outweighs a doubtful no: the record waits
             if (v["verdict"], v["confidence"]) == ("same", "high") and r["elsewhere"]:
                 r["hold_reason"] = "prints another trial's number"
             elif (v["verdict"], v["confidence"]) == ("same", "high"):
@@ -388,18 +390,25 @@ def _unanchored(g):
     return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
 
 
+SAME_WORDS = 0.95   # titles this near go to the judge, whatever the small model says of them
+
+
+def _screened_out(r):
+    return r["verdict"] == "different" and " screen-" in r["judge"]
+
+
 APART = {tg.HELD, tg.PRINTS, tg.DAMPED}   # why two groups may not join that also says they are two trials
 
 
 def _open(rows, g, weakest="similar title"):
-    """The unread rows worth a review. A trial that is full, or that holds a record of this one's register already, can't
+    """The rows worth a review: unread, or a nearly identical title that only the small model turned down. A trial that is full, or that holds a record of this one's register already, can't
     take it in, but may still be its trial: a register may file one trial twice, and the second must not start another."""
     new = _unanchored(g)
 
     def worth(r):
         one_new, refusal = new(r["a"]) or new(r["b"]), g.refusal(r["a"], r["b"])
         return (one_new or r["evidence"] != "similar title") and (refusal is None or one_new and refusal not in APART)
-    return [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
+    return [r for r in rows if r["decision"] != "group" and (not r["verdict"] or r["near"] >= SAME_WORDS and _screened_out(r)) and not (r["hold_reason"] or "").startswith("group:")
             and STRENGTH[r["evidence"]] <= STRENGTH[weakest] and g.group[r["a"]] != g.group[r["b"]] and worth(r)]
 
 
@@ -419,7 +428,7 @@ def held_out(rows, settled=(), known=frozenset()):
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
         a, b = r["a"], r["b"]
-        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different":
+        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting:
             continue
         # a near title no one has judged counts only while it waits for a review: many trials have a like title
         if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:

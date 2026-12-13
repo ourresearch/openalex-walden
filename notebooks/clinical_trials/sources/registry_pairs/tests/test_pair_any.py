@@ -183,6 +183,24 @@ def test_a_second_record_of_one_register_is_read_before_it_starts_a_trial():
         assert (pair[0] in pa.held_out(got.values())) == waits and not pa.to_review(got.values()), said
 
 
+def test_a_nearly_identical_title_needs_more_than_the_small_models_no():
+    no = ("different", "low", "small screen-v1")
+    for score, waits in ((0.94, False), (0.96, True)):
+        first = rows(GERMAN, ENGLISH, near=[(*PAIR, score)])
+        got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: no}))
+        assert bool(pa.to_review(got.values())) == (PAIR[0] in pa.held_out(got.values())) == waits
+        got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: ("different", "high")}))
+        assert not pa.to_review(got.values()) and not pa.held_out(got.values())
+
+
+def test_a_doubtful_no_does_not_outweigh_a_shared_title():
+    german = dict(GERMAN, title=ENGLISH["title"])
+    for other, near, waits in ((german, (), True), (GERMAN, [(*PAIR, 0.9)], False)):
+        first = rows(other, ENGLISH, near=near)
+        got = rows(other, ENGLISH, near=near, verdicts=verdicts(first, {PAIR: ("different", "low")}))
+        assert (PAIR[0] in pa.held_out(got.values())) == waits and not pa.to_review(got.values())
+
+
 def test_a_rival_with_stronger_evidence_blocks_a_title_pair():
     german = dict(GERMAN, protocol=["ABC-123-301"])
     other = side("nct", "NCT00000002", title="Phase 2 exercise for knee osteoarthritis", protocol=["ABC-123-301"], sponsors=["Beispielklinik"])
