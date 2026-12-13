@@ -43,12 +43,18 @@
    }
   },
   "registration_year": {
-   "type": "integer",
-   "description": "earliest over registrations"
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
   },
   "registration_date": {
-   "type": "string",
-   "description": "earliest over registrations"
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
   },
   "ids": {
    "type": "object",
@@ -77,7 +83,7 @@
    "items": {
     "type": "string"
    },
-   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids; filter and search secondary_ids"
+   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; ids holds only registrations OpenAlex holds; filter and search secondary_ids"
   },
   "primary_registration": {
    "type": "object",
@@ -239,7 +245,10 @@
      ]
     },
     "registration_date": {
-     "type": "string"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "first_posted_date": {
      "type": [
@@ -1742,7 +1751,10 @@
       ]
      },
      "registration_date": {
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "first_posted_date": {
       "type": [

@@ -32,6 +32,22 @@ def read_sources(path):
     return rows
 
 
+CREDIT_COLUMNS = ["registry", "name", "holder", "licence", "licence_url", "credit"]
+
+
+def read_credits(path, sources):
+    """credits.csv: how each registry asks to be credited. Every registry sources.csv lists must have its row."""
+    with open(path, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    if not rows or list(rows[0].keys()) != CREDIT_COLUMNS:
+        raise ValueError(f"credits.csv columns must be {CREDIT_COLUMNS}")
+    have = [r["registry"] for r in rows]
+    missing = {s["registry"] for s in sources} - set(have)
+    if missing or len(set(have)) != len(have) or any(not v for r in rows for v in r.values()):
+        raise ValueError(f"credits.csv: registries without a row {sorted(missing)}, or a row twice or with an empty cell")
+    return rows
+
+
 def refusal(manifest, registry, rows_read, distinct, raw_rows, row_floor_pct, allow_partial=False):
     """Why a landed run must not be loaded, or None. raw_rows = the registry's live rows in bronze now."""
     if manifest.get("registry") != registry:
