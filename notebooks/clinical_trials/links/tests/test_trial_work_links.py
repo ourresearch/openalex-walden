@@ -22,12 +22,14 @@ FT = "in the full text only"
 
 # (what, rule, rule_type, names the number (FT: only in its full text or through a cited registry copy), registry BACKGROUND, the model's answer, p(results), links served)
 CASES = [
-    ("trial-typed paper, the model agrees", R6, "results", True, False, "results", .9, {"results/work", CITES}),
-    ("trial-typed paper the model has not read", R6, "results", True, False, None, None, set()),
-    ("trial-typed paper, trial facts missing", R6, "results", True, False, "unrelated", .1, {"results/work", CITES}),
-    ("trial-typed paper of baseline data only", R6, "results", True, False, "baseline_only", .1, {CITES}),
-    ("trial-typed design paper", R6, "results", True, False, "protocol", .1, {CITES}),
+    ("trial-typed paper, reports it", R6, "model", True, False, "results", .5, {"results/work", CITES}),
+    ("trial-typed paper, not read yet", R6, "model", True, False, None, None, set()),
+    ("trial-typed paper, under the minimum", R6, "model", True, False, "results", .49, {CITES}),
+    ("trial-typed paper, another trial's", R6, "model", True, False, "unrelated", .1, {CITES}),
+    ("trial-typed paper of baseline data only", R6, "model", True, False, "baseline_only", .1, {CITES}),
+    ("trial-typed design paper", R6, "model", True, False, "protocol", .1, {CITES}),
     ("names one trial, reports it", M1, "model", True, False, "results", .5, {"results/work", CITES}),
+    ("names one trial, under the minimum", M1, "model", True, False, "results", .49, {CITES}),
     ("names one trial, baseline data only", M1, "model", True, False, "baseline_only", .3, {CITES}),
     ("names one trial, its design paper", M1, "model", True, False, "protocol", .1, {CITES}),
     ("names several, reports this one", M2, "model", True, False, "results", .6, {"results/work", CITES}),

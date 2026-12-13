@@ -39,15 +39,15 @@ assert dups == 0, f"trial_lookup has {dups} duplicate (registry, number) rows: a
 # COMMAND ----------
 
 # The typed pairs must come from this version's rules: an older table would pass its unchecked pairs off as settled.
-known = {r for r, _, _ in twl.RULES}
-old = {r["rule_id"] for r in spark.sql(f"SELECT DISTINCT rule_id FROM {O}trial_work_link_typed").collect()} - known
+known = {(r, t) for r, t, _ in twl.RULES}
+old = {(r["rule_id"], r["rule_type"]) for r in spark.sql(f"SELECT DISTINCT rule_id, rule_type FROM {O}trial_work_link_typed").collect()} - known
 assert not old, f"trial_work_link_typed holds rules this version doesn't have ({sorted(old)}): run TypeTrialWorkLinks first"
-# Coverage: every pair the model types or checks, by rule, with no verdict for the current question.
+# Coverage: every pair the model types, by rule, with no verdict for the current question.
 cov = spark.sql(f"""SELECT t.rule_id, count(*) AS pairs, count_if(v.work_id IS NULL) AS unread
 FROM {O}trial_work_link_typed t
 LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
   ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id
-WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)} GROUP BY 1 ORDER BY 1""").collect()
+WHERE t.rule_type = 'model' GROUP BY 1 ORDER BY 1""").collect()
 need, unread = sum(r["pairs"] for r in cov), sum(r["unread"] for r in cov)
 print(f"{twl.QUESTION_VERSION} has read {need - unread:,} of {need:,} pairs; unread by rule:", {r["rule_id"]: r["unread"] for r in cov})
 assert not need or unread / need <= MAX_UNREAD, (
