@@ -58,6 +58,22 @@ def test_v1_fields_are_gone():
     assert tm.link_types(FIELDS) == ["results", "protocol", "citation"]
 
 
+def test_closed_lists_are_checked_in_gold():
+    """Every `enum` of the contract is checked by the sync, each list read at its own depth, and only where gold has it."""
+    assert tm.values_sql("status.id") == "array(CAST(`status`.`id` AS STRING))"
+    assert tm.values_sql("phases[]") == "CAST(`phases` AS ARRAY<STRING>)"
+    assert tm.values_sql("interventions[].type.id") == "CAST(`interventions`.`type`.`id` AS ARRAY<STRING>)"
+    assert tm.values_sql("investigators[].contributor_roles[].id") == \
+        "CAST(flatten(filter(`investigators`.`contributor_roles`, z -> z IS NOT NULL)).`id` AS ARRAY<STRING>)"
+    tops = set(tm.top_level_fields(FIELDS))
+    sql = tm.values_outside_enums_sql(FIELDS, "gold", tops)
+    closed = {e["path"]: e["enum"] for e in FIELDS["fields"] if e.get("enum")}
+    assert {"status.id", "last_known_status.id", "registrations[].status.id", "interventions[].type.id", "phases[]"} <= set(closed)
+    for path, vals in closed.items():
+        assert f"struct('{path}' AS path" in sql and all(f"'{v}'" in sql for v in vals), path
+    assert "'interventions[].type.id'" not in tm.values_outside_enums_sql(FIELDS, "gold", tops - {"interventions"})
+
+
 def test_email_gate_finds_only_what_the_renderers_cut():
     """The gate's test is the renderers', written for Spark: an address is found, and nothing they leave trips it."""
     sys.path.insert(0, str(HERE.parent.parent / "trial_build" / "lib"))

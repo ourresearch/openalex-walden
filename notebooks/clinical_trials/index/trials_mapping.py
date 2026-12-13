@@ -79,6 +79,32 @@ def link_types(fields):
     return next(w["enum"] for w in fields["works_side"] if w["path"] == "works.clinical_trials[].link_type")
 
 
+def values_sql(path):
+    """SQL: every value at a contract path as one array<string> per row (`interventions[].type.id`,
+    `investigators[].contributor_roles[].id`, `phases[]`, `status.id`)."""
+    expr, is_list = "", False
+    for seg in path.split("."):
+        name = seg.replace("[]", "")
+        expr = f"{expr}.`{name}`" if expr else f"`{name}`"
+        if seg.endswith("[]"):                     # a list inside a list's entries: one flat list, missing ones skipped
+            expr = f"flatten(filter({expr}, z -> z IS NOT NULL))" if is_list else expr
+            is_list = True
+    return f"CAST({expr} AS ARRAY<STRING>)" if is_list else f"array(CAST({expr} AS STRING))"
+
+
+def values_outside_enums_sql(fields, table, columns):
+    """SQL over gold: (path, value, trials) for every value a contract enum doesn't list: a retired or misspelt status,
+    treatment type, contributor role or phase. The lists are the contract's (`enum` in fields.json), so a new contract
+    changes the check with no code. Null is never outside a list: it means the registry gave none."""
+    enums = [(e["path"], e["enum"]) for e in fields["fields"]
+             if e.get("enum") and e["path"].split(".")[0].replace("[]", "") in columns]
+    lit = lambda v: "'" + str(v).replace("'", "\\'") + "'"
+    checks = ", ".join(f"""struct('{p}' AS path, filter({values_sql(p)}, v -> v IS NOT NULL
+        AND NOT array_contains(array({", ".join(lit(v) for v in vals)}), v)) AS vals)""" for p, vals in enums)
+    return f"""SELECT c.path, v AS value, count(DISTINCT id) trials FROM
+        (SELECT id, explode(array({checks})) c FROM {table}) LATERAL VIEW explode(c.vals) x AS v GROUP BY 1, 2"""
+
+
 def load_fields(path=FIELDS_PATH):
     with open(path, "rb") as f:
         raw = f.read()
