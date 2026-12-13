@@ -660,11 +660,11 @@ def render(raw, m=None, today=None):
         "conditions_mesh": [],   # ISRCTN gives no MeSH terms
         "interventions": interventions,
         "arms": [],
-        "primary_outcomes_count": 0,   # outcome measures are CC BY at ISRCTN: never carried
+        "primary_outcomes_count": None,   # outcome measures are CC BY at ISRCTN: never read, so how many is unknown
         "primary_outcomes": [],
-        "secondary_outcomes_count": 0,
+        "secondary_outcomes_count": None,
         "secondary_outcomes": [],
-        "other_outcomes_count": 0,
+        "other_outcomes_count": None,
         "other_outcomes": [],
         "eligibility": _eligibility(p),
         "cited_by_count": m.get("cited_by_count", 0),
