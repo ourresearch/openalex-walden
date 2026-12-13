@@ -14,7 +14,8 @@ About $0.0003 a record; a record is read again when its own title changes.
 2. Every title of `registries` is compared with every title of every other registry, and the `TOP` records of each other
    registry nearest to it, scoring at least `MIN_SCORE` and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
    A record's own titles, its brief English title and its official one each get such a list; the English ones search `ENGLISH` only.
-   The pairs of `also` (a, b) are written whatever their rank, with their own score, or 0 without a vector for both.
+   The pairs of `also` (a, b) are written whatever their rank, with their own score, or 0 without a vector for both; `found` is false for
+   those the titles alone would not have listed, so a test of the search can leave them out.
    shortcut: every run compares everything (about 90,000 titles with 1.3M), though few change; past a few times that,
    redo only the records that changed or had a changed neighbour.
 The temp view `titles_left` names the records with a title that has no vector yet, or no English titles yet.
@@ -153,8 +154,8 @@ def refresh(spark, sides, titles, vectors, neighbors, registries, also=None):
         WITH best AS (SELECT registry, number, kind, o_registry, o_number, max(score) score FROM neighbor_hits GROUP BY 1, 2, 3, 4, 5),
           ranked AS (SELECT *, row_number() OVER w n, max(score) OVER (PARTITION BY registry, number, kind, o_registry) top
                      FROM best WINDOW w AS (PARTITION BY registry, number, kind, o_registry ORDER BY score DESC, o_number))
-        SELECT a, b, max(score) score FROM (
+        SELECT a, b, max(score) score, max(found) found FROM (
           SELECT least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
-                 greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, score FROM ranked WHERE n <= {TOP} AND score >= top - {GAP}
-          UNION ALL SELECT a, b, score FROM neighbor_also) GROUP BY 1, 2""")
+                 greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, score, true found FROM ranked WHERE n <= {TOP} AND score >= top - {GAP}
+          UNION ALL SELECT a, b, score, false FROM neighbor_also) GROUP BY 1, 2""")
     print(f"near titles: {spark.table(neighbors).count()} candidate pairs")
