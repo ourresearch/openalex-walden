@@ -27,9 +27,10 @@ import json, os, re, sys
 dbutils.widgets.text("apply", "false")
 dbutils.widgets.text("alias", "works")
 dbutils.widgets.text("expected_works", "")                  # required: #3259's count of works with trial links
-dbutils.widgets.text("links_table", "openalex.clinical_trials.work_clinical_trials_release")   # another table only to rehearse
+RELEASED = "openalex.clinical_trials.work_clinical_trials_release"
+dbutils.widgets.text("links_table", RELEASED)               # another table only to rehearse
 LINKS = dbutils.widgets.get("links_table")
-assert dbutils.widgets.get("apply").lower() != "true" or LINKS.endswith("work_clinical_trials_release"), "apply reads the released links"
+assert dbutils.widgets.get("apply").lower() != "true" or LINKS == RELEASED, "apply reads the released links"
 sys.path.insert(0, os.path.join(os.path.dirname(os.getcwd()), "clinical_trials", "index"))
 import trials_mapping as tm
 from elasticsearch import Elasticsearch
@@ -46,8 +47,9 @@ print(json.dumps(add, indent=1))
 types = tm.works_side_types(fields)
 shape = lambda df: {f.name: f.dataType.simpleString() for f in df.schema if f.name != "work_id"}
 released = shape(spark.table(LINKS))
-base = "".join("".join(c["source"]) for c in json.load(open(os.path.join(os.path.dirname(os.getcwd()), "end2end", "CreateWorksBase.ipynb")))["cells"])
+base = "".join("".join(c["source"]) for c in json.load(open(os.path.join(os.path.dirname(os.getcwd()), "end2end", "CreateWorksBase.ipynb")))["cells"] if c["cell_type"] == "code")
 seeds = [m for c in types for m in re.findall(r"CAST\(\s*(?:ARRAY\(\)|0) AS [^()]+\) AS " + c + r"\b", base)]
+assert len(seeds) == len(types), f"CreateWorksBase: {len(seeds)} empty trials columns found, {len(types)} expected"
 seeded = shape(spark.sql("SELECT " + ", ".join(seeds)))
 assert types == released == seeded, f"SHAPES_DIFFER: contract {types}; released links {released}; CreateWorksBase {seeded}"
 
@@ -81,15 +83,13 @@ for index in indices:
     live = es.indices.get_mapping(index=index)[index]["mappings"].get("properties", {})
     have = {k: v for k, v in live.items() if k in add}
     if have:
-        diff = [p for p, m in expected.items() if flat(have).get(p) != m]
-        assert not diff, f"{index}: already maps these fields differently: {diff}. Stop: a reindex is needed."
+        assert flat(have) == expected, f"{index}: already maps these fields differently: {flat(have)}. Stop: a reindex is needed."
         print(index, "already mapped, nothing to do")
         continue
     if dbutils.widgets.get("apply").lower() == "true":
         es.indices.put_mapping(index=index, properties=add)
         live = es.indices.get_mapping(index=index)[index]["mappings"]["properties"]
-        diff = [p for p, m in expected.items() if flat({k: live[k] for k in add}).get(p) != m]
-        assert not diff, f"{index}: mapping after PUT differs: {diff}"
+        assert flat({k: live[k] for k in add}) == expected, f"{index}: mapping after PUT differs: {flat({k: live[k] for k in add})}"
         print(index, "mapped and checked")
     else:
         print(index, "would map (apply=false)")

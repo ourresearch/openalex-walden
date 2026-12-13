@@ -180,7 +180,7 @@ b = row(B)
 check("1 B, linked twice, lists the trial once and says it reports the results",
       len(b.clinical_trials) == 1 and b.clinical_trials[0].reports_results is True, b)
 check("1 the release's own check passes", (lambda r: r.entries == 3 and r.entries_reporting_results == 1 and
-      not r.works_with_an_empty_field and not r.works_listing_a_trial_twice)(
+      not r.works_with_a_bad_entry and not r.works_listing_a_trial_twice)(
       spark.sql(tm.work_links_check_sql(tm.load_fields()[0], T + "release")).first()))
 check("1 the release table, the base's empty columns and the contract have one shape", all(
       {f.name: f.dataType.simpleString() for f in spark.table(T + t).schema if f.name in tm.works_side_types(tm.load_fields()[0])}
