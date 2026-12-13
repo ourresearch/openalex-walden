@@ -425,7 +425,10 @@ if MORE:
             rivals()
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
-    left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known)
+    # ClinicalTrials.gov's expanded-access records get no trial (render_ctgov.render)
+    no_study = {f"nct:{r.n}" for r in spark.sql(f"""SELECT registration_number n FROM {RAW} WHERE registry = 'nct'
+        AND get_json_object(raw, '$.protocolSection.designModule.studyType') = 'EXPANDED_ACCESS'""").collect()}
+    left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
     # A near title isn't evidence enough to write down before a review has looked at it, unless a record waits for it.
     any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
                 or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]

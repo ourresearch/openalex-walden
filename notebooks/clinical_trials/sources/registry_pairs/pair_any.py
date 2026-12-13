@@ -394,8 +394,10 @@ def _unanchored(g):
 
 
 # A record's nearest title in a register goes to the judge when it is this near, whatever the small model says of it. On records that would
-# start a trial, its "no" to that title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 180 below (#3265).
-SAME_WORDS = 0.92
+# start a trial, its "no" to that title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 120 at 0.87-0.92, but two more
+# at 0.90-0.91 turned up in the duplicate checks (#3265).
+READ_NEAREST = 0.87
+SAME_WORDS = 0.92   # titles this near need a firm "different" before the record starts a trial: a doubtful one leaves it waiting
 
 
 def _screened_out(r):
@@ -414,7 +416,7 @@ def _open(rows, g, weakest="similar title"):
         for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
             best[(x, tg.registry(y))] = max(best.get((x, tg.registry(y)), 0), r["near"])
     for r in rows:
-        r["straight"] = r["near"] >= SAME_WORDS and any(
+        r["straight"] = r["near"] >= READ_NEAREST and any(
             tg.registry(x) not in ANCHORS and r["near"] >= best[(x, tg.registry(y))] for x, y in ((r["a"], r["b"]), (r["b"], r["a"])))
 
     def worth(r):
@@ -432,15 +434,17 @@ def to_review(rows, settled=(), weakest="similar title"):
                   key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
 
 
-def held_out(rows, settled=(), known=frozenset()):
+def held_out(rows, settled=(), known=frozenset(), no_study=frozenset()):
     """{record: why} for the records that may be a trial we hold already, which nothing has settled yet. A build gives
     them no trial of their own (trial_ids.py): a trial missing for now is better than the same trial twice.
-    Of two groups of records that are both new, the one whose first id comes later waits for the other; a record that has a trial (known) never waits."""
+    Of two groups of records that are both new, the one whose first id comes later waits for the other; a record that has a trial (known) never waits.
+    no_study: registrations we hold that aren't studies (expanded access); a filing of the same programme elsewhere is no trial either."""
     g = _groups(rows, settled)
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
         a, b = r["a"], r["b"]
-        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting:
+        doubtful = r["near"] >= SAME_WORDS and r["confidence"] != "high" and not _screened_out(r)
+        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting and not doubtful:
             continue
         # a near title no one has judged counts only while it waits for a review: many trials have a like title
         if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:
@@ -450,6 +454,11 @@ def held_out(rows, settled=(), known=frozenset()):
         if wait:
             for x in sorted(max((g.members[g.group[x]] for x in wait), key=min)):
                 out.setdefault(x, f"{r['evidence']}, {r['hold_reason']}: {a} and {b}" + (f", {r['verdict']} {r['confidence']}" if r["verdict"] else ""))
+    for members in g.members.values():
+        programme = sorted(no_study & members)
+        others = members - no_study
+        if programme and not any(m in known or tg.registry(m) in ANCHORS for m in others):
+            out.update({x: f"not a study: {programme[0]}" for x in others})
     return out
 
 

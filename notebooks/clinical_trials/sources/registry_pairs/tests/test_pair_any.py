@@ -27,6 +27,22 @@ def test_one_way_citation_with_the_same_title_groups():
     assert r[("drks:DRKS00000001", "nct:NCT00000001")]["decision"] == "group"
 
 
+def test_a_doubtful_no_to_a_nearly_identical_title_leaves_the_record_waiting():
+    for score, said, waits in ((pa.SAME_WORDS + 0.01, "medium", True), (pa.SAME_WORDS + 0.01, "high", False), (pa.SAME_WORDS - 0.01, "medium", False)):
+        near = [(*PAIR, score)]
+        got = rows(GERMAN, ENGLISH, near=near, verdicts=verdicts(rows(GERMAN, ENGLISH, near=near), {PAIR: ("different", said)})).values()
+        assert (PAIR[0] in pa.held_out(got)) == waits and not pa.to_review(got), (score, said)
+        assert not pa.held_out(got, known={PAIR[0]})
+
+
+def test_a_filing_of_an_expanded_access_programme_gets_no_trial():
+    filing, programme = "drks:DRKS00000001", "nct:NCT00000001"
+    r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}), side("nct", "NCT00000001")).values()
+    assert not pa.held_out(r)
+    assert set(pa.held_out(r, no_study={programme})) == {filing}
+    assert not pa.held_out(r, known={filing}, no_study={programme})   # one that has a trial keeps it
+
+
 def test_one_way_citation_of_another_trial_is_held():
     r = rows(side("drks", "DRKS00000001", cites={"nct": ["NCT00000001"]}),
              side("nct", "NCT00000001", title=OTHER, sponsors=["Another Institute"]))
@@ -185,7 +201,7 @@ def test_a_second_record_of_one_register_is_read_before_it_starts_a_trial():
 
 def test_a_nearly_identical_title_needs_more_than_the_small_models_no():
     no = ("different", "low", "small screen-v1")
-    for score, waits in ((pa.SAME_WORDS - 0.01, False), (pa.SAME_WORDS + 0.01, True)):
+    for score, waits in ((pa.READ_NEAREST - 0.01, False), (pa.READ_NEAREST + 0.01, True)):
         first = rows(GERMAN, ENGLISH, near=[(*PAIR, score)])
         got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: no}))
         assert bool(pa.to_review(got.values())) == (PAIR[0] in pa.held_out(got.values())) == waits
