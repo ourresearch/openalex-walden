@@ -8,7 +8,7 @@ them and the model review decides (`pair_judge_any.py`).
 1. Every title and scientific title not yet in `vectors` is embedded (about $3 per million texts; a normal night has a
    few thousand new ones). The first 256 of the model's 1,024 numbers are kept, scaled to length 1, as 16-bit floats.
 2. Every title of `registries` is compared with every title of every other registry, and each record's `TOP` nearest
-   records of each other registry scoring at least `MIN_SCORE` are written to `neighbors` (a, b, score).
+   records of each other registry scoring at least `MIN_SCORE`, and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
    The pairs of `also` (a, b) are written whatever their rank, with their own score, or 0 without a vector for both.
    shortcut: every run compares everything (about 90,000 titles with 1.3M), though few change; past a few times that,
    redo only the records that changed or had a changed neighbour.
@@ -20,6 +20,7 @@ DIMS = 256
 # language than ClinicalTrials.gov): these settings find 83% and 96% of them, 3 and 0.75 find 80% and 94%.
 TOP = 8
 MIN_SCORE = 0.75       # cosine; 0.70 would find 3% more for 60% more screening
+GAP = 0.06             # a true partner scores within this of the record's best title in that registry: 97% (Swiss), 99% (others)
 BLOCKS = 24            # target titles per block: about 55,000 of 1.3M, 30 MB as 16-bit floats
 MAX_NEW = 2_000_000    # texts embedded in one run: more means something is wrong upstream
 
@@ -105,9 +106,10 @@ def refresh(spark, sides, vectors, neighbors, registries, also=None):
     spark.sql(f"""CREATE OR REPLACE TABLE {neighbors}
         COMMENT 'Nearest titles between clinical trial registries: candidates for the model review, never pairs by themselves (title_neighbors.py)' AS
         WITH best AS (SELECT registry, number, o_registry, o_number, max(score) score FROM neighbor_hits GROUP BY 1, 2, 3, 4),
-          ranked AS (SELECT *, row_number() OVER (PARTITION BY registry, number, o_registry ORDER BY score DESC, o_number) n FROM best)
+          ranked AS (SELECT *, row_number() OVER w n, max(score) OVER (PARTITION BY registry, number, o_registry) top
+                     FROM best WINDOW w AS (PARTITION BY registry, number, o_registry ORDER BY score DESC, o_number))
         SELECT a, b, max(score) score FROM (
           SELECT least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
-                 greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, score FROM ranked WHERE n <= {TOP}
+                 greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, score FROM ranked WHERE n <= {TOP} AND score >= top - {GAP}
           UNION ALL SELECT a, b, score FROM neighbor_also) GROUP BY 1, 2""")
     print(f"near titles: {spark.table(neighbors).count()} candidate pairs")

@@ -387,22 +387,22 @@ if MORE:
         return len(part)   # what the budget counts: calls, answered or not
     second(candidates)   # medium verdicts of earlier runs that no second model has read
     # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
-    # nearest first, because most records need no second question.
+    # nearest first, for the screen and the review alike, because most records need no second question.
     judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
     screened = 0
     for register in range(len(pair_any.ANCHORS) + 1):
         for turn in range(3):
             open_rows = [r for r in pair_any.to_review(standing(), settled)
                          if r["evidence"] == "similar title" and pair_any.towards(r) == register]
-            fresh = [r for r in open_rows if key(r) not in passed][:max(0, MAX_SCREEN - screened)]
+            if not open_rows:
+                break
+            now = open_rows if turn == 2 else pair_any.nearest(open_rows)
+            fresh = [r for r in now if key(r) not in passed][:max(0, MAX_SCREEN - screened)]
             screen(fresh)
             screened += len(fresh)
-            worth = [r for r in open_rows if key(r) in passed]
-            print(f"near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
-            asked = ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
-            judged_any += asked
-            if not asked:
-                break
+            worth = [r for r in now if key(r) in passed]
+            print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
+            judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
     for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
         if not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
             break
