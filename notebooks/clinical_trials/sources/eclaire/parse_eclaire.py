@@ -35,7 +35,7 @@ import urllib.parse
 
 import registry_trial as rt
 
-PARSER_VERSION = "eclaire-1"
+PARSER_VERSION = "eclaire-2"   # bump when a change moves any parsed value
 SOURCE_ID = "https://openalex.org/S7407161261"
 SOURCE_NAME = "ECLAIRE"
 LICENSE = "other-oa"   # open data by its terms, with no licence named
@@ -74,7 +74,7 @@ def _codes(concepts, key="code"):
 
 
 def _text(s):
-    return re.sub(r"\s+", " ", s or "").strip() or None
+    return rt.words(s) or None
 
 
 def _status(source, seen):

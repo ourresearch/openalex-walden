@@ -42,6 +42,7 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
 Never in facts: summaries, outcomes, eligibility text, reasons for stopping, emails, phone numbers, addresses.
 """
 import datetime as dt
+import html
 import re
 
 import render_ctgov as rc
@@ -158,6 +159,21 @@ def _people(f, sponsors):
     orgs = {s["name"].lower() for s in sponsors if not s.get("person")}
     return [(i, p) for i, p in enumerate(f.get("investigators") or [])
             if (p.get("name") or "").strip() and rc.is_person_official(p["name"], orgs)]
+
+
+ENTITY = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);")
+
+
+def words(s):
+    """One line of a registry's words: HTML entities decoded (some registers encode them twice), zero-width characters
+    out, single spaces; '' for none. An "&" that starts no whole entity stays as it is ("R&D")."""
+    s = s or ""
+    while ENTITY.search(s):
+        new = ENTITY.sub(lambda m: html.unescape(m.group(0)), s)
+        if new == s:   # not an entity HTML knows
+            break
+        s = new
+    return re.sub(r"\s+", " ", re.sub("[\u200b\u200c\u200d\ufeff]", "", s)).strip()
 
 
 def _short(x):

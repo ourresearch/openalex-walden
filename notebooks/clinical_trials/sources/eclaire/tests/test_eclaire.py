@@ -285,3 +285,11 @@ def test_interface():
     f, r, s = p.parse(raw())
     assert p.render(f, None) == r and p.slots(f) == s and set(f) <= rt.FACT_KEYS
     assert p.side(f)["title"] == "A phase 2/3 study of examplumab"
+
+
+def test_words_decode_entities_however_often_they_were_encoded():
+    words = p.rt.words
+    assert words("Merck Sharp &amp;amp;amp; Dohme  LLC") == "Merck Sharp & Dohme LLC"
+    assert words("Sécurité de l&rsquo;embolisation &#8203;&lt; 3&nbsp;mois") == "Sécurité de l’embolisation < 3 mois"
+    assert words("R&D unit, A&copy B, &madeup; x") == "R&D unit, A&copy B, &madeup; x"
+    assert words(None) == ""
