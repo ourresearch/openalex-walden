@@ -98,14 +98,12 @@ VOCAB = [
      "or specifications) in a formal language built for machine checking, such as a proof assistant, an automated "
      "prover or a model checker, or it presents such a formalization as its main contribution. The link records that "
      "relation. It does not say how much is covered, whether the checking succeeded, or whether either work is right."),
-    # oxjob #3261 (clinical trials SCHEMA § 5.1): the links from a work to a clinical trial, besides citation (a work that
-    # names a trial's registry number). Works carry them in clinical_trials[].link_type; the API keeps them out of every
-    # list until clinical trials launch.
+    # oxjob #3261 (clinical trials SCHEMA § 5.1): the link from a work to a clinical trial, besides citation (a work that
+    # names a trial's registry number, its protocol paper included: contract v3 has no protocol link). Works carry it in
+    # clinical_trials[].link_type; the API keeps it out of every list until clinical trials launch.
     ("results", "Results",
      "The work reports results from a clinical trial's participants: its main results, or a secondary, follow-up or "
      "pooled analysis."),
-    ("protocol", "Protocol",
-     "The work is a clinical trial's protocol or statistical analysis plan, whenever it was published."),
 ]
 
 # oxjob #2724: the part-of values retired on 7 Dec 2026. A row is published only while works still carry the value
@@ -128,7 +126,7 @@ _CROSSREF = ("Crossref", "isPartOf",
              "https://www.crossref.org/documentation/schema-library/markup-guide-metadata-segments/relationships/", "broad")
 _PART_OF = [_DCTERMS, _SCHEMA, _DATACITE, _CROSSREF]
 # oxjob #2264: sources for the pull-notice crosswalk.
-# oxjob #3261: sources for the clinical-trial link types.
+# oxjob #3261: sources for the clinical-trial link type.
 _CTGOV = "https://clinicaltrials.gov/data-api/about-api/study-data-structure"
 _FHIR_STUDY = "https://hl7.org/fhir/R5/researchstudy-definitions.html"
 _CROSSREF_TRIALS = "https://www.crossref.org/documentation/schema-library/markup-guide-metadata-segments/clinical-trials/"
@@ -283,11 +281,6 @@ STANDARD_TERMS = {
         ("Crossref", "results", _CROSSREF_TRIALS, "narrow"),
         ("Crossref", "postResults", _CROSSREF_TRIALS, "narrow"),
     ],
-    "protocol": [
-        ("PubMed", "Clinical Trial Protocol", "https://www.nlm.nih.gov/mesh/pubtypes.html", "close"),
-        ("SPIRIT", "protocol", "https://www.spirit-statement.org/", "related"),
-        ("Crossref", "preResults", _CROSSREF_TRIALS, "broad"),
-    ],
 }
 assert set(STANDARD_TERMS) == {v[0] for v in VOCAB + RETIRED}, "every relationship, retired ones too, lists its standard terms"
 MATCH_LEVELS = ("exact", "close", "broad", "narrow", "related")
@@ -367,13 +360,13 @@ formalization_sql = """
     SELECT 'formalization' AS slug, COUNT(DISTINCT origin_work_id) AS works_count
     FROM openalex.works.work_links WHERE relationship = 'formalization'"""
 
-# results, protocol (oxjob #3261): the works that carry a link of that kind to a clinical trial. Before the
+# results (oxjob #3261): the works that carry a link of that kind to a clinical trial. Before the
 # works carry clinical_trials (the End 2 End that ships it), counts are 0 and the records link to no works list.
 works_have_trials = "clinical_trials" in spark.table("openalex.works.openalex_works").columns
 trial_links_sql = """
     SELECT t.link_type AS slug, COUNT(DISTINCT w.id) AS works_count
     FROM openalex.works.openalex_works w LATERAL VIEW explode(w.clinical_trials) AS t
-    WHERE t.link_type IN ('results', 'protocol')
+    WHERE t.link_type = 'results'
     GROUP BY t.link_type""" if works_have_trials else \
     "SELECT CAST(NULL AS STRING) AS slug, CAST(0 AS BIGINT) AS works_count WHERE FALSE"
 trial_url = ("CONCAT('https://api.openalex.org/works?filter=clinical_trials.link_type:', v.slug)" if works_have_trials
@@ -402,7 +395,6 @@ SELECT
       WHEN 'summary' THEN CAST(NULL AS STRING)
       WHEN 'formalization' THEN CAST(NULL AS STRING)
       WHEN 'results' THEN {trial_url}
-      WHEN 'protocol' THEN {trial_url}
       ELSE CONCAT('https://api.openalex.org/works?filter=parent_works.relationship:', v.slug)
     END AS works_api_url,
     -- review joined the vocabulary on 21 Nov 2026 (oxjob #2481); the pull notices on 23 Nov (oxjob #2264); the rest on 14 Nov.
@@ -416,8 +408,8 @@ SELECT
          WHEN v.slug = 'subwork' THEN TIMESTAMP '2026-12-07 00:00:00'
          -- formalization (oxjob #2997): live 8 Dec 2026.
          WHEN v.slug = 'formalization' THEN TIMESTAMP '2026-12-08 00:00:00'
-         -- results, protocol (oxjob #3261): written 11 Dec 2026, hidden by the API until trials launch.
-         WHEN v.slug IN ('results', 'protocol') THEN TIMESTAMP '2026-12-11 00:00:00'
+         -- results (oxjob #3261): written 11 Dec 2026, hidden by the API until trials launch.
+         WHEN v.slug = 'results' THEN TIMESTAMP '2026-12-11 00:00:00'
          ELSE TIMESTAMP '2026-11-14 00:00:00' END AS created_date,
     CAST(NULL AS TIMESTAMP) AS updated_date
 FROM work_relationship_vocab v
