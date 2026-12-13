@@ -1,7 +1,7 @@
 """Which registrations share one trial, decided as whole groups (SCHEMA § 11; oxjob #3265).
 
 A trial holds at most MAX_GROUP registrations and at most one per registry, and never two registrations of a held
-pair. `plan` applies that to one run of the ids stage: given the trials that exist, the new registrations and the
+pair; and a third registry's record never joins a ClinicalTrials.gov trial to an ISRCTN trial that no pair of their own links. `plan` applies that to one run of the ids stage: given the trials that exist, the new registrations and the
 grouped pairs, it says which trials merge, which new registrations join a trial, which follow a new lead, and which
 pairs it refused and why. `settle` applies the same limits where the pairs are written, so a group that can't stand is
 held there, with its reason, before the ids stage reads it. Plain Python on the driver: the pairs are a few tens of thousands.
@@ -10,6 +10,8 @@ MAX_GROUP = 5
 TOO_BIG = f"the trial would hold more than {MAX_GROUP} registrations"
 SAME_REGISTRY = "the trial would hold two registrations of one registry"
 HELD = "a held pair would share one trial"
+ANCHORS = ("nct", "isrctn")
+BRIDGE = "only a third registry's record links a ClinicalTrials.gov trial to an ISRCTN trial"
 DAMPED = "a split separated these registrations recently, or twice"
 
 
@@ -42,6 +44,8 @@ class Groups:
             return SAME_REGISTRY
         if len(ga) + len(gb) > MAX_GROUP:
             return TOO_BIG
+        if {registry(a), registry(b)} != set(ANCHORS) and all(any(registry(x) in ANCHORS for x in regs) for regs in (ga, gb)):
+            return BRIDGE
         small, large = sorted((ga, gb), key=len)
         if any(self.held.get(x, set()) & large for x in small):
             return HELD
@@ -80,7 +84,8 @@ def plan(trials, new, pairs, held, damped=()):
     """trials {stable_id: [registration ids keyed on it]}; new {registration id: lead sort key} for candidates with no key;
     pairs [(a, b)], every registration in `trials` or `new`; held, damped: pairs that must not be brought together.
     Returns {merges: [(loser, survivor, a, b)], joins: [(reg, target id)], follows: [(reg, lead reg)],
-    refused: [(kind, a, b, survivor or target, other or None, reason)]}."""
+    waits: [reg], refused: [(kind, a, b, survivor or target, other or None, reason)]}. A new registration whose group was
+    refused a trial it belongs to waits: founding one of its own would give that trial two IDs."""
     g = Groups(held, damped)
     for sid, regs in trials.items():
         g.add(sid, regs)
@@ -92,15 +97,24 @@ def plan(trials, new, pairs, held, damped=()):
     pairs = sorted({tuple(sorted(p)) for p in pairs}, key=order)
     why, by = {}, {}
     for a, b in pairs:
-        before = {trial_of[x] for x in g.members[g.group[a]] | g.members[g.group[b]] if x in trial_of}
+        sides = [{trial_of[x] for x in g.members[g.group[r]] if x in trial_of} for r in (a, b)]
         reason = g.join(a, b)
         if reason:
             why[(a, b)] = reason
-        elif a in trial_of and b in trial_of:
-            for sid in before:   # the first pair that brought two trials together is the merge's stated reason
+        elif all(sides):
+            for sid in sides[0] | sides[1]:   # the first pair that brought two trials together is the merge's stated reason
                 by.setdefault(sid, (a, b))
-    merges, joins, follows = [], [], []
-    for regs in g.members.values():
+    waiting = set()   # names of the groups of new registrations that wait
+    for a, b in why:
+        ga, gb = g.group[a], g.group[b]
+        fresh = [x for x in (ga, gb) if not any(r in trial_of for r in g.members[x])]
+        if ga != gb and fresh:   # both new: the one that would lead founds the trial, the other waits
+            waiting.add(max(fresh, key=lambda x: min(new[r] for r in g.members[x])))
+    merges, joins, follows, waits = [], [], [], []
+    for name, regs in g.members.items():
+        if name in waiting:
+            waits += regs
+            continue
         sids = sorted({trial_of[r] for r in regs if r in trial_of})
         fresh = sorted((r for r in regs if r in new), key=lambda r: new[r])
         for loser in sids[1:]:
@@ -121,5 +135,5 @@ def plan(trials, new, pairs, held, damped=()):
         kind = "merge_refused" if b not in new else "join_refused"
         refused.append((kind, b if kind == "join_refused" else a, a if kind == "join_refused" else b,
                         home(a), home(b) if kind == "merge_refused" else None, reason))
-    return {"merges": sorted(merges), "joins": sorted(joins), "follows": sorted(follows), "refused": sorted(
+    return {"merges": sorted(merges), "joins": sorted(joins), "follows": sorted(follows), "waits": sorted(waits), "refused": sorted(
         refused, key=lambda r: (r[0], r[1], r[2]))}

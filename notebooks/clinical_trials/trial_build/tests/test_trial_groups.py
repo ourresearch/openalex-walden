@@ -17,7 +17,7 @@ def new(*regs):
 
 def test_two_new_registrations_found_one_trial_led_by_the_lead():
     p = tg.plan({}, new("isrctn:1", "nct:1"), [("isrctn:1", "nct:1")], [])
-    assert p == {"merges": [], "joins": [], "follows": [("isrctn:1", "nct:1")], "refused": []}
+    assert p == {"merges": [], "joins": [], "follows": [("isrctn:1", "nct:1")], "waits": [], "refused": []}
 
 
 def test_a_new_registration_joins_its_partners_trial():
@@ -37,7 +37,7 @@ def test_three_trials_merge_into_one_and_each_loses_once():
 
 def test_one_registration_per_registry():
     p = tg.plan({7: ["nct:1"]}, new("omon:1", "omon:2"), [("omon:1", "nct:1"), ("omon:2", "nct:1")], [])
-    assert p["joins"] == [("omon:1", 7)]
+    assert p["joins"] == [("omon:1", 7)] and p["waits"] == ["omon:2"]   # never a second trial for one we hold
     assert p["refused"] == [("join_refused", "omon:2", "nct:1", 7, None, tg.SAME_REGISTRY)]
 
 
@@ -65,3 +65,26 @@ def test_order_of_pairs_does_not_change_the_plan():
 def test_settle_holds_the_weaker_pair_of_a_group_that_cannot_stand():
     out = tg.settle([("nct:1", "isrctn:1"), ("nct:1", "omon:1"), ("isrctn:1", "omon:2")], [])
     assert out == {("isrctn:1", "omon:2"): tg.SAME_REGISTRY}
+
+
+def test_a_new_record_linking_two_trials_we_hold_joins_one_and_merges_neither():
+    for pairs in ([("drks:1", "nct:1"), ("drks:1", "isrctn:1")], [("drks:1", "isrctn:1"), ("drks:1", "nct:1")]):
+        p = tg.plan({100: ["nct:1"], 200: ["isrctn:1"]}, new("drks:1"), pairs, [])
+        assert p["merges"] == [] and p["joins"] == [("drks:1", 200)] and p["refused"][0][-1] == tg.BRIDGE
+    linked = tg.plan({100: ["nct:1"], 200: ["isrctn:1"]}, new("drks:1"), pairs + [("isrctn:1", "nct:1")], [])
+    assert [m[:2] for m in linked["merges"]] == [(200, 100)] and linked["joins"] == [("drks:1", 100)] and not linked["refused"]
+
+
+def test_a_new_record_may_merge_two_trials_of_other_registries():
+    p = tg.plan({100: ["renis:1"], 200: ["tfda:1"]}, new("drks:1"), [("drks:1", "renis:1"), ("drks:1", "tfda:1")], [])
+    assert p["merges"] == [(200, 100, "drks:1", "tfda:1")] and p["joins"] == [("drks:1", 100)]
+
+
+def test_a_known_trial_keeps_its_anchor_when_a_later_pair_would_bridge():
+    p = tg.plan({100: ["nct:1", "drks:1"], 200: ["isrctn:1"]}, {}, [("drks:1", "isrctn:1"), ("drks:1", "nct:1")], [])
+    assert p["merges"] == [] and p["refused"][0][0] == "merge_refused"
+
+
+def test_of_two_new_groups_kept_apart_one_founds_the_trial_and_the_other_waits():
+    p = tg.plan({}, new("omon:1", "omon:2", "drks:1"), [("drks:1", "omon:1"), ("drks:1", "omon:2")], [])
+    assert p["follows"] == [("omon:1", "drks:1")] and p["waits"] == ["omon:2"]

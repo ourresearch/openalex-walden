@@ -67,6 +67,7 @@ VERDICTS_ANY = f"{SCHEMA}.{PREFIX}registry_pair_verdicts_any"
 NEIGHBORS = f"{SCHEMA}.{PREFIX}registry_title_neighbors"
 VECTORS = f"{SCHEMA}.{PREFIX}registry_title_vectors"
 CARDS = f"{SCHEMA}.{PREFIX}registry_pair_cards"
+SEEN = f"{SCHEMA}.{PREFIX}registry_pairs_seen"
 DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
@@ -281,7 +282,10 @@ if MORE:
     (src.repartition(200).mapInPandas(_on_workers(parser_files, PARSERS, "side"),
         "registry string, number string, rights string, side string, keys array<string>, error string")
      .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(ANY_SIDES))
-    for e in spark.sql(f"SELECT registry, count(*) n, count_if(error IS NOT NULL) bad, first(error, true) example FROM {ANY_SIDES} GROUP BY 1").collect():
+    read = spark.sql(f"SELECT registry, count(*) n, count_if(error IS NOT NULL) bad, first(error, true) example FROM {ANY_SIDES} GROUP BY 1").collect()
+    if {e.registry for e in read} != {*PARSERS}:
+        raise RuntimeError(f"PAIR_SIDES: read {sorted(e.registry for e in read)}, served {sorted(PARSERS)}")
+    for e in read:
         print(f"sides {e.registry}: {e.n}, {e.bad} unreadable; e.g. {e.example}")
         if e.bad > max(5, 0.001 * e.n):
             raise RuntimeError(f"PAIR_SIDES: {e.registry} {e.bad} of {e.n} records unreadable")
@@ -289,15 +293,19 @@ if MORE:
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {VERDICTS_ANY} (a STRING, b STRING, signature STRING, verdict STRING,
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
-    # A pair the model has judged stays a candidate when a nearer title pushes it off the list.
+    # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
+    READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '%{pair_judge_any.SCREEN_VERSION}')"
     near = [tuple(r) for r in spark.sql(f"""SELECT a, b, max(score) score FROM (SELECT a, b, score FROM {NEIGHBORS}
-                                            UNION ALL SELECT a, b, 0 FROM {VERDICTS_ANY}) GROUP BY 1, 2""").collect()]
+                                            UNION ALL SELECT a, b, 0 FROM {READ}) GROUP BY 1, 2""").collect()]
+    KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
+    known = {r.registration_id for r in spark.sql(f"SELECT registration_id FROM {KEYS} WHERE registry IN ({regs_sql})").collect()} \
+        if spark.catalog.tableExists(KEYS) else set()
     more_sql = ", ".join(f"'{r}'" for r in MORE)
     kept = spark.sql(f"""WITH k AS (SELECT DISTINCT explode(keys) key FROM {ANY_SIDES} WHERE registry IN ({more_sql})),
           hit AS (SELECT DISTINCT s.registry, s.number FROM (SELECT registry, number, explode(keys) key FROM {ANY_SIDES}
                   WHERE registry IN ('nct', 'isrctn')) s JOIN k USING (key)
                   UNION SELECT split(x, ':', 2)[0], split(x, ':', 2)[1] FROM (SELECT explode(array(a, b)) x FROM
-                    (SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {VERDICTS_ANY})))
+                    (SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {READ})))
         SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s WHERE s.side IS NOT NULL
           AND (s.registry IN ({more_sql}) OR EXISTS (SELECT 1 FROM hit h WHERE h.registry = s.registry AND h.number = s.number))""").collect()
     sides = [json.loads(r.side) for r in kept]
@@ -345,12 +353,14 @@ if MORE:
     def in_parts(rows, size):   # each part's answers are saved before the next is asked, so a failed run wastes little
         return (rows[i:i + size] for i in range(0, len(rows), size))
 
-    def review(rows):
+    def review(rows, again=True):
         got = 0
         for part in in_parts(rows, 2000):
             read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, MODEL, pair_judge_any.RUBRIC).items()}
             got += keep(part, {i: v for i, v in read.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}")
-        return got
+        # once more for the pairs that got no answer: a record's nearest titles should be judged in the same run
+        missed = [r for r in rows if key(r) not in stood] if again else []
+        return got + (review(missed, again=False) if missed else 0)
 
     def screen(rows):
         """Asks the small model which near titles are worth a review. A no is remembered as different, low (see
@@ -362,13 +372,13 @@ if MORE:
             passed.update(key(part[i]) for i, yes in read.items() if yes)
 
     def standing():
-        return pair_any.finish(candidates, {(r["a"], r["b"]): stood[key(r)] for r in candidates if key(r) in stood}, settled)
+        return pair_any.finish(candidates, {(r["a"], r["b"]): stood[key(r)] for r in candidates if key(r) in stood}, settled, known)
 
     def ask(rows, what):
         part = rows[:max(0, MAX_JUDGE - judged_any)]
         got = review(part)
         print(f"{dt.datetime.now():%H:%M} {what}: {len(rows)} to review, {len(part)} asked, {got} verdicts")
-        return got
+        return len(part)   # what the budget counts: calls, answered or not
     # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
     # nearest first, because most records need no second question.
     judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
@@ -382,13 +392,13 @@ if MORE:
             screened += len(fresh)
             worth = [r for r in open_rows if key(r) in passed]
             print(f"near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
-            got = ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
-            judged_any += got
-            if not got:
+            asked = ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
+            judged_any += asked
+            if not asked:
                 break
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
-    left_open, held_out = len(waiting), pair_any.held_out(final_any, settled)
+    left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known)
     # A near title isn't evidence enough to write down before a review has looked at it, unless a record waits for it.
     any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
                 or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
@@ -421,6 +431,13 @@ if spark.catalog.tableExists(PAIRS):
 spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different registries, one row per pair in each "
           f"direction; decision group, hold (apart) or candidate (undecided, keeps nothing apart); held_out: why this "
           f"registration gets no trial of its own yet (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
+if MORE:
+    # Written last: the records these pairs cover. The ids stage gives a new record of a third registry no trial until it
+    # is in here, so a night whose pairs fail, or a title that got no vector, can't mint a second trial for one we hold.
+    spark.sql(f"""CREATE OR REPLACE TABLE {SEEN}
+      COMMENT 'The registrations registry_pairs covers; one that is missing gets no trial of its own (oxjob #3265, trial_ids.py)' AS
+      SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s WHERE s.side IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM neighbor_texts t LEFT ANTI JOIN {VECTORS} v USING (text_hash) WHERE t.registry = s.registry AND t.number = s.number)""")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),

@@ -13,8 +13,9 @@ groups (decision 'group', SCHEMA § 11) share one trial (work/GROUPING.md):
   `trial_splits` finishes a split a crash interrupted); the pair is not merged again by itself for SPLIT_DAMP_DAYS, nor
   ever after SPLIT_MAX splits; a grouping
   that goes away with no such verdict stays together (pending_split rows count it until the model check settles it);
-- a new registration #3265's pairs hold out (`held_out`: it may be a trial we have already, and nothing has settled
-  it yet) gets no ID until a later run's pairs let it go or group it; one that has an ID keeps it;
+- a new registration that may be a trial we have already gets no ID until a later run settles it: one #3265's pairs hold
+  out (`held_out`), one those pairs never looked at (`registry_pairs_seen`: their job failed, or its title has no vector
+  yet), and one whose trial could not take it (a refused join). One that has an ID keeps it;
 - a partner that is not served (rights not cleared) gets no ID: its number resolves to the trial (`trial_lookup`
   kind 'grouped') and gold shows it in `ids` only.
 
@@ -187,11 +188,18 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       OR trim(registration_number) <> registration_number OR trim(partner_number) <> partner_number""")
     _zero(spark, "PAIR_ONE_DECISION", f"""SELECT 1 FROM {PAIRS} GROUP BY registry, registration_number, partner_registry, partner_number
       HAVING count(DISTINCT decision) > 1""")
-    held_out = 0
-    if "held_out" in pcols:
-        WAIT = _mat(spark, S, "held_out", f"""SELECT DISTINCT p.registry, p.registration_number FROM {PAIRS} p
-          LEFT ANTI JOIN {S}trial_keys k USING (registry, registration_number) WHERE p.held_out IS NOT NULL""")
-        held_out = _one(spark, f"SELECT count(*) n FROM {CAND} LEFT SEMI JOIN {WAIT} USING (registry, registration_number)").n
+    THIRD = "registry NOT IN (" + ", ".join(f"'{r}'" for r in trial_groups.ANCHORS) + ")"   # the registries pair_any decides
+    waiting = {"held_out": 0, "not_seen": 0, "refused": 0}
+    if _one(spark, f"SELECT count(*) n FROM {CAND} WHERE {THIRD}").n:
+        if "held_out" not in pcols or not spark.catalog.tableExists(f"{S}registry_pairs_seen"):
+            raise RuntimeError(f"PAIRS_SEEN_MISSING: {S}registry_pairs was written before a third registry was served")
+        WAIT = _mat(spark, S, "waiting", f"""SELECT c.registry, c.registration_number, h.registry IS NOT NULL held FROM {CAND} c
+          LEFT ANTI JOIN {S}trial_keys k USING (registry, registration_number)
+          LEFT JOIN (SELECT DISTINCT registry, registration_number FROM {PAIRS} WHERE held_out IS NOT NULL) h USING (registry, registration_number)
+          LEFT JOIN {S}registry_pairs_seen s USING (registry, registration_number)
+          WHERE c.{THIRD} AND (h.registry IS NOT NULL OR s.registry IS NULL)""")
+        w = _one(spark, f"SELECT count_if(held) held, count_if(NOT held) not_seen FROM {WAIT}")
+        waiting.update(held_out=w.held, not_seen=w.not_seen)
         CAND = _mat(spark, S, "candidates_kept", f"SELECT * FROM {CAND} LEFT ANTI JOIN {WAIT} USING (registry, registration_number)")
     if not _one(spark, f"SELECT count(*) n FROM {PAIRS} WHERE decision = 'group'").n:
         raise RuntimeError("NO_GROUP_PAIRS: registry_pairs holds no group decision (#3265's writer fuses drops over 5%)")
@@ -377,6 +385,11 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
                   "registry string, registration_number string, registration_id string, target bigint")
     FOLLOW = _rows(spark, S, "follow", [(*split_id(r), lead) for r, lead in todo["follows"]],
                    "registry string, registration_number string, registration_id string, lead_id string")
+    REFUSED_NEW = _rows(spark, S, "waits", [split_id(r) for r in todo["waits"]],
+                        "registry string, registration_number string, registration_id string")
+    waiting["refused"] = len(todo["waits"])
+    CAND = _mat(spark, S, "candidates_placed", f"SELECT * FROM {CAND} LEFT ANTI JOIN {REFUSED_NEW} USING (registry, registration_number)")
+    NEW = _mat(spark, S, "new_placed", f"SELECT * FROM {NEW} LEFT ANTI JOIN {REFUSED_NEW} USING (registry, registration_number)")
     FOUND = _mat(spark, S, "found", f"""SELECT n.* FROM {NEW} n LEFT ANTI JOIN {JOINS} j USING (registry, registration_number)
       LEFT ANTI JOIN {FOLLOW} f USING (registry, registration_number)""")
     # 1. mint: one entity per new birth key (the bootstrap note only on a bootstrapped registry's trials)
@@ -561,7 +574,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       (SELECT count_if(kind = 'join_refused') FROM {S}trial_group_review WHERE run_id = '{run_id}') joins_refused,
       (SELECT count_if(kind = 'pending_split') FROM {S}trial_group_review WHERE run_id = '{run_id}') pending_splits,
       (SELECT count_if(trial_id IS NULL) FROM {S}trial_lookup) ambiguous_numbers""").first().asDict()
-    out["held_out"] = held_out
+    out["waiting"] = waiting
     out["bootstrap"] = "; ".join(boot.values()) or None
     for t in spark.sql(f"SHOW TABLES IN {S.split('.')[0]}.{S.split('.')[1]} LIKE '{S.split('.')[2]}ids_tmp_*'").collect():
         spark.sql(f"DROP TABLE IF EXISTS {S.split('.')[0]}.{S.split('.')[1]}.{t.tableName}")

@@ -215,6 +215,8 @@ def test_a_record_that_may_be_a_trial_we_hold_waits_until_that_is_settled():
     # two records new to us: one of them may found the trial, with everything grouped to the other waiting with it
     x, y = side("humres", "SNCTP000000001"), side("renis", "IS000001")
     assert set(pa.held_out(list(rows(x, y).values()))) == {"renis:IS000001"}
+    # ... unless one of them has a trial already: then the other waits, whatever they are called
+    assert set(pa.held_out(list(rows(x, y).values()), known={"renis:IS000001"})) == {"humres:SNCTP000000001"}
 
 
 def test_of_two_filings_of_one_trial_the_earliest_number_joins_and_the_other_waits():
@@ -225,3 +227,15 @@ def test_of_two_filings_of_one_trial_the_earliest_number_joins_and_the_other_wai
     r = rows(a, b, trial, verdicts=v)
     assert {k[0] for k, x in r.items() if x["decision"] == "group"} == {"healthcanada:99999"}
     assert set(pa.held_out(list(r.values()))) == {"healthcanada:100001"}
+    r = rows(a, b, trial, verdicts=v, known={"healthcanada:100001"})   # the later one joined on an earlier night: it stays
+    assert {k[0] for k, x in r.items() if x["decision"] == "group"} == {"healthcanada:100001"}
+
+
+def test_a_shared_code_never_joins_two_phases_by_rule():
+    assert pa.phases("A Phase II/III trial", "Phase 1b study") == {"1", "2", "3"} and pa.phases("Multiphase imaging") == set()
+    a = side("healthcanada", "99999", title="Phase 2 study of example drug in advanced melanoma patients", protocol=["ABC-123"])
+    b = side("nct", "NCT00000001", title="Phase 3 study of example drug in advanced melanoma patients", protocol=["ABC-123"])
+    (r,) = rows(a, b).values()
+    assert (r["decision"], r["hold_reason"]) == ("candidate", "protocol code only")
+    (r,) = rows(a, dict(b, title=a["title"])).values()
+    assert r["decision"] == "group"

@@ -38,6 +38,8 @@ SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generi
 # A shared protocol code groups by rule when the two titles share at least CODE_TITLE of their words. Measured in #3265
 # against links the registries print: ISRCTN 419 of 426 right, Health Canada 38 of 38 (and 200 of 200 by the model review).
 CODE_TITLE = 0.6
+PHASE = re.compile(r"\b(?:phase|fase|faz|phas)\s*((?:iv|i{1,3}|[1-4])[ab]?(?:\s*(?:/|-|and|und|et|y)\s*(?:phase\s*)?(?:iv|i{1,3}|[1-4])[ab]?)?)\b")
+ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
 TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
 STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
 ANCHORS = ("nct", "isrctn")     # the registers the others are matched against first; `decide` gets their own pairs as settled
@@ -134,11 +136,21 @@ def isrctn_side(record, slots):
 
 def facts(side):
     """What every comparison of a record reads, worked out once: a record is in up to a hundred near-title pairs."""
-    # what a model verdict was given on: it stands until what either record cites, or its title, changes
-    signature = f"{rid(side)}>{';'.join(link_keys(side))}|{side['registry']}:{fold(side['title'])[:80]}"
-    return {"titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
+    # a model verdict stands until anything in either record's side changes: a number, code, title, acronym or sponsor
+    # (not its dates, size or status, which change often and say little about which trial it is)
+    signature = hashlib.sha256(json.dumps(side).encode()).hexdigest()[:16]
+    return {"phases": phases(side["title"], side["sci"]), "titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
             "sponsors": [toks(x) for x in side["sponsors"]], "substudy": pr.substudy(side["title"], side["sci"]),
             "signature": signature}
+
+
+def phases(*titles):
+    """The trial phases its titles name, as digits: "Phase II/III" is {2, 3}."""
+    out = set()
+    for t in titles:
+        for m in PHASE.finditer(fold(t)):
+            out |= {ROMAN.get(x, x) for x in re.findall(r"iv|i{1,3}|[1-4]", m.group(1))}
+    return out
 
 
 def likeness(a, b):
@@ -152,9 +164,9 @@ def rid(side):
     return f"{side['registry']}:{side['number']}"
 
 
-def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=()):
+def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=(), known=frozenset()):
     """Every candidate pair with its decision: `candidates`, then `finish`."""
-    return finish(candidates(sides, skip, near), verdicts or {}, settled)
+    return finish(candidates(sides, skip, near), verdicts or {}, settled, known)
 
 
 def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
@@ -234,18 +246,20 @@ def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
         own = STRENGTH[lv]
         conflicts = [] if own >= STRENGTH["same title"] else sorted(rivals(a, b, own) | rivals(b, a, own))
         sub = x["substudy"] != y["substudy"]
+        # sister trials of one programme can share a code stem and every word but the phase
+        other_phase = bool(x["phases"] and y["phases"] and not x["phases"] & y["phases"])
         reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
-                  else "protocol code only" if lv == "same protocol code" and title < CODE_TITLE
+                  else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase)
                   else None if agree else "no agreement")
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
                      "conflicts": conflicts, "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
-                     "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}||{y['signature']}||x:{','.join(conflicts)}"})
+                     "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}|{y['signature']}|{','.join(conflicts)}"})
     return rows
 
 
-def finish(rows, verdicts, settled=()):
+def finish(rows, verdicts, settled=(), known=frozenset()):
     """Model verdicts on held pairs (only same/high groups one), then whole groups: strongest pairs first, a pair
-    whose group could not stand is held. `rows` (from `candidates`) stay as they are: the answer is new rows."""
+    whose group could not stand is held. known: the records that have a trial already. `rows` (from `candidates`) stay as they are: the answer is new rows."""
     rows = [dict(r) for r in rows]
     strong = lambda r: STRENGTH[r["evidence"].split(";")[0]]  # noqa: E731
     for r in rows:
@@ -259,7 +273,8 @@ def finish(rows, verdicts, settled=()):
         if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
             r["decision"] = "candidate"
     # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing,
-    # except that a national register may file one trial twice: its earliest number joins, so the choice never flips
+    # except that a national register may file one trial twice: the record that has a trial already stays, else the
+    # earliest number joins, so the choice never flips
     confirmed = collections.defaultdict(list)
     for r in rows:
         if "model" in r["evidence"]:
@@ -270,7 +285,7 @@ def finish(rows, verdicts, settled=()):
         if len(rs) > 1 and sum(strong(r) == best for r in rs) > 1:
             if tg.registry(x) in ANCHORS and reg not in ANCHORS:
                 other = lambda r: r["b"] if r["a"] == x else r["a"]  # noqa: E731
-                rs = sorted(rs, key=lambda r: (strong(r), len(other(r)), other(r)))[1:]
+                rs = sorted(rs, key=lambda r: (strong(r), other(r) not in known, len(other(r)), other(r)))[1:]
             for r in rs:
                 r.update(decision="hold" if strong(r) < WEAK else "candidate", hold_reason="two confirmed")
     order = lambda r: (strong(r), "model" in r["evidence"], -r["title_sim"], r["a"], r["b"])  # noqa: E731
@@ -315,10 +330,10 @@ def to_review(rows, settled=(), weakest="similar title"):
                   key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
 
 
-def held_out(rows, settled=()):
+def held_out(rows, settled=(), known=frozenset()):
     """{record: why} for the records that may be a trial we hold already, which nothing has settled yet. A build gives
     them no trial of their own (trial_ids.py): a trial missing for now is better than the same trial twice.
-    Of two records that are both new, only one waits for the other."""
+    Of two records that are both new, only one waits for the other; a record that has a trial (known) never waits."""
     g = _groups(rows, settled)
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
@@ -328,9 +343,10 @@ def held_out(rows, settled=()):
         # a near title no one has judged counts only while it waits for a review: many trials have a like title
         if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:
             continue
-        both = [x for x in (a, b) if new(x)]
-        if both:
-            for x in sorted(g.members[g.group[max(both)]]):
+        has_trial = {x: any(m in known for m in g.members[g.group[x]]) or not new(x) for x in (a, b)}
+        wait = [x for x in (a, b) if not has_trial[x]]
+        if wait:
+            for x in sorted(g.members[g.group[max(wait)]]):
                 out.setdefault(x, f"{r['evidence']}, {r['hold_reason']}: {a} and {b}" + (f", {r['verdict']} {r['confidence']}" if r["verdict"] else ""))
     return out
 
