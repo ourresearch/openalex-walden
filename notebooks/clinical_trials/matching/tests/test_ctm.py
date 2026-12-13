@@ -33,23 +33,27 @@ def test_switches_and_incremental():
     pins = ctm.pins(ctm.check_params(dict(P)))
     assert pins["ON_SPONSORS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
     assert pins["ON_SITES"] == "split(d.method, ':')[1] IN ('facility')"
-    assert ctm.switches("authorships:linked_paper+both")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'both'))"
-    # trial matcher answers: a slot takes one only for the forms its switch names; off matches no form
-    assert ctm.trial_matcher_forms("sites,trial_matcher:facility_city_country+affiliation") == "'facility_city_country', 'affiliation'"
-    assert ctm.trial_matcher_forms("sites") == "''"
-    assert ctm.trial_matcher_forms("trial_matcher") == ", ".join(f"'{f}'" for f in ctm.TM_FORMS)
+    assert ctm.switches("authorships:linked_paper+works_orcid")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'works_orcid'))"
+    # trial matcher answers: a slot takes one only for the forms (and registries) its switch names; off matches nothing
+    on = lambda t: ctm.trial_matcher_on(t, "f.form", "f")  # noqa: E731
+    assert on("sites,trial_matcher:facility_city_country+affiliation") == "f.form IN ('facility_city_country', 'affiliation')"
+    assert on("sites") == "false" and on("trial_matcher") == "true"
+    assert on("trial_matcher:affiliation,trial_matcher:name@drks+humres") == \
+        "((f.form IN ('affiliation')) OR (f.form IN ('name') AND f.registry IN ('drks', 'humres')))"
+    assert ctm.switches("sponsors!renis,sites")["sponsors"] == "d.registry NOT IN ('renis')"
+    assert ctm.switches("sites:facility@drks")["sites"] == "split(d.method, ':')[1] IN ('facility') AND d.registry IN ('drks')"
     assert "trial_matcher" not in ctm.switches("trial_matcher:affiliation")
     sql = (Path(ctm.__file__).parent / "sql" / "institutions.sql").read_text()
     forms = sql.split("CREATE OR REPLACE TABLE __P__org_forms", 1)[1].split("\n;\n", 1)[0]
     assert set(re.findall(r"\d(?: AS rank)?, '([a-z_]+)'", forms)) == set(ctm.TM_FORMS)   # TM_FORMS = the forms asked
     with pytest.raises(AssertionError, match=r"\(known: "):
-        ctm.trial_matcher_forms("trial_matcher:facility_city_countryy")
+        on("trial_matcher:facility_city_countryy")
     assert pins["INCREMENTAL"] == "false"
     inc = ctm.pins(ctm.check_params(dict(P, since_date="2026-12-01")))
     assert inc["INCREMENTAL"] == "true" and inc["SINCE"] == "2026-12-01"
 
 
-@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
+@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(types_on="sponsors!rennis"), dict(types_on="sponsors@"), dict(types_on="authorships!drks"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
 def test_bad_params_fail(bad):
     with pytest.raises(AssertionError):
         ctm.check_params(dict(P, **bad))
