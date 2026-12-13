@@ -42,12 +42,16 @@ def ojs_citation(tmp_path_factory):
     (["Science &amp;amp; Technique; № 4 (2002); 86-88"], [None, "4", "86", "88"]),  # escaped twice
     (["Journal; Vol. 2020 No. 3 (2020); 10-20"], [None, "3", "10", "20"]),  # a year is no volume
     (["B; Vol. 30 No. Supplement 1 (2024): B; 11-16"], ["30", None, "11", "16"]),
-    (["Ágora; No. 17.1 (2015); 199-235"], [None, None, "199", "235"]),
+    (["Ágora; No. 17.1 (2015); 199-235"], [None, "17.1", "199", "235"]),
     (["ACI; Vol 5, No 2 (S) (2019): Supplements"], ["5", None, None, None]),
     (["Educational Research; Vol. 2 No. 2 SPECIAL (2023): Educational Research"], ["2", None, None, None]),
     (["Revista Educação; v. 11 n. 2 ESP (2016); 5"], ["11", None, "5", None]),
     (["J; No. 23 [2] (2025): J; 21-24"], [None, None, "21", "24"]),
     (["J; Vol. 30 Especial (2018): J; 4-9"], ["30", None, "4", "9"]),
+    (["Educação e Matemática; N.º 139 e 140 (2016): T; 53-60"], [None, None, "53", "60"]),  # two issues in one
+    (["Journal of Soil and Water Conservation; Vol. 14 No. 3 & 4 (1966)"], ["14", None, None, None]),
+    (["Ágora Journal; Vol. 36 No. 1 e n. 2 (2025);  e-20253629"], ["36", None, None, None]),
+    (["Revista; Vol. 5, No. 1, 2015; 3-9"], ["5", "1", "3", "9"]),
     (["Постулат; № 4 апрель (2019): Градиент науки"], [None, "4", None, None]),  # a month
     (["J; No. 5.D (2024); 10-20"], [None, None, "10", "20"]),
     (["J; Vol. 8 No. 2 (Suppl. 2024): J; 10-20"], ["8", None, "10", "20"]),

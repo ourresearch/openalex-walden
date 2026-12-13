@@ -487,8 +487,9 @@ def iris_citation(relations):
 # and its number is the label; the last part, where there are three or more, is the pages when it is nothing but a range,
 # a lone page or an article number ("e87401").
 #   * A volume is 1-4 digits and not a year (19xx/20xx stands in for a journal without volumes); an issue is 1-3 digits,
-#     a combined issue (3-4, 1/2) or an issue with its running number ("3 (40)"). Supplements and lettered issues
-#     ("Supplement 1", "2 SPECIAL", "5.D", "17.1", "2 (S)") state no issue here. Leading zeros dropped.
+#     a combined issue (3-4, 1/2), a decimal one (17.1, as repo_source_biblio in CreateWorksBase
+#     reads it) or an issue with its running number ("3 (40)"). Supplements and lettered issues
+#     ("Supplement 1", "2 SPECIAL", "5.D", "2 (S)") state no issue here. Leading zeros dropped.
 #   * Pages count only in a value that also names a volume or issue, or a year ("Memorias; Congreso de prospectiva; 386"
 #     states none): other repositories write ';' lists too. A range that runs backwards or over 500 pages states nothing,
 #     nor do years ("2012"; "1977-1982" beside no volume or issue). A range from page 1 counts: it is the journal's own
@@ -504,13 +505,15 @@ OJS_ISSUE_WORDS = frozenset(
     "ฉบับที่ عدد العدد شماره 期 号 號 编号 zk ##issue.no##".split())  # '##issue.no##': a locale string OJS lacked
 # the number ends at a space, comma, colon, full stop or the end, and a bracket after it holds a year ('(2024)', '(Dez. 1993)')
 OJS_LABEL_RE = re.compile(
-    r"[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
+    r"[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
     r"(?!\s*\((?![^)]*[0-9]{4}))")
-# after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]"), not the plain issue
+# after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]") or a second
+# number ("3 & 4", "139 e 140", "1 e n. 2"), not the plain issue
 OJS_SPECIAL_RE = re.compile(
-    r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b", re.I)
+    r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b"
+    r"|\s*(?:&|,|\b(?:e|y|i|et|and|und|og|и)\b)\s*(?:n\w?[.º°]*\s*)?[0-9]{1,3}(?![0-9])", re.I)
 OJS_VOLUME_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,3})")
-OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2})?(?: ?\([0-9]+\))?")
+OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2}|\.[0-9]{1,2})?(?: ?\([0-9]+\))?")
 OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
 OJS_LONE_PAGE_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,5}|e[0-9]{3,8})")
 OJS_YEAR_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
