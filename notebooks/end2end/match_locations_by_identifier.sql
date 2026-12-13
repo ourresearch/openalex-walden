@@ -286,6 +286,26 @@ USING (
   JOIN openalex.works.notice_link_pairs n ON n.notice_ns = 'pmid' AND n.notice_id = p.pmid AND n.notice_type <> 'commenton'
   JOIN tgt_doi a ON a.pmid = n.target_id AND a.d = lower(p.doi_clean)
   WHERE p.provenance = 'pubmed' AND p.doi_clean IS NOT NULL
+  UNION
+  -- oxjob #2169 (step S3b, 2026-12-13, ZD 27377): the same when PubMed gives the record it is about no DOI, but the notice
+  -- record is that article's own page re-indexed under a notice title: same volume, issue and first page as the article's
+  -- PubMed record, and a DOI that Crossref names only as a retracted or corrected article (the target of a notice pair,
+  -- the notice of none). JPEN 28052743, 'Retraction: The Influence of Early Supplementation ...', 30(3):222, carries
+  -- 10.1177/0148607106030003222, the 2006 article 16639069's DOI (retitled by the publisher; its 2012 retraction is
+  -- 10.1177/0148607112450696 / PubMed 22715106), so the DOI tier would put it on the work of the article's DOI. Dry run 13 Dec:
+  -- over every PubMed record this branch matches 4, 3 of them already matched above; night 2026-12-13's 7,179 pending PubMed
+  -- records: 0. A notice whose DOI Crossref also names as a notice (its own, corrected later) is left alone.
+  SELECT p.provenance, p.native_id_namespace, p.native_id
+  FROM __PENDING__ p
+  JOIN openalex.works.notice_link_pairs n ON n.notice_ns = 'pmid' AND n.notice_id = p.pmid AND n.notice_type <> 'commenton'
+  JOIN openalex.works.notice_link_pairs ct ON ct.notice_ns = 'doi' AND ct.target_id = lower(p.doi_clean)
+  JOIN __LOCATIONS__ nl
+    ON nl.provenance = p.provenance AND nl.native_id_namespace = p.native_id_namespace AND nl.native_id = p.native_id
+  JOIN __LOCATIONS__ tl ON tl.provenance = 'pubmed' AND tl.merge_key.pmid = n.target_id
+  LEFT ANTI JOIN openalex.works.notice_link_pairs cn ON cn.notice_ns = 'doi' AND cn.notice_id = lower(p.doi_clean)
+  WHERE p.provenance = 'pubmed' AND p.doi_clean IS NOT NULL
+    AND NULLIF(nl.first_page, '') IS NOT NULL AND nl.first_page = tl.first_page
+    AND nl.volume <=> tl.volume AND nl.issue <=> tl.issue
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
 WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
