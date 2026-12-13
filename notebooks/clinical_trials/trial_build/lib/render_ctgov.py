@@ -449,7 +449,7 @@ REDACTED = re.compile(r"^\[?redacted\]?$", re.I)
 
 def registry_source(sid, name):
     """A registry as the dehydrated source a work's location carries (same keys as works)."""
-    return {"id": sid, "display_name": name, "issn_l": None, "issn": None, "is_oa": True, "is_in_doaj": False,
+    return {"id": sid, "display_name": name, "issn_l": None, "issn": None, "is_oa": False, "is_in_doaj": False,
             "is_core": False, "is_suspected_hijacked": False, "listed_in": [], "host_organization": None,
             "host_organization_name": None, "host_organization_lineage": [], "host_organization_lineage_names": [],
             "type": "repository"}
