@@ -70,6 +70,7 @@ VERDICTS = f"{SCHEMA}.{PREFIX}registry_pair_verdicts"
 VERDICTS_ANY = f"{SCHEMA}.{PREFIX}registry_pair_verdicts_any"
 NEIGHBORS = f"{SCHEMA}.{PREFIX}registry_title_neighbors"
 VECTORS = f"{SCHEMA}.{PREFIX}registry_title_vectors"
+TITLES_EN = f"{SCHEMA}.{PREFIX}registry_titles_en"
 CARDS = f"{SCHEMA}.{PREFIX}registry_pair_cards"
 SEEN = f"{SCHEMA}.{PREFIX}registry_pairs_seen"
 DROP_FUSE = 0.95
@@ -275,7 +276,8 @@ if MORE:
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
     READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%')"
-    title_neighbors.refresh(spark, ANY_SIDES, VECTORS, NEIGHBORS, list(MORE), also=READ)
+    title_neighbors.write_english(spark, RAW, ANY_SIDES, TITLES_EN, list(MORE), SCREEN_MODEL)
+    title_neighbors.refresh(spark, ANY_SIDES, TITLES_EN, VECTORS, NEIGHBORS, list(MORE), also=READ)
     near = [tuple(r) for r in spark.sql(f"SELECT a, b, score FROM {NEIGHBORS}").collect()]
     KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
     known = {r.registration_id for r in spark.sql(f"SELECT registration_id FROM {KEYS} WHERE registry IN ({regs_sql})").collect()} \
