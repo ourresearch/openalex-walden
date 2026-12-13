@@ -1,0 +1,368 @@
+"""Which registrations of any two registries are one trial (oxjob #3265; SCHEMA § 11).
+
+`pair_rule.py` decides ISRCTN with ClinicalTrials.gov and stays as it is; this module applies the same rule and the
+same thresholds to every other pair of registries we serve, from one neutral shape per registration (a "side":
+`registry_trial.side`, `nct_side`, `isrctn_side`):
+  {registry, number, cites {registry: [numbers]}, title, sci, acronym, sponsors [names], protocol [codes]}
+
+A candidate pair comes from different registries and
+- one record cites the other's number (both, or one way), or
+- both print the same EU trial number (EudraCT or EU CT: one trial application, though a record may also print its
+  parent trial's), or
+- both print the same sponsor protocol code and name the same sponsor or share most of the title, or
+- their titles are the same words (sister trials of one programme often share a title), or
+- their titles mean nearly the same, in any language (`near`, from title_neighbors.py).
+The first two group by rule; a shared code groups by rule only when the titles agree too (CODE_TITLE), and titles alone
+never do: the model review decides.
+A citing or EU-number pair groups when neither record is tied as strongly to a second record of the other registry, neither alone is a
+sub-study, and the records agree (pair_rule's thresholds: a looser bar when both cite each other). Everything else is
+held for the model review. `decide` then holds any pair whose whole group could not stand (trial_groups.settle).
+A pair with nothing in common but a title or a code says nothing against the two sharing a trial until the model calls
+them different, so until then its decision is 'candidate', which groups nothing and, unlike 'hold', keeps nothing apart.
+Stdlib only.
+"""
+import collections
+import hashlib
+import itertools
+import json
+import re
+import unicodedata
+
+import pair_rule as pr
+import registry_trial as rt
+import trial_groups as tg
+
+RULE_VERSION = "pairs-any-v3"
+EU = re.compile(r"^(\d{4}-\d{6}-\d{2})(?:-\d{2})?$")   # the EU CT suffix counts resubmissions of one trial
+SHARED_CODE_MAX = 6      # a protocol code on more records than this is a generic word ("001-2020"), not a trial's code
+# A shared protocol code groups by rule when the two titles share at least CODE_TITLE of their words. Measured in #3265
+# against links the registries print: ISRCTN 419 of 426 right, Health Canada 38 of 38 (and 200 of 200 by the model review).
+CODE_TITLE = 0.6
+PHASE = re.compile(r"\b(?:phase|fase|faz|phas)\s*((?:iv|i{1,3}|[1-4])[ab]?(?:\s*(?:/|-|and|und|et|y)\s*(?:phase\s*)?(?:iv|i{1,3}|[1-4])[ab]?)?)\b")
+ROMAN = {"i": "1", "ii": "2", "iii": "3", "iv": "4"}
+TITLE_WORDS = 5          # fewer distinct words than this is too plain a title to join on
+STRENGTH = {"both cite": 0, "one cites": 1, "same EU number": 2, "same protocol code": 3, "same title": 4, "similar title": 5}
+ANCHORS = ("nct", "isrctn")     # the registers the others are matched against first; `decide` gets their own pairs as settled
+WEAK = 3                 # from this strength on, a pair is only a candidate until the model has judged it
+# ClinicalTrials.gov secondary-id types that are money or an agency's file, never the sponsor's protocol code
+NOT_A_CODE = re.compile(r"grant|^(?:NIH|FDA|VA|AHRQ|SAMHSA)$", re.I)
+
+
+def fold(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).lower()
+
+
+def toks(s):
+    return pr.toks(fold(s))
+
+
+def protocol_key(code):
+    """A sponsor's protocol code as a join key, or None when it's too short or plain to name one trial."""
+    k = re.sub(r"[^A-Z0-9]", "", fold(code).upper())
+    return k if len(k) >= 6 and re.search(r"\d", k) and not re.fullmatch(r"(19|20)\d{4,6}", k) else None
+
+
+def code_keys(side):
+    """Join keys of a record's protocol codes: each whole code, and each part of a longer text that reads as a code of
+    its own ("EFC16033 (GEMINI 1)"). A code with no digit ("OPTIMISE") is a name: it joins only with a like title."""
+    out = set()
+    for code in side["protocol"]:
+        parts = {x for cut in (r"[(),;/]+", r"[\s(),;/]+") for x in re.split(cut, code)} - {code}
+        out |= {protocol_key(code)} | {protocol_key(x) for x in parts if re.search(r"[A-Za-z]", x)}
+        name = re.sub(r"[^A-Z]", "", fold(code).upper())
+        if len(name) >= 5 and not re.search(r"\d", code):
+            out.add("NAME " + name)
+    return {k for k in out if k}
+
+
+def title_keys(side):
+    """Join keys of a record's titles: their words, in any order."""
+    return {" ".join(sorted(t)) for t in (toks(side["title"]), toks(side["sci"])) if len(t) >= TITLE_WORDS}
+
+
+def eu_numbers(side):
+    out = set()
+    for reg in ("eudract", "ctis"):
+        for n in side["cites"].get(reg, []) + ([side["number"]] if side["registry"] == reg else []):
+            mt = EU.match(n)
+            if mt:
+                out.add(mt.group(1))
+    return out
+
+
+def link_keys(side):
+    """Every value two records of one trial could share: own and cited registry numbers, EU numbers, protocol codes,
+    titles. Two records are worth comparing only when they share one."""
+    keys = {f"n:{side['registry']}:{side['number']}"}
+    keys |= {f"n:{r}:{n}" for r, ns in side["cites"].items() for n in ns if r not in ("eudract", "ctis", "utn")}
+    keys |= {f"e:{n}" for n in eu_numbers(side)}
+    keys |= {f"p:{k}" for k in code_keys(side)}
+    keys |= {"t:" + hashlib.sha256(t.encode()).hexdigest()[:20] for t in title_keys(side)}
+    return sorted(keys)
+
+
+def nct_side(number, identification, sponsors):
+    """A ClinicalTrials.gov record's side from two of its modules (JSON text), so the raw record isn't parsed whole."""
+    idm, sc = json.loads(identification or "{}"), json.loads(sponsors or "{}")
+    org = (idm.get("orgStudyIdInfo") or {}).get("id")
+    f = {"registry": "nct", "number": number, "secondary": [{"id": org, "type": "protocol"}] + [
+        {"id": x.get("id"), "type": x.get("type")} for x in idm.get("secondaryIdInfos") or []]}
+    nums, codes = {}, []
+    for v, ty in rt._secondary(f):
+        found = [rt.pair_number(part, ty) for part in {v, *re.split(r"[\s;,/()]+", v)}]   # "DRKS-ID DRKS00012345"
+        for k, n in found:
+            if k and n not in nums.setdefault(k, []):
+                nums[k].append(n)
+        if not NOT_A_CODE.search(ty or "") and not any(k for k, _ in found):
+            codes.append(v)
+    names = [(sc.get("leadSponsor") or {}).get("name")] + [c.get("name") for c in sc.get("collaborators") or []]
+    return {"registry": "nct", "number": number, "cites": nums, "title": idm.get("briefTitle"),
+            "sci": idm.get("officialTitle"), "acronym": idm.get("acronym"), "sponsors": [n for n in names if n],
+            "protocol": codes}
+
+
+def isrctn_side(record, slots):
+    """An ISRCTN record's side from its parser's output."""
+    nums = {}
+    for s in slots["secondary_ids"]:
+        k, n = (s["registry"], s["number"]) if s.get("registry") else rt.pair_number(s["id"], s.get("type"))
+        if k and n and n not in nums.setdefault(k, []):
+            nums[k].append(n)
+    return {"registry": "isrctn", "number": record["registration_number"], "cites": nums,
+            "title": record["display_name"], "sci": record["scientific_title"], "acronym": record["acronym"],
+            "sponsors": [s["raw_institution_name"] for s in record["sponsors"]],
+            "protocol": [s["id"] for s in slots["secondary_ids"] if not s.get("registry")]}
+
+
+def facts(side):
+    """What every comparison of a record reads, worked out once: a record is in up to a hundred near-title pairs."""
+    # a model verdict stands until anything in either record's side changes: a number, code, title, acronym or sponsor
+    # (not its dates, size or status, which change often and say little about which trial it is)
+    signature = hashlib.sha256(json.dumps(side).encode()).hexdigest()[:16]
+    return {"phases": phases(side["title"], side["sci"]), "titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
+            "sponsors": [toks(x) for x in side["sponsors"]], "substudy": pr.substudy(side["title"], side["sci"]),
+            "signature": signature}
+
+
+def phases(*titles):
+    """The trial phases its titles name, as digits: "Phase II/III" is {2, 3}."""
+    out = set()
+    for t in titles:
+        for m in PHASE.finditer(fold(t)):
+            out |= {ROMAN.get(x, x) for x in re.findall(r"iv|i{1,3}|[1-4]", m.group(1))}
+    return out
+
+
+def likeness(a, b):
+    """(title similarity, same acronym, sponsor similarity) of two records' facts, as pair_rule scores them."""
+    title = max(pr.jac(x, y) for x in a["titles"] for y in b["titles"])
+    sponsor = max([pr.jac(x, y) for x in a["sponsors"] for y in b["sponsors"]] or [0])
+    return title, bool(a["acronym"] and a["acronym"] == b["acronym"]), sponsor
+
+
+def rid(side):
+    return f"{side['registry']}:{side['number']}"
+
+
+def decide(sides, skip=frozenset([("isrctn", "nct")]), verdicts=None, settled=(), near=(), known=frozenset()):
+    """Every candidate pair with its decision: `candidates`, then `finish`."""
+    return finish(candidates(sides, skip, near), verdicts or {}, settled, known)
+
+
+def candidates(sides, skip=frozenset([("isrctn", "nct")]), near=()):
+    """What the records alone say, before any verdict and before whole groups are judged (`finish`).
+    sides: every registration that could pair (served registries). skip: registry pairs decided elsewhere.
+    near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
+    One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
+    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts}."""
+    by_id = {rid(s): s for s in sides}
+    known = {}
+
+    def fact(i):
+        if i not in known:
+            known[i] = facts(by_id[i])
+        return known[i]
+    evidence = collections.defaultdict(set)
+
+    def add(x, y, why):
+        a, b = sorted((x, y))
+        regs = tuple(sorted((tg.registry(a), tg.registry(b))))
+        if regs[0] != regs[1] and regs not in skip:
+            evidence[(a, b)].add(why if why != "cites" else f"{x} cites")
+    shared = collections.defaultdict(set)
+    for i, s in by_id.items():
+        for reg, nums in s["cites"].items():
+            for n in nums:
+                if f"{reg}:{n}" in by_id:
+                    add(i, f"{reg}:{n}", "cites")
+        for n in eu_numbers(s):
+            shared[("same EU number", n)].add(i)
+        for k in code_keys(s):
+            shared[("same protocol code", k)].add(i)
+        for k in title_keys(s):
+            shared[("same title", k)].add(i)
+    for (why, key), ids in shared.items():
+        if why != "same EU number" and len(ids) > SHARED_CODE_MAX:
+            continue
+        for x, y in itertools.combinations(sorted(ids), 2):
+            if tg.registry(x) == tg.registry(y):
+                continue
+            if why == "same protocol code":
+                title, _, sponsor = likeness(fact(x), fact(y))
+                if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("NAME ")):
+                    continue
+            add(x, y, why)
+    score = {}
+    for x, y, how_near in near:
+        if x in by_id and y in by_id:
+            add(x, y, "similar title")
+            score[tuple(sorted((x, y)))] = how_near
+
+    def level(pair):
+        e = evidence[pair]
+        cites = sum(x.endswith(" cites") for x in e)
+        return ("both cite" if cites == 2 else "one cites" if cites else
+                next(w for w in STRENGTH if w in e))
+    # what else of the partner's registry a record is tied to, and how strongly
+    ties = collections.defaultdict(dict)
+    for a, b in evidence:
+        ties[(a, tg.registry(b))][b] = STRENGTH[level((a, b))]
+        ties[(b, tg.registry(a))][a] = STRENGTH[level((a, b))]
+
+    def rivals(x, y, own):
+        """Other records of y's registry: those tied to x as strongly as y is (any citation counts as strong as another),
+        and those x cites by a number we don't hold."""
+        reg = tg.registry(y)
+        held = {k for k, v in ties[(x, reg)].items() if k != y and v <= max(own, 1)}
+        return held | {f"{reg}:{n}" for n in by_id[x]["cites"].get(reg, [])} - {y}
+    rows = []
+    for (a, b) in sorted(evidence):
+        x, y, lv = fact(a), fact(b), level((a, b))
+        title, acronym, sponsor = likeness(x, y)
+        if lv == "both cite":
+            agree = title >= 0.3 or acronym or sponsor >= 0.5
+        else:
+            agree = ((acronym and (title >= 0.2 or sponsor >= 0.8)) or title >= 0.6 or (title >= 0.4 and sponsor >= 0.5))
+        own = STRENGTH[lv]
+        conflicts = [] if own >= STRENGTH["same title"] else sorted(rivals(a, b, own) | rivals(b, a, own))
+        sub = x["substudy"] != y["substudy"]
+        # sister trials of one programme can share a code stem and every word but the phase
+        other_phase = bool(x["phases"] and y["phases"] and not x["phases"] & y["phases"])
+        reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
+                  else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase)
+                  else None if agree else "no agreement")
+        rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
+                     "conflicts": conflicts, "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
+                     "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}|{y['signature']}|{','.join(conflicts)}"})
+    return rows
+
+
+def finish(rows, verdicts, settled=(), known=frozenset()):
+    """Model verdicts on held pairs (only same/high groups one), then whole groups: strongest pairs first, a pair
+    whose group could not stand is held. known: the records that have a trial already. `rows` (from `candidates`) stay as they are: the answer is new rows."""
+    rows = [dict(r) for r in rows]
+    strong = lambda r: STRENGTH[r["evidence"].split(";")[0]]  # noqa: E731
+    for r in rows:
+        v = verdicts.get((r["a"], r["b"]))
+        r["judge"] = r["verdict"] = r["confidence"] = None
+        if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold":
+            r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
+            if (v["verdict"], v["confidence"]) == ("same", "high"):
+                r.update(decision="group", hold_reason=None, evidence=r["evidence"] + "; model-confirmed")
+        # only a firm "different" keeps two records apart that share no number; the screen's is a low one
+        if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
+            r["decision"] = "candidate"
+    # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing,
+    # except that a national register may file one trial twice: the record that has a trial already stays, else the
+    # earliest number joins, so the choice never flips
+    confirmed = collections.defaultdict(list)
+    for r in rows:
+        if "model" in r["evidence"]:
+            for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
+                confirmed[(x, tg.registry(y))].append(r)
+    for (x, reg), rs in confirmed.items():
+        best = min(map(strong, rs))
+        if len(rs) > 1 and sum(strong(r) == best for r in rs) > 1:
+            if tg.registry(x) in ANCHORS and reg not in ANCHORS:
+                other = lambda r: r["b"] if r["a"] == x else r["a"]  # noqa: E731
+                rs = sorted(rs, key=lambda r: (strong(r), other(r) not in known, len(other(r)), other(r)))[1:]
+            for r in rs:
+                r.update(decision="hold" if strong(r) < WEAK else "candidate", hold_reason="two confirmed")
+    order = lambda r: (strong(r), "model" in r["evidence"], -r["title_sim"], r["a"], r["b"])  # noqa: E731
+    group = [(a, b) for a, b, d in settled if d == "group"] + [
+        (r["a"], r["b"]) for r in sorted((r for r in rows if r["decision"] == "group"), key=order)]
+    held = [(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold"]
+    refused = tg.settle(group, held)
+    for r in rows:
+        if (r["a"], r["b"]) in refused:
+            r.update(decision="hold", hold_reason="group: " + refused[(r["a"], r["b"])])
+    return rows
+
+
+def _groups(rows, settled):
+    g = tg.Groups([(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold" and r["verdict"]])
+    joined = [(a, b) for a, b, d in settled if d == "group"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "group"]
+    for x in sorted({x for p in joined for x in p} | {x for r in rows for x in (r["a"], r["b"])}):
+        g.add(x, {x})
+    for a, b in joined:
+        g.join(a, b)
+    return g
+
+
+def _unanchored(g):
+    """Is a record, or the group it is in, without a record of the anchor registers: would it be a trial of its own?"""
+    return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
+
+
+def _open(rows, g, weakest="similar title"):
+    new = _unanchored(g)
+    return [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
+            and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
+            and (r["evidence"] != "similar title" or new(r["a"]) or new(r["b"]))
+            and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
+
+
+def to_review(rows, settled=(), weakest="similar title"):
+    """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
+    groups, as they stand, are different and may join. weakest: leave out evidence weaker than this.
+    A near title is worth a review only for a record that would otherwise be a trial of its own."""
+    return sorted(_open(rows, _groups(rows, settled), weakest),
+                  key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
+
+
+def held_out(rows, settled=(), known=frozenset()):
+    """{record: why} for the records that may be a trial we hold already, which nothing has settled yet. A build gives
+    them no trial of their own (trial_ids.py): a trial missing for now is better than the same trial twice.
+    Of two records that are both new, only one waits for the other; a record that has a trial (known) never waits."""
+    g = _groups(rows, settled)
+    new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
+    for r in rows:
+        a, b = r["a"], r["b"]
+        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different":
+            continue
+        # a near title no one has judged counts only while it waits for a review: many trials have a like title
+        if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:
+            continue
+        has_trial = {x: any(m in known for m in g.members[g.group[x]]) or not new(x) for x in (a, b)}
+        wait = [x for x in (a, b) if not has_trial[x]]
+        if wait:
+            for x in sorted(g.members[g.group[max(wait)]]):
+                out.setdefault(x, f"{r['evidence']}, {r['hold_reason']}: {a} and {b}" + (f", {r['verdict']} {r['confidence']}" if r["verdict"] else ""))
+    return out
+
+
+def towards(row):
+    """Which registers a near title is looked for in first: 0 ClinicalTrials.gov, 1 ISRCTN, 2 another national register."""
+    regs = {tg.registry(row["a"]), tg.registry(row["b"])}
+    return next((i for i, r in enumerate(ANCHORS) if r in regs), len(ANCHORS))
+
+
+def nearest(rows, within=0.02):
+    """Of near-title rows, each record's nearest and any within this much of it: two trials of one programme can have
+    almost the same title, and when both are confirmed neither groups."""
+    best = {}
+    for r in rows:
+        for x in (r["a"], r["b"]):
+            if tg.registry(x) not in ANCHORS:
+                best[x] = max(best.get(x, 0), r["near"])
+    return [r for r in rows if any(x in best and r["near"] >= best[x] - within for x in (r["a"], r["b"]))]

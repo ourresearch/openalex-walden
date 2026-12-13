@@ -1,0 +1,83 @@
+"""The model review of held pairs between any two registries (oxjob #3265): rubric any-v1 and its cards.
+
+The rubric is pair_judge.py's v2 (which stays as it is for ISRCTN with ClinicalTrials.gov) with the two registries no
+longer named and two facts added that only other registries need: a national register describes one country's part of a
+trial, and titles can be in different languages. Cards come from each registration's rendered record, so one function
+serves every registry. Change the rubric or the cards only with a new version and a new gate run. Stdlib only.
+"""
+import re
+
+import pair_judge as pj
+
+RUBRIC_VERSION = "any-v1"
+_HEAD = "one in ISRCTN and one in ClinicalTrials.gov, record\nthe SAME trial."
+_FACTS = """Weigh: the intervention"""
+assert _HEAD in pj.RUBRIC and _FACTS in pj.RUBRIC
+RUBRIC = pj.RUBRIC.replace(_HEAD, "from two registries, record\nthe SAME trial.").replace(_FACTS, """A national register may describe only its own country's part of a trial: its dates, status, enrollment and countries
+are then that country's, and differing from the whole trial's is no evidence against "same". Titles may be in different
+languages or translated: compare their meaning. One sponsor protocol code printed for both records, from the same
+sponsor, is strong evidence for "same" unless the records describe different parts of a programme.
+
+Weigh: the intervention""")
+
+
+def card(record, side, source_name, national=False):
+    """One registration's card from its rendered record and its pair side."""
+    r, reg = record, record["primary_registration"]
+    v = lambda x: "not given" if x is None or x == "" else x  # noqa: E731
+    cites = [f"{n} ({k})" for k, ns in sorted(side["cites"].items()) for n in ns]
+    rest = [x for x in r["secondary_ids"] if x not in {n for ns in side["cites"].values() for n in ns}]
+    here = " (this country's part only)" if national else ""
+    design = "; ".join(d["display_name"] for d in r["study_designs"])
+    return "\n".join([
+        f"Registry: {source_name}, number {reg['registration_number']}, registered {v(reg['registration_date'])}",
+        f"Title: {v(r['display_name'])}",
+        f"Scientific title: {v(r['scientific_title'])}",
+        f"Acronym: {v(r['acronym'])}",
+        f"Sponsor's protocol codes: {pj._names(side['protocol'])}",
+        f"Sponsors: {pj._names(side['sponsors'])}",
+        *([f"Filed by (may be a contract firm, not the sponsor): {side['applicant']}"] if side.get("applicant") else []),
+        f"Design: {v(design)}; phases: {pj._names(pj.PHASE_NAME[x] for x in r['phases'])}",
+        f"Conditions: {pj._names(r['conditions'])}",
+        "Interventions: " + pj._names(i["display_name"] or (i["type"] or {}).get("display_name") for i in r["interventions"]),
+        f"Countries: {pj._names(r['countries'])}{here}",
+        f"Start{here}: {v(reg['start_date'])}; completion: {v(reg['completion_date'])}",
+        f"Enrollment{here}: {v(reg['enrollment'])}",
+        f"Status{here}: {v(reg['raw_status'])}",
+        f"Numbers this record cites: {pj._names(cites + rest)}",
+    ])
+
+
+BETWEEN = ("\n\nRegistration 1\n", "\n\nRegistration 2\n")   # what goes before each card
+
+
+def prompt(card_a, card_b, rubric=None):
+    return (rubric or RUBRIC) + BETWEEN[0] + card_a + BETWEEN[1] + card_b
+
+
+parse_verdict = pj.parse_verdict
+
+# The screen: a small model reads every pair that shares only a near title and drops the plainly different ones, so the
+# reviewer above sees what is left. It can only drop: it never groups two records. Measured in #3265 (judge_any.py, phase screen).
+SCREEN_VERSION = "screen-v1"
+SCREEN = """You will see two registrations of clinical studies from two registries. Could they record the SAME trial: one study,
+with the same participants, registered twice? A careful reviewer checks every pair you let through, so answer "yes"
+whenever there is a real chance, and "no" only when a fact on the two cards rules it out.
+
+Rules it out:
+- another intervention, or another exposure or question in a study without one;
+- another disease, or participants who can't overlap (adults against children, patients against healthy volunteers);
+- another sponsor or lead hospital with nothing in common, unless one may be the local branch, partner or contract firm of the other;
+- another study of one programme: another phase, another dose question, an extension or follow-up of the other;
+- starts more than two years apart.
+
+Does not rule it out: another language or wording; a missing fact; a national register giving only its own country's
+sites, participants or dates; dates some months apart; another number of participants.
+
+Answer with one JSON object and nothing else: {"could_be": "yes" | "no", "why": "<at most 12 words>"}"""
+
+
+def parse_screen(text):
+    """True (let it through), False (drop it), or None for an unreadable answer (asked again next run)."""
+    mt = re.search(r'"could_be"\s*:\s*"(yes|no)"', text or "", re.I)
+    return None if mt is None else mt.group(1).lower() == "yes"
