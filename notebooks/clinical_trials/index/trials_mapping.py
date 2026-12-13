@@ -74,9 +74,64 @@ def email_in_json_sql(col):
     return f"instr({col}, '@') > 0 AND regexp_replace({col}, r'\\\\(u[0-9a-fA-F]{{4}}|.)', ' ') RLIKE r'{EMAIL_RE}'"
 
 
-def link_types(fields):
-    """The link types a work's clinical_trials[] may carry: the contract's works_side enum."""
-    return next(w["enum"] for w in fields["works_side"] if w["path"] == "works.clinical_trials[].link_type")
+def works_side_types(fields):
+    """{column: Spark type} of the works fields, as the contract's `works_side` names them: what `work_clinical_trials`
+    must hold, and what CreateWorksBase seeds. `clinical_trials` is
+    array<struct<id:string,registration_numbers:array<string>,reports_results:boolean>> since contract v3."""
+    scalar = {"string": "string", "boolean": "boolean", "integer": "int", "list<string>": "array<string>"}
+    out, leaves = {}, {}
+    for w in fields["works_side"]:
+        col, _, leaf = w["path"][len("works."):].partition("[].")
+        if leaf:
+            leaves.setdefault(col, []).append(f"{leaf}:{scalar[w['type']]}")
+        else:
+            out[col] = scalar.get(w["type"])
+    return {c: t or f"array<struct<{','.join(leaves[c])}>>" for c, t in out.items()}
+
+
+def work_links_check_sql(fields, table):
+    """SQL, one row over `work_clinical_trials`: its entries, those that report results, and two counts that must be 0.
+    works_with_a_bad_entry: a column or a field the contract says is never null is empty (`reports_results` above all: every
+    pair is judged before it is served), an entry names no registration number, or an entry with no trial yet names more than
+    one (they collapse only once the trial resolves). works_listing_a_trial_twice: a trial, or a number with no trial yet, in
+    two entries."""
+    never_null = [w["path"][len("works."):] for w in fields["works_side"] if not w.get("nullable")]
+    column = " OR ".join(f"{c} IS NULL" for c in ["work_id"] + [c for c in never_null if "[]." not in c])
+    entry = " OR ".join(f"x.{c.split('[].')[1]} IS NULL" for c in never_null if "[]." in c)
+    return f"""SELECT coalesce(sum(size(clinical_trials)), 0) AS entries,
+        coalesce(sum(size(filter(clinical_trials, x -> x.reports_results))), 0) AS entries_reporting_results,
+        count_if({column} OR exists(clinical_trials, x -> x IS NULL OR {entry} OR size(x.registration_numbers) = 0
+            OR exists(x.registration_numbers, n -> coalesce(trim(n), '') = '')
+            OR (x.id IS NULL AND size(x.registration_numbers) <> 1))) AS works_with_a_bad_entry,
+        count_if(size(array_distinct(transform(clinical_trials, x -> coalesce(x.id, get(x.registration_numbers, 0))))) <> size(clinical_trials))
+            AS works_listing_a_trial_twice
+        FROM {table}"""
+
+
+def values_sql(path):
+    """SQL: every value at a contract path as one array<string> per row (`interventions[].type.id`,
+    `investigators[].contributor_roles[].id`, `phases[]`, `status.id`)."""
+    expr, is_list = "", False
+    for seg in path.split("."):
+        name = seg.replace("[]", "")
+        expr = f"{expr}.`{name}`" if expr else f"`{name}`"
+        if seg.endswith("[]"):                     # a list inside a list's entries: one flat list, missing ones skipped
+            expr = f"flatten(filter({expr}, z -> z IS NOT NULL))" if is_list else expr
+            is_list = True
+    return f"CAST({expr} AS ARRAY<STRING>)" if is_list else f"array(CAST({expr} AS STRING))"
+
+
+def values_outside_enums_sql(fields, table, columns):
+    """SQL over gold: (path, value, trials) for every value a contract enum doesn't list: a retired or misspelt status,
+    treatment type, contributor role or phase. The lists are the contract's (`enum` in fields.json), so a new contract
+    changes the check with no code. Null is never outside a list: it means the registry gave none."""
+    enums = [(e["path"], e["enum"]) for e in fields["fields"]
+             if e.get("enum") and e["path"].split(".")[0].replace("[]", "") in columns]
+    lit = lambda v: "'" + str(v).replace("'", "\\'") + "'"
+    checks = ", ".join(f"""struct('{p}' AS path, filter({values_sql(p)}, v -> v IS NOT NULL
+        AND NOT array_contains(array({", ".join(lit(v) for v in vals)}), v)) AS vals)""" for p, vals in enums)
+    return f"""SELECT c.path, v AS value, count(DISTINCT id) trials FROM
+        (SELECT id, explode(array({checks})) c FROM {table}) LATERAL VIEW explode(c.vals) x AS v GROUP BY 1, 2"""
 
 
 def load_fields(path=FIELDS_PATH):

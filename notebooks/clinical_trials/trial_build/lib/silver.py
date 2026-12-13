@@ -27,23 +27,31 @@ SLOTS_SCHEMA = """study_type STRING,
 
 PARSED_SCHEMA = ("registry string, registration_number string, raw_content_hash string, registry_last_updated timestamp, "
                  "source_removed_at timestamp, rights string, parser_version string, in_entity boolean, study string, record string, "
-                 "slots string, error string")
+                 "slots string, error string, new_words string")
 
-# Module files each parser needs on the workers, by sources.csv `parser` name: (folder under notebooks/clinical_trials,
-# files). Every parser module gives PARSER_VERSION, parse(raw) -> (study, record, slots), slots(study), render(study, m).
-PARSER_FILES = {"ctgov_parse": ("trial_build/lib", ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]),
-                "parse_isrctn": ("sources/isrctn", ["parse_isrctn.py", "isrctn_harvest.py"])}
+# Module files each parser needs on the workers, by sources.csv `parser` name, as paths under notebooks/clinical_trials.
+# Every parser module gives PARSER_VERSION, parse(raw) -> (study, record, slots), slots(study), render(study, m).
+RENDERER = ["trial_build/lib/render_ctgov.py", "trial_build/lib/country_names.json",   # the contract's renderer and its data
+            "trial_build/contract/vocabularies.json", "trial_build/contract/mappings/trial-statuses.json",
+            "trial_build/contract/mappings/intervention-types.json"]
+SHARED = RENDERER + ["sources/common/registry_trial.py"]   # what every parser built on registry_trial.py needs
+PARSER_FILES = {"ctgov_parse": ["trial_build/lib/ctgov_parse.py"] + RENDERER,
+                "parse_isrctn": RENDERER + ["sources/isrctn/parse_isrctn.py", "sources/isrctn/isrctn_harvest.py"],
+                **{f"parse_{r}": SHARED + [f"sources/{r}/parse_{r}.py"] for r in (
+                    "drks", "eclaire", "healthcanada", "humres", "renis", "tfda")}}
 
 
 def parser_bundle(lib_dir, names):
     """The files the named parsers need, keyed by file name, plus the contract pin ctgov_parse reads beside itself."""
     root = os.path.join(lib_dir, "..", "..")
     files = {}
-    for name in sorted(names):
-        folder, wanted = PARSER_FILES[name]
-        files.update(udf_modules.bundle(os.path.join(root, folder), wanted))
+    for path in sorted({p for name in names for p in PARSER_FILES[name]}):
+        folder, name = os.path.split(path)
+        files.update(udf_modules.bundle(os.path.join(root, folder), [name]))
     files["PINNED_COMMIT"] = open(os.path.join(lib_dir, "..", "contract", "PINNED_COMMIT")).read()
     return files
+
+
 ERROR_FUSE = 0.001  # more than 0.1% of a registry's records failing to parse stops the build
 
 
@@ -65,6 +73,8 @@ def _parse_partitions(files, parsers):
                     os.replace(tmp, path)
             sys.path.insert(0, folder)
         mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
+        take_new_words = importlib.import_module("render_ctgov").take_new_words
+        take_new_words()   # a worker is reused: what another stage's records left there is not this one's
         for b in batches:
             out = []
             for r in b.itertuples(index=False):
@@ -74,12 +84,14 @@ def _parse_partitions(files, parsers):
                     study, rec, sl = mod.parse(r.raw)
                 except Exception as e:  # counted and fused below; one bad record never stops the night alone
                     err = f"{type(e).__name__}: {e}"[:1000]
+                new = take_new_words()   # registry words the contract's mapping doesn't have: null, kept raw, reported
                 out.append((r.registry, r.registration_number, r.content_hash, r.registry_last_updated,
                             r.source_removed_at, r.rights, getattr(mod, "PARSER_VERSION", None),
                             rec is not None if err is None else None,
                             json.dumps(study, ensure_ascii=False, separators=(",", ":")) if study is not None else None,
                             json.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec is not None else None,
-                            json.dumps(sl, ensure_ascii=False, separators=(",", ":")) if sl is not None else None, err))
+                            json.dumps(sl, ensure_ascii=False, separators=(",", ":")) if sl is not None else None, err,
+                            json.dumps(new, ensure_ascii=False) if new else None))
             yield pd.DataFrame(out, columns=[c.split()[0] for c in PARSED_SCHEMA.split(", ")])
     return run
 
@@ -92,7 +104,7 @@ def keep_clause(sources):
     for s in sources:
         if not (s["enabled"] and s["served"]):
             continue
-        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_-]+", r) for r in s["rights_cleared"]):
+        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_.-]+", r) for r in s["rights_cleared"]):
             raise ValueError(f"bad sources.csv row: {s}")
         cleared = " OR ".join(f"rights = '{r}'" for r in s["rights_cleared"]) or "rights IS NULL"
         parts.append(f"(registry = '{s['registry']}' AND ({cleared}))")
@@ -117,6 +129,11 @@ def run(spark, S, sources, lib_dir):
         print(f"silver parse {e.registry}: {e.n} records, {e.bad} errors; e.g. {e.example}")
         if e.bad > ERROR_FUSE * e.n:
             raise RuntimeError(f"PARSE_ERROR_FUSE: {e.registry} {e.bad} of {e.n} failed to parse")
+    spark.sql(f"""CREATE OR REPLACE TABLE {S}registry_new_words
+      COMMENT 'Registry words the contract maps to no value, as of the last silver build: served as null with the raw words kept. CheckRegistryWords raises them (oxjob #3257).' AS
+      SELECT w[0] vocabulary, w[1] registry, w[2] word, count(DISTINCT registration_number) registrations, min(registration_number) example
+      FROM (SELECT registration_number, explode(from_json(new_words, 'array<array<string>>')) w
+            FROM {S}silver_parsed_stage WHERE new_words IS NOT NULL) GROUP BY ALL""")
     r = "record"
     spark.sql(f"""CREATE OR REPLACE TABLE {S}registrations CLUSTER BY (registry, registration_number)
       COMMENT 'One row per registration, parsed from clinical_trials_raw (oxjob #3257). No prose: the parser allowlist.'

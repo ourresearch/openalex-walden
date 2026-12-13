@@ -1,0 +1,53 @@
+country_code,city,place,why
+IT,milan,milan,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,milano,milan,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,roma,rome,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,torino,turin,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,genova,genoa,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,padova,padua,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+IT,napoli,naples,the local name of the city ROR calls by the other
+IT,firenze,florence,the local name of the city ROR calls by the other
+IT,venezia,venice,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+DE,munchen,munich,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+DE,muenchen,munich,the local name of the city ROR calls by the other
+DE,koln,cologne,the local name of the city ROR calls by the other
+DE,koeln,cologne,the local name of the city ROR calls by the other
+DE,hannover,hanover,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+DE,nurnberg,nuremberg,the local name of the city ROR calls by the other
+DE,freiburg,freiburg im breisgau,the local name of the city ROR calls by the other
+DE,halle saale,halle,the local name of the city ROR calls by the other
+DE,frankfurt,frankfurt am main,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+DE,frankfurt main,frankfurt am main,the local name of the city ROR calls by the other
+DE,frankfurt a m,frankfurt am main,the local name of the city ROR calls by the other
+DE,ludwigshafen,ludwigshafen am rhein,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+DE,tuebingen,tubingen,the local name of the city ROR calls by the other
+DE,duesseldorf,dusseldorf,the local name of the city ROR calls by the other
+DE,wuerzburg,wurzburg,the local name of the city ROR calls by the other
+DE,goettingen,gottingen,the local name of the city ROR calls by the other
+AT,wien,vienna,the local name of the city ROR calls by the other
+CH,geneve,geneva,the local name of the city ROR calls by the other
+CH,genf,geneva,the local name of the city ROR calls by the other
+CH,luzern,lucerne,the local name of the city ROR calls by the other
+KR,seongnam,seongnam si,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+KR,goyang,goyang si,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+KR,anyang,anyang si,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+KR,ansan,ansan si,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+KR,pusan,busan,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+GB,newcastle,newcastle upon tyne,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+SE,goteborg,gothenburg,the local name of the city ROR calls by the other
+NL,den haag,the hague,the local name of the city ROR calls by the other
+PT,lisboa,lisbon,the local name of the city ROR calls by the other
+PL,warszawa,warsaw,the local name of the city ROR calls by the other
+ES,sevilla,seville,the local name of the city ROR calls by the other
+ES,san sebastian,donostia san sebastian,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+ES,las palmas,las palmas de gran canaria,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+BE,gent,ghent,the local name of the city ROR calls by the other
+BE,antwerpen,antwerp,the local name of the city ROR calls by the other
+BE,brussel,brussels,the local name of the city ROR calls by the other
+BE,bruxelles,brussels,the local name of the city ROR calls by the other
+DK,kobenhavn,copenhagen,the local name of the city ROR calls by the other
+RO,bucuresti,bucharest,the local name of the city ROR calls by the other
+TR,sakarya,adapazari,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+CN,ha erbin,harbin,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)
+FR,vandouvre les nancy,vandoeuvre les nancy,a misspelling ECLAIRE prints 96 times
+MX,mexico,mexico city,ClinicalTrials.gov's coordinates lie over 50 km from the city (13 Dec 2026)

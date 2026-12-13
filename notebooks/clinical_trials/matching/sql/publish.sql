@@ -81,12 +81,12 @@ FROM y
 ;
 CREATE OR REPLACE TABLE __P__serve_authorships CLUSTER BY (registration_number) AS
 WITH inst AS (
-  SELECT a.registry, a.registration_number, a.position,
+  SELECT d.registry, d.registration_number, d.position,
     array_sort(collect_list(__INVINST_X__), (l, r) -> CASE WHEN l.id < r.id THEN -1 WHEN l.id > r.id THEN 1 ELSE 0 END) AS institutions,
     array_sort(collect_set(i.country_code)) AS countries
   FROM (SELECT a.registry, a.registration_number, a.position, iid
-        FROM __P__affiliation_decisions a LATERAL VIEW explode(a.institution_ids) t AS iid) a
-  JOIN openalex.institutions.institutions_api i ON i.id = a.iid
+        FROM __P__affiliation_decisions a LATERAL VIEW explode(a.institution_ids) t AS iid) d
+  JOIN openalex.institutions.institutions_api i ON i.id = d.iid
   WHERE __ON_AFFILIATIONS__ GROUP BY 1, 2, 3
 ),
 b AS (

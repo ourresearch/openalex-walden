@@ -99,6 +99,7 @@ include:
   - jobs/clinical_trials_matching.yaml
   - jobs/clinical_trials_affiliation_matcher.yaml
   - jobs/nightly_clinical_trials.yaml  # oxjob #3261 (PAUSED until two green hand-run nights)
+  - jobs/weekly_clinical_trial_registries.yaml  # oxjob #3265 (PAUSED until the six registries are switched on)
   - jobs/produce_nih_pubmed_relinks.yaml
   - jobs/wunpaywall_weekly_data_feed.yaml
   - jobs/unpaywall_lakebase_stale_check.yaml

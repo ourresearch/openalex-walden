@@ -43,12 +43,18 @@
    }
   },
   "registration_year": {
-   "type": "integer",
-   "description": "earliest over registrations"
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "registration_date": {
-   "type": "string",
-   "description": "earliest over registrations"
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "ids": {
    "type": "object",
@@ -77,7 +83,7 @@
    "items": {
     "type": "string"
    },
-   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; registry numbers also appear, normalised, in ids; filter and search secondary_ids"
+   "description": "every identifier the registry lists besides its own number, as printed: the sponsor's protocol number first (EMPA-REG 1245.25), then the registry's secondary IDs in its order; ids holds only registrations OpenAlex holds; filter and search secondary_ids"
   },
   "primary_registration": {
    "type": "object",
@@ -239,7 +245,10 @@
      ]
     },
     "registration_date": {
-     "type": "string"
+     "type": [
+      "string",
+      "null"
+     ]
     },
     "first_posted_date": {
      "type": [
@@ -1183,15 +1192,24 @@
    }
   },
   "primary_outcomes_count": {
-   "type": "integer",
-   "description": "whole count; list views show the first 100"
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "whole count; list views show the first 100; null when the primary registration is not ClinicalTrials.gov's: no other registry's outcomes are read, and 0 would say the trial stated none"
   },
   "secondary_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "other_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "primary_outcomes": {
@@ -1351,7 +1369,7 @@
   },
   "cited_by_count": {
    "type": "integer",
-   "description": "distinct works linked as citation, results or protocol (registry copies excluded)"
+   "description": "distinct works that list the trial in their clinical_trials"
   },
   "primary_topic": {
    "type": [
@@ -1742,7 +1760,10 @@
       ]
      },
      "registration_date": {
-      "type": "string"
+      "type": [
+       "string",
+       "null"
+      ]
      },
      "first_posted_date": {
       "type": [
@@ -1967,15 +1988,6 @@
    "type": "integer"
   },
   "results_works": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
-  },
-  "protocol_works_count": {
-   "type": "integer"
-  },
-  "protocol_works": {
    "type": "array",
    "items": {
     "type": "string"

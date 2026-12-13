@@ -28,7 +28,7 @@
 # MAGIC **Load on search (the E2E shepherd's rules, #1642):** a "writer" here is one bulk stream (one Spark partition).
 # MAGIC 07:00-19:00 CT the run uses at most `day_writers` streams (7 Nov at 26 nodes: 8 streams ~2-4K docs/s; 12 took the
 # MAGIC API probe p50 to 0.9 s). Every stream but the first pauses while data-node p95 CPU is over 85% in 3 of the last 4
-# MAGIC minutes; `stop_at` (CT, HH:MM) ends the run cleanly at the next chunk boundary. A partial update costs a get plus a
+# MAGIC minutes; all but 8 pause while over 500 searches are queued in 2 of the last 4 (13 Dec); `stop_at` (CT, HH:MM) ends the run cleanly at the next chunk boundary. A partial update costs a get plus a
 # MAGIC full re-index of the ~16 KB doc.
 # MAGIC
 # MAGIC **After an index rebuild** from `openalex_works` version V, run once with `reseed_version=V` (the state becomes V,
@@ -85,6 +85,10 @@ ELASTIC_URL = dbutils.secrets.get(scope="elastic", key="elastic_url")
 FWCI_REL, CNP_ABS = 0.01, 0.01
 PCT_POINTS = 1.5  # min or max moved 2+ points (integers: a 1-point move scores 0.67, 2 points 1.33)
 HOT_P95 = 85
+# Searches waiting for a thread, all data nodes together. On 2026-12-13 24 streams left CPU under HOT_P95 while 270-1,750
+# searches queued and the API's ES calls timed out ~500 times in 5 minutes (oxjob #1642)
+HOT_QUEUE = 500
+QUEUE_STREAMS = 8  # streams that go on writing while searches queue, so a long queue can't run the task into its timeout
 CT = ZoneInfo("America/Chicago")
 started_at = datetime.utcnow()
 t_start = time.time()
@@ -208,16 +212,29 @@ print(f"Past the lines: {past:,}; push {n_push:,} in {len(chunks)} chunks; by ba
 # COMMAND ----------
 
 # Partial updates, chunk by chunk. Only these three fields; never an upsert (a missing doc stays missing:
-# sync_works owns docs). Stream 0 always runs; the others pause while ES data nodes are hot.
+# sync_works owns docs). Stream 0 always runs; the others pause while ES is busy (must_wait).
 def es_client():
     return Elasticsearch(hosts=[ELASTIC_URL], request_timeout=180, max_retries=5, retry_on_timeout=True,
                          http_compress=True)
 
 
-def data_p95(client):
-    n = client.nodes.stats(metric="os", filter_path="nodes.*.os.cpu.percent,nodes.*.roles")["nodes"].values()
-    cpu = sorted(x["os"]["cpu"]["percent"] for x in n if any(r.startswith("data") for r in x.get("roles", [])))
-    return cpu[max(0, int(len(cpu) * .95) - 1)] if cpu else 0
+def data_load(client):
+    """(p95 CPU %, searches queued) of the data nodes."""
+    n = client.nodes.stats(metric="os,thread_pool", filter_path="nodes.*.os.cpu.percent,nodes.*.roles,"
+                                                                "nodes.*.thread_pool.search.queue")["nodes"].values()
+    n = [x for x in n if any(r.startswith("data") for r in x.get("roles", []))]
+    cpu = sorted(x["os"]["cpu"]["percent"] for x in n)
+    return (cpu[max(0, int(len(cpu) * .95) - 1)] if cpu else 0,
+            sum(x.get("thread_pool", {}).get("search", {}).get("queue", 0) for x in n))
+
+
+def must_wait(idx, recent):
+    """Does stream idx pause? `recent`: the last 4 minutes' data_load, one a minute."""
+    if idx == 0:
+        return False
+    if sum(cpu > HOT_P95 for cpu, _ in recent) >= 3:                              # CPU hot in 3 of the last 4 minutes
+        return True
+    return idx >= QUEUE_STREAMS and sum(q > HOT_QUEUE for _, q in recent) >= 2    # searches queued in 2 of the last 4
 
 
 MAX_FAILED_ROWS = 100_000  # rejected ids returned per stream; a chunk past the rejection line is never checkpointed
@@ -233,13 +250,13 @@ def send(idx, rows):
         for r in rows:
             if idx > 0 and time.time() - last_check >= 60:
                 try:
-                    recent = (recent + [data_p95(client)])[-4:]
+                    recent = (recent + [data_load(client)])[-4:]
                 except Exception:
                     pass
-                while sum(c > HOT_P95 for c in recent) >= 3:   # hot in 3 of the last 4 minutes: wait
+                while must_wait(idx, recent):
                     time.sleep(60); paused_s += 60
                     try:
-                        recent = (recent + [data_p95(client)])[-4:]
+                        recent = (recent + [data_load(client)])[-4:]
                     except Exception:
                         recent = recent[-3:]
                 last_check = time.time()

@@ -137,3 +137,10 @@ def test_registry_copy_dois_join_secondary_ids_once():
     assert got["secondary_ids"] == plain["secondary_ids"] + [doi]
     assert dict(got, secondary_ids=None) == dict(plain, secondary_ids=None)
 
+
+def test_every_registry_we_could_switch_on_passes_the_rights_check():
+    """Switching a registry on is one word in sources.csv: its rights values must already be ones silver accepts."""
+    import load_rules
+    rows = load_rules.read_sources(os.path.join(HERE, "..", "..", "ingest", "sources.csv"))
+    clause = silver.keep_clause([dict(s, enabled=True, served=True) for s in rows])
+    assert all(f"registry = '{s['registry']}'" in clause for s in rows) and "ogdl-tw-1.0" in clause
