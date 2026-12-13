@@ -436,8 +436,9 @@ if MORE:
     # is in here, so a night whose pairs fail, or a title that got no vector, can't mint a second trial for one we hold.
     spark.sql(f"""CREATE OR REPLACE TABLE {SEEN}
       COMMENT 'The registrations registry_pairs covers; one that is missing gets no trial of its own (oxjob #3265, trial_ids.py)' AS
-      SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s WHERE s.side IS NOT NULL AND NOT EXISTS (
-        SELECT 1 FROM neighbor_texts t LEFT ANTI JOIN {VECTORS} v USING (text_hash) WHERE t.registry = s.registry AND t.number = s.number)""")
+      SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s
+      LEFT ANTI JOIN (SELECT DISTINCT t.registry, t.number FROM neighbor_texts t LEFT ANTI JOIN {VECTORS} v ON v.text_hash = t.text_hash) m
+        ON m.registry = s.registry AND m.number = s.number WHERE s.side IS NOT NULL""")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
