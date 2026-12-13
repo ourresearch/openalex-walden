@@ -103,7 +103,8 @@ VOCAB = [
     # clinical_trials[].link_type; the API keeps it out of every list until clinical trials launch.
     ("results", "Results",
      "The work reports results from a clinical trial's participants: its main results, or a secondary, follow-up or "
-     "pooled analysis."),
+     "pooled analysis. A paper that reports only who enrolled (baseline data, recruitment or screening), with nothing "
+     "measured later, doesn't have this link."),
 ]
 
 # oxjob #2724: the part-of values retired on 7 Dec 2026. A row is published only while works still carry the value
