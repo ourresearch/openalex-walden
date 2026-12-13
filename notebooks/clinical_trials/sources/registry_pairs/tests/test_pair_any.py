@@ -159,14 +159,18 @@ def verdicts(first, said):
     return out
 
 
-def test_the_screens_no_does_not_rule_out_a_twin_and_the_judge_reads_it():
+def test_either_models_no_rules_out_a_twin_and_an_unread_one_is_read():
     other, twin = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002")
     near = [(*PAIR, 0.9), (*twin, 0.89)]
     first = rows(GERMAN, ENGLISH, other, near=near)
-    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: ("different", "low", "small screen-v1")}))
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high")}))
     assert got[PAIR]["decision"] == "candidate" and [(r["a"], r["b"]) for r in pa.rivals_left(got.values())] == [twin]
-    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: ("different", "low", "m")}))
-    assert got[PAIR]["decision"] == "group" and not pa.rivals_left(got.values())
+    for said in (("different", "low", "small screen-v1"), ("different", "low", "m"), ("different", "high", "m")):
+        got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: said}))
+        assert got[PAIR]["decision"] == "group" and not pa.rivals_left(got.values()), said
+    # read and undecided: the confirmed pair waits, and no one is asked again
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: ("unsure", "medium")}))
+    assert got[PAIR]["decision"] == "candidate" and not pa.rivals_left(got.values())
 
 
 def test_a_rival_with_stronger_evidence_blocks_a_title_pair():

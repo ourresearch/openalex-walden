@@ -391,11 +391,16 @@ if MORE:
 
     def rivals():
         """What keeps a confirmed pair waiting. Read first, and again after every turn, so neither a cap nor a run that fails can leave it unread for long."""
-        global judged_any
+        global judged_any, screened
         for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
-            if judged_any >= MAX_JUDGE or not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
-                break
+            left = pair_any.rivals_left(standing())
+            fresh = [r for r in left if r["evidence"] == "similar title" and key(r) not in passed][:max(0, MAX_SCREEN - screened)]
+            screen(fresh)
+            screened += len(fresh)
+            asked = ask([r for r in left if r["evidence"] != "similar title" or key(r) in passed], "rivals by title of a confirmed pair")
             judged_any += asked
+            if not fresh and not asked:
+                break
     judged_any = screened = 0
     second(candidates)   # medium verdicts of earlier runs that no second model has read
     rivals()

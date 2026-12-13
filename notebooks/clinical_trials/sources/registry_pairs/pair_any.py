@@ -338,11 +338,6 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
     return rows
 
 
-def _judged(r):
-    """Has the judge read it, not only the small model that screens near titles?"""
-    return r["verdict"] is not None and " screen-" not in r["judge"]
-
-
 def _as_near(t, r):
     """Is t's title as near as r's, by any kind of title that found r? The kinds aren't compared with each other: an English title written
     for a German record scores higher than its own, so the best score alone would hide a twin by the record's own words."""
@@ -351,8 +346,9 @@ def _as_near(t, r):
 
 def _twins(rows, known):
     """Takes back a confirmed pair that rests on titles alone while a rival is open: another record of either side's partner
-    registry with as near a title, or with stronger evidence, that the judge hasn't called different. Two trials of one
-    programme can share every word of their title. The rivals it still has to read are marked `rival` (see `rivals_left`).
+    registry with as near a title, or with stronger evidence, that no model has called different. Two trials of one
+    programme can share every word of their title. The rivals still to read are marked `rival` (see `rivals_left`).
+    The small model's "different" is enough: of 6,533 such pairs the judge read as well, it called 11 the same (#3265).
     A pair whose two records have trials already stays when the rival is a new record: trials shouldn't split over it."""
     title = lambda r: STRENGTH[r["evidence"].split(";")[0]] >= STRENGTH["same title"]  # noqa: E731
     tied = collections.defaultdict(list)
@@ -365,19 +361,19 @@ def _twins(rows, known):
             continue
         stands = r["a"] in known and r["b"] in known
         rivals = [t for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in tied[(x, tg.registry(y))]
-                  if t is not r and (_as_near(t, r) or not title(t)) and not (_judged(t) and t["verdict"] == "different")
+                  if t is not r and (_as_near(t, r) or not title(t)) and t["verdict"] != "different"
                   and not (stands and not (t["a"] in known and t["b"] in known))]
         if rivals:
             back.append(r)
             for t in rivals:
-                t["rival"] = not _judged(t) and t["decision"] != "group"
+                t["rival"] = t["verdict"] is None and t["decision"] != "group"
     for r in back:
         r.update(decision="candidate", hold_reason="a twin by title")
 
 
 def rivals_left(rows):
-    """The unread pairs that keep a confirmed one from grouping (`_twins`). The judge reads them even when they could not
-    group, or when the screen turned them down: its "different" is what lets the confirmed pair stand."""
+    """The unread pairs that keep a confirmed one from grouping (`_twins`). They are read even when they could not group:
+    a "different" is what lets the confirmed pair stand."""
     return [r for r in rows if r.get("rival")]
 
 
