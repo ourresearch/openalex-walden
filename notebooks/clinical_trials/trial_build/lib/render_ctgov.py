@@ -52,7 +52,7 @@ NEW_WORDS = []   # (vocabulary, registry, word) met since take_new_words(): word
 
 def word_id(vocabulary, registry, word):
     """Our value's id for a registry's word, matched with the spaces around it trimmed and its case kept. A word the
-    mapping doesn't have gives None and is noted: the build serves null, keeps the registry's words and raises one
+    mapping doesn't have gives None and is noted: the build serves null (a status keeps its raw_status) and raises one
     alert (trial_build/CheckRegistryWords), and the load never stops on it."""
     if word is None:
         return None
@@ -322,10 +322,10 @@ def add_investigator(people, new, same):
     aid, orcid = new["author"].get("id"), new.get("raw_orcid")
 
     def one_person(i):
-        if orcid and i.get("raw_orcid"):
-            return orcid == i["raw_orcid"]
-        return (aid and i["author"].get("id") == aid) or same(new["raw_author_name"], i["raw_author_name"])
-    old = next((i for i in people if one_person(i)), None)
+        return not (orcid and i.get("raw_orcid")) and (
+            (aid and i["author"].get("id") == aid) or same(new["raw_author_name"], i["raw_author_name"]))
+    old = (next((i for i in people if orcid and i.get("raw_orcid") == orcid), None)   # an ORCID anywhere before a name
+           or next((i for i in people if one_person(i)), None))
     if old is None:
         people.append(new)
         return

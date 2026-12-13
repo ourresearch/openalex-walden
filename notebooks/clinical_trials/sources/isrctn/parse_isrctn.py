@@ -313,8 +313,8 @@ def status(override, recruit_start, recruit_end, end, final, today):
     """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings). The contract's
     mapping gives the slug, but for "Stopped": terminated once a final enrolment is reported (its rule there)."""
     key, d = (override or "").strip().lower(), today.isoformat()
-    if key in ("stopped", "suspended"):
-        words = override
+    if key and key != "enrolling by invitation":
+        words = override   # "Stopped", "Suspended", and any word ISRCTN adds: never hidden behind a worked-out one
     elif end and d > end:
         words = "Completed"
     elif key == "enrolling by invitation":
@@ -326,7 +326,7 @@ def status(override, recruit_start, recruit_end, end, final, today):
     else:
         words = "Recruiting" if recruit_start else None
     slug = rc.word_id("trial-statuses", "isrctn", words)
-    return ("terminated" if key == "stopped" and final else slug), words
+    return ("terminated" if words == "Stopped" and final else slug), words
 
 
 def never_confirmed(raw_status, completion_date, last_updated_date, today):
@@ -660,11 +660,11 @@ def render(raw, m=None, today=None):
         "conditions_mesh": [],   # ISRCTN gives no MeSH terms
         "interventions": interventions,
         "arms": [],
-        "primary_outcomes_count": 0,   # outcome measures are CC BY at ISRCTN: never carried
+        "primary_outcomes_count": None,   # outcome measures are CC BY at ISRCTN: never read, so how many is unknown
         "primary_outcomes": [],
-        "secondary_outcomes_count": 0,
+        "secondary_outcomes_count": None,
         "secondary_outcomes": [],
-        "other_outcomes_count": 0,
+        "other_outcomes_count": None,
         "other_outcomes": [],
         "eligibility": _eligibility(p),
         "cited_by_count": m.get("cited_by_count", 0),

@@ -1192,15 +1192,24 @@
    }
   },
   "primary_outcomes_count": {
-   "type": "integer",
-   "description": "whole count; list views show the first 100"
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "whole count; list views show the first 100; null when the primary registration is not ClinicalTrials.gov's: no other registry's outcomes are read, and 0 would say the trial stated none"
   },
   "secondary_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "other_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "primary_outcomes": {

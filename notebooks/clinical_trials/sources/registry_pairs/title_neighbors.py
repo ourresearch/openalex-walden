@@ -9,6 +9,9 @@ them and the model review decides (`pair_judge_any.py`).
    few thousand new ones). The first 256 of the model's 1,024 numbers are kept, scaled to length 1, as 16-bit floats.
 2. Every title of `registries` is compared with every title of every other registry, and each record's `TOP` nearest
    records of each other registry scoring at least `MIN_SCORE` are written to `neighbors` (a, b, score).
+   shortcut: every run compares everything (about 90,000 titles with 1.3M), though few change; past a few times that,
+   redo only the records that changed or had a changed neighbour.
+The temp view `titles_left` names the records with a title that has no vector yet.
 """
 MODEL = "databricks-qwen3-embedding-0-6b"
 DIMS = 256
@@ -20,7 +23,7 @@ BLOCKS = 24            # target titles per block: about 55,000 of 1.3M, 30 MB as
 MAX_NEW = 2_000_000    # texts embedded in one run: more means something is wrong upstream
 
 
-def refresh(spark, sides, vectors, neighbors, registries, log=print):
+def refresh(spark, sides, vectors, neighbors, registries):
     import pandas as pd
     from pyspark.sql import functions as F
 
@@ -34,7 +37,7 @@ def refresh(spark, sides, vectors, neighbors, registries, log=print):
     new = spark.sql(f"""SELECT text_hash, first(text) text FROM neighbor_texts t
         WHERE NOT EXISTS (SELECT 1 FROM {vectors} v WHERE v.text_hash = t.text_hash) GROUP BY 1""")
     todo = new.count()
-    log(f"titles to embed: {todo}")
+    print(f"titles to embed: {todo}")
     if todo > MAX_NEW:
         raise RuntimeError(f"TITLE_NEIGHBORS: {todo} new titles in one run")
 
@@ -48,13 +51,15 @@ def refresh(spark, sides, vectors, neighbors, registries, log=print):
             a = np.asarray(x[:DIMS], dtype=np.float32)
             return (a / (np.linalg.norm(a) or 1)).astype(np.float16).tobytes()
         return v.map(one)
+    spark.sql(f"""CREATE OR REPLACE TEMPORARY VIEW titles_left AS
+        SELECT t.registry, t.number, t.text_hash FROM neighbor_texts t LEFT ANTI JOIN {vectors} v ON v.text_hash = t.text_hash""")
     if todo:
         new.createOrReplaceTempView("neighbor_new")
         got = spark.sql(f"SELECT text_hash, ai_query('{MODEL}', substring(text, 1, 1500), failOnError => false) r FROM neighbor_new")
         (got.select("text_hash", pack(F.col("r.result")).alias("vec")).where("vec IS NOT NULL")
          .write.mode("append").saveAsTable(vectors))
-        left = spark.sql(f"SELECT count(DISTINCT text_hash) n FROM neighbor_texts t LEFT ANTI JOIN {vectors} v USING (text_hash)").first().n
-        log(f"titles without a vector after this run: {left}")
+        left = spark.sql("SELECT count(DISTINCT text_hash) n FROM titles_left").first().n
+        print(f"titles without a vector after this run: {left}")
         if left > max(50, 0.01 * todo):   # the rest are tried again next run
             raise RuntimeError(f"TITLE_NEIGHBORS: {left} of {todo} titles could not be embedded")
 
@@ -93,6 +98,4 @@ def refresh(spark, sides, vectors, neighbors, registries, log=print):
         SELECT least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
                greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, max(score) score
         FROM ranked WHERE n <= {TOP} GROUP BY 1, 2""")
-    n = spark.table(neighbors).count()
-    log(f"near titles: {n} candidate pairs")
-    return n
+    print(f"near titles: {spark.table(neighbors).count()} candidate pairs")

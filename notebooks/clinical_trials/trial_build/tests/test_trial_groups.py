@@ -1,4 +1,5 @@
 """Groups of registrations (SCHEMA § 11): at most five, one per registry, never a held pair, whatever the order."""
+import json
 import os
 import sys
 
@@ -62,6 +63,22 @@ def test_order_of_pairs_does_not_change_the_plan():
     assert plans[0] == plans[1] and len(plans[0]["joins"]) == 3
 
 
+def test_who_leaves_a_trial():
+    n, d, i, o = "nct:1", "drks:1", "isrctn:1", "omon:1"
+    leaves = lambda pairs, different, regs=(n, d, i, o): tg.leaving(n, list(regs), tg.neighbours(pairs), different)  # noqa: E731
+    assert leaves([], [(n, d)], (n, d)) == {d}                       # found different from the founder
+    assert leaves([], [(d, i)], (n, d, i)) == {d, i}                 # neither is tied here any more, and they are two trials
+    assert leaves([(n, d)], [(d, i)], (n, d, i)) == {i}              # the one the founder's pair holds stays
+    assert leaves([(n, d), (i, o)], [(d, i)]) == {i, o}              # a set with no tie to the founder leaves whole
+    assert leaves([(n, d), (d, i)], [(n, i)], (n, d, i)) == {i}      # different from the founder itself: other pairs don't hold it
+    assert leaves([(i, o)], [(n, i)], (n, i, o)) == {i, o}           # what only it tied here goes with it
+    assert leaves([(n, d), (n, i)], [(d, i)], (n, d, i)) == set()    # the founder's own pairs hold both: the evidence disagrees
+    x = "renis:1"   # in no trial yet, or in another: a chain through it still holds
+    assert leaves([(n, x), (x, i), (i, o)], [(d, i)]) == {d}
+    assert leaves([(n, d)], [], (n, d, i)) == set()                  # a lost pair alone splits nothing
+    assert tg.leaving("nct:2", [n, d], {}, [(n, d)]) == set()        # a founder that isn't here: nothing is decided
+
+
 def test_settle_holds_the_weaker_pair_of_a_group_that_cannot_stand():
     out = tg.settle([("nct:1", "isrctn:1"), ("nct:1", "omon:1"), ("isrctn:1", "omon:2")], [])
     assert out == {("isrctn:1", "omon:2"): tg.SAME_REGISTRY}
@@ -88,3 +105,25 @@ def test_a_known_trial_keeps_its_anchor_when_a_later_pair_would_bridge():
 def test_of_two_new_groups_kept_apart_one_founds_the_trial_and_the_other_waits():
     p = tg.plan({}, new("omon:1", "omon:2", "drks:1"), [("drks:1", "omon:1"), ("drks:1", "omon:2")], [])
     assert p["follows"] == [("omon:1", "drks:1")] and p["waits"] == ["omon:2"]
+
+
+def test_lead_order_reads_whole_trial_before_date():
+    """Among national registers, a record of the whole trial leads before one country's notice, even when it is dated
+    later or not at all; it never leads a register of whole trials or ClinicalTrials.gov."""
+    import sqlite3
+    import trial_ids as ti
+    con = sqlite3.connect(":memory:")
+    con.create_function("get_json_object", 2, lambda j, path: {True: "true", False: "false", None: None}[json.loads(j).get(path[2:])])
+    part, whole, unsaid = json.dumps({"national": True}), json.dumps({"national": False}), "{}"
+
+    def lead(*rows):
+        con.execute("CREATE TABLE c AS WITH r(registry, study, registration_date, registration_id) AS (VALUES " + ", ".join(["(?, ?, ?, ?)"] * len(rows))
+                    + f") SELECT *, {ti.LEAD_CLASS} lead FROM r", [x for reg, s, d in rows for x in (reg, s, d, f"{reg}:1")])
+        order = ti.LEAD_ORDER.format(t="c.").replace("DATE'", "'")
+        got = [r[0] for r in con.execute(f"SELECT registry FROM c ORDER BY {order}")]
+        con.execute("DROP TABLE c")
+        return got
+    assert lead(("humres", part, "2015-01-01"), ("renis", whole, "2019-01-01")) == ["renis", "humres"]
+    assert lead(("humres", part, "2015-01-01"), ("tfda", whole, None)) == ["tfda", "humres"]
+    assert lead(("renis", whole, "2010-01-01"), ("drks", unsaid, "2020-01-01"), ("nct", unsaid, "2021-01-01")) == ["nct", "drks", "renis"]
+    assert lead(("eclaire", unsaid, None), ("renis", part, "2012-01-01"), ("isrctn", unsaid, None)) == ["isrctn", "renis", "eclaire"]

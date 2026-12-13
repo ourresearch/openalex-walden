@@ -284,6 +284,16 @@ def test_a_change_in_clinicaltrials_govs_lists_is_named():
     assert len(rw.standard_changes([])) == 2   # an empty answer is news, not "the same"
 
 
+def test_an_orcid_finds_its_person_before_a_name_does():
+    def person(name, orcid, role):
+        return {"author": {"id": None}, "institutions": [], "countries": [], "raw_affiliation_strings": [], "affiliations": [],
+                "contributor_roles": [{"id": role}], "raw_author_name": name, "raw_orcid": orcid}
+    people = []
+    for p in (person("Ana Lee", None, "a"), person("Beth Ray", "X", "b"), person("Ana Lee", "X", "c"), person("Beth Ray", "Y", "d")):
+        ref.add_investigator(people, p, ref.same_name)
+    assert [(p["raw_author_name"], p["raw_orcid"]) for p in people] == [("Ana Lee", None), ("Beth Ray", "X"), ("Beth Ray", "Y")]
+
+
 def test_two_years_before():
     import datetime as dt
     assert ref.two_years_before(dt.date(2026, 12, 12)) == "2024-12-12" and ref.two_years_before(dt.date(2028, 2, 29)) == "2026-02-28"

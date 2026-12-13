@@ -317,9 +317,10 @@ def render(facts, m=None, today=None):
         "conditions_mesh": [],
         "interventions": interventions,
         "arms": [],
-        "primary_outcomes_count": 0, "primary_outcomes": [],
-        "secondary_outcomes_count": 0, "secondary_outcomes": [],
-        "other_outcomes_count": 0, "other_outcomes": [],
+        # only ClinicalTrials.gov's outcomes are read (contract v3): elsewhere how many a trial states is unknown, not 0
+        "primary_outcomes_count": None, "primary_outcomes": [],
+        "secondary_outcomes_count": None, "secondary_outcomes": [],
+        "other_outcomes_count": None, "other_outcomes": [],
         "eligibility": eligibility(f.get("eligibility")),
         "cited_by_count": m.get("cited_by_count", 0),
         "primary_topic": None, "topics": [], "keywords": [],
