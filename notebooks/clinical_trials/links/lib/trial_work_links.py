@@ -37,17 +37,12 @@ import datetime as dt
 
 LINK_TYPES = ("results", "citation")  # the served types (contract v3); `protocol` rows are kept, never served
 QUESTION_VERSION = "jev-q2"  # the model question whose verdicts count; a new question re-queues every model pair
-# Rules whose `results` the model also reads: a pair counts only once the model has read it, and not when the model
-# says the paper is one of CHECK_REJECTS (trial-typed papers are often baseline, screening or recruitment reports, or
-# design papers: 93-97% results by the rule alone on held-out cards). `unrelated` and `cannot_tell` don't reject: there
-# the model mostly lacks trial facts (a number from a registry not loaded), and the paper names this one trial.
-CHECKED_RULES = ("R6_trial_report_type",)
-CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
-# A paper naming several trials often quotes another trial's results, and a registry-listed paper that never names the trial is
-# often a sister study's: `results` there needs the model to find it more likely than everything else together,
-# p(results) >= 0.5 (held out 95.6% and 96.2%; a higher cut drops links that are mostly real). Below it, decided_by ends ':low'
-# and the link is kept unserved. A paper that prints the number only in its full text is as often another trial's: 0.8 there.
-RESULTS_FLOOR = {"M2_names_several_trials": 0.5, "M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8}
+# A results link needs the model to find `results` likelier than everything else together, whatever tags the paper has: held
+# out, 96-98% of those links are right, and under it 51% (papers tagged as trial reports) and 78% (papers naming one trial)
+# were. A paper that prints the number only in its full text is as often another trial's, so it needs more. Below the
+# minimum, decided_by ends ':low' and the link is kept unserved.
+RESULTS_MIN = 0.5
+RESULTS_MIN_FULLTEXT = 0.8
 # The rule whose card carries the paper's text around the number (EXCERPT_CHARS each side, up to EXCERPT_PLACES places) and
 # how many trial numbers the paper prints: title and abstract alone can't say which of them is the paper's own trial.
 FULLTEXT_RULE = "M6_printed_in_fulltext"
@@ -124,7 +119,7 @@ RULES = (
     # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
     # OUTCOME") is the trial's protocol (boundary case 1): a protocol title with a trial type goes to the model
     ("M5_protocol_title_trial_type", "model", "named AND n_named = 1 AND title_protocol"),
-    ("R6_trial_report_type", "results", "named AND n_named = 1 AND (pt_trial_report OR sd_trial_report)"),
+    ("R6_trial_report_type", "model", "named AND n_named = 1 AND (pt_trial_report OR sd_trial_report)"),
     ("M1_names_one_trial", "model", "named AND n_named = 1"),
     ("M2_names_several_trials", "model", "named"),
     ("M3_listed_result", "model", "listed_result"),
@@ -331,11 +326,10 @@ def links_sql(typed, verdicts, served_paths, question_version=QUESTION_VERSION):
     'link_type|held_by|decided_by' (decided_by names the rule, or the model question and class), so a pathway nobody
     measured, or a new question version, is never served until it is measured and listed (config.json). A pair that
     needs the model and has not been read gives no served link at all, its citation included (decided_by ends
-    ':unread'): what a paper is to a trial is checked before the link is shown. A checked rule's pair (CHECKED_RULES) is decided_by 'rule:<rule>+<question>' once the model has read it, 'rule:<rule>' until
-    then, and gives no results link when the model rejects it."""
+    ':unread'): what a paper is to a trial is checked before the link is shown."""
     served = _list(served_paths) if served_paths else "(NULL)"
-    low = "CASE " + " ".join(f"WHEN rule_id = '{k}' AND coalesce(p_results, 0) < {v} THEN ':low'"
-                             for k, v in RESULTS_FLOOR.items()) + " ELSE '' END"
+    low = (f"CASE WHEN coalesce(p_results, 0) < CASE WHEN rule_id = '{FULLTEXT_RULE}' THEN {RESULTS_MIN_FULLTEXT} "
+           f"ELSE {RESULTS_MIN} END THEN ':low' ELSE '' END")
     return f"""
 WITH v AS (
   SELECT registry, registration_number, work_id, relation, probabilities['results'] AS p_results FROM (
@@ -343,18 +337,13 @@ WITH v AS (
     FROM {verdicts} WHERE question_version = '{question_version}') WHERE k = 1),
 t AS (
   SELECT t.*, v.relation, v.p_results,
-    CASE WHEN v.relation IS NULL AND (t.rule_type = 'model' OR t.rule_id IN {_list(CHECKED_RULES)}) THEN ':unread' ELSE '' END AS unread
+    CASE WHEN v.relation IS NULL AND t.rule_type = 'model' THEN ':unread' ELSE '' END AS unread
   FROM {typed} t
   LEFT JOIN v ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id),
 l AS (
   SELECT registry, registration_number, work_id, 'results' AS link_type, 'work' AS held_by,
-    CASE WHEN rule_type = 'results' AND rule_id IN {_list(CHECKED_RULES)} AND relation IS NOT NULL
-           THEN 'rule:' || rule_id || '+{question_version}'
-         WHEN rule_type = 'results' THEN 'rule:' || rule_id
-         ELSE 'model:{question_version}:' || rule_id || {low} END AS decided_by, ways
-  FROM t WHERE (rule_type = 'results' AND NOT (rule_id IN {_list(CHECKED_RULES)}
-      AND coalesce(relation, '') IN {_list(CHECK_REJECTS)}))
-    OR (rule_type = 'model' AND relation = 'results')
+    'model:{question_version}:' || rule_id || {low} AS decided_by, ways
+  FROM t WHERE rule_type = 'model' AND relation = 'results'
   UNION ALL
   SELECT registry, registration_number, work_id, 'protocol', 'work',
     CASE WHEN rule_type = 'protocol' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END, ways

@@ -2,8 +2,8 @@
 # MAGIC %md
 # MAGIC # Trial-work links, step 1 of 2: find and type the pairs (oxjob #3259)
 # MAGIC
-# MAGIC Finds every candidate (trial number, work) pair, types what the rules can decide, and asks Jev about the rest
-# MAGIC and, as a check, about the pairs of `CHECKED_RULES`: only pairs with no verdict yet for the current question
+# MAGIC Finds every candidate (trial number, work) pair, types what the rules can decide, and asks Jev about the rest:
+# MAGIC only pairs with no verdict yet for the current question
 # MAGIC (`QUESTION_VERSION`), so a night costs minutes and a new question re-queues everything. Writes `trial_work_link_typed` (every pair, its ways, flags and rule) and
 # MAGIC appends to `trial_work_link_verdicts`. Step 2 (`BuildTrialWorkLinks`) turns them into links and served fields.
 # MAGIC Rules, question and reasons: `lib/trial_work_links.py`.
@@ -114,7 +114,7 @@ display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_wor
 
 # COMMAND ----------
 
-# The queue: pairs only the model can type, and those of the rules it checks (CHECKED_RULES), with no verdict yet for
+# The queue: pairs only the model can type, with no verdict yet for
 # this question and this card (a changed abstract, type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card in a week. Materialized
 # before the loop, so appending verdicts can't change what is being read. Pairs this question never read go first (a
 # pair with no verdict serves nothing; one whose card changed still serves its last verdict), then small classes.
@@ -142,7 +142,7 @@ WITH c AS (
   FROM {T('trial_work_link_typed')} t
   JOIN {T('trial_work_link_work_facts')} w ON w.work_id = t.work_id
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
-  WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
+  WHERE t.rule_type = 'model'),
 h AS (SELECT c.*, CASE WHEN n_printed IS NULL THEN xxhash64(to_json(trial), to_json(work), n_named)
     ELSE xxhash64(to_json(trial), to_json(work), n_printed, 'printed') END AS card_hash FROM c)
 SELECT * EXCEPT (n, n_new), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
