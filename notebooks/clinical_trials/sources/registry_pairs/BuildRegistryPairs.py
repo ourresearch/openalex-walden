@@ -368,7 +368,7 @@ if MORE:
     def screen(rows):
         """Asks the small model which near titles are worth a review. A no is remembered as different, low (see
         pair_any.finish), a yes as 'maybe': no verdict, only not asked again."""
-        for part in in_parts(rows, 40000):
+        for part in in_parts(rows, 10000):
             read = {i: pair_judge_any.parse_screen(t) for i, t in model_answers(part, SCREEN_MODEL, pair_judge_any.SCREEN).items()}
             keep(part, {i: {"verdict": "maybe" if yes else "different", "confidence": "low", "reason": "screen: yes" if yes else "screened out"}
                         for i, yes in read.items() if yes is not None}, f"{SCREEN_MODEL} {pair_judge_any.SCREEN_VERSION}")
