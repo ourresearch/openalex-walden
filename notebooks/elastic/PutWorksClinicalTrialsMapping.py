@@ -1,7 +1,7 @@
 # Databricks notebook source
 # MAGIC %md
 # MAGIC # Map works' clinical-trials fields (oxjob #3261, Launch B)
-# MAGIC Adds `clinical_trials` (nested: id, registration_numbers, link_type) and `cited_by_clinical_trial_count` to every
+# MAGIC Adds `clinical_trials` (nested: id, registration_numbers, reports_results) and `cited_by_clinical_trial_count` to every
 # MAGIC index behind the `works` alias, generated from the trials contract's `works_side` entries
 # MAGIC (`notebooks/clinical_trials/index/trials_mapping.py`). Run it, with `apply=true`, before the first End 2 End that
 # MAGIC builds the fields: the works index maps unknown fields dynamically, which would make them text for good, and
@@ -12,6 +12,9 @@
 # MAGIC that is over 1.2 x `expected_works` (#3259's measured number of works with trial links). Only works with a link or
 # MAGIC a citing trial stamp: the content hash leaves out an empty list and a zero count (CreateWorksEnriched cell 37), and
 # MAGIC a work that loses every link stamps because its hash had them. Guardrails' 7.5M line is the backstop, not the plan.
+# MAGIC
+# MAGIC First it checks that the contract, the released links and CreateWorksBase's empty columns (in this checkout) have one
+# MAGIC shape: CreateWorksEnriched joins the links over those columns, and the End 2 End would stop on a difference.
 
 # COMMAND ----------
 
@@ -19,7 +22,7 @@
 
 # COMMAND ----------
 
-import json, os, sys
+import json, os, re, sys
 
 dbutils.widgets.text("apply", "false")
 dbutils.widgets.text("alias", "works")
@@ -34,6 +37,16 @@ es = Elasticsearch(hosts=[dbutils.secrets.get(scope="elastic", key="elastic_url"
 indices = sorted(es.indices.get_alias(name=dbutils.widgets.get("alias")).keys())
 print("contract", sha[:12], "| indices", indices)
 print(json.dumps(add, indent=1))
+
+# COMMAND ----------
+
+types = tm.works_side_types(fields)
+shape = lambda df: {f.name: f.dataType.simpleString() for f in df.schema if f.name != "work_id"}
+released = shape(spark.table("openalex.clinical_trials.work_clinical_trials_release"))
+base = "".join("".join(c["source"]) for c in json.load(open(os.path.join(os.path.dirname(os.getcwd()), "end2end", "CreateWorksBase.ipynb")))["cells"])
+seeds = [m for c in types for m in re.findall(r"CAST\(\s*(?:ARRAY\(\)|0) AS [^()]+\) AS " + c + r"\b", base)]
+seeded = shape(spark.sql("SELECT " + ", ".join(seeds)))
+assert types == released == seeded, f"SHAPES_DIFFER: contract {types}; released links {released}; CreateWorksBase {seeded}"
 
 # COMMAND ----------
 

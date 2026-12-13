@@ -25,7 +25,7 @@ FLAG = "works_snapshot_clinical_trials"
 LINKED, CITED = 2243006048, 26574   # LINKED gains a work-held link, CITED a trial-held citation (count 3)
 NULLS = 2756379779                  # NULL columns (coalesced to [] / 0); every other work [] and 0, as CreateWorksBase seeds
 IDS = (2243006048, 2465112930, 2756379779, 26574, 2144295528, 2741809807)
-TRIALS_TYPE = "ARRAY<STRUCT<id: STRING, registration_numbers: ARRAY<STRING>, link_type: STRING>>"
+TRIALS_TYPE = "ARRAY<STRUCT<id: STRING, registration_numbers: ARRAY<STRING>, reports_results: BOOLEAN>>"
 # The flags table as works_snapshot_trials_flag.py creates it (oxjob #3261 work/), so the read is tested on that shape.
 FLAGS_DDL = """CREATE TABLE IF NOT EXISTS {table} (flag STRING NOT NULL, is_on BOOLEAN NOT NULL, set_at TIMESTAMP NOT NULL,
   set_by STRING, why STRING)"""
@@ -65,7 +65,7 @@ spark.sql(f"CREATE OR REPLACE TABLE {T}works_today AS SELECT * FROM openalex.wor
 spark.sql(f"""CREATE OR REPLACE TABLE {T}works AS
 SELECT w.*,
   CAST(CASE WHEN id = {LINKED} THEN array(named_struct('id', 'https://openalex.org/R1000112421',
-            'registration_numbers', array('NCT01131676'), 'link_type', 'results'))
+            'registration_numbers', array('NCT01131676'), 'reports_results', true))
        WHEN id = {NULLS} THEN NULL ELSE array() END AS {TRIALS_TYPE}) AS clinical_trials,
   CAST(CASE WHEN id = {CITED} THEN 3 WHEN id = {NULLS} THEN NULL ELSE 0 END AS INT) AS cited_by_clinical_trial_count
 FROM {T}works_today w""")
@@ -75,7 +75,7 @@ PROD = spark.table("openalex.works.openalex_works_snapshot").schema   # today's 
 PROD_SHAPE = [(f.name, f.dataType.simpleString()) for f in PROD.fields]
 assert "clinical_trials" not in [n for n, _ in PROD_SHAPE]
 i = [n for n, _ in PROD_SHAPE].index("funders") + 1
-ON_SHAPE = PROD_SHAPE[:i] + [("clinical_trials", "array<struct<id:string,registration_numbers:array<string>,link_type:string>>"),
+ON_SHAPE = PROD_SHAPE[:i] + [("clinical_trials", "array<struct<id:string,registration_numbers:array<string>,reports_results:boolean>>"),
                              ("cited_by_clinical_trial_count", "int")] + PROD_SHAPE[i:]
 
 results = []
@@ -119,7 +119,7 @@ def run_state(state, works, flags, expect_on):
         w = lambda n: by_id[f"https://openalex.org/W{n}"]
         check(f"{state}: the linked work carries its link",
               w(LINKED)["clinical_trials"] == [{"id": "https://openalex.org/R1000112421",
-                                                "registration_numbers": ["NCT01131676"], "link_type": "results"}], w(LINKED)["clinical_trials"])
+                                                "registration_numbers": ["NCT01131676"], "reports_results": True}], w(LINKED)["clinical_trials"])
         check(f"{state}: the cited work's count is 3, its list []", w(CITED)["cited_by_clinical_trial_count"] == 3 and w(CITED)["clinical_trials"] == [])
         check(f"{state}: NULL columns served as [] and 0", w(NULLS)["clinical_trials"] == [] and w(NULLS)["cited_by_clinical_trial_count"] == 0)
         others = [d for i, d in by_id.items() if i not in {f"https://openalex.org/W{n}" for n in (LINKED, CITED)}]
