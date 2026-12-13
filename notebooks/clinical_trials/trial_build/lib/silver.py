@@ -98,7 +98,7 @@ def keep_clause(sources):
     for s in sources:
         if not (s["enabled"] and s["served"]):
             continue
-        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_-]+", r) for r in s["rights_cleared"]):
+        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_.-]+", r) for r in s["rights_cleared"]):
             raise ValueError(f"bad sources.csv row: {s}")
         cleared = " OR ".join(f"rights = '{r}'" for r in s["rights_cleared"]) or "rights IS NULL"
         parts.append(f"(registry = '{s['registry']}' AND ({cleared}))")
