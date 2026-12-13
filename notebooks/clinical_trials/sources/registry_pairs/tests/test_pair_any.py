@@ -292,6 +292,13 @@ def test_a_code_with_another_sponsor_is_no_candidate():
                     side("nct", "NCT00000001", title=OTHER, protocol=["ABC-123-301"], sponsors=["Unrelated Pharma"]))
 
 
+def test_an_identical_code_is_reviewed_when_one_register_names_no_sponsor():
+    trial = side("nct", "NCT00000001", title=OTHER, protocol=["ABC-123-301"], sponsors=["Example Pharma"])
+    (got,) = rows(side("tfda", "1010000001", protocol=["ABC-123-301"], sponsors=[]), trial).values()
+    assert (got["decision"], got["evidence"], got["hold_reason"]) == ("candidate", "same protocol code", "protocol code only") and pa.to_review([got])
+    assert not rows(side("tfda", "1010000001", protocol=["Study ABC-123-301 (Taiwan)"], sponsors=[]), trial)   # only part of a longer text
+
+
 def test_two_records_of_one_registry_citing_one_trial_are_held():
     r = rows(side("omon", "NL-OMON1", cites={"nct": ["NCT00000001"]}), side("omon", "NL-OMON2", cites={"nct": ["NCT00000001"]}),
              side("nct", "NCT00000001"))

@@ -276,7 +276,8 @@ if MORE:
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
-    READ = f"(SELECT a, b, max(verdict = 'same') same FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%' GROUP BY 1, 2)"
+    # what the judge has read or still has to: a pair the small model let through stays on the list until then
+    READ = f"(SELECT a, b, max(verdict = 'same') same FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%' OR verdict = 'maybe' GROUP BY 1, 2)"
     title_neighbors.write_english(spark, RAW, ANY_SIDES, TITLES_EN, list(MORE), SCREEN_MODEL)
     title_neighbors.refresh(spark, ANY_SIDES, TITLES_EN, VECTORS, NEIGHBORS, list(MORE), also=READ)
     near = [tuple(r) for r in spark.sql(f"SELECT a, b, score FROM {NEIGHBORS}").collect()]

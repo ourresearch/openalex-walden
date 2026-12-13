@@ -224,7 +224,10 @@ def candidates(sides, near=()):
                 continue
             if why == "same protocol code":
                 title, _, sponsor = likeness(fact(x), fact(y))
-                if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("p:NAME ")):
+                # Taiwan's register names no sponsor, only who applied there: an identical code is then worth a review by itself
+                # (of 3,633 such pairs the judge read, it called 3,571 the same trial)
+                unnamed = not (fact(x)["sponsors"] and fact(y)["sponsors"]) and key[2:] in fact(x)["codes"] & fact(y)["codes"]
+                if title < CODE_TITLE and (sponsor < 0.5 and not unnamed or key.startswith("p:NAME ")):
                     continue
                 if key.startswith("p:NAME ") or key[2:] in fact(x)["codes"] | fact(y)["codes"]:
                     whole.add(tuple(sorted((x, y))))
