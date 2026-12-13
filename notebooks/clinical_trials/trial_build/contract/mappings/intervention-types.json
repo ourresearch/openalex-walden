@@ -85,7 +85,7 @@
    "states_type": "per_trial",
    "field": "interventions/intervention/interventionType",
    "url": "https://www.isrctn.com/page/definitions",
-   "note": "One type for the whole trial, on the one treatment entry we build from its drug names.",
+   "note": "One type for the whole trial.",
    "raw_values": {
     "Drug": {
      "type": "drug",
@@ -127,7 +127,7 @@
      "type": "genetic",
      "nearest": "genetic",
      "match": "close",
-     "note": "ISRCTN: 'gene therapies and identification of genes or polymorphisms'; ClinicalTrials.gov: 'gene transfer, stem cell and recombinant DNA'"
+     "note": "ISRCTN also counts finding genes linked to a disease; ClinicalTrials.gov also counts stem cells and recombinant DNA"
     },
     "Other": {
      "type": "other",
@@ -145,7 +145,7 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": "20 trials, read one by one: a drug or a device or both, not combination products. CHANGE: the parser maps it to combination-product"
+     "note": "20 trials: a drug, a device or both, rarely one combined product"
     },
     "Not Specified": {
      "type": null,
@@ -434,10 +434,10 @@
    "note": "Its own 8; its XML guide maps them to CDISC's Intervention Type. Several allowed.",
    "raw_values": {
     "Medicine": {
-     "type": "drug",
+     "type": null,
      "nearest": "drug",
-     "match": "close",
-     "note": "includes Kampo herbal medicines"
+     "match": "broad",
+     "note": "includes Kampo herbal medicines, and has no type of its own for antibodies and other biological medicines except vaccines"
     },
     "Vaccine": {
      "type": "biological",
@@ -514,7 +514,7 @@
      "type": "other",
      "nearest": "other",
      "match": "related",
-     "note": "as ANZCTR's: exercise, physiotherapy, cognitive therapy, diets, herbal medicines, stem cells"
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
     },
     "Placebo": {
      "type": null,
@@ -752,7 +752,7 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": "registrants type it Biological, Procedure or Genetic"
+     "note": "wider than stem cells; on ClinicalTrials.gov registrants type it Biological, Procedure or Genetic"
     },
     "Product containing living (micro-) organisms or viruses": {
      "type": null,
@@ -828,19 +828,22 @@
      "type": "drug",
      "nearest": "drug",
      "match": "narrow",
-     "note": ""
+     "note": "",
+     "english": "chemical drug"
     },
     "生物制品": {
      "type": "biological",
      "nearest": "biological",
      "match": "close",
-     "note": ""
+     "note": "",
+     "english": "biological product"
     },
     "中药/天然药物": {
      "type": "drug",
      "nearest": "drug",
      "match": "narrow",
-     "note": ""
+     "note": "this register holds only products tested as medicines; elsewhere a herbal product can be a supplement",
+     "english": "traditional Chinese or natural medicine"
     }
    }
   },
@@ -869,7 +872,7 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": ""
+     "note": "can be a drug or a supplement"
     },
     "Producto galénico": {
      "type": "drug",
@@ -907,10 +910,10 @@
    "note": "ANZCTR's list with changes.",
    "raw_values": {
     "Treatment: Drugs": {
-     "type": "drug",
+     "type": null,
      "nearest": "drug",
-     "match": "close",
-     "note": ""
+     "match": "broad",
+     "note": "ANZCTR's word, where it includes biologicals; only vaccines have a type of their own"
     },
     "Treatment: Devices": {
      "type": "device",
@@ -928,7 +931,7 @@
      "type": "other",
      "nearest": "other",
      "match": "related",
-     "note": "by ANZCTR's definition: exercise, physiotherapy, cognitive therapy, diets, herbal medicines, stem cells"
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
     },
     "Prevention": {
      "type": null,
@@ -1002,10 +1005,10 @@
    "note": "ANZCTR's list with changes.",
    "raw_values": {
     "Treatment: Drugs": {
-     "type": "drug",
+     "type": null,
      "nearest": "drug",
-     "match": "close",
-     "note": ""
+     "match": "broad",
+     "note": "ANZCTR's word, where it includes biologicals; only vaccines have a type of their own"
     },
     "Treatment: Devices": {
      "type": "device",
@@ -1023,7 +1026,7 @@
      "type": "other",
      "nearest": "other",
      "match": "related",
-     "note": "by ANZCTR's definition: exercise, physiotherapy, cognitive therapy, diets, herbal medicines, stem cells"
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
     },
     "Prevention": {
      "type": null,
@@ -1278,7 +1281,7 @@
      "type": "other",
      "nearest": "other",
      "match": "related",
-     "note": "exercise, physiotherapy, cognitive therapy, diets, herbal medicines, stem cells"
+     "note": "covers exercise, talking therapies, food, herbal products and stem cells"
     },
     "Behaviour": {
      "type": "behavioral",
@@ -1314,7 +1317,7 @@
      "type": null,
      "nearest": "diagnostic-test",
      "match": "related",
-     "note": "tests to identify a disease or a prognosis"
+     "note": "covers diagnostic tests and tests that predict outcomes"
     },
     "Early detection / screening": {
      "type": null,
@@ -1348,8 +1351,8 @@
     "Biological": {
      "type": "biological",
      "nearest": "biological",
-     "match": "close",
-     "note": ""
+     "match": "narrow",
+     "note": "vaccines are a separate type"
     },
     "Vaccine": {
      "type": "biological",
@@ -1445,7 +1448,7 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": "a system of medicine, not a kind of treatment"
+     "note": "a system of medicine: can be a drug, a supplement, a diet or a procedure"
     },
     "Homeopathy": {
      "type": null,
@@ -1486,19 +1489,22 @@
      "type": null,
      "nearest": "drug",
      "match": "broad",
-     "note": "no separate biological type, so its drugs include biologicals"
+     "note": "no separate biological type, so its drugs include biologicals",
+     "english": "medicines"
     },
     "医療機器": {
      "type": "device",
      "nearest": "device",
      "match": "exact",
-     "note": ""
+     "note": "",
+     "english": "medical devices"
     },
     "再生医療等製品": {
      "type": null,
      "nearest": "biological",
      "match": "related",
-     "note": "cell, gene and tissue products: some are Genetic by ClinicalTrials.gov's definition"
+     "note": "cell, gene and tissue products: some are Genetic by ClinicalTrials.gov's definition",
+     "english": "regenerative medicine products"
     }
    }
   },
@@ -1569,7 +1575,8 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": "mixed"
+     "note": "mixed",
+     "english": "mixed"
     }
    }
   },
@@ -1583,10 +1590,10 @@
    "note": "India's list, shortened; several allowed. 15 trials.",
    "raw_values": {
     "Drug": {
-     "type": "drug",
+     "type": null,
      "nearest": "drug",
-     "match": "exact",
-     "note": ""
+     "match": "broad",
+     "note": "no type of its own for antibodies and other biological medicines except vaccines"
     },
     "Vaccine": {
      "type": "biological",
@@ -1699,7 +1706,7 @@
      "type": null,
      "nearest": null,
      "match": null,
-     "note": ""
+     "note": "can be a drug or a supplement"
     },
     "Innovative": {
      "type": null,
@@ -1721,8 +1728,8 @@
     "DRUG": {
      "type": "drug",
      "nearest": "drug",
-     "match": "exact",
-     "note": ""
+     "match": "close",
+     "note": "the rest of its list couldn't be read, so this may also cover biological medicines"
     }
    }
   },
@@ -1746,6 +1753,16 @@
    "note": "no type field on the form",
    "raw_values": {}
   },
+  "russia": {
+   "name": "Russia's register of authorised clinical trials",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://rulaws.ru/acts/Prikaz-Minzdrava-Rossii-ot-23.12.2024-N-708n/",
+   "note": "medicines only; no type",
+   "raw_values": {}
+  },
   "tzctr": {
    "name": "TzCTR (Tanzania)",
    "launch": false,
@@ -1757,13 +1774,13 @@
    "raw_values": {}
   },
   "nigeria": {
-   "name": "Nigeria's registry",
+   "name": "Nigeria Clinical Trials Registry",
    "launch": false,
    "mapping_status": "draft: settle when the registry is loaded",
    "states_type": "none",
    "field": null,
-   "url": "https://pactr.samrc.ac.za/",
-   "note": "no type; feeds PACTR",
+   "url": "https://web.archive.org/web/20161122180608/http://nctr.nhrec.net/1Trial_Reg.php",
+   "note": "no type",
    "raw_values": {}
   },
   "invima": {
@@ -1867,12 +1884,12 @@
    "raw_values": {}
   },
   "ntr": {
-   "name": "Netherlands Trial Register",
+   "name": "Netherlands Trial Register (closed 2022, now in OMON)",
    "launch": false,
    "mapping_status": "draft: settle when the registry is loaded",
    "states_type": "none",
    "field": null,
-   "url": "https://onderzoekmetmensen.nl/",
+   "url": "http://web.archive.org/web/20211027084455/https://www.trialregister.nl/",
    "note": "free text",
    "raw_values": {}
   },
@@ -1903,7 +1920,7 @@
    "states_type": "none",
    "field": null,
    "url": "https://sctr.sfda.gov.sa/",
-   "note": "list not readable",
+   "note": "drug trials; no type",
    "raw_values": {}
   }
  }
