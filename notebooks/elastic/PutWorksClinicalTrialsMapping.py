@@ -27,6 +27,9 @@ import json, os, re, sys
 dbutils.widgets.text("apply", "false")
 dbutils.widgets.text("alias", "works")
 dbutils.widgets.text("expected_works", "")                  # required: #3259's count of works with trial links
+dbutils.widgets.text("links_table", "openalex.clinical_trials.work_clinical_trials_release")   # another table only to rehearse
+LINKS = dbutils.widgets.get("links_table")
+assert dbutils.widgets.get("apply").lower() != "true" or LINKS.endswith("work_clinical_trials_release"), "apply reads the released links"
 sys.path.insert(0, os.path.join(os.path.dirname(os.getcwd()), "clinical_trials", "index"))
 import trials_mapping as tm
 from elasticsearch import Elasticsearch
@@ -42,7 +45,7 @@ print(json.dumps(add, indent=1))
 
 types = tm.works_side_types(fields)
 shape = lambda df: {f.name: f.dataType.simpleString() for f in df.schema if f.name != "work_id"}
-released = shape(spark.table("openalex.clinical_trials.work_clinical_trials_release"))
+released = shape(spark.table(LINKS))
 base = "".join("".join(c["source"]) for c in json.load(open(os.path.join(os.path.dirname(os.getcwd()), "end2end", "CreateWorksBase.ipynb")))["cells"])
 seeds = [m for c in types for m in re.findall(r"CAST\(\s*(?:ARRAY\(\)|0) AS [^()]+\) AS " + c + r"\b", base)]
 seeded = shape(spark.sql("SELECT " + ", ".join(seeds)))
@@ -59,7 +62,7 @@ now = ("SELECT id AS work_id, TO_JSON(clinical_trials) ct, cited_by_clinical_tri
       "SELECT CAST(NULL AS BIGINT) work_id, CAST(NULL AS STRING) ct, CAST(NULL AS INT) n WHERE FALSE"
 r = spark.sql(f"""
 WITH rel AS (SELECT work_id, TO_JSON(clinical_trials) ct, cited_by_clinical_trial_count n
-             FROM openalex.clinical_trials.work_clinical_trials_release
+             FROM {LINKS}
              WHERE SIZE(clinical_trials) > 0 OR cited_by_clinical_trial_count > 0),
      cur AS ({now})
 SELECT count(*) AS stamps, count_if(cur.work_id IS NULL) AS gain, count_if(rel.work_id IS NULL) AS lose
