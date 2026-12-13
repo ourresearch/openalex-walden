@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -262,6 +263,9 @@ NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|p
 
 
 SITE_MAX_KM = 50   # institutions.sql: a site's match must lie within this distance of the site (tuned on the dev half)
+# inputs.sql's place_key: accented letters and what they fold to, one for one
+ACCENTED = "àâäáãåāăąçćčďđéèêëěęēėğíîïìīıñńňóôöòõøōőřŕśšşșťţțúûüùūůűýÿžźżł"
+PLAIN = "".join({"đ": "d", "ø": "o", "ı": "i", "ł": "l"}.get(c, unicodedata.normalize("NFD", c)[0]) for c in ACCENTED)
 COMPANY_MIN_TRIALS = 10   # inputs.sql: an industry sponsor of this many trials is a company, not a person
 
 
@@ -275,6 +279,19 @@ def nih_institutes_sql(path=HERE / "nih_institute_funders.csv"):
                         for r in rows), "NIH_INSTITUTE_ROW_INVALID"
     assert len({r["ic"] for r in rows}) == len(rows), "NIH_INSTITUTE_DUPLICATE_CODE"
     return "SELECT * FROM VALUES " + ", ".join(f"('{r['ic']}', {int(r['funder_id'])})" for r in rows) + " AS ic(ic, funder_id)"
+
+
+def site_cities_sql(path=HERE / "site_cities.csv"):
+    """site_cities.csv: cities, by inputs.sql's place key, that stand where ROR puts the city named in place: local names ROR
+    spells in English, and cities ClinicalTrials.gov's own coordinates misplace. As a relation (country_code, city, place)."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows and all(re.fullmatch(r"[A-Z]{2}", r["country_code"]) and re.fullmatch(r"[a-z0-9 ]+", r["city"])
+                        and re.fullmatch(r"[a-z0-9 ]+", r["place"]) and r["why"].strip() for r in rows), "SITE_CITY_ROW_INVALID"
+    assert len({(r["country_code"], r["city"]) for r in rows}) == len(rows), "SITE_CITY_TWICE"
+    return "SELECT * FROM VALUES " + ", ".join(f"('{r['country_code']}', '{r['city']}', '{r['place']}')" for r in rows) + \
+        " AS c(country_code, city, place)"
 
 
 def sql_string(s):
@@ -313,7 +330,8 @@ def pins(p, fields=None):
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
                 "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
-                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_MAX_KM": SITE_MAX_KM, "COMPANY_MIN_TRIALS": COMPANY_MIN_TRIALS, "TYPES_ON": types_on_key(p["types_on"])})
+                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_CITIES": site_cities_sql(), "ACCENTED": ACCENTED, "PLAIN": PLAIN,
+                 "SITE_MAX_KM": SITE_MAX_KM, "COMPANY_MIN_TRIALS": COMPANY_MIN_TRIALS, "TYPES_ON": types_on_key(p["types_on"])})
     return out
 
 

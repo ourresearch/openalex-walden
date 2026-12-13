@@ -24,22 +24,47 @@ SELECT registry, registration_number, registration_id, study_type, input_hash,
   year(start_date) AS start_year, year(registration_date) AS registration_year
 FROM __P__src
 ;
--- Where a city is: the middle of the coordinates registries print for its sites, read from every registration.
--- ClinicalTrials.gov prints them, ISRCTN never does. A city with under three placed sites, or whose sites lie far apart
--- (two places with one name, or badly placed), is left out. Cities move a little as trials arrive: the weekly full run
--- carries that to unchanged registrations, as it does new matcher answers.
+-- A city's key: accents, hyphens and French "Cedex 9" folded away ("Saint-Étienne Cedex 2" = "St Etienne").
+CREATE OR REPLACE FUNCTION __P__place_key(city STRING) RETURNS STRING
+RETURN trim(regexp_replace(regexp_replace(translate(replace(replace(regexp_replace(lower(trim(city)), '[ -]+cedex.*$', ''), 'ß', 'ss'), 'œ', 'oe'),
+  '__ACCENTED__', '__PLAIN__'), '[^\\p{L}0-9]+', ' '), '^(st|ste|saint|sainte|sankt) ', 'st '))
+;
+-- Where a city is, for sites: the middle of the coordinates registries print for its sites, read from every registration
+-- (ClinicalTrials.gov prints them, ISRCTN, DRKS and ECLAIRE never do). A city with under three placed sites, or whose
+-- sites lie far apart (two places with one name, or badly placed), is left out. Cities move a little as trials arrive:
+-- the weekly full run carries that to unchanged registrations, as it does new matcher answers. A city no registry places
+-- stands where ROR puts its institutions. listed: the reviewed cities of site_cities.csv (the pin __SITE_CITIES__), whose local
+-- name ROR spells in English ("Köln") or which ClinicalTrials.gov itself puts elsewhere ("Roma" near Ferrara, "München"
+-- near Berlin, half of "Milan" in Umbria): they stand where ROR puts the city, whatever the registry prints.
 CREATE OR REPLACE TABLE __P__city_places AS
-SELECT l.country_code, lower(trim(l.city)) AS city,
-  percentile_approx(CAST(l.lat AS DOUBLE), 0.5) AS lat, percentile_approx(CAST(l.lon AS DOUBLE), 0.5) AS lon
-FROM __SRC__ LATERAL VIEW explode(sites) t AS l
-WHERE l.lat IS NOT NULL AND l.lon IS NOT NULL AND trim(l.city) <> '' AND l.country_code IS NOT NULL
-GROUP BY 1, 2
-HAVING count(*) >= 3 AND percentile_approx(CAST(l.lat AS DOUBLE), 0.95) - percentile_approx(CAST(l.lat AS DOUBLE), 0.05) < 0.3
-  AND percentile_approx(CAST(l.lon AS DOUBLE), 0.95) - percentile_approx(CAST(l.lon AS DOUBLE), 0.05) < 0.4
+WITH ror AS (
+  SELECT country_code, city, percentile_approx(lat, 0.5) AS lat, percentile_approx(lon, 0.5) AS lon,
+    percentile_approx(lat, 0.9) - percentile_approx(lat, 0.1) < 0.3 AND percentile_approx(lon, 0.9) - percentile_approx(lon, 0.1) < 0.4 AS one_place
+  FROM (SELECT country_code, __P__place_key(geo.city) AS city, try_cast(geo.latitude AS DOUBLE) AS lat, try_cast(geo.longitude AS DOUBLE) AS lon
+        FROM openalex.institutions.institutions_api WHERE country_code IS NOT NULL AND trim(geo.city) <> '')
+  WHERE lat IS NOT NULL AND lon IS NOT NULL GROUP BY 1, 2
+),
+printed AS (
+  SELECT country_code, city, percentile_approx(lat, 0.5) AS lat, percentile_approx(lon, 0.5) AS lon, count(*) AS n,
+    percentile_approx(lat, 0.95) - percentile_approx(lat, 0.05) < 0.3 AND percentile_approx(lon, 0.95) - percentile_approx(lon, 0.05) < 0.4 AS one_place
+  FROM (SELECT l.country_code, __P__place_key(l.city) AS city, CAST(l.lat AS DOUBLE) AS lat, CAST(l.lon AS DOUBLE) AS lon
+        FROM __SRC__ LATERAL VIEW explode(sites) t AS l
+        WHERE l.lat IS NOT NULL AND l.lon IS NOT NULL AND trim(l.city) <> '' AND l.country_code IS NOT NULL)
+  GROUP BY 1, 2 HAVING count(*) >= 3
+),
+listed AS (
+  SELECT c.country_code, c.city, ror.lat, ror.lon FROM (__SITE_CITIES__) c
+  JOIN ror ON ror.country_code = c.country_code AND ror.city = c.place
+)
+SELECT country_code, city, lat, lon, true AS listed FROM listed
+UNION ALL
+SELECT p.country_code, p.city, p.lat, p.lon, false FROM printed p LEFT ANTI JOIN listed l USING (country_code, city) WHERE p.one_place
+UNION ALL
+SELECT r.country_code, r.city, r.lat, r.lon, false FROM ror r LEFT ANTI JOIN listed l USING (country_code, city) LEFT ANTI JOIN printed p USING (country_code, city) WHERE r.one_place
 ;
 -- Organisations: the lead sponsor (position 0), collaborators and sites. class is ClinicalTrials.gov's sponsor class
 -- (INDIV = a person: never matched to an institution). ror: the ROR id ISRCTN prints beside a sponsor. A site printed
--- without coordinates takes its city's.
+-- without coordinates, or in a listed city, takes its city's.
 CREATE OR REPLACE TABLE __P__org_slots CLUSTER BY (registration_number) AS
 WITH r AS (SELECT * FROM __P__src)
 SELECT registry, registration_number, 'lead-sponsor' AS role, 0 AS position, nullif(trim(lead_sponsor.raw_institution_name), '') AS raw_name,
@@ -54,7 +79,7 @@ SELECT registry, registration_number, 'site', l.position, nullif(trim(l.raw_inst
   nullif(trim(l.state), ''), nullif(trim(l.country), ''), nullif(trim(l.country_code), ''),
   coalesce(cp.lat, CAST(l.lat AS DOUBLE)), coalesce(cp.lon, CAST(l.lon AS DOUBLE)), NULL
 FROM (SELECT registry, registration_number, l FROM r LATERAL VIEW explode(sites) t AS l)
-LEFT JOIN __P__city_places cp ON (l.lat IS NULL OR l.lon IS NULL) AND cp.country_code = l.country_code AND cp.city = lower(trim(l.city))
+LEFT JOIN __P__city_places cp ON (cp.listed OR l.lat IS NULL OR l.lon IS NULL) AND cp.country_code = l.country_code AND cp.city = __P__place_key(l.city)
 ;
 -- Companies: industry sponsors of __COMPANY_MIN_TRIALS__+ trials, by letters and digits, so authors.sql knows an official
 -- printed as one ("Bristol Myers Squibb", 64 trials) is not a person. Read from every registration, since a nightly run
@@ -84,14 +109,14 @@ LATERAL VIEW posexplode(s.secondary_ids) t AS pos, x
 WHERE x.type IN ('NIH', 'OTHER_GRANT') AND trim(coalesce(x.id, '')) <> ''
 ;
 -- The trial's own papers, as the registry types them: ClinicalTrials.gov RESULT or DERIVED (BACKGROUND is other people's
--- reading), ISRCTN's results and protocol papers (its otherpublications may be anyone's). By PMID, else DOI, through
--- work_id_map and the merged-work map to the live work.
+-- reading), ISRCTN's and DRKS's results and protocol papers (their other publications may be anyone's). By PMID, else
+-- DOI, through work_id_map and the merged-work map to the live work.
 CREATE OR REPLACE TABLE __P__papers CLUSTER BY (registration_number) AS
 WITH ref AS (
   SELECT DISTINCT s.registry, s.registration_number, nullif(regexp_extract(r.pmid, '([0-9]+)', 1), '') AS pmid, nullif(lower(trim(r.doi)), '') AS doi
   FROM __P__src s
   LATERAL VIEW explode(s.`references`) t AS r
-  WHERE r.type IN ('RESULT', 'DERIVED', 'resultsarticle', 'interimresults', 'abstract', 'preprint', 'protocolarticle', 'protocolpreprint')
+  WHERE r.type IN ('RESULT', 'DERIVED', 'resultsarticle', 'interimresults', 'abstract', 'preprint', 'protocolarticle', 'protocolpreprint', 'result', 'studyabstract')
 ),
 w AS (
   SELECT ref.registry, ref.registration_number, coalesce(p.id, d.id) AS work_id
