@@ -72,7 +72,7 @@ def _rerender(files, parsers):
                                        for x in auth_rows}}
                 lk = js(r.links)
                 if lk is not None:
-                    for k in ("results_works", "protocol_works", "referenced_works"):
+                    for k in ("results_works", "referenced_works"):
                         m[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
                     m["cited_by_count"] = lk.get("cited_by_count") or 0
                     m["counts_by_year"] = lk.get("counts_by_year") or []

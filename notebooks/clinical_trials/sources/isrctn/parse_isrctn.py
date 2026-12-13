@@ -616,7 +616,7 @@ def render(raw, m=None, today=None):
         if inst and inst.get("id"):
             institutions.setdefault(inst["id"], inst)
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
-    rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
+    rw, refw = (by_id(m.get(k, [])) for k in ("results_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
     return scrub_emails({
         "id": ids["openalex"],
@@ -676,7 +676,6 @@ def render(raw, m=None, today=None):
         "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
         "funders": sorted(m.get("funders", []), key=lambda f: f["id"]),
         "results_works_count": len(rw), "results_works": rw,
-        "protocol_works_count": len(pw), "protocol_works": pw,
         "referenced_works_count": len(refw), "referenced_works": refw,
         "counts_by_year": m.get("counts_by_year", []),
         # the record's full text as a separate CC BY document (SCHEMA § 7): fills when content.openalex.org serves trials

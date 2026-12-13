@@ -268,7 +268,7 @@ def render(facts, m=None, today=None):
         if inst and inst.get("id"):
             institutions.setdefault(inst["id"], dict(inst))
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
-    rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
+    rw, refw = (by_id(m.get(k, [])) for k in ("results_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
     # contract v2.6: a national register's own status, dates and size say nothing of the whole trial
     wide = not f.get("national")
@@ -330,7 +330,6 @@ def render(facts, m=None, today=None):
         "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
         "funders": sorted(m.get("funders", []), key=lambda x: x["id"]),
         "results_works_count": len(rw), "results_works": rw,
-        "protocol_works_count": len(pw), "protocol_works": pw,
         "referenced_works_count": len(refw), "referenced_works": refw,
         "counts_by_year": m.get("counts_by_year", []),
         "has_content": {"markdown": False},

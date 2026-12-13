@@ -7,7 +7,7 @@ MATCHES.json (optional) holds what matching would add, keyed by field:
   {"id": "https://openalex.org/R...", "sponsors": {"<raw name>": {institution object}},
    "funders": [...], "awards": [...], "sites": {"<raw facility>": {institution object}},
    "investigators": {"<raw name>": {author object, "institutions": [...]}},
-   "results_works": [...], "protocol_works": [...],
+   "results_works": [...],
    "referenced_works": [...], "cited_by_count": N, "extra_registrations": [...], "ids": {...}}
 The contract's word lists are data, read from its own files (below): a changed list or mapping is a new copy of those
 files, never an edit here. Other registries' parsers use this module's helpers, so a trial reads the same whoever leads it.
@@ -699,7 +699,7 @@ def render(d, m):
         add_inst(s["institution"])
 
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
-    rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
+    rw, refw = (by_id(m.get(k, [])) for k in ("results_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None
     out = {
         "id": ids["openalex"],
@@ -758,7 +758,6 @@ def render(d, m):
         "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
         "funders": sorted(m.get("funders", []), key=lambda f: f["id"]),
         "results_works_count": len(rw), "results_works": rw,
-        "protocol_works_count": len(pw), "protocol_works": pw,
         "referenced_works_count": len(refw), "referenced_works": refw,
         "counts_by_year": m.get("counts_by_year", []),
         # The registry record's full text, as a separate document with its registration's licence (SCHEMA § 7):
