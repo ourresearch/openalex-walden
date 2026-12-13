@@ -50,7 +50,19 @@ resources:
             notebook_path: notebooks/authors/SyncAuthorClaims
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
+        # oxjob #1715: the ORCID record (name) of every printed iD that has none in openalex.authors.oxjob1374_orcid_records
+        # yet, read from our nightly S3 copy of ORCID. Without it a person who registered after the table's one-time load
+        # (26 Sep 2026) got no ORCID from their deposits. If it fails, the build goes on with the records it has.
+        - task_key: Refresh_Orcid_Records
+          notebook_task:
+            notebook_path: notebooks/authors/RefreshOrcidRecords
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 1500
         - task_key: Create_Author_Observed_Orcids
+          depends_on:
+            - task_key: Refresh_Orcid_Records
+          run_if: ALL_DONE
           notebook_task:
             notebook_path: notebooks/authors/CreateAuthorObservedOrcids
             source: GIT
