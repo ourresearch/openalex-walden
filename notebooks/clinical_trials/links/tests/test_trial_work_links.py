@@ -165,7 +165,7 @@ FULLTEXT = [
     ("only its references cite a copy", ["cites_registry_copy"], False, "X in Y", [], "2021-01-01", M7),
     ("the registry lists it as a result", ["mention_fulltext", "ref_result"], True, "X in Y", [], "2021-01-01", M3),
     ("a review", ["mention_fulltext"], False, "X in Y", ["Review"], "2021-01-01", "R3_not_primary_type"),
-    ("out before the trial started", ["mention_fulltext"], False, "X in Y", [], "2020-06-01", "R5_before_start"),
+    ("out before the trial started", ["mention_fulltext"], False, "X in Y", [], "2020-06-01", M6),
 ]
 
 
@@ -187,3 +187,22 @@ def test_the_card_carries_the_text_around_the_number():
     assert st["trial_numbers_the_paper_prints_in_its_full_text"] == 3 and "registry_numbers_the_work_names" not in st
     st = twl.state({**card, "rule_id": M1, "n_named": 1, "n_printed": None, "excerpts": None})
     assert st["registry_numbers_the_work_names"] == 1 and not [k for k in st if "print" in k]
+
+
+def test_a_work_lists_each_trial_once(con):
+    """Trial 7 has two numbers, trial 8 one; NCT9 and NCT10 resolve to no trial."""
+    con.execute("CREATE TABLE lk AS SELECT * FROM (VALUES ('nct', 'NCT7', 7), ('isrctn', 'ISRCTN7', 7), ('nct', 'NCT8', 8)) t(registry, number, trial_id)")
+    con.execute("CREATE TABLE l2 AS SELECT * FROM (VALUES "
+                "(1, 'nct', 'NCT7', 'citation', 'work', TRUE), (1, 'nct', 'NCT7', 'results', 'work', TRUE), "    # both links: one entry
+                "(1, 'isrctn', 'ISRCTN7', 'citation', 'work', TRUE), (1, 'nct', 'NCT8', 'citation', 'work', TRUE), "
+                "(1, 'nct', 'NCT9', 'citation', 'work', TRUE), (1, 'nct', 'NCT9', 'results', 'work', TRUE), "
+                "(1, 'nct', 'NCT10', 'citation', 'work', TRUE), (1, 'nct', 'NCT8', 'results', 'work', FALSE), "  # not served: stays false
+                "(2, 'nct', 'NCT8', 'results', 'work', TRUE), "                                                  # only the registry lists it
+                "(3, 'nct', 'NCT8', 'citation', 'trial', TRUE), (4, 'nct', 'NCT8', 'citation', 'work', FALSE)) "
+                "t(work_id, registry, registration_number, link_type, held_by, served)")
+    sql = twl.work_field_sql("l2", "lk")
+    # DuckDB has no struct(x AS y), so the ordered list of structs is built in the dev run only
+    ctes = sql[sql.index("WITH"):sql.index(",\nw AS")].replace("array(registration_number)", "[registration_number]")
+    got = con.execute(ctes + " SELECT work_id, trial_id, numbers, reports_results FROM e ORDER BY 1, 2 NULLS LAST, 3").fetchall()
+    assert got == [(1, 7, ["ISRCTN7", "NCT7"], True), (1, 8, ["NCT8"], False), (1, None, ["NCT10"], False), (1, None, ["NCT9"], True),
+                   (2, 8, ["NCT8"], True)]

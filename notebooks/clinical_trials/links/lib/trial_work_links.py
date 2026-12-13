@@ -5,7 +5,8 @@ same text. One row per link in `trial_work_links`, keyed (registry, registration
 OpenAlex `R` ids are joined only where a served field needs them (the works field and the trial counts), so a re-mint
 of trial ids rebuilds nothing upstream.
 
-The link types (SCHEMA § 5.1, contract v3; one work can hold several links to one trial):
+The link types (SCHEMA § 5.1, contract v3) are internal: a work's served field lists each trial once, with
+`reports_results` true when any of its links is `results`. One work can hold several links to one trial:
 - `citation` held by the work: the work names the trial's number (#3258's mentions; ClinicalTrials.gov `DERIVED`
   references, which it copies from PubMed's registry field), whatever else the work is; or its reference list cites
   a registry copy of the trial (below).
@@ -113,10 +114,12 @@ RULES = (
      "hard_not_primary OR ((type_not_primary OR pt_not_primary) AND NOT pt_trial_report)"),
     ("R1_pubtype_protocol", "protocol", "named AND n_named = 1 AND pt_protocol"),
     ("R2_title_protocol", "model", "named AND n_named = 1 AND title_protocol AND NOT pt_trial_report"),
-    ("R5_before_start", "not_results",
-     "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol OR listed_protocol)"),
+    # before R5: about 1 in 40 papers dated before the trial's start still reports its results (a date can be a year only, or
+    # the registry's start moved), and the card tells the model how far before it came out
     ("M6_printed_in_fulltext", "model", f"named_fulltext AND NOT listed_result AND array_contains(ways, '{FULLTEXT_WAY}')"),
     ("M7_cites_registry_copy", "model", "named_fulltext AND NOT listed_result"),
+    ("R5_before_start", "not_results",
+     "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol OR listed_protocol)"),
     # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
     # OUTCOME") is the trial's protocol (boundary case 1): a protocol title with a trial type goes to the model
     ("M5_protocol_title_trial_type", "model", "named AND n_named = 1 AND title_protocol"),
@@ -367,26 +370,28 @@ def _served_resolved(links, trial_lookup):
 
 
 def work_field_sql(links, trial_lookup, previous=None):
-    """The works field (SCHEMA § 5.2, § 9): exactly one row per work that has or had a work-held link.
-    clinical_trials: one entry per (trial, link_type), registration_numbers = the numbers that link rests on;
-    a number with no single trial is its own entry (id null) until it resolves. Ordered by trial id, then link_type;
-    unresolved entries last, by first number. cited_by_clinical_trial_count: trials whose registry records cite the
-    work. `previous`: last build's table, so a work whose links all went away keeps a row with [] and 0."""
+    """The works field (SCHEMA § 5.1, § 9): exactly one row per work that has or had a work-held link.
+    clinical_trials: one entry per trial the work is linked to, as referenced_works lists the works it cites:
+    registration_numbers = the numbers its links rest on, reports_results = whether any of them is a results link (never
+    null: a pair is judged before it is served). A number with no single trial is its own entry (id null) until it
+    resolves. Ordered by trial id; unresolved entries last, by number. cited_by_clinical_trial_count: trials whose
+    registry records cite the work. `previous`: last build's table, so a work whose links all went away keeps a row with
+    [] and 0."""
     prev_ids = f"UNION SELECT work_id FROM {previous}" if previous else ""
     return f"""
 WITH {_served_resolved(links, trial_lookup)},
 e AS (
-  SELECT work_id, trial_id, link_type, array_sort(collect_set(registration_number)) AS numbers
-  FROM s WHERE held_by = 'work' AND trial_id IS NOT NULL GROUP BY work_id, trial_id, link_type
+  SELECT work_id, trial_id, array_sort(collect_set(registration_number)) AS numbers, max(link_type = 'results') AS reports_results
+  FROM s WHERE held_by = 'work' AND trial_id IS NOT NULL GROUP BY work_id, trial_id
   UNION ALL
-  SELECT work_id, CAST(NULL AS BIGINT), link_type, array(registration_number)
-  FROM s WHERE held_by = 'work' AND trial_id IS NULL GROUP BY work_id, registration_number, link_type),
+  SELECT work_id, CAST(NULL AS BIGINT), array(registration_number), max(link_type = 'results')
+  FROM s WHERE held_by = 'work' AND trial_id IS NULL GROUP BY work_id, registration_number),
 w AS (
   SELECT work_id, transform(array_sort(collect_list(struct(
       trial_id IS NULL AS unresolved, coalesce(trial_id, 0) AS tid,
-      CASE WHEN trial_id IS NULL THEN numbers[0] ELSE '' END AS first_number, link_type AS lt,
+      CASE WHEN trial_id IS NULL THEN numbers[0] ELSE '' END AS first_number,
       struct(CASE WHEN trial_id IS NOT NULL THEN concat('https://openalex.org/R', CAST(trial_id AS STRING)) END AS id,
-             numbers AS registration_numbers, link_type) AS entry))), x -> x.entry) AS clinical_trials
+             numbers AS registration_numbers, reports_results) AS entry))), x -> x.entry) AS clinical_trials
   FROM e GROUP BY work_id),
 c AS (
   SELECT work_id, count(DISTINCT coalesce(CAST(trial_id AS STRING), registry || ':' || registration_number)) AS n

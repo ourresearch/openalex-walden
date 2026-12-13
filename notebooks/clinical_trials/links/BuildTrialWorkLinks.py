@@ -5,8 +5,8 @@
 # MAGIC Reads step 1's `trial_work_link_typed` and the verdicts, and rebuilds in full (deterministic; ~1.5M pairs):
 # MAGIC `trial_work_links` (one row per link: registry, registration_number, work_id, link_type, held_by; internal;
 # MAGIC link types results and citation; `protocol` rows are kept unserved: contract v3 has no such link type),
-# MAGIC `work_clinical_trials` (the works field of SCHEMA § 9, exactly one row per work that has or had a link; an
-# MAGIC emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
+# MAGIC `work_clinical_trials` (the works field of SCHEMA § 9: one entry per trial, with reports_results true or false;
+# MAGIC exactly one row per work that has or had a link; an emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
 # MAGIC Which types are served: `config.json` (a type ships only above its bar). `R` ids come from `trial_lookup` here
 # MAGIC and nowhere upstream.
 
@@ -66,6 +66,9 @@ spark.sql(f"""CREATE OR REPLACE TABLE {O}work_clinical_trials_next AS
 {twl.work_field_sql(O + 'trial_work_links_next', I['trial_lookup'], previous=prev if has_prev else None)}""")
 n, n_ids = spark.sql(f"SELECT count(*), count(DISTINCT work_id) FROM {O}work_clinical_trials_next").first()
 assert n == n_ids, f"work_clinical_trials: {n} rows for {n_ids} works"
+bad = spark.sql(f"""SELECT count(*) FROM {O}work_clinical_trials_next WHERE exists(clinical_trials, x -> x.reports_results IS NULL)
+  OR size(filter(clinical_trials, x -> x.id IS NOT NULL)) <> size(array_distinct(filter(clinical_trials, x -> x.id IS NOT NULL).id))""").first()[0]
+assert bad == 0, f"work_clinical_trials: {bad} works list a trial twice, or without saying whether they report its results"
 if has_prev:
     had, lost, changed = spark.sql(f"""SELECT count_if(size(p.clinical_trials) > 0),
       count_if(size(p.clinical_trials) > 0 AND size(n.clinical_trials) = 0),
