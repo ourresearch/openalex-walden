@@ -12,7 +12,7 @@ About $0.0003 a record; a record is read again when its own title changes, and t
 1. Every title and scientific title, and every English title written for a record, not yet in `vectors` is embedded (about $3 per million texts; a normal night has a
    few thousand new ones). The first 256 of the model's 1,024 numbers are kept, scaled to length 1, as 16-bit floats.
 2. Every title of `registries` is compared with every title of every other registry, and the `TOP` records of each other
-   registry nearest to it, scoring at least `MIN_SCORE` and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
+   registry nearest to it, scoring at least `MIN_SCORE` (ISRCTN: its `FLOOR`) and at most `GAP` below the best of them, are written to `neighbors` (a, b, score).
    A record's own titles, its brief English title and its official one each get such a list; the English ones search `ENGLISH` only.
    `score` is the best of them, `own`, `brief` and `official` the three apart (null below `MIN_SCORE`): an English title scores higher
    than a German one whatever the trial, so which of two partners is nearer is asked of each kind by itself (pair_any._twins).
@@ -29,6 +29,7 @@ DIMS = 256
 # them by the record's own title, and with the English titles: Swiss 83% and 96%, Argentine 96% and 98%, French 98% and 99%.
 TOP = 8
 MIN_SCORE = 0.75       # cosine; 0.70 and a gap of 0.10 would find 0.5% more for a third more screening
+FLOOR = {"isrctn": 0.85}   # below it, 1 of the 1,833 pairs the judge read was one trial (above it, 79 of 1,144)
 GAP = 0.06
 ENGLISH = ("nct", "isrctn")   # the registries whose titles are in English
 PROMPT = """Below is one registration from a national registry of clinical studies. The same study may also be registered on ClinicalTrials.gov, where records are in English. Write the two titles it would have there: "brief", as a registrant would word it for the public, and "official", with the design, the drug or procedure, the condition and the participants. Keep drug names, acronyms and protocol codes as they are. Use only what the record says.
@@ -146,11 +147,11 @@ def refresh(spark, sides, titles, vectors, neighbors, registries, also=None):
                     asks = np.flatnonzero((areg != r) & ((kind == "own") | (r in ENGLISH)))
                     if not len(asks):
                         continue
-                    S = A[asks] @ B.T
+                    S, floor = A[asks] @ B.T, FLOOR.get(r, MIN_SCORE)
                     k = min(2 * TOP, S.shape[1])   # a record has up to two titles
                     best = np.argpartition(-S, k - 1, axis=1)[:, :k]
                     for at_s, i in enumerate(asks):
-                        out += [(areg[i], anum[i], kind[i], r, num[rows[r][j]], float(S[at_s, j])) for j in best[at_s] if S[at_s, j] >= MIN_SCORE]
+                        out += [(areg[i], anum[i], kind[i], r, num[rows[r][j]], float(S[at_s, j])) for j in best[at_s] if S[at_s, j] >= floor]
         return pd.DataFrame(out, columns=["registry", "number", "kind", "o_registry", "o_number", "score"])
     near = ask.groupBy("block").cogroup(target.groupBy("block")).applyInPandas(
         nearest, "registry string, number string, kind string, o_registry string, o_number string, score float")
