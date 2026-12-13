@@ -276,10 +276,10 @@ if MORE:
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
-    READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%')"
+    READ = f"(SELECT a, b, max(verdict = 'same') same FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%' GROUP BY 1, 2)"
     title_neighbors.write_english(spark, RAW, ANY_SIDES, TITLES_EN, list(MORE), SCREEN_MODEL)
     title_neighbors.refresh(spark, ANY_SIDES, TITLES_EN, VECTORS, NEIGHBORS, list(MORE), also=READ)
-    near = [tuple(r) for r in spark.sql(f"SELECT a, b, score FROM {NEIGHBORS}").collect()]
+    near = [tuple(r) for r in spark.sql(f"SELECT a, b, score, own, brief, official FROM {NEIGHBORS}").collect()]
     KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
     known = {r.registration_id for r in spark.sql(f"SELECT registration_id FROM {KEYS} WHERE registry IN ({regs_sql})").collect()} \
         if spark.catalog.tableExists(KEYS) else set()
@@ -388,11 +388,21 @@ if MORE:
         got = review(part)
         print(f"{dt.datetime.now():%H:%M} {what}: {len(rows)} to review, {len(part)} asked, {got} verdicts")
         return len(part)   # what the budget counts: calls, answered or not
+
+    def rivals():
+        """What keeps a confirmed pair waiting. Read first, and again after every turn, so neither a cap nor a run that fails can leave it unread for long."""
+        global judged_any
+        for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
+            if judged_any >= MAX_JUDGE or not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
+                break
+            judged_any += asked
+    judged_any = screened = 0
     second(candidates)   # medium verdicts of earlier runs that no second model has read
+    rivals()
     # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
     # nearest first, for the screen and the review alike, because most records need no second question.
-    judged_any = ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
-    screened = 0
+    judged_any += ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
+    rivals()
     for register in range(len(pair_any.ANCHORS) + 1):
         for turn in range(3):
             open_rows = [r for r in pair_any.to_review(standing(), settled)
@@ -406,11 +416,7 @@ if MORE:
             worth = [r for r in now if key(r) in passed]
             print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
             judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
-        # what keeps a confirmed pair waiting comes before the next register's near titles, so a cap can't leave it unread
-        for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
-            if not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
-                break
-            judged_any += asked
+            rivals()
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known)

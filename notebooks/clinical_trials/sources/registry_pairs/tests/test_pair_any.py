@@ -137,6 +137,20 @@ def test_a_title_pair_waits_while_a_twin_is_not_ruled_out():
         assert rows(GERMAN, ENGLISH, other, near=near, verdicts=v)[PAIR]["decision"] == want, (score, said)
 
 
+def test_an_english_title_written_for_a_record_does_not_hide_its_twin_by_its_own():
+    """The sister trial is nearest by the English title a model wrote (0.96), the other partner as near by the record's own words (0.85 and 0.86)."""
+    other, twin = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002")
+    for scores, want in (((0.85, 0.85, 0.81, None), "candidate"), ((0.80, 0.80, 0.81, None), "group"), ((0.81, None, 0.81, None), "group"),
+                         ((0.95, None, None, 0.95), "candidate")):
+        near = [(*PAIR, 0.96, 0.86, 0.96, None), (*twin, *scores)]
+        first = rows(GERMAN, ENGLISH, other, near=near)
+        got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdict(first[PAIR]))
+        assert got[PAIR]["decision"] == want and bool(pa.rivals_left(got.values())) == (want == "candidate"), scores
+    # found by the English title alone: what the record's own words are near to says nothing about it
+    near = [(*PAIR, 0.96, None, 0.96, None), (*twin, 0.85, 0.85, None, None)]
+    assert rows(GERMAN, ENGLISH, other, near=near, verdicts=verdict(rows(GERMAN, ENGLISH, other, near=near)[PAIR]))[PAIR]["decision"] == "group"
+
+
 def verdicts(first, said):
     """said {pair: (word, sure) or (word, sure, judge)} as verdicts on those rows."""
     out = {}

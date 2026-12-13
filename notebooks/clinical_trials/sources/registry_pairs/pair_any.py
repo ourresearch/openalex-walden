@@ -188,9 +188,10 @@ def decide(sides, verdicts=None, settled=(), near=(), known=frozenset()):
 def candidates(sides, near=()):
     """What the records alone say, before any verdict and before whole groups are judged (`finish`).
     sides: every registration that could pair (served registries); pairs of two ANCHORS are decided by pair_rule.
-    near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
+    near [(a, b, score, *scores)]: pairs whose titles mean nearly the same, and how nearly: the best score, then the score by each kind of
+    title (None where it isn't near), which `_twins` compares one by one.
     One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
-    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near (1 for the same title), conflicts, elsewhere, prints}."""
+    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near (1 for the same title), nears, conflicts, elsewhere, prints}."""
     by_id = {rid(s): s for s in sides}
     known = {}
 
@@ -230,10 +231,10 @@ def candidates(sides, near=()):
                     whole.add(tuple(sorted((x, y))))
             add(x, y, why)
     score = {}
-    for x, y, how_near in near:
+    for x, y, *how_near in near:
         if x in by_id and y in by_id:
             add(x, y, "similar title")
-            score[tuple(sorted((x, y)))] = how_near
+            score[tuple(sorted((x, y)))] = tuple(how_near)
 
     def level(pair):
         e = evidence[pair]
@@ -282,7 +283,8 @@ def candidates(sides, near=()):
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
                      "conflicts": conflicts, "prints": {i: prints(i) for i in (a, b) if prints(i)},
                      # does one print a number of the other's registry that isn't the other's?
-                     "elsewhere": any(prints(i).get(tg.registry(o), {o}) != {o} for i, o in ((a, b), (b, a))), "title_sim": round(title, 3), "acronym_eq": acronym, "near": 1.0 if "same title" in evidence[(a, b)] else score.get((a, b), 0.0),
+                     "elsewhere": any(prints(i).get(tg.registry(o), {o}) != {o} for i, o in ((a, b), (b, a))), "title_sim": round(title, 3), "acronym_eq": acronym, 
+                     "near": 1.0 if "same title" in evidence[(a, b)] else score.get((a, b), (0.0,))[0], "nears": score.get((a, b), ())[1:],
                      "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}|{y['signature']}|{','.join(conflicts)}"})
     return rows
 
@@ -341,6 +343,12 @@ def _judged(r):
     return r["verdict"] is not None and " screen-" not in r["judge"]
 
 
+def _as_near(t, r):
+    """Is t's title as near as r's, by any kind of title that found r? The kinds aren't compared with each other: an English title written
+    for a German record scores higher than its own, so the best score alone would hide a twin by the record's own words."""
+    return t["near"] >= r["near"] - TWIN or any(x is not None and y is not None and x >= y - TWIN for x, y in zip(t["nears"], r["nears"]))
+
+
 def _twins(rows, known):
     """Takes back a confirmed pair that rests on titles alone while a rival is open: another record of either side's partner
     registry with as near a title, or with stronger evidence, that the judge hasn't called different. Two trials of one
@@ -357,7 +365,7 @@ def _twins(rows, known):
             continue
         stands = r["a"] in known and r["b"] in known
         rivals = [t for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in tied[(x, tg.registry(y))]
-                  if t is not r and (t["near"] >= r["near"] - TWIN or not title(t)) and not (_judged(t) and t["verdict"] == "different")
+                  if t is not r and (_as_near(t, r) or not title(t)) and not (_judged(t) and t["verdict"] == "different")
                   and not (stands and not (t["a"] in known and t["b"] in known))]
         if rivals:
             back.append(r)
