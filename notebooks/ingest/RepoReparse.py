@@ -30,7 +30,10 @@
 # MAGIC
 # MAGIC A citation an OJS record states (volume, issue, pages; oxjob #3361) needs every `dc:source` value, which `repo_items`
 # MAGIC keeps (`dc_sources`) only for records read since December 2026. For older ones use source=s3, or a native_ids_table
-# MAGIC with a `dc_sources` ARRAY<STRING> column holding the values.
+# MAGIC with a `dc_sources` ARRAY<STRING> column holding the values. To take such citations back, with the code as it is:
+# MAGIC `UPDATE openalex.repo.repo_reparse_items SET dc_sources = NULL WHERE ...`: the change feed re-sends the rows, they parse
+# MAGIC without the citation and win at the new commit version. (Reverting the parser and re-running this notebook sends
+# MAGIC nothing: the MERGE compares what was read, not what is parsed from it.)
 # MAGIC
 # MAGIC **After a re-parse, a refresh of Repo's main tables no longer reaches these records**: they sit at rank 2, and a
 # MAGIC re-sent repo_items copy (rank 1, same datestamp) loses to them. Include `repo_parsed_reparse` and
@@ -169,6 +172,20 @@ def _only_native_ids(df):
             .withColumn("dc_sources", F.coalesce("dc_sources", "_dc_sources")).drop("_dc_sources"))
 
 
+def _keep_supplied_lists(df):
+    """oxjob #3361: the side table may hold dc_sources / dc_titles an earlier run supplied for a record whose stored struct
+    has none; a re-send read back from repo_items keeps them (the MERGE would blank them)."""
+    if SOURCE != "repo_items" or not spark.catalog.tableExists(TARGET) or "dc_sources" not in spark.table(TARGET).columns:
+        return df
+    key = [F.col("repository_id"), F.col("`ns0:header`.`ns0:identifier`"), F.col("`ns0:header`.`ns0:datestamp`")]
+    held = (spark.table(TARGET).filter("dc_sources IS NOT NULL OR dc_titles IS NOT NULL")
+            .select(F.struct(*key).alias("_key"), F.col("dc_sources").alias("_held_sources"), F.col("dc_titles").alias("_held_titles")))
+    return (df.withColumn("_key", F.struct(*key)).join(held, "_key", "left")
+            .withColumn("dc_sources", F.coalesce("dc_sources", "_held_sources"))
+            .withColumn("dc_titles", F.coalesce("dc_titles", "_held_titles"))
+            .drop("_key", "_held_sources", "_held_titles"))
+
+
 (
     source_df
     .filter(F.col("`ns0:header`.`ns0:identifier`").isNotNull())  # no OAI id = no key in repo_works
@@ -195,6 +212,7 @@ _pick = Window.partitionBy("native_id", F.col("`ns0:header`.`ns0:datestamp`")).o
     raw.join(stored.select("native_id", F.col("endpoint_id").alias("_stored_endpoint")), "native_id", "left")
     .withColumn("_copy", F.row_number().over(_pick))
     .filter("_copy = 1")
+    .transform(_keep_supplied_lists)
     .select("`ns0:header`", "`ns0:metadata`", "repository_id", "ingested_at", "file_path", "dc_sources", "dc_titles")
     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_items")
 )
@@ -287,32 +305,18 @@ if MODE == "write":
          .tableProperty("delta.autoOptimize.optimizeWrite", "true")
          .create())
         print(f"created {TARGET}")
-    for _c in ("dc_sources", "dc_titles"):  # oxjob #3361: added after the table was made; an added column keeps the change feed
-        if _c not in spark.table(TARGET).columns:
-            spark.sql(f"ALTER TABLE {TARGET} ADD COLUMNS ({_c} ARRAY<STRING>)")
+    if "dc_sources" not in spark.table(TARGET).columns:  # oxjob #3361: an added column keeps the change feed readable
+        spark.sql(f"ALTER TABLE {TARGET} ADD COLUMNS (dc_sources ARRAY<STRING>, dc_titles ARRAY<STRING>)")
     endpoint_list = ", ".join(f"'{e}'" for e in ENDPOINTS)  # validated above
     # A native_ids_table run stages only part of each endpoint, so it must not delete the endpoint's other rows.
     delete_clause = ("" if NATIVE_IDS
                      else f"WHEN NOT MATCHED BY SOURCE AND t.repository_id IN ({endpoint_list}) THEN DELETE")
-    # oxjob #3361: a stored struct read back from repo_items may have no dc_sources where an earlier write supplied them;
-    # a re-send from there must not drop them.
-    merge_items = spark.table(f"{OUT}_items")
-    if SOURCE == "repo_items":
-        merge_items = (
-            merge_items.alias("s").join(
-                spark.table(TARGET).filter("dc_sources IS NOT NULL").select(
-                    F.col("repository_id").alias("_r"), F.col("`ns0:header`.`ns0:identifier`").alias("_i"),
-                    F.col("`ns0:header`.`ns0:datestamp`").alias("_d"), F.col("dc_sources").alias("_kept")),
-                (F.col("_r") == F.col("repository_id")) & (F.col("_i") == F.col("`ns0:header`.`ns0:identifier`"))
-                & F.col("_d").eqNullSafe(F.col("`ns0:header`.`ns0:datestamp`")), "left")
-            .withColumn("dc_sources", F.coalesce("dc_sources", "_kept")).drop("_r", "_i", "_d", "_kept"))
-    merge_items.createOrReplaceTempView("reparse_merge_items")
     # Row-level MERGE, never an overwrite: an overwrite is not a row-level change feed and breaks the pipeline's
     # readChangeFeed stream until a full refresh (jobs/repo_backfill.yaml). Unchanged records are left alone, so a
     # re-run re-sends only what a schema change actually changed.
     spark.sql(f"""
         MERGE INTO {TARGET} t
-        USING reparse_merge_items s
+        USING {OUT}_items s
         ON t.repository_id = s.repository_id
            AND t.`ns0:header`.`ns0:identifier` = s.`ns0:header`.`ns0:identifier`
            AND t.`ns0:header`.`ns0:datestamp` <=> s.`ns0:header`.`ns0:datestamp`

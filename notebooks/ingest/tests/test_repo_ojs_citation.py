@@ -49,8 +49,17 @@ def ojs_citation(tmp_path_factory):
     (["J; No. 23 [2] (2025): J; 21-24"], [None, None, "21", "24"]),
     (["J; Vol. 30 Especial (2018): J; 4-9"], ["30", None, "4", "9"]),
     (["Постулат; № 4 апрель (2019): Градиент науки"], [None, "4", None, None]),  # a month
+    (["J; No. 5.D (2024); 10-20"], [None, None, "10", "20"]),
+    (["J; Vol. 8 No. 2 (Suppl. 2024): J; 10-20"], ["8", None, "10", "20"]),
+    (["J; Vol. 8 No. 2 (2024): Special Issue; 10-20"], ["8", "2", "10", "20"]),
+    (["J; Vol. 8 No. 2, Español (2024); 10-20"], ["8", "2", "10", "20"]),
     (["J; Vol. 4 No. 3 (2026); 70-29"], ["4", "3", None, None]),  # a range that runs backwards
     (["Boletín; Vol 3; 2019-2020"], ["3", None, None, None]),  # years
+    (["Arthur Gray World War I materials; 1977; 1982"], None),  # years, no volume or issue
+    (["Library; Annual report 2023; 2019-2022"], None),
+    (["Library; Annual report; 12"], None),  # no volume, issue or year: not known to be a citation
+    (["Kurdish Studies; Vol. 11 No. 2 (2023); 1914-1922"], ["11", "2", "1914", "1922"]),  # pages, not years
+    (["Trierer Zeitschrift; Bd. 75/76 (2012/2013): T; 9-64"], [None, None, "9", "64"]),
     (["J; Vol. 4 No. 3 (2026); 5-9", "K; Vol. 5 No. 3 (2026); 5-9"], [None, "3", "5", "9"]),  # the values disagree
     (["reponame:Repositório Institucional da UCB", "instname:Universidade Católica de Brasília", "instacron:UCB"], None),
     (["https://www.ihgp.net.br/revista/index.php/revista/article/view/226"], None),

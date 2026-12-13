@@ -496,8 +496,10 @@ def iris_citation(relations):
 #   * A volume is 1-4 digits and not a year (19xx/20xx stands in for a journal without volumes); an issue is 1-3 digits,
 #     a combined issue (3-4, 1/2) or an issue with its running number ("3 (40)"). Supplements and lettered issues
 #     ("Supplement 1", "2 SPECIAL", "5.D", "17.1", "2 (S)") state no issue here. Leading zeros dropped.
-#   * A range that runs backwards, over 500 pages or from year to year states nothing. One from page 1 counts: it is the
-#     journal's own feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
+#   * Pages count only in a value that also names a volume or issue, or a year ("Memorias; Congreso de prospectiva; 386"
+#     states none): other repositories write ';' lists too. A range that runs backwards or over 500 pages states nothing,
+#     nor do years ("2012"; "1977-1982" beside no volume or issue). A range from page 1 counts: it is the journal's own
+#     feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
 #   * Where the values of one record disagree on a field, the record states nothing for it.
 # Beside the same records' own article pages (citation_* tags, 152K records of 1,500 endpoints, 12 Dec 2026) it agrees on
 # the volume 99.9%, the issue 99.5%, the first page 99.96% and the last page 99.8%.
@@ -505,19 +507,21 @@ OJS_VOLUME_WORDS = frozenset(
     "vol v volume volumen volum tom tome tomo t т том bd band cilt årg årgang jg jahrgang évf letn letnik god tập jild жилд "
     "τόμ svezak diel ročník roč ტომ ปีที่ مجلد المجلد دوره खंड 卷 巻 ##issue.vol##".split())
 OJS_ISSUE_WORDS = frozenset(
-    "no n nr nro nº n.º n° n.° № nos núm num número numero number nomeri issue iss бр br αρ τεύχος szám št č číslo số sayı "
+    "no n nr nro nº n.º n° n.° № nos núm num número numero number nomeri issue iss бр br αρ τεύχος szám št č číslo số sayı sayi "
     "ฉบับที่ عدد العدد شماره 期 号 號 编号 zk ##issue.no##".split())  # '##issue.no##': a locale string OJS lacked
 # the number ends at a space, comma, colon, full stop or the end, and a bracket after it holds a year ('(2024)', '(Dez. 1993)')
 OJS_NUMBER = (r"([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
               r"(?!\s*\((?![^)]*[0-9]{4}))")
 OJS_LABEL_RE = re.compile(r"\s*([^0-9:(]{1,20}?)[\s.:,]*" + OJS_NUMBER
                           + r"(?:[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*" + OJS_NUMBER + r")?")
-# after an issue number: a supplement or special issue ("2 SPECIAL", "2 ESP", "13 bis", "23 [2]"), not the plain issue
-OJS_SPECIAL_RE = re.compile(r"\s*\[|[\s.,-]*(?:supp?l|supp|spec|esp|extra|bis|спец|(?:s|si|sp|ek)\b)", re.I)
+# after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]"), not the plain issue
+OJS_SPECIAL_RE = re.compile(
+    r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b", re.I)
 OJS_VOLUME_RE = re.compile(r"0*([1-9][0-9]{0,3})")
 OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2})?(?: ?\([0-9]+\))?")
 OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
 OJS_LONE_PAGE_RE = re.compile(r"0*([1-9][0-9]{0,5}|e[0-9]{3,8})")
+OJS_YEAR_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
 
 
 def _ojs_label(part):
@@ -537,14 +541,15 @@ def _ojs_label(part):
     return volume, issue
 
 
-def _ojs_pages(part):
+def _ojs_pages(part, labelled):
     """(first, last) when the part is nothing but pages, last None for a lone page; None otherwise."""
     m = OJS_PAGES_RE.fullmatch(part)
     if m:
         a, b = int(m[1]), int(m[2])
-        return (m[1], m[2]) if a <= b <= a + 500 and not (1900 <= a <= 2099 and b - a < 2) else None
+        years = 1900 <= a and b <= 2099 and (not labelled or b - a < 2)
+        return (m[1], m[2]) if a <= b <= a + 500 and not years else None
     m = OJS_LONE_PAGE_RE.fullmatch(part)
-    return (m[1], None) if m else None
+    return (m[1], None) if m and not re.fullmatch(r"(?:19|20)[0-9]{2}", m[1]) else None
 
 
 def ojs_citation(sources):
@@ -556,7 +561,8 @@ def ojs_citation(sources):
         volume, issue = next((v for v in map(_ojs_label, parts[1:]) if any(v)), (None, None))
         volumes.add(volume)
         issues.add(issue)
-        pages.add(_ojs_pages(parts[-1]) if len(parts) > 2 else None)
+        if volume or issue or any(map(OJS_YEAR_RE.search, parts[1:-1])):
+            pages.add(_ojs_pages(parts[-1], bool(volume or issue)) if len(parts) > 2 else None)
     volume, issue, page = (next(iter(s)) if len(s) == 1 else None for s in (x - {None} for x in (volumes, issues, pages)))
     if not (volume or issue or page):
         return None
