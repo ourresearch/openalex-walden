@@ -142,13 +142,14 @@ WITH c AS (
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
   WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
 h AS (SELECT c.*, CASE WHEN n_printed IS NULL THEN xxhash64(to_json(trial), to_json(work), n_named)
-    ELSE xxhash64(to_json(trial), to_json(work), n_printed, 'printed') END AS card_hash FROM c)
+    ELSE xxhash64(to_json(trial), to_json(work), n_printed, if(rule_id = 'M7_cites_registry_copy', 'cited copy', 'printed')) END AS card_hash FROM c)
 SELECT * EXCEPT (n), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
 SELECT h.*, row_number() OVER (ORDER BY coalesce(d.was_read, FALSE),
   CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1 WHEN 'M1_names_one_trial' THEN 2
   ELSE 3 END, xxhash64(h.registry, h.registration_number, h.work_id)) AS n
 FROM h
-LEFT ANTI JOIN (SELECT * FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
+LEFT ANTI JOIN (SELECT registry, registration_number, work_id, max_by(card_hash, decided_at) AS card_hash FROM {I['verdicts']}
+  WHERE question_version = '{twl.QUESTION_VERSION}' GROUP BY registry, registration_number, work_id) v  -- the verdict the links use
   ON v.registry = h.registry AND v.registration_number = h.registration_number AND v.work_id = h.work_id
   AND v.card_hash = h.card_hash
 LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {ERRORS}
@@ -219,7 +220,7 @@ for batch in range((n_queue - 1) // CHUNK + 1):
         try:
             r = f.result()
             a = (r.get("answers") or {}).get("relation") or {}
-            if not r.get("ok") or a.get("choice") not in CHOICES:
+            if not r.get("ok") or a.get("choice") not in CHOICES or "results" not in (a.get("probabilities") or {}):
                 errs.append(key + (twl.QUESTION_VERSION, int(c["card_hash"]), int(r.get("status") or -2),
                                    str(r.get("error") or "malformed answer")[:300]))
                 continue  # errors are never verdicts: the pair stays queued (3 strikes per card)
