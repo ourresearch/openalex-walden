@@ -394,14 +394,18 @@ def registry_number(value, typ=None):
 
 
 FRENCH_FILE = re.compile(r"^\d{4}-A\d{5}-\d{2}$")
+SWISS_NUMBER = re.compile(r"^SNCTP\d{9}$")
 
 
 def pair_number(value, typ=None):
-    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's: ECLAIRE files
-    studies under it. Only for pairing: a record that prints one is not thereby in ECLAIRE."""
+    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's, ECLAIRE files
+    studies under it, and the Swiss register's SNCTP number. Only for pairing: a record that prints one is not thereby there."""
     key, number = registry_number(value, typ)
     v = re.sub(r"[\s;,.]+$", "", (value or "").strip()).upper()
-    return ("eclaire", v) if key is None and not GRANT_TYPE.search(typ or "") and FRENCH_FILE.match(v) else (key, number)
+    if key is not None or GRANT_TYPE.search(typ or ""):
+        return key, number
+    swiss = v.replace(" ", "")
+    return ("eclaire", v) if FRENCH_FILE.match(v) else ("humres", swiss) if SWISS_NUMBER.match(swiss) else (None, None)
 
 
 def slots(f):

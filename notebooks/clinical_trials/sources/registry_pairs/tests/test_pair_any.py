@@ -171,6 +171,18 @@ def test_the_confirmed_pair_with_the_fewest_rivals_is_read_first():
     assert left[0] == key2("NCT00000022") and len(left) == 4
 
 
+def test_a_second_record_of_one_register_is_read_before_it_starts_a_trial():
+    """The German register files the trial twice: the first record cites the American one, the second only has a like title."""
+    first, again = dict(GERMAN, title=ENGLISH["title"], cites={"nct": [ENGLISH["number"]]}), dict(GERMAN, number="DRKS00000002", title="Uebungen bei Kniearthrose")
+    pair, near = ("drks:DRKS00000002", PAIR[1]), [("drks:DRKS00000002", PAIR[1], 0.9)]
+    unread = rows(first, ENGLISH, again, near=near)
+    assert unread[PAIR]["decision"] == "group"
+    assert [(r["a"], r["b"]) for r in pa.to_review(unread.values())] == [pair] and pair[0] in pa.held_out(unread.values())
+    for said, waits in ((("different", "high"), False), (("same", "high"), True)):
+        got = rows(first, ENGLISH, again, near=near, verdicts=verdicts(unread, {pair: said}))
+        assert (pair[0] in pa.held_out(got.values())) == waits and not pa.to_review(got.values()), said
+
+
 def test_a_rival_with_stronger_evidence_blocks_a_title_pair():
     german = dict(GERMAN, protocol=["ABC-123-301"])
     other = side("nct", "NCT00000002", title="Phase 2 exercise for knee osteoarthritis", protocol=["ABC-123-301"], sponsors=["Beispielklinik"])
@@ -249,6 +261,12 @@ def test_a_french_file_number_cites_frances_register():
     assert nct["cites"] == {"eclaire": ["2031-A01234-56"]}
     (got,) = rows(nct, side("eclaire", "2031-A01234-56")).values()
     assert (got["decision"], got["evidence"]) == ("group", "one cites")
+
+
+def test_a_swiss_number_among_the_sponsors_codes_cites_the_swiss_register():
+    ids = json.dumps({"orgStudyIdInfo": {"id": "X1"}, "secondaryIdInfos": [{"id": "SNCTP 000000001", "type": "OTHER"}], "briefTitle": TITLE})
+    nct = pa.nct_side("NCT00000001", ids, "{}")
+    assert nct["cites"] == {"humres": ["SNCTP000000001"]} and nct["protocol"] == ["X1"]
 
 
 def test_a_code_with_another_sponsor_is_no_candidate():

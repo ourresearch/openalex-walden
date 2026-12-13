@@ -388,17 +388,24 @@ def _unanchored(g):
     return lambda x: not any(tg.registry(m) in ANCHORS for m in g.members[g.group[x]])
 
 
+APART = {tg.HELD, tg.PRINTS, tg.DAMPED}   # why two groups may not join that also says they are two trials
+
+
 def _open(rows, g, weakest="similar title"):
+    """The unread rows worth a review. A trial that is full, or that holds a record of this one's register already, can't
+    take it in, but may still be its trial: a register may file one trial twice, and the second must not start another."""
     new = _unanchored(g)
+
+    def worth(r):
+        one_new, refusal = new(r["a"]) or new(r["b"]), g.refusal(r["a"], r["b"])
+        return (one_new or r["evidence"] != "similar title") and (refusal is None or one_new and refusal not in APART)
     return [r for r in rows if r["decision"] != "group" and not r["verdict"] and not (r["hold_reason"] or "").startswith("group:")
-            and STRENGTH[r["evidence"]] <= STRENGTH[weakest]
-            and (r["evidence"] != "similar title" or new(r["a"]) or new(r["b"]))
-            and g.group[r["a"]] != g.group[r["b"]] and g.refusal(r["a"], r["b"]) is None]
+            and STRENGTH[r["evidence"]] <= STRENGTH[weakest] and g.group[r["a"]] != g.group[r["b"]] and worth(r)]
 
 
 def to_review(rows, settled=(), weakest="similar title"):
     """The rows a model verdict could still group, strongest evidence first: no verdict yet, and the two records'
-    groups, as they stand, are different and may join. weakest: leave out evidence weaker than this.
+    groups, as they stand, are different and not known to be two trials. weakest: leave out evidence weaker than this.
     A near title is worth a review only for a record that would otherwise be a trial of its own."""
     return sorted(_open(rows, _groups(rows, settled), weakest),
                   key=lambda r: (STRENGTH[r["evidence"]], -max(r["title_sim"], r["near"]), r["a"], r["b"]))
