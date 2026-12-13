@@ -16,12 +16,14 @@ SERVED = json.loads((LINKS / "config.json").read_text())["served"]
 Q = twl.QUESTION_VERSION
 R6, M1, M2, M3 = "R6_trial_report_type", "M1_names_one_trial", "M2_names_several_trials", "M3_listed_result"
 R1, R2, M5 = "R1_pubtype_protocol", "R2_title_protocol", "M5_protocol_title_trial_type"
+M6, M7 = "M6_printed_in_fulltext", "M7_cites_registry_copy"
 CITES = "citation/work"
+FT = "in the full text only"
 
-# (what, rule, rule_type, names the number, registry BACKGROUND, the model's answer, p(results), links served)
+# (what, rule, rule_type, names the number (FT: only in its full text or through a cited registry copy), registry BACKGROUND, the model's answer, p(results), links served)
 CASES = [
     ("trial-typed paper, the model agrees", R6, "results", True, False, "results", .9, {"results/work", CITES}),
-    ("trial-typed paper the model has not read", R6, "results", True, False, None, None, {CITES}),
+    ("trial-typed paper the model has not read", R6, "results", True, False, None, None, set()),
     ("trial-typed paper, trial facts missing", R6, "results", True, False, "unrelated", .1, {"results/work", CITES}),
     ("trial-typed paper of baseline data only", R6, "results", True, False, "baseline_only", .1, {CITES}),
     ("trial-typed design paper", R6, "results", True, False, "protocol", .1, {CITES}),
@@ -29,6 +31,14 @@ CASES = [
     ("names one trial, baseline data only", M1, "model", True, False, "baseline_only", .3, {CITES}),
     ("names one trial, its design paper", M1, "model", True, False, "protocol", .1, {CITES}),
     ("names several, reports this one", M2, "model", True, False, "results", .6, {"results/work", CITES}),
+    ("names one trial, not read yet", M1, "model", True, False, None, None, set()),
+    ("prints the number in its full text, reports it", M6, "model", FT, False, "results", .8, {"results/work", CITES}),
+    ("prints the number in its full text, under the cut", M6, "model", FT, False, "results", .79, {CITES}),
+    ("prints the number in its full text, another trial's paper", M6, "model", FT, False, "other_reference", .1, {CITES}),
+    ("prints the number in its full text, not read yet", M6, "model", FT, False, None, None, set()),
+    ("not read yet, the registry cites it", M6, "model", FT, True, None, None, {"citation/trial"}),
+    ("cites a registry copy of the trial", M7, "model", FT, False, "other_reference", .1, {CITES}),
+    ("a review that prints the number in its full text", "R3_not_primary_type", "citation_only", FT, False, None, None, {CITES}),
     ("registry-listed only, reports it", M3, "model", False, False, "results", .5, {"results/work"}),
     ("registry-listed only, under the cut", M3, "model", False, False, "results", .49, set()),
     ("registry-listed only, baseline data only", M3, "model", False, False, "baseline_only", .1, set()),
@@ -60,7 +70,8 @@ def con():
     c.execute("CREATE TABLE verdicts (registry VARCHAR, registration_number VARCHAR, work_id BIGINT, relation VARCHAR, "
               "probabilities MAP(VARCHAR, DOUBLE), question_version VARCHAR, decided_at TIMESTAMP)")
     for i, (_, rule, kind, named, background, relation, p, _) in enumerate(CASES):
-        c.execute("INSERT INTO typed VALUES ('nct', 'NCT1', ?, ?, ?, ['x'], ?, FALSE, ?)", [i, rule, kind, named, background])
+        c.execute("INSERT INTO typed VALUES ('nct', 'NCT1', ?, ?, ?, ['x'], ?, ?, ?)",
+                  [i, rule, kind, named is True, named == FT, background])
         if relation:
             c.execute(f"INSERT INTO verdicts VALUES ('nct', 'NCT1', ?, ?, MAP {{'results': {p}}}, ?, '2026-12-11')",
                       [i, relation, Q])
@@ -142,3 +153,37 @@ def test_the_trial_side_counts_results_and_citations(con):
     years = con.execute(ctes + " SELECT year, cited_by_count, results_works_count FROM yr ORDER BY year").fetchall()
     assert years == [(2020 + y, len({i for i in want["results/work"] | want[CITES] if i % 2 == y}),
                       len({i for i in want["results/work"] if i % 2 == y})) for y in (0, 1)]
+
+
+# (what, ways, registry-listed as a result, title, MEDLINE types, published, rule)
+FULLTEXT = [
+    ("a paper", ["mention_fulltext"], False, "X in Y", [], "2021-01-01", M6),
+    ("a trial report that also cites a copy", ["cites_registry_copy", "mention_fulltext"], False, "X in Y", ["Randomized Controlled Trial"],
+     "2021-01-01", M6),
+    ("a protocol by title", ["mention_fulltext"], False, "X in Y: study protocol", [], "2021-01-01", M6),
+    ("the registry cites it too", ["mention_fulltext", "ref_background"], False, "X in Y", [], "2021-01-01", M6),
+    ("only its references cite a copy", ["cites_registry_copy"], False, "X in Y", [], "2021-01-01", M7),
+    ("the registry lists it as a result", ["mention_fulltext", "ref_result"], True, "X in Y", [], "2021-01-01", M3),
+    ("a review", ["mention_fulltext"], False, "X in Y", ["Review"], "2021-01-01", "R3_not_primary_type"),
+    ("out before the trial started", ["mention_fulltext"], False, "X in Y", [], "2020-06-01", "R5_before_start"),
+]
+
+
+def test_every_paper_that_prints_a_number_is_settled_by_a_rule_or_read(con):
+    con.execute("CREATE TABLE ft AS SELECT * FROM (VALUES " + ", ".join(
+        f"({i}, {ways}, TRUE, FALSE, TRUE, {listed or 'ref_background' in ways}, {listed}, FALSE, {'ref_background' in ways}, 0, 'article', "
+        f"[]::VARCHAR[], {types}::VARCHAR[], '{title}', DATE '{published}', DATE '2020-12-01')"
+        for i, (_, ways, listed, title, types, published, _) in enumerate(FULLTEXT)) + ") t(work_id, ways, named_any, named, named_fulltext, "
+        "listed_any, listed_result, listed_protocol, listed_background, n_named, work_type, study_designs, pub_types, title, publication_date, start_date)")
+    got = con.execute(f"SELECT work_id, rule_id FROM ({duck(twl.rule_sql('ft'))}) ORDER BY 1").fetchall()
+    assert got == [(i, c[-1]) for i, c in enumerate(FULLTEXT)]
+
+
+def test_the_card_carries_the_text_around_the_number():
+    card = {"trial": {"registration_number": "NCT1"}, "work": {"title": "X"}, "rule_id": M6, "n_named": None, "n_printed": 3,
+            "excerpts": ["... registered as NCT1 ..."]}
+    st = twl.state(card)
+    assert st["where_the_paper_prints_this_trials_number"] == card["excerpts"]
+    assert st["trial_numbers_the_paper_prints_in_its_full_text"] == 3 and "registry_numbers_the_work_names" not in st
+    st = twl.state({**card, "rule_id": M1, "n_named": 1, "n_printed": None, "excerpts": None})
+    assert st["registry_numbers_the_work_names"] == 1 and not [k for k in st if "print" in k]

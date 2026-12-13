@@ -45,7 +45,12 @@ CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
 # A registry-listed paper that never names the trial is often a sister study's: `results` there needs the model to find
 # it more likely than everything else together, p(results) >= 0.5 (held out 95%; a cut at 0.80 reads 98%, but four in
 # five of the links it drops are real results); below it, decided_by ends ':low' and the link is kept unserved.
-RESULTS_FLOOR = {"M3_listed_result": 0.5}
+# A paper that prints the number only in its full text is as often another trial's: p(results) >= 0.8 there.
+RESULTS_FLOOR = {"M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8, "M7_cites_registry_copy": 0.8}
+# Rules whose card carries the paper's text around the number (EXCERPT_CHARS each side, up to EXCERPT_PLACES places) and
+# how many trial numbers the paper prints: title and abstract alone can't say which of them is the paper's own trial.
+FULLTEXT_RULES = ("M6_printed_in_fulltext", "M7_cites_registry_copy")
+EXCERPT_CHARS, EXCERPT_PLACES = 1000, 3
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
 # from the paper's own record (PubMed's registry field), so the paper names it. `result` / `protocol`: the registry
@@ -59,9 +64,9 @@ REF_KINDS = {
     "background": ("ref_background", "ref_otherpublications"),
 }
 
-# #3258's full-text mentions: a citation, but no evidence of how the work relates to the trial (rule R7).
+# #3258's full-text mentions: the model reads the text around the number (rule M6).
 FULLTEXT_WAY = "mention_fulltext"
-# The work's reference list cites a registry copy of the trial: like a full-text mention, a citation that types nothing.
+# The work's reference list cites a registry copy of the trial (rule M7).
 COPY_CITE_WAY = "cites_registry_copy"
 
 # DOI prefixes of registry copies (SCHEMA § 1: ~65K works), by registry. The one list of copies for links and for
@@ -100,19 +105,18 @@ PROTOCOL_TITLE = (r"(?i)(study protocol|trial protocol|protocol (for|of) (a|an|t
 # (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts. `named` means a valid name outside
 # the full text: a name match published before the trial's registration year is not one (SCHEMA § 5.3), even on a
 # registry-listed pair; `named_fulltext` is a valid name found only in the full text, or only through a reference to
-# a registry copy (a citation, never typed further). Registry copies themselves never reach the rules (pairs_sql).
+# a registry copy. Registry copies themselves never reach the rules (pairs_sql). Every pair a paper names is settled by
+# a rule here or read by the model: none is left unchecked.
 RULES = (
     ("G1_named_before_registration", "dropped", "named_any AND NOT named AND NOT named_fulltext AND NOT listed_any"),
-    # a number printed only in the full text is mostly another trial the paper discusses (held-out, 11 Dec 2026: 82%
-    # results on trial-typed papers naming one number that way, against a 95% bar), so it types nothing; so does a
-    # pair found only through the work's reference to a registry copy (contract v2)
-    ("R7_named_in_fulltext_only", "citation_only", "named_fulltext AND NOT listed_any"),
     ("R3_not_primary_type", "citation_only",
      "hard_not_primary OR ((type_not_primary OR pt_not_primary) AND NOT pt_trial_report)"),
     ("R1_pubtype_protocol", "protocol", "named AND n_named = 1 AND pt_protocol"),
     ("R2_title_protocol", "model", "named AND n_named = 1 AND title_protocol AND NOT pt_trial_report"),
     ("R5_before_start", "not_results",
      "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol OR listed_protocol)"),
+    ("M6_printed_in_fulltext", "model", f"named_fulltext AND NOT listed_result AND array_contains(ways, '{FULLTEXT_WAY}')"),
+    ("M7_cites_registry_copy", "model", "named_fulltext AND NOT listed_result"),
     # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
     # OUTCOME") is the trial's protocol (boundary case 1): a protocol title with a trial type goes to the model
     ("M5_protocol_title_trial_type", "model", "named AND n_named = 1 AND title_protocol"),
@@ -251,7 +255,7 @@ SELECT g.*, (listed_result OR listed_background) AS listed_any FROM g"""
 def features_sql(pairs, work_facts, pub_types, trial_facts):
     """The facts the rules read. `named`: a valid name (not printed before the trial's registration year, SCHEMA § 5.3)
     outside the work's full text; `named_fulltext`: a valid name found only in the full text or only through a
-    reference to a registry copy, which makes the pair a citation and nothing more; n_named counts `named` only. `work_facts`: work_id, work_type, publication_date (DATE),
+    reference to a registry copy; n_named counts `named` only, n_printed every valid name. `work_facts`: work_id, work_type, publication_date (DATE),
     title, study_designs (slugs), pmid. `pub_types`: pmid, pub_types (MEDLINE, latest version). `trial_facts`: registry,
     registration_number, start_date (DATE), registration_date (DATE)."""
     return f"""
@@ -268,8 +272,29 @@ y AS (
     named_any AND NOT named_outside_fulltext AND name_valid AS named_fulltext
   FROM x)
 SELECT y.*, size(collect_set(CASE WHEN named THEN concat(registry, ':', registration_number) END)
-  OVER (PARTITION BY work_id)) AS n_named
+  OVER (PARTITION BY work_id)) AS n_named,
+  size(collect_set(CASE WHEN named_any AND name_valid THEN concat(registry, ':', registration_number) END)
+  OVER (PARTITION BY work_id)) AS n_printed
 FROM y"""
+
+
+def excerpts_sql(pairs, mention_sources, candidates, fulltext):
+    """The paper's text around each number it prints, for `pairs` (registry, registration_number, work_id): one row per
+    pair with a full-text mention, `excerpts` in reading order. `mention_sources` and `candidates` are #3258's tables
+    (which printed string is which number, and where it sits); `fulltext`: work_id, fulltext."""
+    n = EXCERPT_CHARS
+    return f"""
+WITH c AS (
+  SELECT DISTINCT p.registry, p.registration_number, p.work_id, c.char_offset AS o, length(c.token) AS len
+  FROM {pairs} p
+  JOIN {mention_sources} m ON m.registry = p.registry AND m.registration_number = p.registration_number
+    AND m.work_id = p.work_id AND m.found_in = 'fulltext'
+  JOIN {candidates} c ON c.work_id = p.work_id AND c.found_in = 'fulltext' AND c.token = m.raw),
+k AS (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY registry, registration_number, work_id ORDER BY o) AS nth FROM c)
+  WHERE nth <= {EXCERPT_PLACES})
+SELECT k.registry, k.registration_number, k.work_id, transform(array_sort(collect_list(struct(k.o AS o,
+    substring(f.fulltext, greatest(1, k.o + 1 - {n}), least(k.o, {n}) + k.len + {n}) AS t))), x -> x.t) AS excerpts
+FROM k JOIN {fulltext} f ON f.work_id = k.work_id GROUP BY k.registry, k.registration_number, k.work_id"""
 
 
 def rule_sql(features):
@@ -294,8 +319,9 @@ def links_sql(typed, verdicts, served_paths, question_version=QUESTION_VERSION):
     """One row per link. `verdicts`: registry, registration_number, work_id, relation, question_version, decided_at
     probabilities (append-only; the latest for this question counts). `served_paths`: the pathways whose held-out bar passed, as
     'link_type|held_by|decided_by' (decided_by names the rule, or the model question and class), so a pathway nobody
-    measured, or a new question version, is never served until it is measured and listed (config.json). A checked
-    rule's pair (CHECKED_RULES) is decided_by 'rule:<rule>+<question>' once the model has read it, 'rule:<rule>' until
+    measured, or a new question version, is never served until it is measured and listed (config.json). A pair that
+    needs the model and has not been read gives no served link at all, its citation included (decided_by ends
+    ':unread'): what a paper is to a trial is checked before the link is shown. A checked rule's pair (CHECKED_RULES) is decided_by 'rule:<rule>+<question>' once the model has read it, 'rule:<rule>' until
     then, and gives no results link when the model rejects it."""
     served = _list(served_paths) if served_paths else "(NULL)"
     low = "CASE " + " ".join(f"WHEN rule_id = '{k}' AND coalesce(p_results, 0) < {v} THEN ':low'"
@@ -306,7 +332,9 @@ WITH v AS (
     SELECT *, row_number() OVER (PARTITION BY registry, registration_number, work_id ORDER BY decided_at DESC) AS k
     FROM {verdicts} WHERE question_version = '{question_version}') WHERE k = 1),
 t AS (
-  SELECT t.*, v.relation, v.p_results FROM {typed} t
+  SELECT t.*, v.relation, v.p_results,
+    CASE WHEN v.relation IS NULL AND (t.rule_type = 'model' OR t.rule_id IN {_list(CHECKED_RULES)}) THEN ':unread' ELSE '' END AS unread
+  FROM {typed} t
   LEFT JOIN v ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id),
 l AS (
   SELECT registry, registration_number, work_id, 'results' AS link_type, 'work' AS held_by,
@@ -322,7 +350,7 @@ l AS (
     CASE WHEN rule_type = 'protocol' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END, ways
   FROM t WHERE rule_type = 'protocol' OR (rule_type = 'model' AND relation = 'protocol')
   UNION ALL
-  SELECT registry, registration_number, work_id, 'citation', 'work', 'names_number', ways
+  SELECT registry, registration_number, work_id, 'citation', 'work', 'names_number' || unread, ways
   FROM t WHERE (named OR named_fulltext) AND rule_type <> 'dropped'
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'trial', 'listed_background', ways
@@ -462,6 +490,12 @@ def state(card):
                  "abstract": (w.get("abstract") or "")[:1800] or None},
         "timing": "; ".join(timing) or "dates unknown",
     }
-    if card.get("n_named") is not None:
+    if card.get("n_printed") is not None:   # FULLTEXT_RULES
+        where = card.get("excerpts") or (["in its reference list, as a citation of this trial's registry record"]
+                                         if card.get("rule_id") == "M7_cites_registry_copy" else None)
+        if where:
+            st["where_the_paper_prints_this_trials_number"] = where
+        st["trial_numbers_the_paper_prints_in_its_full_text"] = int(card["n_printed"])
+    elif card.get("n_named") is not None:
         st["registry_numbers_the_work_names"] = int(card["n_named"])
     return st

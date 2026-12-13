@@ -23,6 +23,9 @@ dbutils.widgets.text("registrations", "openalex.clinical_trials.registrations")
 dbutils.widgets.text("mentions", "openalex.clinical_trials.work_registry_mentions")
 dbutils.widgets.text("trial_lookup", "openalex.clinical_trials.trial_lookup")
 dbutils.widgets.text("verdicts", "openalex.clinical_trials.trial_work_link_verdicts")
+dbutils.widgets.text("mention_sources", "openalex.clinical_trials.work_registry_mention_sources")
+dbutils.widgets.text("candidates", "openalex.clinical_trials.registry_number_candidates")
+dbutils.widgets.text("fulltext", "openalex.works.work_fulltext")
 dbutils.widgets.text("work_references", "openalex.works.work_references")
 dbutils.widgets.text("copy_tombstones", "openalex.clinical_trials.registry_copy_tombstones")  # #3317, once it exists
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
@@ -30,7 +33,7 @@ dbutils.widgets.text("max_pairs", "400000")   # a night's ceiling; the rest wait
 dbutils.widgets.text("max_usd", "25")   # Jev dollars for one question in 7 days, summed across runs and restarts
 dbutils.widgets.dropdown("dry_run", "false", ["true", "false"])
 I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references",
-                                         "copy_tombstones", "out_schema")}
+                                         "copy_tombstones", "mention_sources", "candidates", "fulltext", "out_schema")}
 MAX_PAIRS = int(dbutils.widgets.get("max_pairs"))
 MAX_USD = float(dbutils.widgets.get("max_usd"))
 CHUNK = 20000
@@ -110,7 +113,7 @@ display(spark.sql(f"SELECT rule_id, rule_type, count(*) pairs FROM {T('trial_wor
 # COMMAND ----------
 
 # The queue: pairs only the model can type, and those of the rules it checks (CHECKED_RULES), with no verdict yet for
-# this question and this card (a changed abstract, type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card. Materialized
+# this question and this card (a changed abstract, type or date re-asks; the old verdict serves until then), minus pairs that failed 3 times on this card in a week. Materialized
 # before the loop, so appending verdicts can't change what is being read. Pairs this question never read go first (a
 # pair with no verdict serves nothing; one whose card changed still serves its last verdict), then small classes.
 VERDICT_COLS = ("registry STRING, registration_number STRING, work_id BIGINT, relation STRING, confidence DOUBLE, "
@@ -125,7 +128,9 @@ if not DRY:
       at TIMESTAMP)""")
 ctas("trial_work_link_queue", f"""
 WITH c AS (
-  SELECT t.registry, t.registration_number, t.work_id, t.n_named, t.rule_id,
+  SELECT t.registry, t.registration_number, t.work_id, t.rule_id,
+    CASE WHEN t.rule_id NOT IN {twl._list(twl.FULLTEXT_RULES)} THEN t.n_named END AS n_named,
+    CASE WHEN t.rule_id IN {twl._list(twl.FULLTEXT_RULES)} THEN t.n_printed END AS n_printed,
     named_struct('registration_number', t.registration_number, 'brief_title', f.brief_title, 'official_title', f.official_title,
       'acronym', f.acronym, 'sponsor', f.sponsor, 'study_type', f.study_type, 'phases', f.phases, 'status', f.status,
       'start_date', CAST(f.start_date AS STRING), 'primary_completion_date', CAST(f.primary_completion_date AS STRING)) AS trial,
@@ -136,7 +141,8 @@ WITH c AS (
   JOIN {T('trial_work_link_work_facts')} w ON w.work_id = t.work_id
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
   WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
-h AS (SELECT c.*, xxhash64(to_json(trial), to_json(work), n_named) AS card_hash FROM c)
+h AS (SELECT c.*, CASE WHEN n_printed IS NULL THEN xxhash64(to_json(trial), to_json(work), n_named)
+    ELSE xxhash64(to_json(trial), to_json(work), n_printed, 'printed') END AS card_hash FROM c)
 SELECT * EXCEPT (n), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
 SELECT h.*, row_number() OVER (ORDER BY coalesce(d.was_read, FALSE),
   CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1 WHEN 'M1_names_one_trial' THEN 2
@@ -146,7 +152,7 @@ LEFT ANTI JOIN (SELECT * FROM {I['verdicts']} WHERE question_version = '{twl.QUE
   ON v.registry = h.registry AND v.registration_number = h.registration_number AND v.work_id = h.work_id
   AND v.card_hash = h.card_hash
 LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {ERRORS}
-  WHERE question_version = '{twl.QUESTION_VERSION}' GROUP BY ALL HAVING count(*) >= 3) e
+  WHERE question_version = '{twl.QUESTION_VERSION}' AND at > current_timestamp() - INTERVAL 7 DAYS GROUP BY ALL HAVING count(*) >= 3) e
   ON e.registry = h.registry AND e.registration_number = h.registration_number AND e.work_id = h.work_id
   AND e.card_hash = h.card_hash
 LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id, TRUE AS was_read FROM {I['verdicts']}
@@ -157,13 +163,22 @@ n_queue = spark.table(T("trial_work_link_queue")).count()
 print(f"queue: {n_queue:,} pairs for {twl.QUESTION_VERSION}")
 if DRY or n_queue == 0:
     dbutils.notebook.exit(f"queue {n_queue}")
+# The text around the number, for the queued pairs of FULLTEXT_RULES only. The full texts are ~1.5 TB, clustered by work:
+# a short id list reads just those rows; a backfill joins.
+ids = [r["work_id"] for r in spark.sql(f"""SELECT DISTINCT work_id FROM {T('trial_work_link_queue')}
+WHERE rule_id IN {twl._list(twl.FULLTEXT_RULES)} LIMIT 10001""").collect()]
+some = f"WHERE work_id IN ({', '.join(map(str, ids)) or 'NULL'})" if len(ids) <= 10000 else ""
+ctas("trial_work_link_excerpts", twl.excerpts_sql(
+    f"(SELECT * FROM {T('trial_work_link_queue')} WHERE rule_id IN {twl._list(twl.FULLTEXT_RULES)})", I["mention_sources"],
+    f"(SELECT work_id, found_in, token, char_offset FROM {I['candidates']} {some})",
+    f"(SELECT work_id, fulltext FROM {I['fulltext']} {some})"))
 
 # COMMAND ----------
 
 client = sd.JevClient(dbutils.secrets.get(scope="typesafe", key="api_key"), concurrency=64, rps=200,
                       broker_token=sd.broker_token(dbutils), job="clinical_trial_links")
 CHOICES = set(twl.QUESTION["relation"]["criteria"])
-RESERVE = 0.0000625   # dollars a pair, set aside before a batch is read (measured: 0.0000572)
+RESERVE = 0.00009   # dollars a pair, set aside before a batch is read (measured: 0.0000862 with excerpts, 0.0000572 without)
 BATCH_SECONDS = 900   # a batch takes ~100 s; calls still out by then are left for the next run
 
 
@@ -183,7 +198,9 @@ def spent():
 rows_all = errs_all = 0
 for batch in range((n_queue - 1) // CHUNK + 1):
     chunk = [r.asDict(recursive=True) for r in spark.sql(
-        f"SELECT * EXCEPT (batch) FROM {T('trial_work_link_queue')} WHERE batch = {batch}").collect()]
+        f"""SELECT q.* EXCEPT (batch), x.excerpts FROM {T('trial_work_link_queue')} q
+        LEFT JOIN {T('trial_work_link_excerpts')} x USING (registry, registration_number, work_id)
+        WHERE q.batch = {batch}""").collect()]
     reserve, so_far = len(chunk) * RESERVE, spent()
     if so_far + reserve > MAX_USD:
         print(f"STOPPED AT THE CAP: ${so_far:.2f} spent on {twl.QUESTION_VERSION} in 7 days, the next batch needs "
