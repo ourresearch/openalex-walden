@@ -405,10 +405,11 @@ if MORE:
             worth = [r for r in now if key(r) in passed]
             print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
             judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
-    for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
-        if not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
-            break
-        judged_any += asked
+        # what keeps a confirmed pair waiting comes before the next register's near titles, so a cap can't leave it unread
+        for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
+            if not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
+                break
+            judged_any += asked
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known)
