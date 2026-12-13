@@ -72,8 +72,8 @@ DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
 # Module texts for the workers (they can't see this folder): written to a temp dir there and imported.
-FILES = {name: open(os.path.join(d, name), encoding="utf-8").read()
-         for d, name in ((ISRCTN_DIR, "parse_isrctn.py"), (HERE, "pair_rule.py"))}
+FILES = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), {"parse_isrctn"}),
+         "pair_rule.py": open(os.path.join(HERE, "pair_rule.py"), encoding="utf-8").read()}
 
 # COMMAND ----------
 

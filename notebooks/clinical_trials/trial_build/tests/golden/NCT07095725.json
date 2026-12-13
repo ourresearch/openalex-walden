@@ -282,7 +282,7 @@
       "display_name": "Record EMG maximum amplitude from rectus abdominis, erector spinae L3 level",
       "type": {
         "id": "https://openalex.org/intervention-types/diagnostic-test",
-        "display_name": "Diagnostic test"
+        "display_name": "Diagnostic Test"
       },
       "other_names": []
     }
@@ -391,8 +391,6 @@
   "funders": [],
   "results_works_count": 0,
   "results_works": [],
-  "protocol_works_count": 0,
-  "protocol_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],

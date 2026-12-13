@@ -47,14 +47,14 @@
     "integer",
     "null"
    ],
-   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "registration_date": {
    "type": [
     "string",
     "null"
    ],
-   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "ids": {
    "type": "object",
@@ -1360,7 +1360,7 @@
   },
   "cited_by_count": {
    "type": "integer",
-   "description": "distinct works linked as citation, results or protocol (registry copies excluded)"
+   "description": "distinct works linked as citation or results (registry copies excluded)"
   },
   "primary_topic": {
    "type": [
@@ -1979,15 +1979,6 @@
    "type": "integer"
   },
   "results_works": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
-  },
-  "protocol_works_count": {
-   "type": "integer"
-  },
-  "protocol_works": {
    "type": "array",
    "items": {
     "type": "string"

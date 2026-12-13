@@ -10,7 +10,8 @@ slots(study) -> dict: silver's typed facts for the matching and link lanes, in `
 extras(raw) -> dict: further facts other lanes use (secondary numbers, typed publication links, grant codes,
 funder names, sponsor ROR IDs, contacts' ORCIDs).
 
-Stdlib only, so it runs in a Spark UDF; the silver build bundles this file with isrctn_harvest.py.
+Stdlib only, so it runs in a Spark UDF; the silver build bundles this file with isrctn_harvest.py and the contract's
+renderer (render_ctgov.py: the registries' word lists, who is one person, the stale rule).
 
 What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials schema, oxjob #3244):
 - Facts only. ISRCTN's terms (https://www.isrctn.com/page/terms) put the plain English summary, study objectives,
@@ -21,6 +22,8 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
   (Stopped, Suspended, Enrolling by invitation). `status` follows what ISRCTN shows on the day the record is parsed
   (the nightly re-parse moves it), with ISRCTN's words in `raw_status`. Stopped becomes terminated when a final
   enrolment above zero is reported, else null: ISRCTN prints 0 until a final count is given, so 0 is not "none".
+  "Completed" is worked out from the planned end date, so it is null (contract v3, `never_confirmed`) when nobody has
+  edited the record since before that date and the date is over two years past.
 - Dates are day precision; ISRCTN doesn't say whether they are planned or actual, so `*_is_estimated` is null,
   except a start marked "Anticipated". Enrollment: the final count when given (not estimated), else the target.
 - Sponsors are listed as equals: a sole sponsor is the lead (`is_lead` true); with several, ISRCTN doesn't say which
@@ -38,6 +41,7 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
   for a funder, here and at the fetch.
 - Investigators: contacts typed principal investigator or scientific contact whose details ISRCTN shows publicly;
   public-only contacts (trial administrators) are left out. Their ORCID goes to `raw_orcid`, never `author.orcid`.
+  A person entered twice (once for each role) is one entry with both roles.
 """
 import datetime as dt
 import math
@@ -46,25 +50,24 @@ import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 
+import render_ctgov as rc
+
 N = "{http://www.67bricks.com/isrctn}"
-PARSER_VERSION = "isrctn-4"   # bump when a change moves any parsed value
+PARSER_VERSION = "isrctn-5"   # bump when a change moves any parsed value
 CARRY_INTERVENTIONS = True
 PROSE_CHARS = 150    # a drugNames value past this is prose (about the longest 3% of 7,952 values on 11 Dec 2026)
 PLACEHOLDER = re.compile(r"(?i)\W*|n/?a\.?|none\.?|not applicable\.?|not provided at time of registration\.?|.*\bdeferral\b.*",
                          re.S)
 AGE_BANDS = {"Neonate", "Child", "Adult", "Senior"}
-OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
-STALE_DAYS = 730
 
 # Phases as numbers (contract v2): Phase 0 is ClinicalTrials.gov's Early Phase 1 (0).
 PHASES = {"Phase 0": [0], "Phase I": [1], "Phase II": [2], "Phase III": [3], "Phase IV": [4], "Phase I/II": [1, 2],
           "Phase II/III": [2, 3], "Phase III/IV": [3, 4]}
-STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
-               "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
-               "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
-ITYPE = {"Drug": "drug", "Device": "device", "Biological/Vaccine": "biological", "Procedure/Surgery": "procedure",
-         "Behavioural": "behavioral", "Supplement": "dietary-supplement", "Genetic": "genetic",
-         "Radiotherapy": "radiation", "Drug/Device": "combination-product", "Other": "other"}   # Mixed: no type
+# The type names registry_pairs' cards print (`extras`). The served types come from the contract's mapping; these stay as
+# they were, so the cards and the verdicts cached for them don't change.
+CARD_TYPE = {"Drug": "drug", "Device": "device", "Biological/Vaccine": "biological", "Procedure/Surgery": "procedure",
+             "Behavioural": "behavioral", "Supplement": "dietary-supplement", "Genetic": "genetic",
+             "Radiotherapy": "radiation", "Drug/Device": "combination-product", "Other": "other"}   # Mixed: no type
 SPONSOR_TYPE = {"Industry": "company", "Government": "government", "University/education": "education",
                 "Hospital/treatment centre": "healthcare", "Charity": "nonprofit"}
 ROLE = {"Principal investigator": "principal-investigator", "Scientific": "scientific-contact"}
@@ -307,24 +310,30 @@ def registry_ids(candidates, every=False):
 
 
 def status(override, recruit_start, recruit_end, end, final, today):
-    """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings)."""
-    key = (override or "").strip().lower()
-    if key == "stopped":
-        return ("terminated" if final else None), override
-    d = today.isoformat()
-    if key == "suspended":
-        return "suspended", override
-    if end and d > end:
-        return "completed", "Completed"
-    if key == "enrolling by invitation":
-        return "enrolling-by-invitation", override
-    if recruit_start and d < recruit_start:
-        return "not-yet-recruiting", "Not yet recruiting"
-    if recruit_end and d > recruit_end:
-        return "active-not-recruiting", "No longer recruiting"
-    if recruit_start:
-        return "recruiting", "Recruiting"
-    return None, None
+    """(status slug, ISRCTN's words) as ISRCTN shows them on `today` (dates as 'YYYY-MM-DD' strings). The contract's
+    mapping gives the slug, but for "Stopped": terminated once a final enrolment is reported (its rule there)."""
+    key, d = (override or "").strip().lower(), today.isoformat()
+    if key in ("stopped", "suspended"):
+        words = override
+    elif end and d > end:
+        words = "Completed"
+    elif key == "enrolling by invitation":
+        words = override
+    elif recruit_start and d < recruit_start:
+        words = "Not yet recruiting"
+    elif recruit_end and d > recruit_end:
+        words = "No longer recruiting"
+    else:
+        words = "Recruiting" if recruit_start else None
+    slug = rc.word_id("trial-statuses", "isrctn", words)
+    return ("terminated" if key == "stopped" and final else slug), words
+
+
+def never_confirmed(raw_status, completion_date, last_updated_date, today):
+    """ISRCTN's "Completed" only says the planned end date has passed. When the record was last edited before that date
+    and the date is over two calendar years past, nobody ever said the trial ended (contract v3)."""
+    return bool(raw_status == "Completed" and completion_date and last_updated_date
+                and last_updated_date < completion_date < rc.two_years_before(today))
 
 
 def _parse(raw):
@@ -438,13 +447,15 @@ def _investigators(contacts, sponsor_names, m=None, reg_id=""):
             continue  # public contacts only (administrators), or an organization named as a contact
         mm = matched("investigators", "investigator", name, "") or {}   # ISRCTN prints no affiliation
         insts = mm.get("institutions", [])
-        out.append({"author": mm.get("author") or {"id": None, "display_name": name, "type": None, "orcid": None,
-                                                   "observed_orcids": []},
-                    "institutions": insts,
-                    "countries": sorted({i["country_code"] for i in insts if i.get("country_code")}),
-                    "contributor_roles": [vocab("contributor-roles", r, ROLE_NAME[r]) for r in roles],
-                    "raw_author_name": name, "raw_affiliation_strings": [], "raw_orcid": orcid(txt(c, "orcid")),
-                    "affiliations": []})   # ISRCTN gives a contact's address, never an affiliation
+        # ISRCTN often enters one person once for each role: one person is one entry, as on ClinicalTrials.gov (v2.5)
+        rc.add_investigator(out, {
+            "author": mm.get("author") or {"id": None, "display_name": name, "type": None, "orcid": None,
+                                           "observed_orcids": []},
+            "institutions": insts,
+            "countries": sorted({i["country_code"] for i in insts if i.get("country_code")}),
+            "contributor_roles": [vocab("contributor-roles", r, ROLE_NAME[r]) for r in roles],
+            "raw_author_name": name, "raw_affiliation_strings": [], "raw_orcid": orcid(txt(c, "orcid")),
+            "affiliations": []}, rc.same_name)   # ISRCTN gives a contact's address, never an affiliation
     return out
 
 
@@ -520,16 +531,15 @@ def render(raw, m=None, today=None):
     enrollment, enr_est = (final, False) if final is not None else ((target, True) if target is not None else (None, None))
     override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
     stslug, raw_status = status(override, sd_, day(txt(p, "recruitmentEnd")), cd_, final, today)
-    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
-    last_known = st_obj
+    last_known = st_obj = rc.value("trial-statuses", stslug)
     results = sorted(day(o.get("dateUploaded") or o.get("dateCreated")) for o in all_of(t, "outputs/output")
                      if o.get("outputType") == "basicresults" and day(o.get("dateUploaded") or o.get("dateCreated")))
     rp_ = results[0] if results else None
     lu_ = day(t.get("lastUpdated"))
-    if (stslug in OPEN_STATUSES and cd_ and cd_ < today.isoformat() and lu_
-            and lu_ < (today - dt.timedelta(days=STALE_DAYS)).isoformat()):
-        st_obj = None   # ClinicalTrials.gov's own rule, for every registry (contract v2.2): an open status past its
-        # end date and unconfirmed for two years is unknown; ISRCTN's words stay in raw_status and last_known_status
+    if rc.is_stale(stslug, cd_, lu_, today):
+        st_obj = None   # unknown; ISRCTN's words stay in raw_status and last_known_status
+    if never_confirmed(raw_status, cd_, lu_, today):
+        st_obj = last_known = None   # nobody stated a status: ISRCTN's words stay in raw_status
     doi_raw = txt(t, "externalRefs/doi")
     doi = f"https://doi.org/{doi_raw.lower()}" if doi_raw and doi_raw.startswith("10.") else None   # as works
     title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
@@ -562,14 +572,15 @@ def render(raw, m=None, today=None):
 
     interventions, seen = [], set()
     for i in interventions_el if CARRY_INTERVENTIONS else []:
-        typ, names = ITYPE.get(txt(i, "interventionType")), intervention_name(txt(i, "drugNames"))
+        typ = rc.word_id("intervention-types", "isrctn", txt(i, "interventionType"))
+        names = intervention_name(txt(i, "drugNames"))
         if not typ and not names:
             continue
         if (typ, names) in seen:
             continue
         seen.add((typ, names))
         interventions.append({"display_name": names,
-                              "type": vocab("intervention-types", typ, typ.replace("-", " ").capitalize()) if typ else None,
+                              "type": rc.value("intervention-types", typ),
                               "other_names": []})
 
     reg = {k: None for k in REG_KEYS}
@@ -832,6 +843,6 @@ def extras(raw):
         # interventions as printed, placeholders and prose included: registry_pairs' cards read these, so the cards
         # (and their cached verdicts) stay as they were before contract v2.1 trimmed the served names
         "interventions_as_printed": list(dict.fromkeys(
-            (ITYPE.get(txt(i, "interventionType")), txt(i, "drugNames")) for i in all_of(t, "interventions/intervention")
-            if ITYPE.get(txt(i, "interventionType")) or txt(i, "drugNames"))),
+            (CARD_TYPE.get(txt(i, "interventionType")), txt(i, "drugNames")) for i in all_of(t, "interventions/intervention")
+            if CARD_TYPE.get(txt(i, "interventionType")) or txt(i, "drugNames"))),
     }

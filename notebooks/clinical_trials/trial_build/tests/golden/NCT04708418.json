@@ -2606,7 +2606,7 @@
       "display_name": "Biopsy Procedure",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": [
         "Biopsy",
@@ -2618,7 +2618,7 @@
       "display_name": "Biospecimen Collection",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": [
         "Biological Sample Collection",
@@ -2631,7 +2631,7 @@
       "display_name": "Computed Tomography",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": [
         "CAT",
@@ -2652,7 +2652,7 @@
       "display_name": "Pembrolizumab",
       "type": {
         "id": "https://openalex.org/intervention-types/biological",
-        "display_name": "Biological"
+        "display_name": "Biological/Vaccine"
       },
       "other_names": [
         "BCD-201",
@@ -2684,7 +2684,7 @@
       "display_name": "Positron Emission Tomography",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": [
         "Medical Imaging, Positron Emission Tomography",
@@ -2700,7 +2700,7 @@
       "display_name": "Surgical Procedure",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": [
         "Operation",
@@ -2888,8 +2888,6 @@
   "funders": [],
   "results_works_count": 0,
   "results_works": [],
-  "protocol_works_count": 0,
-  "protocol_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],

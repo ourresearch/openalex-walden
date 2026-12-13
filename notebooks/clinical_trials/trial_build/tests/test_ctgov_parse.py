@@ -226,16 +226,51 @@ def test_projection_and_cleaning_change_only_phones_on_a_sample_page():
                     assert len(g["raw_author_name"]) <= len(w["raw_author_name"]), nct
 
 
-def test_vendored_renderer_is_the_pinned_reference():
-    """On desk, the vendored renderer equals #3244's at the pinned commit (skipped elsewhere)."""
+def test_contract_files_are_the_pinned_ones():
+    """On desk, the vendored contract equals #3244's at the pinned commit (skipped elsewhere): its final folder, or
+    the draft's while v3 is a draft. revendor.sh copies it; nothing here is edited by hand."""
     import subprocess
-    pin = open(os.path.join(HERE, "..", "contract", "PINNED_COMMIT")).read().strip()
+    contract = os.path.join(HERE, "..", "contract")
+    pin = open(os.path.join(contract, "PINNED_COMMIT")).read().strip()
     repo = os.path.expanduser("~/ox/oxjobs")
     if not os.path.isdir(repo):
         return
-    theirs = subprocess.run(["git", "-C", repo, "show", f"{pin}:working/clinical-trials-schema/work/render_ctgov.py"],
-                            capture_output=True, text=True).stdout
-    assert theirs == open(os.path.join(HERE, "..", "lib", "render_ctgov.py")).read()
+    draft = "draft" in json.load(open(os.path.join(contract, "fields.json")))["contract_version"]
+    for f in ("fields.json", "schema.json", "vocabularies.json", "mappings/trial-statuses.json", "mappings/intervention-types.json"):
+        theirs = subprocess.run(["git", "-C", repo, "show", f"{pin}:working/clinical-trials-schema/contract{'-v3-draft' if draft else ''}/{f}"],
+                                capture_output=True, text=True).stdout
+        assert theirs == open(os.path.join(contract, f)).read(), f
+
+
+def test_every_mapped_word_has_a_value_of_the_contract():
+    fields = {f["path"]: f for f in json.load(open(os.path.join(HERE, "..", "contract", "fields.json")))["fields"]}
+    for vocabulary, path in (("trial-statuses", "status.id"), ("intervention-types", "interventions[].type.id")):
+        ids = {x.rsplit("/", 1)[1] for x in fields[path]["enum"]}
+        assert set(ref.NAMES[vocabulary]) == ids, vocabulary
+        for registry, words in ref.WORDS[vocabulary].items():
+            assert set(words.values()) - {None} <= ids, (vocabulary, registry)
+            assert all(w == w.strip() for w in words), (vocabulary, registry)
+    served = {"nct", "isrctn", "drks", "eclaire", "humres", "renis", "healthcanada", "tfda"}
+    assert served <= set(ref.WORDS["trial-statuses"]) and served <= set(ref.WORDS["intervention-types"])
+
+
+def test_a_word_the_mapping_lacks_is_null_and_reported_once():
+    ref.take_new_words()
+    raw = json.load(open(os.path.join(GOLDEN, "raw", "NCT00593450.json")))
+    raw["protocolSection"]["statusModule"]["overallStatus"] = "PAUSED"
+    raw["protocolSection"]["armsInterventionsModule"]["interventions"][0]["type"] = "ROBOT"
+    rec = cp.parse(json.dumps(raw))[1]
+    assert rec["status"] is None and rec["last_known_status"] is None
+    assert rec["primary_registration"]["raw_status"] == "PAUSED" and rec["interventions"][0]["type"] is None
+    assert set(ref.take_new_words()) == {("trial-statuses", "nct", "PAUSED"), ("intervention-types", "nct", "ROBOT")}
+    assert ref.take_new_words() == []
+    assert ref.word_id("trial-statuses", "nct", "WITHHELD") is None and ref.word_id("intervention-types", "isrctn", "") is None
+    assert ref.take_new_words() == []   # known words without a value are not news
+
+
+def test_two_years_before():
+    import datetime as dt
+    assert ref.two_years_before(dt.date(2026, 12, 12)) == "2024-12-12" and ref.two_years_before(dt.date(2028, 2, 29)) == "2026-02-28"
 
 
 def test_old_email_markers_never_served():

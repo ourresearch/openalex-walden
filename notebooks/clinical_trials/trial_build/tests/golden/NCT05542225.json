@@ -147,7 +147,7 @@
       "display_name": "Strength training",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": []
     },
@@ -155,7 +155,7 @@
       "display_name": "Flexibility training",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": []
     },
@@ -163,7 +163,7 @@
       "display_name": "Standard therapy",
       "type": {
         "id": "https://openalex.org/intervention-types/procedure",
-        "display_name": "Procedure"
+        "display_name": "Procedure/Surgery"
       },
       "other_names": []
     }
@@ -292,8 +292,6 @@
   "funders": [],
   "results_works_count": 0,
   "results_works": [],
-  "protocol_works_count": 0,
-  "protocol_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],

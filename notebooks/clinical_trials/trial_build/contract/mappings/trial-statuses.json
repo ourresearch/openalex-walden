@@ -1,0 +1,3220 @@
+{
+ "applies_to_every_registry": [
+  {
+   "order": "after a registry's own raw_values and rules; not for clinicaltrials_gov, which prints UNKNOWN itself",
+   "when": "the status is open (not-yet-recruiting, recruiting, enrolling-by-invitation, active-not-recruiting, suspended), completion_date is past, and last_updated_date is more than two calendar years before the build date; a missing date means the rule doesn't apply",
+   "id": null,
+   "last_known_status": "the status the registry's word mapped to"
+  }
+ ],
+ "_note": "Frozen from trial-status-vocabulary/work/crosswalk.json by build_v3_draft.py. The authority for the build, over SCHEMA's prose. A raw word is matched after trimming spaces, case kept. A word mapped to null is known: no alert. A word missing here is unknown: null, raw words kept, one alert.",
+ "registries": {
+  "clinicaltrials_gov": {
+   "name": "ClinicalTrials.gov",
+   "launch": true,
+   "scope": "trial",
+   "field": "protocolSection.statusModule.overallStatus",
+   "url": "https://clinicaltrials.gov/api/v2/studies/enums",
+   "total": 615845,
+   "note": "The list itself.",
+   "rules": [],
+   "raw_values": {
+    "NOT_YET_RECRUITING": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 29918,
+     "note": ""
+    },
+    "RECRUITING": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 65179,
+     "note": ""
+    },
+    "ENROLLING_BY_INVITATION": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": 5248,
+     "note": ""
+    },
+    "ACTIVE_NOT_RECRUITING": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 22199,
+     "note": ""
+    },
+    "COMPLETED": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 337923,
+     "note": ""
+    },
+    "SUSPENDED": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 1770,
+     "note": ""
+    },
+    "TERMINATED": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 34953,
+     "note": ""
+    },
+    "WITHDRAWN": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": 17107,
+     "note": ""
+    },
+    "UNKNOWN": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 99472,
+     "note": "Worked out by the registry, not entered: an open trial past its end date and unconfirmed for two years. Its last known status goes to last_known_status."
+    },
+    "WITHHELD": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 994,
+     "note": "The record is withheld; no status is given."
+    },
+    "AVAILABLE": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 253,
+     "note": "Expanded access to a treatment, not a trial: not in OpenAlex."
+    },
+    "NO_LONGER_AVAILABLE": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 546,
+     "note": "Expanded access: not in OpenAlex."
+    },
+    "TEMPORARILY_NOT_AVAILABLE": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 37,
+     "note": "Expanded access: not in OpenAlex."
+    },
+    "APPROVED_FOR_MARKETING": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 246,
+     "note": "Expanded access: not in OpenAlex."
+    }
+   }
+  },
+  "isrctn": {
+   "name": "ISRCTN",
+   "launch": true,
+   "scope": "trial",
+   "field": "recruitment status shown on the record",
+   "url": "https://www.isrctn.com/page/definitions",
+   "total": 29177,
+   "note": "",
+   "rules": [
+    {
+     "raw_status": "Completed",
+     "when": "last_updated_date < completion_date, and completion_date is more than two calendar years before the build date (2,273 trials): nobody confirmed the end, so last_known_status is null too",
+     "id": null
+    },
+    {
+     "raw_status": "Stopped",
+     "when": "final enrollment > 0",
+     "id": "terminated"
+    },
+    {
+     "raw_status": "Stopped",
+     "when": "final enrollment is 0 or missing (ISRCTN prints 0 until a count is reported)",
+     "id": null
+    }
+   ],
+   "raw_values": {
+    "Completed": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 25221,
+     "note": "Worked out from the trial's end date. Of 1,190 also at ClinicalTrials.gov with a current status, 91% are completed there, 5% terminated. 2,273 were last edited before that date, now two years past: nobody confirmed the end."
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1738,
+     "note": ""
+    },
+    "No longer recruiting": {
+     "id": "active-not-recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 1080,
+     "note": "Worked out: recruitment's end date has passed, the trial's hasn't. Of 111 also at ClinicalTrials.gov with a current status, 60% are active there and 30% still recruiting."
+    },
+    "Stopped": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 895,
+     "note": "Doesn't say whether anyone had enrolled: terminated when the final enrollment is above zero (123 trials), else null."
+    },
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 130,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 111,
+     "note": ""
+    },
+    "Enrolling by Invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": 2,
+     "note": ""
+    }
+   }
+  },
+  "drks": {
+   "name": "German Clinical Trials Register (DRKS)",
+   "launch": true,
+   "scope": "trial",
+   "field": "recruitment.status",
+   "url": "https://drks.de/search/en",
+   "total": 5533,
+   "note": "Eight words, one for each of ClinicalTrials.gov's eight. Trials registered from 2025.",
+   "rules": [],
+   "raw_values": {
+    "Recruiting planned": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1198,
+     "note": "PENDING"
+    },
+    "Recruiting ongoing": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 2679,
+     "note": "RECRUITING"
+    },
+    "Enrolling by invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": 51,
+     "note": "INVITE_ONLY"
+    },
+    "Recruiting suspended on temporary hold": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": 21,
+     "note": "SUSPENDED"
+    },
+    "Recruiting complete, study continuing": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 459,
+     "note": "COMPLETE_FOLLOW_UP_CONTINUING"
+    },
+    "Recruiting complete, study complete": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 1095,
+     "note": "COMPLETE_FOLLOW_UP_COMPLETE"
+    },
+    "Recruiting stopped (after recruiting started)": {
+     "id": "terminated",
+     "match": "close",
+     "could_be": null,
+     "count": 18,
+     "note": "DISCONTINUED"
+    },
+    "Recruiting withdrawn (before recruiting started)": {
+     "id": "withdrawn",
+     "match": "narrow",
+     "could_be": null,
+     "count": 12,
+     "note": "WITHDRAWN"
+    }
+   }
+  },
+  "eclaire": {
+   "name": "ECLAIRE (France)",
+   "launch": true,
+   "scope": "country",
+   "field": "etat, statut_recrutement",
+   "url": "https://eclaire-api.sante.gouv.fr/documentation?filename=doc_technique.pdf",
+   "total": 21768,
+   "note": "The French part of each trial.",
+   "rules": [],
+   "raw_values": {
+    "À démarrer, Recrutement en attente": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1517,
+     "note": ""
+    },
+    "À démarrer, Recrutement fermé": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 15,
+     "note": "The two fields disagree."
+    },
+    "À démarrer, Recrutement ouvert": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 10,
+     "note": "The two fields disagree."
+    },
+    "Prorogée, Recrutement en attente": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 66,
+     "note": "The authorisation was extended; says nothing of recruiting."
+    },
+    "Prorogée, Recrutement ouvert": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 1,
+     "note": "The authorisation was extended; says nothing of recruiting."
+    },
+    "En cours, Recrutement ouvert": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 1764,
+     "note": ""
+    },
+    "En cours, Recrutement fermé": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 885,
+     "note": ""
+    },
+    "En cours, Recrutement en attente": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 6813,
+     "note": "Under way, with no recruitment dates filed: \"en attente\" is what the register prints when the dates are blank."
+    },
+    "Suspendue, Recrutement fermé": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 54,
+     "note": ""
+    },
+    "Suspendue, Recrutement en attente": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 37,
+     "note": ""
+    },
+    "Terminée, Recrutement en attente": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 3019,
+     "note": "The register has its own word for an early end, so this says the trial ran its course. In a small sample also at ClinicalTrials.gov about 84% were completed there and 12% terminated."
+    },
+    "Terminée, Recrutement fermé": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 935,
+     "note": ""
+    },
+    "Terminée, Recrutement ouvert": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 100,
+     "note": "The trial's own state wins: the recruiting field is worked out from dates."
+    },
+    "Terminée (Fin anticipée), Recrutement en attente": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 532,
+     "note": ""
+    },
+    "Terminée (Fin anticipée), Recrutement fermé": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 219,
+     "note": ""
+    },
+    "Terminée (Fin anticipée), Recrutement ouvert": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 57,
+     "note": ""
+    },
+    "Terminée, Archivée, Recrutement en attente": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 3034,
+     "note": "Archived; its history says how it ended."
+    },
+    "Terminée, Archivée, Recrutement fermé": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 26,
+     "note": ""
+    },
+    "Terminée, Archivée, Recrutement ouvert": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 6,
+     "note": ""
+    },
+    "Terminée (Fin anticipée), Archivée, Recrutement en attente": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 391,
+     "note": "Archived; its history says how it ended."
+    },
+    "Terminée (Fin anticipée), Archivée, Recrutement ouvert": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 2,
+     "note": ""
+    },
+    "Archivée, Recrutement en attente": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 1177,
+     "note": "Archived, with no end in its history."
+    },
+    "Archivée, Recrutement fermé": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 2,
+     "note": "Archived, with no end in its history."
+    },
+    "Expirée, Recrutement en attente": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 1096,
+     "note": "The authorisation lapsed; the register doesn't say whether the study ever began."
+    },
+    "Expirée, Recrutement ouvert": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 2,
+     "note": ""
+    },
+    "Abandonnée, Recrutement en attente": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 8,
+     "note": "Abandoned; doesn't say whether it had begun."
+    }
+   }
+  },
+  "humres": {
+   "name": "HumRes (Switzerland)",
+   "launch": true,
+   "scope": "country",
+   "field": "recruitment_status",
+   "url": "https://www.humanforschung-schweiz.ch/en/trial-search/",
+   "total": 6158,
+   "note": "The Swiss part. 4,335 more records are copies of trials held elsewhere and carry no status of their own.",
+   "rules": [],
+   "raw_values": {
+    "recruitment not started yet": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 389,
+     "note": "not_started"
+    },
+    "recruitment ongoing": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 369,
+     "note": "ongoing"
+    },
+    "recruitment temporarily on hold": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": 11,
+     "note": "on_hold"
+    },
+    "recruitment completed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": 242,
+     "note": "complete. Recruiting is over; doesn't say whether the trial is."
+    },
+    "Unknown": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 812,
+     "note": "unknown"
+    }
+   }
+  },
+  "renis": {
+   "name": "RENIS (Argentina)",
+   "launch": true,
+   "scope": "country",
+   "field": "ESTADO_RECLUTAMIENTO",
+   "url": "https://datos.salud.gob.ar/dataset/registro-nacional-de-investigaciones-en-salud-renis",
+   "total": 3341,
+   "note": "The Argentine part. An open status is stated only for trials begun in the last five years, because the register's statuses go stale.",
+   "rules": [
+    {
+     "raw_status": "Activo incorporando pacientes",
+     "when": "the study is observational, or TIPO_REGISTRO is \"Resolución MSAL\" (funded by the ministry): those registrants are told to pick this word whatever their real status (256 of 861)",
+     "id": null
+    },
+    {
+     "raw_status": [
+      "Activo incorporando pacientes",
+      "Activo no incorporando",
+      "No iniciado aún"
+     ],
+     "when": "the trial began more than five years ago (FECHA_INCORPORACION): the file has no update date, and 74% of open trials begun by 2021 are over at ClinicalTrials.gov",
+     "id": null
+    }
+   ],
+   "raw_values": {
+    "Finalizado": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 1576,
+     "note": "Of those also at ClinicalTrials.gov, 84% are completed there, 13% terminated."
+    },
+    "Activo incorporando pacientes": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 861,
+     "note": "Means recruiting only for experimental studies the ministry doesn't fund: see rules."
+    },
+    "Activo no incorporando": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 648,
+     "note": ""
+    },
+    "Suspendido": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "suspended",
+      "terminated"
+     ],
+     "count": 137,
+     "note": "Used for trials stopped for good too: of those also at ClinicalTrials.gov, 43% are terminated there, 33% completed and none suspended."
+    },
+    "No iniciado aún": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 119,
+     "note": ""
+    }
+   }
+  },
+  "healthcanada": {
+   "name": "Health Canada's clinical trials database",
+   "launch": true,
+   "scope": "country",
+   "field": "status",
+   "url": "https://health-products.canada.ca/api/documentation/cta-documentation-en.html",
+   "total": 9860,
+   "note": "What the sponsor told the regulator, not how recruiting is going: no status is stated.",
+   "rules": [],
+   "raw_values": {
+    "ONGOING": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": 4547,
+     "note": "Health Canada was told a start date; sponsors needn't tell it when a trial ends."
+    },
+    "CLOSED": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 3596,
+     "note": "Ended, without saying how."
+    },
+    "PENDING": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting",
+      "completed",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 1717,
+     "note": "Health Canada is waiting to hear that the trial started."
+    }
+   }
+  },
+  "tfda": {
+   "name": "Taiwan FDA",
+   "launch": true,
+   "scope": "country",
+   "field": "試驗執行狀態",
+   "url": "https://data.gov.tw/",
+   "total": 5647,
+   "note": "The file we load prints no status, so none is stated. The words are the website's.",
+   "rules": [],
+   "raw_values": {
+    "尚未開始召募": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "recruiting not yet started"
+    },
+    "試驗執行中": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": "trial under way"
+    },
+    "試驗已結束": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "trial has ended"
+    }
+   }
+  },
+  "ictrp": {
+   "name": "WHO's search portal (ICTRP)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment Status",
+   "url": "https://trialsearch.who.int/AdvSearch.aspx",
+   "total": null,
+   "note": "Copies of other registries' records.",
+   "rules": [],
+   "raw_values": {
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Not recruiting": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "active-not-recruiting",
+      "completed",
+      "suspended",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": "Everything that isn't recruiting."
+    },
+    "Authorised": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Not Available": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "chictr": {
+   "name": "Chinese Clinical Trial Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruiting status",
+   "url": "https://www.chictr.org.cn/recruitmentstatusprojEN.html",
+   "total": 132603,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 69196,
+     "note": "尚未开始"
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 45876,
+     "note": "正在进行, \"in progress\"; the register prints Recruiting."
+    },
+    "Completed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 17255,
+     "note": "结束, \"ended\": the register has no word for an early end."
+    },
+    "Temporary halt": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": 276,
+     "note": "暂停或中断"
+    }
+   }
+  },
+  "itmctr": {
+   "name": "International Traditional Medicine Clinical Trial Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruiting status",
+   "url": "http://itmctr.ccebtcm.org.cn/",
+   "total": 6532,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "尚未开始"
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "正在进行, \"in progress\"; the register prints Recruiting."
+    },
+    "Suspending": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "暂停或中断"
+    },
+    "Completed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "结束, \"ended\""
+    }
+   }
+  },
+  "ctri": {
+   "name": "Clinical Trials Registry - India",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment Status of Trial (Global)",
+   "url": "https://ctri.nic.in/Clinicaltrials/CTRI_Dataset_and_Description.pdf",
+   "total": 122951,
+   "note": "A second field gives India's status; it's used only when the trial is in India alone.",
+   "rules": [],
+   "raw_values": {
+    "Not Yet Recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Open to Recruitment": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "Data analysis is done too."
+    },
+    "Closed to Recruitment of Participants": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Follow-up continuing."
+    },
+    "Other (Terminated)": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": "Trials never begun are put here too, by the registry's own instruction."
+    },
+    "Not Applicable": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": "India-only trials: read the Indian field."
+    }
+   }
+  },
+  "euctr": {
+   "name": "EU Clinical Trials Register (EudraCT)",
+   "launch": false,
+   "scope": "country",
+   "field": "P. End of Trial Status",
+   "url": "https://www.clinicaltrialsregister.eu/doc/How_to_Search_EU_CTR.pdf",
+   "total": 44418,
+   "note": "One word per country; a trial counts under each. Stated only when every country agrees.",
+   "rules": [],
+   "raw_values": {
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 29250,
+     "note": ""
+    },
+    "Ongoing": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 8911,
+     "note": "Authorised and not ended."
+    },
+    "Prematurely Ended": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 8635,
+     "note": "Trials never begun are put here too."
+    },
+    "Trial now transitioned": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 3673,
+     "note": "Moved to CTIS."
+    },
+    "Temporarily Halted": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": 229,
+     "note": ""
+    },
+    "Restarted": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 121,
+     "note": ""
+    },
+    "Not Authorised": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 67,
+     "note": "A refusal, not a status."
+    },
+    "Prohibited by CA": {
+     "id": null,
+     "match": "related",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 40,
+     "note": ""
+    },
+    "Suspended by CA": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": 18,
+     "note": ""
+    },
+    "GB - no longer in EU/EEA": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "ctis": {
+   "name": "EU Clinical Trials Information System",
+   "launch": false,
+   "scope": "trial",
+   "field": "ctPublicStatusCode",
+   "url": "https://www.ema.europa.eu/en/documents/other/clinical-trial-information-system-ctis-public-portal-summary_en.pdf",
+   "total": 13026,
+   "note": "\"Ended\" covers early ends; the record's early-termination date can tell them apart.",
+   "rules": [],
+   "raw_values": {
+    "Under evaluation": {
+     "id": "not-yet-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 3,
+     "note": ""
+    },
+    "Authorised, recruitment pending": {
+     "id": "not-yet-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 1327,
+     "note": ""
+    },
+    "Authorised, recruiting": {
+     "id": "recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 809,
+     "note": ""
+    },
+    "Ongoing, recruiting": {
+     "id": "recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 3960,
+     "note": ""
+    },
+    "Ongoing, recruitment ended": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 2224,
+     "note": ""
+    },
+    "Temporarily halted": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": 120,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": 2,
+     "note": ""
+    },
+    "Ended": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 4341,
+     "note": ""
+    },
+    "Expired": {
+     "id": "withdrawn",
+     "match": "narrow",
+     "could_be": null,
+     "count": 12,
+     "note": ""
+    },
+    "Revoked": {
+     "id": null,
+     "match": "related",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 1,
+     "note": ""
+    },
+    "Not authorised": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 227,
+     "note": ""
+    },
+    "Cancelled": {
+     "id": null,
+     "match": "related",
+     "could_be": [
+      "withdrawn"
+     ],
+     "count": 0,
+     "note": ""
+    }
+   }
+  },
+  "umin": {
+   "name": "UMIN Clinical Trials Registry (Japan)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://www.umin.ac.jp/ctr/UMIN-CTR_Yougo.htm",
+   "total": 63500,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Preinitiation": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Open public recruiting": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Enrolling by invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "Patients already seen at a participating clinic."
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "No longer recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "参加者募集終了‐試験継続中, the trial goes on."
+    },
+    "Main results already published": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "Says results are out, not how the trial ended."
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Retired word on old records."
+    }
+   }
+  },
+  "jrct": {
+   "name": "Japan Registry of Clinical Trials",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://www.mhlw.go.jp/content/10800000/000659474.pdf",
+   "total": 15106,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Not Recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "募集終了: the study is still running."
+    },
+    "Complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "研究終了, \"study ended\": an early stop is a separate notice."
+    }
+   }
+  },
+  "cris": {
+   "name": "Clinical Research Information Service (Korea)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Overall recruitment status",
+   "url": "https://web.archive.org/web/20240713031335/https://cris.nih.go.kr/cris/resources/file/explain_en.pdf",
+   "total": null,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "대상자 모집 전"
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "모집 중"
+    },
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "모집추가없이 진행중"
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "일시중지"
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "모집중단"
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "연구종결"
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "연구철회"
+    }
+   }
+  },
+  "japic_cti": {
+   "name": "JapicCTI (Japan, closed 2023)",
+   "launch": false,
+   "scope": "trial",
+   "field": "study status",
+   "url": "http://web.archive.org/web/20190303213905/http://clinicaltrials.jp:80/cti-user/trial/Search.jsp",
+   "total": null,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "preparing": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "progressing": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "suspended": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "cde_china": {
+   "name": "China's drug trial platform (CDE)",
+   "launch": false,
+   "scope": "country",
+   "field": "试验状态",
+   "url": "http://www.chinadrugtrials.org.cn/",
+   "total": 37609,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "进行中": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": "Ongoing: the parent of the next three."
+    },
+    "尚未招募": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "not yet recruiting"
+    },
+    "招募中": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "recruiting"
+    },
+    "招募完成": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "recruiting complete, trial running"
+    },
+    "已完成": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "completed"
+    },
+    "主动暂停": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "paused by its sponsor"
+    },
+    "主动终止": {
+     "id": "terminated",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "stopped by its sponsor"
+    },
+    "IEC/IRB暂停": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "paused by the ethics committee"
+    },
+    "IEC/IRB终止": {
+     "id": "terminated",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "stopped by the ethics committee"
+    },
+    "责令暂停": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "ordered paused"
+    },
+    "责令终止": {
+     "id": "terminated",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "ordered stopped"
+    }
+   }
+  },
+  "anzctr": {
+   "name": "Australian New Zealand Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://www.anzctr.org.au/docs/ANZCTR%20Data%20field%20explanation.pdf",
+   "total": 23000,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation"
+     ],
+     "count": null,
+     "note": "Someone must be enrolled already."
+    },
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Before about 2015 it meant the data analysis was done too."
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Stopped early": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Open to recruitment": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    },
+    "Temporary halt or suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    },
+    "Closed: follow-up continuing": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    },
+    "Closed: follow-up complete": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    },
+    "Enrolling by invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Older list"
+    }
+   }
+  },
+  "tctr": {
+   "name": "Thai Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Overall Recruitment Status",
+   "url": "https://www.thaiclinicaltrials.org/",
+   "total": null,
+   "note": "New platform on 4 Jan 2027: read its list again.",
+   "rules": [],
+   "raw_values": {
+    "Pending (Not yet recruiting)": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Enrolling by invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Terminated (Halted Prematurely)": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Unknown": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": "Worked out by the registry."
+    }
+   }
+  },
+  "slctr": {
+   "name": "Sri Lanka Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://slctr.lk",
+   "total": null,
+   "note": "Only the words seen on 7 records.",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Complete: follow up complete": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "ina_crr": {
+   "name": "Indonesia Clinical Research Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "24. Recruitment status",
+   "url": "https://ina-crr.kemkes.go.id/en/studi",
+   "total": 2016,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Initial": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 578,
+     "note": ""
+    },
+    "Recruit": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 245,
+     "note": ""
+    },
+    "Complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": 1190,
+     "note": "WHO's meaning: recruiting is over."
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": 3,
+     "note": ""
+    }
+   }
+  },
+  "nmrr": {
+   "name": "National Medical Research Register (Malaysia)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Current Study Recruitment Status/ Study Status",
+   "url": "https://nmrr.gov.my/documents",
+   "total": null,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not Yet Recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting /Active Enrolment": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Enrolling by Invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Active, not recruiting /Closed Enrolment": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed follow up": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Study Complete": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Not yet Started": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Observational list"
+    },
+    "Ongoing Data Collection/Sampling": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": "Observational list"
+    },
+    "Completed Data Collection/Sampling": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "Observational list"
+    },
+    "Study Completed": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "Observational list"
+    }
+   }
+  },
+  "phrr": {
+   "name": "Philippine Health Research Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment Status",
+   "url": "https://registry.healthresearch.ph/",
+   "total": 974,
+   "note": "Only the words seen on 10 records. A second field, Project Status, has Ongoing, Completed, Terminated, Pending.",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "Seen on a project still \"Ongoing\": recruiting is over."
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "hsa_singapore": {
+   "name": "Singapore's Clinical Trials Register (HSA)",
+   "launch": false,
+   "scope": "country",
+   "field": "Trial Status",
+   "url": "https://www.hsa.gov.sg/other-regulations/clinical-trials/clinical-trials-register/",
+   "total": 314,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Ongoing": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting",
+      "suspended"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Not Started Yet": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed (i.e. Last Patient Last Visit completed)": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspension": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Clinical Trial Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Premature Site Closure": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "irct": {
+   "name": "Iranian Registry of Clinical Trials",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://irct.ir/search/advanced",
+   "total": 51081,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruitment complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "Worked out from dates, it seems."
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Not enough for processing": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "pactr": {
+   "name": "Pan African Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://pactr.samrc.ac.za/Search_v2.aspx",
+   "total": 7287,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 364,
+     "note": ""
+    },
+    "Closed to recruitment,follow-up continuing": {
+     "id": "active-not-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 455,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 2789,
+     "note": ""
+    },
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1991,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 1567,
+     "note": ""
+    },
+    "Stopped early/ terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 105,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 9,
+     "note": ""
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": 7,
+     "note": ""
+    }
+   }
+  },
+  "sanctr": {
+   "name": "South African National Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment status",
+   "url": "https://sanctr.samrc.ac.za/Search_v2.aspx",
+   "total": 4905,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 301,
+     "note": ""
+    },
+    "Closed to recruitment,follow-up continuing": {
+     "id": "active-not-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 192,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 1514,
+     "note": ""
+    },
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1787,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 749,
+     "note": ""
+    },
+    "Stopped early/ terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 290,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 47,
+     "note": ""
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": 25,
+     "note": ""
+    }
+   }
+  },
+  "rebec": {
+   "name": "Brazilian Registry of Clinical Trials (ReBEC)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Situação do estudo",
+   "url": "https://ensaiosclinicos.gov.br/pop_rebec.pdf",
+   "total": 9987,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Ainda não recrutando"
+    },
+    "recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 5337,
+     "note": "Recrutando"
+    },
+    "suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": "Suspenso"
+    },
+    "recruitment completed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed"
+     ],
+     "count": null,
+     "note": "Recrutamento concluído: \"Participants may, however, still be in follow-up.\""
+    },
+    "terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Término prematuro"
+    },
+    "withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Cancelado"
+    },
+    "data analysis completed": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": "Análise de dados completa"
+    },
+    "other": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": "Outros"
+    }
+   }
+  },
+  "rpcec": {
+   "name": "Cuban Public Registry of Clinical Trials",
+   "launch": false,
+   "scope": "trial",
+   "field": "recruitment status",
+   "url": "https://rpcec.sld.cu/ensayos-reclutamiento",
+   "total": 469,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 184,
+     "note": "Sin iniciar reclutamiento"
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 74,
+     "note": "En reclutamiento"
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": 3,
+     "note": "Reclutamiento detenido"
+    },
+    "Complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": 208,
+     "note": "Reclutamiento cerrado: recruiting is over."
+    }
+   }
+  },
+  "repec": {
+   "name": "Peruvian Clinical Trials Registry (REPEC)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Estado del Ensayo",
+   "url": "https://www.digemid.minsa.gob.pe/Archivos/Normatividad/2017/DS_021-2017.pdf",
+   "total": 1986,
+   "note": "Two more fields: recruitment in Peru only (Sin iniciar, En reclutamiento, Reclutamiento detenido, Reclutamiento cerrado, Otro) and authorisation (Autorizado, No Autorizado).",
+   "rules": [],
+   "raw_values": {
+    "Activo": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Finalizado": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Cancelado": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Suspendido": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Terminación anticipada": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "health_canada_portal": {
+   "name": "Health Canada's search portal",
+   "launch": false,
+   "scope": "trial",
+   "field": "Trial status",
+   "url": "https://www.canada.ca/en/health-canada/services/drugs-health-products/clinical-trials/search-portal/definitions.html",
+   "total": 9853,
+   "note": "Copied from the international registries, so OpenAlex reads those instead.",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 572,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 1468,
+     "note": ""
+    },
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 1335,
+     "note": ""
+    },
+    "On hold": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 24,
+     "note": ""
+    },
+    "Closed": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 5797,
+     "note": "Ended normally or early."
+    },
+    "Unknown": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 237,
+     "note": ""
+    },
+    "No match, ongoing": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 332,
+     "note": ""
+    },
+    "Other": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 88,
+     "note": ""
+    }
+   }
+  },
+  "lbctr": {
+   "name": "Lebanon Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment Status",
+   "url": "https://lbctr.moph.gov.lb/Files/User%20Guide.pdf",
+   "total": 180,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Not recruiting": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "active-not-recruiting",
+      "completed",
+      "suspended",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "WHO's meaning: recruiting is over."
+    },
+    "Other": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "sctr": {
+   "name": "Saudi Clinical Trials Registry",
+   "launch": false,
+   "scope": "country",
+   "field": "study status",
+   "url": "https://doi.org/10.1159/000531696",
+   "total": 477,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Under review": {
+     "id": "not-yet-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 42,
+     "note": ""
+    },
+    "Rejected": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 41,
+     "note": "A refusal, not a status."
+    },
+    "Canceled": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 13,
+     "note": "Doesn't say whether it had begun."
+    },
+    "Ongoing": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 214,
+     "note": ""
+    },
+    "On hold": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 1,
+     "note": ""
+    },
+    "Termination": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 15,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 151,
+     "note": ""
+    }
+   }
+  },
+  "mytrial_israel": {
+   "name": "MyTrial (Israel)",
+   "launch": false,
+   "scope": "country",
+   "field": "Recruitment Status",
+   "url": "https://ijhpr.biomedcentral.com/articles/10.1186/s13584-024-00643-7",
+   "total": 3896,
+   "note": "Set once at registration and never changed, so no status is stated.",
+   "rules": [],
+   "raw_values": {
+    "Recruitment not begun": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 2174,
+     "note": ""
+    },
+    "Recruit": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 998,
+     "note": ""
+    },
+    "End Study": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 398,
+     "note": ""
+    },
+    "End Recruit": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 324,
+     "note": ""
+    }
+   }
+  },
+  "omon": {
+   "name": "Overview of Medical Research in the Netherlands (OMON)",
+   "launch": false,
+   "scope": "country",
+   "field": "recruitment_status",
+   "url": "https://onderzoekmetmensen.nl/en/search",
+   "total": 36806,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Recruitment stopped": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": 16371,
+     "note": "Werving gestopt: recruiting is over."
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": 8562,
+     "note": "With \"Recruitment started\"."
+    },
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 5401,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "close",
+     "could_be": null,
+     "count": 3814,
+     "note": "Beëindigd"
+    },
+    "Will not start": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": 2008,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 184,
+     "note": ""
+    },
+    "Other": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 177,
+     "note": ""
+    },
+    "Prematurely terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 158,
+     "note": ""
+    },
+    "Recruiting will start": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 126,
+     "note": ""
+    },
+    "Ended with results": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 3,
+     "note": "Says results are out, not how the trial ended."
+    }
+   }
+  },
+  "ntr": {
+   "name": "Netherlands Trial Register (closed 2022, now in OMON)",
+   "launch": false,
+   "scope": "trial",
+   "field": "Status",
+   "url": "http://web.archive.org/web/20211027084455/https://www.trialregister.nl/",
+   "total": null,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Planned": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Open for patient inclusion": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Stopped": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Inclusion stopped, follow up": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Stopped, trial finished": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Recruitment status not public": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    },
+    "Unknown": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "reec": {
+   "name": "Spanish Clinical Studies Registry (REec)",
+   "launch": false,
+   "scope": "country",
+   "field": "Estado",
+   "url": "https://reec.aemps.es/",
+   "total": 12171,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "No iniciado": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Reclutando": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Fin Reclutamiento": {
+     "id": "active-not-recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Activo": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "EC Finalizado": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "An early end is a separate date."
+    },
+    "Interrumpido": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Prematuro": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "In the site's dictionary, not offered."
+    }
+   }
+  },
+  "hma_ema_rwd": {
+   "name": "HMA-EMA Catalogue of real-world data studies",
+   "launch": false,
+   "scope": "trial",
+   "field": "Study status",
+   "url": "https://www.ema.europa.eu/en/documents/regulatory-procedural-guideline/user-guide-hma-ema-catalogues-real-world-data-sources-studies_en.pdf",
+   "total": 3517,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Planned": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Ongoing": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting",
+      "completed"
+     ],
+     "count": null,
+     "note": ""
+    },
+    "Finalised": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "The final report exists; doesn't say how the study ended."
+    },
+    "Cancelled": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Discontinued": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "pakistan_drap": {
+   "name": "Clinical Trial Registry of Pakistan (DRAP)",
+   "launch": false,
+   "scope": "country",
+   "field": "Study status",
+   "url": "https://ctr.dra.gov.pk/ctr?advance=true",
+   "total": 106,
+   "note": "Took ClinicalTrials.gov's list, its \"Unknown status\" included.",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 5,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 28,
+     "note": ""
+    },
+    "Enrolling by invitation": {
+     "id": "enrolling-by-invitation",
+     "match": "exact",
+     "could_be": null,
+     "count": 0,
+     "note": ""
+    },
+    "Active, not recruiting": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 34,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 3,
+     "note": ""
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": 2,
+     "note": ""
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 25,
+     "note": ""
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": 2,
+     "note": ""
+    },
+    "Unknown status": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 7,
+     "note": ""
+    }
+   }
+  },
+  "nepal_npctr": {
+   "name": "Nepal Clinical Trial Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Enrollment status",
+   "url": "https://npctr.nhrc.gov.np/",
+   "total": 15,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Pending": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Withdrawn": {
+     "id": "withdrawn",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Complete": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "About enrollment."
+    },
+    "Complete: follow-up continuing": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Complete: follow-up complete": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Other (Specify)": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "nigeria_nctr": {
+   "name": "Nigeria Clinical Trials Registry",
+   "launch": false,
+   "scope": "trial",
+   "field": "Recruitment Status",
+   "url": "https://web.archive.org/web/20161122180608/http://nctr.nhrec.net/1Trial_Reg.php",
+   "total": null,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Not yet recruiting": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Open to recruitment: actively recruiting participants": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Closed to recruitment: follow up continuing": {
+     "id": "active-not-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Closed to recruitment: follow up complete": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Completed: recruitment & data analysis complete": {
+     "id": "completed",
+     "match": "narrow",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Temporary halt or suspension": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  },
+  "colombia_invima": {
+   "name": "Colombia's clinical study finder (INVIMA)",
+   "launch": false,
+   "scope": "country",
+   "field": "Estado del estudio",
+   "url": "https://www.invima.gov.co/estudios",
+   "total": 1190,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Activo": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 452,
+     "note": ""
+    },
+    "Cerrado": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 463,
+     "note": "Closed, without saying how."
+    },
+    "No Activo": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "active-not-recruiting",
+      "completed",
+      "suspended",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 29,
+     "note": ""
+    },
+    "Cerrado en Colombia": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 1,
+     "note": ""
+    },
+    "Activo no iniciado en Colombia": {
+     "id": "not-yet-recruiting",
+     "match": "exact",
+     "could_be": null,
+     "count": 0,
+     "note": ""
+    },
+    "Completado": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": 0,
+     "note": ""
+    },
+    "Terminado": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated"
+     ],
+     "count": 0,
+     "note": ""
+    },
+    "Suspendido": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": 0,
+     "note": ""
+    },
+    "En Trámite": {
+     "id": "not-yet-recruiting",
+     "match": "narrow",
+     "could_be": null,
+     "count": 0,
+     "note": ""
+    }
+   }
+  },
+  "kenya_ppb": {
+   "name": "Kenya's Clinical Trials Registry",
+   "launch": false,
+   "scope": "country",
+   "field": "Application Status",
+   "url": "https://ctr.pharmacyboardkenya.org/applications",
+   "total": 588,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Approved": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": 588,
+     "note": "A regulator's decision; says nothing of recruiting."
+    },
+    "Rejected": {
+     "id": null,
+     "match": "none",
+     "could_be": [],
+     "count": 4,
+     "note": "A refusal, not a status."
+    },
+    "Stopped": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "completed",
+      "terminated",
+      "withdrawn"
+     ],
+     "count": 75,
+     "note": ""
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "narrow",
+     "could_be": null,
+     "count": 11,
+     "note": ""
+    }
+   }
+  },
+  "egypt_eda": {
+   "name": "Egypt's Clinical Trials Registry (EDA)",
+   "launch": false,
+   "scope": "country",
+   "field": "Status/Date",
+   "url": "https://edaegypt.gov.eg/media/5guh3f3k/ct-activity-reports_2023-2025-2.pdf",
+   "total": 84,
+   "note": "",
+   "rules": [],
+   "raw_values": {
+    "Approved": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "not-yet-recruiting",
+      "recruiting",
+      "enrolling-by-invitation",
+      "active-not-recruiting"
+     ],
+     "count": null,
+     "note": "No status update yet."
+    },
+    "Recruiting": {
+     "id": "recruiting",
+     "match": "close",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Recruitment completion": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "active-not-recruiting",
+      "completed",
+      "terminated"
+     ],
+     "count": null,
+     "note": "Enrollment closed."
+    },
+    "Completed": {
+     "id": "completed",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": "Full study completion"
+    },
+    "Withdrawn": {
+     "id": null,
+     "match": "broad",
+     "could_be": [
+      "terminated",
+      "withdrawn"
+     ],
+     "count": null,
+     "note": "By sponsor or regulator."
+    },
+    "Suspended": {
+     "id": "suspended",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    },
+    "Terminated": {
+     "id": "terminated",
+     "match": "exact",
+     "could_be": null,
+     "count": null,
+     "note": ""
+    }
+   }
+  }
+ }
+}

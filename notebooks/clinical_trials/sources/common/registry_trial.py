@@ -21,7 +21,7 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
   randomized      True | False | None
   phases          [0-4]
   masking         0-4, only when the registry names the masked roles or a count; is_masked: True | False | None
-  status          a trial-status slug, raw_status: the registry's words
+  status          the trial-status slug word_id gives for the registry's words; raw_status: those words
   registration_date, first_posted_date, last_updated_date, results_posted_date
   start, primary_completion, completion               [date, is_estimated (True | False | None)]
   enrollment, enrollment_is_estimated
@@ -35,7 +35,7 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
   sites           [{name, city, state, zip, country, country_code}]
   countries       [ISO codes] recruiting countries beyond the sites'
   conditions      [short names, never prose]
-  interventions   [{name, type, other_names}]         type: an /intervention-types slug, only where the registry binds it
+  interventions   [{name, type, other_names}]         type: the slug word_id gives, only where the registry binds it
   references      [{pmid, doi, type, citation}]
   eligibility     {sex, raw_min, raw_max, min_years, max_years, parsed, groups, healthy}   see `eligibility()`
   has_results     True | False
@@ -46,8 +46,7 @@ import re
 
 import render_ctgov as rc
 
-STALE_DAYS = 730
-OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
+word_id = rc.word_id   # what a parser asks for the value of its registry's word
 PROSE_CHARS = 150    # a name longer than this is the registrant's prose (as parse_isrctn): left out
 TITLE_CHARS = 2000   # a longer "title" is a pasted protocol: refused, so a parser bug fails loud
 FACT_KEYS = {"registry", "number", "landing_page_url", "title", "source_id", "source_name", "license", "doi",
@@ -128,7 +127,7 @@ def check(f):
     for k in ("title", "scientific_title"):
         if len(f.get(k) or "") > TITLE_CHARS:
             raise ValueError(f"{k} of {len(f[k])} characters")
-    if f.get("status") and f["status"] not in rc.STATUS_NAME:
+    if f.get("status") and f["status"] not in rc.NAMES["trial-statuses"]:
         raise ValueError(f"unknown status {f['status']!r}")
     if f.get("study_type") not in (None, "interventional", "observational"):
         raise ValueError(f"unknown study_type {f['study_type']!r}")
@@ -193,11 +192,9 @@ def render(facts, m=None, today=None):
     reg_date, posted, updated, results = (date_parts(f.get(k))[0] for k in (
         "registration_date", "first_posted_date", "last_updated_date", "results_posted_date"))
     slug = f.get("status")
-    last_known = st_obj = rc.vocab("trial-statuses", slug, rc.STATUS_NAME[slug]) if slug else None
-    end = when["completion"][0]
-    if (slug in OPEN_STATUSES and end and end < today.isoformat() and updated
-            and updated < (today - dt.timedelta(days=STALE_DAYS)).isoformat()):
-        st_obj = None   # contract v2.2: an open status past its end date and unconfirmed for two years is unknown
+    last_known = st_obj = rc.value("trial-statuses", slug)
+    if rc.is_stale(slug, when["completion"][0], updated, today):
+        st_obj = None
     enrollment = f.get("enrollment")
     enr_est = f.get("enrollment_is_estimated") if enrollment is not None else None
 
@@ -245,7 +242,7 @@ def render(facts, m=None, today=None):
             continue
         seen.add((t, name))
         interventions.append({"display_name": name,
-                              "type": rc.vocab("intervention-types", t, t.replace("-", " ").capitalize()) if t else None,
+                              "type": rc.value("intervention-types", t),
                               "other_names": [x for x in map(_short, i.get("other_names") or []) if x]})
     conditions = list(dict.fromkeys(c for c in map(_short, f.get("conditions") or []) if c))
 

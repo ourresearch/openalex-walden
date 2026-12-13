@@ -16,7 +16,7 @@ France. What it gives and the rules applied:
   word of its own; it is loose all the same (checked on 12 Dec 2026, two in five of the trials that ClinicalTrials.gov
   calls terminated are plain "Terminée" here). An archived study takes the status its history says it ended with. No
   status for: ongoing without recruitment dates, to start yet with recruitment dates past or open, archived with no
-  end in the history, extended, expired, abandoned. `raw_status` keeps every word.
+  end in the history, extended, expired, abandoned. `raw_status` keeps every word, and the contract's mapping reads it.
 - Dates: `start` is the start of recruitment in France. ECLAIRE prints no registration or completion date: the dates in
   its history are when the file changed state, and are not used.
 - Sponsor: CTIS trials only. For the others ECLAIRE calls "lead sponsor" the organisation of the person who filed
@@ -44,10 +44,7 @@ RECORD_URL = "https://eclaire-api.sante.gouv.fr/R4/ResearchStudy/"
 STATE = {"A_DEMARRER": "À démarrer", "PROROGEE": "Prorogée", "EN_COURS": "En cours", "SUSPENDUE": "Suspendue",
          "TERMINEE": "Terminée", "TERMINEE_ANTICIPEE": "Terminée (Fin anticipée)", "ARCHIVEE": "Archivée",
          "EXPIREE": "Expirée", "ABANDONNEE": "Abandonnée"}   # the words ECLAIRE's history uses
-STATUS = {"A_DEMARRER": "not-yet-recruiting", "SUSPENDUE": "suspended", "TERMINEE": "completed",
-          "TERMINEE_ANTICIPEE": "terminated"}
-ONGOING = {"Recrutement ouvert": "recruiting", "Recrutement fermé": "active-not-recruiting"}
-ENDED = {"Terminée": "completed", "Terminée (Fin anticipée)": "terminated"}
+ENDED = {"Terminée", "Terminée (Fin anticipée)"}
 STUDY_TYPE = {"cat1-jarde": "interventional", "cat2-jarde": "interventional", "cat3-jarde": "observational",
               "cat3-questionnaire-jarde": "observational"}
 CTIS = "REG536"
@@ -83,21 +80,17 @@ def _status(source, seen):
     if not state:
         return None, None
     words = [STATE.get(state, state)]
-    slug = STATUS.get(state)
-    if state == "EN_COURS":
-        slug = ONGOING.get(recruiting)
-    elif state == "A_DEMARRER" and recruiting in ONGOING:
-        slug = None
-    elif state == "ARCHIVEE":
+    if state == "ARCHIVEE":
         past = [w for w in re.findall(r"\d{4}-\d{2}-\d{2}:([^,]+)", source.get("historique") or "") if w.strip() in ENDED]
         if past:
             words.insert(0, past[-1].strip())
-            slug = ENDED[words[0]]
     if recruiting:
         words.append(recruiting)
+    words = ", ".join(words)
+    slug = rt.word_id("trial-statuses", "eclaire", words)
     if slug is None:
-        seen.append(("status", ", ".join(words)))
-    return slug, ", ".join(words)
+        seen.append(("status", words))
+    return slug, words
 
 
 def _eligibility(group, seen):

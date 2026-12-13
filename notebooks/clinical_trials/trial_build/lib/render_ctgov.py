@@ -1,5 +1,5 @@
 #!/Users/jasonpriem/.venvs/desk/bin/python3
-"""Render a ClinicalTrials.gov API v2 record in the proposed trial schema (oxjob #3244, design only).
+"""Render a ClinicalTrials.gov API v2 record in the clinical-trials schema (oxjob #3244; contract v3 from #3257).
 
 Usage: render_ctgov.py RAW.json [MATCHES.json] > OUT.json
 
@@ -9,7 +9,8 @@ MATCHES.json (optional) holds what matching would add, keyed by field:
    "investigators": {"<raw name>": {author object, "institutions": [...]}},
    "results_works": [...], "protocol_works": [...],
    "referenced_works": [...], "cited_by_count": N, "extra_registrations": [...], "ids": {...}}
-Nothing here touches production; it only shows the shape on a real record.
+The contract's word lists are data, read from its own files (below): a changed list or mapping is a new copy of those
+files, never an edit here. Other registries' parsers use this module's helpers, so a trial reads the same whoever leads it.
 """
 import json
 import os
@@ -22,16 +23,72 @@ import unicodedata
 PHASE = {"EARLY_PHASE1": 0, "PHASE1": 1, "PHASE2": 2, "PHASE3": 3, "PHASE4": 4}
 # Masking as a number: how many of participant, care provider, investigator and outcomes assessor are masked.
 MASKING = {"NONE": 0, "SINGLE": 1, "DOUBLE": 2, "TRIPLE": 3, "QUADRUPLE": 4}
-STATUS = {"NOT_YET_RECRUITING": "not-yet-recruiting", "RECRUITING": "recruiting",
-          "ENROLLING_BY_INVITATION": "enrolling-by-invitation", "ACTIVE_NOT_RECRUITING": "active-not-recruiting",
-          "SUSPENDED": "suspended", "TERMINATED": "terminated", "COMPLETED": "completed", "WITHDRAWN": "withdrawn"}
-ITYPE = {"DRUG": "drug", "DEVICE": "device", "BIOLOGICAL": "biological", "PROCEDURE": "procedure",
-         "RADIATION": "radiation", "BEHAVIORAL": "behavioral", "GENETIC": "genetic",
-         "DIETARY_SUPPLEMENT": "dietary-supplement", "COMBINATION_PRODUCT": "combination-product",
-         "DIAGNOSTIC_TEST": "diagnostic-test", "OTHER": "other"}
-STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
-               "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
-               "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
+
+
+def _contract_file(name):
+    """A data file of the contract: beside this module (Spark workers get one flat folder), in ../contract (walden and
+    #3244's work folder), or in mappings/ beside this module (#3244's draft folder)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for folder in ("", "mappings", "../contract", "../contract/mappings", "../work"):
+        path = os.path.join(here, folder, name)
+        if os.path.exists(path):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)
+    raise FileNotFoundError(name)
+
+
+# Each registry's own words -> our value's id, or None for a word we know and leave without a value (contract v3,
+# mappings/): {vocabulary: {registry as in `ids`: {word: id}}}. The display names are vocabularies.json's.
+def _words(vocabulary, key):
+    regs = _contract_file(vocabulary + ".json")["registries"]
+    return {{"clinicaltrials_gov": "nct"}.get(reg, reg): {w: row[key] for w, row in r["raw_values"].items()}
+            for reg, r in regs.items()}
+
+
+WORDS = {"trial-statuses": _words("trial-statuses", "id"), "intervention-types": _words("intervention-types", "type")}
+NAMES = {v: {r["id"].rsplit("/", 1)[1]: r["display_name"] for r in rows} for v, rows in _contract_file("vocabularies.json").items() if v in WORDS}
+NEW_WORDS = []   # (vocabulary, registry, word) met since take_new_words(): words no mapping row names
+
+
+def word_id(vocabulary, registry, word):
+    """Our value's id for a registry's word, matched with the spaces around it trimmed and its case kept. A word the
+    mapping doesn't have gives None and is noted: the build serves null, keeps the registry's words and raises one
+    alert (trial_build/CheckRegistryWords), and the load never stops on it."""
+    if word is None:
+        return None
+    table, word = WORDS[vocabulary].get(registry, {}), word.strip()
+    if word and word not in table:
+        NEW_WORDS.append((vocabulary, registry, word))
+    return table.get(word)
+
+
+def take_new_words():
+    out, NEW_WORDS[:] = list(NEW_WORDS), []
+    return out
+
+
+def value(vocabulary, slug):
+    """A vocabulary value as records carry it, or None."""
+    return vocab(vocabulary, slug, NAMES[vocabulary][slug]) if slug else None
+
+
+OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
+
+
+def two_years_before(today):
+    """The same day two calendar years earlier, as 'YYYY-MM-DD' (29 February: the 28th)."""
+    leap = today.month == 2 and today.day == 29
+    return today.replace(year=today.year - 2, day=28 if leap else today.day).isoformat()
+
+
+def is_stale(slug, completion_date, last_updated_date, today):
+    """ClinicalTrials.gov's own rule for "Unknown", applied to every other registry (SCHEMA § 11, contract v2.2): an
+    open status on a trial past its end date that nobody has updated for two years says nothing. ClinicalTrials.gov
+    applies it itself, so its records never come here."""
+    return bool(slug in OPEN_STATUSES and completion_date and completion_date < today.isoformat()
+                and last_updated_date and last_updated_date < two_years_before(today))
+
+
 CLASS_TYPE = {"INDUSTRY": "company", "NIH": "government", "FED": "government", "OTHER_GOV": "government"}
 ROLE = {"PRINCIPAL_INVESTIGATOR": "principal-investigator", "STUDY_CHAIR": "study-chair",
         "STUDY_DIRECTOR": "study-director", "SUB_INVESTIGATOR": "sub-investigator"}
@@ -261,15 +318,20 @@ def same_person(p, q):
 def add_investigator(people, new, same):
     """One person is one entry (contract v2.3, v2.4): when `new` is someone already listed (`same` says so for the
     printed names, or both matched one author), the first entry stands and gains the other's roles, affiliations and
-    institutions; otherwise `new` is added."""
-    aid = new["author"].get("id")
-    old = next((i for i in people if (aid and i["author"].get("id") == aid)
-                or same(new["raw_author_name"], i["raw_author_name"])), None)
+    institutions; otherwise `new` is added. Two printed ORCIDs decide alone: equal is one person, different is two."""
+    aid, orcid = new["author"].get("id"), new.get("raw_orcid")
+
+    def one_person(i):
+        if orcid and i.get("raw_orcid"):
+            return orcid == i["raw_orcid"]
+        return (aid and i["author"].get("id") == aid) or same(new["raw_author_name"], i["raw_author_name"])
+    old = next((i for i in people if one_person(i)), None)
     if old is None:
         people.append(new)
         return
     if aid and not old["author"].get("id"):
         old["author"] = new["author"]
+    old["raw_orcid"] = old.get("raw_orcid") or orcid
     old["contributor_roles"] = old["contributor_roles"] + [r for r in new["contributor_roles"]
                                                            if r not in old["contributor_roles"]]
     had = {a.casefold().strip(" .,") for a in old["raw_affiliation_strings"]}
@@ -485,10 +547,10 @@ def render(d, m):
     phases = sorted({PHASE[x] for x in design.get("phases", []) if x in PHASE})
 
     raw_status = status.get("overallStatus")
-    stslug = STATUS.get(raw_status)  # UNKNOWN and WITHHELD map to null, never a literal "unknown"
-    st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
-    lk = STATUS.get(status.get("lastKnownStatus")) if raw_status == "UNKNOWN" else stslug
-    last_known = vocab("trial-statuses", lk, STATUS_NAME[lk]) if lk else None
+    stslug = word_id("trial-statuses", "nct", raw_status)  # UNKNOWN and WITHHELD map to null, never a literal "unknown"
+    st_obj = value("trial-statuses", stslug)
+    lk = word_id("trial-statuses", "nct", status.get("lastKnownStatus")) if raw_status == "UNKNOWN" else stslug
+    last_known = value("trial-statuses", lk)
 
     reg_date = status.get("studyFirstSubmitDate")
     sd_, sp_, se_ = date3(status.get("startDateStruct"))
@@ -557,9 +619,8 @@ def render(d, m):
         if key in seen:
             continue
         seen.add(key)
-        t = ITYPE.get(i.get("type"))
         interventions.append({"display_name": i.get("name"),
-                              "type": vocab("intervention-types", t, t.replace("-", " ").capitalize()) if t else None,
+                              "type": value("intervention-types", word_id("intervention-types", "nct", i.get("type"))),
                               "other_names": i.get("otherNames", [])})
     arms = [{"label": a.get("label"),
              "intervention_names": [re.sub(r"^[A-Za-z ]+: ", "", n) for n in a.get("interventionNames", [])]}

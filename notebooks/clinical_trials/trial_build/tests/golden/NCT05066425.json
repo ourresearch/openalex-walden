@@ -151,7 +151,7 @@
       "display_name": "Soluble Corn Fiber",
       "type": {
         "id": "https://openalex.org/intervention-types/dietary-supplement",
-        "display_name": "Dietary supplement"
+        "display_name": "Dietary Supplement"
       },
       "other_names": []
     },
@@ -159,7 +159,7 @@
       "display_name": "Maltodextrin",
       "type": {
         "id": "https://openalex.org/intervention-types/dietary-supplement",
-        "display_name": "Dietary supplement"
+        "display_name": "Dietary Supplement"
       },
       "other_names": []
     }
@@ -292,8 +292,6 @@
   "funders": [],
   "results_works_count": 0,
   "results_works": [],
-  "protocol_works_count": 0,
-  "protocol_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
