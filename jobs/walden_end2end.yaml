@@ -913,6 +913,12 @@ resources:
             # jobs-4xl-authorships (206883a966070d92) is retired. Revert: 206883a966070d92, while that warehouse still exists.
             warehouse_id: 4d37bf76372a2901  # jobs-4xl: on jobs-3xl its main statement spilled and ran 290 s vs 224 s (oxjob #2833)
         - task_key: Works_Enriched
+          # one automatic retry (oxjob #1642): its MERGEs into openalex_works_build can collide with the warehouse's own
+          # background compaction of that table (DELTA_CONCURRENT_DELETE_DELETE, night 2026-12-13). A rerun is safe: the
+          # notebook starts by cloning the build from openalex_works_base again, and nothing is published before Guardrails
+          max_retries: 1
+          min_retry_interval_millis: 30000
+          retry_on_timeout: false
           timeout_seconds: 5700
           depends_on:
             - task_key: Authorships
