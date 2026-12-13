@@ -501,6 +501,7 @@ def builder_notebook_sql(series_table=SERIES_TABLE, excluded_table=EXCLUDED_TABL
 # copies of it; a test checks each). STRIP_SWITCH_ON is the switch: flip it, regenerate the cell (see
 # enriched_strip_cell_sql), push before the night's cut-off with the night's pre-clear (D7 step 6).
 TITLE_PREFIX_COLUMN = "title_abstract_number"
+STATEMENT_COLUMN = "title_author_statement"  # oxjob #3359: the author statement the served title drops (author_statement.py)
 BUILD_TABLE = "openalex.works.openalex_works_build"
 PUBLISHED_TABLE = "openalex.works.openalex_works"
 CURATED_FIELDS_TABLE = "openalex.works.work_curated_fields"  # a curated title (users-api, oxjob #1162) is never stripped
@@ -516,16 +517,24 @@ PUBLISH_FILES = (  # from the walden repo root; each holds display_title_sql() v
 )
 
 
-def display_title(title, prefix):
-    """The title a work is served with: without its abstract number when one is stored (display_title_sql's twin)."""
-    return title[len(prefix):] if prefix and title and title.startswith(prefix) else title
+def display_title(title, prefix, statement=None):
+    """The title a work is served with: without its abstract number, or without the library catalogue's author statement at
+    its end (oxjob #3359, author_statement.py), whichever is stored (display_title_sql's twin). Never both: a title that
+    drops a number keeps its statement, so nothing can come out empty."""
+    if title and prefix and title.startswith(prefix):
+        return title[len(prefix):]
+    if title and statement and title.endswith(statement):
+        return title[:len(title) - len(statement)]
+    return title
 
 
-def display_title_sql(title_col="title", prefix_col=TITLE_PREFIX_COLUMN):
-    """SQL: the served title. Drops the stored prefix only when the title still starts with it (a title that changed
-    since the prefix was stored is served whole)."""
+def display_title_sql(title_col="title", prefix_col=TITLE_PREFIX_COLUMN, statement_col=STATEMENT_COLUMN):
+    """SQL: the served title. Drops the stored prefix only when the title still starts with it, and the stored author
+    statement only when the title still ends with it (a title that changed since they were stored is served whole)."""
     return (f"CASE WHEN {prefix_col} IS NOT NULL AND substr({title_col}, 1, length({prefix_col})) = {prefix_col} "
-            f"THEN substr({title_col}, length({prefix_col}) + 1) ELSE {title_col} END")
+            f"THEN substr({title_col}, length({prefix_col}) + 1) "
+            f"WHEN {statement_col} IS NOT NULL AND endswith({title_col}, {statement_col}) "
+            f"THEN substr({title_col}, 1, length({title_col}) - length({statement_col})) ELSE {title_col} END")
 
 
 def work_prefixes_sql(works_table=BUILD_TABLE, series_table=SERIES_TABLE, excluded_table=EXCLUDED_TABLE,

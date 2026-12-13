@@ -22,6 +22,8 @@ never reaches S3 or bronze (clinical-trials schema § 7):
 - any email address left in the remaining text or attributes;
 - any element ISRCTN adds later that isn't in KNOWN (fail closed: a new field stays out until someone reads it and
   adds it; `DROPPED_UNKNOWN` counts them for the run's manifest).
+harvest(before_clean=...) lets FetchIsrctn read Public contacts' email addresses first, for an internal table used
+only for author matching (notebooks/clinical_trials/ingest/lib/contact_emails.py); they never reach a row.
 """
 import collections
 import datetime as dt
@@ -182,15 +184,20 @@ def clean(full):
             el.tail = _scrub(el.tail)
         for k, v in el.attrib.items():
             if v.lower().startswith("mailto:"):
-                el.set(k, "[email removed]")
+                el.set(k, "")
             elif "@" in v or "%40" in v:
                 el.set(k, _scrub(urllib.parse.unquote(v)) if EMAIL.search(urllib.parse.unquote(v)) else v)
     return full
 
 
 def _scrub(s):
-    """Email addresses replaced; a file name that only looks like one (report@x.pdf) stays."""
-    return EMAIL.sub(lambda m: m.group(0) if m.group(0).rsplit(".", 1)[-1].lower() in FILE_EXT else "[email removed]", s)
+    """Email addresses cut out (with an emptied "[ ]", "(email: )" or a trailing "Contact:"), as the contract's
+    renderer does to served text (v2.1); a file name that only looks like one (report@x.pdf) stays."""
+    t = EMAIL.sub(lambda m: m.group(0) if m.group(0).rsplit(".", 1)[-1].lower() in FILE_EXT else "", s)
+    if t == s:
+        return s
+    t = re.sub(r"\[\s*\]|\(\s*(?:(?:e-?mail|contact)\s*:?\s*)?\)|\b(?:e-?mail|contact)\s*:?\s*$", "", t, flags=re.I)
+    return re.sub(r"[ \t]{2,}", " ", t).strip(" ,;:-")
 
 
 def _drop_unknown(el, path):
@@ -237,7 +244,7 @@ def parse_ts(s):
     return dt.datetime.strptime(s, "%Y-%m-%dT%H:%M:%S")
 
 
-def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
+def harvest(run_id, since=None, now=None, limit=LIMIT, log=print, before_clean=None):
     """Yield bronze rows: every record (since=None) or those last edited on or after `since` (a date).
 
     Full runs window `dateApplied`; incremental runs window `lastEdited` and split each by the 2019 apply date so
@@ -263,6 +270,8 @@ def harvest(run_id, since=None, now=None, limit=LIMIT, log=print):
                 raise RuntimeError(f"window {q!r}: {len(trials)} records returned of {total}")
             fetched_at = dt.datetime.now(dt.timezone.utc).replace(tzinfo=None)
             for tr in trials:
+                if before_clean:   # sees the record whole, before row() cleans it in place
+                    before_clean(tr)
                 r = row(tr, rights, fetched_at, run_id)
                 if r["registration_number"] in seen:
                     continue

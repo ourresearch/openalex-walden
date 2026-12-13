@@ -5,25 +5,30 @@ same text. One row per link in `trial_work_links`, keyed (registry, registration
 OpenAlex `R` ids are joined only where a served field needs them (the works field and the trial counts), so a re-mint
 of trial ids rebuilds nothing upstream.
 
-The link types (SCHEMA § 5.1; one work can hold several links to one trial):
-- `registration` (held by the work): the work is a copy of the trial's registry record; read from the work's DOI.
-  Never also a `citation` (boundary case 7).
+The link types (SCHEMA § 5.1, contract v2; one work can hold several links to one trial):
 - `citation` held by the work: the work names the trial's number (#3258's mentions; ClinicalTrials.gov `DERIVED`
-  references, which it copies from PubMed's registry field), whatever else the work is.
+  references, which it copies from PubMed's registry field), whatever else the work is; or its reference list cites
+  a registry copy of the trial (below).
 - `citation` held by the trial: the registry lists the work as a `BACKGROUND` reference (`referenced_works`).
   `RESULT` or `DERIVED` references that turn out to be neither results nor protocol give no trial-held link (case 6).
 - `results` and `protocol` (held by the work): typed per pair by the rules below where they decide, else by the
   model verdicts (Jev, `TypeTrialWorkLinks`), which sit append-only in the verdicts table.
 
+Registry copies (SCHEMA § 1, contract v2): works whose DOI is a registry record's copy (~65K: ISRCTN's own DOIs and
+Case Medical Research's ClinicalTrials.gov copies) are trials, not works, and leave works (#3317 runs the removal).
+There is no `registration` link type. A copy holds no link of any kind, and a work whose references cite a copy
+(its DOI, or a reference that resolved to the copy and prints the copy's number) gets a work-held `citation` to the
+copy's trial, kept after the copy leaves works, so no citation is lost.
+
 A name match published before the trial's registration year is dropped (SCHEMA § 5.3). Each type ships only above
-its measured bar (results and protocol 95%, registration and citation 98%; #3259 EXPLORE.md); a type under its bar
+its measured bar (results and protocol 95%, citation 98%; #3259 EXPLORE.md); a type under its bar
 is off in `config.json` and its rows are kept with served = false. How a link was found (`ways`, `decided_by`) is
 kept for measurement and never served (the 10 Nov ruling).
 """
 
 import datetime as dt
 
-LINK_TYPES = ("results", "protocol", "registration", "citation")
+LINK_TYPES = ("results", "protocol", "citation")
 QUESTION_VERSION = "jev-q1"  # the model question whose verdicts count; a new question re-queues every model pair
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
@@ -40,9 +45,14 @@ REF_KINDS = {
 
 # #3258's full-text mentions: a citation, but no evidence of how the work relates to the trial (rule R7).
 FULLTEXT_WAY = "mention_fulltext"
+# The work's reference list cites a registry copy of the trial: like a full-text mention, a citation that types nothing.
+COPY_CITE_WAY = "cites_registry_copy"
 
-# The work's DOI is the registry record's copy (SCHEMA § 1: ~65K works).
-REGISTRATION_DOI_PREFIXES = {"nct": "10.31525/ct1-nct", "isrctn": "10.1186/isrctn"}
+# DOI prefixes of registry copies (SCHEMA § 1: ~65K works), by registry. The one list of copies for links and for
+# #3317's removal: a new copy family is added here.
+COPY_DOI_PREFIXES = {"nct": "10.31525/ct1-nct", "isrctn": "10.1186/isrctn"}
+_COPY_DOI_RE = "^(" + "|".join(p.replace(".", "[.]") for p in COPY_DOI_PREFIXES.values()) + ")"
+_NUMBER_RE = "(isrctn[0-9]+|nct[0-9]+)"
 
 # MEDLINE publication types that mark a work as something other than a report of a study's own data.
 NOT_PRIMARY_PUB_TYPES = (
@@ -73,12 +83,13 @@ PROTOCOL_TITLE = (r"(?i)(study protocol|trial protocol|protocol (for|of) (a|an|t
 # registry BACKGROUND lists don't count, since fifty trials citing one landmark paper don't make it name fifty).
 # (rule_id, rule_type, condition); rule_type `model` sends the pair to the verdicts. `named` means a valid name outside
 # the full text: a name match published before the trial's registration year is not one (SCHEMA § 5.3), even on a
-# registry-listed pair; `named_fulltext` is a valid name found only in the full text (a citation, never typed further).
+# registry-listed pair; `named_fulltext` is a valid name found only in the full text, or only through a reference to
+# a registry copy (a citation, never typed further). Registry copies themselves never reach the rules (pairs_sql).
 RULES = (
-    ("R0_registration_doi", "registration", "registration_copy"),
     ("G1_named_before_registration", "dropped", "named_any AND NOT named AND NOT named_fulltext AND NOT listed_any"),
     # a number printed only in the full text is mostly another trial the paper discusses (held-out, 11 Dec 2026: 82%
-    # results on trial-typed papers naming one number that way, against a 95% bar), so it types nothing
+    # results on trial-typed papers naming one number that way, against a 95% bar), so it types nothing; so does a
+    # pair found only through the work's reference to a registry copy (contract v2)
     ("R7_named_in_fulltext_only", "citation_only", "named_fulltext AND NOT listed_any"),
     ("R3_not_primary_type", "citation_only",
      "hard_not_primary OR ((type_not_primary OR pt_not_primary) AND NOT pt_trial_report)"),
@@ -128,14 +139,62 @@ SELECT registry, registration_number, work_id, concat('mention_', found) AS way
 FROM (SELECT registry, registration_number, work_id, explode(found_in) AS found FROM {mentions})"""
 
 
-def registration_pairs_sql(works):
-    """Works whose DOI is a registry record's copy."""
-    cases = " ".join(f"WHEN lower(doi) LIKE 'https://doi.org/{p}%' THEN '{r}'" for r, p in REGISTRATION_DOI_PREFIXES.items())
-    likes = " OR ".join(f"lower(doi) LIKE 'https://doi.org/{p}%'" for p in REGISTRATION_DOI_PREFIXES.values())
+def _copy_registry(doi_col):
+    return "CASE " + " ".join(f"WHEN {doi_col} LIKE '{p}%' THEN '{r}'" for r, p in COPY_DOI_PREFIXES.items()) + " END"
+
+
+def copy_works_sql(works):
+    """Works that are registry copies (SCHEMA § 1), by DOI: work_id, registry, registration_number, doi (bare, lower
+    case). A copy whose DOI carries no number is still a copy (it holds no link) with registration_number ''. A work
+    that holds the copy and other records too (a paper merged with it: more than one location, ~180 works) is not a
+    copy: only its copy record leaves works (#3317), and it keeps its links."""
+    d = "lower(regexp_replace(doi, '^https?://(dx[.])?doi[.]org/', ''))"
     return f"""
-SELECT CASE {cases} END AS registry, upper(regexp_extract(lower(doi), '(isrctn[0-9]+|nct[0-9]+)', 1)) AS registration_number,
-  id AS work_id, 'registration_doi' AS way
-FROM {works} WHERE {likes}"""
+SELECT id AS work_id, {_copy_registry('d')} AS registry, upper(regexp_extract(d, '{_NUMBER_RE}', 1)) AS registration_number, d AS doi
+FROM (SELECT id, {d} AS d, coalesce(size(locations), 0) AS n_loc FROM {works} WHERE doi IS NOT NULL)
+WHERE d RLIKE '{_COPY_DOI_RE}' AND n_loc <= 1"""
+
+
+def copy_citations_sql(work_refs, copies, works, previous=None, gone=None):
+    """Works whose references cite a registry copy -> the copy's (registry, number): work_id (citing), registry,
+    registration_number, copy_work_id, how. `work_refs`: openalex.works.work_references (citing_work_id, cited_work_id,
+    doi, parsed_doi, raw, title). A reference counts only when it prints the copy's number itself: in its text, or, for
+    a reference that is a bare DOI (no text), in that DOI. A DOI beside reference text that names another work is often
+    a matcher's guess, not the author's (an ISRCTN DOI on a guideline reference), and a match by title alone can be a
+    paper that shares the trial's title; neither counts. Two ways: the reference's DOI is a copy DOI ('doi', resolved
+    or not), or the reference resolved to a copy work ('resolved'). `gone`: copies whose whole work has left works
+    (#3317's registry_copy_tombstones, its active 'retire_work' rows: work_id, registry, registration_number), whose
+    references still carry the old work id until the reference matcher re-matches them. `previous`: last run's table:
+    its 'resolved' rows for copies that are no longer works at all (deleted or merged away; their references since
+    re-matched) are kept, so a citation outlives the copy. A copy that stays a work (a mixed work whose copy record
+    left) is recomputed live, so its citations never stay pinned to a trial."""
+    rd = "lower(regexp_replace(coalesce(r.doi, r.parsed_doi), '^https?://(dx[.])?doi[.]org/', ''))"
+    prints = ("(upper(concat_ws(' ', r.raw, r.title)) LIKE concat('%', {n}, '%') OR "
+              "(r.raw IS NULL AND upper(coalesce(r.doi, r.parsed_doi, '')) LIKE concat('%', {n}, '%')))")
+    keep = f"""
+  UNION
+  SELECT p.work_id, p.registry, p.registration_number, p.copy_work_id, p.how FROM {previous} p
+  LEFT ANTI JOIN (SELECT id FROM {works}) w ON w.id = p.copy_work_id
+  WHERE p.how = 'resolved'""" if previous else ""
+    known = copies if not gone else f"""(SELECT work_id, registry, registration_number FROM {copies}
+    UNION SELECT work_id, registry, registration_number FROM {gone})"""
+    return f"""
+SELECT * FROM (
+  SELECT r.citing_work_id AS work_id, r.registry, r.registration_number, r.cited_work_id AS copy_work_id, 'doi' AS how
+  FROM (SELECT r.*, {_copy_registry('d')} AS registry, upper(regexp_extract(d, '{_NUMBER_RE}', 1)) AS registration_number
+        FROM (SELECT r.*, {rd} AS d FROM {work_refs} r) r WHERE d RLIKE '{_COPY_DOI_RE}') r
+  WHERE r.registration_number <> '' AND {prints.format(n='r.registration_number')}
+  UNION
+  SELECT r.citing_work_id, c.registry, c.registration_number, c.work_id, 'resolved'
+  FROM {work_refs} r JOIN {known} c ON c.work_id = r.cited_work_id
+  WHERE c.registration_number <> '' AND {prints.format(n='c.registration_number')}{keep})
+WHERE work_id IS NOT NULL AND registration_number <> '' AND work_id <> coalesce(copy_work_id, -1)"""
+
+
+def copy_citation_pairs_sql(copy_citations):
+    """Candidate pairs from works whose references cite a registry copy."""
+    return f"""
+SELECT DISTINCT registry, registration_number, work_id, '{COPY_CITE_WAY}' AS way FROM {copy_citations}"""
 
 
 def survivors_sql(merged_map, works):
@@ -149,31 +208,34 @@ LEFT ANTI JOIN (SELECT id FROM {works}) l ON l.id = m.id
 WHERE m.id <> m.merge_into_id"""
 
 
-def pairs_sql(pairs_raw, survivors):
+def pairs_sql(pairs_raw, survivors, copies):
     """One row per (registry, registration_number, work_id), merged works moved to their survivor, with the flags
-    the rules read (named_outside_fulltext: the work names the number somewhere other than its full text). `survivors`: loser_work_id -> survivor_work_id (lib work_awards.work_survivors)."""
+    the rules read (named_outside_fulltext: the work names the number somewhere other than its full text or its
+    references to a registry copy). `survivors`: loser_work_id -> survivor_work_id (lib work_awards.work_survivors).
+    `copies`: copy_works_sql's work_id; a registry copy holds no link of any kind (SCHEMA § 1)."""
     return f"""
 WITH r AS (
   SELECT p.registry, p.registration_number, coalesce(s.survivor_work_id, p.work_id) AS work_id, p.way
   FROM {pairs_raw} p LEFT JOIN {survivors} s ON s.loser_work_id = p.work_id
   WHERE p.registration_number IS NOT NULL AND p.registration_number <> '' AND p.work_id IS NOT NULL),
+rc AS (SELECT r.* FROM r LEFT ANTI JOIN {copies} c ON c.work_id = r.work_id),
 g AS (
   SELECT registry, registration_number, work_id, array_sort(collect_set(way)) AS ways,
-    max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR way LIKE 'mention_%' THEN 1 ELSE 0 END) = 1 AS named_any,
+    max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR way LIKE 'mention_%' OR way = '{COPY_CITE_WAY}' THEN 1 ELSE 0 END)
+      = 1 AS named_any,
     max(CASE WHEN way IN {_list(REF_KINDS['derived'])} OR (way LIKE 'mention_%' AND way <> '{FULLTEXT_WAY}') THEN 1 ELSE 0 END)
       = 1 AS named_outside_fulltext,
     max(CASE WHEN way IN {_list(REF_KINDS['result'] + REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_result,
     max(CASE WHEN way IN {_list(REF_KINDS['protocol'])} THEN 1 ELSE 0 END) = 1 AS listed_protocol,
-    max(CASE WHEN way IN {_list(REF_KINDS['background'])} THEN 1 ELSE 0 END) = 1 AS listed_background,
-    max(CASE WHEN way = 'registration_doi' THEN 1 ELSE 0 END) = 1 AS registration_copy
-  FROM r GROUP BY registry, registration_number, work_id)
+    max(CASE WHEN way IN {_list(REF_KINDS['background'])} THEN 1 ELSE 0 END) = 1 AS listed_background
+  FROM rc GROUP BY registry, registration_number, work_id)
 SELECT g.*, (listed_result OR listed_background) AS listed_any FROM g"""
 
 
 def features_sql(pairs, work_facts, pub_types, trial_facts):
     """The facts the rules read. `named`: a valid name (not printed before the trial's registration year, SCHEMA § 5.3)
-    outside the work's full text; `named_fulltext`: a valid name found only in the full text, which makes the pair a
-    citation and nothing more; n_named counts `named` only. `work_facts`: work_id, work_type, publication_date (DATE),
+    outside the work's full text; `named_fulltext`: a valid name found only in the full text or only through a
+    reference to a registry copy, which makes the pair a citation and nothing more; n_named counts `named` only. `work_facts`: work_id, work_type, publication_date (DATE),
     title, study_designs (slugs), pmid. `pub_types`: pmid, pub_types (MEDLINE, latest version). `trial_facts`: registry,
     registration_number, start_date (DATE), registration_date (DATE)."""
     return f"""
@@ -227,11 +289,8 @@ t AS (
   SELECT t.*, v.relation FROM {typed} t
   LEFT JOIN v ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id),
 l AS (
-  SELECT registry, registration_number, work_id, 'registration' AS link_type, 'work' AS held_by, 'rule:' || rule_id AS decided_by, ways
-  FROM t WHERE rule_type = 'registration'
-  UNION ALL
-  SELECT registry, registration_number, work_id, 'results', 'work',
-    CASE WHEN rule_type = 'results' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END, ways
+  SELECT registry, registration_number, work_id, 'results' AS link_type, 'work' AS held_by,
+    CASE WHEN rule_type = 'results' THEN 'rule:' || rule_id ELSE 'model:{question_version}:' || rule_id END AS decided_by, ways
   FROM t WHERE rule_type = 'results' OR (rule_type = 'model' AND relation = 'results')
   UNION ALL
   SELECT registry, registration_number, work_id, 'protocol', 'work',
@@ -239,25 +298,19 @@ l AS (
   FROM t WHERE rule_type = 'protocol' OR (rule_type = 'model' AND relation = 'protocol')
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'work', 'names_number', ways
-  FROM t WHERE (named OR named_fulltext) AND rule_type NOT IN ('registration', 'dropped')
+  FROM t WHERE (named OR named_fulltext) AND rule_type <> 'dropped'
   UNION ALL
   SELECT registry, registration_number, work_id, 'citation', 'trial', 'listed_background', ways
-  FROM t WHERE listed_background AND rule_type <> 'registration')
+  FROM t WHERE listed_background)
 SELECT l.*, coalesce(concat(link_type, '|', held_by, '|', decided_by) IN {served}, FALSE) AS served FROM l"""
 
 
 def _served_resolved(links, trial_lookup):
-    """CTEs a (every link with its trial_id) and s (served links), where a work that is a copy of one of a trial's
-    registry records holds no citation to that trial through any of its numbers (boundary case 7, applied per trial:
-    a copy of record A that also prints number B of the same trial). Registration evidence counts served or not."""
-    return f"""a AS (
+    """CTE s: served links with their trial_id (registry copies hold none: pairs_sql drops them)."""
+    return f"""s AS (
   SELECT l.*, k.trial_id FROM {links} l
-  LEFT JOIN {trial_lookup} k ON k.registry = l.registry AND k.number = l.registration_number),
-reg AS (SELECT DISTINCT work_id, trial_id FROM a WHERE link_type = 'registration' AND trial_id IS NOT NULL),
-s AS (
-  SELECT a.* FROM a LEFT ANTI JOIN reg
-    ON reg.work_id = a.work_id AND reg.trial_id = a.trial_id AND a.link_type = 'citation' AND a.held_by = 'work'
-  WHERE a.served)"""
+  LEFT JOIN {trial_lookup} k ON k.registry = l.registry AND k.number = l.registration_number
+  WHERE l.served)"""
 
 
 def work_field_sql(links, trial_lookup, previous=None):
@@ -293,7 +346,7 @@ FROM ids LEFT JOIN w ON w.work_id = ids.work_id LEFT JOIN c ON c.work_id = ids.w
 
 def trial_counts_sql(links, trial_lookup, work_years):
     """The trial side (SCHEMA § 3.6), keyed by trial_id, served links only. Lists are work ids ordered by id.
-    cited_by_count: distinct works linked as citation (work-held), results or protocol (registry copies excluded);
+    cited_by_count: distinct works linked as citation (work-held), results or protocol;
     counts_by_year (year of the linked work, newest first) sums to it, with results_works_count beside."""
     return f"""
 WITH {_served_resolved(links, trial_lookup)},
@@ -304,7 +357,6 @@ lists AS (
   SELECT trial_id,
     array_sort(collect_set(CASE WHEN link_type = 'results' THEN work_id END)) AS results_works,
     array_sort(collect_set(CASE WHEN link_type = 'protocol' THEN work_id END)) AS protocol_works,
-    array_sort(collect_set(CASE WHEN link_type = 'registration' THEN work_id END)) AS registration_works,
     array_sort(collect_set(CASE WHEN link_type = 'citation' AND held_by = 'trial' THEN work_id END)) AS referenced_works,
     count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type IN ('results', 'protocol')
       THEN work_id END) AS cited_by_count
@@ -320,7 +372,7 @@ cby AS (
     x -> x.v) AS counts_by_year
   FROM yr WHERE cited_by_count > 0 OR results_works_count > 0 GROUP BY trial_id)
 SELECT lists.*, size(results_works) AS results_works_count, size(protocol_works) AS protocol_works_count,
-  size(registration_works) AS registration_works_count, size(referenced_works) AS referenced_works_count,
+  size(referenced_works) AS referenced_works_count,
   coalesce(cby.counts_by_year, array()) AS counts_by_year
 FROM lists LEFT JOIN cby ON cby.trial_id = lists.trial_id"""
 

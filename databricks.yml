@@ -97,6 +97,7 @@ include:
   - jobs/nightly_grants.yaml
   - jobs/award_investigator_authors.yaml
   - jobs/clinical_trials_matching.yaml
+  - jobs/clinical_trials_affiliation_matcher.yaml
   - jobs/nightly_clinical_trials.yaml  # oxjob #3261 (PAUSED until two green hand-run nights)
   - jobs/produce_nih_pubmed_relinks.yaml
   - jobs/wunpaywall_weekly_data_feed.yaml
@@ -114,6 +115,7 @@ include:
   - jobs/sdg_frontfill.yaml
   - jobs/register_sdg_classifier.yaml
   - jobs/study_design.yaml
+  - jobs/ai_disclosure.yaml  # oxjob #2788
   - jobs/keywords_nightly.yaml
   - jobs/award_topics.yaml
   - jobs/tag_pdf_awards_incremental.yaml

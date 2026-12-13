@@ -12,3 +12,6 @@ for f in $(git -C $R ls-tree --name-only $C $S/contract/golden/); do git -C $R s
 cp ~/ox/oxdata/clinical-trials-schema/golden_raw/*.json $B/tests/golden/raw/
 git -C $R rev-parse --short=10 $C > $B/contract/PINNED_COMMIT
 echo "pinned $(cat $B/contract/PINNED_COMMIT); now run the tests"
+# Can the live index take this contract in place (#3261)? ADDITIVE: the nightly sync puts the new paths itself.
+# NOT_ADDITIVE (exit 2): rebuild the index before this contract lands. Read-only; needs ES_URL_WALDEN (desk has it).
+~/.local/bin/python3 notebooks/clinical_trials/index/upgrade_trials_mapping.py --fields $B/contract/fields.json

@@ -10,9 +10,14 @@
   "registration_date": "2011-07-06",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT01398085",
-    "eudract": "2011-000144-21"
+    "nct": "NCT01398085"
   },
+  "secondary_ids": [
+    "UCL/10/0299",
+    "2011-000144-21",
+    "Cancer Research UK",
+    "ISRCTN"
+  ],
   "primary_registration": {
     "id": "nct:NCT01398085",
     "source": {
@@ -34,6 +39,7 @@
     "registration_number": "NCT01398085",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
     "doi": null,
+    "license": null,
     "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
     "status": {
       "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -67,15 +73,11 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    },
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    2,
+    3
   ],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -107,7 +109,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Ujjal Mallick, MBBS MS FRCR",
+        "display_name": "Ujjal Mallick",
         "type": null,
         "orcid": null,
         "observed_orcids": []
@@ -133,18 +135,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University College, London",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University College, London",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University College, London",
+      "is_lead": true
     },
-    "raw_institution_name": "University College, London"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -154,7 +157,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Cancer Research UK"
+      "raw_institution_name": "Cancer Research UK",
+      "is_lead": false
     }
   ],
   "sites_count": 36,
@@ -638,6 +642,36 @@
     "Thyroid Cancer",
     "Thyroid Neoplasms"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D013964",
+      "descriptor_name": "Thyroid Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000077273",
+      "descriptor_name": "Thyroid Cancer, Papillary",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D018263",
+      "descriptor_name": "Adenocarcinoma, Follicular",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "C536913",
+      "descriptor_name": "Thyroid cancer, Hurthle cell",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "I131 1.1 GBq",
@@ -661,14 +695,12 @@
   "arms": [
     {
       "label": "Radioactive iodine (RAI) ablation Arm",
-      "type": "active-comparator",
       "intervention_names": [
         "I131 1.1 GBq"
       ]
     },
     {
       "label": "No Radioactive iodine (No-RAI) ablation",
-      "type": "other",
       "intervention_names": [
         "No Radioactive iodine (No-RAI) ablation"
       ]
@@ -798,6 +830,7 @@
       "registration_number": "NCT01398085",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01398085",
       "doi": null,
+      "license": null,
       "display_name": "IoN- Is Ablative Radio-iodine Necessary for Low Risk Differentiated Thyroid Cancer Patients",
       "status": {
         "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -828,11 +861,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

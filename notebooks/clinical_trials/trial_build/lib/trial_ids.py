@@ -23,7 +23,8 @@ groups (decision 'group', SCHEMA § 11) share one trial (work/GROUPING.md):
   this, so ids and gold agree.
 - `trial_id_aliases`: merged-away ID -> the ID its chain ends at (ACTIVE or GONE).
 - `trial_lookup`: (registry, number) -> trial. A number a trial holds always resolves to that trial (with its
-  status, GONE included); a number trials only cite resolves when exactly one live trial cites it.
+  status, GONE included); an old number the registry merged into a record (kind 'alias', ClinicalTrials.gov
+  nctIdAliases) and a number trials only cite (kind 'cited') name a trial when exactly one live trial has it.
 
 Retry-safe: minting is a MERGE on the birth key, attaching a MERGE on the registration key, events are written after
 the state they record and only once, and projections are built and checked before they replace the published ones.
@@ -466,22 +467,30 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
         SELECT k.registry, k.registration_number number, coalesce(a.canonical_id, k.stable_id) trial_id, 'registration' kind,
           1 claimants, e.status FROM {S}trial_keys k LEFT JOIN {S}trial_id_aliases a ON a.old_id = k.stable_id
         JOIN {S}trial_entities e ON e.stable_id = coalesce(a.canonical_id, k.stable_id)),
-      cited AS (
-        SELECT m.s.registry, m.s.number, count(DISTINCT m.stable_id) claimants, min(m.stable_id) any_id
+      cites AS (
+        SELECT m.s.registry, m.s.number, coalesce(m.s.type = 'NCT_ALIAS', false) is_alias, count(DISTINCT m.stable_id) claimants,
+          min(m.stable_id) any_id
         FROM (SELECT t.stable_id, r.registry, r.registration_number, explode(r.secondary_ids) s
               FROM {S}trial_members t JOIN {S}registrations r USING (registry, registration_number)) m
         WHERE m.s.registry IS NOT NULL AND m.s.number IS NOT NULL
           AND NOT (m.s.registry = m.registry AND m.s.number = m.registration_number)
-        GROUP BY 1, 2),
+        GROUP BY 1, 2, 3),
+      -- an old number the registry itself merged into a record (ClinicalTrials.gov nctIdAliases): redirects to the
+      -- trial like a merged work's ID (contract v2.1); a number trials only cite stays 'cited': the API answers it
+      -- with candidates, never a redirect
+      alias AS (SELECT registry, number, claimants, any_id FROM cites WHERE is_alias),
+      cited AS (SELECT c.registry, c.number, c.claimants, c.any_id FROM cites c
+        LEFT ANTI JOIN alias a ON a.registry = c.registry AND a.number = c.number WHERE NOT c.is_alias),
       partner_nums AS (  -- a never-keyed partner: its number resolves to the trial, and gold shows it in ids
         SELECT registry, number, stable_id trial_id, 'grouped' kind, 1 claimants, 'ACTIVE' status FROM {PALL}
         WHERE other_trial IS NULL)
       SELECT * FROM reg
       UNION ALL SELECT * FROM partner_nums
       UNION ALL
-      SELECT c.registry, c.number, CASE WHEN c.claimants = 1 THEN c.any_id END, 'cited', c.claimants,
+      SELECT c.registry, c.number, CASE WHEN c.claimants = 1 THEN c.any_id END, c.kind, c.claimants,
         CASE WHEN c.claimants = 1 THEN 'ACTIVE' END
-      FROM cited c LEFT ANTI JOIN {S}trial_keys k ON k.registry = c.registry AND k.registration_number = c.number
+      FROM (SELECT *, 'alias' kind FROM alias UNION ALL SELECT *, 'cited' FROM cited) c
+      LEFT ANTI JOIN {S}trial_keys k ON k.registry = c.registry AND k.registration_number = c.number
       LEFT ANTI JOIN partner_nums g ON g.registry = c.registry AND g.number = c.number""",
             [("LOOKUP_UNIQUE", "SELECT registry, number FROM {t} GROUP BY 1, 2 HAVING count(*) > 1")])
 
@@ -514,6 +523,7 @@ def run(spark, S, run_id, bootstrap_registry="", bootstrap_max=0):
       (SELECT count(*) FROM {S}trial_entities WHERE status = 'REDIRECTED') redirected,
       (SELECT count(*) FROM {FLIPS}) status_flips,
       (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'cited') cited_numbers,
+      (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'alias') alias_numbers,
       (SELECT count(*) FROM {S}trial_lookup WHERE kind = 'grouped') grouped_numbers,
       (SELECT count(*) FROM {S}trial_partner_ids) partner_ids,
       (SELECT count_if(candidates > 1) FROM {S}trial_partner_ids) partner_id_conflicts,

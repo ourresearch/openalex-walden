@@ -127,7 +127,9 @@ def run(spark, S, sources, lib_dir):
         get_json_object({r}, '$.display_name') display_name,
         get_json_object({r}, '$.scientific_title') scientific_title,
         get_json_object({r}, '$.acronym') acronym,
-        transform(from_json(get_json_object({r}, '$.phases'), 'array<struct<id:string>>'), x -> regexp_extract(x.id, '[^/]+$', 0)) phases,
+        -- the phase numbers of the record (contract v2) as the v1 slugs: the link lane cards read this column (#3259)
+        transform(from_json(get_json_object({r}, '$.phases'), 'array<int>'),
+          x -> CASE WHEN x = 0 THEN 'early-phase-1' ELSE concat('phase-', x) END) phases,
         regexp_extract(get_json_object({r}, '$.status.id'), '[^/]+$', 0) status,
         regexp_extract(get_json_object({r}, '$.last_known_status.id'), '[^/]+$', 0) last_known_status,
         get_json_object({r}, '$.primary_registration.raw_status') raw_status,

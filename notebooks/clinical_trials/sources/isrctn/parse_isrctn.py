@@ -23,7 +23,17 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
   enrolment above zero is reported, else null: ISRCTN prints 0 until a final count is given, so 0 is not "none".
 - Dates are day precision; ISRCTN doesn't say whether they are planned or actual, so `*_is_estimated` is null,
   except a start marked "Anticipated". Enrollment: the final count when given (not estimated), else the target.
-- Sponsors are listed as equals: the first is the lead sponsor, the rest collaborators.
+- Sponsors are listed as equals: a sole sponsor is the lead (`is_lead` true); with several, ISRCTN doesn't say which
+  leads, so `is_lead` is null on each (contract v2.1, never by position).
+- `ids` holds only ISRCTN's own number (and DOI): the NCT or EudraCT numbers a record prints are claims it cites, kept in
+  `secondary_ids` as printed (contract v2.1); the build adds a partner's number once registry_pairs groups them.
+- Interventions: a drug/device name that is a placeholder ("-", "N/A", "Not provided at time of registration", a
+  deferral notice) is no name; one over PROSE_CHARS characters is the registrant's prose, licensed CC BY, and is left to
+  the trial's document: `display_name` null, the type kept (an entry with neither is dropped).
+- Ages: ISRCTN's age band (Neonate, Child, Adult, Senior) wins over groups derived from the limits; under a Neonate
+  band, or a Child band in weeks, the limits are gestational or postnatal weeks, so the year fields stay null.
+- Results posted: the upload date of the basic-results file, never the date it was created.
+- Every served string has email addresses cut (or a list item holding one dropped), as render_ctgov.scrub_emails.
 - Funders: names only. Funders are matched by name or ROR (#2373); the fetch's allowlist drops ISRCTN's registry id
   for a funder, here and at the fetch.
 - Investigators: contacts typed principal investigator or scientific contact whose details ISRCTN shows publicly;
@@ -32,18 +42,23 @@ What ISRCTN gives and what it doesn't, and the rules applied (clinical-trials sc
 import datetime as dt
 import math
 import re
+import unicodedata
 import urllib.parse
 import xml.etree.ElementTree as ET
 
 N = "{http://www.67bricks.com/isrctn}"
-PARSER_VERSION = "isrctn-2"   # bump when a change moves any parsed value
+PARSER_VERSION = "isrctn-4"   # bump when a change moves any parsed value
 CARRY_INTERVENTIONS = True
+PROSE_CHARS = 150    # a drugNames value past this is prose (about the longest 3% of 7,952 values on 11 Dec 2026)
+PLACEHOLDER = re.compile(r"(?i)\W*|n/?a\.?|none\.?|not applicable\.?|not provided at time of registration\.?|.*\bdeferral\b.*",
+                         re.S)
+AGE_BANDS = {"Neonate", "Child", "Adult", "Senior"}
+OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
+STALE_DAYS = 730
 
-PHASES = {"Phase 0": ["early-phase-1"], "Phase I": ["phase-1"], "Phase II": ["phase-2"], "Phase III": ["phase-3"],
-          "Phase IV": ["phase-4"], "Phase I/II": ["phase-1", "phase-2"], "Phase II/III": ["phase-2", "phase-3"],
-          "Phase III/IV": ["phase-3", "phase-4"]}
-PHASE_NAME = {"early-phase-1": "Early Phase 1", "phase-1": "Phase 1", "phase-2": "Phase 2", "phase-3": "Phase 3",
-              "phase-4": "Phase 4"}
+# Phases as numbers (contract v2): Phase 0 is ClinicalTrials.gov's Early Phase 1 (0).
+PHASES = {"Phase 0": [0], "Phase I": [1], "Phase II": [2], "Phase III": [3], "Phase IV": [4], "Phase I/II": [1, 2],
+          "Phase II/III": [2, 3], "Phase III/IV": [3, 4]}
 STATUS_NAME = {"not-yet-recruiting": "Not yet recruiting", "recruiting": "Recruiting",
                "enrolling-by-invitation": "Enrolling by invitation", "active-not-recruiting": "Active, not recruiting",
                "suspended": "Suspended", "terminated": "Terminated", "completed": "Completed", "withdrawn": "Withdrawn"}
@@ -160,7 +175,28 @@ REGISTRY_ID = [
 UPPER = ("nct", "isrctn", "anzctr", "drks", "umin")
 GRANT_TYPE = re.compile(r"grant|award|funding|funder", re.I)
 
-REG_KEYS = ["id", "source", "registration_number", "landing_page_url", "doi", "display_name", "status", "raw_status",
+# secondary_ids (SCHEMA § 3.1): the sponsor's protocol numbers first (a number type saying protocol or sponsor), then
+# the rest in ISRCTN's order.
+PROTOCOL_TYPE = re.compile(r"protocol|sponsor", re.I)
+
+# Allocation (study_designs' randomized-or-not) and masking (SCHEMA § 3.2). ISRCTN's structured design fields
+# (interventionalTrialDesign) exist only on records from its 2025 form; older records state a secondary study design.
+NON_RANDOMIZED = re.compile(r"\b(?:non|quasi|pseudo)[-\s]?randomi|\bnot\s+randomi")
+# Masking as ClinicalTrials.gov counts it (0 open label ... 4 quadruple). ISRCTN's form says only "Open" or "Blinded",
+# so the number comes from the words of its design text and scientific title when they name exactly one level
+# ("double-blind" 2); "Blinded" with no such words, or words naming two levels (a two-part trial), stay null.
+MASKING_WORDS = [
+    (0, re.compile(r"\bopen[\s-]*label|\bunblinded\b|\bnon[\s-]*blind|\bopen,?\s+(?:randomi[sz]ed|non[\s-]*randomi[sz]ed|"
+                   r"uncontrolled|controlled|comparative|multi[\s-]*cent(?:re|er)|parallel|pilot|prospective|study|trial)\b", re.I)),
+    (1, re.compile(r"\bsingle[\s-]*(?:blind|mask)|\b(?:assessor|observer|rater|evaluator|outcomes?[\s-]*assessor)s?[\s-]*"
+                   r"(?:blind|mask)", re.I)),
+    (2, re.compile(r"\bdouble[\s-]*(?:blind|mask)", re.I)),
+    (3, re.compile(r"\btriple[\s-]*(?:blind|mask)", re.I)),
+    (4, re.compile(r"\bquadruple[\s-]*(?:blind|mask)", re.I)),
+]
+
+REG_KEYS = ["id", "source", "registration_number", "landing_page_url", "doi", "license", "display_name", "status",
+            "raw_status",
             "registration_date", "first_posted_date", "start_date", "start_date_precision", "start_date_is_estimated",
             "primary_completion_date", "primary_completion_date_precision", "primary_completion_date_is_estimated",
             "completion_date", "completion_date_precision", "completion_date_is_estimated", "enrollment",
@@ -313,6 +349,60 @@ def _secondary(t):
     return [(v, ty) for v, ty in pairs if v]
 
 
+def secondary_ids(t, num):
+    """Every number ISRCTN lists besides its own, as printed (SCHEMA § 3.1): the sponsor's protocol numbers first,
+    then the rest in ISRCTN's order (its typed secondary numbers, then the fixed ClinicalTrials.gov, EudraCT and IRAS
+    fields when they add a number). A value with no digit is a placeholder ("Nil known", "TBC", "Grant Code:").
+    The fixed protocolSerialNumber field isn't read: ISRCTN prints the typed numbers joined there ("CPMS: 50360, RG_21-035")."""
+    printed = [((s.text or "").strip() or s.get("canonicalSecondaryNumber"), s.get("numberType"))
+               for s in all_of(t, "externalRefs/secondaryNumbers/secondaryNumber")]
+    printed += [(txt(t, "externalRefs/" + f), ty) for f, ty in
+                (("clinicalTrialsGovNumber", "nct"), ("eudraCTNumber", "eudract"), ("irasNumber", "iras"))]
+    protocols, others, seen = [], [], {num.upper()}
+    for value, ntype in printed:
+        value, ntype = (value or "").strip(), (ntype or "").strip()
+        if not re.search(r"\d", value) or value.upper() in seen:
+            continue
+        seen.add(value.upper())
+        # a protocol number: its type says protocol or sponsor, and it is no grant ("Grant Codes: 848002") or registry number
+        protocol = bool(PROTOCOL_TYPE.search(ntype)) and not (GRANT_TYPE.search(ntype) or GRANT_TYPE.match(value)
+                                                             or registry_ids([(value, ntype)]))
+        (protocols if protocol else others).append(value)
+    return protocols + others
+
+
+def randomized(design):
+    """Whether an interventional ISRCTN design is randomized: its allocation field, else its secondary study
+    design's words (study_designs). "N/A: single arm study" is not."""
+    secondary = (txt(design, "secondaryStudyDesign") or "").lower()
+    stated = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
+    return stated.startswith("randomi") or (not stated and bool(re.search(r"\brandomi", secondary))
+                                             and not NON_RANDOMIZED.search(secondary))
+
+
+def masking(design, scientific_title):
+    """How many parties are masked, 0-4 as ClinicalTrials.gov counts them, or None (MASKING_WORDS)."""
+    if txt(design, "primaryStudyDesign") != "Interventional":
+        return None
+    form = (txt(design, "interventionalTrialDesign/masking") or "").lower()
+    if form.startswith("open"):
+        return 0
+    text = " ".join(x for x in (txt(design, "secondaryStudyDesign"), scientific_title) if x)
+    levels = {level for level, words in MASKING_WORDS if words.search(text)}
+    if len(levels) != 1 or (form.startswith("blinded") and levels == {0}):
+        return None
+    return levels.pop()
+
+
+def is_masked(design, level):
+    """Whether anyone is masked (contract v2.2): from the level, else ISRCTN's form answer "Blinded (masking used)",
+    which names no count; None when neither says."""
+    if level is not None:
+        return level > 0
+    form = (txt(design, "interventionalTrialDesign/masking") or "").lower()
+    return True if txt(design, "primaryStudyDesign") == "Interventional" and form.startswith("blinded") else None
+
+
 def match_key(registration_id, kind, raw_name, context=""):
     """The join key between a parsed record and the matchers' output: copied exactly from the contract's
     render_ctgov.match_key (contract/match_keys.md), so both registries key their slots the same way."""
@@ -376,12 +466,19 @@ def _eligibility(p):
     parsed = stated and not ((rmin and amin is None) or (rmax and amax is None))
     lo, hi = (amin or 0), (amax if amax is not None else 999)
 
+    band = txt(p, "ageRange")
+    weeks = any(e is not None and (e.get("unit") or "").strip().lower() in ("weeks", "days", "hours") for e in (lo_el, hi_el))
+    if band == "Neonate" or (band == "Child" and weeks):   # gestational or postnatal weeks, never years of age
+        amin = amax = None
+        parsed = False
     if parsed:
         groups = [lo < b and hi >= a for a, b in ((0, 18), (18, 65), (65, 999))]
-    elif amin is None and amax is None:   # no usable limit: ISRCTN's age range   # no limits given: ISRCTN's age range, where it names the groups (Mixed, Other: unknown)
-        groups = AGE_RANGE.get(txt(p, "ageRange"), [None, None, None])
+    elif amin is None and amax is None:   # no usable limit: ISRCTN's age range names the groups (Mixed, Other: unknown)
+        groups = AGE_RANGE.get(band, [None, None, None])
     else:
         groups = [None, None, None]
+    if band in AGE_BANDS:   # the band wins where it speaks; the limits fill only what it leaves unknown
+        groups = [b if b is not None else g for b, g in zip(AGE_RANGE[band], groups)]
     hv = txt(p, "healthyVolunteersAllowed")
     return {"accepts_female": female, "accepts_male": male,
             "accepts_children": groups[0], "accepts_adults": groups[1], "accepts_older_adults": groups[2],
@@ -404,28 +501,15 @@ def render(raw, m=None, today=None):
 
     sd = []
     primary_design = txt(design, "primaryStudyDesign")
-    secondary_design = (txt(design, "secondaryStudyDesign") or "").lower()
-    allocation = (txt(design, "interventionalTrialDesign/allocation") or "").lower()
     if primary_design == "Interventional":
-        if allocation:
-            randomized = allocation.startswith("randomi")
-        else:
-            randomized = bool(re.search(r"\brandomi", secondary_design)) and not re.search(
-                r"\b(?:non|quasi|pseudo)[-\s]?randomi|\bnot\s+randomi", secondary_design)
-        if randomized:
+        if randomized(design):
             sd.append(vocab("study-designs", "randomized-controlled-trial", "Randomized Controlled Trial"))
         sd.append(vocab("study-designs", "clinical-trial", "Clinical Trial"))
     elif primary_design == "Observational":
         sd.append(vocab("study-designs", "observational-study", "Observational Study"))
 
     interventions_el = all_of(t, "interventions/intervention")
-    phase_slugs = []
-    for i in interventions_el:
-        for s in PHASES.get(txt(i, "phase"), []):
-            if s not in phase_slugs:
-                phase_slugs.append(s)
-    phases = [vocab("trial-phases", s, PHASE_NAME[s]) for s in sorted(phase_slugs, key=list(PHASE_NAME).index)]
-
+    phases = sorted({n for i in interventions_el for n in PHASES.get(txt(i, "phase"), [])})
 
     reg_date = day((t.find(N + "isrctn").get("dateAssigned")) or t.get("publicIdentifierDateAssigned"))
     sd_ = day(txt(p, "recruitmentStart"))
@@ -437,10 +521,15 @@ def render(raw, m=None, today=None):
     override = txt(design, "overallStatusOverride") or txt(p, "recruitmentStatusOverride")
     stslug, raw_status = status(override, sd_, day(txt(p, "recruitmentEnd")), cd_, final, today)
     st_obj = vocab("trial-statuses", stslug, STATUS_NAME[stslug]) if stslug else None
-    results = sorted(day(o.get("dateCreated")) for o in all_of(t, "outputs/output")
-                     if o.get("outputType") == "basicresults" and day(o.get("dateCreated")))
+    last_known = st_obj
+    results = sorted(day(o.get("dateUploaded") or o.get("dateCreated")) for o in all_of(t, "outputs/output")
+                     if o.get("outputType") == "basicresults" and day(o.get("dateUploaded") or o.get("dateCreated")))
     rp_ = results[0] if results else None
     lu_ = day(t.get("lastUpdated"))
+    if (stslug in OPEN_STATUSES and cd_ and cd_ < today.isoformat() and lu_
+            and lu_ < (today - dt.timedelta(days=STALE_DAYS)).isoformat()):
+        st_obj = None   # ClinicalTrials.gov's own rule, for every registry (contract v2.2): an open status past its
+        # end date and unconfirmed for two years is unknown; ISRCTN's words stay in raw_status and last_known_status
     doi_raw = txt(t, "externalRefs/doi")
     doi = f"https://doi.org/{doi_raw.lower()}" if doi_raw and doi_raw.startswith("10.") else None   # as works
     title, sci = txt(desc, "title"), txt(desc, "scientificTitle")
@@ -448,15 +537,17 @@ def render(raw, m=None, today=None):
     reg_id = f"isrctn:{num}"
     matched = _matcher(m, reg_id)
 
-    def org(s, kind):
+    named = [s_ for s_ in sponsors if txt(s_, "organisation")]
+
+    def org(s, k):
         name = txt(s, "organisation")
         cc = COUNTRY.get(txt(s, "contactDetails/country"))
-        inst = matched("sponsors", kind, name) or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc)
-        return {"institution": inst, "raw_institution_name": name}
-    named = [s for s in sponsors if txt(s, "organisation")]
-    orgs = [org(s, "lead_sponsor" if k == 0 else "collaborator") for k, s in enumerate(named)]
-    lead_sponsor, collaborators = (orgs[0] if orgs else None), orgs[1:]
-    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in orgs}, m, reg_id)
+        inst = (matched("sponsors", "lead_sponsor" if k == 0 else "collaborator", name)   # match keys by position
+                or unmatched_institution(name, SPONSOR_TYPE.get(txt(s, "sponsorType")), cc))
+        # a sole sponsor leads; ISRCTN lists several as equals and names no lead (contract v2.1: null, never by position)
+        return {"institution": inst, "raw_institution_name": name, "is_lead": True if len(named) == 1 else None}
+    sponsor_list = [org(s, k) for k, s in enumerate(named)]
+    investigators = _investigators(contacts, {o["raw_institution_name"].lower() for o in sponsor_list}, m, reg_id)
 
     sites = []
     for c in all_of(t, "participants/trialCentres/trialCentre"):
@@ -471,7 +562,7 @@ def render(raw, m=None, today=None):
 
     interventions, seen = [], set()
     for i in interventions_el if CARRY_INTERVENTIONS else []:
-        typ, names = ITYPE.get(txt(i, "interventionType")), txt(i, "drugNames")
+        typ, names = ITYPE.get(txt(i, "interventionType")), intervention_name(txt(i, "drugNames"))
         if not typ and not names:
             continue
         if (typ, names) in seen:
@@ -483,15 +574,16 @@ def render(raw, m=None, today=None):
 
     reg = {k: None for k in REG_KEYS}
     reg.update(id=f"isrctn:{num}", source=ISRCTN_SOURCE, registration_number=num,
-               landing_page_url=f"https://www.isrctn.com/{num}", doi=doi, display_name=title, status=st_obj,
+               landing_page_url=f"https://www.isrctn.com/{num}", doi=doi,
+               license="cc-by",   # ISRCTN's terms put its records' text under CC BY (SCHEMA § 7)
+               display_name=title, status=st_obj,
                raw_status=raw_status, registration_date=reg_date, first_posted_date=reg_date,
                start_date=sd_, start_date_precision="day" if sd_ else None, start_date_is_estimated=se_,
                completion_date=cd_, completion_date_precision="day" if cd_ else None,
                enrollment=enrollment, enrollment_is_estimated=enr_est, results_posted_date=rp_, last_updated_date=lu_)
     regs = [reg] + sorted(({**{k: None for k in REG_KEYS}, **r} for r in m.get("extra_registrations", [])),
                           key=lambda r: (r.get("registration_date") or "9999", r["id"]))
-    ids = {"openalex": m.get("id", "https://openalex.org/R_TBD"), "isrctn": num}
-    ids.update({k: v for k, v in registry_ids(_secondary(t)).items() if k != "isrctn" or v == num})
+    ids = {"openalex": m.get("id", "https://openalex.org/R_TBD"), "isrctn": num}   # only numbers we hold (v2.1)
     ids.update(m.get("ids", {}))
     # The trial's DOI: the primary registration's, else the earliest other registration's that has one.
     tdoi = next((r["doi"] for r in regs if r.get("doi")), None)
@@ -504,30 +596,18 @@ def render(raw, m=None, today=None):
     for r in regs[1:]:
         at = r.get("display_name")
         na = _norm(at)
-        if at and not any(na.startswith(x) or x.startswith(na) for x in shown | {_norm(a) for a in alt} if x):
+        if at and na and not any(same_title(na, x) for x in shown | {_norm(a) for a in alt}):
             alt.append(at)
 
-    institutions = {}
-
-    def add_inst(inst, role):
+    institutions = {}   # every sponsor's, investigator's and site's institution, once (no roles: contract v2)
+    for inst in ([x["institution"] for x in sponsor_list] + [i for inv in investigators for i in inv["institutions"]]
+                 + [x["institution"] for x in sites]):   # last, so a list view capped at 100 drops only site-only ones
         if inst and inst.get("id"):
-            e = institutions.setdefault(inst["id"], dict(inst, roles=[]))
-            if role not in e["roles"]:
-                e["roles"].append(role)
-    if lead_sponsor:
-        add_inst(lead_sponsor["institution"], "lead-sponsor")
-    for c in collaborators:
-        add_inst(c["institution"], "collaborator")
-    for inv in investigators:
-        for i in inv["institutions"]:
-            add_inst(i, "investigator")
-    for s in sites:  # last, so a list view that caps institutions at 100 drops only site-only ones
-        add_inst(s["institution"], "site")
+            institutions.setdefault(inst["id"], inst)
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
-    rw, pw, gw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "registration_works",
-                                                       "referenced_works"))
+    rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
-    return {
+    return scrub_emails({
         "id": ids["openalex"],
         "doi": tdoi,
         "registration_number": num,
@@ -538,11 +618,14 @@ def render(raw, m=None, today=None):
         "registration_year": y(first_reg),
         "registration_date": first_reg,
         "ids": ids,
+        "secondary_ids": secondary_ids(t, num),
         "primary_registration": reg,
         "study_designs": sd,
         "phases": phases,
+        "masking": (mk := masking(design, sci)),
+        "is_masked": is_masked(design, mk),
         "status": st_obj,
-        "last_known_status": st_obj,
+        "last_known_status": last_known,
         "status_verified_date": None, "status_verified_date_precision": None,
         "start_year": y(sd_), "start_date": sd_, "start_date_precision": reg["start_date_precision"],
         "start_date_is_estimated": se_,
@@ -555,8 +638,7 @@ def render(raw, m=None, today=None):
         "enrollment_is_estimated": enr_est,
         "investigators_count": len(investigators),
         "investigators": investigators,
-        "lead_sponsor": lead_sponsor,
-        "collaborators": collaborators,
+        "sponsors": sponsor_list,
         "sites_count": len(sites),
         "sites": sites,
         "institutions": list(institutions.values()),
@@ -564,6 +646,7 @@ def render(raw, m=None, today=None):
         "countries_distinct_count": len(countries),
         "institutions_distinct_count": len(institutions),
         "conditions": [c for c in (txt(x, "description") for x in all_of(t, "conditions/condition")) if c],
+        "conditions_mesh": [],   # ISRCTN gives no MeSH terms
         "interventions": interventions,
         "arms": [],
         "primary_outcomes_count": 0,   # outcome measures are CC BY at ISRCTN: never carried
@@ -583,16 +666,52 @@ def render(raw, m=None, today=None):
         "funders": sorted(m.get("funders", []), key=lambda f: f["id"]),
         "results_works_count": len(rw), "results_works": rw,
         "protocol_works_count": len(pw), "protocol_works": pw,
-        "registration_works_count": len(gw), "registration_works": gw,
         "referenced_works_count": len(refw), "referenced_works": refw,
         "counts_by_year": m.get("counts_by_year", []),
+        # the record's full text as a separate CC BY document (SCHEMA § 7): fills when content.openalex.org serves trials
+        "has_content": {"markdown": False},
+        "content_urls": None,
         "updated_date": "2027-01-15T03:00:00",
         "created_date": "2027-01-15",
-    }
+    })
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9]+", " ", (s or "").lower()).strip()
+    """Letters and digits of any script, lower case (render_ctgov.norm_title: a Chinese-only title must not be "")."""
+    return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", s or "").casefold())
+
+
+def same_title(a, b):
+    """Equal, or one a long prefix of the other (a registry that cut the title short); never empty (render_ctgov)."""
+    if not a or not b:
+        return False
+    short, long_ = sorted((a, b), key=len)
+    return short == long_ or (len(short) >= 30 and long_.startswith(short))
+
+
+def intervention_name(names):
+    """A drug/device name, or None for a placeholder or for prose past PROSE_CHARS (CC BY: left to the document)."""
+    if not names or PLACEHOLDER.fullmatch(names.strip()) or len(names) > PROSE_CHARS:
+        return None
+    return names
+
+
+EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+EMAIL_REMOVED = "[email removed]"   # what fetches before 11 Dec 2026 put where an address was
+
+
+def scrub_emails(x):
+    """render_ctgov.scrub_emails (contract v2.1), also for the marker older fetches left: a list item holding an
+    address is dropped, other text has it cut; a string left empty becomes null."""
+    if isinstance(x, dict):
+        return {k: scrub_emails(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [scrub_emails(v) for v in x if not (isinstance(v, str) and (EMAIL.search(v) or EMAIL_REMOVED in v))]
+    if isinstance(x, str) and (EMAIL.search(x) or EMAIL_REMOVED in x):
+        t = EMAIL.sub("", x.replace(EMAIL_REMOVED, ""))
+        t = re.sub(r"\[\s*\]|\(\s*(?:(?:e-?mail|contact)\s*:?\s*)?\)|\b(?:e-?mail|contact)\s*:?\s*$", "", t, flags=re.I)
+        return re.sub(r"\s{2,}", " ", t).strip(" ,;:-") or None
+    return x
 
 
 def parse(raw_text, m=None, today=None):
@@ -710,4 +829,9 @@ def extras(raw):
         "primary_study_design": txt(t, "trialDesign/primaryStudyDesign"),
         "secondary_study_design": txt(t, "trialDesign/secondaryStudyDesign"),
         "iras": txt(t, "externalRefs/irasNumber"),
+        # interventions as printed, placeholders and prose included: registry_pairs' cards read these, so the cards
+        # (and their cached verdicts) stay as they were before contract v2.1 trimmed the served names
+        "interventions_as_printed": list(dict.fromkeys(
+            (ITYPE.get(txt(i, "interventionType")), txt(i, "drugNames")) for i in all_of(t, "interventions/intervention")
+            if ITYPE.get(txt(i, "interventionType")) or txt(i, "drugNames"))),
     }

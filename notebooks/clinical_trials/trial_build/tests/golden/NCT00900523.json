@@ -12,6 +12,11 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00900523"
   },
+  "secondary_ids": [
+    "VICC GYN 0648",
+    "VU-VICC-GYN-0648",
+    "VU-VICC-IRB-060680"
+  ],
   "primary_registration": {
     "id": "nct:NCT00900523",
     "source": {
@@ -33,6 +38,7 @@
     "registration_number": "NCT00900523",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00900523",
     "doi": null,
+    "license": null,
     "display_name": "Prostaglandin Metabolite in Urine Samples From Patients With Ovarian Cancer",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -62,6 +68,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -119,18 +127,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Vanderbilt-Ingram Cancer Center",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Vanderbilt-Ingram Cancer Center",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Vanderbilt-Ingram Cancer Center",
+      "is_lead": true
     },
-    "raw_institution_name": "Vanderbilt-Ingram Cancer Center"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -140,7 +149,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Cancer Institute (NCI)"
+      "raw_institution_name": "National Cancer Institute (NCI)",
+      "is_lead": false
     }
   ],
   "sites_count": 0,
@@ -151,6 +161,22 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Ovarian Cancer"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D010051",
+      "descriptor_name": "Ovarian Neoplasms",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000077216",
+      "descriptor_name": "Carcinoma, Ovarian Epithelial",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -177,7 +203,6 @@
   "arms": [
     {
       "label": "Known or suspected ovarian cancer",
-      "type": null,
       "intervention_names": [
         "protein expression analysis",
         "immunohistochemistry"
@@ -273,6 +298,7 @@
       "registration_number": "NCT00900523",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00900523",
       "doi": null,
+      "license": null,
       "display_name": "Prostaglandin Metabolite in Urine Samples From Patients With Ovarian Cancer",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -303,11 +329,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

@@ -10,9 +10,12 @@
   "registration_date": "2010-05-26",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT01131676",
-    "eudract": "2009-016178-33"
+    "nct": "NCT01131676"
   },
+  "secondary_ids": [
+    "1245.25",
+    "2009-016178-33"
+  ],
   "primary_registration": {
     "id": "nct:NCT01131676",
     "source": {
@@ -34,6 +37,7 @@
     "registration_number": "NCT01131676",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01131676",
     "doi": null,
+    "license": null,
     "display_name": "BI 10773 (Empagliflozin) Cardiovascular Outcome Event Trial in Type 2 Diabetes Mellitus Patients (EMPA-REG OUTCOME).",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -67,11 +71,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
+  "masking": 2,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -100,18 +103,19 @@
   "enrollment_is_estimated": false,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Boehringer Ingelheim",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Boehringer Ingelheim",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Boehringer Ingelheim",
+      "is_lead": true
     },
-    "raw_institution_name": "Boehringer Ingelheim"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -121,7 +125,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Eli Lilly and Company"
+      "raw_institution_name": "Eli Lilly and Company",
+      "is_lead": false
     }
   ],
   "sites_count": 615,
@@ -8172,6 +8177,15 @@
   "conditions": [
     "Diabetes Mellitus, Type 2"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D003924",
+      "descriptor_name": "Diabetes Mellitus, Type 2",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "BI 10773 low dose",
@@ -8209,7 +8223,6 @@
   "arms": [
     {
       "label": "BI 10773 low dose",
-      "type": "experimental",
       "intervention_names": [
         "BI 10773 low dose",
         "Placebo BI 10773 high dose"
@@ -8217,7 +8230,6 @@
     },
     {
       "label": "BI 10773 high dose",
-      "type": "experimental",
       "intervention_names": [
         "BI 10773 high dose",
         "Placebo BI 10773 low dose"
@@ -8225,7 +8237,6 @@
     },
     {
       "label": "Placebo",
-      "type": "placebo-comparator",
       "intervention_names": [
         "Placebo BI 10773 high dose",
         "Placebo BI 10773 low dose"
@@ -8323,6 +8334,7 @@
       "registration_number": "NCT01131676",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01131676",
       "doi": null,
+      "license": null,
       "display_name": "BI 10773 (Empagliflozin) Cardiovascular Outcome Event Trial in Type 2 Diabetes Mellitus Patients (EMPA-REG OUTCOME).",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -8353,11 +8365,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

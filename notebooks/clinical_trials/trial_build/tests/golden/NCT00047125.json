@@ -12,6 +12,14 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT00047125"
   },
+  "secondary_ids": [
+    "EORTC-24001-22005",
+    "EORTC-24001",
+    "EORTC-22005",
+    "DAHANCA-EORTC-24001",
+    "CAN-NCIC-EORTC-24001",
+    "RTOG-EORTC-24001"
+  ],
   "primary_registration": {
     "id": "nct:NCT00047125",
     "source": {
@@ -33,6 +41,7 @@
     "registration_number": "NCT00047125",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT00047125",
     "doi": null,
+    "license": null,
     "display_name": "Radiation Therapy in Treating Patients With Metastases to the Lymph Nodes in the Neck From an Unknown Primary Tumor",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,11 +75,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -158,7 +166,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Samy El-Sayed, MD, FFR, FRCR",
+        "display_name": "Samy El-Sayed",
         "type": null,
         "orcid": null,
         "observed_orcids": []
@@ -240,18 +248,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "European Organisation for Research and Treatment of Cancer - EORTC",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "European Organisation for Research and Treatment of Cancer - EORTC",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "European Organisation for Research and Treatment of Cancer - EORTC",
+      "is_lead": true
     },
-    "raw_institution_name": "European Organisation for Research and Treatment of Cancer - EORTC"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -261,7 +270,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Radiation Therapy Oncology Group"
+      "raw_institution_name": "Radiation Therapy Oncology Group",
+      "is_lead": false
     },
     {
       "institution": {
@@ -272,7 +282,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "NCIC Clinical Trials Group"
+      "raw_institution_name": "NCIC Clinical Trials Group",
+      "is_lead": false
     },
     {
       "institution": {
@@ -283,7 +294,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Danish Head and Neck Cancer Group"
+      "raw_institution_name": "Danish Head and Neck Cancer Group",
+      "is_lead": false
     }
   ],
   "sites_count": 262,
@@ -3709,6 +3721,15 @@
   "conditions": [
     "Carcinoma of Unknown Primary"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D009382",
+      "descriptor_name": "Neoplasms, Unknown Primary",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "radiation therapy",
@@ -3722,14 +3743,12 @@
   "arms": [
     {
       "label": "Selective irradiation",
-      "type": "experimental",
       "intervention_names": [
         "radiation therapy"
       ]
     },
     {
       "label": "Extensive irradiation + ipsilaterals levels",
-      "type": "active-comparator",
       "intervention_names": [
         "radiation therapy"
       ]
@@ -3801,6 +3820,7 @@
       "registration_number": "NCT00047125",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT00047125",
       "doi": null,
+      "license": null,
       "display_name": "Radiation Therapy in Treating Patients With Metastases to the Lymph Nodes in the Neck From an Unknown Primary Tumor",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -3831,11 +3851,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

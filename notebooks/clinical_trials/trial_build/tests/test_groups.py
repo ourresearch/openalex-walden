@@ -21,7 +21,7 @@ import silver  # noqa: E402
 G = os.path.join(HERE, "groups")
 PARSERS = {"nct": "ctgov_parse", "isrctn": "parse_isrctn"}
 COLS = ["id", "created_at", "registry", "registration_id", "study", "record", "member_records", "grouped_ids",
-        "inst_rows", "auth_rows", "awards", "funders", "links"]
+        "inst_rows", "auth_rows", "awards", "funders", "links", "copy_dois"]
 
 
 def render(rows):
@@ -40,13 +40,14 @@ def isrctn(number):
     return rec
 
 
-def row(i, number, study, rec, members=None, grouped=None, awards=None):
+def row(i, number, study, rec, members=None, grouped=None, awards=None, copies=None):
     # members arrive as gold's SQL builds them: a JSON list of {registration_id, record (JSON text), awards, funders}
     mem = [{"registration_id": x["primary_registration"]["id"], "record": json.dumps(x),
             "awards": (x.get("_awards") or None), "funders": None} for x in members or []]
     return (i, None, "nct", f"nct:{number}", json.dumps(study), json.dumps(rec),
             json.dumps(mem) if members is not None else None, json.dumps(grouped) if grouped else None,
-            None, None, json.dumps(awards) if awards is not None else None, None, None)
+            None, None, json.dumps(awards) if awards is not None else None, None, None,
+            json.dumps(copies) if copies else None)
 
 
 def test_served_member_adds_only_the_unions():
@@ -83,11 +84,15 @@ def test_rights_not_cleared_never_leave_bronze():
     sys.path.insert(0, os.path.join(HERE, "..", "..", "ingest", "lib"))
     import load_rules as lr
     sources = lr.read_sources(os.path.join(HERE, "..", "..", "ingest", "sources.csv"))
-    served = [dict(s, served=True) if s["registry"] == "isrctn" else s for s in sources]  # as on launch night
-    keep = silver.keep_clause(served)
-    assert "(registry = 'isrctn' AND (rights = 'cc0'))" in keep
-    assert "isrctn-permission" not in keep and "isrctn' AND (rights IS NULL" not in keep
-    assert silver.keep_clause(sources).count("isrctn") == 0  # today: ISRCTN isn't served at all
+    # today: ISRCTN is served, both rights values cleared (#3243, 11 Dec 2026); a row with no rights value never passes
+    keep = silver.keep_clause(sources)
+    assert "(registry = 'isrctn' AND (rights = 'cc0' OR rights = 'isrctn-permission'))" in keep
+    assert "isrctn' AND (rights IS NULL" not in keep
+    # a rights value taken off the row, and a registry not served, both stay in bronze
+    cc0 = silver.keep_clause([dict(s, rights_cleared=["cc0"]) if s["registry"] == "isrctn" else s for s in sources])
+    assert "(registry = 'isrctn' AND (rights = 'cc0'))" in cc0 and "isrctn-permission" not in cc0
+    off = silver.keep_clause([dict(s, served=False) if s["registry"] == "isrctn" else s for s in sources])
+    assert "isrctn" not in off and "nct" in off
 
 
 def test_a_partner_beside_a_served_member_still_adds_only_its_number():
@@ -121,3 +126,14 @@ def test_a_member_award_already_on_the_lead_is_listed_once():
     mem[0]["awards"] = [same_award_other_text]
     (got,) = render([r[:6] + (json.dumps(mem),) + r[7:]])
     assert got["awards"] == [lead_award]
+
+
+def test_registry_copy_dois_join_secondary_ids_once():
+    """A Case Medical Research copy's DOI moves to its trial (SCHEMA § 1); nothing else changes."""
+    study, alone = nct("NCT01792934")
+    doi = "10.31525/ct1-nct01792934"
+    (got,) = render([row(1, "NCT01792934", study, alone, copies=[doi, doi])])
+    (plain,) = render([row(1, "NCT01792934", study, alone)])
+    assert got["secondary_ids"] == plain["secondary_ids"] + [doi]
+    assert dict(got, secondary_ids=None) == dict(plain, secondary_ids=None)
+

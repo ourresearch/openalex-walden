@@ -12,6 +12,11 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01114269"
   },
+  "secondary_ids": [
+    "2007P000840",
+    "R01HL091069",
+    "R01HL165840"
+  ],
   "primary_registration": {
     "id": "nct:NCT01114269",
     "source": {
@@ -33,6 +38,7 @@
     "registration_number": "NCT01114269",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01114269",
     "doi": null,
+    "license": null,
     "display_name": "PRE-DETERMINE Cohort Study",
     "status": {
       "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -62,6 +68,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -119,18 +127,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Brigham and Women's Hospital",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Brigham and Women's Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Brigham and Women's Hospital",
+      "is_lead": true
     },
-    "raw_institution_name": "Brigham and Women's Hospital"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -140,7 +149,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Abbott Medical Devices"
+      "raw_institution_name": "Abbott Medical Devices",
+      "is_lead": false
     },
     {
       "institution": {
@@ -151,7 +161,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Northwestern University"
+      "raw_institution_name": "Northwestern University",
+      "is_lead": false
     },
     {
       "institution": {
@@ -162,7 +173,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Quintiles, Inc."
+      "raw_institution_name": "Quintiles, Inc.",
+      "is_lead": false
     },
     {
       "institution": {
@@ -173,7 +185,8 @@
         "type": "company",
         "lineage": []
       },
-      "raw_institution_name": "Roche Diagnostic Ltd."
+      "raw_institution_name": "Roche Diagnostic Ltd.",
+      "is_lead": false
     },
     {
       "institution": {
@@ -184,7 +197,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)"
+      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)",
+      "is_lead": false
     },
     {
       "institution": {
@@ -195,7 +209,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Cedars-Sinai Medical Center"
+      "raw_institution_name": "Cedars-Sinai Medical Center",
+      "is_lead": false
     }
   ],
   "sites_count": 90,
@@ -1384,6 +1399,36 @@
     "Left Ventricular Dysfunction",
     "Sudden Cardiac Death"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D003324",
+      "descriptor_name": "Coronary Artery Disease",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D018487",
+      "descriptor_name": "Ventricular Dysfunction, Left",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D016757",
+      "descriptor_name": "Death, Sudden, Cardiac",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D009203",
+      "descriptor_name": "Myocardial Infarction",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [],
   "arms": [],
   "primary_outcomes_count": 1,
@@ -1487,6 +1532,7 @@
       "registration_number": "NCT01114269",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01114269",
       "doi": null,
+      "license": null,
       "display_name": "PRE-DETERMINE Cohort Study",
       "status": {
         "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -1517,11 +1563,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

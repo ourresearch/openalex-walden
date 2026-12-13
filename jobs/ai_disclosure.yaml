@@ -1,0 +1,58 @@
+resources:
+  jobs:
+    AI_Disclosure:
+      name: AI Disclosure
+      description: |
+        oxjob #2788: which works say AI was used to make them, and their own statement of it (has_ai_disclosure,
+        ai_disclosure on works). Each run puts new texts (full texts and abstracts of visible works from 2023 on, by text
+        hash) through the patterns in notebooks/ai_disclosure/queue.sql, reads the passages they find with Claude through
+        the Message Batches API (Haiku screens, Sonnet or Opus confirms), and rebuilds
+        openalex.works.work_ai_disclosures, which CreateWorksEnriched reads. Tables: work_ai_disclosure_queue, _scanned,
+        _reads, _batches, _plan, _todo.
+        Caps: max_usd a run, max_total_usd over all runs; what doesn't fit waits for the next run. A rerun collects the
+        batches a dead run left open. The served table is not replaced when it would lose over 5% of its rows.
+        Revert: the has_ai_disclosure / ai_disclosure lines of CreateWorksEnriched.
+      schedule:
+        # 17:00 UTC: after the night's works and full texts are published, hours before the next End 2 End (03:00 UTC)
+        quartz_cron_expression: 0 0 17 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      # failures reach Sentry through the Databricks bridge (ox-errors databricks); no email
+      timeout_seconds: 43200
+      max_concurrent_runs: 1
+      parameters:
+        - name: max_usd
+          default: "15"
+        - name: max_total_usd
+          default: "3000"
+        - name: days_back
+          default: "5"
+        - name: queue
+          default: "1"
+        - name: strata
+          default: ""
+        - name: limit
+          default: "0"
+      tasks:
+        - task_key: AI_Disclosure
+          spark_python_task:
+            python_file: notebooks/ai_disclosure/ReadAiDisclosures.py
+            source: GIT
+            parameters: ["--max-usd", "{{job.parameters.max_usd}}", "--max-total-usd", "{{job.parameters.max_total_usd}}",
+                         "--days-back", "{{job.parameters.days_back}}", "--queue", "{{job.parameters.queue}}",
+                         "--strata", "{{job.parameters.strata}}", "--limit", "{{job.parameters.limit}}"]
+          environment_key: Default
+          timeout_seconds: 43200
+          # a retry collects the open batches and goes on from the tables: nothing is paid twice
+          max_retries: 1
+          min_retry_interval_millis: 600000
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - anthropic==2.6.0
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main

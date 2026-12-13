@@ -33,3 +33,5 @@ the author), one row per key; `id` null means "processed, no match cleared the b
 `match_key` (what the build passes), falling back to the printed name (hand-made inputs, as in the examples). Keyed
 by name, a generic facility repeated across cities ("University Hospital" in Odense and Linköping, "Research Site"
 hundreds of times in one industry trial) would collide; by key, each slot gets its own match.
+
+**Contract v2 (11 Dec 2026):** the record's `lead_sponsor` and `collaborators` became one `sponsors` list with `is_lead`. The match_key `kind` values are unchanged (`lead_sponsor` for the lead, `collaborator` for the rest), so every key computed so far still holds.

@@ -38,10 +38,8 @@ assert build, "NO_SUCCEEDED_GOLD_BUILD"
 b = build[0].asDict()
 fields, sha = tm.load_fields()
 assert b["contract_sha256"] == sha, f"CONTRACT_MISMATCH: repo {sha[:12]} gold {b['contract_sha256'][:12]}"
-cfg.update({"gold_run_id": str(b["run_id"]), "write_redirects": False, "work_prefix": f"openalex.clinical_trials.build_v{version}_"})
-for key in ("api", "entities", "aliases"):
-    if b.get(f"{key}_table_version") is not None:
-        cfg[f"{key}_version"] = int(b[f"{key}_table_version"])
+cfg.update({"gold_run_id": str(b["run_id"]), "write_redirects": False, "work_prefix": f"openalex.clinical_trials.build_v{version}_",
+            **sct.pinned_versions(b)})
 assert not es.indices.exists(index=INDEX), f"{INDEX} exists: pick the next version, or delete it by hand if it is a failed build"
 print("gold run", b["run_id"], "api version", b["api_table_version"], "contract", sha[:12], "->", INDEX)
 
@@ -72,7 +70,8 @@ except Exception as e:
 
 # replicas on, then the read alias moves here in one call (the API reads the alias)
 es.indices.put_settings(index=INDEX, settings={"number_of_replicas": body["settings"]["number_of_replicas"]})
-health = es.cluster.health(index=INDEX, wait_for_status="green", timeout="15m")
+# the replica copy takes minutes: the client must wait as long as the call asks for, not its own 180 s
+health = es.options(request_timeout=960, max_retries=0).cluster.health(index=INDEX, wait_for_status="green", timeout="15m")
 assert health["status"] == "green" and not health.get("timed_out"), f"NOT_GREEN: {health['status']}"
 es.indices.update_aliases(actions=[{"remove": {"index": INDEX, "alias": BUILD_ALIAS}}])
 if dbutils.widgets.get("swap_alias").lower() == "true":
