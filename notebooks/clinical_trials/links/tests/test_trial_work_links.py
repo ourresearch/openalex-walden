@@ -31,6 +31,7 @@ CASES = [
     ("names one trial, baseline data only", M1, "model", True, False, "baseline_only", .3, {CITES}),
     ("names one trial, its design paper", M1, "model", True, False, "protocol", .1, {CITES}),
     ("names several, reports this one", M2, "model", True, False, "results", .6, {"results/work", CITES}),
+    ("names several, under the cut", M2, "model", True, False, "results", .49, {CITES}),
     ("names one trial, not read yet", M1, "model", True, False, None, None, set()),
     ("prints the number in its full text, reports it", M6, "model", FT, False, "results", .8, {"results/work", CITES}),
     ("prints the number in its full text, under the cut", M6, "model", FT, False, "results", .79, {CITES}),

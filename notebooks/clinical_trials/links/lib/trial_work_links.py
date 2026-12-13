@@ -43,11 +43,11 @@ QUESTION_VERSION = "jev-q2"  # the model question whose verdicts count; a new qu
 # the model mostly lacks trial facts (a number from a registry not loaded), and the paper names this one trial.
 CHECKED_RULES = ("R6_trial_report_type",)
 CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
-# A registry-listed paper that never names the trial is often a sister study's: `results` there needs the model to find
-# it more likely than everything else together, p(results) >= 0.5 (held out 95%; a cut at 0.80 reads 98%, but four in
-# five of the links it drops are real results); below it, decided_by ends ':low' and the link is kept unserved.
-# A paper that prints the number only in its full text is as often another trial's: p(results) >= 0.8 there.
-RESULTS_FLOOR = {"M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8}
+# A paper naming several trials often quotes another trial's results, and a registry-listed paper that never names the trial is
+# often a sister study's: `results` there needs the model to find it more likely than everything else together,
+# p(results) >= 0.5 (held out 95.6% and 96.2%; a higher cut drops links that are mostly real). Below it, decided_by ends ':low'
+# and the link is kept unserved. A paper that prints the number only in its full text is as often another trial's: 0.8 there.
+RESULTS_FLOOR = {"M2_names_several_trials": 0.5, "M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8}
 # The rule whose card carries the paper's text around the number (EXCERPT_CHARS each side, up to EXCERPT_PLACES places) and
 # how many trial numbers the paper prints: title and abstract alone can't say which of them is the paper's own trial.
 FULLTEXT_RULE = "M6_printed_in_fulltext"
