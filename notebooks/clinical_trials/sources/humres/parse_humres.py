@@ -33,11 +33,14 @@ import re
 
 import registry_trial as rt
 
-PARSER_VERSION = "humres-1"
+PARSER_VERSION = "humres-2"
 SOURCE_ID = "https://openalex.org/S7407161258"
 SOURCE_NAME = "HumRes (Human Research Switzerland)"
 LICENSE = "other-oa"     # reuse without consent by HumRes's own terms, not by a standard licence
 PAGE = "https://www.humanforschung-schweiz.ch/en/trial-search/study-detail/"
+
+# A title typed to try the form out, not a study's: without another title the record is left out (3 of 6,158).
+FILLER = re.compile(r"n/?a|.*\btest case\b.*|(lorem ipsum|sed ut perspiciatis)\b.*", re.I)
 
 STATUS = {   # code -> (our slug, HumRes's words); None: no word of ours means the same
     "not_started": ("not-yet-recruiting", "recruitment not started yet"),
@@ -193,7 +196,8 @@ def facts(raw):
     attrs = basec.get("attributes") or {}
     num = (attrs.get("snctp_id") or source.get("id_full") or "").strip()
     text = original(basec)
-    lay, official = one_line(text.get("lay_title")), one_line(attrs.get("trial_title"))
+    lay, official = (None if FILLER.fullmatch(t or "") else t
+                     for t in (one_line(text.get("lay_title")), one_line(attrs.get("trial_title"))))
 
     code = source.get("recruitment_status")
     if code and code not in STATUS:

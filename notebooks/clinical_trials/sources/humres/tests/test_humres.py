@@ -237,3 +237,18 @@ def test_golden_shape_passes_the_contract_checks():
     assert rec["ids"] == {"openalex": "https://openalex.org/R_TBD", "humres": "SNCTP000099999"}
     assert rec["registrations_count"] == 1 and rec["primary_registration"]["license"] == "other-oa"
     assert "@" not in json.dumps(rec)
+
+
+@pytest.mark.parametrize("title", ["n/a", "N/A", "Demo-Test case for a form", "Sed ut perspiciatis unde omnis", "Lorem ipsum dolor"])
+def test_a_record_typed_to_try_the_form_is_left_out(title):
+    r = copy.deepcopy(RECORD)
+    r["basec_publication"]["language"] = {"de": text(False, title)}
+    assert p.parse(json.dumps(r))[1]["display_name"].startswith("Breathing training")   # the official title is a study's
+    r["basec_publication"]["attributes"]["trial_title"] = None
+    assert p.parse(json.dumps(r))[1] is None
+
+
+def test_a_study_of_a_test_stays():
+    r = copy.deepcopy(RECORD)
+    r["basec_publication"]["language"] = {"de": text(False, "Test einer Atemhilfe")}
+    assert p.parse(json.dumps(r))[1]["display_name"] == "Test einer Atemhilfe"
