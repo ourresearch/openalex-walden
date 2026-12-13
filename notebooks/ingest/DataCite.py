@@ -368,9 +368,9 @@ def _not_heritage_client(client_col):
 #   /durst/ and /catalog/ projects (digitized old print: 6 Nov 2026, Q2) and the University Seminars' papers.
 #   Academic Commons, the journals host and every other host stay.
 # - usc.dl (10.25549): the DOI's collection code names the USC Digital Library collection. Only collections listed in
-#   USC_DL_ARCHIVE_CODES are dropped (none yet); theses (usctheses), InscriptiFact and any collection not listed are ingested.
-# Records already in datacite_works leave through openalex.works.location_denylist (endpoint oxjob3342_columbia_dlc),
-# the same rules record for record. Revert: revert this commit (or empty COLUMBIA_DLC_HOSTS and
+#   USC_DL_ARCHIVE_CODES are dropped; theses (usctheses), InscriptiFact and any collection not listed are ingested.
+# Records already in datacite_works leave through openalex.works.location_denylist (endpoints oxjob3342_columbia_dlc and
+# oxjob3342_usc_archive), the same rules record for record. Revert: revert this commit (or empty COLUMBIA_DLC_HOSTS and
 # USC_DL_ARCHIVE_CODES), then backfill the gap for the two clients; oxjobs #3342 work/REVERT.md.
 COLUMBIA_DLC_HOSTS = ("dlc.library.columbia.edu", "dlc-staging.library.columbia.edu")
 COLUMBIA_DLC_KEEP_PROJECTS = ("durst", "catalog")
@@ -392,10 +392,18 @@ COLUMBIA_DLC_KEEP_DOIS = (
     "10.7916/d8-afbf-f686", "10.7916/d8-j0p3-ef04", "10.7916/d8-xs0n-gt44", "10.7916/d8-34tv-9d51",
     "10.7916/d8-jhv7-t929", "10.7916/d8-vdk0-rq37",
 )
-# USC side not live yet: its archive collections failed their sample bar on 12 Dec 2026 (4 of 200 scholarly: research
-# photographs and an essay inside archive collections), so the list stays empty until a fresh bar passes (oxjobs #3342;
-# candidate list in work/out/usc_archive_codes.tsv there).
-USC_DL_ARCHIVE_CODES = frozenset()
+# USC Digital Library collections that are archives through and through: WPA census cards, the Los Angeles Examiner's press
+# photographs, missionary and commercial photographs, the campus newspaper, Hamlin Garland's letters ... The 55 of 100
+# works or more, each read on 20 to 40 full records (13 Dec 2026); 200 fresh records held 0 scholarly and 0 old printed ones
+# by two graders. Every other collection is ingested, and so is a new one. Records already held leave through
+# location_denylist, endpoint oxjob3342_usc_archive (oxjobs #3342 work/usc/).
+USC_DL_ARCHIVE_CODES = frozenset((
+    "acsc", "browneg", "chang", "chi", "chinasociety", "chs", "clamor", "cry", "dance", "dancestry",
+    "dohenyfamily", "examiner", "fame", "feucht", "fickett", "finch", "florcanto", "gar", "garland", "gg", "hanley",
+    "hhrohp", "hunn", "ias", "ihcoh", "impa", "jarda", "kda", "klein", "laarc", "lachs", "lastar", "lipton", "lwzky",
+    "maston", "milner", "pcard", "peterson", "plat", "scl", "selfhelp", "sev", "shulman", "slhc", "taa",
+    "taiwan", "thom", "uaic", "uschist", "viet", "whit", "whittier", "whittington", "wpacards", "wpamaps",
+))
 
 
 def _not_split_heritage(client_col, doi_col, url_col, title_col):

@@ -138,8 +138,8 @@ def test_curations_win():
 def test_main_statement_fills_only():
     assert 'LEFT JOIN openalex.works.repo_page_ranges rpg ON rpg.work_id = s.id' in MAIN
     assert ('COALESCE(s.first_page, IF(s.last_page IS NULL, COALESCE(crn.article_number, s.repo_cited_pages.first_page, '
-            'IF(s.repo_cited_pages IS NULL, rpg.first_page, NULL)), NULL)) AS first_page') in MAIN
-    assert 'IF(s.repo_cited_pages IS NULL, rpg.last_page, s.repo_cited_pages.last_page), NULL)' in MAIN
+            'IF(s.repo_cited_pages IS NULL, COALESCE(rpg.first_page, dpg.first_page), NULL)), NULL)) AS first_page') in MAIN
+    assert 'IF(s.repo_cited_pages IS NULL, IF(rpg.first_page IS NULL, dpg.last_page, rpg.last_page), s.repo_cited_pages.last_page), NULL)' in MAIN
     order = [CELLS.index(c) for c in (TAGS, VOLUMES, RANGES, MAIN)]
     assert order == sorted(order)
 
