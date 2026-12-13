@@ -44,6 +44,11 @@ def ojs_citation(tmp_path_factory):
     (["B; Vol. 30 No. Supplement 1 (2024): B; 11-16"], ["30", None, "11", "16"]),
     (["Ágora; No. 17.1 (2015); 199-235"], [None, None, "199", "235"]),
     (["ACI; Vol 5, No 2 (S) (2019): Supplements"], ["5", None, None, None]),
+    (["Educational Research; Vol. 2 No. 2 SPECIAL (2023): Educational Research"], ["2", None, None, None]),
+    (["Revista Educação; v. 11 n. 2 ESP (2016); 5"], ["11", None, "5", None]),
+    (["J; No. 23 [2] (2025): J; 21-24"], [None, None, "21", "24"]),
+    (["J; Vol. 30 Especial (2018): J; 4-9"], ["30", None, "4", "9"]),
+    (["Постулат; № 4 апрель (2019): Градиент науки"], [None, "4", None, None]),  # a month
     (["J; Vol. 4 No. 3 (2026); 70-29"], ["4", "3", None, None]),  # a range that runs backwards
     (["Boletín; Vol 3; 2019-2020"], ["3", None, None, None]),  # years
     (["J; Vol. 4 No. 3 (2026); 5-9", "K; Vol. 5 No. 3 (2026); 5-9"], [None, "3", "5", "9"]),  # the values disagree

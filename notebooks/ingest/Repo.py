@@ -495,7 +495,7 @@ def iris_citation(relations):
 # a lone page or an article number ("e87401").
 #   * A volume is 1-4 digits and not a year (19xx/20xx stands in for a journal without volumes); an issue is 1-3 digits,
 #     a combined issue (3-4, 1/2) or an issue with its running number ("3 (40)"). Supplements and lettered issues
-#     ("Supplement 1", "5.D", "17.1", "2 (S)") state no issue here. Leading zeros dropped.
+#     ("Supplement 1", "2 SPECIAL", "5.D", "17.1", "2 (S)") state no issue here. Leading zeros dropped.
 #   * A range that runs backwards, over 500 pages or from year to year states nothing. One from page 1 counts: it is the
 #     journal's own feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
 #   * Where the values of one record disagree on a field, the record states nothing for it.
@@ -512,6 +512,8 @@ OJS_NUMBER = (r"([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4})?(?: ?\([0-9]{1,3}\)(?=\s*\(
               r"(?!\s*\((?![^)]*[0-9]{4}))")
 OJS_LABEL_RE = re.compile(r"\s*([^0-9:(]{1,20}?)[\s.:,]*" + OJS_NUMBER
                           + r"(?:[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*" + OJS_NUMBER + r")?")
+# after an issue number: a supplement or special issue ("2 SPECIAL", "2 ESP", "13 bis", "23 [2]"), not the plain issue
+OJS_SPECIAL_RE = re.compile(r"\s*\[|[\s.,-]*(?:supp?l|supp|spec|esp|extra|bis|спец|(?:s|si|sp|ek)\b)", re.I)
 OJS_VOLUME_RE = re.compile(r"0*([1-9][0-9]{0,3})")
 OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2})?(?: ?\([0-9]+\))?")
 OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
@@ -520,14 +522,17 @@ OJS_LONE_PAGE_RE = re.compile(r"0*([1-9][0-9]{0,5}|e[0-9]{3,8})")
 
 def _ojs_label(part):
     """(volume, issue) an OJS issue label states ('Vol. 4 No. 8 (2025): Title'), each None when it names none."""
-    m = OJS_LABEL_RE.match(part)
     volume = issue = None
-    for word, number in ((m[1], m[2]), (m[3], m[4])) if m else ():
-        word = (word or "").lower().strip(" .,:")
+    m = OJS_LABEL_RE.match(part)
+    for g in (1, 3):
+        if not (m and m[g]):
+            break
+        word, number = m[g].lower().strip(" .,:"), m[g + 1]
         if word in OJS_VOLUME_WORDS and volume is None:
             v = OJS_VOLUME_RE.fullmatch(number)
             volume = v[1] if v and not re.fullmatch(r"(?:19|20)[0-9]{2}", v[1]) else None
-        elif word in OJS_ISSUE_WORDS and issue is None and OJS_ISSUE_RE.fullmatch(number):
+        elif (word in OJS_ISSUE_WORDS and issue is None and OJS_ISSUE_RE.fullmatch(number)
+              and not OJS_SPECIAL_RE.match(part, m.end(g + 1))):
             issue = re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-")
     return volume, issue
 
