@@ -739,9 +739,13 @@ elif MODE == "verify":
     # The truth check: the new index vs the source at V on fields that compare directly (no sync-side transforms).
     v_tbl = src(SOURCE_VERSION) if SOURCE_VERSION else src()
     # oxjob #1162 (ruling D7): sync_works serves display_name without the conference abstract number CreateWorksEnriched
-    # stores in title_abstract_number. abstract_number.display_title_sql() verbatim (a test checks the copy).
-    D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN substr(title, length(title_abstract_number) + 1) ELSE title END"
-    d7_title = D7_DISPLAY_TITLE if "title_abstract_number" in spark.sql(f"SELECT * FROM {v_tbl} LIMIT 0").columns else "title"
+    # stores in title_abstract_number, and without the author statement in title_author_statement (oxjob #3359).
+    # abstract_number.display_title_sql() verbatim (a test checks the copy).
+    D7_DISPLAY_TITLE = "CASE WHEN title_abstract_number IS NOT NULL AND substr(title, 1, length(title_abstract_number)) = title_abstract_number THEN substr(title, length(title_abstract_number) + 1) WHEN title_author_statement IS NOT NULL AND endswith(title, title_author_statement) THEN substr(title, 1, length(title) - length(title_author_statement)) ELSE title END"
+    v_cols = spark.sql(f"SELECT * FROM {v_tbl} LIMIT 0").columns
+    d7_title = D7_DISPLAY_TITLE if "title_abstract_number" in v_cols else "title"
+    if "title_author_statement" not in v_cols:  # oxjob #3359: a version published before the column shipped
+        d7_title = d7_title.replace("title_author_statement", "CAST(NULL AS STRING)")
     DELTA_FIELDS = {  # es _source path -> SQL expression on the source row; both sides normalised by norm()
         "publication_year": "publication_year", "type": "type", "language": "language",
         "display_name": d7_title, "updated_date": "updated_date", "cited_by_count": "cited_by_count",

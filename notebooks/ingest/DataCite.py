@@ -358,6 +358,73 @@ def _not_heritage_client(client_col):
     return ~F.coalesce(F.lower(client_col).isin(*sorted(HERITAGE_DATACITE_CLIENTS)), F.lit(False))
 
 
+# oxjob #3342 (Dec 2026): two DataCite clients the #1647 heritage removal left in as 'no clean split' do split, by
+# fields every record carries (heritage material leaves where the holder already splits it: Jason + Kyle, 6 Nov 2026).
+# Their archive part is not ingested; their scholarship and their digitized old print stay.
+# - cul.columbia (10.7916), landing page on Columbia's Digital Library Collections (dlc.library.columbia.edu or its
+#   staging host): a record that is a PART of an item (title 'page 4', 'Image 174', 'Leaf 1 verso', 'Side B', a bare
+#   number ...) leaves, and so does every record of the archive projects lcaaj, carnegie and biggert. Whole items
+#   behind /resolve/ URLs stay (no field names their project, and they include digitized printed books), as do the
+#   /durst/ and /catalog/ projects (digitized old print: 6 Nov 2026, Q2) and the University Seminars' papers.
+#   Academic Commons, the journals host and every other host stay.
+# - usc.dl (10.25549): the DOI's collection code names the USC Digital Library collection. Only collections listed in
+#   USC_DL_ARCHIVE_CODES are dropped; theses (usctheses), InscriptiFact and any collection not listed are ingested.
+# Records already in datacite_works leave through openalex.works.location_denylist (endpoints oxjob3342_columbia_dlc and
+# oxjob3342_usc_archive), the same rules record for record. Revert: revert this commit (or empty COLUMBIA_DLC_HOSTS and
+# USC_DL_ARCHIVE_CODES), then backfill the gap for the two clients; oxjobs #3342 work/REVERT.md.
+COLUMBIA_DLC_HOSTS = ("dlc.library.columbia.edu", "dlc-staging.library.columbia.edu")
+COLUMBIA_DLC_KEEP_PROJECTS = ("durst", "catalog")
+COLUMBIA_DLC_ARCHIVE_PROJECTS = ("lcaaj", "carnegie", "biggert")
+COLUMBIA_DLC_PART_RE = (
+    r"(?i)^(.*[ ,;:.\]\[(-])?(page|pages|p\.|image|images|leaf|leaves|folio|ff?\.|side|reel|part|frame|copy|plate|sheet|disc|tape|track|item|box|folder|q\.)(\s*[0-9][0-9ivxlc]*|\s+[0-9ivxlc]+)[a-z]?(\s*(recto|verso|r|v))?\s*$"
+    r"|^(preservation image|transcript|video|audio|side [ab]|recto|verso|cover|back cover|front cover|spine|[0-9]+[a-z]?|[0-9]+f)$"
+)
+# The seminar papers, and a whole volume of a digitized old book ('Quốc triều đăng khoa lục. Q.04').
+COLUMBIA_DLC_KEEP_TITLE_RE = r"(?i)^\s*(speaker.?s paper|seminar conclusion paper)\b.*seminar [0-9]+|^\s*\S.{3,}\.\s*q\.\s*[0-9]+\s*$"
+# Records of works that stay although the rules above would drop them (oxjob #3342): 3 letters whose works are cited or
+# have another location, 16 held on desk (openalex.works.oxjob3342_desk_holds: research manuscripts and reports in the
+# Carnegie-Myrdal files, volumes of old books, two whole recordings).
+COLUMBIA_DLC_KEEP_DOIS = (
+    "10.7916/d8-h62t-6r93", "10.7916/d8-1her-zx05", "10.7916/d8-r1bt-j504",
+    "10.7916/d8-fqcw-n951", "10.7916/d8-nvs4-2733", "10.7916/d8-3852-1w29", "10.7916/d8-yjqj-ef92",
+    "10.7916/d8-f1qb-v433", "10.7916/d8-5r9c-9q21", "10.7916/d8-k5j9-dw50", "10.7916/d8-s9j0-3j37",
+    "10.7916/7hcv-6d52", "10.7916/3gcx-e545",
+    "10.7916/d8-afbf-f686", "10.7916/d8-j0p3-ef04", "10.7916/d8-xs0n-gt44", "10.7916/d8-34tv-9d51",
+    "10.7916/d8-jhv7-t929", "10.7916/d8-vdk0-rq37",
+)
+# USC Digital Library collections that are archives through and through: WPA census cards, the Los Angeles Examiner's press
+# photographs, missionary and commercial photographs, the campus newspaper, Hamlin Garland's letters ... The 55 of 100
+# works or more, each read on 20 to 40 full records (13 Dec 2026); 200 fresh records held 0 scholarly and 0 old printed ones
+# by two graders. Every other collection is ingested, and so is a new one. Records already held leave through
+# location_denylist, endpoint oxjob3342_usc_archive (oxjobs #3342 work/usc/).
+USC_DL_ARCHIVE_CODES = frozenset((
+    "acsc", "browneg", "chang", "chi", "chinasociety", "chs", "clamor", "cry", "dance", "dancestry",
+    "dohenyfamily", "examiner", "fame", "feucht", "fickett", "finch", "florcanto", "gar", "garland", "gg", "hanley",
+    "hhrohp", "hunn", "ias", "ihcoh", "impa", "jarda", "kda", "klein", "laarc", "lachs", "lastar", "lipton", "lwzky",
+    "maston", "milner", "pcard", "peterson", "plat", "scl", "selfhelp", "sev", "shulman", "slhc", "taa",
+    "taiwan", "thom", "uaic", "uschist", "viet", "whit", "whittier", "whittington", "wpacards", "wpamaps",
+))
+
+
+def _not_split_heritage(client_col, doi_col, url_col, title_col):
+    """True unless the record is on the archive side of cul.columbia's or usc.dl's own split (oxjob #3342)."""
+    client = F.lower(client_col)
+    host = F.lower(F.regexp_extract(url_col, r"^https?://([^/:?]+)", 1))
+    project = F.lower(F.regexp_extract(url_col, r"^https?://[^/]+/([^/?]+)", 1))
+    title = F.trim(title_col)
+    code = F.regexp_extract(F.lower(doi_col), r"^10\.25549/([a-z]+)", 1)
+    columbia_dlc = (
+        (client == "cul.columbia")
+        & host.isin(*COLUMBIA_DLC_HOSTS)
+        & ~project.isin(*COLUMBIA_DLC_KEEP_PROJECTS)
+        & ~F.lower(doi_col).isin(*COLUMBIA_DLC_KEEP_DOIS)
+        & ~F.coalesce(title.rlike(COLUMBIA_DLC_KEEP_TITLE_RE), F.lit(False))
+        & (project.isin(*COLUMBIA_DLC_ARCHIVE_PROJECTS) | F.coalesce(title.rlike(COLUMBIA_DLC_PART_RE), F.lit(False)))
+    )
+    usc_archive = (client == "usc.dl") & code.isin(*sorted(USC_DL_ARCHIVE_CODES)) if USC_DL_ARCHIVE_CODES else F.lit(False)
+    return ~F.coalesce(columbia_dlc | usc_archive, F.lit(False))
+
+
 # oxjob #693: `container` is the journal DataCite says the record is published in, filled from relatedItems or an IsPartOf
 # relatedIdentifier. When it names the journal by ISSN, e-ISSN or ISSN-L that no IsPartOf/IsPublishedIn relatedIdentifier
 # already carries, the ISSN joins `ids` (relationship IsPublishedIn), so CreateLocationsWithSources' container-ISSN tier
@@ -380,6 +447,54 @@ def _container_issn_ids():
     )
 
 
+# oxjob #3339 (12 Dec 2026): volume, issue and pages, which the parser wrote as NULL for every record. A record states them
+# in a relatedItem with relationType IsPublishedIn: the journal, book or proceedings it is published in, with the volume,
+# issue and pages it takes there (10.82440/stz.v215i11.89189: Stimmen der Zeit 215 / 11 / 791-792). Read from the first
+# such item that states any of the four, and not from:
+#   - another relationType: a plant-name client cites the same book as IsPartOf / References on every record;
+#   - an item that is itself an article, chapter or paper (relatedItemType JournalArticle, BookChapter, ConferencePaper,
+#     DataPaper, PeerReview, Preprint): IGSN samples name the articles that describe them, whose pages are not theirs;
+#   - DataCite's derived `container`: 18 of 45 sampled were mis-parsed (volume 'IPAC2017').
+# A value is kept as stated (trimmed) when it is short and holds a digit or is a Roman numeral: volume and pages up to
+# 20 characters, issue up to 15. Longer or wordy values are labels, not numbers: OJS sends the whole issue label as the
+# issue on ~81K records ('Stimmen der Zeit, Bd. 144 (1948): Stimmen der Zeit, Band 144'), some clients a series title as
+# the volume ('Zeitschrift für Pädagogik, Beiheft'), others 'Articles In Press', 'online first', '-'. A dropped value never
+# drops the record's other fields. A last page only with a first page. relatedItems is array<string> (JSON) in
+# datacite_items' inferred schema, hence from_json. CreateWorksBase reads DataCite biblio only on works that hold no
+# Crossref record, so no Crossref value is overwritten or mixed with DataCite's. Records parsed before this rule:
+# openalex.works.datacite_biblio_fix (notebooks/maintenance/BuildDataCiteBiblioFix.sql, which copies these expressions
+# verbatim), applied by CreateLocationsMapped. Bar (12 Dec 2026, fresh random 60 of the changed works): the rule on the
+# live DataCite record = the mapped values 60/60 (oxjob #3339 work/bar_result_seed33391212.ndjson).
+# Revert: the four withColumn lines back to F.lit(None).cast("string"), drop _dc_biblio and these constants; then
+# CreateLocationsMapped's bf join and the table. Records re-parsed after the ship keep their biblio until re-parsed again.
+# The five expressions are written out (no f-strings), so tests read them from the source without running it.
+# A value: the item's field, trimmed, when it is 1..20 characters (issue 1..15) and holds a digit or is a Roman numeral.
+DATACITE_BIBLIO_ITEM_SQL = (
+    "get(filter(transform(attributes.relatedItems, x -> from_json(x, "
+    "'struct<relationType:string,relatedItemType:string,volume:string,issue:string,firstPage:string,lastPage:string>')), "
+    "r -> lower(trim(r.relationType)) = 'ispublishedin' AND NOT "
+    "coalesce(lower(trim(r.relatedItemType)) IN ('journalarticle', 'bookchapter', 'conferencepaper', "
+    "'datapaper', 'peerreview', 'preprint'), false) AND coalesce(nullif(trim(r.volume), ''), "
+    "nullif(trim(r.issue), ''), nullif(trim(r.firstPage), ''), nullif(trim(r.lastPage), '')) IS NOT "
+    "NULL), 0)")
+DATACITE_VOLUME_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.volume)) BETWEEN 1 AND 20 AND (trim(_dc_biblio.volume) RLIKE "
+    "'[0-9]' OR trim(_dc_biblio.volume) RLIKE '(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.volume) END")
+DATACITE_ISSUE_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.issue)) BETWEEN 1 AND 15 AND (trim(_dc_biblio.issue) RLIKE "
+    "'[0-9]' OR trim(_dc_biblio.issue) RLIKE '(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.issue) END")
+DATACITE_FIRST_PAGE_SQL = (
+    "CASE WHEN length(trim(_dc_biblio.firstPage)) BETWEEN 1 AND 20 AND (trim(_dc_biblio.firstPage) "
+    "RLIKE '[0-9]' OR trim(_dc_biblio.firstPage) RLIKE '(?i)^[ivxlcdm]+$') THEN "
+    "trim(_dc_biblio.firstPage) END")
+DATACITE_LAST_PAGE_SQL = (
+    "CASE WHEN (CASE WHEN length(trim(_dc_biblio.firstPage)) BETWEEN 1 AND 20 AND "
+    "(trim(_dc_biblio.firstPage) RLIKE '[0-9]' OR trim(_dc_biblio.firstPage) RLIKE '(?i)^[ivxlcdm]+$') "
+    "THEN trim(_dc_biblio.firstPage) END) IS NOT NULL THEN CASE WHEN length(trim(_dc_biblio.lastPage)) "
+    "BETWEEN 1 AND 20 AND (trim(_dc_biblio.lastPage) RLIKE '[0-9]' OR trim(_dc_biblio.lastPage) RLIKE "
+    "'(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.lastPage) END END")
+
+
 @dlt.table(
     name="datacite_parsed",
     comment="Datacite works table in the Walden schema",
@@ -395,6 +510,11 @@ def datacite_parsed():
         # Records already in datacite_works leave through CreateSuperLocations' anti-join on
         # openalex.works.oxjob1647_heritage_removed. Revert: empty the list (or revert the commit).
         .filter(_not_heritage_client(F.col("relationships.client.data.id")))
+        # oxjob #3342: the archive side of cul.columbia's and usc.dl's own split (see _not_split_heritage).
+        .filter(_not_split_heritage(
+            F.col("relationships.client.data.id"), F.col("id"), F.col("attributes.url"),
+            F.get(F.col("attributes.titles"), 0)["title"],
+        ))
         .repartition(2000)
         .withColumn("native_id", F.col("id"))
         .withColumn("native_id_namespace",
@@ -531,10 +651,11 @@ def datacite_parsed():
         .withColumn("created_date", F.to_date(F.col("attributes.created")))
         .withColumn("updated_date", F.to_date(F.col("attributes.updated")))
         .withColumn("updated_ts", F.to_timestamp(F.col("attributes.updated")))
-        .withColumn("issue", F.lit(None).cast("string"))
-        .withColumn("volume", F.lit(None).cast("string"))
-        .withColumn("first_page", F.lit(None).cast("string"))
-        .withColumn("last_page", F.lit(None).cast("string"))
+        .withColumn("_dc_biblio", F.expr(DATACITE_BIBLIO_ITEM_SQL))  # oxjob #3339 (not selected below)
+        .withColumn("issue", F.expr(DATACITE_ISSUE_SQL))
+        .withColumn("volume", F.expr(DATACITE_VOLUME_SQL))
+        .withColumn("first_page", F.expr(DATACITE_FIRST_PAGE_SQL))
+        .withColumn("last_page", F.expr(DATACITE_LAST_PAGE_SQL))
         .withColumn("is_retracted", F.lit(None).cast("boolean"))
         .withColumn(
             "abstract", F.substring(

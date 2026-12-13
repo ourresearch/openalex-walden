@@ -230,7 +230,8 @@ def test_contract_keys_match_fields_json():
     fields = json.load(open(CONTRACT))["fields"]
     note = next(f["note"] for f in fields if f["path"] == "ids.<registry>")
     keys = note.split("keys:")[1].split(";")[0]
-    assert tuple(k.split("(")[0].strip() for k in keys.split(",")) == rp.CONTRACT_KEYS
+    keys = [k.split("(")[0].strip() for k in keys.split(",")]
+    assert tuple(k for k in keys if k not in rp.NOT_SEARCHED) == rp.CONTRACT_KEYS and set(rp.NOT_SEARCHED) <= set(keys)
 
 
 def test_sql_renders_every_rule():
@@ -244,3 +245,13 @@ def test_fulltext_staging_skips_types_that_carry_another_works_text():
     ft = ms.stage_text("fulltext")
     assert "'peer-review'" in ft and "'supplementary-materials'" in ft and "NOT IN (SELECT id FROM" in ft
     assert "NOT IN (SELECT id FROM" not in ms.stage_text("abstract")
+
+
+def test_fulltext_staging_skips_a_text_held_by_many_works():
+    import mention_sql as ms
+    shared = ms.shared_text_works_sql("x.y")
+    assert "x.y.registry_number_candidates" in shared and "count(DISTINCT t) >= 3" in shared
+    # a paper's supporting files and reviews hold its text too: they must not count as holders
+    assert "type NOT IN ('peer-review'" in shared
+    assert ms.shared_text_works_sql("x.y") in ms.stage_text("fulltext", "x.y")
+    assert "count(DISTINCT t)" not in ms.stage_text("title") + ms.stage_text("abstract")

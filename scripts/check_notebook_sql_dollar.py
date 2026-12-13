@@ -16,6 +16,11 @@ Checked: SQL cells of .ipynb notebooks (SQL notebooks and %sql cells), Databrick
 notebooks (.sql), %sql cells of Python source notebooks, and plain .sql files under notebooks/.
 Skipped: SQL comments, `$$` delimiters, Python comments inside a `$$ ... $$` function body.
 
+Also fails on a ';' inside a notebook cell's `$$ ... $$` function body, comments included (oxjob #1642). The notebook
+runner splits a cell on ';' with its own quote tracking and doesn't know `$$`, so it cuts the CREATE FUNCTION there:
+Type_Author_Seats failed twice that way on 22 Nov 2026, and c92a7a99 would have failed the End 2 End of 12 Dec. Write
+\x3b in a regex or string and no ';' in a comment. Plain .sql files are sent whole by their installer, so they may hold one.
+
 usage: check_notebook_sql_dollar.py [ROOT ...]   (default: notebooks)
        check_notebook_sql_dollar.py --self-test
 """
@@ -71,6 +76,15 @@ def scan_sql(text):
         elif c in "'\"" or (state == "code" and c == "`"):
             state, after, quote = "str", state, c
         i += 1
+
+
+def body_semicolons(sql):
+    """Yield (line_no, snippet) for each line of a $$ ... $$ body that holds a ';'. The runner splits the cell there."""
+    for m in re.finditer(r"\$\$(.*?)\$\$", sql, re.S):
+        first = sql.count("\n", 0, m.start(1)) + 1
+        for k, line in enumerate(m.group(1).split("\n")):
+            if ";" in line:
+                yield first + k, line.strip()[:160]
 
 
 def source_cells(txt, prefix):
@@ -131,6 +145,10 @@ def check(roots):
                     problems.append(f"{p}: could not read ({e})")
                     continue
                 for label, sql in cells:
+                    if label != "file":
+                        problems += [f"{p}: {label} line {ln}: ';' in a $$ function body, where the notebook runner splits "
+                                     f"the cell (write \\x3b, or reword the comment): {snippet}"
+                                     for ln, snippet in body_semicolons(sql)]
                     if not DOLLAR.search(sql):    # every finding needs this pattern; skips ~99% of cells
                         continue
                     for (ln, snippet), k in Counter(scan_sql(sql)).items():
@@ -159,6 +177,14 @@ def self_test():
         if got != want:
             failed += 1
             print(f"self-test FAIL: want {want} got {got}: {sql!r}")
+    udf = "CREATE FUNCTION f(s STRING) RETURNS STRING LANGUAGE PYTHON AS $$\n%s\nreturn s\n$$;\nSELECT 1;"
+    for body, want in {"# reads the name; then the mark": [2], "x = re.split('[;,]', s)": [2],
+                       "x = re.split('[\\x3b,]', s)": [], "# no mark": []}.items():
+        cases[udf % body] = want
+        got = [ln for ln, _ in body_semicolons(udf % body)]
+        if got != want:
+            failed += 1
+            print(f"self-test FAIL: want {want} got {got}: {body!r}")
     print(f"self-test: {len(cases) - failed}/{len(cases)} passed")
     return not failed
 
@@ -170,7 +196,8 @@ if __name__ == "__main__":
     for p in probs:
         print(p)
     if probs:
-        print(f"\n{len(probs)} line(s) of notebook SQL hold a dollar sign that a job run would blank. Build the text at run time "
-              f"instead, e.g. concat(chr(36), '2 ', chr(36), '1') for '$2 $1' (oxjob #1932).")
+        print(f"\n{len(probs)} line(s) of notebook SQL would break in a job run. A dollar sign: build the text at run time "
+              f"instead, e.g. concat(chr(36), '2 ', chr(36), '1') for '$2 $1' (oxjob #1932). A ';' in a $$ body: see this "
+              f"script's docstring (oxjob #1642).")
         sys.exit(1)
-    print("notebook SQL: no dollar sign a job run would blank")
+    print("notebook SQL: no dollar sign a job run would blank, no ';' in a function body")

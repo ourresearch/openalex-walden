@@ -29,21 +29,27 @@ PARSED_SCHEMA = ("registry string, registration_number string, raw_content_hash 
                  "source_removed_at timestamp, rights string, parser_version string, in_entity boolean, study string, record string, "
                  "slots string, error string")
 
-# Module files each parser needs on the workers, by sources.csv `parser` name: (folder under notebooks/clinical_trials,
-# files). Every parser module gives PARSER_VERSION, parse(raw) -> (study, record, slots), slots(study), render(study, m).
-PARSER_FILES = {"ctgov_parse": ("trial_build/lib", ["ctgov_parse.py", "render_ctgov.py", "country_names.json"]),
-                "parse_isrctn": ("sources/isrctn", ["parse_isrctn.py", "isrctn_harvest.py"])}
+# Module files each parser needs on the workers, by sources.csv `parser` name, as paths under notebooks/clinical_trials.
+# Every parser module gives PARSER_VERSION, parse(raw) -> (study, record, slots), slots(study), render(study, m).
+RENDERER = ["trial_build/lib/render_ctgov.py", "trial_build/lib/country_names.json"]   # the contract's reference renderer
+SHARED = RENDERER + ["sources/common/registry_trial.py"]   # what every parser built on registry_trial.py needs
+PARSER_FILES = {"ctgov_parse": ["trial_build/lib/ctgov_parse.py"] + RENDERER,
+                "parse_isrctn": ["sources/isrctn/parse_isrctn.py", "sources/isrctn/isrctn_harvest.py"],
+                **{f"parse_{r}": SHARED + [f"sources/{r}/parse_{r}.py"] for r in (
+                    "drks", "eclaire", "healthcanada", "humres", "renis", "tfda")}}
 
 
 def parser_bundle(lib_dir, names):
     """The files the named parsers need, keyed by file name, plus the contract pin ctgov_parse reads beside itself."""
     root = os.path.join(lib_dir, "..", "..")
     files = {}
-    for name in sorted(names):
-        folder, wanted = PARSER_FILES[name]
-        files.update(udf_modules.bundle(os.path.join(root, folder), wanted))
+    for path in sorted({p for name in names for p in PARSER_FILES[name]}):
+        folder, name = os.path.split(path)
+        files.update(udf_modules.bundle(os.path.join(root, folder), [name]))
     files["PINNED_COMMIT"] = open(os.path.join(lib_dir, "..", "contract", "PINNED_COMMIT")).read()
     return files
+
+
 ERROR_FUSE = 0.001  # more than 0.1% of a registry's records failing to parse stops the build
 
 
@@ -92,7 +98,7 @@ def keep_clause(sources):
     for s in sources:
         if not (s["enabled"] and s["served"]):
             continue
-        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_-]+", r) for r in s["rights_cleared"]):
+        if not re.fullmatch(r"[a-z0-9_]+", s["registry"]) or not all(re.fullmatch(r"[a-z0-9_.-]+", r) for r in s["rights_cleared"]):
             raise ValueError(f"bad sources.csv row: {s}")
         cleared = " OR ".join(f"rights = '{r}'" for r in s["rights_cleared"]) or "rights IS NULL"
         parts.append(f"(registry = '{s['registry']}' AND ({cleared}))")
@@ -127,7 +133,9 @@ def run(spark, S, sources, lib_dir):
         get_json_object({r}, '$.display_name') display_name,
         get_json_object({r}, '$.scientific_title') scientific_title,
         get_json_object({r}, '$.acronym') acronym,
-        transform(from_json(get_json_object({r}, '$.phases'), 'array<struct<id:string>>'), x -> regexp_extract(x.id, '[^/]+$', 0)) phases,
+        -- the phase numbers of the record (contract v2) as the v1 slugs: the link lane cards read this column (#3259)
+        transform(from_json(get_json_object({r}, '$.phases'), 'array<int>'),
+          x -> CASE WHEN x = 0 THEN 'early-phase-1' ELSE concat('phase-', x) END) phases,
         regexp_extract(get_json_object({r}, '$.status.id'), '[^/]+$', 0) status,
         regexp_extract(get_json_object({r}, '$.last_known_status.id'), '[^/]+$', 0) last_known_status,
         get_json_object({r}, '$.primary_registration.raw_status') raw_status,

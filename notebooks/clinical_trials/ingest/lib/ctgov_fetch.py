@@ -18,21 +18,24 @@ API = "https://clinicaltrials.gov/api/v2"
 USER_AGENT = "openalex-clinical-trials-ingest/1.0 (+https://openalex.org)"
 PAUSE = 1.5
 INVESTIGATOR_ROLES = {"PRINCIPAL_INVESTIGATOR", "SUB_INVESTIGATOR", "STUDY_CHAIR", "STUDY_DIRECTOR"}
-# Emails also turn up in free text and in officials' names and affiliations (10 Dec sample: 12 of 1,000 studies after
-# the contact fields were dropped). No JSON-special character can sit inside a match, so it is replaced in the text.
+# Emails also turn up in free text, names, affiliations, facility names and study codes (10 Dec sample: 12 of 1,000
+# studies after the contact fields were dropped). Scrubbed on the parsed record, never the JSON text: a match there can
+# start inside an escape (the n of \\n, the hex of \\u00e9) and leave an invalid one behind.
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")
-EMAIL_REMOVED = "[email removed]"
+EMAIL_LEFTOVER = re.compile(r"\[\s*\]|\(\s*(?:(?:e-?mail|contact)\s*:?\s*)?\)|\b(?:e-?mail|contact)\s*:?\s*$", re.I)
 
 
 def redact_emails(x):
-    """Every email address in every string value, replaced. On the parsed record, never the JSON text: a match there
-    can start inside an escape (the n of \\n, the hex of \\u00e9) and leave an invalid one behind."""
-    if isinstance(x, str):
-        return EMAIL.sub(EMAIL_REMOVED, x)
-    if isinstance(x, list):
-        return [redact_emails(v) for v in x]
+    """Every email address out of every string, as the contract's renderer does on output (render_ctgov.scrub_emails,
+    contract v2.1): a list item holding one is dropped, other text has it cut out (with an emptied "(email: )" or a
+    trailing "Contact:"), and a string left empty becomes null."""
     if isinstance(x, dict):
         return {k: redact_emails(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [redact_emails(v) for v in x if not (isinstance(v, str) and EMAIL.search(v))]
+    if isinstance(x, str) and EMAIL.search(x):
+        t = EMAIL_LEFTOVER.sub("", EMAIL.sub("", x))
+        return re.sub(r"[ \t]{2,}", " ", t).strip(" ,;:-") or None
     return x
 
 

@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT02173925"
   },
+  "secondary_ids": [
+    "B-1101/119-010"
+  ],
   "primary_registration": {
     "id": "nct:NCT02173925",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT02173925",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT02173925",
     "doi": null,
+    "license": null,
     "display_name": "Gut Hormone, Nociceptors, Neurotrophic Factors Expression in Functional Dyspepsia",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -62,6 +66,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -119,18 +125,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Seoul National University Bundang Hospital",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Seoul National University Bundang Hospital"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Seoul National University Bundang Hospital",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Seoul National University Bundang Hospital",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -157,16 +165,15 @@
     "Functional Dyspepsia",
     "H. Pylori Infection"
   ],
+  "conditions_mesh": [],
   "interventions": [],
   "arms": [
     {
       "label": "Functional dyspepsia group",
-      "type": null,
       "intervention_names": []
     },
     {
       "label": "Control group",
-      "type": null,
       "intervention_names": []
     }
   ],
@@ -230,6 +237,7 @@
       "registration_number": "NCT02173925",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT02173925",
       "doi": null,
+      "license": null,
       "display_name": "Gut Hormone, Nociceptors, Neurotrophic Factors Expression in Functional Dyspepsia",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -260,11 +268,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

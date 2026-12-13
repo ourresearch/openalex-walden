@@ -17,6 +17,7 @@ import datetime as dt
 import json
 import re
 import time
+import unicodedata
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -29,47 +30,80 @@ NAMES = ("prefix", "out", "source", "run_date", "max_change", "types_on", "since
 TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders", "trial_matcher")
 # trial_matcher is not a type but a source: the affiliation matcher's answers to strings it had never seen, asked by this
 # job (institutions.sql). Only answers the matcher's student decided count (Jev-decided ones judged 69-82%), and a slot
-# takes one only for a form the switch names (trial_matcher_forms): the same string printed in another form stays
+# takes one only for a form the switch names (trial_matcher_on): the same string printed in another form stays
 # unanswered there. Its bar (PREREG_bars.md, trial matcher full queue): sites asked as "facility, city, country" 96.0% and
 # investigator affiliations 97.5% pass, sponsor names 91.9% do not: trial_matcher:facility_city_country+affiliation.
 # A type may serve only some of its methods: "sites:facility+facility_city" (the forms a site was matched on),
 # "authorships:linked_paper" (a route among the official's routes). The rest of the type serves nothing.
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
 TM_FORMS = ("name", "facility_city_country", "facility_city", "facility", "affiliation")   # the forms institutions.sql asks
+# Officials' routes to authors: authors.sql's two, then the works author matcher's binds (works_cascade.sql): by ORCID, by
+# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one.
+AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution",
+                  "works_name_trial_institution", "works_name_no_institution")
+
+
+# A type, or some of its methods, may serve only some registries: a route that misses its bar on a registry stays off there.
+# "sponsors!renis" = every registry but RENIS; "trial_matcher:name@drks+humres" = only those two. A type may be listed
+# twice ("trial_matcher:affiliation,trial_matcher:name@drks"): a row is served when one of its tokens serves it.
+# REGISTRIES: the ones matched at all (inputs.sql reads no other): add one here once its links are judged.
+REGISTRIES = ("nct", "isrctn", "drks", "eclaire", "healthcanada", "humres", "renis", "tfda")
 
 
 def tokens(types_on):
-    """types_on -> [(type, [methods])], each type known and each method list well formed."""
+    """types_on -> [(type, [methods], "" | "@" | "!", [registries])], each type and registry known, each list well formed."""
     out = []
     for tok in (t.strip() for t in types_on.split(",") if t.strip()):
-        t, _, methods = tok.partition(":")
+        m = re.fullmatch(r"([a-z_]+)(?::([a-z_]+(?:\+[a-z_]+)*))?(?:([@!])([a-z_]+(?:\+[a-z_]+)*))?", tok)
+        assert m, f"types_on: {tok}"
+        t, methods, sign, regs = m.group(1), (m.group(2) or "").split("+"), m.group(3) or "", (m.group(4) or "").split("+")
         assert t in TYPES, f"types_on: {t} (known: {TYPES})"
-        assert not methods or re.fullmatch(r"[a-z_]+(\+[a-z_]+)*", methods), f"types_on: {tok}"
-        out.append((t, methods.split("+") if methods else []))
+        assert not sign or set(regs) <= set(REGISTRIES), f"types_on: {tok} (known: {REGISTRIES})"
+        out.append((t, [x for x in methods if x], sign, [r for r in regs if r]))
     return out
 
 
-def trial_matcher_forms(types_on):
-    """The forms whose trial matcher answers a slot may take, as an SQL list: 'trial_matcher' alone = every form,
-    'trial_matcher:a+b' = those, off = none ('' matches no form)."""
-    forms = [f for t, methods in tokens(types_on) if t == "trial_matcher" for f in (methods or TM_FORMS)]
-    assert set(forms) <= set(TM_FORMS), f"types_on: trial_matcher forms {forms} (known: {TM_FORMS})"
-    return ", ".join(f"'{f}'" for f in forms) or "''"
+def served(types_on, kind, method_sql, alias, known=()):
+    """The SQL boolean "types_on serves this row": one of kind's tokens names its method (method_sql, {} = the list; a
+    token without methods takes every one) and its registry ({alias}.registry). false when the type is not listed."""
+    ors = []
+    for t, methods, sign, regs in tokens(types_on):
+        if t != kind:
+            continue
+        assert set(methods) <= set(known), f"types_on: {kind} {methods} (known: {known})"
+        ands = [method_sql.format(", ".join(f"'{m}'" for m in methods))] if methods else []
+        if sign:
+            ands.append(f"{alias}.registry {'IN' if sign == '@' else 'NOT IN'} ({', '.join(repr(r) for r in regs)})")
+        ors.append(f"({' AND '.join(ands)})" if len(ands) > 1 else ands[0] if ands else "true")
+    return "false" if not ors else "true" if "true" in ors else ors[0] if len(ors) == 1 else f"({' OR '.join(ors)})"
+
+
+def author_methods(types_on):
+    """The routes official decisions weigh (off: every one, since publish.sql then serves no author anyway)."""
+    toks = [(methods, sign) for t, methods, sign, _ in tokens(types_on) if t == "authorships"]
+    assert all(not sign for _, sign in toks) and len(toks) < 2, "types_on: authorships takes no registries yet (authors_decide.sql)"
+    methods = toks[0][0] if toks and toks[0][0] else AUTHOR_METHODS
+    assert set(methods) <= set(AUTHOR_METHODS), f"types_on: authorships {methods} (known: {AUTHOR_METHODS})"
+    return ", ".join(f"'{m}'" for m in methods)
 
 
 def switches(types_on):
-    """types_on -> {TYPE: SQL boolean}: 'true', 'false', or a predicate on the decision row d for a method filter.
-    trial_matcher is not here: its forms gate each slot (trial_matcher_forms)."""
-    out = {t: "false" for t in TYPES if t != "trial_matcher"}
-    for t, methods in tokens(types_on):
+    """types_on -> {TYPE: SQL boolean} on the decision row d. trial_matcher is not here: it gates each slot's answer
+    (trial_matcher_on)."""
+    out = {}
+    for t in TYPES:
         if t == "trial_matcher":
             continue
-        if not methods:
-            out[t] = "true"
-        else:
-            assert t in METHOD_FILTERS, f"types_on: {t} takes no methods"
-            out[t] = METHOD_FILTERS[t].format(", ".join(f"'{m}'" for m in methods))
+        assert t in METHOD_FILTERS or not any(m for k, m, _, _ in tokens(types_on) if k == t), f"types_on: {t} takes no methods"
+        out[t] = served(types_on, t, METHOD_FILTERS.get(t, ""), "d", {"sites": TM_FORMS, "authorships": AUTHOR_METHODS}.get(t, ()))
     return out
+
+
+def trial_matcher_on(types_on, form, alias):
+    """May a slot of this form and registry take a trial matcher answer? form: an SQL expression."""
+    return served(types_on, "trial_matcher", form + " IN ({})", alias, TM_FORMS)
+
+
 NF = "openalex.awards.award_investigator_"   # the awards job's name functions and profile name keys, shared on purpose
 
 
@@ -89,7 +123,8 @@ def check_params(p):
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["run_date"]), p["run_date"]
     assert 0 < float(p["max_change"]) <= 1, p["max_change"]
     switches(p["types_on"])
-    trial_matcher_forms(p["types_on"])
+    trial_matcher_on(p["types_on"], "f.form", "f")
+    author_methods(p["types_on"])
     assert p["since_date"] in ("", "auto") or re.fullmatch(r"\d{4}-\d{2}-\d{2}", p["since_date"]), p["since_date"]
     return p
 
@@ -130,7 +165,7 @@ def contract_fields(path=CONTRACT):
 
 
 def children(parent, fields=None):
-    """[(name, type)] of the direct children of a contract path, in contract order ("lead_sponsor.institution" ->
+    """[(name, type)] of the direct children of a contract path, in contract order ("sponsors[].institution" ->
     id, display_name, ror, ...; a list's items are "<path>[]")."""
     fields = contract_fields() if fields is None else fields
     pre, out = parent + ".", []
@@ -189,7 +224,7 @@ FUNDER = {        # openalex.funders.funders_api (id BIGINT), as works' funders[
     "id": "concat('https://openalex.org/F', {a}.id)", "display_name": "{a}.display_name", "ror": "{a}.ids.ror"}
 
 # The contract paths each served table carries (the object shapes gold copies as they are)
-INSTITUTION_PATH = "lead_sponsor.institution"          # collaborators[].institution and sites[].institution are the same
+INSTITUTION_PATH = "sponsors[].institution"           # sites[].institution is the same (contract v2: one sponsors list)
 INV_AUTHOR_PATH = "investigators[].author"
 INV_INSTITUTIONS_PATH = "investigators[].institutions"
 INV_AFFILIATIONS_PATH = "investigators[].affiliations"
@@ -199,7 +234,7 @@ FUNDERS_PATH = "funders"
 
 def contract_pins(fields=None):
     """The struct pins every SQL file may use."""
-    for same in ("collaborators[].institution", "sites[].institution"):
+    for same in ("sites[].institution",):
         assert children(same, fields) == children(INSTITUTION_PATH, fields), f"{same} differs from {INSTITUTION_PATH}"
     return {
         "INST_T": struct_type(INSTITUTION_PATH, fields),
@@ -245,6 +280,10 @@ NOT_A_PERSON_RE = (r"(?i)(\\b(inc|ltd|llc|gmbh|corp|corporation|company|pharma|p
 
 
 SITE_MAX_KM = 50   # institutions.sql: a site's match must lie within this distance of the site (tuned on the dev half)
+# inputs.sql's place_key: accented letters and what they fold to, one for one
+ACCENTED = "àâäáãåāăąçćčďđéèêëěęēėğíîïìīıñńňóôöòõøōőřŕśšşșťţțúûüùūůűýÿžźżł"
+PLAIN = "".join({"đ": "d", "ø": "o", "ı": "i", "ł": "l"}.get(c, unicodedata.normalize("NFD", c)[0]) for c in ACCENTED)
+COMPANY_MIN_TRIALS = 10   # inputs.sql: an industry sponsor of this many trials is a company, not a person
 
 
 def nih_institutes_sql(path=HERE / "nih_institute_funders.csv"):
@@ -257,6 +296,19 @@ def nih_institutes_sql(path=HERE / "nih_institute_funders.csv"):
                         for r in rows), "NIH_INSTITUTE_ROW_INVALID"
     assert len({r["ic"] for r in rows}) == len(rows), "NIH_INSTITUTE_DUPLICATE_CODE"
     return "SELECT * FROM VALUES " + ", ".join(f"('{r['ic']}', {int(r['funder_id'])})" for r in rows) + " AS ic(ic, funder_id)"
+
+
+def site_cities_sql(path=HERE / "site_cities.csv"):
+    """site_cities.csv: cities, by inputs.sql's place key, that stand where ROR puts the city named in place: local names ROR
+    spells in English, and cities ClinicalTrials.gov's own coordinates misplace. As a relation (country_code, city, place)."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert rows and all(re.fullmatch(r"[A-Z]{2}", r["country_code"]) and re.fullmatch(r"[a-z0-9 ]+", r["city"])
+                        and re.fullmatch(r"[a-z0-9 ]+", r["place"]) and r["why"].strip() for r in rows), "SITE_CITY_ROW_INVALID"
+    assert len({(r["country_code"], r["city"]) for r in rows}) == len(rows), "SITE_CITY_TWICE"
+    return "SELECT * FROM VALUES " + ", ".join(f"('{r['country_code']}', '{r['city']}', '{r['place']}')" for r in rows) + \
+        " AS c(country_code, city, place)"
 
 
 def sql_string(s):
@@ -288,13 +340,17 @@ def pins(p, fields=None):
     out = {"P": p["prefix"], "OUT": p["out"], "SRC": p["source"], "RUN": p["run_date"], "MAXCHG": p["max_change"],
            "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
     out.update({f"ON_{t.upper()}": v for t, v in switches(p["types_on"]).items()})
-    out["TM_FORMS"] = trial_matcher_forms(p["types_on"])
+    out["REGISTRIES"] = ", ".join(f"'{r}'" for r in REGISTRIES)
+    out["TM_ON_SLOT"] = trial_matcher_on(p["types_on"], "f.form", "f")
+    out["TM_ON_AFFILIATION"] = trial_matcher_on(p["types_on"], "'affiliation'", "o")
+    out["AUTHOR_METHODS"] = author_methods(p["types_on"])
     out.update(contract_pins(fields))
     out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
                 "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
-                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_MAX_KM": SITE_MAX_KM, "TYPES_ON": types_on_key(p["types_on"])})
+                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_CITIES": site_cities_sql(), "ACCENTED": ACCENTED, "PLAIN": PLAIN,
+                 "SITE_MAX_KM": SITE_MAX_KM, "COMPANY_MIN_TRIALS": COMPANY_MIN_TRIALS, "TYPES_ON": types_on_key(p["types_on"])})
     return out
 
 

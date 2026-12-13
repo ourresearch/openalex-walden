@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT03143725"
   },
+  "secondary_ids": [
+    "GLPG1972-CL-105"
+  ],
   "primary_registration": {
     "id": "nct:NCT03143725",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT03143725",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT03143725",
     "doi": null,
+    "license": null,
     "display_name": "Study to Compare Bioavailability of GLPG1972 Given as 2 Different Tablet Formulations Versus an Oral Solution",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,11 +70,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-1",
-      "display_name": "Phase 1"
-    }
+    1
   ],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -102,7 +105,7 @@
     {
       "author": {
         "id": null,
-        "display_name": "Ann Fieuw, MD MSc",
+        "display_name": "Ann Fieuw",
         "type": null,
         "orcid": null,
         "observed_orcids": []
@@ -128,18 +131,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Lakefront Biotherapeutics NV",
-      "ror": null,
-      "country_code": null,
-      "type": "company",
-      "lineage": []
-    },
-    "raw_institution_name": "Lakefront Biotherapeutics NV"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Lakefront Biotherapeutics NV",
+        "ror": null,
+        "country_code": null,
+        "type": "company",
+        "lineage": []
+      },
+      "raw_institution_name": "Lakefront Biotherapeutics NV",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -165,6 +170,7 @@
   "conditions": [
     "Healthy"
   ],
+  "conditions_mesh": [],
   "interventions": [
     {
       "display_name": "GLPG1972",
@@ -178,28 +184,24 @@
   "arms": [
     {
       "label": "Treatment A",
-      "type": "experimental",
       "intervention_names": [
         "GLPG1972"
       ]
     },
     {
       "label": "Treatment B",
-      "type": "experimental",
       "intervention_names": [
         "GLPG1972"
       ]
     },
     {
       "label": "Treatment C",
-      "type": "experimental",
       "intervention_names": [
         "GLPG1972"
       ]
     },
     {
       "label": "Treatment D",
-      "type": "experimental",
       "intervention_names": [
         "GLPG1972"
       ]
@@ -285,6 +287,7 @@
       "registration_number": "NCT03143725",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT03143725",
       "doi": null,
+      "license": null,
       "display_name": "Study to Compare Bioavailability of GLPG1972 Given as 2 Different Tablet Formulations Versus an Oral Solution",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -315,11 +318,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

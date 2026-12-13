@@ -1,3 +1,9 @@
 registry,folder,fetcher,parser,cadence,row_floor_pct,enabled,served,rights_cleared
 nct,ctgov,notebooks/clinical_trials/ingest/FetchCtgov,ctgov_parse,daily,98,true,true,
-isrctn,isrctn,notebooks/clinical_trials/sources/isrctn/FetchIsrctn,parse_isrctn,daily,98,true,false,cc0
+isrctn,isrctn,notebooks/clinical_trials/sources/isrctn/FetchIsrctn,parse_isrctn,daily,98,true,true,cc0|isrctn-permission
+humres,humres,notebooks/clinical_trials/sources/common/FetchRegistry,parse_humres,weekly,98,true,false,humres-open-terms
+healthcanada,healthcanada,notebooks/clinical_trials/sources/common/FetchRegistry,parse_healthcanada,weekly,98,true,false,ogl-canada
+drks,drks,notebooks/clinical_trials/sources/common/FetchRegistry,parse_drks,weekly,98,true,false,cc-by
+tfda,tfda,notebooks/clinical_trials/sources/common/FetchRegistry,parse_tfda,weekly,98,true,false,ogdl-tw-1.0
+eclaire,eclaire,notebooks/clinical_trials/sources/common/FetchRegistry,parse_eclaire,weekly,98,true,false,fr-open-data
+renis,renis,notebooks/clinical_trials/sources/common/FetchRegistry,parse_renis,weekly,98,true,false,cc-by

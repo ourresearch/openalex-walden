@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT05542225"
   },
+  "secondary_ids": [
+    "FUI/CTR/2022/14"
+  ],
   "primary_registration": {
     "id": "nct:NCT05542225",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT05542225",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT05542225",
     "doi": null,
+    "license": null,
     "display_name": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
     "status": null,
     "raw_status": "UNKNOWN",
@@ -63,6 +67,8 @@
     }
   ],
   "phases": [],
+  "masking": 1,
+  "is_masked": true,
   "status": null,
   "last_known_status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -88,18 +94,20 @@
   "enrollment_is_estimated": true,
   "investigators_count": 0,
   "investigators": [],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Foundation University Islamabad",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Foundation University Islamabad"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Foundation University Islamabad",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Foundation University Islamabad",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -124,6 +132,15 @@
   "institutions_distinct_count": 0,
   "conditions": [
     "Fibromyalgia"
+  ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D005356",
+      "descriptor_name": "Fibromyalgia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
   ],
   "interventions": [
     {
@@ -154,7 +171,6 @@
   "arms": [
     {
       "label": "conventional physical therapy with strength training",
-      "type": "experimental",
       "intervention_names": [
         "Strength training",
         "Standard therapy"
@@ -162,7 +178,6 @@
     },
     {
       "label": "conventional physical therapy with flexibility training",
-      "type": "active-comparator",
       "intervention_names": [
         "Flexibility training",
         "Standard therapy"
@@ -251,6 +266,7 @@
       "registration_number": "NCT05542225",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT05542225",
       "doi": null,
+      "license": null,
       "display_name": "Effectiveness of Strength Training Versus Flexibility Training in Patients With Fibromyalgia",
       "status": null,
       "raw_status": "UNKNOWN",
@@ -278,11 +294,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

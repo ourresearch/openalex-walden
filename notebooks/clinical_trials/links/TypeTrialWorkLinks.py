@@ -23,10 +23,13 @@ dbutils.widgets.text("registrations", "openalex.clinical_trials.registrations")
 dbutils.widgets.text("mentions", "openalex.clinical_trials.work_registry_mentions")
 dbutils.widgets.text("trial_lookup", "openalex.clinical_trials.trial_lookup")
 dbutils.widgets.text("verdicts", "openalex.clinical_trials.trial_work_link_verdicts")
+dbutils.widgets.text("work_references", "openalex.works.work_references")
+dbutils.widgets.text("copy_tombstones", "openalex.clinical_trials.registry_copy_tombstones")  # #3317, once it exists
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 dbutils.widgets.text("max_pairs", "400000")   # a night's ceiling; the rest waits for the next night
 dbutils.widgets.dropdown("dry_run", "false", ["true", "false"])
-I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "out_schema")}
+I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references",
+                                         "copy_tombstones", "out_schema")}
 MAX_PAIRS = int(dbutils.widgets.get("max_pairs"))
 DRY = dbutils.widgets.get("dry_run") == "true"
 O = I["out_schema"] + "."
@@ -60,9 +63,24 @@ FROM {WORKS} WHERE ids['pmid'] IS NOT NULL""")
 spark.sql(f"""CREATE OR REPLACE TEMP VIEW doi_work AS
 SELECT lower(regexp_replace(doi, '^https://doi.org/', '')) AS doi, id AS work_id FROM {WORKS} WHERE doi IS NOT NULL""")
 ctas("trial_work_link_survivors", twl.survivors_sql("openalex.works.merged_work_ids_map", WORKS))
+# registry copies (SCHEMA § 1): they hold no link, and works whose references cite one get a citation to its trial;
+# copy_citations keeps last run's rows for copies that have since left works (#3317), so it reads its own last version
+ctas("trial_work_link_copy_works", twl.copy_works_sql(WORKS))
+prev_cc = O + "trial_work_link_copy_citations"
+# #3317's tombstones: only whole works that left (not a mixed work that keeps its other records), and only active
+# batches (a reverted batch stops counting)
+GONE = (f"""(SELECT work_id, registry, registration_number FROM {I['copy_tombstones']}
+  WHERE disposition = 'retire_work' AND active AND work_id IS NOT NULL)"""
+        if spark.catalog.tableExists(I["copy_tombstones"]) else None)
+ctas("trial_work_link_copy_citations", twl.copy_citations_sql(
+    I["work_references"], T("trial_work_link_copy_works"), WORKS,
+    previous=prev_cc if spark.catalog.tableExists(prev_cc) else None, gone=GONE))
+display(spark.sql(f"""SELECT how, count(*) refs, count(DISTINCT work_id) citing_works, count(DISTINCT registry, registration_number) numbers
+FROM {T('trial_work_link_copy_citations')} GROUP BY ALL"""))
 ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
     twl.ref_pairs_sql("refs", "pmid_work", "doi_work"), twl.mention_pairs_sql(I["mentions"]),
-    twl.registration_pairs_sql(WORKS)]) + ")", T("trial_work_link_survivors")))
+    twl.copy_citation_pairs_sql(T("trial_work_link_copy_citations"))]) + ")", T("trial_work_link_survivors"),
+    T("trial_work_link_copy_works")))
 # the candidate works' facts, read once (never SELECT * from works: it carries fulltext)
 ctas("trial_work_link_work_facts", f"""
 SELECT w.id AS work_id, w.type AS work_type, to_date(w.publication_date) AS publication_date, w.title,

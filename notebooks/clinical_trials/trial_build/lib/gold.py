@@ -47,9 +47,10 @@ def _rerender(files, parsers):
         import pandas as pd
         mods = {reg: importlib.import_module(name) for reg, name in parsers.items()}
         import re
+        import unicodedata
 
-        def norm(t):  # render_ctgov.norm_title
-            return re.sub(r"[^a-z0-9]+", "", (t or "").lower())
+        def norm(t):  # render_ctgov.norm_title: letters and digits of any script (contract v2.1)
+            return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", t or "").casefold())
 
         def key(v):  # one entry per matched entity
             return v.get("id") or j.dumps(v, sort_keys=True)
@@ -71,7 +72,7 @@ def _rerender(files, parsers):
                                        for x in auth_rows}}
                 lk = js(r.links)
                 if lk is not None:
-                    for k in ("results_works", "protocol_works", "registration_works", "referenced_works"):
+                    for k in ("results_works", "protocol_works", "referenced_works"):
                         m[k] = [f"https://openalex.org/W{w}" for w in (lk.get(k) or [])]
                     m["cited_by_count"] = lk.get("cited_by_count") or 0
                     m["counts_by_year"] = lk.get("counts_by_year") or []
@@ -95,7 +96,7 @@ def _rerender(files, parsers):
                 if members:
                     m["extra_registrations"] = [rec_["primary_registration"] for rec_, _ in members]
                     m["extra_countries"] = sorted({c for rec_, _ in members for c in rec_.get("countries") or []})
-                    seen = {norm(lead.get("display_name")), norm(lead.get("scientific_title"))}
+                    seen = {norm(lead.get("display_name")), norm(lead.get("scientific_title")), ""}  # empty never matches
                     m["alternate_titles"] = []  # members' display names the renderer adds itself
                     for rec_, _ in members:
                         t = rec_.get("scientific_title")
@@ -125,6 +126,9 @@ def _rerender(files, parsers):
                             rec != dict(alone, ids={**alone["ids"], **partner_ids})
                             or rec["registrations_count"] != 1 + len(members))):
                         raise ValueError(f"GROUPED_PARTNER_ADDED_VALUES: {r.registration_id}")
+                copies = js(r.copy_dois, [])
+                if rec is not None and copies:  # a registry copy's DOI moves to its trial (SCHEMA § 1, #3317)
+                    rec["secondary_ids"] = list(dict.fromkeys(rec["secondary_ids"] + copies))
                 out.append((r.id, r.created_at, j.dumps(rec, ensure_ascii=False, separators=(",", ":")) if rec else None))
             yield pd.DataFrame(out, columns=["id", "created_at", "record"])
     return run
@@ -145,8 +149,12 @@ def served_fields(schema, fields, steps_done):
     return served, [n for n in top if n not in served], pending_nested
 
 
-def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")):
-    """parsers: {registry: parser module name} for the served registries (sources.csv)."""
+def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build"), copy_table=None):
+    """parsers: {registry: parser module name} for the served registries (sources.csv).
+    copy_table: (doi, registry, registration_number) of works that copy a ClinicalTrials.gov record (Case Medical
+    Research, 10.31525/ct1-nct...; #3317's registry_copy_crosswalk): each DOI goes into its trial's secondary_ids, so a
+    lookup by it finds the trial once the copy leaves works (SCHEMA § 1). A retired NCT reaches its trial through
+    trial_lookup's 'alias' rows. Missing or empty: no copy DOIs."""
     schema, fields, sha = contract(contract_dir)
     ddl = ct.record_ddl(schema)
     served, held, pending_nested = served_fields(schema, fields, set(steps_done))
@@ -160,6 +168,9 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
                 ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup", "trial_partner_ids"]
                 + MATCH_TABLES + LINK_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
+    copy_version = table_version(spark, copy_table) if copy_table else None
+    if copy_table and copy_version is None:
+        print(f"gold: {copy_table} not found: no registry-copy DOIs this run")
     base = f"""SELECT m.stable_id id, e.created_at, r.registry, r.registration_number, r.registration_id, r.record, r.study
       FROM {at('trial_members')} m
       JOIN {at('trial_entities')} e ON e.stable_id = m.stable_id
@@ -205,6 +216,18 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
         joins += [f"LEFT JOIN {t} USING (registry, registration_number)" for t in ("ti", "ta", "aw", "fu")]
     else:
         cols += [f"{none} inst_rows", f"{none} auth_rows", f"{none} awards", f"{none} funders"]
+    if copy_version is not None:
+        ctes.append(f"""cp AS (SELECT l.trial_id id, to_json(array_sort(collect_set(
+                lower(regexp_replace(trim(c.doi), '^https?://(dx[.])?doi[.]org/', ''))))) copy_dois
+              FROM {copy_table} VERSION AS OF {copy_version} c
+              JOIN {at('trial_lookup')} l ON l.registry = c.registry AND l.number = upper(trim(c.registration_number))
+              WHERE c.registry = 'nct' AND l.kind IN ('registration', 'alias') AND l.trial_id IS NOT NULL
+                AND trim(coalesce(c.doi, '')) <> ''
+              GROUP BY l.trial_id)""")
+        cols.append("cp.copy_dois")
+        joins.append("LEFT JOIN cp ON cp.id = b.id")
+    else:
+        cols.append(f"{none} copy_dois")
     if use_links:
         ctes.append(f"lk AS (SELECT trial_id id, to_json(struct(* EXCEPT (trial_id))) links FROM {at('trial_link_counts')})")
         cols.append("lk.links")
@@ -260,7 +283,7 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     version = spark.sql(f"DESCRIBE HISTORY {S}clinical_trials_api LIMIT 1").first().version
     vocab(spark, S)
     trials = spark.sql(f"SELECT count(*) n FROM {S}clinical_trials_api").first().n
-    out = dict(trials=trials, restamped=changed, input_versions=versions,
+    out = dict(trials=trials, restamped=changed, input_versions=dict(versions, registry_copy=copy_version),
                entities_table_version=versions["trial_entities"], aliases_table_version=versions["trial_id_aliases"],
                links_table_version=versions.get("trial_link_counts") if use_links else None, api_table_version=version, contract_sha256=sha, served_fields=len(served), held_fields=held)
     print("gold:", out)
@@ -268,13 +291,12 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
 
 
 def vocab(spark, S):
-    """`trial_vocab`: every value of the trials' vocabularies (/trial-phases, /trial-statuses, /intervention-types,
-    and the values trials use of /study-designs and /contributor-roles) with how many trials carry it."""
+    """`trial_vocab`: every value of the trials' vocabularies (/trial-statuses, /intervention-types, and the values
+    trials use of /study-designs and /contributor-roles) with how many trials carry it. Phases are numbers (contract v2)."""
     spark.sql(f"""CREATE OR REPLACE TABLE {S}trial_vocab
       COMMENT 'Vocabulary values used by clinical trials, with trial counts (oxjob #3257).' AS
       WITH v AS (
-        SELECT 'trial-phases' vocabulary, id trial_id, p.id value_id, p.display_name FROM {S}clinical_trials LATERAL VIEW explode(phases) x AS p
-        UNION ALL SELECT 'trial-statuses', id, status.id, status.display_name FROM {S}clinical_trials WHERE status IS NOT NULL
+        SELECT 'trial-statuses' vocabulary, id trial_id, status.id value_id, status.display_name FROM {S}clinical_trials WHERE status IS NOT NULL
         UNION ALL SELECT 'trial-statuses', id, last_known_status.id, last_known_status.display_name FROM {S}clinical_trials WHERE last_known_status IS NOT NULL
         UNION ALL SELECT 'intervention-types', id, i.type.id, i.type.display_name FROM {S}clinical_trials LATERAL VIEW explode(interventions) x AS i WHERE i.type IS NOT NULL
         UNION ALL SELECT 'study-designs', id, d.id, d.display_name FROM {S}clinical_trials LATERAL VIEW explode(study_designs) x AS d

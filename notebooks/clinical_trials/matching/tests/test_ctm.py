@@ -33,23 +33,29 @@ def test_switches_and_incremental():
     pins = ctm.pins(ctm.check_params(dict(P)))
     assert pins["ON_SPONSORS"] == "true" and pins["ON_AUTHORSHIPS"] == "false"
     assert pins["ON_SITES"] == "split(d.method, ':')[1] IN ('facility')"
-    assert ctm.switches("authorships:linked_paper+both")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'both'))"
-    # trial matcher answers: a slot takes one only for the forms its switch names; off matches no form
-    assert ctm.trial_matcher_forms("sites,trial_matcher:facility_city_country+affiliation") == "'facility_city_country', 'affiliation'"
-    assert ctm.trial_matcher_forms("sites") == "''"
-    assert ctm.trial_matcher_forms("trial_matcher") == ", ".join(f"'{f}'" for f in ctm.TM_FORMS)
+    assert ctm.switches("authorships:linked_paper+works_orcid")["authorships"] == "exists(d.methods, m -> m IN ('linked_paper', 'works_orcid'))"
+    # trial matcher answers: a slot takes one only for the forms (and registries) its switch names; off matches nothing
+    on = lambda t: ctm.trial_matcher_on(t, "f.form", "f")  # noqa: E731
+    assert on("sites,trial_matcher:facility_city_country+affiliation") == "f.form IN ('facility_city_country', 'affiliation')"
+    assert on("sites") == "false" and on("trial_matcher") == "true"
+    assert on("trial_matcher:affiliation,trial_matcher:name@drks+humres") == \
+        "(f.form IN ('affiliation') OR (f.form IN ('name') AND f.registry IN ('drks', 'humres')))"
+    assert ctm.switches("sponsors!renis,sites")["sponsors"] == "d.registry NOT IN ('renis')"
+    assert ctm.switches("sites:facility@drks")["sites"] == "(split(d.method, ':')[1] IN ('facility') AND d.registry IN ('drks'))"
+    # the run log's fingerprint keeps both trial_matcher tokens, scope included
+    assert ctm.types_on_key("trial_matcher:name@drks,trial_matcher:affiliation") == "trial_matcher:affiliation,trial_matcher:name@drks"
     assert "trial_matcher" not in ctm.switches("trial_matcher:affiliation")
     sql = (Path(ctm.__file__).parent / "sql" / "institutions.sql").read_text()
     forms = sql.split("CREATE OR REPLACE TABLE __P__org_forms", 1)[1].split("\n;\n", 1)[0]
     assert set(re.findall(r"\d(?: AS rank)?, '([a-z_]+)'", forms)) == set(ctm.TM_FORMS)   # TM_FORMS = the forms asked
     with pytest.raises(AssertionError, match=r"\(known: "):
-        ctm.trial_matcher_forms("trial_matcher:facility_city_countryy")
+        on("trial_matcher:facility_city_countryy")
     assert pins["INCREMENTAL"] == "false"
     inc = ctm.pins(ctm.check_params(dict(P, since_date="2026-12-01")))
     assert inc["INCREMENTAL"] == "true" and inc["SINCE"] == "2026-12-01"
 
 
-@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
+@pytest.mark.parametrize("bad", [dict(types_on="institutions"), dict(types_on="awards:nih"), dict(types_on="sites:Facility"), dict(types_on="sponsors!rennis"), dict(types_on="sponsors@"), dict(types_on="authorships!drks"), dict(prefix="x.y.m"), dict(max_change="2"), dict(since_date="1 Dec")])
 def test_bad_params_fail(bad):
     with pytest.raises(AssertionError):
         ctm.check_params(dict(P, **bad))
@@ -121,3 +127,36 @@ def test_since_auto(spark, want):
 def test_nih_institutes():
     sql = ctm.nih_institutes_sql()
     assert "('EY', 4320337350)" in sql and "'RG'" not in sql and "'SC'" not in sql
+
+
+def test_author_methods():
+    every = "'linked_paper', 'name_institution', 'works_orcid', 'works_name_institution', 'works_name_trial_institution', 'works_name_no_institution'"
+    assert ctm.author_methods("sponsors,authorships") == every
+    assert ctm.author_methods("sponsors") == every   # authorships off serves nothing; the decisions still weigh every route
+    assert ctm.author_methods("authorships:linked_paper+name_institution") == "'linked_paper', 'name_institution'"
+    with pytest.raises(AssertionError):
+        ctm.author_methods("authorships:vector")
+
+
+def test_works_cascade_is_what_match_authors_renders():
+    import gen_works_cascade as g
+    sql = g.render(g.source_statement())
+    assert (HERE / "sql" / "works_cascade.sql").read_text(encoding="utf-8") == sql, "re-run gen_works_cascade.py"
+    stand_ins = {"__P__works_batch", "__P__works_topics", "__P__works_sources"}
+    assert g.relations(sql) <= g.ALLOWED | stand_ins   # no works table is joined on a trial's synthetic seat id
+    assert g.relations("SELECT * FROM `a`.`b`.`c` JOIN tmp_view v ON true") == {"`a`.`b`.`c`", "tmp_view"}
+    # authors_decide.sql recomputes this signal (works_name_institution): change both together
+    assert re.search(r"arrays_overlap\(candidate_institution_ids, institution_ids\)\)? as has_inst", sql)
+    assert "c.institution_ids as candidate_institution_ids" in sql and "FROM openalex.authors.authors_for_matching" in sql
+    for t in ("__P__works_batch", "__P__works_topics", "__P__works_sources", "__P__works_pending"):
+        assert t in sql
+
+
+def test_yaml_switches_fill_every_pin():
+    for job in ("clinical_trials_matching", "nightly_clinical_trials"):
+        text = (HERE.parents[2] / "jobs" / f"{job}.yaml").read_text(encoding="utf-8")
+        found = set(re.findall(r'"([^"\n]*\bauthorships\b[^"\n]*)"', text))
+        assert found, job
+        for types_on in found:
+            pins = ctm.pins(ctm.check_params(dict(P, types_on=types_on)))
+            assert "works_name_no_institution" not in pins["AUTHOR_METHODS"], job   # below its bar (PREREG_bars.md)

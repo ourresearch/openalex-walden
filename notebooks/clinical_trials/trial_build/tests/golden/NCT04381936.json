@@ -10,10 +10,13 @@
   "registration_date": "2020-05-07",
   "ids": {
     "openalex": "https://openalex.org/R_TBD",
-    "nct": "NCT04381936",
-    "eudract": "2020-001113-21",
-    "isrctn": "ISRCTN50189673"
+    "nct": "NCT04381936"
   },
+  "secondary_ids": [
+    "NDPHRECOVERY",
+    "2020-001113-21",
+    "ISRCTN50189673"
+  ],
   "primary_registration": {
     "id": "nct:NCT04381936",
     "source": {
@@ -35,6 +38,7 @@
     "registration_number": "NCT04381936",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT04381936",
     "doi": null,
+    "license": null,
     "display_name": "Randomised Evaluation of COVID-19 Therapy",
     "status": {
       "id": "https://openalex.org/trial-statuses/recruiting",
@@ -68,11 +72,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-3",
-      "display_name": "Phase 3"
-    }
+    3
   ],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/recruiting",
     "display_name": "Recruiting"
@@ -130,18 +133,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "University of Oxford",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "University of Oxford",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "University of Oxford",
+      "is_lead": true
     },
-    "raw_institution_name": "University of Oxford"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -151,7 +155,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "UK Research and Innovation"
+      "raw_institution_name": "UK Research and Innovation",
+      "is_lead": false
     },
     {
       "institution": {
@@ -162,7 +167,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Institute for Health Research, United Kingdom"
+      "raw_institution_name": "National Institute for Health Research, United Kingdom",
+      "is_lead": false
     },
     {
       "institution": {
@@ -173,7 +179,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Wellcome Trust"
+      "raw_institution_name": "Wellcome Trust",
+      "is_lead": false
     },
     {
       "institution": {
@@ -184,7 +191,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Bill and Melinda Gates Foundation"
+      "raw_institution_name": "Bill and Melinda Gates Foundation",
+      "is_lead": false
     },
     {
       "institution": {
@@ -195,7 +203,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "Department for International Development, United Kingdom"
+      "raw_institution_name": "Department for International Development, United Kingdom",
+      "is_lead": false
     },
     {
       "institution": {
@@ -206,7 +215,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Health Data Research UK"
+      "raw_institution_name": "Health Data Research UK",
+      "is_lead": false
     },
     {
       "institution": {
@@ -217,7 +227,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Medical Research Council Population Health Research Unit"
+      "raw_institution_name": "Medical Research Council Population Health Research Unit",
+      "is_lead": false
     },
     {
       "institution": {
@@ -228,7 +239,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "NIHR Health Protection Research Unit in Emerging and Zoonotic Infections"
+      "raw_institution_name": "NIHR Health Protection Research Unit in Emerging and Zoonotic Infections",
+      "is_lead": false
     },
     {
       "institution": {
@@ -239,7 +251,8 @@
         "type": null,
         "lineage": []
       },
-      "raw_institution_name": "Flu Lab"
+      "raw_institution_name": "Flu Lab",
+      "is_lead": false
     }
   ],
   "sites_count": 16,
@@ -477,6 +490,29 @@
   "conditions": [
     "Pneumonia"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011014",
+      "descriptor_name": "Pneumonia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000086382",
+      "descriptor_name": "COVID-19",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D000098968",
+      "descriptor_name": "Community-Acquired Pneumonia",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Lopinavir-Ritonavir",
@@ -659,159 +695,136 @@
   "arms": [
     {
       "label": "Standard Care",
-      "type": "no-intervention",
       "intervention_names": []
     },
     {
       "label": "Corticosteroids",
-      "type": "active-comparator",
       "intervention_names": [
         "Corticosteroid"
       ]
     },
     {
       "label": "Hydroxychloroquine",
-      "type": "active-comparator",
       "intervention_names": [
         "Hydroxychloroquine"
       ]
     },
     {
       "label": "Lopinavir-Ritonavir",
-      "type": "active-comparator",
       "intervention_names": [
         "Lopinavir-Ritonavir"
       ]
     },
     {
       "label": "Azithromycin",
-      "type": "active-comparator",
       "intervention_names": [
         "Azithromycin"
       ]
     },
     {
       "label": "Convalescent plasma",
-      "type": "active-comparator",
       "intervention_names": [
         "Convalescent plasma"
       ]
     },
     {
       "label": "Tocilizumab",
-      "type": "active-comparator",
       "intervention_names": [
         "Tocilizumab"
       ]
     },
     {
       "label": "Intravenous Immunoglobulin",
-      "type": "active-comparator",
       "intervention_names": [
         "Immunoglobulin"
       ]
     },
     {
       "label": "Synthetic neutralising antibodies",
-      "type": "active-comparator",
       "intervention_names": [
         "Synthetic neutralising antibodies"
       ]
     },
     {
       "label": "Aspirin",
-      "type": "active-comparator",
       "intervention_names": [
         "Aspirin"
       ]
     },
     {
       "label": "Colchicine",
-      "type": "active-comparator",
       "intervention_names": [
         "Colchicine"
       ]
     },
     {
       "label": "Baricitinib",
-      "type": "active-comparator",
       "intervention_names": [
         "Baricitinib"
       ]
     },
     {
       "label": "Anakinra",
-      "type": "active-comparator",
       "intervention_names": [
         "Anakinra"
       ]
     },
     {
       "label": "Dimethyl fumarate",
-      "type": "active-comparator",
       "intervention_names": [
         "Dimethyl fumarate"
       ]
     },
     {
       "label": "High Dose Corticosteroids",
-      "type": "active-comparator",
       "intervention_names": [
         "High Dose Corticosteroid"
       ]
     },
     {
       "label": "Empagliflozin",
-      "type": "active-comparator",
       "intervention_names": [
         "Empagliflozin"
       ]
     },
     {
       "label": "Sotrovimab",
-      "type": "active-comparator",
       "intervention_names": [
         "Sotrovimab"
       ]
     },
     {
       "label": "Molnupiravir",
-      "type": "active-comparator",
       "intervention_names": [
         "Molnupiravir"
       ]
     },
     {
       "label": "Paxlovid",
-      "type": "active-comparator",
       "intervention_names": [
         "Paxlovid"
       ]
     },
     {
       "label": "Baloxavir marboxil",
-      "type": "active-comparator",
       "intervention_names": [
         "Baloxavir Marboxil"
       ]
     },
     {
       "label": "Oseltamivir",
-      "type": "active-comparator",
       "intervention_names": [
         "Oseltamivir"
       ]
     },
     {
       "label": "Corticosteroids (dexamethasone) (influenza arm)",
-      "type": "active-comparator",
       "intervention_names": [
         "Corticosteroids (dexamethasone)"
       ]
     },
     {
       "label": "Corticosteroids (dexamethasone) (community-acquired pneumonia arm)",
-      "type": "active-comparator",
       "intervention_names": [
         "Corticosteroids (dexamethasone)"
       ]
@@ -1057,6 +1070,7 @@
       "registration_number": "NCT04381936",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT04381936",
       "doi": null,
+      "license": null,
       "display_name": "Randomised Evaluation of COVID-19 Therapy",
       "status": {
         "id": "https://openalex.org/trial-statuses/recruiting",
@@ -1087,11 +1101,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

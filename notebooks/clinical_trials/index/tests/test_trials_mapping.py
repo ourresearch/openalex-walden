@@ -1,8 +1,11 @@
 """Offline checks of the clinical-trials mapping generator (oxjob #3261): every contract field is mapped with the
 type the API needs, and the diff the sync uses catches a drifted index."""
 import copy
+import re
 import sys
 from pathlib import Path
+
+import pytest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -37,11 +40,57 @@ def test_types():
     assert FLAT["display_name"]["type"] == "text" and "keyword" in FLAT["display_name"]["fields"]
     assert FLAT["interventions.type.id"] == tm.KEYWORD_LOWER          # a code inside a searched list
     assert FLAT["primary_outcomes.measure"]["type"] == "text"         # a label inside a searched list
-    assert FLAT["sites"] == {"type": "nested", "include_in_root": True}
+    assert FLAT["sites"] == FLAT["sponsors"] == {"type": "nested", "include_in_root": True}
+    assert FLAT["sponsors.is_lead"] == FLAT["is_masked"] == FLAT["has_content.markdown"] == {"type": "boolean"}
+    assert FLAT["phases"] == FLAT["masking"] == {"type": "long"}         # contract v2: levels are numbers
+    assert FLAT["secondary_ids"]["type"] == "text" and FLAT["secondary_ids"]["fields"]["lower"] == tm.LOWER
+    assert FLAT["registrations.license"] == tm.KEYWORD_LOWER
     assert FLAT["investigators.institutions"] == {}                    # lists inside an entry: plain objects
     assert FLAT["topics.domain.id"] == tm.KEYWORD_LOWER                 # leafless contract object: works' shape
     assert BODY["mappings"]["dynamic"] == "strict" and BODY["mappings"]["_meta"]["contract_sha256"] == SHA
     assert all(m.get("ignore_above") for m in FLAT.values() if m.get("type") == "keyword")   # no Lucene term-limit failure
+
+
+def test_v1_fields_are_gone():
+    tops = set(tm.top_level_fields(FIELDS))
+    assert not tops & {"lead_sponsor", "collaborators", "registration_works", "registration_works_count", "design_details"}
+    assert not {p for p in FLAT if p.startswith("phases.") or p in ("institutions.roles", "arms.type")}
+    assert tm.link_types(FIELDS) == ["results", "protocol", "citation"]
+
+
+def test_email_gate_finds_only_what_the_renderers_cut():
+    """The gate's test is the renderers', written for Spark: an address is found, and nothing they leave trips it."""
+    sys.path.insert(0, str(HERE.parent.parent / "trial_build" / "lib"))
+    sys.path.insert(0, str(HERE.parent.parent / "sources" / "isrctn"))
+    import render_ctgov
+    import parse_isrctn
+    as_python = tm.EMAIL_RE.replace(r"\p{L}\p{N}_", r"\w")      # Python's \w is letters, digits and _ in any script
+    assert as_python == render_ctgov.EMAIL.pattern == parse_isrctn.EMAIL.pattern
+    gate = lambda s: bool(re.search(as_python, re.sub(r"\\(u[0-9a-fA-F]{4}|.)", " ", s)))
+    assert "(u[0-9a-fA-F]{4}|.)" in tm.email_in_json_sql("j") and gate('{"a":"José@clinica.es"}')
+    assert gate('{"a":"Site, j.doe+x@uni-koeln.de"}') and gate('{"a":"Müller@uni.de x@y.org"}')
+    for s in ('{"a":"Team@Home"}', r'{"a":"line\n@home.org"}', r'{"a":"tab\u000b@home.org"}', '{"a":"1 mg @ 2.5 ml"}', '{"a":"a@","b":"c.d"}'):
+        assert not gate(s), s
+    for s in ("j.doe@uni.de", "x@y.org and z@q.net", "José@clinica.es", "a@b.c.d"):
+        assert not gate(render_ctgov.scrub_emails({"t": s})["t"] or "")
+
+
+def test_gold_versions_come_from_the_build_row():
+    import json
+    import sync_clinical_trials as sct
+    row = {"api_table_version": 8, "entities_table_version": 28, "aliases_table_version": None,
+           "details": json.dumps({"gold": {"input_versions": {"trial_lookup": 6}}})}
+    assert sct.pinned_versions(row) == {"api_version": 8, "entities_version": 28, "lookup_version": 6}
+    with pytest.raises(sct.SyncError, match="GOLD_VERSIONS_NOT_RECORDED.*lookup"):     # never a later build's version
+        sct.pinned_versions({**row, "details": None})
+
+
+def test_registry_redirect_ids():
+    import sync_clinical_trials as sct
+    for ok in ("nct:NCT00000123", "isrctn:ISRCTN12345678", "euctr:2004-000446-20", "ctri:CTRI/2020/01/022789"):
+        assert re.match(sct.REGISTRY_ID, ok), ok
+    for bad in ("https://openalex.org/R5", "NCT00000123", "nct:", "nct:NCT00000123 ", "nct:nct00000123"):
+        assert not re.match(sct.REGISTRY_ID, bad), bad
 
 
 def test_generation_is_deterministic():
@@ -71,13 +120,13 @@ def test_gold_schema_outside_contract():
     arr = lambda t: {"type": "array", "elementType": t}
     inst = struct(id="string", display_name="string", ror="string", country_code="string", type="string", lineage=arr("string"))
     sponsor = struct(institution=inst, raw_institution_name="string")
-    ok = struct(id="long", lead_sponsor=sponsor, ids={"type": "map", "keyType": "string", "valueType": "string"},
+    ok = struct(id="long", sponsors=arr(sponsor), ids={"type": "map", "keyType": "string", "valueType": "string"},
                 content_hash="string")
     assert tm.schema_outside_contract(ok, FIELDS) == []
     prose = struct(institution=inst, raw_institution_name="string", description="string")
-    bad = struct(lead_sponsor=prose, sites=arr(struct(institution=inst, contacts="string")))
+    bad = struct(sponsors=arr(prose), sites=arr(struct(institution=inst, contacts="string")))
     out = tm.schema_outside_contract(bad, FIELDS)
-    assert "lead_sponsor.description" in out and "sites.contacts" in out and len(out) == 2
+    assert "sponsors.description" in out and "sites.contacts" in out and len(out) == 2
 
 
 def _es_put(live, body):

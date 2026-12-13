@@ -1,5 +1,6 @@
 """Offline tests for the ISRCTN harvester and parser (oxjob #3265), on a synthetic record."""
 import datetime as dt
+import json
 import os
 import re
 import sys
@@ -7,7 +8,11 @@ import xml.etree.ElementTree as ET
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "registry_pairs"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "ingest", "lib"))
+import contact_emails as ce  # noqa: E402
 import isrctn_harvest as h  # noqa: E402
 import parse_isrctn as p  # noqa: E402
 
@@ -56,16 +61,19 @@ def test_render_facts():
     assert r["registration_number"] == "ISRCTN12345678"
     assert r["display_name"] == "A trial" and r["primary_registration"]["display_name"] == "A trial."
     assert r["doi"] == r["ids"]["doi"] == "https://doi.org/10.1186/isrctn12345678"
-    assert r["ids"]["nct"] == "NCT04381936" and r["ids"]["eudract"] == "2020-001113-21"
-    assert r["ids"]["ctis"] == "2020-001113-21-00" and "iras" not in r["ids"]
+    assert list(r["ids"]) == ["openalex", "doi", "isrctn"]   # only numbers we hold (v2.1); cited ones stay as printed
+    assert "nct04381936" in r["secondary_ids"] and "2020-001113-21" in r["secondary_ids"]   # as printed
     assert [d["id"].rsplit("/", 1)[1] for d in r["study_designs"]] == ["randomized-controlled-trial", "clinical-trial"]
-    assert [x["id"].rsplit("/", 1)[1] for x in r["phases"]] == ["phase-2", "phase-3"]
+    assert r["phases"] == [2, 3]
     assert r["status"]["id"].endswith("/recruiting") and r["primary_registration"]["raw_status"] == "Recruiting"
     assert (r["enrollment"], r["enrollment_is_estimated"]) == (500, True)   # a final count of 0 isn't reported yet
     assert r["countries"] == ["GB", "VN"] and r["sites"][1]["institution"] is None
-    assert r["lead_sponsor"]["raw_institution_name"] == "University of Oxford"
-    assert r["lead_sponsor"]["institution"]["type"] == "education" and r["lead_sponsor"]["institution"]["ror"] is None
-    assert [c["institution"]["type"] for c in r["collaborators"]] == ["company"]
+    lead, *collaborators = r["sponsors"]
+    assert lead["is_lead"] is None and lead["raw_institution_name"] == "University of Oxford"   # several: no lead stated
+    assert lead["institution"]["type"] == "education" and lead["institution"]["ror"] is None
+    assert [(c["institution"]["type"], c["is_lead"]) for c in collaborators] == [("company", None)]
+    assert r["primary_registration"]["license"] == "cc-by" and r["has_content"] == {"markdown": False}
+    assert r["content_urls"] is None and "registration_works" not in r
     inv = r["investigators"]
     assert len(inv) == 1 and inv[0]["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586"
     assert [x["id"].rsplit("/", 1)[1] for x in inv[0]["contributor_roles"]] == ["principal-investigator", "scientific-contact"]
@@ -116,6 +124,34 @@ def test_harvest_row():
     assert "a@b.c" not in row["raw"] and len(row["content_hash"]) == 64
 
 
+def test_contact_emails_public_only_and_never_in_the_row():
+    raw = RAW.replace("<email>a@b.c</email>", "<email>Ada.L@uni.example.org; ada2@uni.example.org</email>").replace(
+        "<privacy>Protected</privacy>",
+        "<contactDetails><email>hidden@uni.example.org</email></contactDetails><privacy>Protected</privacy>")
+    full = ET.fromstring(raw)
+    num, rows = ce.isrctn(full)
+    assert num == "ISRCTN12345678"
+    assert [(e["kind"], e["person_name"], e["email"], e["role"], e["city"]) for e in rows] == [
+        ("contact", "Ada Lovelace", "ada.l@uni.example.org", "Principal investigator, Scientific", "Oxford"),
+        ("contact", "Ada Lovelace", "ada2@uni.example.org", "Principal investigator, Scientific", "Oxford")]
+    row = h.row(full, "cc0", dt.datetime(2026, 12, 10), "run1")
+    assert "example.org" not in row["raw"] and "contact_emails" not in row
+    assert p.render(row["raw"], today=TODAY)["investigators"][0]["raw_author_name"] == "Ada Lovelace"   # the join
+
+
+def test_render_has_every_contract_field():
+    schema = json.load(open(os.path.join(HERE, "..", "..", "..", "trial_build", "contract", "schema.json")))
+    r = p.render(RAW, today=TODAY)
+    assert set(r) == set(schema["properties"])
+    assert set(r["primary_registration"]) == set(schema["properties"]["primary_registration"]["properties"])
+
+
+def test_pair_card_names_phases_as_before():
+    import pair_judge
+    card = pair_judge.isrctn_card(RAW)
+    assert "phases: Phase 2; Phase 3" in card   # the v1 names, so cached verdicts' cards don't change
+
+
 def test_clean_attributes_and_unknown_fields():
     raw = RAW.replace('<externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/>',
                       '<externalLink url="https://pubmed.ncbi.nlm.nih.gov/32678530/"/><newField>x@y.org 0207 104</newField>')
@@ -125,6 +161,37 @@ def test_clean_attributes_and_unknown_fields():
     assert "a@b.org" not in s and "newField" not in s and "0207 104" not in s
     assert "1stClass@Number_report.pdf" in s
     assert h.DROPPED_UNKNOWN["/trial/outputs/output/externalLink/newField"] >= 1 or h.DROPPED_UNKNOWN["/trial/outputs/output/newField"] >= 1
+
+
+def test_clean_cuts_emails_without_a_marker():
+    raw = RAW.replace("<drugNames>Dexamethasone</drugNames>", "<drugNames>Dexamethasone [x.y@uni.example.org]</drugNames>")
+    s = ET.tostring(h.clean(ET.fromstring(raw)), encoding="unicode")
+    assert "example.org" not in s and "removed" not in s and "<drugNames>Dexamethasone</drugNames>" in s
+
+
+def test_v21_isrctn_rules():
+    def r_(old, new, today=TODAY):
+        assert old in RAW, old
+        return p.render(RAW.replace(old, new), today=today)
+    # placeholder and prose names: null, the type kept
+    for name in ("Not provided at time of registration", "-", "N/A", "x" * 151,
+                 "The Health Research Authority has approved a deferral. Full details will be added later."):
+        iv = r_("<drugNames>Dexamethasone</drugNames>", f"<drugNames>{name}</drugNames>")["interventions"]
+        assert [(i["display_name"], i["type"]["display_name"]) for i in iv] == [(None, "Drug")], name
+    # a neonate band: gestational weeks are not years, and the band's groups win
+    e = r_('<lowerAgeLimit value="6" unit="months"/>', '<ageRange>Neonate</ageRange><lowerAgeLimit value="35.0" unit="weeks"/>')["eligibility"]
+    assert (e["accepts_children"], e["accepts_adults"], e["accepts_older_adults"]) == (True, False, False)
+    assert e["minimum_age_years"] is None and e["raw_minimum_age"] == "35.0 weeks"
+    # results posted: the upload date, not the file's creation date
+    got = r_('outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z"',
+             'outputType="basicresults" dateCreated="2024-05-01T00:00:00.000Z" dateUploaded="2024-05-03T00:00:00.000Z"')
+    assert got["primary_registration"]["results_posted_date"] == "2024-05-03"
+    # one sponsor leads; a stale open status past its end date is null, ISRCTN's words kept
+    late = dt.date(2031, 1, 1)
+    st = r_("<overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate>",
+            "<overallEndDate>2028-09-30T00:00:00.000Z</overallEndDate><overallStatusOverride>Suspended</overallStatusOverride>",
+            today=late)
+    assert st["status"] is None and st["last_known_status"]["display_name"] == "Suspended"
 
 
 def test_link_edges():
@@ -226,8 +293,9 @@ def test_render_with_matches():
          "results_works": ["https://openalex.org/W3", "https://openalex.org/W12"], "cited_by_count": 4}
     r = p.render(RAW, m, today=TODAY)
     assert r["id"] == r["ids"]["openalex"] == "https://openalex.org/R1234567890"
-    assert r["lead_sponsor"]["institution"]["id"] == inst["id"]
-    assert r["institutions"][0]["roles"] == ["lead-sponsor"] and r["institutions_distinct_count"] == 1
+    assert r["sponsors"][0]["institution"]["id"] == inst["id"]
+    assert r["institutions"] == [inst] and r["institutions_distinct_count"] == 1
+    assert r["registrations"][1]["license"] is None   # a member's registration keeps its own (none given here)
     assert r["registrations_count"] == 2 and r["registrations"][1]["id"] == "nct:NCT04381936"
     assert r["alternate_titles"] == ["Another title entirely"]
     assert r["results_works"] == ["https://openalex.org/W3", "https://openalex.org/W12"] and r["results_works_count"] == 2
@@ -245,6 +313,61 @@ def test_matches_by_match_key():
     r = p.render(RAW, {"sites": {key: inst}, "sponsors": {p.match_key(reg, "lead_sponsor", "University of Oxford"): inst}},
                  today=TODAY)
     assert r["sites"][0]["institution"]["id"] == "https://openalex.org/I1"
-    assert r["lead_sponsor"]["institution"]["id"] == "https://openalex.org/I1"
+    assert r["sponsors"][0]["institution"]["id"] == "https://openalex.org/I1"
     wrong_kind = p.render(RAW, {"sponsors": {p.match_key(reg, "collaborator", "University of Oxford"): inst}}, today=TODAY)
-    assert wrong_kind["lead_sponsor"]["institution"]["id"] is None
+    assert wrong_kind["sponsors"][0]["institution"]["id"] is None
+
+
+def _with_design(design_xml, numbers_xml="", fixed=""):
+    """RAW with its trialDesign and secondary numbers replaced."""
+    raw = re.sub(r"<trialDesign>.*?</trialDesign>", f"<trialDesign>{design_xml}</trialDesign>", RAW, flags=re.S)
+    raw = re.sub(r"<externalRefs>.*?</externalRefs>",
+                 f"<externalRefs>{fixed}<secondaryNumbers>{numbers_xml}</secondaryNumbers></externalRefs>", raw, flags=re.S)
+    return raw
+
+
+def test_secondary_ids_ordered():
+    r = p.render(RAW, today=TODAY)
+    assert r["secondary_ids"] == ["CTIS2020-001113-21", "MR/X123", "nct04381936", "2020-001113-21", "281712"]
+    nums = ('<secondaryNumber numberType="iras" canonicalSecondaryNumber="IRAS281712">281712</secondaryNumber>'
+            '<secondaryNumber numberType="Protocol serial number">Nil known</secondaryNumber>'
+            '<secondaryNumber numberType="Protocol serial number">Grant Codes: 848002</secondaryNumber>'
+            '<secondaryNumber numberType="Universal Trial Number">U1111-1234-5678</secondaryNumber>'
+            '<secondaryNumber numberType="nihr" canonicalSecondaryNumber="NIHR158681">158681</secondaryNumber>'
+            '<secondaryNumber numberType="Protocol serial number">ISRCTN12345678</secondaryNumber>'
+            '<secondaryNumber numberType="Protocol serial number">AB-01</secondaryNumber>')
+    r = p.render(_with_design("<primaryStudyDesign>Other</primaryStudyDesign>", nums, "<irasNumber>281712</irasNumber>"), today=TODAY)
+    # the sponsor's protocol number first; placeholders, the trial's own number and repeats out
+    assert r["secondary_ids"] == ["AB-01", "281712", "Grant Codes: 848002", "U1111-1234-5678", "158681"]
+    assert r["masking"] is None   # an "Other" design that states nothing
+
+
+def test_masking_2025_form():
+    def rendered(masking, secondary="Not applicable", allocation="Randomized controlled trial"):
+        return p.render(_with_design(
+            "<primaryStudyDesign>Interventional</primaryStudyDesign>"
+            f"<secondaryStudyDesign>{secondary}</secondaryStudyDesign><interventionalTrialDesign>"
+            f"<allocation>{allocation}</allocation><masking>{masking}</masking></interventionalTrialDesign>"), today=TODAY)
+    r = rendered("Open (masking not used)", "Double-blind")   # the form's answer wins
+    assert r["masking"] == 0 and [x["id"].rsplit("/", 1)[1] for x in r["study_designs"]][0] == "randomized-controlled-trial"
+    assert rendered("Blinded (masking used)")["masking"] is None   # blinded, but not how many
+    assert rendered("Blinded (masking used)")["is_masked"] is True and r["is_masked"] is False   # v2.2
+    assert rendered("Blinded (masking used)", "Randomised double-blind placebo-controlled trial")["masking"] == 2
+    assert rendered("Blinded (masking used)", "Open-label")["masking"] is None   # the two disagree
+    d = rendered("Blinded (masking used)", allocation="N/A: single arm study")
+    assert [x["id"].rsplit("/", 1)[1] for x in d["study_designs"]] == ["clinical-trial"]
+
+
+def test_masking_older_records():
+    def rendered(secondary, design="Interventional"):
+        return p.render(_with_design(f"<primaryStudyDesign>{design}</primaryStudyDesign>"
+                                     f"<secondaryStudyDesign>{secondary}</secondaryStudyDesign>"), today=TODAY)
+    r = rendered("Randomised cross over trial")
+    assert r["masking"] is None and r["study_designs"][0]["id"].endswith("randomized-controlled-trial")
+    assert rendered("Non randomised open label study")["masking"] == 0
+    assert rendered("Randomised single-blind trial")["masking"] == 1
+    assert rendered("Single-arm prospective assessor blinded trial")["masking"] == 1
+    assert rendered("Randomised triple-blind trial")["masking"] == 3
+    assert rendered("Part A double-blind; Part B open-label")["masking"] is None   # two levels: no one answer
+    assert rendered("Open versus laparoscopic repair")["masking"] is None   # "open" surgery isn't open label
+    assert rendered("Double-blind cohort", "Observational")["masking"] is None and rendered("x", "Observational")["conditions_mesh"] == []

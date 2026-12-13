@@ -12,6 +12,10 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT04413591"
   },
+  "secondary_ids": [
+    "00007664",
+    "1R01DA041243"
+  ],
   "primary_registration": {
     "id": "nct:NCT04413591",
     "source": {
@@ -33,6 +37,7 @@
     "registration_number": "NCT04413591",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT04413591",
     "doi": null,
+    "license": null,
     "display_name": "A Structural HIV Prevention Intervention Targeting High-risk Women",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -62,6 +67,8 @@
     }
   ],
   "phases": [],
+  "masking": 0,
+  "is_masked": false,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -119,18 +126,19 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Johns Hopkins Bloomberg School of Public Health",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Johns Hopkins Bloomberg School of Public Health",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Johns Hopkins Bloomberg School of Public Health",
+      "is_lead": true
     },
-    "raw_institution_name": "Johns Hopkins Bloomberg School of Public Health"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -140,7 +148,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Institute on Drug Abuse (NIDA)"
+      "raw_institution_name": "National Institute on Drug Abuse (NIDA)",
+      "is_lead": false
     }
   ],
   "sites_count": 1,
@@ -168,6 +177,22 @@
   "conditions": [
     "Sex Work"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D011477",
+      "descriptor_name": "Sex Work",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D012749",
+      "descriptor_name": "Sexually Transmitted Diseases",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Community based combination HIV prevention package",
@@ -181,14 +206,12 @@
   "arms": [
     {
       "label": "Intervention Area",
-      "type": "experimental",
       "intervention_names": [
         "Community based combination HIV prevention package"
       ]
     },
     {
       "label": "Control Area",
-      "type": "no-intervention",
       "intervention_names": []
     }
   ],
@@ -280,6 +303,7 @@
       "registration_number": "NCT04413591",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT04413591",
       "doi": null,
+      "license": null,
       "display_name": "A Structural HIV Prevention Intervention Targeting High-risk Women",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -310,11 +334,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

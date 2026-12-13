@@ -15,6 +15,7 @@ WITH s AS (
     xxhash64(to_json(struct(registration_id, study_type, start_date, registration_date, lead_sponsor, collaborators, sites,
       officials, secondary_ids, `references`))) AS input_hash
   FROM __SRC__ WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
+    AND registry IN (__REGISTRIES__)   -- a registry whose links nobody has judged yet gets none (ctm.REGISTRIES)
 )
 SELECT s.* FROM s LEFT JOIN __P__inputs_seen v USING (registry, registration_number)
 WHERE NOT __INCREMENTAL__ OR v.input_hash IS NULL OR v.input_hash <> s.input_hash OR s.registry_last_updated >= DATE'__SINCE__'
@@ -24,27 +25,84 @@ SELECT registry, registration_number, registration_id, study_type, input_hash,
   year(start_date) AS start_year, year(registration_date) AS registration_year
 FROM __P__src
 ;
+-- A city's key: accents, hyphens and French "Cedex 9" folded away ("Saint-Étienne Cedex 2" = "St Etienne").
+CREATE OR REPLACE FUNCTION __P__place_key(city STRING) RETURNS STRING
+RETURN trim(regexp_replace(regexp_replace(translate(replace(replace(regexp_replace(lower(trim(city)), '[ -]+cedex.*$', ''), 'ß', 'ss'), 'œ', 'oe'),
+  '__ACCENTED__', '__PLAIN__'), '[^\\p{L}0-9]+', ' '), '^(st|ste|saint|sainte|sankt) ', 'st '))
+;
+-- Where a city is, for sites: the middle of the coordinates registries print for its sites, read from every registration
+-- (ClinicalTrials.gov prints them, ISRCTN, DRKS and ECLAIRE never do). A city with under three placed sites, or whose
+-- sites lie far apart (two places with one name, or badly placed), is left out. Cities move a little as trials arrive:
+-- the weekly full run carries that to unchanged registrations, as it does new matcher answers. A city no registry places
+-- stands where ROR puts its institutions. listed: the reviewed cities of site_cities.csv (the pin __SITE_CITIES__), whose local
+-- name ROR spells in English ("Köln") or which ClinicalTrials.gov itself puts elsewhere ("Roma" near Ferrara, "München"
+-- near Berlin, half of "Milan" in Umbria): they stand where ROR puts the city. A site in one that prints coordinates keeps
+-- them too: its institution may be near either (Frankfurt an der Oder is also "Frankfurt").
+CREATE OR REPLACE TABLE __P__city_places AS
+WITH ror AS (
+  SELECT country_code, city, percentile_approx(lat, 0.5) AS lat, percentile_approx(lon, 0.5) AS lon,
+    percentile_approx(lat, 0.9) - percentile_approx(lat, 0.1) < 0.3 AND percentile_approx(lon, 0.9) - percentile_approx(lon, 0.1) < 0.4 AS one_place
+  FROM (SELECT country_code, __P__place_key(geo.city) AS city, try_cast(geo.latitude AS DOUBLE) AS lat, try_cast(geo.longitude AS DOUBLE) AS lon
+        FROM openalex.institutions.institutions_api WHERE country_code IS NOT NULL AND trim(geo.city) <> '')
+  WHERE lat IS NOT NULL AND lon IS NOT NULL GROUP BY 1, 2
+),
+printed AS (
+  SELECT country_code, city, percentile_approx(lat, 0.5) AS lat, percentile_approx(lon, 0.5) AS lon, count(*) AS n,
+    percentile_approx(lat, 0.95) - percentile_approx(lat, 0.05) < 0.3 AND percentile_approx(lon, 0.95) - percentile_approx(lon, 0.05) < 0.4 AS one_place
+  FROM (SELECT l.country_code, __P__place_key(l.city) AS city, CAST(l.lat AS DOUBLE) AS lat, CAST(l.lon AS DOUBLE) AS lon
+        FROM __SRC__ LATERAL VIEW explode(sites) t AS l
+        WHERE l.lat IS NOT NULL AND l.lon IS NOT NULL AND trim(l.city) <> '' AND l.country_code IS NOT NULL)
+  GROUP BY 1, 2 HAVING count(*) >= 3
+),
+listed AS (
+  SELECT c.country_code, c.city, ror.lat, ror.lon FROM (__SITE_CITIES__) c
+  JOIN ror ON ror.country_code = c.country_code AND ror.city = c.place
+)
+SELECT country_code, city, lat, lon, true AS listed FROM listed
+UNION ALL
+SELECT p.country_code, p.city, p.lat, p.lon, false FROM printed p LEFT ANTI JOIN listed l USING (country_code, city) WHERE p.one_place
+UNION ALL
+SELECT r.country_code, r.city, r.lat, r.lon, false FROM ror r LEFT ANTI JOIN listed l USING (country_code, city) LEFT ANTI JOIN printed p USING (country_code, city) WHERE r.one_place
+;
 -- Organisations: the lead sponsor (position 0), collaborators and sites. class is ClinicalTrials.gov's sponsor class
--- (INDIV = a person: never matched to an institution).
+-- (INDIV = a person: never matched to an institution). ror: the ROR id ISRCTN prints beside a sponsor. A site printed
+-- without coordinates takes its city's; one that prints them in a listed city has both (city_lat, city_lon).
 CREATE OR REPLACE TABLE __P__org_slots CLUSTER BY (registration_number) AS
 WITH r AS (SELECT * FROM __P__src)
 SELECT registry, registration_number, 'lead-sponsor' AS role, 0 AS position, nullif(trim(lead_sponsor.raw_institution_name), '') AS raw_name,
   lead_sponsor.class AS class, CAST(NULL AS STRING) AS city, CAST(NULL AS STRING) AS state, CAST(NULL AS STRING) AS country,
-  CAST(NULL AS STRING) AS country_code, CAST(NULL AS DOUBLE) AS lat, CAST(NULL AS DOUBLE) AS lon
+  CAST(NULL AS STRING) AS country_code, CAST(NULL AS DOUBLE) AS lat, CAST(NULL AS DOUBLE) AS lon, lead_sponsor.ror AS ror,
+  CAST(NULL AS DOUBLE) AS city_lat, CAST(NULL AS DOUBLE) AS city_lon
 FROM r WHERE lead_sponsor IS NOT NULL
 UNION ALL
-SELECT registry, registration_number, 'collaborator', c.position, nullif(trim(c.raw_institution_name), ''), c.class, NULL, NULL, NULL, NULL, NULL, NULL
+SELECT registry, registration_number, 'collaborator', c.position, nullif(trim(c.raw_institution_name), ''), c.class, NULL, NULL, NULL, NULL, NULL, NULL, c.ror, NULL, NULL
 FROM r LATERAL VIEW explode(collaborators) t AS c
 UNION ALL
 SELECT registry, registration_number, 'site', l.position, nullif(trim(l.raw_institution_name), ''), NULL, nullif(trim(l.city), ''),
   nullif(trim(l.state), ''), nullif(trim(l.country), ''), nullif(trim(l.country_code), ''),
-  CAST(l.lat AS DOUBLE), CAST(l.lon AS DOUBLE)
-FROM r LATERAL VIEW explode(sites) t AS l
+  CASE WHEN l.lat IS NULL OR l.lon IS NULL THEN cp.lat ELSE CAST(l.lat AS DOUBLE) END,
+  CASE WHEN l.lat IS NULL OR l.lon IS NULL THEN cp.lon ELSE CAST(l.lon AS DOUBLE) END, NULL,
+  CASE WHEN cp.listed THEN cp.lat END, CASE WHEN cp.listed THEN cp.lon END
+FROM (SELECT registry, registration_number, l FROM r LATERAL VIEW explode(sites) t AS l)
+LEFT JOIN __P__city_places cp ON (cp.listed OR l.lat IS NULL OR l.lon IS NULL) AND cp.country_code = l.country_code AND cp.city = __P__place_key(l.city)
 ;
--- Officials (overallOfficials): position = the index silver gives; the affiliation as printed.
+-- Companies: industry sponsors of __COMPANY_MIN_TRIALS__+ trials, by letters and digits, so authors.sql knows an official
+-- printed as one ("Bristol Myers Squibb", 64 trials) is not a person. Read from every registration, since a nightly run
+-- holds only changed ones. People are industry sponsors too, on at most 5 trials each (11 Dec 2026; companies 16+).
+CREATE OR REPLACE TABLE __P__company_names AS
+SELECT regexp_replace(lower(o.nm), '[^\\p{L}0-9]+', '') AS nm
+FROM (SELECT registry, registration_number,
+        explode(concat(array(named_struct('nm', lead_sponsor.raw_institution_name, 'class', lead_sponsor.class)),
+          transform(coalesce(collaborators, array()), c -> named_struct('nm', c.raw_institution_name, 'class', c.class)))) AS o
+      FROM __SRC__)
+WHERE o.class = 'INDUSTRY' AND o.nm IS NOT NULL
+GROUP BY 1 HAVING count(DISTINCT struct(registry, registration_number)) >= __COMPANY_MIN_TRIALS__
+;
+-- Officials (overallOfficials): position = the index silver gives; the affiliation as printed, the ORCID as silver
+-- normalises it (ISRCTN).
 CREATE OR REPLACE TABLE __P__official_slots CLUSTER BY (registration_number) AS
 SELECT s.registry, s.registration_number, o.position, nullif(trim(o.raw_author_name), '') AS raw_author_name, o.role,
-  nullif(trim(o.affiliation), '') AS affiliation
+  nullif(trim(o.affiliation), '') AS affiliation, nullif(trim(o.raw_orcid), '') AS raw_orcid
 FROM __P__src s
 LATERAL VIEW explode(s.officials) t AS o
 ;
@@ -55,18 +113,25 @@ FROM __P__src s
 LATERAL VIEW posexplode(s.secondary_ids) t AS pos, x
 WHERE x.type IN ('NIH', 'OTHER_GRANT') AND trim(coalesce(x.id, '')) <> ''
 ;
--- The trial's own papers: references the registry types RESULT or DERIVED (BACKGROUND is other people's reading), by
--- PMID, through work_id_map and the merged-work map to the live work.
+-- The trial's own papers, as the registry types them: ClinicalTrials.gov RESULT or DERIVED (BACKGROUND is other people's
+-- reading), ISRCTN's and DRKS's results and protocol papers (their other publications may be anyone's). By PMID, else
+-- DOI, through work_id_map and the merged-work map to the live work.
 CREATE OR REPLACE TABLE __P__papers CLUSTER BY (registration_number) AS
 WITH ref AS (
-  SELECT DISTINCT s.registry, s.registration_number, regexp_extract(r.pmid, '([0-9]+)', 1) AS pmid
+  SELECT DISTINCT s.registry, s.registration_number, nullif(regexp_extract(r.pmid, '([0-9]+)', 1), '') AS pmid, nullif(lower(trim(r.doi)), '') AS doi
   FROM __P__src s
   LATERAL VIEW explode(s.`references`) t AS r
-  WHERE r.type IN ('RESULT', 'DERIVED') AND regexp_extract(coalesce(r.pmid, ''), '([0-9]+)', 1) <> ''
+  WHERE r.type IN ('RESULT', 'DERIVED', 'resultsarticle', 'interimresults', 'abstract', 'preprint', 'protocolarticle', 'protocolpreprint')
+    OR (s.registry = 'drks' AND r.type IN ('result', 'studyabstract'))
 ),
-w AS (SELECT pmid, min(id) AS work_id FROM openalex.works.work_id_map WHERE pmid IS NOT NULL GROUP BY 1)
-SELECT DISTINCT ref.registry, ref.registration_number, coalesce(m.merge_into_id, w.work_id) AS work_id
-FROM ref JOIN w ON w.pmid = ref.pmid
+w AS (
+  SELECT ref.registry, ref.registration_number, coalesce(p.id, d.id) AS work_id
+  FROM ref LEFT JOIN (SELECT pmid, min(id) AS id FROM openalex.works.work_id_map WHERE pmid IS NOT NULL GROUP BY 1) p ON p.pmid = ref.pmid
+  LEFT JOIN (SELECT doi, min(id) AS id FROM openalex.works.work_id_map WHERE doi IN (SELECT doi FROM ref) GROUP BY 1) d ON d.doi = ref.doi
+  WHERE coalesce(p.id, d.id) IS NOT NULL
+)
+SELECT DISTINCT w.registry, w.registration_number, coalesce(m.merge_into_id, w.work_id) AS work_id
+FROM w
 LEFT JOIN (SELECT id, max(merge_into_id) AS merge_into_id FROM openalex.works.merged_work_ids_map GROUP BY 1) m ON m.id = w.work_id
 ;
 SELECT (SELECT count(*) FROM __P__regs) AS regs, (SELECT count(*) FROM __P__org_slots) AS org_slots,

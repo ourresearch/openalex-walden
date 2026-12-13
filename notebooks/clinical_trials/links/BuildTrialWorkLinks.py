@@ -3,7 +3,8 @@
 # MAGIC # Trial-work links, step 2 of 2: links and served fields (oxjob #3259)
 # MAGIC
 # MAGIC Reads step 1's `trial_work_link_typed` and the verdicts, and rebuilds in full (deterministic; ~1.5M pairs):
-# MAGIC `trial_work_links` (one row per link: registry, registration_number, work_id, link_type, held_by; internal),
+# MAGIC `trial_work_links` (one row per link: registry, registration_number, work_id, link_type, held_by; internal;
+# MAGIC link types results, protocol, citation: contract v2 has no `registration`),
 # MAGIC `work_clinical_trials` (the works field of SCHEMA § 9, exactly one row per work that has or had a link; an
 # MAGIC emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
 # MAGIC Which types are served: `config.json` (a type ships only above its bar). `R` ids come from `trial_lookup` here

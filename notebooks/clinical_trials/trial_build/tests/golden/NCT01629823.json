@@ -12,6 +12,10 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT01629823"
   },
+  "secondary_ids": [
+    "ALA-ACRC-13",
+    "U01HL108730"
+  ],
   "primary_registration": {
     "id": "nct:NCT01629823",
     "source": {
@@ -33,6 +37,7 @@
     "registration_number": "NCT01629823",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT01629823",
     "doi": null,
+    "license": null,
     "display_name": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma (CPAP)",
     "status": {
       "id": "https://openalex.org/trial-statuses/completed",
@@ -66,6 +71,8 @@
     }
   ],
   "phases": [],
+  "masking": 3,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/completed",
     "display_name": "Completed"
@@ -92,7 +99,7 @@
   "results_posted_date": "2017-05-15",
   "enrollment": 209,
   "enrollment_is_estimated": false,
-  "investigators_count": 1,
+  "investigators_count": 2,
   "investigators": [
     {
       "author": {
@@ -121,20 +128,49 @@
           "institution_ids": []
         }
       ]
+    },
+    {
+      "author": {
+        "id": null,
+        "display_name": "Robert A. Wise",
+        "type": null,
+        "orcid": null,
+        "observed_orcids": []
+      },
+      "institutions": [],
+      "countries": [],
+      "contributor_roles": [
+        {
+          "id": "https://openalex.org/contributor-roles/principal-investigator",
+          "display_name": "Principal investigator"
+        }
+      ],
+      "raw_author_name": "Robert A. Wise, M.D.",
+      "raw_affiliation_strings": [
+        "American Lung Association Asthma Clinical Research Centers"
+      ],
+      "raw_orcid": null,
+      "affiliations": [
+        {
+          "raw_affiliation_string": "American Lung Association Asthma Clinical Research Centers",
+          "institution_ids": []
+        }
+      ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "American Lung Association Asthma Clinical Research Centers",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "American Lung Association Asthma Clinical Research Centers",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "American Lung Association Asthma Clinical Research Centers",
+      "is_lead": true
     },
-    "raw_institution_name": "American Lung Association Asthma Clinical Research Centers"
-  },
-  "collaborators": [
     {
       "institution": {
         "id": null,
@@ -144,7 +180,8 @@
         "type": "government",
         "lineage": []
       },
-      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)"
+      "raw_institution_name": "National Heart, Lung, and Blood Institute (NHLBI)",
+      "is_lead": false
     }
   ],
   "sites_count": 18,
@@ -393,6 +430,15 @@
   "conditions": [
     "Asthma"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D001249",
+      "descriptor_name": "Asthma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)",
@@ -409,21 +455,18 @@
   "arms": [
     {
       "label": "CPAP less than 1 cm H₂O",
-      "type": "sham-comparator",
       "intervention_names": [
         "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
       ]
     },
     {
       "label": "CPAP 10cm H₂O",
-      "type": "experimental",
       "intervention_names": [
         "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
       ]
     },
     {
       "label": "CPAP 5cm H₂O",
-      "type": "experimental",
       "intervention_names": [
         "Continuous Positive Airway Pressure device (Resmed, Swift, Mirage)"
       ]
@@ -488,6 +531,7 @@
       "registration_number": "NCT01629823",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT01629823",
       "doi": null,
+      "license": null,
       "display_name": "Effect of Positive Airway Pressure on Reducing Airway Reactivity in Patients With Asthma (CPAP)",
       "status": {
         "id": "https://openalex.org/trial-statuses/completed",
@@ -518,11 +562,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

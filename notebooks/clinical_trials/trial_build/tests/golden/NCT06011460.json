@@ -12,6 +12,9 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT06011460"
   },
+  "secondary_ids": [
+    "NKBBN/355-183/2023"
+  ],
   "primary_registration": {
     "id": "nct:NCT06011460",
     "source": {
@@ -33,6 +36,7 @@
     "registration_number": "NCT06011460",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT06011460",
     "doi": null,
+    "license": null,
     "display_name": "Observation of Clozapine Treatment Safety in Bipolar Disorder.",
     "status": {
       "id": "https://openalex.org/trial-statuses/enrolling-by-invitation",
@@ -62,6 +66,8 @@
     }
   ],
   "phases": [],
+  "masking": null,
+  "is_masked": null,
   "status": {
     "id": "https://openalex.org/trial-statuses/enrolling-by-invitation",
     "display_name": "Enrolling by invitation"
@@ -119,18 +125,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "Medical University of Gdansk",
-      "ror": null,
-      "country_code": null,
-      "type": null,
-      "lineage": []
-    },
-    "raw_institution_name": "Medical University of Gdansk"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "Medical University of Gdansk",
+        "ror": null,
+        "country_code": null,
+        "type": null,
+        "lineage": []
+      },
+      "raw_institution_name": "Medical University of Gdansk",
+      "is_lead": true
+    }
+  ],
   "sites_count": 1,
   "sites": [
     {
@@ -156,6 +164,22 @@
   "conditions": [
     "Bipolar Disorder"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D001714",
+      "descriptor_name": "Bipolar Disorder",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    },
+    {
+      "descriptor_ui": "D059020",
+      "descriptor_name": "Suicidal Ideation",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Clozapine",
@@ -169,7 +193,6 @@
   "arms": [
     {
       "label": "Patients' name",
-      "type": null,
       "intervention_names": [
         "Clozapine"
       ]
@@ -248,6 +271,7 @@
       "registration_number": "NCT06011460",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT06011460",
       "doi": null,
+      "license": null,
       "display_name": "Observation of Clozapine Treatment Safety in Bipolar Disorder.",
       "status": {
         "id": "https://openalex.org/trial-statuses/enrolling-by-invitation",
@@ -278,11 +302,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

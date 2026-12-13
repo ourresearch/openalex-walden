@@ -15,15 +15,16 @@
 
 # COMMAND ----------
 
-import json, os, sys
+import json, os, sys, tempfile
 HERE = os.getcwd()
 sys.path.insert(0, os.path.dirname(HERE))
 import trials_mapping as tm
 import sync_clinical_trials as sct
 from elasticsearch import Elasticsearch, BadRequestError
+from pyspark.sql import functions as F
 
 VOL = "/Volumes/openalex/oxjobs/data/clinical-trials-nightly-index-snapshot/"
-dbutils.widgets.text("old_fields", VOL + "fields_7b6e9d48.json")
+dbutils.widgets.text("old_fields", "")       # empty: the new contract without ADDED, as if a commit had just added them
 dbutils.widgets.text("new_fields", tm.FIELDS_PATH)
 dbutils.widgets.text("golden", VOL + "golden51.ndjson")
 dbutils.widgets.text("gold_table", "")
@@ -34,8 +35,15 @@ assert INDEX.endswith("-upgradetest") and REDIRECTS.endswith("-upgradetest")
 es = Elasticsearch(hosts=[dbutils.secrets.get(scope="elastic", key="elastic_url")], request_timeout=180)
 
 LOAD = tm.load_fields
-OLD, OLD_SHA = LOAD(dbutils.widgets.get("old_fields"))
-NEW, NEW_SHA = LOAD(dbutils.widgets.get("new_fields"))
+NEW_PATH, OLD_PATH = dbutils.widgets.get("new_fields"), dbutils.widgets.get("old_fields")
+ADDED = ("secondary_ids", "masking", "conditions_mesh", "registrations[].license")
+if not OLD_PATH:
+    body = json.load(open(NEW_PATH))
+    body["fields"] = [e for e in body["fields"] if not any(e["path"] == p or e["path"].startswith((p + ".", p + "[")) for p in ADDED)]
+    OLD_PATH = os.path.join(tempfile.mkdtemp(), "fields_before.json")
+    json.dump(body, open(OLD_PATH, "w"))
+OLD, OLD_SHA = LOAD(OLD_PATH)
+NEW, NEW_SHA = LOAD(NEW_PATH)
 assert OLD_SHA != NEW_SHA, "the two contracts are the same file"
 
 
@@ -45,6 +53,7 @@ def use(path):
 
 
 CFG = {"mode": "elasticsearch", "api_table": T + "api", "aliases_table": T + "aliases", "entities_table": T + "entities",
+       "lookup_table": T + "lookup",
        "runs_table": T + "sync_runs", "ledger_table": T + "ledger", "work_prefix": T + "sync_", "read_alias": ALIAS,
        "redirect_index": REDIRECTS, "write_redirects": True, "gold_run_id": "test",
        "secret_scope": "elastic", "secret_key": "elastic_url", "first_watermark": "2026-12-05 00:00:00",
@@ -61,7 +70,12 @@ def gold(fields):
     cols = tm.top_level_fields(fields)
     sel = ["CAST(id AS BIGINT) id"] + [f"`{c}`" for c in cols if c not in ("id", "updated_date", "created_date")] + \
           ["CAST(updated_date AS TIMESTAMP) updated_date", "CAST(created_date AS DATE) created_date", "'h' content_hash"]
-    raw.selectExpr(*sel).write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(T + "api")
+    df, known = raw.selectExpr(*sel), {e["path"] for e in fields["fields"]}
+    for e in NEW["fields"]:                                # a field the contract adds inside an array it already has
+        top, _, leaf = e["path"].partition("[].")
+        if leaf and "." not in leaf and e["path"] not in known and top in cols:
+            df = df.withColumn(top, F.transform(top, lambda x: x.dropFields(leaf)))
+    df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(T + "api")
 
 
 for t in ("sync_runs", "ledger"):
@@ -77,6 +91,7 @@ gold(OLD)
 spark.sql(f"CREATE OR REPLACE TABLE {T}entities AS SELECT id stable_id, 'ACTIVE' status, CAST(NULL AS BIGINT) redirect_to FROM {T}api "
           f"UNION ALL SELECT 999, 'REDIRECTED', 3")
 spark.sql(f"CREATE OR REPLACE TABLE {T}aliases AS SELECT CAST(999 AS BIGINT) old_id, CAST(3 AS BIGINT) canonical_id")
+spark.sql(f"CREATE OR REPLACE TABLE {T}lookup (registry STRING, number STRING, trial_id BIGINT, kind STRING)")
 
 # COMMAND ----------
 
@@ -108,11 +123,11 @@ new_mappings = tm.build_mapping(NEW, NEW_SHA)["mappings"]
 want_added = sorted(set(tm.flatten(new_mappings["properties"])) - set(tm.flatten(old_body["mappings"]["properties"])))
 print("fields the new contract adds:", want_added)
 
-use(dbutils.widgets.get("old_fields"))
+use(OLD_PATH)
 c = step("1 first load on the old contract")
 check("1 counts", c.get("upserts") == 51 and c.get("index_docs") == 51, c)
 
-use(dbutils.widgets.get("new_fields"))
+use(NEW_PATH)
 gold(NEW)
 _, added, refusals = tm.additive_patch(live(), new_mappings)
 check("2a the change is additive", not refusals and added == want_added, f"added {added} refusals {refusals}")
@@ -132,13 +147,13 @@ same = [rid for rid in g if all(stored[rid].get(f) == g[rid][f] for f in new_top
 check("4 new fields stored as gold has them", len(same) == 51, f"{len(same)} of 51 equal; fields {new_tops}")
 if "secondary_ids" in new_tops:
     rid = next(r for r in g if g[r]["secondary_ids"])
-    sid = g[rid]["secondary_ids"][0]["id"]
-    hits = es.search(index=INDEX, query={"term": {"secondary_ids.id.lower": sid.lower()}}, source=False)["hits"]["hits"]
-    check("4 filter on secondary_ids.id", f"https://openalex.org/R{rid}" in [h["_id"] for h in hits], f"{sid} -> {[h['_id'] for h in hits]}")
-if "design_details" in new_tops:
-    aggs = es.search(index=INDEX, size=0, aggs={"m": {"terms": {"field": "design_details.masking"}}})["aggregations"]["m"]["buckets"]
-    want = sorted({r["design_details"]["masking"] for r in g.values() if r["design_details"] and r["design_details"]["masking"]})
-    check("4 group by design_details.masking", sorted(b["key"] for b in aggs) == want, aggs)
+    sid = g[rid]["secondary_ids"][0]
+    hits = es.search(index=INDEX, query={"term": {"secondary_ids.lower": sid.lower()}}, source=False)["hits"]["hits"]
+    check("4 filter on secondary_ids", f"https://openalex.org/R{rid}" in [h["_id"] for h in hits], f"{sid} -> {[h['_id'] for h in hits]}")
+if "masking" in new_tops:
+    aggs = es.search(index=INDEX, size=0, aggs={"m": {"terms": {"field": "masking"}}})["aggregations"]["m"]["buckets"]
+    want = sorted({r["masking"] for r in g.values() if r["masking"] is not None})
+    check("4 group by masking", sorted(b["key"] for b in aggs) == want, aggs)
 if "conditions_mesh" in new_tops:
     rid = next(r for r in g if g[r]["conditions_mesh"])
     ui = g[rid]["conditions_mesh"][0]["descriptor_ui"]
@@ -146,7 +161,7 @@ if "conditions_mesh" in new_tops:
     want = sum(1 for r in g.values() if any(m["descriptor_ui"] == ui for m in (r["conditions_mesh"] or [])))
     check("4 filter on conditions_mesh.descriptor_ui", n == want and n > 0, f"{ui}: {n} vs gold {want}")
 try:
-    es.index(index=INDEX, id="strict-probe", document={"id": "strict-probe", "secondary_ids": [{"id": "x", "note": "prose"}]})
+    es.index(index=INDEX, id="strict-probe", document={"id": "strict-probe", "sponsors": [{"raw_institution_name": "x", "note": "prose"}]})
     check("5 strict mapping refuses an unknown leaf", False, "indexed")
     es.delete(index=INDEX, id="strict-probe", refresh=True)
 except BadRequestError as e:
@@ -159,7 +174,7 @@ check("6 counts", c.get("upserts") == 0 and c.get("index_docs") == 51 and "mappi
 # a sample of a dev gold built on the new contract, into the same index (the 51 golden trials leave as GONE)
 gt, n = dbutils.widgets.get("gold_table"), int(dbutils.widgets.get("gold_sample"))
 if gt:
-    flag = " OR ".join([f"size(`{f}`) > 0" if f != "design_details" else "design_details IS NOT NULL" for f in new_tops]) or "true"
+    flag = " OR ".join([f"size(`{f}`) > 0" if f != "masking" else "masking IS NOT NULL" for f in new_tops]) or "true"
     # half with a new field filled, half at random (ids picked first: gold's `ids` map can't go through a set operation)
     spark.sql(f"""CREATE OR REPLACE TABLE {T}api_dev AS SELECT g.* FROM {gt} g WHERE g.id IN (
         SELECT id FROM (SELECT id FROM {gt} WHERE {flag} ORDER BY xxhash64(id) LIMIT {n // 2})

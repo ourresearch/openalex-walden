@@ -12,6 +12,11 @@
     "openalex": "https://openalex.org/R_TBD",
     "nct": "NCT04708418"
   },
+  "secondary_ids": [
+    "NCI-2020-14174",
+    "EA6194",
+    "U10CA180820"
+  ],
   "primary_registration": {
     "id": "nct:NCT04708418",
     "source": {
@@ -33,6 +38,7 @@
     "registration_number": "NCT04708418",
     "landing_page_url": "https://clinicaltrials.gov/study/NCT04708418",
     "doi": null,
+    "license": null,
     "display_name": "A Study Evaluating Whether Pembrolizumab Alone or in Combination With CMP-001 Improves Efficacy of Treatment in Patients With Operable Melanoma",
     "status": {
       "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -66,11 +72,10 @@
     }
   ],
   "phases": [
-    {
-      "id": "https://openalex.org/trial-phases/phase-2",
-      "display_name": "Phase 2"
-    }
+    2
   ],
+  "masking": 1,
+  "is_masked": true,
   "status": {
     "id": "https://openalex.org/trial-statuses/active-not-recruiting",
     "display_name": "Active, not recruiting"
@@ -128,18 +133,20 @@
       ]
     }
   ],
-  "lead_sponsor": {
-    "institution": {
-      "id": null,
-      "display_name": "National Cancer Institute (NCI)",
-      "ror": null,
-      "country_code": null,
-      "type": "government",
-      "lineage": []
-    },
-    "raw_institution_name": "National Cancer Institute (NCI)"
-  },
-  "collaborators": [],
+  "sponsors": [
+    {
+      "institution": {
+        "id": null,
+        "display_name": "National Cancer Institute (NCI)",
+        "ror": null,
+        "country_code": null,
+        "type": "government",
+        "lineage": []
+      },
+      "raw_institution_name": "National Cancer Institute (NCI)",
+      "is_lead": true
+    }
+  ],
   "sites_count": 187,
   "sites": [
     {
@@ -2585,6 +2592,15 @@
     "Melanoma of Unknown Primary",
     "Recurrent Cutaneous Melanoma"
   ],
+  "conditions_mesh": [
+    {
+      "descriptor_ui": "D008545",
+      "descriptor_name": "Melanoma",
+      "qualifier_ui": null,
+      "qualifier_name": null,
+      "is_major_topic": null
+    }
+  ],
   "interventions": [
     {
       "display_name": "Biopsy Procedure",
@@ -2710,7 +2726,6 @@
   "arms": [
     {
       "label": "Arm A (pembrolizumab)",
-      "type": "experimental",
       "intervention_names": [
         "Biopsy Procedure",
         "Biospecimen Collection",
@@ -2722,7 +2737,6 @@
     },
     {
       "label": "Arm B (CMP-001, pembrolizumab)",
-      "type": "experimental",
       "intervention_names": [
         "Biopsy Procedure",
         "Biospecimen Collection",
@@ -2845,6 +2859,7 @@
       "registration_number": "NCT04708418",
       "landing_page_url": "https://clinicaltrials.gov/study/NCT04708418",
       "doi": null,
+      "license": null,
       "display_name": "A Study Evaluating Whether Pembrolizumab Alone or in Combination With CMP-001 Improves Efficacy of Treatment in Patients With Operable Melanoma",
       "status": {
         "id": "https://openalex.org/trial-statuses/active-not-recruiting",
@@ -2875,11 +2890,13 @@
   "results_works": [],
   "protocol_works_count": 0,
   "protocol_works": [],
-  "registration_works_count": 0,
-  "registration_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],
+  "has_content": {
+    "markdown": false
+  },
+  "content_urls": null,
   "updated_date": "2027-01-15T03:00:00",
   "created_date": "2027-01-15"
 }

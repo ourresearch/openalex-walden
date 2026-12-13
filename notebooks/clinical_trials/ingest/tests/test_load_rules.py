@@ -3,6 +3,8 @@ import json
 import os
 import sys
 
+import pytest
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "lib"))
 import load_rules as lr  # noqa: E402
@@ -19,7 +21,9 @@ def test_sources_csv_reads():
     rows = lr.read_sources(os.path.join(HERE, "..", "sources.csv"))
     by = {r["registry"]: r for r in rows}
     assert by["nct"]["served"] and by["nct"]["row_floor_pct"] == 98
-    assert by["isrctn"]["enabled"] and not by["isrctn"]["served"] and by["isrctn"]["rights_cleared"] == ["cc0"]
+    # ISRCTN cleared every record, the pre-2019 ones too (#3243, 11 Dec 2026)
+    assert by["isrctn"]["enabled"] and by["isrctn"]["served"]
+    assert by["isrctn"]["rights_cleared"] == ["cc0", "isrctn-permission"]
 
 
 def test_an_interrupted_pull_is_refused():
@@ -61,3 +65,12 @@ def test_canary_reaches_every_prose_field_and_keeps_the_facts():
     assert p["identificationModule"]["nctId"] == q["identificationModule"]["nctId"]
     assert p["statusModule"]["overallStatus"] == q["statusModule"]["overallStatus"]
     assert p["designModule"] == q["designModule"]
+
+
+def test_every_registry_has_its_credit_line(tmp_path):
+    here = os.path.join(HERE, "..")
+    sources = lr.read_sources(os.path.join(here, "sources.csv"))
+    rows = lr.read_credits(os.path.join(here, "credits.csv"), sources)
+    assert {s["registry"] for s in sources} <= {r["registry"] for r in rows}
+    with pytest.raises(ValueError, match="newreg"):
+        lr.read_credits(os.path.join(here, "credits.csv"), sources + [{"registry": "newreg"}])

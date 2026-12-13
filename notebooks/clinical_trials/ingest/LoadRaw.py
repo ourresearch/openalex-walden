@@ -174,6 +174,16 @@ print(f"bronze rows holding the canary: {n_canary}")
 
 # COMMAND ----------
 
+# How to credit each registry, and when its data was last obtained, which some ask to see stated: the docs' table of registries.
+credit_rows = lr.read_credits(os.path.join(HERE, "credits.csv"), lr.read_sources(os.path.join(HERE, "sources.csv")))
+spark.createDataFrame([[r[c] for c in lr.CREDIT_COLUMNS] for r in credit_rows], ", ".join(f"{c} string" for c in lr.CREDIT_COLUMNS)).createOrReplaceTempView("credit_rows")
+spark.sql(f"""CREATE OR REPLACE TABLE {S}registry_credits
+  COMMENT 'One row per clinical trial registry we load: its credit line, its licence and the day its data was last obtained (ingest/credits.csv and fetch_runs)' AS
+  SELECT c.registry, c.name, c.holder, c.licence, c.licence_url,
+    replace(c.credit, '{{year}}', cast(year(f.obtained) AS STRING)) credit, to_date(f.obtained) last_obtained, current_timestamp() written_at
+  FROM credit_rows c LEFT JOIN (SELECT registry, max(started_at) obtained FROM {RUNS} WHERE status IN ('LOADED', 'EMPTY') GROUP BY 1) f USING (registry)""")
+# COMMAND ----------
+
 summary = spark.sql(f"SELECT registry, count(*) n, count_if(source_removed_at IS NOT NULL) removed, max(fetched_at) newest FROM {RAW} GROUP BY 1").collect()
 print([r.asDict() for r in summary])
 if refused:

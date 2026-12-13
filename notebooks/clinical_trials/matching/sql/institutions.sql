@@ -37,7 +37,7 @@ SELECT * FROM f WHERE length(s) BETWEEN 2 AND 1000
 -- decided it, else unanswered. Jev-decided answers (the strings the student was unsure of) judged 69-82% right on every
 -- trial matcher bar sample, student-decided ones 96-98% (PREREG_bars.md, trial matcher full queue): a string whose latest
 -- answer the student did not decide stays unanswered and is not re-queued. Whether a slot may take a trial_matcher
--- answer depends on the form it asks (the switch's forms, __TM_FORMS__), so the decisions below gate it per slot.
+-- answer depends on its registry and the form it asks (the switch, __TM_ON_SLOT__), so the decisions below gate it per slot.
 CREATE OR REPLACE TABLE __P__string_answers CLUSTER BY (s) AS
 WITH s AS (SELECT DISTINCT s FROM __P__org_forms),
 mv AS (SELECT raw_affiliation_string AS s, institution_ids FROM openalex.institutions.raw_affiliation_strings_institutions_mv
@@ -65,14 +65,20 @@ SELECT DISTINCT q.raw_affiliation_string FROM (
 -- Institution") are never matched: the printed name stays (SCHEMA § 3.4). A form's answer counts when it names exactly one live institution, in the slot's country
 -- (sites; sovereign equivalents allowed); the facility alone counts only when the institution is in the site's city;
 -- a site's answer counts only within __SITE_MAX_KM__ km of the site (the registry's coordinates vs the institution's;
--- a site or institution without coordinates counts nothing): a same-named hospital in another city is the commonest
--- wrong site match.
+-- a site printed without coordinates stands at its city's, inputs.sql; one that has neither counts nothing): a
+-- same-named hospital in another city is the commonest wrong site match.
+-- A sponsor or collaborator no string answer decides takes the institution of the ROR id the registry prints beside it
+-- (ISRCTN) when a second signal agrees: the trial matcher's own answer to the string (off by itself for names), or the
+-- printed name, less a closing "(UK)", being one of the institution's. The id alone judged 84.5% (PREREG_bars.md, draw J:
+-- predecessors, subsidiaries, "Washington State University" as the National Institutes of Health). It fills, never
+-- overrules, and a reviewed wrong pair never counts here either.
 -- The slot takes the answer of its most specific counting form. When counting forms name different institutions, a
 -- "facility, city, country" answer wins (the form whose bar was measured with this rule, PREREG_bars.md sites v2);
 -- otherwise the slot is 'conflict' (held, printed name stays). A reviewed wrong pair (institution_exclusions.csv)
 -- never counts, whether listed by the string asked or by the printed name.
 CREATE OR REPLACE TABLE __P__org_decisions CLUSTER BY (registration_number) AS
-WITH ins AS (SELECT id, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
+WITH ins AS (SELECT id, ror, transform(concat(array(display_name), coalesce(display_name_alternatives, array())),
+    x -> regexp_replace(lower(x), '[^\\p{L}0-9]+', '')) AS names, country_code, lower(trim(geo.city)) AS city, try_cast(geo.latitude AS DOUBLE) AS lat,
   try_cast(geo.longitude AS DOUBLE) AS lon FROM openalex.institutions.institutions_api),
 sovereign AS (SELECT * FROM VALUES   -- territories and their states, as Nightly Grants' api_payload.sql guards recipients
   ('PR', 'US'), ('VI', 'US'), ('GU', 'US'), ('AS', 'US'), ('MP', 'US'), ('UM', 'US'), ('PW', 'US'), ('FM', 'US'), ('MH', 'US'),
@@ -93,13 +99,16 @@ a AS (   -- a trial matcher answer counts only for the forms its switch names (t
   SELECT f.*, x.answered_by, x.institution_ids, size(coalesce(x.institution_ids, array())) AS n_ids,
     CASE WHEN size(x.institution_ids) = 1 THEN x.institution_ids[0] END AS iid
   FROM __P__org_forms f LEFT JOIN __P__string_answers x
-    ON x.s = f.s AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR f.form IN (__TM_FORMS__))
+    ON x.s = f.s AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR __TM_ON_SLOT__)
 ),
 g AS (
   SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city,
     lower(trim(coalesce(sl.raw_name, ''))) AS slot_name,
-    2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.lat) / 2), 2)
-      + cos(radians(sl.lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.lon) / 2), 2))) AS km
+    least(   -- from the site as printed, or from its reviewed city where the registry puts that city elsewhere; nulls are skipped
+      2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.lat) / 2), 2)
+        + cos(radians(sl.lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.lon) / 2), 2))),
+      2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.city_lat) / 2), 2)
+        + cos(radians(sl.city_lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.city_lon) / 2), 2)))) AS km
   FROM a LEFT JOIN __P__org_slots sl ON a.role <> 'investigator' AND sl.registry = a.registry
     AND sl.registration_number = a.registration_number AND sl.role = a.role AND sl.position = a.position
   LEFT JOIN ins i ON i.id = a.iid
@@ -122,22 +131,34 @@ d AS (
     count(DISTINCT CASE WHEN counts THEN iid END) AS n_distinct,
     max(n_ids > 1) AS any_multi, max(answered_by IS NULL) AS any_unanswered, max(n_ids = 1 AND NOT counts) AS any_guarded
   FROM c GROUP BY 1, 2, 3, 4
+),
+by_ror AS (
+  SELECT s.registry, s.registration_number, s.role, s.position, min(i.id) AS id
+  FROM __P__org_slots s JOIN ins i ON i.ror = s.ror
+  LEFT JOIN __P__string_answers x ON x.s = s.raw_name
+  LEFT ANTI JOIN ex ON ex.institution_id = i.id AND ex.name = lower(trim(s.raw_name))
+  WHERE s.role <> 'site' AND coalesce(s.class, '') <> 'INDIV'
+    AND (x.institution_ids = array(i.id)
+      OR array_contains(i.names, regexp_replace(lower(regexp_replace(s.raw_name, ' *[(][^()]*[)] *$', '')), '[^\\p{L}0-9]+', '')))
+  GROUP BY 1, 2, 3, 4
 )
 SELECT * EXCEPT (best_iid), CASE WHEN status = 'matched' THEN best_iid END AS institution_id FROM (
 SELECT s.registry, s.registration_number, s.role, s.position, s.raw_name AS raw_institution_name, s.city, s.country_code, s.class,
-  d.best_iid,
+  coalesce(d.best_iid, ror.id) AS best_iid,
   CASE WHEN s.role = 'site' AND cs.position IS NOT NULL THEN 'coded_site'
        WHEN coalesce(s.class, '') = 'INDIV' THEN 'person'
        WHEN d.n_distinct = 1 THEN 'matched'
        WHEN d.n_distinct > 1 AND d.best_form = 'facility_city_country' THEN 'matched'
        WHEN d.n_distinct > 1 THEN 'conflict'
+       WHEN ror.id IS NOT NULL THEN 'matched'
        WHEN d.any_multi THEN 'ambiguous'
        WHEN d.any_guarded THEN 'guarded'
        WHEN d.any_unanswered THEN 'unanswered'
        ELSE 'no_match' END AS status,
-  CASE WHEN d.n_distinct >= 1 THEN concat('matcher:', d.best_form, ':', d.best_by) END AS method
+  CASE WHEN d.n_distinct >= 1 THEN concat('matcher:', d.best_form, ':', d.best_by) WHEN ror.id IS NOT NULL THEN 'registry:ror' END AS method
 FROM (SELECT * FROM __P__org_slots WHERE coalesce(raw_name, '') <> '') s
 LEFT JOIN d USING (registry, registration_number, role, position)
+LEFT JOIN by_ror ror USING (registry, registration_number, role, position)
 LEFT JOIN coded_sites cs ON cs.registry = s.registry AND cs.registration_number = s.registration_number
   AND cs.position = s.position AND s.role = 'site'
 )
@@ -146,11 +167,9 @@ LEFT JOIN coded_sites cs ON cs.registry = s.registry AND cs.registration_number 
 -- except a reviewed wrong pair)
 CREATE OR REPLACE TABLE __P__affiliation_decisions CLUSTER BY (registration_number) AS
 WITH ex AS (__EXCLUSIONS__),
-xa AS (   -- a trial matcher answer counts here only when its switch names the affiliation form
-  SELECT * FROM __P__string_answers WHERE answered_by IS DISTINCT FROM 'trial_matcher' OR 'affiliation' IN (__TM_FORMS__)),
 live AS (
   SELECT e.s, array_sort(collect_set(i.id)) AS ids
-  FROM (SELECT x.s, iid FROM xa x LATERAL VIEW explode(x.institution_ids) t AS iid
+  FROM (SELECT x.s, iid FROM __P__string_answers x LATERAL VIEW explode(x.institution_ids) t AS iid
         WHERE x.s IN (SELECT affiliation FROM __P__official_slots)) e
   JOIN openalex.institutions.institutions_api i ON i.id = e.iid
   LEFT ANTI JOIN ex ON ex.name = lower(trim(e.s)) AND ex.institution_id = e.iid
@@ -159,6 +178,9 @@ live AS (
 SELECT o.registry, o.registration_number, o.position, o.affiliation, coalesce(live.ids, array()) AS institution_ids,
   CASE WHEN o.affiliation IS NULL THEN 'none_printed' WHEN x.answered_by IS NULL THEN 'unanswered'
        WHEN size(coalesce(live.ids, array())) = 0 THEN 'no_match' ELSE 'matched' END AS status
-FROM __P__official_slots o LEFT JOIN xa x ON x.s = o.affiliation LEFT JOIN live ON live.s = o.affiliation
+FROM __P__official_slots o
+LEFT JOIN __P__string_answers x ON x.s = o.affiliation   -- a trial matcher answer counts only where its switch names affiliations
+  AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR __TM_ON_AFFILIATION__)
+LEFT JOIN live ON live.s = x.s
 ;
 SELECT role, status, count(*) AS n FROM __P__org_decisions GROUP BY 1, 2 ORDER BY 1, 3 DESC

@@ -21,6 +21,8 @@ dbutils.widgets.text("bootstrap_registry", "", "ids: the registry whose first mi
 dbutils.widgets.text("bootstrap_max", "0", "ids: that registry's new-trial fuse for its first mint")
 dbutils.widgets.text("steps_done", "day-one,build", "gold: the fills steps that have run over every record")
 dbutils.widgets.text("serve_also", "", "dev only: registries served in this run beyond sources.csv (refused in prod)")
+dbutils.widgets.text("registry_copy_table", "openalex.clinical_trials.registry_copy_crosswalk",
+                     "gold: works copying a ClinicalTrials.gov record (#3317); their DOIs go to the trial's secondary_ids")
 S = dbutils.widgets.get("schema").strip() + "." + dbutils.widgets.get("table_prefix").strip()
 STAGES = [x.strip() for x in dbutils.widgets.get("stages").split(",") if x.strip()]
 
@@ -77,7 +79,8 @@ try:
     if "gold" in STAGES:
         steps = [x.strip() for x in dbutils.widgets.get("steps_done").split(",") if x.strip()]
         parsers = {x["registry"]: x["parser"] for x in sources if x["enabled"] and x["served"]}
-        out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, parsers, steps)
+        out["gold"] = gold.run(spark, S, RUN_ID, CONTRACT, parsers, steps,
+                               copy_table=dbutils.widgets.get("registry_copy_table").strip() or None)
 except Exception as e:
     finish("FAILED", dict(out, error=f"{type(e).__name__}: {e}"[:5000]))
     raise
