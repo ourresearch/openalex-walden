@@ -110,6 +110,7 @@ def facts(raw):
     d = json.loads(raw) if isinstance(raw, str) else raw
     title, number = text(d.get("protocol_title")), d["submission_no"]
     products = d.get("drugProductList") or []
+    words = text(d.get("status"))
     sponsors = dict.fromkeys(x for x in (named(p.get("manufacturer_name")) for p in products) if x)
     return {
         "registry": "healthcanada", "number": number, "landing_page_url": PAGE + number,
@@ -117,7 +118,7 @@ def facts(raw):
         "title": title, "scientific_title": title,   # the portal calls its one title the official protocol title
         "secondary": secondary(named(d.get("protocol_no")), title),
         "study_type": None if OBSERVATIONAL.search(title or "") else "interventional",
-        "status": None, "raw_status": text(d.get("status")),
+        "status": rt.word_id("trial-statuses", "healthcanada", words), "raw_status": words,
         "start": [d.get("start_date"), None], "completion": [d.get("end_date"), None],
         "national": True, "countries": ["CA"],
         "sponsors": [{"name": s, "is_lead": None, "person": is_person(s)} for s in sponsors],

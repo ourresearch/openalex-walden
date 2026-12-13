@@ -55,7 +55,51 @@ def test_v1_fields_are_gone():
     tops = set(tm.top_level_fields(FIELDS))
     assert not tops & {"lead_sponsor", "collaborators", "registration_works", "registration_works_count", "design_details"}
     assert not {p for p in FLAT if p.startswith("phases.") or p in ("institutions.roles", "arms.type")}
-    assert tm.link_types(FIELDS) == ["results", "protocol", "citation"]
+
+
+def test_v3_drops_the_protocol_link():
+    """Contract v3: a protocol paper is a paper that cites the trial, so the trial has no protocol list."""
+    assert not {p for p in FLAT if p.startswith("protocol_works")}
+    assert {"results_works", "results_works_count", "referenced_works", "cited_by_count"} <= set(FLAT)
+
+
+WORKS_SIDE = {"works_side": [                # contract v3: one entry per trial, with a yes or no on its results
+    {"path": "works.clinical_trials", "type": "list<object>", "nullable": False, "nested": True},
+    {"path": "works.clinical_trials[].id", "type": "string", "nullable": True, "filter": True, "group_by": True},
+    {"path": "works.clinical_trials[].registration_numbers", "type": "list<string>", "nullable": False, "filter": True},
+    {"path": "works.clinical_trials[].reports_results", "type": "boolean", "nullable": False, "filter": True, "group_by": True},
+    {"path": "works.cited_by_clinical_trial_count", "type": "integer", "nullable": False, "filter": True, "sort": True}]}
+
+
+def test_works_list_each_trial_once_with_a_yes_or_no():
+    """The works index's new fields, the release's shape check and its entry check all come from the contract."""
+    assert tm.works_side_types(WORKS_SIDE) == {
+        "clinical_trials": "array<struct<id:string,registration_numbers:array<string>,reports_results:boolean>>",
+        "cited_by_clinical_trial_count": "int"}
+    props = tm.works_side_mapping(WORKS_SIDE)["properties"]
+    assert props["clinical_trials"] == {"type": "nested", "include_in_root": True, "properties": {
+        "id": tm.KEYWORD_LOWER, "registration_numbers": tm.KEYWORD_LOWER, "reports_results": {"type": "boolean"}}}
+    assert props["cited_by_clinical_trial_count"] == {"type": "long"}
+    sql = tm.work_links_check_sql(WORKS_SIDE, "t")
+    assert "x.registration_numbers IS NULL OR x.reports_results IS NULL" in sql and "x.id IS NULL" not in sql
+    assert set(tm.works_side_types(FIELDS)) == set(tm.works_side_mapping(FIELDS)["properties"])      # the vendored contract's too
+
+
+def test_closed_lists_are_checked_in_gold():
+    """Every `enum` of the contract is checked by the sync, each list read at its own depth, and only where gold has it."""
+    assert tm.values_sql("status.id") == "array(CAST(`status`.`id` AS STRING))"
+    assert tm.values_sql("phases[]") == "CAST(`phases` AS ARRAY<STRING>)"
+    assert tm.values_sql("interventions[].type.id") == "CAST(`interventions`.`type`.`id` AS ARRAY<STRING>)"
+    assert tm.values_sql("investigators[].contributor_roles[].id") == \
+        "CAST(flatten(filter(`investigators`.`contributor_roles`, z -> z IS NOT NULL)).`id` AS ARRAY<STRING>)"
+    tops = set(tm.top_level_fields(FIELDS))
+    sql = tm.values_outside_enums_sql(FIELDS, "gold", tops)
+    closed = {e["path"]: e["enum"] for e in FIELDS["fields"] if e.get("enum")}
+    assert {"status.id", "last_known_status.id", "registrations[].status.id", "interventions[].type.id", "phases[]",
+            "investigators[].contributor_roles[].id"} <= set(closed)
+    for path, vals in closed.items():
+        assert f"struct('{path}' AS path" in sql and all(f"'{v}'" in sql for v in vals), path
+    assert "'interventions[].type.id'" not in tm.values_outside_enums_sql(FIELDS, "gold", tops - {"interventions"})
 
 
 def test_email_gate_finds_only_what_the_renderers_cut():

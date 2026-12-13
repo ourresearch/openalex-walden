@@ -63,6 +63,22 @@ def test_order_of_pairs_does_not_change_the_plan():
     assert plans[0] == plans[1] and len(plans[0]["joins"]) == 3
 
 
+def test_who_leaves_a_trial():
+    n, d, i, o = "nct:1", "drks:1", "isrctn:1", "omon:1"
+    leaves = lambda pairs, different, regs=(n, d, i, o): tg.leaving(n, list(regs), tg.neighbours(pairs), different)  # noqa: E731
+    assert leaves([], [(n, d)], (n, d)) == {d}                       # found different from the founder
+    assert leaves([], [(d, i)], (n, d, i)) == {d, i}                 # neither is tied here any more, and they are two trials
+    assert leaves([(n, d)], [(d, i)], (n, d, i)) == {i}              # the one the founder's pair holds stays
+    assert leaves([(n, d), (i, o)], [(d, i)]) == {i, o}              # a set with no tie to the founder leaves whole
+    assert leaves([(n, d), (d, i)], [(n, i)], (n, d, i)) == {i}      # different from the founder itself: other pairs don't hold it
+    assert leaves([(i, o)], [(n, i)], (n, i, o)) == {i, o}           # what only it tied here goes with it
+    assert leaves([(n, d), (n, i)], [(d, i)], (n, d, i)) == set()    # the founder's own pairs hold both: the evidence disagrees
+    x = "renis:1"   # in no trial yet, or in another: a chain through it still holds
+    assert leaves([(n, x), (x, i), (i, o)], [(d, i)]) == {d}
+    assert leaves([(n, d)], [], (n, d, i)) == set()                  # a lost pair alone splits nothing
+    assert tg.leaving("nct:2", [n, d], {}, [(n, d)]) == set()        # a founder that isn't here: nothing is decided
+
+
 def test_settle_holds_the_weaker_pair_of_a_group_that_cannot_stand():
     out = tg.settle([("nct:1", "isrctn:1"), ("nct:1", "omon:1"), ("isrctn:1", "omon:2")], [])
     assert out == {("isrctn:1", "omon:2"): tg.SAME_REGISTRY}

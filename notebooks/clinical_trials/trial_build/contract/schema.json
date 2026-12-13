@@ -47,14 +47,14 @@
     "integer",
     "null"
    ],
-   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "registration_date": {
    "type": [
     "string",
     "null"
    ],
-   "description": "earliest over registrations; null when no registry prints a date (the Swiss, Canadian, French and Taiwanese registers)"
+   "description": "earliest over registrations; null when the registry data OpenAlex may use has no registration date"
   },
   "ids": {
    "type": "object",
@@ -1192,15 +1192,24 @@
    }
   },
   "primary_outcomes_count": {
-   "type": "integer",
-   "description": "whole count; list views show the first 100"
+   "type": [
+    "integer",
+    "null"
+   ],
+   "description": "whole count; list views show the first 100; null when the primary registration is not ClinicalTrials.gov's: no other registry's outcomes are read, and 0 would say the trial stated none"
   },
   "secondary_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "other_outcomes_count": {
-   "type": "integer",
+   "type": [
+    "integer",
+    "null"
+   ],
    "description": "whole count; list views show the first 100"
   },
   "primary_outcomes": {
@@ -1360,7 +1369,7 @@
   },
   "cited_by_count": {
    "type": "integer",
-   "description": "distinct works linked as citation, results or protocol (registry copies excluded)"
+   "description": "distinct works linked as citation or results (registry copies excluded)"
   },
   "primary_topic": {
    "type": [
@@ -1979,15 +1988,6 @@
    "type": "integer"
   },
   "results_works": {
-   "type": "array",
-   "items": {
-    "type": "string"
-   }
-  },
-  "protocol_works_count": {
-   "type": "integer"
-  },
-  "protocol_works": {
    "type": "array",
    "items": {
     "type": "string"

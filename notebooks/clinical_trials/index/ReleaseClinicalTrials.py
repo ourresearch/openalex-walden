@@ -72,9 +72,13 @@ require(links is not None and links.operation in WRITES and links.timestamp >= s
 n_links = one(f"SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}").n
 dups = one(f"SELECT count(*) n FROM (SELECT work_id FROM {LINKS} VERSION AS OF {links.version} GROUP BY work_id HAVING count(*) > 1)").n
 require(dups == 0, f"LINKS_NOT_UNIQUE: {dups} duplicate work_ids")
-kinds = {r.t for r in spark.sql(f"""SELECT DISTINCT explode(clinical_trials.link_type) t FROM {LINKS}
-                                    VERSION AS OF {links.version}""").collect()}
-require(kinds <= set(tm.link_types(fields)), f"LINK_TYPE_NOT_IN_CONTRACT: {sorted(kinds - set(tm.link_types(fields)), key=str)}")
+# the works field has the contract's shape (a work lists each trial once and says whether it reports its results), every entry filled
+links_at = f"{LINKS} VERSION AS OF {links.version}"
+want = tm.works_side_types(fields)
+have = {f.name: f.dataType.simpleString() for f in spark.sql(f"SELECT * FROM {links_at}").schema if f.name != "work_id"}
+require(have == want, f"LINKS_NOT_THE_CONTRACTS_SHAPE: {have}, contract {want}")
+entries = one(tm.work_links_check_sql(fields, links_at)).asDict()
+require(not entries["works_with_an_empty_field"] and not entries["works_listing_a_trial_twice"], f"LINKS_BAD_ENTRIES: {entries}")
 prev = one(f"SELECT counts FROM {RELEASE} ORDER BY created_at DESC LIMIT 1") if spark.catalog.tableExists(RELEASE) else None
 prev_links = json.loads(prev.counts).get("links_rows") if prev is not None and prev.counts else None
 # Links build empty until #3259 serves a pathway (links/config.json "served"); empty is fine then, and the drop fuse
@@ -119,7 +123,8 @@ try:
     commit = r.git_source.git_snapshot.used_commit if r.git_source and r.git_source.git_snapshot else None
 except Exception as e:                                    # a manual run has no job run id
     print("no git commit:", type(e).__name__)
-counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links, "link_works": link_works}
+counts = {**json.loads(sync.counts or "{}"), "links_rows": n_links, "link_works": link_works,
+          "link_entries": entries["entries"], "link_entries_reporting_results": entries["entries_reporting_results"]}
 spark.sql(f"""CREATE TABLE IF NOT EXISTS {RELEASE} (release_id STRING, created_at TIMESTAMP, contract_sha256 STRING,
     gold_run_id STRING, api_table_version BIGINT, links_table_version BIGINT, api_release_version BIGINT,
     links_release_version BIGINT, index_name STRING, sync_run_id STRING, walden_commit STRING, counts STRING)""")
