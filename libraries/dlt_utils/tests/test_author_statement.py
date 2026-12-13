@@ -53,6 +53,19 @@ def test_title_text_stays(title, authors, work_type):
     assert served(title, authors, work_type) == title
 
 
+def test_iucn_assessors():
+    import re
+    for title, want in (("Lutra lutra: Loy, A., Kranz, A. & Roos, A.", "Lutra lutra"), ("Parasuta nigriceps:", "Parasuta nigriceps"),
+                        ("Oncorhynchus nerka (FRASER RIVER, LOWER: Harrison River (late)): Rand, P.S.", "Oncorhynchus nerka (FRASER RIVER, LOWER: Harrison River (late))"),
+                        ("Chamaedorea nubium : Perez-Farrera, M., Quero, H. & López-Toledo, L.", "Chamaedorea nubium")):
+        assert re.search(A.IUCN_ASSESSORS, title) and re.sub(A.IUCN_ASSESSORS, "", title) == want
+    on = A.strip_cell_sql(True)
+    assert on.count(A.IUCN_DOI) == 2 and "NOT coalesce(w.doi LIKE" in on
+    assert ") QUALIFY row_number() OVER (PARTITION BY id ORDER BY suffix) = 1\n  ) AS s" in on  # one suffix a work, or MERGE fails
+    assert "'[(]') = regexp_count(" in on  # a cut never leaves a bracket open
+    assert "regexp_extract(w.title, '(\\\\s*:(?:\\\\s+[^:]*)?)$', 1)" in on
+
+
 def test_odd_inputs():
     assert statement(None, None, None) == (None, "no slash")
     assert statement("The stars / ", None, None)[0] == " / "
@@ -109,8 +122,8 @@ def test_strip_cell_switch():
     assert "SET t.title =" not in on  # title itself is never written
     assert A.rule_version() in on and A.column_cell_sql().count("ALTER TABLE") == 1
     assert on.index("DECLARE EXIT HANDLER") < on.index("CREATE OR REPLACE FUNCTION")  # a refused function can't stop the night
-    assert on.count("WHERE title IS NOT NULL) c ON c.work_id = w.id") == 2  # curated titles: left whole tonight and in the fallback
-    assert on.count("title_abstract_number IS NULL") == 2  # a title that drops its number keeps its statement
+    assert on.count("WHERE title IS NOT NULL) c ON c.work_id = w.id") == 3  # curated titles: left whole by both sources and the fallback
+    assert on.count("title_abstract_number IS NULL") == 3  # a title that drops its number keeps its statement
 
 
 def test_enriched_notebook_cells_order_and_hash():
