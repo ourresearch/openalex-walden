@@ -55,7 +55,13 @@ def test_v1_fields_are_gone():
     tops = set(tm.top_level_fields(FIELDS))
     assert not tops & {"lead_sponsor", "collaborators", "registration_works", "registration_works_count", "design_details"}
     assert not {p for p in FLAT if p.startswith("phases.") or p in ("institutions.roles", "arms.type")}
-    assert tm.link_types(FIELDS) == ["results", "protocol", "citation"]
+
+
+def test_v3_drops_the_protocol_link():
+    """Contract v3: a protocol paper is a citation, so the trial has no protocol list and no work carries that link."""
+    assert not {p for p in FLAT if p.startswith("protocol_works")}
+    assert {"results_works", "results_works_count", "referenced_works", "cited_by_count"} <= set(FLAT)
+    assert tm.link_types(FIELDS) == ["results", "citation"]
 
 
 def test_closed_lists_are_checked_in_gold():
