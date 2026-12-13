@@ -43,6 +43,7 @@ Never in facts: summaries, outcomes, eligibility text, reasons for stopping, ema
 """
 import datetime as dt
 import html
+import html.entities
 import re
 
 import render_ctgov as rc
@@ -169,8 +170,8 @@ def words(s):
     out, single spaces; '' for none. An "&" that starts no whole entity stays as it is ("R&D")."""
     s = s or ""
     while ENTITY.search(s):
-        new = ENTITY.sub(lambda m: html.unescape(m.group(0)), s)
-        if new == s:   # not an entity HTML knows
+        new = ENTITY.sub(lambda m: html.unescape(m.group(0)) if m.group(0)[1] == "#" or m.group(0)[1:] in html.entities.html5 else m.group(0), s)
+        if new == s:   # not an entity HTML knows ("&notable;")
             break
         s = new
     return re.sub(r"\s+", " ", re.sub("[\u200b\u200c\u200d\ufeff]", "", s)).strip()

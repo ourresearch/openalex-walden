@@ -67,6 +67,10 @@ def protocol_key(code):
     return k if len(k) >= 6 and re.search(r"\d", k) and not re.fullmatch(r"(19|20)\d{4,6}", k) else None
 
 
+def whole_codes(side):
+    return {protocol_key(c) for c in side["protocol"]} - {None}
+
+
 def code_keys(side):
     """Join keys of a record's protocol codes: each whole code, and each part of a longer text that reads as a code of
     its own ("EFC16033 (GEMINI 1)"). A code with no digit ("OPTIMISE") is a name: it joins only with a like title."""
@@ -114,7 +118,7 @@ def nct_side(number, identification, sponsors):
         {"id": x.get("id"), "type": x.get("type")} for x in idm.get("secondaryIdInfos") or []]}
     nums, codes = {}, []
     for v, ty in rt._secondary(f):
-        found = [rt.pair_number(part, ty) for part in {v, *re.split(r"[\s;,/()]+", v)}]   # "DRKS-ID DRKS00012345"
+        found = [rt.pair_number(part, ty) for part in dict.fromkeys([v, *re.split(r"[\s;,/()]+", v)])]   # "DRKS-ID DRKS00012345"
         for k, n in found:
             if k and n not in nums.setdefault(k, []):
                 nums[k].append(n)
@@ -152,7 +156,7 @@ def facts(side):
     """What every comparison of a record reads, worked out once: a record is in up to a hundred near-title pairs."""
     signature = hashlib.sha256(json.dumps({k: v for k, v in side.items() if k in SIGNED}).encode()).hexdigest()[:16]
     return {"phases": phases(side["title"], side["sci"]), "titles": [toks(side["title"]), toks(side["sci"])], "acronym": pr.acr(side["acronym"]),
-            "sponsors": [toks(x) for x in side["sponsors"]], "substudy": pr.substudy(side["title"], side["sci"]),
+            "sponsors": [toks(x) for x in side["sponsors"]], "codes": whole_codes(side), "substudy": pr.substudy(side["title"], side["sci"]),
             "signature": signature}
 
 
@@ -186,7 +190,7 @@ def candidates(sides, near=()):
     sides: every registration that could pair (served registries); pairs of two ANCHORS are decided by pair_rule.
     near [(a, b, score)]: pairs whose titles mean nearly the same, and how nearly.
     One row per candidate pair, a < b by registration id: {a, b, decision ('group' | 'hold'; `finish` adds 'candidate'),
-    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near, conflicts, elsewhere}."""
+    hold_reason, evidence, signature, title_sim, sponsor_sim, acronym_eq, near (1 for the same title), conflicts, elsewhere, prints}."""
     by_id = {rid(s): s for s in sides}
     known = {}
 
@@ -195,6 +199,7 @@ def candidates(sides, near=()):
             known[i] = facts(by_id[i])
         return known[i]
     evidence = collections.defaultdict(set)
+    whole = set()   # pairs that share a code at least one of them gives as its whole code
 
     def add(x, y, why):
         a, b = sorted((x, y))
@@ -221,6 +226,8 @@ def candidates(sides, near=()):
                 title, _, sponsor = likeness(fact(x), fact(y))
                 if title < CODE_TITLE and (sponsor < 0.5 or key.startswith("p:NAME ")):
                     continue
+                if key.startswith("p:NAME ") or key[2:] in fact(x)["codes"] | fact(y)["codes"]:
+                    whole.add(tuple(sorted((x, y))))
             add(x, y, why)
     score = {}
     for x, y, how_near in near:
@@ -246,9 +253,16 @@ def candidates(sides, near=()):
         held = {k for k, v in ties[(x, reg)].items() if k != y and v <= max(own, 1)}
         return held | {f"{reg}:{n}" for n in by_id[x]["cites"].get(reg, [])} - {y}
 
-    def elsewhere(x, y):
-        """Does x print a number of y's registry that isn't y's?"""
-        return any(f"{tg.registry(y)}:{n}" != y for n in by_id[x]["cites"].get(tg.registry(y), []))
+    printed = {}
+
+    def prints(x):
+        """{registry: the registration ids of it that x prints}. What ISRCTN and ClinicalTrials.gov print of each other is
+        left out: pair_rule has decided those."""
+        if x not in printed:
+            printed[x] = {reg: {f"{reg}:{n}" for n in nums} for reg, nums in by_id[x]["cites"].items()
+                          if nums and reg != tg.registry(x) and reg in registries and not {reg, tg.registry(x)} <= set(ANCHORS)}
+        return printed[x]
+    registries = {s["registry"] for s in sides}
     rows = []
     for (a, b) in sorted(evidence):
         x, y, lv = fact(a), fact(b), level((a, b))
@@ -263,10 +277,12 @@ def candidates(sides, near=()):
         # sister trials of one programme can share a code stem and every word but the phase
         other_phase = bool(x["phases"] and y["phases"] and not x["phases"] & y["phases"])
         reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
-                  else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase)
+                  else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase or (a, b) not in whole)
                   else None if agree else "no agreement")
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
-                     "conflicts": conflicts, "elsewhere": elsewhere(a, b) or elsewhere(b, a), "title_sim": round(title, 3), "acronym_eq": acronym, "near": score.get((a, b), 0.0),
+                     "conflicts": conflicts, "prints": {i: prints(i) for i in (a, b) if prints(i)},
+                     # does one print a number of the other's registry that isn't the other's?
+                     "elsewhere": any(prints(i).get(tg.registry(o), {o}) != {o} for i, o in ((a, b), (b, a))), "title_sim": round(title, 3), "acronym_eq": acronym, "near": 1.0 if "same title" in evidence[(a, b)] else score.get((a, b), 0.0),
                      "sponsor_sim": round(sponsor, 3), "signature": f"{x['signature']}|{y['signature']}|{','.join(conflicts)}"})
     return rows
 
@@ -289,7 +305,7 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
         # only a firm "different" keeps two records apart that share no number; the screen's is a low one
         if r["decision"] == "hold" and strong(r) >= WEAK and (r["verdict"] != "different" or r["confidence"] == "low"):
             r["decision"] = "candidate"
-    _twins(rows)
+    _twins(rows, known)
     # one record confirmed with two records of one registry: the better evidence stands, equal evidence settles nothing,
     # except that a national register may file one trial twice: the record that has a trial already stays, else the
     # earliest number joins, so the choice never flips
@@ -299,9 +315,12 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
             for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
                 confirmed[(x, tg.registry(y))].append(r)
     for (x, reg), rs in confirmed.items():
-        best = min(map(strong, rs))
+        filed_twice = tg.registry(x) in ANCHORS and reg not in ANCHORS
+        if filed_twice:   # a pair just taken back can't win the place
+            rs = [r for r in rs if r["decision"] == "group"]
+        best = min(map(strong, rs), default=None)
         if len(rs) > 1 and sum(strong(r) == best for r in rs) > 1:
-            if tg.registry(x) in ANCHORS and reg not in ANCHORS:
+            if filed_twice:
                 other = lambda r: r["b"] if r["a"] == x else r["a"]  # noqa: E731
                 rs = sorted(rs, key=lambda r: (strong(r), other(r) not in known, len(other(r)), other(r)))[1:]
             for r in rs:
@@ -310,28 +329,48 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
     group = [(a, b) for a, b, d in settled if d == "group"] + [
         (r["a"], r["b"]) for r in sorted((r for r in rows if r["decision"] == "group"), key=order)]
     held = [(a, b) for a, b, d in settled if d == "hold"] + [(r["a"], r["b"]) for r in rows if r["decision"] == "hold"]
-    refused = tg.settle(group, held)
+    refused = tg.settle(group, held, {i: p for r in rows for i, p in r["prints"].items()})
     for r in rows:
         if (r["a"], r["b"]) in refused:
             r.update(decision="hold", hold_reason="group: " + refused[(r["a"], r["b"])])
     return rows
 
 
-def _twins(rows):
-    """Takes back a confirmed pair that rests on titles alone while a twin, another record of the same registry with as near
-    a title, is not judged different: two trials of one programme can share every word of their title."""
-    close = lambda r: 1.0 if r["evidence"].startswith("same title") else r["near"]  # noqa: E731
+def _judged(r):
+    """Has the judge read it, not only the small model that screens near titles?"""
+    return r["verdict"] is not None and " screen-" not in r["judge"]
+
+
+def _twins(rows, known):
+    """Takes back a confirmed pair that rests on titles alone while a rival is open: another record of either side's partner
+    registry with as near a title, or with stronger evidence, that the judge hasn't called different. Two trials of one
+    programme can share every word of their title. The rivals it still has to read are marked `rival` (see `rivals_left`).
+    A pair whose two records have trials already stays when the rival is a new record: trials shouldn't split over it."""
     title = lambda r: STRENGTH[r["evidence"].split(";")[0]] >= STRENGTH["same title"]  # noqa: E731
-    near = collections.defaultdict(list)
+    tied = collections.defaultdict(list)
     for r in rows:
-        for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
-            if title(r) and tg.registry(x) not in ANCHORS:
-                near[(x, tg.registry(y))].append(r)
-    back = [r for r in rows if r["decision"] == "group" and "model" in r["evidence"] and title(r)
-            and any(t is not r and t["verdict"] != "different" and close(t) >= close(r) - TWIN
-                    for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in near[(x, tg.registry(y))])]
+        tied[(r["a"], tg.registry(r["b"]))].append(r)
+        tied[(r["b"], tg.registry(r["a"]))].append(r)
+    back = []
+    for r in rows:
+        if r["decision"] != "group" or "model" not in r["evidence"] or not title(r):
+            continue
+        stands = r["a"] in known and r["b"] in known
+        rivals = [t for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in tied[(x, tg.registry(y))]
+                  if t is not r and (t["near"] >= r["near"] - TWIN or not title(t)) and not (_judged(t) and t["verdict"] == "different")
+                  and not (stands and not (t["a"] in known and t["b"] in known))]
+        if rivals:
+            back.append(r)
+            for t in rivals:
+                t["rival"] = not _judged(t) and t["decision"] != "group"
     for r in back:
         r.update(decision="candidate", hold_reason="a twin by title")
+
+
+def rivals_left(rows):
+    """The unread pairs that keep a confirmed one from grouping (`_twins`). The judge reads them even when they could not
+    group, or when the screen turned them down: its "different" is what lets the confirmed pair stand."""
+    return [r for r in rows if r.get("rival")]
 
 
 def _groups(rows, settled):
@@ -368,7 +407,7 @@ def to_review(rows, settled=(), weakest="similar title"):
 def held_out(rows, settled=(), known=frozenset()):
     """{record: why} for the records that may be a trial we hold already, which nothing has settled yet. A build gives
     them no trial of their own (trial_ids.py): a trial missing for now is better than the same trial twice.
-    Of two records that are both new, only one waits for the other; a record that has a trial (known) never waits."""
+    Of two groups of records that are both new, the one whose first id comes later waits for the other; a record that has a trial (known) never waits."""
     g = _groups(rows, settled)
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
@@ -381,7 +420,7 @@ def held_out(rows, settled=(), known=frozenset()):
         has_trial = {x: any(m in known for m in g.members[g.group[x]]) or not new(x) for x in (a, b)}
         wait = [x for x in (a, b) if not has_trial[x]]
         if wait:
-            for x in sorted(g.members[g.group[max(wait)]]):
+            for x in sorted(max((g.members[g.group[x]] for x in wait), key=min)):
                 out.setdefault(x, f"{r['evidence']}, {r['hold_reason']}: {a} and {b}" + (f", {r['verdict']} {r['confidence']}" if r["verdict"] else ""))
     return out
 

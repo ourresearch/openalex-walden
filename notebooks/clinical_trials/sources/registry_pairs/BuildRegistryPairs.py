@@ -270,14 +270,13 @@ if MORE:
         print(f"sides {e.registry}: {e.n}, {e.bad} unreadable; e.g. {e.example}")
         if e.bad > max(5, 0.001 * e.n):
             raise RuntimeError(f"PAIR_SIDES: {e.registry} {e.bad} of {e.n} records unreadable")
-    title_neighbors.refresh(spark, ANY_SIDES, VECTORS, NEIGHBORS, list(MORE))
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {VERDICTS_ANY} (a STRING, b STRING, signature STRING, verdict STRING,
       confidence STRING, judge STRING, reason STRING, judged_at TIMESTAMP)
       COMMENT 'Model verdicts on held pairs of any two registries but ISRCTN-ClinicalTrials.gov (oxjob #3265, pair_judge_any.py)'""")
     # A pair the judge has read stays a candidate when a nearer title pushes it off the list; one the screen dropped doesn't.
     READ = f"(SELECT DISTINCT a, b FROM {VERDICTS_ANY} WHERE judge NOT LIKE '% screen-%')"
-    near = [tuple(r) for r in spark.sql(f"""SELECT a, b, max(score) score FROM (SELECT a, b, score FROM {NEIGHBORS}
-                                            UNION ALL SELECT a, b, 0 FROM {READ}) GROUP BY 1, 2""").collect()]
+    title_neighbors.refresh(spark, ANY_SIDES, VECTORS, NEIGHBORS, list(MORE), also=READ)
+    near = [tuple(r) for r in spark.sql(f"SELECT a, b, score FROM {NEIGHBORS}").collect()]
     KEYS = f"{SCHEMA}.{PREFIX}trial_keys"   # the records that have a trial already
     known = {r.registration_id for r in spark.sql(f"SELECT registration_id FROM {KEYS} WHERE registry IN ({regs_sql})").collect()} \
         if spark.catalog.tableExists(KEYS) else set()
@@ -286,7 +285,7 @@ if MORE:
           hit AS (SELECT DISTINCT s.registry, s.number FROM (SELECT registry, number, explode(keys) key FROM {ANY_SIDES}
                   WHERE registry IN ('nct', 'isrctn')) s JOIN k USING (key)
                   UNION SELECT split(x, ':', 2)[0], split(x, ':', 2)[1] FROM (SELECT explode(array(a, b)) x FROM
-                    (SELECT a, b FROM {NEIGHBORS} UNION SELECT a, b FROM {READ})))
+                    {NEIGHBORS}))
         SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s WHERE s.side IS NOT NULL
           AND (s.registry IN ({more_sql}) OR EXISTS (SELECT 1 FROM hit h WHERE h.registry = s.registry AND h.number = s.number))""").collect()
     sides = [json.loads(r.side) for r in kept]
@@ -298,8 +297,10 @@ if MORE:
     print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
     stood, passed = {}, set()   # verdicts by pair and signature; near titles the screen let through, still to review
     asked_about = {key(r) for r in candidates}
-    for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), judged_at) v FROM {VERDICTS_ANY}
-                           GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():   # the latest verdict on a signature wins
+    for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), struct(CASE WHEN judge LIKE '% screen-%' THEN 0
+                             WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v FROM {VERDICTS_ANY}
+                           GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():
+        # on one signature the second model's word stands over the judge's, and the judge's over the screen's, whenever given
         k = (v.a, v.b, v.signature)
         if k in asked_about and v.v.verdict == "maybe":
             passed.add(k)
@@ -344,8 +345,10 @@ if MORE:
     def second(rows):
         """Has another model read the pairs the judge calls the same with medium confidence (pair_judge_any.second_opinion)."""
         global seconded
-        medium = [r for r in rows if key(r) in stood and (stood[key(r)]["verdict"], stood[key(r)]["confidence"]) == ("same", "medium")
-                  and pair_judge_any.SECOND not in stood[key(r)]["judge"]][:max(0, MAX_JUDGE - seconded)]
+        medium = [r for r in rows if r["decision"] != "group" and not r["elsewhere"] and key(r) in stood
+                  and (stood[key(r)]["verdict"], stood[key(r)]["confidence"]) == ("same", "medium")
+                  and pair_judge_any.SECOND not in stood[key(r)]["judge"]]
+        medium = sorted(medium, key=lambda r: pair_any.STRENGTH[r["evidence"]])[:max(0, MAX_JUDGE - seconded)]
         for part in in_parts(medium, 2000):
             read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, SECOND_MODEL, pair_judge_any.RUBRIC).items()}
             keep(part, {i: pair_judge_any.second_opinion(v) for i, v in read.items() if v is not None},
@@ -400,6 +403,10 @@ if MORE:
             judged_any += asked
             if not asked:
                 break
+    for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
+        if not (asked := ask(pair_any.rivals_left(standing()), "rivals by title of a confirmed pair")):
+            break
+        judged_any += asked
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known)

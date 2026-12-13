@@ -137,6 +137,80 @@ def test_a_title_pair_waits_while_a_twin_is_not_ruled_out():
         assert rows(GERMAN, ENGLISH, other, near=near, verdicts=v)[PAIR]["decision"] == want, (score, said)
 
 
+def verdicts(first, said):
+    """said {pair: (word, sure) or (word, sure, judge)} as verdicts on those rows."""
+    out = {}
+    for k, (word, sure, *judge) in said.items():
+        out[k] = {"signature": first[k]["signature"], "verdict": word, "confidence": sure, "judge": (judge or ["m"])[0]}
+    return out
+
+
+def test_the_screens_no_does_not_rule_out_a_twin_and_the_judge_reads_it():
+    other, twin = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002")
+    near = [(*PAIR, 0.9), (*twin, 0.89)]
+    first = rows(GERMAN, ENGLISH, other, near=near)
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: ("different", "low", "small screen-v1")}))
+    assert got[PAIR]["decision"] == "candidate" and [(r["a"], r["b"]) for r in pa.rivals_left(got.values())] == [twin]
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), twin: ("different", "low", "m")}))
+    assert got[PAIR]["decision"] == "group" and not pa.rivals_left(got.values())
+
+
+def test_a_rival_with_stronger_evidence_blocks_a_title_pair():
+    german = dict(GERMAN, protocol=["ABC-123-301"])
+    other = side("nct", "NCT00000002", title="Phase 2 exercise for knee osteoarthritis", protocol=["ABC-123-301"], sponsors=["Beispielklinik"])
+    rival = (PAIR[0], "nct:NCT00000002")
+    first = rows(german, ENGLISH, other, near=[(*PAIR, 0.9)])
+    assert first[rival]["evidence"] == "same protocol code" and first[rival]["decision"] != "group"
+    got = rows(german, ENGLISH, other, near=[(*PAIR, 0.9)], verdicts=verdicts(first, {PAIR: ("same", "high"), rival: ("unsure", "medium")}))
+    assert got[PAIR]["hold_reason"] == "a twin by title"
+
+
+def test_two_national_records_with_one_title_both_wait_unless_one_has_the_trial():
+    second, pair2 = dict(GERMAN, number="DRKS00000002"), ("drks:DRKS00000002", PAIR[1])
+    near = [(*PAIR, 0.9), (*pair2, 0.9)]
+    v = verdicts(rows(GERMAN, second, ENGLISH, near=near), {PAIR: ("same", "high"), pair2: ("same", "high")})
+    got = rows(GERMAN, second, ENGLISH, near=near, verdicts=v)
+    assert {got[PAIR]["decision"], got[pair2]["decision"]} == {"candidate"}
+    got = rows(GERMAN, second, ENGLISH, near=near, verdicts=v, known={pair2[0], PAIR[1]})
+    assert (got[PAIR]["decision"], got[pair2]["decision"]) == ("candidate", "group")
+
+
+def test_a_taken_back_pair_does_not_take_the_place_of_a_clean_one():
+    second, pair2 = dict(GERMAN, number="DRKS00000002", title="Kniearthrose: Bewegung hilft im Alter"), ("drks:DRKS00000002", PAIR[1])
+    other, twin = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002")
+    near = [(*PAIR, 0.9), (*twin, 0.9), (*pair2, 0.95)]
+    v = verdicts(rows(GERMAN, second, ENGLISH, other, near=near), {PAIR: ("same", "high"), twin: ("unsure", "medium"), pair2: ("same", "high")})
+    got = rows(GERMAN, second, ENGLISH, other, near=near, verdicts=v)
+    assert (got[PAIR]["decision"], got[pair2]["decision"]) == ("candidate", "group")
+
+
+def test_a_printed_number_keeps_a_record_out_of_a_whole_group():
+    german = dict(GERMAN, cites={"nct": ["NCT00000009"]})
+    isrctn = side("isrctn", "ISRCTN00000001", title=ENGLISH["title"], sponsors=ENGLISH["sponsors"])
+    pair = (PAIR[0], "isrctn:ISRCTN00000001")
+    settled = [("isrctn:ISRCTN00000001", "nct:NCT00000001", "group")]
+    first = rows(german, isrctn, ENGLISH, near=[(*pair, 0.9)])
+    got = rows(german, isrctn, ENGLISH, near=[(*pair, 0.9)], verdicts=verdicts(first, {pair: ("same", "high")}), settled=settled)
+    assert (got[pair]["decision"], got[pair]["hold_reason"]) == ("hold", "group: " + pa.tg.PRINTS)
+    got = rows(GERMAN, isrctn, ENGLISH, near=[(*pair, 0.9)], verdicts=verdicts(rows(GERMAN, isrctn, ENGLISH, near=[(*pair, 0.9)]), {pair: ("same", "high")}), settled=settled)
+    assert got[pair]["decision"] == "group"
+
+
+def test_a_shared_part_of_two_longer_codes_is_only_reviewed():
+    a, b = side("healthcanada", "123456", protocol=["PROGRAM123 / A01"]), side("nct", "NCT00000001", protocol=["PROGRAM123 / B02"])
+    (got,) = [r for r in rows(a, b).values()]
+    assert got["decision"] != "group"
+    (got,) = rows(a, dict(b, protocol=["PROGRAM123"])).values()
+    assert got["decision"] == "group"
+
+
+def test_of_new_groups_that_may_be_one_trial_only_one_waits():
+    d, e, t = side("drks", "DRKS1"), side("eclaire", "E1"), side("tfda", "T1")
+    base = {"decision": "candidate", "hold_reason": None, "evidence": "same title", "verdict": "unsure", "confidence": "medium", "prints": {}, "near": 1.0}
+    pairs = [dict(base, a="drks:DRKS1", b="tfda:T1", decision="group"), dict(base, a="drks:DRKS1", b="eclaire:E1"), dict(base, a="eclaire:E1", b="tfda:T1")]
+    assert set(pa.held_out(pairs)) == {"eclaire:E1"} and d and e and t
+
+
 def test_a_record_that_prints_another_trials_number_never_joins_on_a_verdict():
     german = dict(GERMAN, cites={"nct": ["NCT00000009"]})   # a number we don't hold
     first = rows(german, ENGLISH, near=[(*PAIR, 0.9)])

@@ -4,11 +4,12 @@ Two registrations of one trial often share no number, and their titles no word: 
 step finds each such record's nearest titles with a multilingual text model, only as candidates: a small model screens
 them and the model review decides (`pair_judge_any.py`).
 
-`refresh(spark, sides, vectors, neighbors, registries)`: sides is BuildRegistryPairs' table (registry, number, side JSON).
+`refresh(spark, sides, vectors, neighbors, registries, also=None)`: sides is BuildRegistryPairs' table (registry, number, side JSON).
 1. Every title and scientific title not yet in `vectors` is embedded (about $3 per million texts; a normal night has a
    few thousand new ones). The first 256 of the model's 1,024 numbers are kept, scaled to length 1, as 16-bit floats.
 2. Every title of `registries` is compared with every title of every other registry, and each record's `TOP` nearest
    records of each other registry scoring at least `MIN_SCORE` are written to `neighbors` (a, b, score).
+   The pairs of `also` (a, b) are written whatever their rank, with their own score, or 0 without a vector for both.
    shortcut: every run compares everything (about 90,000 titles with 1.3M), though few change; past a few times that,
    redo only the records that changed or had a changed neighbour.
 The temp view `titles_left` names the records with a title that has no vector yet.
@@ -23,7 +24,7 @@ BLOCKS = 24            # target titles per block: about 55,000 of 1.3M, 30 MB as
 MAX_NEW = 2_000_000    # texts embedded in one run: more means something is wrong upstream
 
 
-def refresh(spark, sides, vectors, neighbors, registries):
+def refresh(spark, sides, vectors, neighbors, registries, also=None):
     import pandas as pd
     from pyspark.sql import functions as F
 
@@ -91,11 +92,22 @@ def refresh(spark, sides, vectors, neighbors, registries):
     near = ask.groupBy("block").cogroup(target.groupBy("block")).applyInPandas(
         nearest, "registry string, number string, o_registry string, o_number string, score float")
     near.createOrReplaceTempView("neighbor_hits")
+    vec.createOrReplaceTempView("neighbor_vecs")
+
+    @F.pandas_udf("float")
+    def dot(x: pd.Series, y: pd.Series) -> pd.Series:
+        import numpy as np
+        f = lambda v: np.frombuffer(v, dtype=np.float16).astype(np.float32)  # noqa: E731
+        return pd.Series([0.0 if p is None or q is None else float(f(p) @ f(q)) for p, q in zip(x, y)])
+    spark.sql(f"""SELECT p.a, p.b, x.vec xv, y.vec yv FROM {also or "(SELECT '' a, '' b WHERE false)"} p
+        LEFT JOIN neighbor_vecs x ON p.a = concat(x.registry, ':', x.number) LEFT JOIN neighbor_vecs y ON p.b = concat(y.registry, ':', y.number)"""
+              ).select("a", "b", dot("xv", "yv").alias("score")).createOrReplaceTempView("neighbor_also")
     spark.sql(f"""CREATE OR REPLACE TABLE {neighbors}
         COMMENT 'Nearest titles between clinical trial registries: candidates for the model review, never pairs by themselves (title_neighbors.py)' AS
         WITH best AS (SELECT registry, number, o_registry, o_number, max(score) score FROM neighbor_hits GROUP BY 1, 2, 3, 4),
           ranked AS (SELECT *, row_number() OVER (PARTITION BY registry, number, o_registry ORDER BY score DESC, o_number) n FROM best)
-        SELECT least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
-               greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, max(score) score
-        FROM ranked WHERE n <= {TOP} GROUP BY 1, 2""")
+        SELECT a, b, max(score) score FROM (
+          SELECT least(concat(registry, ':', number), concat(o_registry, ':', o_number)) a,
+                 greatest(concat(registry, ':', number), concat(o_registry, ':', o_number)) b, score FROM ranked WHERE n <= {TOP}
+          UNION ALL SELECT a, b, score FROM neighbor_also) GROUP BY 1, 2""")
     print(f"near titles: {spark.table(neighbors).count()} candidate pairs")
