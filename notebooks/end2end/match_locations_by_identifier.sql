@@ -203,6 +203,47 @@ LEFT JOIN old o
   AND t.native_id = o.native_id
 WHERE r.native_id IS NULL OR r.work_id IS NULL
 ;
+-- oxjob #3127 (2026-12-13): a pending Project MUSE record takes the DOI whose registered address at Crossref is that record's own
+-- MUSE page. MUSE's OAI feed prints no DOI, so each of its articles went to the location matcher, which left 42,148 of 490,285
+-- on a work of their own beside the article's (mostly titles a matcher can't use: 'Contributors', 'Books Received', 'Editor's
+-- Note'). The link needs no guess: the DOI's depositor tells Crossref the page (resource.primary.URL, muse.jhu.edu/article/<n>,
+-- also /pub/<p>/article/<n> and a trailing /pdf, /summary, ?query or #anchor), and <n> is the record's OAI id
+-- (oai:muse.jhu.edu:/article/<n>; books the same way, /book/<n>). Used only when exactly one DOI names the page (505,310
+-- articles, 17,349 books; 11,946 pages have two or more and are left to the matcher, as is a page no DOI names). Our Crossref
+-- copy has the DOI in time: 99.4% are created on or before MUSE's datestamp day, and 99.4% of new ones reach us within a day.
+-- Runs before step 4b, so a DOI whose Crossref record is plainly another item (other title, no shared author name) is withheld
+-- like a DOI the record printed itself.
+-- Bar: of the MUSE records in the registry, 104 drawn where the pin disagreed or was NULL, read by hand: 104 the same item; of
+-- the 170,317 articles released with this DOI written in (nights 12-10 and 12-12), 170,316 landed on the DOI's work, 0 minted.
+-- Dry run on night 2026-12-13's pending records: 3,246 parked MUSE records get a DOI, every one with a work, and so do 582 books
+-- a merge job unpinned, whose DOI's work is the merge winner in all 582. Pinned records are never re-resolved. Revert: delete
+-- this MERGE (records it bound stay bound; list them on location_denylist to drop their MUSE location).
+MERGE INTO __PENDING__ AS t
+USING (
+  WITH pr AS (
+    SELECT provenance, native_id_namespace, native_id,
+           regexp_extract(lower(native_id), '^oai:muse[.]jhu[.]edu:/((article|book)/[0-9]+)$', 1) AS page
+    FROM __PENDING__
+    WHERE provenance IN ('repo', 'repo_backfill') AND doi IS NULL AND lower(native_id) LIKE 'oai:muse.jhu.edu:/%'
+  ),
+  cr AS (
+    SELECT page, min(doi) AS doi
+    FROM (
+      SELECT lower(native_id) AS doi,
+             regexp_extract(lower(resource.primary.URL), 'muse[.]jhu[.]edu/(pub/[0-9]+/)?((article|book)/[0-9]+)([/?#%].*)?$', 2) AS page
+      FROM openalex.crossref.crossref_deduplicated
+      WHERE lower(resource.primary.URL) LIKE '%muse.jhu.edu/%'
+    )
+    WHERE page <> ''
+    GROUP BY page
+    HAVING count(DISTINCT doi) = 1
+  )
+  SELECT pr.provenance, pr.native_id_namespace, pr.native_id, cr.doi
+  FROM pr JOIN cr ON cr.page = pr.page
+) AS g
+ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
+WHEN MATCHED THEN UPDATE SET t.doi = g.doi, t.doi_clean = regexp_replace(g.doi, '[^a-zA-Z0-9\./-]', '')
+;
 -- oxjob #1161 (step 4b): a pending repository record whose DOI field names ANOTHER item binds and registers without it: its DOI's
 -- Crossref / DataCite record has a different title (both Latin-script normalized titles, similarity < 0.5, neither containing
 -- the other), both list authors and no name word (3+ letters; containment for 4+) is shared, and either the two records share a
