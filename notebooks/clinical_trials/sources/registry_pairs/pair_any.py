@@ -396,7 +396,7 @@ def _unanchored(g):
 # A record's nearest title in a register goes to the judge when it is this near, whatever the small model says of it. On records that would
 # start a trial, its "no" to that title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 120 at 0.87-0.92, but two more
 # at 0.90-0.91 turned up in the duplicate checks (#3265).
-READ_NEAREST = 0.87
+READ_NEAREST = 0.90
 SAME_WORDS = 0.92   # titles this near need a firm "different" before the record starts a trial: a doubtful one leaves it waiting
 
 
