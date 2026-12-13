@@ -46,6 +46,7 @@ AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name
 # A type, or some of its methods, may serve only some registries: a route that misses its bar on a registry stays off there.
 # "sponsors!renis" = every registry but RENIS; "trial_matcher:name@drks+humres" = only those two. A type may be listed
 # twice ("trial_matcher:affiliation,trial_matcher:name@drks"): a row is served when one of its tokens serves it.
+# REGISTRIES: the ones matched at all (inputs.sql reads no other): add one here once its links are judged.
 REGISTRIES = ("nct", "isrctn", "drks", "eclaire", "healthcanada", "humres", "renis", "tfda")
 
 
@@ -73,8 +74,8 @@ def served(types_on, kind, method_sql, alias, known=()):
         ands = [method_sql.format(", ".join(f"'{m}'" for m in methods))] if methods else []
         if sign:
             ands.append(f"{alias}.registry {'IN' if sign == '@' else 'NOT IN'} ({', '.join(repr(r) for r in regs)})")
-        ors.append(" AND ".join(ands) or "true")
-    return "true" if "true" in ors else ors[0] if len(ors) == 1 else "(" + " OR ".join(f"({o})" for o in ors) + ")" if ors else "false"
+        ors.append(f"({' AND '.join(ands)})" if len(ands) > 1 else ands[0] if ands else "true")
+    return "false" if not ors else "true" if "true" in ors else ors[0] if len(ors) == 1 else f"({' OR '.join(ors)})"
 
 
 def author_methods(types_on):
@@ -339,6 +340,7 @@ def pins(p, fields=None):
     out = {"P": p["prefix"], "OUT": p["out"], "SRC": p["source"], "RUN": p["run_date"], "MAXCHG": p["max_change"],
            "NF": NF, "SINCE": p["since_date"] or "0001-01-01", "INCREMENTAL": "true" if p["since_date"] else "false"}
     out.update({f"ON_{t.upper()}": v for t, v in switches(p["types_on"]).items()})
+    out["REGISTRIES"] = ", ".join(f"'{r}'" for r in REGISTRIES)
     out["TM_ON_SLOT"] = trial_matcher_on(p["types_on"], "f.form", "f")
     out["TM_ON_AFFILIATION"] = trial_matcher_on(p["types_on"], "'affiliation'", "o")
     out["AUTHOR_METHODS"] = author_methods(p["types_on"])

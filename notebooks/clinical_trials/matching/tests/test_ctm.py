@@ -39,9 +39,11 @@ def test_switches_and_incremental():
     assert on("sites,trial_matcher:facility_city_country+affiliation") == "f.form IN ('facility_city_country', 'affiliation')"
     assert on("sites") == "false" and on("trial_matcher") == "true"
     assert on("trial_matcher:affiliation,trial_matcher:name@drks+humres") == \
-        "((f.form IN ('affiliation')) OR (f.form IN ('name') AND f.registry IN ('drks', 'humres')))"
+        "(f.form IN ('affiliation') OR (f.form IN ('name') AND f.registry IN ('drks', 'humres')))"
     assert ctm.switches("sponsors!renis,sites")["sponsors"] == "d.registry NOT IN ('renis')"
-    assert ctm.switches("sites:facility@drks")["sites"] == "split(d.method, ':')[1] IN ('facility') AND d.registry IN ('drks')"
+    assert ctm.switches("sites:facility@drks")["sites"] == "(split(d.method, ':')[1] IN ('facility') AND d.registry IN ('drks'))"
+    # the run log's fingerprint keeps both trial_matcher tokens, scope included
+    assert ctm.types_on_key("trial_matcher:name@drks,trial_matcher:affiliation") == "trial_matcher:affiliation,trial_matcher:name@drks"
     assert "trial_matcher" not in ctm.switches("trial_matcher:affiliation")
     sql = (Path(ctm.__file__).parent / "sql" / "institutions.sql").read_text()
     forms = sql.split("CREATE OR REPLACE TABLE __P__org_forms", 1)[1].split("\n;\n", 1)[0]

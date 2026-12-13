@@ -15,6 +15,7 @@ WITH s AS (
     xxhash64(to_json(struct(registration_id, study_type, start_date, registration_date, lead_sponsor, collaborators, sites,
       officials, secondary_ids, `references`))) AS input_hash
   FROM __SRC__ WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
+    AND registry IN (__REGISTRIES__)   -- a registry whose links nobody has judged yet gets none (ctm.REGISTRIES)
 )
 SELECT s.* FROM s LEFT JOIN __P__inputs_seen v USING (registry, registration_number)
 WHERE NOT __INCREMENTAL__ OR v.input_hash IS NULL OR v.input_hash <> s.input_hash OR s.registry_last_updated >= DATE'__SINCE__'
@@ -35,7 +36,8 @@ RETURN trim(regexp_replace(regexp_replace(translate(replace(replace(regexp_repla
 -- the weekly full run carries that to unchanged registrations, as it does new matcher answers. A city no registry places
 -- stands where ROR puts its institutions. listed: the reviewed cities of site_cities.csv (the pin __SITE_CITIES__), whose local
 -- name ROR spells in English ("Köln") or which ClinicalTrials.gov itself puts elsewhere ("Roma" near Ferrara, "München"
--- near Berlin, half of "Milan" in Umbria): they stand where ROR puts the city, whatever the registry prints.
+-- near Berlin, half of "Milan" in Umbria): they stand where ROR puts the city. A site in one that prints coordinates keeps
+-- them too: its institution may be near either (Frankfurt an der Oder is also "Frankfurt").
 CREATE OR REPLACE TABLE __P__city_places AS
 WITH ror AS (
   SELECT country_code, city, percentile_approx(lat, 0.5) AS lat, percentile_approx(lon, 0.5) AS lon,
@@ -64,20 +66,23 @@ SELECT r.country_code, r.city, r.lat, r.lon, false FROM ror r LEFT ANTI JOIN lis
 ;
 -- Organisations: the lead sponsor (position 0), collaborators and sites. class is ClinicalTrials.gov's sponsor class
 -- (INDIV = a person: never matched to an institution). ror: the ROR id ISRCTN prints beside a sponsor. A site printed
--- without coordinates, or in a listed city, takes its city's.
+-- without coordinates takes its city's; one that prints them in a listed city has both (city_lat, city_lon).
 CREATE OR REPLACE TABLE __P__org_slots CLUSTER BY (registration_number) AS
 WITH r AS (SELECT * FROM __P__src)
 SELECT registry, registration_number, 'lead-sponsor' AS role, 0 AS position, nullif(trim(lead_sponsor.raw_institution_name), '') AS raw_name,
   lead_sponsor.class AS class, CAST(NULL AS STRING) AS city, CAST(NULL AS STRING) AS state, CAST(NULL AS STRING) AS country,
-  CAST(NULL AS STRING) AS country_code, CAST(NULL AS DOUBLE) AS lat, CAST(NULL AS DOUBLE) AS lon, lead_sponsor.ror AS ror
+  CAST(NULL AS STRING) AS country_code, CAST(NULL AS DOUBLE) AS lat, CAST(NULL AS DOUBLE) AS lon, lead_sponsor.ror AS ror,
+  CAST(NULL AS DOUBLE) AS city_lat, CAST(NULL AS DOUBLE) AS city_lon
 FROM r WHERE lead_sponsor IS NOT NULL
 UNION ALL
-SELECT registry, registration_number, 'collaborator', c.position, nullif(trim(c.raw_institution_name), ''), c.class, NULL, NULL, NULL, NULL, NULL, NULL, c.ror
+SELECT registry, registration_number, 'collaborator', c.position, nullif(trim(c.raw_institution_name), ''), c.class, NULL, NULL, NULL, NULL, NULL, NULL, c.ror, NULL, NULL
 FROM r LATERAL VIEW explode(collaborators) t AS c
 UNION ALL
 SELECT registry, registration_number, 'site', l.position, nullif(trim(l.raw_institution_name), ''), NULL, nullif(trim(l.city), ''),
   nullif(trim(l.state), ''), nullif(trim(l.country), ''), nullif(trim(l.country_code), ''),
-  coalesce(cp.lat, CAST(l.lat AS DOUBLE)), coalesce(cp.lon, CAST(l.lon AS DOUBLE)), NULL
+  CASE WHEN l.lat IS NULL OR l.lon IS NULL THEN cp.lat ELSE CAST(l.lat AS DOUBLE) END,
+  CASE WHEN l.lat IS NULL OR l.lon IS NULL THEN cp.lon ELSE CAST(l.lon AS DOUBLE) END, NULL,
+  CASE WHEN cp.listed THEN cp.lat END, CASE WHEN cp.listed THEN cp.lon END
 FROM (SELECT registry, registration_number, l FROM r LATERAL VIEW explode(sites) t AS l)
 LEFT JOIN __P__city_places cp ON (cp.listed OR l.lat IS NULL OR l.lon IS NULL) AND cp.country_code = l.country_code AND cp.city = __P__place_key(l.city)
 ;
@@ -116,7 +121,8 @@ WITH ref AS (
   SELECT DISTINCT s.registry, s.registration_number, nullif(regexp_extract(r.pmid, '([0-9]+)', 1), '') AS pmid, nullif(lower(trim(r.doi)), '') AS doi
   FROM __P__src s
   LATERAL VIEW explode(s.`references`) t AS r
-  WHERE r.type IN ('RESULT', 'DERIVED', 'resultsarticle', 'interimresults', 'abstract', 'preprint', 'protocolarticle', 'protocolpreprint', 'result', 'studyabstract')
+  WHERE r.type IN ('RESULT', 'DERIVED', 'resultsarticle', 'interimresults', 'abstract', 'preprint', 'protocolarticle', 'protocolpreprint')
+    OR (s.registry = 'drks' AND r.type IN ('result', 'studyabstract'))
 ),
 w AS (
   SELECT ref.registry, ref.registration_number, coalesce(p.id, d.id) AS work_id

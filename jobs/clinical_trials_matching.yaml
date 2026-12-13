@@ -45,7 +45,7 @@ resources:
         # (works_name_institution, 96.8-99.5% on four draws) or, when no affiliation is printed, with the trial's sponsor or
         # sites (works_name_trial_institution, 99.0%); a pick that shares none failed its bar and stays off
         # A type or its methods may name registries: "@a+b" only those, "!a" all but that one. DRKS, ECLAIRE, Health Canada,
-        # HumRes: every route passed its bar (95.5-100%), the trial matcher on sponsor names included (96.8-98.5%); RENIS's
+        # HumRes: every route with links passed its bar (95.5-100%), the trial matcher on sponsor names included (96.8-98.5%); RENIS's
         # sponsors failed (6.2% and 79.7%) and stay off (PREREG_bars.md, six more registries)
         - name: types_on
           default: "sponsors!renis,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution,awards,funders,trial_matcher:facility_city_country+affiliation,trial_matcher:name@drks+eclaire+healthcanada+humres"

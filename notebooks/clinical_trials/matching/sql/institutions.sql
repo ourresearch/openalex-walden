@@ -104,8 +104,11 @@ a AS (   -- a trial matcher answer counts only for the forms its switch names (t
 g AS (
   SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city,
     lower(trim(coalesce(sl.raw_name, ''))) AS slot_name,
-    2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.lat) / 2), 2)
-      + cos(radians(sl.lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.lon) / 2), 2))) AS km
+    least(   -- from the site as printed, or from its reviewed city where the registry puts that city elsewhere; nulls are skipped
+      2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.lat) / 2), 2)
+        + cos(radians(sl.lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.lon) / 2), 2))),
+      2 * 6371 * asin(sqrt(pow(sin(radians(i.lat - sl.city_lat) / 2), 2)
+        + cos(radians(sl.city_lat)) * cos(radians(i.lat)) * pow(sin(radians(i.lon - sl.city_lon) / 2), 2)))) AS km
   FROM a LEFT JOIN __P__org_slots sl ON a.role <> 'investigator' AND sl.registry = a.registry
     AND sl.registration_number = a.registration_number AND sl.role = a.role AND sl.position = a.position
   LEFT JOIN ins i ON i.id = a.iid
