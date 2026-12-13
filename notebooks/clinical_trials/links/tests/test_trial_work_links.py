@@ -16,7 +16,7 @@ SERVED = json.loads((LINKS / "config.json").read_text())["served"]
 Q = twl.QUESTION_VERSION
 R6, M1, M2, M3 = "R6_trial_report_type", "M1_names_one_trial", "M2_names_several_trials", "M3_listed_result"
 R1, R2, M5 = "R1_pubtype_protocol", "R2_title_protocol", "M5_protocol_title_trial_type"
-M6, M7 = "M6_printed_in_fulltext", "M7_cites_registry_copy"
+M6, R7 = "M6_printed_in_fulltext", "R7_cites_registry_copy"
 CITES = "citation/work"
 FT = "in the full text only"
 
@@ -37,7 +37,7 @@ CASES = [
     ("prints the number in its full text, another trial's paper", M6, "model", FT, False, "other_reference", .1, {CITES}),
     ("prints the number in its full text, not read yet", M6, "model", FT, False, None, None, set()),
     ("not read yet, the registry cites it", M6, "model", FT, True, None, None, {"citation/trial"}),
-    ("cites a registry copy of the trial", M7, "model", FT, False, "other_reference", .1, {CITES}),
+    ("cites a registry copy of the trial", R7, "citation_only", FT, False, None, None, {CITES}),
     ("a review that prints the number in its full text", "R3_not_primary_type", "citation_only", FT, False, None, None, {CITES}),
     ("registry-listed only, reports it", M3, "model", False, False, "results", .5, {"results/work"}),
     ("registry-listed only, under the cut", M3, "model", False, False, "results", .49, set()),
@@ -162,7 +162,7 @@ FULLTEXT = [
      "2021-01-01", M6),
     ("a protocol by title", ["mention_fulltext"], False, "X in Y: study protocol", [], "2021-01-01", M6),
     ("the registry cites it too", ["mention_fulltext", "ref_background"], False, "X in Y", [], "2021-01-01", M6),
-    ("only its references cite a copy", ["cites_registry_copy"], False, "X in Y", [], "2021-01-01", M7),
+    ("only its references cite a copy", ["cites_registry_copy"], False, "X in Y", [], "2021-01-01", R7),
     ("the registry lists it as a result", ["mention_fulltext", "ref_result"], True, "X in Y", [], "2021-01-01", M3),
     ("a review", ["mention_fulltext"], False, "X in Y", ["Review"], "2021-01-01", "R3_not_primary_type"),
     ("out before the trial started", ["mention_fulltext"], False, "X in Y", [], "2020-06-01", M6),
@@ -206,3 +206,21 @@ def test_a_work_lists_each_trial_once(con):
     got = con.execute(ctes + " SELECT work_id, trial_id, numbers, reports_results FROM e ORDER BY 1, 2 NULLS LAST, 3").fetchall()
     assert got == [(1, 7, ["ISRCTN7", "NCT7"], True), (1, 8, ["NCT8"], False), (1, None, ["NCT10"], False), (1, None, ["NCT9"], True),
                    (2, 8, ["NCT8"], True)]
+
+
+def test_the_text_around_the_number(con):
+    """Work 1 prints NCT7 four times (three are read, in order); work 2 only in the text of work 3, since merged into it."""
+    far = "x" * 1500
+    con.execute("CREATE TABLE full_texts AS SELECT * FROM (VALUES (1, ?), (3, ?)) t(work_id, fulltext)",
+                ["NCT7 first" + far + "NCT7 second" + far + "NCT7 third" + far + "NCT7 fourth", "merged NCT7 here"])
+    con.execute("CREATE TABLE cand AS SELECT work_id, 'fulltext' AS found_in, 'NCT7' AS token, unnest(list_filter(range(len(fulltext)), "
+                "lambda i: substr(fulltext, (i + 1)::BIGINT, 4) = 'NCT7'))::INT AS char_offset FROM full_texts")
+    con.execute("CREATE TABLE src AS SELECT DISTINCT 'nct' AS registry, 'NCT7' AS registration_number, work_id, 'fulltext' AS found_in, 'NCT7' AS raw FROM cand")
+    sql = twl.excerpts_sql("(SELECT 'nct' AS registry, 'NCT7' AS registration_number, unnest([1, 2]) AS work_id)",
+                           "(SELECT 3 AS loser_work_id, 2 AS survivor_work_id)", "src", "cand", "full_texts")
+    sql = sql.replace("x -> x.t", "lambda x: x.t").replace("transform(", "list_transform(").replace("array_sort(", "list_sort(")
+    sql = re.sub(r"struct\(k.nth AS nth,\s+(substring\(.*\)) AS t\)", r"{'nth': k.nth, 't': \1}", sql)
+    got = dict(con.execute(f"SELECT work_id, excerpts FROM ({sql})").fetchall())
+    assert got[2] == ["merged NCT7 here"]
+    assert [re.search("NCT7 (first|second|third)", t).group(1) for t in got[1]] == ["first", "second", "third"]
+    assert [len(t) for t in got[1]] == [1004, 2004, 2004] and got[1][1].index("NCT7") == 1000

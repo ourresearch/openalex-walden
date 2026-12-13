@@ -47,10 +47,10 @@ CHECK_REJECTS = ("baseline_only", "protocol", "other_reference")
 # it more likely than everything else together, p(results) >= 0.5 (held out 95%; a cut at 0.80 reads 98%, but four in
 # five of the links it drops are real results); below it, decided_by ends ':low' and the link is kept unserved.
 # A paper that prints the number only in its full text is as often another trial's: p(results) >= 0.8 there.
-RESULTS_FLOOR = {"M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8, "M7_cites_registry_copy": 0.8}
-# Rules whose card carries the paper's text around the number (EXCERPT_CHARS each side, up to EXCERPT_PLACES places) and
+RESULTS_FLOOR = {"M3_listed_result": 0.5, "M6_printed_in_fulltext": 0.8}
+# The rule whose card carries the paper's text around the number (EXCERPT_CHARS each side, up to EXCERPT_PLACES places) and
 # how many trial numbers the paper prints: title and abstract alone can't say which of them is the paper's own trial.
-FULLTEXT_RULES = ("M6_printed_in_fulltext", "M7_cites_registry_copy")
+FULLTEXT_RULE = "M6_printed_in_fulltext"
 EXCERPT_CHARS, EXCERPT_PLACES = 1000, 3
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
@@ -67,7 +67,7 @@ REF_KINDS = {
 
 # #3258's full-text mentions: the model reads the text around the number (rule M6).
 FULLTEXT_WAY = "mention_fulltext"
-# The work's reference list cites a registry copy of the trial (rule M7).
+# The work's reference list cites a registry copy of the trial: a citation that types nothing (rule R7).
 COPY_CITE_WAY = "cites_registry_copy"
 
 # DOI prefixes of registry copies (SCHEMA § 1: ~65K works), by registry. The one list of copies for links and for
@@ -117,7 +117,8 @@ RULES = (
     # before R5: about 1 in 40 papers dated before the trial's start still reports its results (a date can be a year only, or
     # the registry's start moved), and the card tells the model how far before it came out
     ("M6_printed_in_fulltext", "model", f"named_fulltext AND NOT listed_result AND array_contains(ways, '{FULLTEXT_WAY}')"),
-    ("M7_cites_registry_copy", "model", "named_fulltext AND NOT listed_result"),
+    # only its reference list cites a registry copy of the trial: about 2% of these papers report its results
+    ("R7_cites_registry_copy", "citation_only", "named_fulltext AND NOT listed_result"),
     ("R5_before_start", "not_results",
      "start_date IS NOT NULL AND publication_date < start_date AND NOT (pt_protocol OR title_protocol OR listed_protocol)"),
     # a design paper MEDLINE also tags as a trial ("Rationale, design, and baseline characteristics of ... EMPA-REG
@@ -281,23 +282,29 @@ SELECT y.*, size(collect_set(CASE WHEN named THEN concat(registry, ':', registra
 FROM y"""
 
 
-def excerpts_sql(pairs, mention_sources, candidates, fulltext):
+def excerpts_sql(pairs, survivors, mention_sources, candidates, fulltext):
     """The paper's text around each number it prints, for `pairs` (registry, registration_number, work_id): one row per
     pair with a full-text mention, `excerpts` in reading order. `mention_sources` and `candidates` are #3258's tables
-    (which printed string is which number, and where it sits); `fulltext`: work_id, fulltext."""
+    (which printed string is which number, and where it sits); `fulltext`: work_id, fulltext. All three stay keyed by the
+    work the text came with, so a pair moved to a merged work's survivor reads the merged works' texts too."""
     n = EXCERPT_CHARS
     return f"""
-WITH c AS (
-  SELECT DISTINCT p.registry, p.registration_number, p.work_id, c.char_offset AS o, length(c.token) AS len
-  FROM {pairs} p
+WITH p AS (
+  SELECT registry, registration_number, work_id, work_id AS text_work_id FROM {pairs}
+  UNION ALL
+  SELECT q.registry, q.registration_number, q.work_id, s.loser_work_id FROM {pairs} q JOIN {survivors} s ON s.survivor_work_id = q.work_id),
+c AS (
+  SELECT DISTINCT p.registry, p.registration_number, p.work_id, p.text_work_id, c.char_offset AS o, length(c.token) AS len
+  FROM p
   JOIN {mention_sources} m ON m.registry = p.registry AND m.registration_number = p.registration_number
-    AND m.work_id = p.work_id AND m.found_in = 'fulltext'
-  JOIN {candidates} c ON c.work_id = p.work_id AND c.found_in = 'fulltext' AND c.token = m.raw),
-k AS (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY registry, registration_number, work_id ORDER BY o) AS nth FROM c)
+    AND m.work_id = p.text_work_id AND m.found_in = 'fulltext'
+  JOIN {candidates} c ON c.work_id = p.text_work_id AND c.found_in = 'fulltext' AND c.token = m.raw),
+k AS (SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY registry, registration_number, work_id
+    ORDER BY text_work_id = work_id DESC, text_work_id, o) AS nth FROM c)
   WHERE nth <= {EXCERPT_PLACES})
-SELECT k.registry, k.registration_number, k.work_id, transform(array_sort(collect_list(struct(k.o AS o,
+SELECT k.registry, k.registration_number, k.work_id, transform(array_sort(collect_list(struct(k.nth AS nth,
     substring(f.fulltext, greatest(1, k.o + 1 - {n}), least(k.o, {n}) + k.len + {n}) AS t))), x -> x.t) AS excerpts
-FROM k JOIN {fulltext} f ON f.work_id = k.work_id GROUP BY k.registry, k.registration_number, k.work_id"""
+FROM k JOIN {fulltext} f ON f.work_id = k.text_work_id GROUP BY k.registry, k.registration_number, k.work_id"""
 
 
 def rule_sql(features):
@@ -495,11 +502,9 @@ def state(card):
                  "abstract": (w.get("abstract") or "")[:1800] or None},
         "timing": "; ".join(timing) or "dates unknown",
     }
-    if card.get("n_printed") is not None:   # FULLTEXT_RULES
-        where = card.get("excerpts") or (["in its reference list, as a citation of this trial's registry record"]
-                                         if card.get("rule_id") == "M7_cites_registry_copy" else None)
-        if where:
-            st["where_the_paper_prints_this_trials_number"] = where
+    if card.get("n_printed") is not None:   # FULLTEXT_RULE
+        if card.get("excerpts"):
+            st["where_the_paper_prints_this_trials_number"] = card["excerpts"]
         st["trial_numbers_the_paper_prints_in_its_full_text"] = int(card["n_printed"])
     elif card.get("n_named") is not None:
         st["registry_numbers_the_work_names"] = int(card["n_named"])

@@ -30,11 +30,13 @@ dbutils.widgets.text("work_references", "openalex.works.work_references")
 dbutils.widgets.text("copy_tombstones", "openalex.clinical_trials.registry_copy_tombstones")  # #3317, once it exists
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 dbutils.widgets.text("max_pairs", "400000")   # a night's ceiling; the rest waits for the next night
+dbutils.widgets.text("max_rereads", "30000")   # of them, pairs read before whose card changed: they never crowd out new pairs
 dbutils.widgets.text("max_usd", "25")   # Jev dollars for one question in 7 days, summed across runs and restarts
 dbutils.widgets.dropdown("dry_run", "false", ["true", "false"])
 I = {k: dbutils.widgets.get(k) for k in ("registrations", "mentions", "trial_lookup", "verdicts", "work_references",
                                          "copy_tombstones", "mention_sources", "candidates", "fulltext", "out_schema")}
 MAX_PAIRS = int(dbutils.widgets.get("max_pairs"))
+MAX_REREADS = int(dbutils.widgets.get("max_rereads"))
 MAX_USD = float(dbutils.widgets.get("max_usd"))
 CHUNK = 20000
 DRY = dbutils.widgets.get("dry_run") == "true"
@@ -129,8 +131,8 @@ if not DRY:
 ctas("trial_work_link_queue", f"""
 WITH c AS (
   SELECT t.registry, t.registration_number, t.work_id, t.rule_id,
-    CASE WHEN t.rule_id NOT IN {twl._list(twl.FULLTEXT_RULES)} THEN t.n_named END AS n_named,
-    CASE WHEN t.rule_id IN {twl._list(twl.FULLTEXT_RULES)} THEN t.n_printed END AS n_printed,
+    CASE WHEN t.rule_id <> '{twl.FULLTEXT_RULE}' THEN t.n_named END AS n_named,
+    CASE WHEN t.rule_id = '{twl.FULLTEXT_RULE}' THEN t.n_printed END AS n_printed,
     named_struct('registration_number', t.registration_number, 'brief_title', f.brief_title, 'official_title', f.official_title,
       'acronym', f.acronym, 'sponsor', f.sponsor, 'study_type', f.study_type, 'phases', f.phases, 'status', f.status,
       'start_date', CAST(f.start_date AS STRING), 'primary_completion_date', CAST(f.primary_completion_date AS STRING)) AS trial,
@@ -142,9 +144,9 @@ WITH c AS (
   LEFT JOIN trial_facts f ON f.registry = t.registry AND f.registration_number = t.registration_number
   WHERE t.rule_type = 'model' OR t.rule_id IN {twl._list(twl.CHECKED_RULES)}),
 h AS (SELECT c.*, CASE WHEN n_printed IS NULL THEN xxhash64(to_json(trial), to_json(work), n_named)
-    ELSE xxhash64(to_json(trial), to_json(work), n_printed, if(rule_id = 'M7_cites_registry_copy', 'cited copy', 'printed')) END AS card_hash FROM c)
-SELECT * EXCEPT (n), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
-SELECT h.*, row_number() OVER (ORDER BY coalesce(d.was_read, FALSE),
+    ELSE xxhash64(to_json(trial), to_json(work), n_printed, 'printed') END AS card_hash FROM c)
+SELECT * EXCEPT (n, n_new), CAST((n - 1) DIV {CHUNK} AS INT) AS batch FROM (
+SELECT h.*, count_if(d.was_read IS NULL) OVER () AS n_new, row_number() OVER (ORDER BY coalesce(d.was_read, FALSE),
   CASE rule_id WHEN 'M5_protocol_title_trial_type' THEN 0 WHEN 'R2_title_protocol' THEN 1 WHEN 'M1_names_one_trial' THEN 2
   ELSE 3 END, xxhash64(h.registry, h.registration_number, h.work_id)) AS n
 FROM h
@@ -159,20 +161,24 @@ LEFT ANTI JOIN (SELECT registry, registration_number, work_id, card_hash FROM {E
 LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id, TRUE AS was_read FROM {I['verdicts']}
   WHERE question_version = '{twl.QUESTION_VERSION}') d
   ON d.registry = h.registry AND d.registration_number = h.registration_number AND d.work_id = h.work_id
-) WHERE n <= {MAX_PAIRS}""")
+) WHERE n <= least({MAX_PAIRS}, n_new + {MAX_REREADS})""")
 n_queue = spark.table(T("trial_work_link_queue")).count()
 print(f"queue: {n_queue:,} pairs for {twl.QUESTION_VERSION}")
 if DRY or n_queue == 0:
     dbutils.notebook.exit(f"queue {n_queue}")
-# The text around the number, for the queued pairs of FULLTEXT_RULES only. The full texts are ~1.5 TB, clustered by work:
+# The text around the number, for the queued pairs of FULLTEXT_RULE only. The full texts are ~1.5 TB, clustered by work:
 # a short id list reads just those rows; a backfill joins.
-ids = [r["work_id"] for r in spark.sql(f"""SELECT DISTINCT work_id FROM {T('trial_work_link_queue')}
-WHERE rule_id IN {twl._list(twl.FULLTEXT_RULES)} LIMIT 10001""").collect()]
+queued = f"(SELECT registry, registration_number, work_id FROM {T('trial_work_link_queue')} WHERE rule_id = '{twl.FULLTEXT_RULE}')"
+survivors = T("trial_work_link_survivors")
+ids = [r["work_id"] for r in spark.sql(f"""SELECT work_id FROM {queued} UNION
+SELECT s.loser_work_id FROM {survivors} s JOIN {queued} q ON q.work_id = s.survivor_work_id LIMIT 10001""").collect()]
 some = f"WHERE work_id IN ({', '.join(map(str, ids)) or 'NULL'})" if len(ids) <= 10000 else ""
 ctas("trial_work_link_excerpts", twl.excerpts_sql(
-    f"(SELECT * FROM {T('trial_work_link_queue')} WHERE rule_id IN {twl._list(twl.FULLTEXT_RULES)})", I["mention_sources"],
+    queued, survivors, I["mention_sources"],
     f"(SELECT work_id, found_in, token, char_offset FROM {I['candidates']} {some})",
     f"(SELECT work_id, fulltext FROM {I['fulltext']} {some})"))
+n_text = spark.table(T("trial_work_link_excerpts")).count()
+print(f"text around the number: {n_text:,} of {spark.sql(f'SELECT count(*) FROM {queued}').first()[0]:,} queued pairs")
 
 # COMMAND ----------
 
