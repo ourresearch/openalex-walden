@@ -159,6 +159,18 @@ def test_either_models_no_rules_out_a_twin_and_an_unread_one_is_read():
     assert got[PAIR]["decision"] == "candidate" and not pa.rivals_left(got.values())
 
 
+def test_the_confirmed_pair_with_the_fewest_rivals_is_read_first():
+    many = [dict(ENGLISH, number=f"NCT0000001{i}") for i in range(3)]
+    german2, one, twin = dict(GERMAN, number="DRKS00000002"), dict(ENGLISH, number="NCT00000021"), dict(ENGLISH, number="NCT00000022")
+    key2 = lambda n: ("drks:DRKS00000002", f"nct:{n}")  # noqa: E731
+    near = [(*PAIR, 0.9), *((PAIR[0], f"nct:{m['number']}", 0.9) for m in many), (*key2("NCT00000021"), 0.85), (*key2("NCT00000022"), 0.85)]
+    sides = (GERMAN, ENGLISH, *many, german2, one, twin)
+    first = rows(*sides, near=near)
+    got = rows(*sides, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), key2("NCT00000021"): ("same", "high")}))
+    left = [(r["a"], r["b"]) for r in pa.rivals_left(got.values())]
+    assert left[0] == key2("NCT00000022") and len(left) == 4
+
+
 def test_a_rival_with_stronger_evidence_blocks_a_title_pair():
     german = dict(GERMAN, protocol=["ABC-123-301"])
     other = side("nct", "NCT00000002", title="Phase 2 exercise for knee osteoarthritis", protocol=["ABC-123-301"], sponsors=["Beispielklinik"])

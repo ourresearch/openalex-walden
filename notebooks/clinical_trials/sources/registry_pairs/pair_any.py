@@ -359,16 +359,18 @@ def _twins(rows, known):
                   and not (stands and not (t["a"] in known and t["b"] in known))]
         if rivals:
             back.append(r)
-            for t in rivals:
-                t["rival"] = t["verdict"] is None and t["decision"] != "group"
+            unread = [t for t in rivals if t["verdict"] is None and t["decision"] != "group"]
+            for t in unread:
+                t["rival"] = min(len(unread), t.get("rival") or len(unread))
     for r in back:
         r.update(decision="candidate", hold_reason="a twin by title")
 
 
 def rivals_left(rows):
     """The unread pairs that keep a confirmed one from grouping (`_twins`). They are read even when they could not group:
-    a "different" is what lets the confirmed pair stand."""
-    return [r for r in rows if r.get("rival")]
+    a "different" is what lets the confirmed pair stand. The confirmed pairs with the fewest come first: one in ten has a
+    title so general that it holds four fifths of all rivals."""
+    return sorted((r for r in rows if r.get("rival")), key=lambda r: r["rival"])
 
 
 def _groups(rows, settled):
