@@ -22,7 +22,7 @@
       "display_name": "ClinicalTrials.gov",
       "issn_l": null,
       "issn": null,
-      "is_oa": true,
+      "is_oa": false,
       "is_in_doaj": false,
       "is_core": false,
       "is_suspected_hijacked": false,
@@ -168,7 +168,7 @@
       "display_name": "Dendritic Cell Vaccine",
       "type": {
         "id": "https://openalex.org/intervention-types/biological",
-        "display_name": "Biological"
+        "display_name": "Biological/Vaccine"
       },
       "other_names": []
     },
@@ -176,7 +176,7 @@
       "display_name": "Pembrolizumab",
       "type": {
         "id": "https://openalex.org/intervention-types/combination-product",
-        "display_name": "Combination product"
+        "display_name": "Combination Product"
       },
       "other_names": []
     },
@@ -278,7 +278,7 @@
         "display_name": "ClinicalTrials.gov",
         "issn_l": null,
         "issn": null,
-        "is_oa": true,
+        "is_oa": false,
         "is_in_doaj": false,
         "is_core": false,
         "is_suspected_hijacked": false,
@@ -321,8 +321,6 @@
   "funders": [],
   "results_works_count": 0,
   "results_works": [],
-  "protocol_works_count": 0,
-  "protocol_works": [],
   "referenced_works_count": 0,
   "referenced_works": [],
   "counts_by_year": [],

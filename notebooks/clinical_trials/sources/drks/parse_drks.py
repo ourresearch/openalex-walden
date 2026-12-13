@@ -7,7 +7,7 @@ parser doesn't know, which stay null.
 How DRKS says each thing, and what the facts get (DRKS's JSON holds codes; its pages print the words in quotes):
 - Languages: every text has a German and an English version. The English one is used where DRKS prints it, else the
   German; nothing is translated. The German title has no place in `facts`.
-- Status: DRKS's eight recruitment states map one to one (STATUS); `raw_status` is the English label on the page.
+- Status: DRKS's eight recruitment states (STATUS: the labels) map one to one in the contract's mapping; `raw_status` is the English label on the page.
 - Study type: INTERVENTIONAL / NON_INTERVENTIONAL. Randomized: the allocation, when stated.
 - Phase: "N/A", or none entered, is no phase.
 - Masking: DRKS names the masked roles out of five (patient, investigator/therapist, caregiver, assessor, data
@@ -42,15 +42,15 @@ SOURCE_NAME = "German Clinical Trials Register (DRKS)"
 PAGE = "https://drks.de/search/en/trial/"
 CC_BY_FROM = "2025-01-01"
 
-STATUS = {   # code: (trial-status slug, the label DRKS prints)
-    "PENDING": ("not-yet-recruiting", "Recruiting planned"),
-    "RECRUITING": ("recruiting", "Recruiting ongoing"),
-    "INVITE_ONLY": ("enrolling-by-invitation", "Enrolling by invitation"),
-    "SUSPENDED": ("suspended", "Recruiting suspended on temporary hold"),
-    "COMPLETE_FOLLOW_UP_CONTINUING": ("active-not-recruiting", "Recruiting complete, study continuing"),
-    "COMPLETE_FOLLOW_UP_COMPLETE": ("completed", "Recruiting complete, study complete"),
-    "DISCONTINUED": ("terminated", "Recruiting stopped (after recruiting started)"),
-    "WITHDRAWN": ("withdrawn", "Recruiting withdrawn (before recruiting started)"),
+STATUS = {   # code: the label DRKS prints (the contract's mapping reads the label)
+    "PENDING": "Recruiting planned",
+    "RECRUITING": "Recruiting ongoing",
+    "INVITE_ONLY": "Enrolling by invitation",
+    "SUSPENDED": "Recruiting suspended on temporary hold",
+    "COMPLETE_FOLLOW_UP_CONTINUING": "Recruiting complete, study continuing",
+    "COMPLETE_FOLLOW_UP_COMPLETE": "Recruiting complete, study complete",
+    "DISCONTINUED": "Recruiting stopped (after recruiting started)",
+    "WITHDRAWN": "Recruiting withdrawn (before recruiting started)",
 }
 STUDY_TYPE = {"INTERVENTIONAL": "interventional", "NON_INTERVENTIONAL": "observational"}
 ALLOCATION = {"RANDOMIZED_CONTROLLED_TRIAL": True, "NON_RANDOMIZED_CONTROLLED_TRIAL": False, "SINGLE_ARM_STUDY": False}
@@ -205,7 +205,7 @@ def _facts(raw):
     design, rct, res = (rec.get(k) or {} for k in ("studyCharacteristic", "recruitment", "trialResults"))
     titles, number = rec.get("trialDescriptions"), rec["drksId"]
     study_type = lookup(STUDY_TYPE, design.get("type"), "study type", missing)
-    status = lookup(STATUS, rct.get("status"), "status", missing) or (None, rct.get("status"))
+    raw_status = lookup(STATUS, rct.get("status"), "status", missing) or rct.get("status")
 
     is_masked = lookup(BLINDING, design.get("blindingType"), "blinding", missing)
     roles = {(w.get("idBlindingWho") or {}).get("blindingWho") for w in design.get("blindingWhoList") or []} - {None}
@@ -252,7 +252,7 @@ def _facts(raw):
         "secondary": secondary(rec), "study_type": study_type,
         "randomized": lookup(ALLOCATION, design.get("allocation"), "allocation", missing),
         "phases": lookup(PHASE, design.get("phase"), "phase", missing) or [],
-        "masking": masking, "is_masked": is_masked, "status": status[0], "raw_status": status[1],
+        "masking": masking, "is_masked": is_masked, "status": rt.word_id("trial-statuses", "drks", raw_status), "raw_status": raw_status,
         "registration_date": rec.get("registrationDrks"), "first_posted_date": rec.get("registrationDrks"),
         "last_updated_date": rec.get("lastUpdate"), "results_posted_date": res.get("firstResultPublication"),
         "start": when("Start"), "completion": when("Completion"),

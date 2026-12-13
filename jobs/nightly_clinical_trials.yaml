@@ -173,6 +173,15 @@ resources:
             base_parameters:
               max_open: "200"
           environment_key: stdlib
+        # fails (and alerts, naming the word) when a registry used a status or treatment type our mapping lacks, or when
+        # ClinicalTrials.gov changed the lists ours mirror (contract v3). Runs whatever happened above, like freshness.
+        - task_key: registry_words
+          depends_on: [{task_key: build_silver_ids}]
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/clinical_trials/trial_build/CheckRegistryWords
+            source: GIT
+          environment_key: stdlib
       environments:
         - environment_key: stdlib
           spec:

@@ -82,9 +82,10 @@ def test_skip_reasons_and_scope():
 
 
 def test_rebuild_fills_name_only():
-    fill = ("CASE WHEN ajn.journal_out IS NOT NULL AND nullif(trim(t.source_name), '') IS NULL THEN ajn.journal_out "
-            "ELSE t.source_name END AS source_name,")
+    # AVESIS's WHEN comes first in the one source_name CASE (CROSBI's, wave 2b, follows: test_crosbi_journal_name_rule.py)
+    fill = "CASE WHEN ajn.journal_out IS NOT NULL AND nullif(trim(t.source_name), '') IS NULL THEN ajn.journal_out\n"
     assert REBUILD.count(fill) == 1
+    assert REBUILD.count("ELSE t.source_name END AS source_name,") == 1
     assert '    t.source_name,\n' not in REBUILD
     j = REBUILD.index('LEFT JOIN openalex.works.avesis_journal_names ajn')
     on = REBUILD[j:REBUILD.index('LEFT JOIN', j + 10)]

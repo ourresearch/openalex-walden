@@ -357,7 +357,8 @@ PUBMED_PAGES_SQL = page_range_sql("MedlineCitation.Article.Pagination.MedlinePgn
 # it did not translate: the VernacularTitle is then the only title the article has and is shown (22,712 records);
 # without one the placeholder stays as stored. The matching key does not move: normalized_title (and so merge_key) is
 # still built from the ArticleTitle as stored (#807's rule). The VernacularTitle reaches works as an alternate title
-# (CreateWorksEnriched, openalex.works.pubmed_vernacular_titles). Pure SQL, so the same text backfills pubmed_works.
+# (CreateWorkAlternateTitles, openalex.works.pubmed_vernacular_titles). Pure SQL, so the same text backfills
+# pubmed_works.
 # Tests: notebooks/ingest/tests/test_pubmed_nlm_title.py.
 _NLM_TRANSLATED_TITLE = r"^\\[([^\\[\\]]*(\\[[^\\[\\]]*\\][^\\[\\]]*)*)\\]\\.?$"
 _NLM_TITLE_PLACEHOLDERS = ("not available", "in process citation", "in process", "title not available")

@@ -4,9 +4,9 @@
 # MAGIC
 # MAGIC Reads step 1's `trial_work_link_typed` and the verdicts, and rebuilds in full (deterministic; ~1.5M pairs):
 # MAGIC `trial_work_links` (one row per link: registry, registration_number, work_id, link_type, held_by; internal;
-# MAGIC link types results, protocol, citation: contract v2 has no `registration`),
-# MAGIC `work_clinical_trials` (the works field of SCHEMA § 9, exactly one row per work that has or had a link; an
-# MAGIC emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
+# MAGIC link types results and citation; `protocol` rows are kept unserved: contract v3 has no such link type),
+# MAGIC `work_clinical_trials` (the works field of SCHEMA § 9: one entry per trial, with reports_results true or false;
+# MAGIC exactly one row per work that has or had a link; an emptied list is written as []), and `trial_link_counts` (the trial side, keyed by trial_id, for the gold build).
 # MAGIC Which types are served: `config.json` (a type ships only above its bar). `R` ids come from `trial_lookup` here
 # MAGIC and nowhere upstream.
 
@@ -21,8 +21,12 @@ dbutils.widgets.text("verdicts", "openalex.clinical_trials.trial_work_link_verdi
 dbutils.widgets.text("out_schema", "openalex.clinical_trials")
 # a night that would empty more than this share of the works that had links stops before publishing
 dbutils.widgets.text("max_shrink", "0.2")
+# so does a night where the current question has not read more than this share of the pairs that need it: an unread pair
+# serves no results, so switching the question before its sweep is complete would empty links quietly
+dbutils.widgets.text("max_unread", "0.02")
 I = {k: dbutils.widgets.get(k) for k in ("trial_lookup", "verdicts", "out_schema")}
 MAX_SHRINK = float(dbutils.widgets.get("max_shrink"))
+MAX_UNREAD = float(dbutils.widgets.get("max_unread"))
 O = I["out_schema"] + "."
 # served pathways: 'link_type|held_by|decided_by', each listed only after its held-out bar passed (EXPLORE.md, #3259)
 SERVED = json.load(open(os.path.join(os.getcwd(), "config.json")))["served"]
@@ -31,6 +35,24 @@ assert not bad, f"config.json: malformed pathways {bad}"
 print("served pathways:", SERVED or "none")
 dups = spark.sql(f"SELECT count(*) - count(DISTINCT registry, number) FROM {I['trial_lookup']}").first()[0]
 assert dups == 0, f"trial_lookup has {dups} duplicate (registry, number) rows: a number must resolve to one trial or none"
+
+# COMMAND ----------
+
+# The typed pairs must come from this version's rules: an older table would pass its unchecked pairs off as settled.
+known = {(r, t) for r, t, _ in twl.RULES}
+old = {(r["rule_id"], r["rule_type"]) for r in spark.sql(f"SELECT DISTINCT rule_id, rule_type FROM {O}trial_work_link_typed").collect()} - known
+assert not old, f"trial_work_link_typed holds rules this version doesn't have ({sorted(old)}): run TypeTrialWorkLinks first"
+# Coverage: every pair the model types, by rule, with no verdict for the current question.
+cov = spark.sql(f"""SELECT t.rule_id, count(*) AS pairs, count_if(v.work_id IS NULL) AS unread
+FROM {O}trial_work_link_typed t
+LEFT JOIN (SELECT DISTINCT registry, registration_number, work_id FROM {I['verdicts']} WHERE question_version = '{twl.QUESTION_VERSION}') v
+  ON v.registry = t.registry AND v.registration_number = t.registration_number AND v.work_id = t.work_id
+WHERE t.rule_type = 'model' GROUP BY 1 ORDER BY 1""").collect()
+need, unread = sum(r["pairs"] for r in cov), sum(r["unread"] for r in cov)
+print(f"{twl.QUESTION_VERSION} has read {need - unread:,} of {need:,} pairs; unread by rule:", {r["rule_id"]: r["unread"] for r in cov})
+assert not need or unread / need <= MAX_UNREAD, (
+    f"{unread:,} of {need:,} pairs have no {twl.QUESTION_VERSION} verdict (> {MAX_UNREAD:.0%}): stopping before publishing; "
+    "run TypeTrialWorkLinks until its queue is empty")
 
 # COMMAND ----------
 
@@ -48,6 +70,9 @@ spark.sql(f"""CREATE OR REPLACE TABLE {O}work_clinical_trials_next AS
 {twl.work_field_sql(O + 'trial_work_links_next', I['trial_lookup'], previous=prev if has_prev else None)}""")
 n, n_ids = spark.sql(f"SELECT count(*), count(DISTINCT work_id) FROM {O}work_clinical_trials_next").first()
 assert n == n_ids, f"work_clinical_trials: {n} rows for {n_ids} works"
+bad = spark.sql(f"""SELECT count(*) FROM {O}work_clinical_trials_next WHERE exists(clinical_trials, x -> x.reports_results IS NULL)
+  OR size(filter(clinical_trials, x -> x.id IS NOT NULL)) <> size(array_distinct(filter(clinical_trials, x -> x.id IS NOT NULL).id))""").first()[0]
+assert bad == 0, f"work_clinical_trials: {bad} works list a trial twice, or without saying whether they report its results"
 if has_prev:
     had, lost, changed = spark.sql(f"""SELECT count_if(size(p.clinical_trials) > 0),
       count_if(size(p.clinical_trials) > 0 AND size(n.clinical_trials) = 0),

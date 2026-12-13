@@ -54,8 +54,7 @@ WHERE author_id IN (SELECT id FROM <changed_authors>);
 ```
 
 Under ~5M: ship normally. 5M to 7.5M: ship, expect a pass, check in the morning. Over 7.5M: this
-runbook, or the ramp in section 6. Over ~10M also drops ES replicas for the works sync (3h38m for
-52M docs on 2026-09-22 vs ~20 min normally); say so in #dev.
+runbook, or the ramp in section 6. Over 60M also drops ES replicas for the works sync.
 
 ## 2. Pre-clear the scheduled run (the normal path)
 
@@ -88,7 +87,7 @@ Evening sequence (all times UTC; nightly = 03:00 UTC = 21:00 CST / 22:00 CDT, si
 2. **Verify the upstream build.** Count what changed and spot-check ten rows. For #1297:
    `COUNT(*) ... WHERE updated_date >= '<today>'` on `openalex_authors`.
 3. **Tell Casey in #dev**: what change, how many works, pre-cleared on purpose, replicas dropped
-   if over ~10M, no action needed.
+   if over 60M, no action needed.
 4. **The change's owner pre-clears** (from desk; `databricks` CLI authenticated), capped to the planned size:
    ```
    scripts/preclear_e2e.py --max-changed 12000000 --reason "oxjob #1309 fallback cleanup, 10.9M works" --by jason

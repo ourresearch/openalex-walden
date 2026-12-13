@@ -76,8 +76,9 @@ SEEN = f"{SCHEMA}.{PREFIX}registry_pairs_seen"
 DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
-# Module texts for the workers (they can't see this folder).
-FILES = {**udf_modules.bundle(ISRCTN_DIR, ["parse_isrctn.py"]), **udf_modules.bundle(HERE, ["pair_rule.py"])}
+# Module texts for the workers (they can't see this folder); parse_isrctn's bundle has the contract's renderer and lists.
+FILES = {**silver.parser_bundle(os.path.join(ROOT, "trial_build", "lib"), {"parse_isrctn"}),
+         **udf_modules.bundle(HERE, ["pair_rule.py"])}
 
 # COMMAND ----------
 

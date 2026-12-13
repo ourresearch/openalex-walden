@@ -392,6 +392,20 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkParents
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2198: alternate_titles (#1610, #2590) as its own step, off the critical path: it reads tonight's
+        # openalex_works_base, crossref_deduplicated and pubmed_items (both written by this run's ingest tasks, upstream of
+        # Works_Base) and writes openalex.works.work_alternate_titles, which Works_Enriched joins. ~1.5 min on a 4X-Large.
+        # Revert: move CreateWorkAlternateTitles' code cells back into CreateWorksEnriched before its one MERGE (reading
+        # openalex_works_build there), then delete this task and Works_Enriched's dependency on it.
+        - task_key: Work_Alternate_Titles
+          timeout_seconds: 1200
+          max_retries: 1
+          depends_on:
+            - task_key: Works_Base
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkAlternateTitles
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #2198: the work-type decision (#1976) as its own step, off the critical path: it reads only tonight's
         # openalex_works_base, last night's openalex_works and the classifier's scores, and writes
         # openalex.works.work_type_decisions, which Works_Enriched joins. Any error inside keeps last night's decisions (its
@@ -913,6 +927,12 @@ resources:
             # jobs-4xl-authorships (206883a966070d92) is retired. Revert: 206883a966070d92, while that warehouse still exists.
             warehouse_id: 4d37bf76372a2901  # jobs-4xl: on jobs-3xl its main statement spilled and ran 290 s vs 224 s (oxjob #2833)
         - task_key: Works_Enriched
+          # one automatic retry (oxjob #1642): its MERGEs into openalex_works_build can collide with the warehouse's own
+          # background compaction of that table (DELTA_CONCURRENT_DELETE_DELETE, night 2026-12-13). A rerun is safe: the
+          # notebook starts by cloning the build from openalex_works_base again, and nothing is published before Guardrails
+          max_retries: 1
+          min_retry_interval_millis: 30000
+          retry_on_timeout: false
           timeout_seconds: 5700
           depends_on:
             - task_key: Authorships
@@ -937,6 +957,8 @@ resources:
             - task_key: Work_Date_Precision
             # the work-type join reads work_type_decisions (oxjob #2198)
             - task_key: Decide_Work_Types_Gate
+            # the alternate_titles join reads work_alternate_titles (oxjob #1610, #2590, #2198)
+            - task_key: Work_Alternate_Titles
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksEnriched
             source: GIT

@@ -5,25 +5,6 @@
    "case": 1,
    "move": "citations freshness check: with the citations step (#2314)"
   },
-  "-- oxjob #1610: the rule as a Python SQL UDF (source of trut": {
-   "function_call": 1,
-   "function_definition": 2,
-   "move": "alternate titles: built in a step after Works_Base (#1610)"
-  },
-  "-- oxjob #1610: one row per Crossref record with at least on": {
-   "function_call": 1,
-   "lambda": 3,
-   "move": "alternate titles: built in a step after Works_Base (#1610)"
-  },
-  "-- oxjob #2590: the VernacularTitle of each PubMed record, f": {
-   "lambda": 2,
-   "move": "alternate titles: built in a step after Works_Base (#2590, #1610)"
-  },
-  "-- oxjob #1610: per work, from the Crossref record whose DOI": {
-   "function_call": 1,
-   "lambda": 1,
-   "move": "alternate titles: built in a step after Works_Base (#1610)"
-  },
   "-- oxjob #2198: the ready joins, in one MERGE (Casey, 9 Dec ": {
    "regex": 4,
    "window": 1,

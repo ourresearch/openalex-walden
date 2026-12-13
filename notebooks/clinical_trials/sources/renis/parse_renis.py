@@ -34,12 +34,6 @@ LANDING = "https://datos.salud.gob.ar/dataset/registro-nacional-de-investigacion
 STUDY_TYPE = {"Experimental": "interventional", "Observacional": "observational"}
 PHASE = {"Fase 0": [0], "Fase 1": [1], "Fase 1/2": [1, 2], "Fase 2": [2], "Fase 2/3": [2, 3], "Fase 3": [3],
          "Fase 4": [4], "No corresponde": []}
-STATUS = {"Finalizado": "completed", "Activo no incorporando": "active-not-recruiting",
-          "No iniciado aún": "not-yet-recruiting", "Activo incorporando pacientes": "recruiting", "Suspendido": None}
-INTERVENTION = {"Medicamento": "drug", "Biológico/Vacunas": "biological", "Dispositivo": "device",
-                "Comportamiento": "behavioral", "Procedimiento/Cirugía": "procedure",
-                "Suplemento dietario": "dietary-supplement", "Radiación": "radiation", "Diagnóstico": "diagnostic-test",
-                "Otro": "other", "Terapia génica o celular": None}   # gene or cell therapy: no single type
 STALE = dt.timedelta(days=5 * 365)
 MINISTRY = "Ministerio de Salud de Nacion"
 # Groups whose categories name a field of work, not a condition, and categories that name normal function or no topic.
@@ -196,10 +190,10 @@ def facts(raw):
     regulated = r.get("TIPO_REGISTRO") == "Disposición ANMAT"
     ministry_funded = r.get("TIPO_REGISTRO") == "Resolución MSAL"
     words = r.get("ESTADO_RECLUTAMIENTO")
-    status = STATUS.get(words)
+    status = rt.word_id("trial-statuses", "renis", words)   # then the mapping's two rules
     if status == "recruiting" and (not trial or ministry_funded):
         status = None
-    if status in rt.OPEN_STATUSES and (r.get("FECHA_INCORPORACION") or "9") < (dt.date.today() - STALE).isoformat():
+    if status in rt.rc.OPEN_STATUSES and (r.get("FECHA_INCORPORACION") or "9") < (dt.date.today() - STALE).isoformat():
         status = None
     here, world = count(r.get("PARTICIPANTES_ARGENTINA")), count(r.get("PARTICIPANTES_MUNDO"))
     enrollment = None if not trial or (here and world and world < here) else here   # fewer worldwide than here: a typo
@@ -236,7 +230,7 @@ def facts(raw):
         "funders": [MINISTRY] if ministry_funded and lead == MINISTRY else [],
         "countries": ["AR"] if here else [],
         "conditions": condition(r.get("CONDICION_SALUD"), r.get("CATEGORIA")),
-        "interventions": [{"name": None, "type": INTERVENTION.get(r.get("TIPO_INTERVENCION"))}] if trial else [],
+        "interventions": [{"name": None, "type": rt.word_id("intervention-types", "renis", r.get("TIPO_INTERVENCION"))}] if trial else [],
     }
 
 
