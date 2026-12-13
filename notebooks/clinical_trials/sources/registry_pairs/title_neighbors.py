@@ -51,8 +51,9 @@ def write_english(spark, raw, sides, titles, registries, model):
     print(f"records to write English titles for: {todo}")
     if not todo:
         return
-    # the study itself comes after the long lists of places in a French record
-    (spark.sql(f"""SELECT l.*, substring(coalesce(get_json_object(r.raw, '$.source'), r.raw), 1, 12000) record
+    # The study itself comes after the long lists of places in a French record. Numbers of other registries are masked, so the titles come
+    # from the record's own words and a test on records that print their partner's number is fair.
+    (spark.sql(f"""SELECT l.*, regexp_replace(substring(coalesce(get_json_object(r.raw, '$.source'), r.raw), 1, 12000), 'NCT[0-9]{{8}}|ISRCTN[0-9]{{8}}', '[a number]') record
         FROM english_left l JOIN {raw} r ON r.registry = l.registry AND r.registration_number = l.number""")
      .withColumn("prompt", F.concat(F.lit(PROMPT), "record")).repartition(32).createOrReplaceTempView("english_ask"))
     # an answer without titles is kept too, so the record isn't asked again every night; a call that failed is
