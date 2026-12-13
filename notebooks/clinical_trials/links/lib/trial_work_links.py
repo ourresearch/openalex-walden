@@ -5,14 +5,18 @@ same text. One row per link in `trial_work_links`, keyed (registry, registration
 OpenAlex `R` ids are joined only where a served field needs them (the works field and the trial counts), so a re-mint
 of trial ids rebuilds nothing upstream.
 
-The link types (SCHEMA § 5.1, contract v2; one work can hold several links to one trial):
+The link types (SCHEMA § 5.1, contract v3; one work can hold several links to one trial):
 - `citation` held by the work: the work names the trial's number (#3258's mentions; ClinicalTrials.gov `DERIVED`
   references, which it copies from PubMed's registry field), whatever else the work is; or its reference list cites
   a registry copy of the trial (below).
 - `citation` held by the trial: the registry lists the work as a `BACKGROUND` reference (`referenced_works`).
-  `RESULT` or `DERIVED` references that turn out to be neither results nor protocol give no trial-held link (case 6).
-- `results` and `protocol` (held by the work): typed per pair by the rules below where they decide, else by the
-  model verdicts (Jev, `TypeTrialWorkLinks`), which sit append-only in the verdicts table.
+  `RESULT` or `DERIVED` references that turn out not to be results give no trial-held link (case 6).
+- `results` (held by the work): typed per pair by the rules below where they decide, else by the model verdicts (Jev,
+  `TypeTrialWorkLinks`), which sit append-only in the verdicts table.
+
+A trial's protocol, analysis plan or design paper is a `citation` like any other work that names the trial (contract v3
+has no `protocol` link type). The rules and the model still tell it apart, because it is not results; its pair is kept
+in `trial_work_links` as link_type `protocol`, which is never served.
 
 Registry copies (SCHEMA § 1, contract v2): works whose DOI is a registry record's copy (~65K: ISRCTN's own DOIs and
 Case Medical Research's ClinicalTrials.gov copies) are trials, not works, and leave works (#3317 runs the removal).
@@ -28,7 +32,7 @@ kept for measurement and never served (the 10 Nov ruling).
 
 import datetime as dt
 
-LINK_TYPES = ("results", "protocol", "citation")
+LINK_TYPES = ("results", "citation")  # the served types (contract v3); `protocol` rows are kept, never served
 QUESTION_VERSION = "jev-q1"  # the model question whose verdicts count; a new question re-queues every model pair
 
 # Registry reference types (as ways, 'ref_' + lower(type)) by what they say. `derived`: the registry copied the number
@@ -346,7 +350,7 @@ FROM ids LEFT JOIN w ON w.work_id = ids.work_id LEFT JOIN c ON c.work_id = ids.w
 
 def trial_counts_sql(links, trial_lookup, work_years):
     """The trial side (SCHEMA § 3.6), keyed by trial_id, served links only. Lists are work ids ordered by id.
-    cited_by_count: distinct works linked as citation (work-held), results or protocol;
+    cited_by_count: distinct works linked as citation (work-held) or results;
     counts_by_year (year of the linked work, newest first) sums to it, with results_works_count beside."""
     return f"""
 WITH {_served_resolved(links, trial_lookup)},
@@ -356,23 +360,19 @@ sy AS (
 lists AS (
   SELECT trial_id,
     array_sort(collect_set(CASE WHEN link_type = 'results' THEN work_id END)) AS results_works,
-    array_sort(collect_set(CASE WHEN link_type = 'protocol' THEN work_id END)) AS protocol_works,
     array_sort(collect_set(CASE WHEN link_type = 'citation' AND held_by = 'trial' THEN work_id END)) AS referenced_works,
-    count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type IN ('results', 'protocol')
-      THEN work_id END) AS cited_by_count
+    count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type = 'results' THEN work_id END) AS cited_by_count
   FROM sy GROUP BY trial_id),
 yr AS (
   SELECT trial_id, year,
-    count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type IN ('results', 'protocol')
-      THEN work_id END) AS cited_by_count,
+    count(DISTINCT CASE WHEN (link_type = 'citation' AND held_by = 'work') OR link_type = 'results' THEN work_id END) AS cited_by_count,
     count(DISTINCT CASE WHEN link_type = 'results' THEN work_id END) AS results_works_count
   FROM sy WHERE year IS NOT NULL GROUP BY trial_id, year),
 cby AS (
   SELECT trial_id, transform(array_sort(collect_list(struct(-year AS k, struct(year, cited_by_count, results_works_count) AS v))),
     x -> x.v) AS counts_by_year
   FROM yr WHERE cited_by_count > 0 OR results_works_count > 0 GROUP BY trial_id)
-SELECT lists.*, size(results_works) AS results_works_count, size(protocol_works) AS protocol_works_count,
-  size(referenced_works) AS referenced_works_count,
+SELECT lists.*, size(results_works) AS results_works_count, size(referenced_works) AS referenced_works_count,
   coalesce(cby.counts_by_year, array()) AS counts_by_year
 FROM lists LEFT JOIN cby ON cby.trial_id = lists.trial_id"""
 
