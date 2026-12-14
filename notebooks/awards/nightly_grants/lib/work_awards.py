@@ -197,6 +197,8 @@ def run(c):
     title_lead_twin.link_conservation(c)
     nih_fold.link_conservation(c)
     funder_moved.link_conservation(c)
+    import grant_keys
+    grant_keys.link_conservation(c)
     funded_outputs(c)
 
 

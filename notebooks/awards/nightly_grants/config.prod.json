@@ -88,6 +88,9 @@
     "aliases_on": ["DK"],
     "doi_alternate": true
   },
+  "grant_keys": {
+    "fold": true
+  },
   "alternate_ids": true,
   "award_proposals": true,
   "extra_inputs": {

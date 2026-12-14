@@ -18,6 +18,7 @@ import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefi
 import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes out, FWF's spellings fold (fwf_ids.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
+import grant_keys   # award identity K1: records sharing a grant key (funder family, scope, number) fold by rule (grant_keys.py)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
     return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
@@ -421,11 +422,14 @@ def plan(c):
     twins=registry_twin.doi_twins(c,c.has_extra('migration_manifest'))
     # oxjob #3033: a curator's merge of two of a funder's grants, admitted only when it passes every gate below (else held)
     curated=award_curations.merge_retirements(c,twins)
+    # award identity (#2485): a declared loader's records that share a grant key fold into one survivor, by rule (off unless config grant_keys.fold)
+    folds=grant_keys.fold(c,c.has_extra('migration_manifest'),twins,curated)
     # provenance kept separately; the operational set is deduplicated on (old_id, canonical_id)
     c.artifact('retirement_sources',f"SELECT old_id,canonical_id,'RULE' source FROM {r}retirements_rule"
                +(f" UNION ALL SELECT old_id,canonical_id,'MANIFEST' FROM {r}retirements_manifest" if c.has_extra('migration_manifest') else '')
                +f" UNION ALL SELECT old_id,canonical_id,{literal(registry_twin.DOI_TWIN_SOURCE)} FROM {twins}"
-               +(f" UNION ALL SELECT old_id,canonical_id,'CURATED_MERGE' FROM {curated}" if curated else ''))
+               +(f" UNION ALL SELECT old_id,canonical_id,'CURATED_MERGE' FROM {curated}" if curated else '')
+               +(f" UNION ALL SELECT old_id,canonical_id,{literal(grant_keys.FOLD_SOURCE)} FROM {folds}" if folds else ''))
     c.artifact('retirements',f"SELECT DISTINCT old_id,canonical_id FROM {r}retirement_sources")
     # composition: no retirement may target another retiring entity (bindings_final applies exactly one hop)
     c.zero('RETIREMENT_CHAIN',f'SELECT r.* FROM {r}retirements r JOIN {r}retirements t ON t.old_id=r.canonical_id')
