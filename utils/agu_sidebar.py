@@ -30,7 +30,7 @@ _TERM = re.compile(
     r"|project administration|resources|software|supervision|validation|visuali[sz]ation|writing\b[^:\n]{0,30})\s*:", re.I)
 _WRITING = re.compile(r"original\s+draft|review\s*(?:&|and)\s*editing", re.I)
 _OPEN = re.compile(r"(?:[,:;&‐–-]|\band)$", re.I)
-_DOI = re.compile(r"10\.1029/\d{4}[A-Z]{2}\d{6}", re.I)
+_DOI = re.compile(r"10\.1029/\d{4}[A-Z]{2,4}\d{6}", re.I)
 
 
 def _lines(page):

@@ -9,14 +9,15 @@
 # MAGIC
 # MAGIC Second task of the job "Fulltext Contributor Roles" (01:00 UTC), before the End 2 End reads the roles. Writes ONLY:
 # MAGIC - `openalex.works.agu_sidebar_statements`: one row per PDF read (statement NULL = the PDF prints none, or it is cut
-# MAGIC   short), so a PDF is read once. A PDF that can't be parsed is tried 3 times; one that can't be fetched, every run.
+# MAGIC   short), so a PDF is read once. A PDF that can't be parsed is tried 3 times; one that can't be fetched, 14.
 # MAGIC - `openalex.works.agu_sidebar_contributor_roles`: rebuilt each run (seconds) from the statements of the PDFs the works
 # MAGIC   have today, against today's bylines; same columns as `fulltext_contributor_roles`. A statement counts only when the
 # MAGIC   PDF prints the work's own DOI.
 # MAGIC
 # MAGIC CreateWorksEnriched (work_contributor_roles) uses it after Crossref and PubMed Central and before
 # MAGIC `fulltext_contributor_roles`: the sidebar is the whole list as printed, the GROBID text often holds part of it.
-# MAGIC Revert: take the table out of CreateWorksEnriched's `by_work` CTE (or `TRUNCATE` it), and drop the task.
+# MAGIC Revert: take the table out of CreateWorksEnriched's `by_work` CTE, then drop the task from the job (the next night
+# MAGIC rebuilds the served roles from the GROBID text reads, which this never touches).
 
 # COMMAND ----------
 
@@ -70,7 +71,7 @@ current.createOrReplaceTempView("current_pdfs")
 todo = spark.sql(f"""
 SELECT work_id, pdf_uuid FROM current_pdfs LEFT ANTI JOIN (
   SELECT work_id, pdf_uuid FROM {STATEMENTS} WHERE reader_version = '{agu_sidebar.READER_VERSION}'
-  GROUP BY ALL HAVING count_if(error IS NULL) > 0 OR count_if(error LIKE 'read %') >= 3) USING (work_id, pdf_uuid)
+  GROUP BY ALL HAVING count_if(error IS NULL) > 0 OR count_if(error LIKE 'read %') >= 3 OR count(*) >= 14) USING (work_id, pdf_uuid)
 LIMIT {MAX_PDFS}""").localCheckpoint()
 n_current, n_todo = current.count(), todo.count()
 print(f"{n_current:,} AGU works with a PDF, {n_todo:,} PDFs to read ({time.time() - T0:.0f} s)")
