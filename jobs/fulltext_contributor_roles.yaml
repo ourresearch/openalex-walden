@@ -24,6 +24,19 @@ resources:
           max_retries: 1
           min_retry_interval_millis: 600000
           timeout_seconds: 7200
+        # oxjob #2075: AGU prints the list in a first-page sidebar that GROBID drops; read it from the PDF, then merge
+        # over the text reads. Runs even if the task above fails: the two share only the target table.
+        - task_key: Read_Agu_Sidebar_Contributor_Roles
+          depends_on:
+            - task_key: Read_Fulltext_Contributor_Roles
+          run_if: ALL_DONE
+          job_cluster_key: roles_cluster
+          notebook_task:
+            notebook_path: notebooks/ingest/AguSidebarContributorRoles
+            source: GIT
+          max_retries: 1
+          min_retry_interval_millis: 600000
+          timeout_seconds: 5400
       job_clusters:
         - job_cluster_key: roles_cluster
           new_cluster:
