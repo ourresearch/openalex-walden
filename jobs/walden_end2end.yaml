@@ -1010,6 +1010,20 @@ resources:
             notebook_path: notebooks/end2end/StageWorksForSync
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2871: the Authors job (jobs/authors.yaml, no schedule of its own) starts here, on a published night only.
+        # This starts the run and doesn't wait for it: one run per Publish_Works run, however often this task is retried.
+        - task_key: Start_Authors
+          timeout_seconds: 900
+          depends_on:
+            - task_key: Optimize_Works_Enriched  # after Guardrails -> Publish_Works (oxjob #2052)
+          notebook_task:
+            notebook_path: notebooks/end2end/StartAuthors
+            base_parameters:
+              job_id: ${resources.jobs.Authors.id}
+              token: "authors-{{tasks.Publish_Works.run_id}}"
+            source: GIT
+          max_retries: 2
+          min_retry_interval_millis: 60000
         # oxjob #784: ledger works that vanished from openalex_works. Runs after
         # Guardrails so a pathological run is stopped before it can ledger the loss.
         # Feeds Delete_Works_from_Elasticsearch and the snapshot's deleted_ids.csv.
