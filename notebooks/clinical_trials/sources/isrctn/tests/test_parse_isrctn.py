@@ -12,6 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "registry_pairs"))
 sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "ingest", "lib"))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "trial_build", "lib"))
 import contact_emails as ce  # noqa: E402
 import isrctn_harvest as h  # noqa: E402
 import parse_isrctn as p  # noqa: E402
@@ -89,9 +90,59 @@ def test_status_by_day_and_override():
     assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2027, 6, 1))[0] == "active-not-recruiting"
     assert p.status(None, "2020-03-19", "2027-03-31", "2028-09-30", None, dt.date(2029, 1, 1)) == ("completed", "Completed")
     assert p.status("Stopped", "2020-03-19", None, None, 12, TODAY) == ("terminated", "Stopped")
+    assert p.status("Stopped ", "2020-03-19", None, None, 12, TODAY)[0] == "terminated"
     assert p.status("Stopped", "2020-03-19", None, None, None, TODAY) == (None, "Stopped")
     assert p.status("Enrolling by Invitation", "2020-03-19", None, "2028-09-30", None, TODAY)[0] == "enrolling-by-invitation"
     assert p.status("Enrolling by Invitation", "2020-03-19", None, "2022-09-30", None, TODAY)[0] == "completed"
+
+
+def test_completed_that_nobody_confirmed_is_null():
+    """Contract v3: "Completed" is worked out from the planned end date. Last edited before it, and it over two calendar
+    years past: no status at all. Every edge of the rule, and only for that word."""
+    def served(end, updated, today=dt.date(2026, 12, 12), raw=RAW):
+        raw = raw.replace("2028-09-30T00", end + "T00").replace('lastUpdated="2026-06-29', f'lastUpdated="{updated}')
+        r = p.render(raw, today=today)
+        slug = lambda x: x and x["id"].rsplit("/", 1)[1]  # noqa: E731
+        assert slug(r["primary_registration"]["status"]) == slug(r["status"])
+        return slug(r["status"]), slug(r["last_known_status"]), r["primary_registration"]["raw_status"]
+    assert served("2024-12-11", "2024-12-10") == (None, None, "Completed")
+    assert served("2024-12-12", "2024-12-10") == ("completed", "completed", "Completed")   # two years to the day: not yet
+    assert served("2024-12-11", "2024-12-11") == ("completed", "completed", "Completed")   # edited on the day: confirmed
+    assert served("2024-12-11", "2024-12-10", dt.date(2026, 12, 11))[0] == "completed"
+    stopped = RAW.replace("<recruitmentStatusOverride/>", "<recruitmentStatusOverride>Suspended</recruitmentStatusOverride>")
+    assert served("2020-12-11", "2020-12-10", raw=stopped) == (None, "suspended", "Suspended")   # the general rule
+
+
+def test_one_person_entered_twice_is_one_investigator():
+    """One entry per person (contract v2.5): the same letters or the same ORCID; two different ORCIDs are two people."""
+    def people(second, orcid_, m=None):
+        raw = RAW.replace("<forename>Hidden</forename><surname>Person</surname><orcid>0000-0001-0000-0000</orcid>",
+                          f"{second}<orcid>{orcid_}</orcid>").replace("<privacy>Protected</privacy>", "<privacy>Public</privacy>")
+        assert raw.count("Lovelace") >= 1
+        return p.render(raw, m, today=TODAY)["investigators"]
+    ada = "<forename>Ada</forename><surname>Lovelace</surname>"
+    (one,) = people(ada, "")
+    assert one["raw_orcid"] == "https://orcid.org/0000-0002-9822-1586" and one["raw_affiliation_strings"] == []
+    assert [r["id"].rsplit("/", 1)[1] for r in one["contributor_roles"]] == ["principal-investigator", "scientific-contact"]
+    assert len(people("<forename>A. K.</forename><surname>Lovelace</surname>", "0000-0002-9822-1586")) == 1
+    assert len(people(ada, "0000-0001-0000-0000")) == 2
+    assert len(people("<forename>Alan</forename><surname>Lovelace</surname>", "")) == 2   # a surname is not enough
+    who = {"author": {"id": "https://openalex.org/A1", "display_name": "Ada Lovelace"}}
+    assert len(people("<forename>Augusta</forename><surname>King</surname>", "", {"investigators": {"Ada Lovelace": who, "Augusta King": who}})) == 1
+
+
+def test_a_status_word_isrctn_adds_is_reported_not_hidden():
+    p.rc.take_new_words()
+    r = p.render(RAW.replace("<recruitmentStatusOverride/>", "<recruitmentStatusOverride>Cancelled</recruitmentStatusOverride>"), today=TODAY)
+    assert r["status"] is None and r["primary_registration"]["raw_status"] == "Cancelled"
+    assert p.rc.take_new_words() == [("trial-statuses", "isrctn", "Cancelled")]
+
+
+def test_drug_or_device_says_no_type():
+    r = p.render(RAW.replace("<interventionType>Drug<", "<interventionType>Drug/Device<"), today=TODAY)
+    assert [(i["display_name"], i["type"]) for i in r["interventions"]] == [("Dexamethasone", None)]
+    assert p.extras(RAW.replace("<interventionType>Drug<", "<interventionType>Drug/Device<"))["interventions_as_printed"] == [
+        ("combination-product", "Dexamethasone")]   # the pair cards stay as they were, with their cached verdicts
 
 
 def test_links_and_ages():

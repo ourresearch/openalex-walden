@@ -43,9 +43,14 @@ resources:
         # institution (name_institution), then the works author matcher run on the trial (works_cascade.sql) by the ORCID the
         # registry prints (works_orcid, 97.0%), or where its pick shares an institution with the official
         # (works_name_institution, 96.8-99.5% on four draws) or, when no affiliation is printed, with the trial's sponsor or
-        # sites (works_name_trial_institution, 99.0%); a pick that shares none failed its bar and stays off
+        # sites (works_name_trial_institution, 99.0%); a pick that shares none failed its bar and stays off. Where the
+        # matcher binds nobody: the only profile that fits at the institution, or one with 5 times the works of the next
+        # (works_name_main_profile, 96.4-98.0%)
+        # A type or its methods may name registries: "@a+b" only those, "!a" all but that one. DRKS, ECLAIRE, Health Canada,
+        # HumRes: every route with links passed its bar (95.5-100%), the trial matcher on sponsor names included (96.8-98.5%); RENIS's
+        # sponsors failed (6.2% and 79.7%) and stay off (PREREG_bars.md, six more registries)
         - name: types_on
-          default: "sponsors,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution,awards,funders,trial_matcher:facility_city_country+affiliation"
+          default: "sponsors!renis,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution+works_name_main_profile,awards,funders,trial_matcher:facility_city_country+affiliation,trial_matcher:name@drks+eclaire+healthcanada+humres"
         # empty: a full run; auto: see above; a date: registrations whose inputs changed, or updated on or after it
         - name: since_date
           default: ""

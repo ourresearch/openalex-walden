@@ -136,6 +136,16 @@ SELECT s.doi, s.pmid, s.arxiv, s.title_author,
 FROM __VERDICTS__ s
 WHERE s.work_id IS NULL AND s.mintable AND NOT s.is_retry
   AND s.doi IS NULL AND s.pmid IS NULL AND s.arxiv IS NULL AND s.title_author IS NOT NULL
+  -- oxjob #3127 (2026-12-14): a Project MUSE record seen for the first time never starts a work on its title alone. MUSE's feed
+  -- prints no DOI, and where the location matcher found no copy, 16 of 100 articles and 19 of 50 books read on night 2026-12-14
+  -- had one in OpenAlex (about three in four were new to us: the price of this line). The record still binds by the DOI registered
+  -- to its page (match_locations_by_identifier), by the matcher (150 of 150 read right), or to a work another record starts
+  -- tonight; with none of them it registers NULL, and the nightly retry binds it once Crossref has a DOI for its page. A retry
+  -- never goes back to the matcher: to give parked MUSE records a second look (a better matcher), delete their NULL rows from
+  -- location_work_ids and they come back as first sights. `mintable` is left alone, so the matcher's inputs do not change.
+  -- Revert: delete this condition.
+  AND NOT COALESCE(s.first_sight AND s.provenance IN ('repo', 'repo_backfill')
+                   AND lower(s.native_id) LIKE 'oai:muse.jhu.edu:/%', FALSE)
   AND NOT EXISTS (
     SELECT 1 FROM __VERDICTS__ x
     WHERE x.title_author = s.title_author

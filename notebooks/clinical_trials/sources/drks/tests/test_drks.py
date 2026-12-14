@@ -360,10 +360,13 @@ def test_numbers(value, issuer, want):
     assert p.numbers(value, issuer) == want
 
 
-@pytest.mark.parametrize("code,slug,label", [(k, *v) for k, v in p.STATUS.items()])
-def test_each_status(code, slug, label):
+@pytest.mark.parametrize("code,slug", [
+    ("PENDING", "not-yet-recruiting"), ("RECRUITING", "recruiting"), ("INVITE_ONLY", "enrolling-by-invitation"),
+    ("SUSPENDED", "suspended"), ("COMPLETE_FOLLOW_UP_CONTINUING", "active-not-recruiting"),
+    ("COMPLETE_FOLLOW_UP_COMPLETE", "completed"), ("DISCONTINUED", "terminated"), ("WITHDRAWN", "withdrawn")])
+def test_each_status(code, slug):
     f = facts(rec(recruitment__status=code))
-    assert (f["status"], f["raw_status"]) == (slug, label)
+    assert (f["status"], f["raw_status"]) == (slug, p.STATUS[code])
 
 
 def test_unknown_words_are_null_and_reported():
