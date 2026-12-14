@@ -100,9 +100,11 @@ def test_main_statement_fills_only():
     main = next(c for c in cells() if 'CREATE OR REPLACE TABLE openalex.works.openalex_works_base' in c
                 or 'LEFT JOIN openalex.works.crossref_article_numbers crn' in c)
     assert 'LEFT JOIN ' + TABLE + ' rpv ON rpv.work_id = s.id' in main
-    assert ('COALESCE(s.volume, IF(s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue, rpv.volume, NULL)) AS volume'
-            in main)
-    assert 'COALESCE(s.issue, IF(s.volume IS NULL, rpv.issue, NULL)) AS issue' in main
+    # oxjob #3428: the DOI page's fill for a zero volume or issue (dzb) comes after these, so the repository page still fills first
+    assert 'COALESCE(s.volume, IF(s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue, rpv.volume, NULL),' in main
+    assert 'COALESCE(s.issue, IF(s.volume IS NULL, rpv.issue, NULL),' in main
+    assert main.index('rpv.volume, NULL),') < main.index('dzb.volume, NULL)) AS volume')
+    assert main.index('rpv.issue, NULL),') < main.index('dzb.issue, NULL)) AS issue')
     # the table is built before the statement that reads it
     order = cells()
     assert order.index(CELL) < order.index(main)
