@@ -469,6 +469,14 @@ def held_out(rows, settled=(), known=frozenset(), no_study=frozenset()):
     return out
 
 
+def starting(rows, sides, settled=(), waiting=()):
+    """The national records that would start a trial of their own, or be in one without a record of the anchor registers."""
+    g = _groups(rows, settled)
+    new = _unanchored(g)
+    ids = {rid(s) for s in sides if s["registry"] not in ANCHORS}
+    return {x for x in ids if x not in waiting and (x not in g.group or new(x))}
+
+
 def towards(row):
     """Which registers a near title is looked for in first: 0 ClinicalTrials.gov, 1 ISRCTN, 2 another national register."""
     regs = {tg.registry(row["a"]), tg.registry(row["b"])}

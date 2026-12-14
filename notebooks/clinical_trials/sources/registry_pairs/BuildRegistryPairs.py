@@ -20,6 +20,7 @@
 
 # COMMAND ----------
 
+import collections
 import datetime as dt
 import json
 import os
@@ -33,6 +34,7 @@ ISRCTN_DIR = os.path.join(HERE, "..", "isrctn")
 ROOT = os.path.join(HERE, "..", "..")
 sys.path[:0] = [HERE, ISRCTN_DIR, os.path.join(ROOT, "sources", "common"), os.path.join(ROOT, "trial_build", "lib"),
                 os.path.join(ROOT, "ingest", "lib")]
+import last_look  # noqa: E402
 import load_rules  # noqa: E402
 import pair_any  # noqa: E402
 import pair_judge  # noqa: E402
@@ -73,6 +75,7 @@ VECTORS = f"{SCHEMA}.{PREFIX}registry_title_vectors"
 TITLES_EN = f"{SCHEMA}.{PREFIX}registry_titles_en"
 CARDS = f"{SCHEMA}.{PREFIX}registry_pair_cards"
 SEEN = f"{SCHEMA}.{PREFIX}registry_pairs_seen"
+LOOKS = f"{SCHEMA}.{PREFIX}registry_last_looks"
 DROP_FUSE = 0.95
 NOW = dt.datetime.now(dt.timezone.utc).replace(microsecond=0)
 
@@ -310,11 +313,12 @@ if MORE:
             passed.add(k)
         elif k in asked_about:
             stood[k] = {"signature": v.signature, **v.v.asDict()}
+    for k in [k for k in passed if " screen-" in stood.get(k, {"judge": ""})["judge"]]:
+        del stood[k]   # turned down as a pair, then named from the longer list (last_look.py): still to review
     carded = set()   # the records whose card this run has written
 
-    def model_answers(rows, model, rubric):
-        """{index in rows: the model's text} for the pairs it answered, each asked with both records' cards."""
-        want = sorted({x for r in rows for x in (r["a"], r["b"])} - carded)
+    def write_cards(ids):
+        want = sorted(set(ids) - carded)
         if want:   # joined on the table's own key, so only these records' raw text is read
             spark.createDataFrame([x.split(":", 1) for x in want], "registry string, number string").createOrReplaceTempView("pairs_any_want")
             (spark.sql(f"""SELECT r.registry, r.registration_number, r.raw, s.side FROM {RAW} r
@@ -324,6 +328,10 @@ if MORE:
              .where("card IS NOT NULL").selectExpr("concat(registry, ':', number) id", "card")
              .write.mode("append" if carded else "overwrite").option("overwriteSchema", "false" if carded else "true").saveAsTable(CARDS))
             carded.update(want)
+
+    def model_answers(rows, model, rubric):
+        """{index in rows: the model's text} for the pairs it answered, each asked with both records' cards."""
+        write_cards(x for r in rows for x in (r["a"], r["b"]))
         spark.createDataFrame([(i, r["a"], r["b"]) for i, r in enumerate(rows)], "i int, a string, b string").createOrReplaceTempView("pairs_any_ask")
         one, two = pair_judge_any.BETWEEN
         (spark.sql(f"SELECT p.i, a.card card_a, b.card card_b FROM pairs_any_ask p JOIN {CARDS} a ON a.id = p.a JOIN {CARDS} b ON b.id = p.b")
@@ -402,6 +410,64 @@ if MORE:
             judged_any += asked
             if not fresh and not asked:
                 break
+
+    def look_again():
+        """Every record that would start a trial gets one longer list of titles and shared numbers first (last_look.py)."""
+        global candidates, judged_any, screened
+        rows = standing()
+        to_look = sorted(pair_any.starting(rows, sides, settled, pair_any.held_out(rows, settled, known, no_study)) - looked)[:max(0, MAX_SCREEN - screened)]
+        if not to_look:
+            return
+        last_look.lists(spark, to_look, RAW, ANY_SIDES, VERDICTS_ANY, title_neighbors.DIMS, title_neighbors.BLOCKS)
+        LISTS = f"{SCHEMA}.{PREFIX}registry_look_lists"
+        spark.table("look_lists").write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(LISTS)
+        write_cards(to_look)
+        (spark.sql(f"""SELECT c.id, concat(c.card, coalesce(concat('\nTitles in English: ', e.t), ''), '\n\nThe list\n', l.lines) text FROM {CARDS} c
+              JOIN (SELECT id, array_join(transform(array_sort(collect_list(struct(n, line))), x -> concat(x.n, '. ', x.line)), '\n') lines FROM {LISTS} GROUP BY 1) l USING (id)
+              LEFT JOIN (SELECT concat(registry, ':', number) id, max_by(concat_ws(' / ', brief, official), written_at) t FROM {TITLES_EN} GROUP BY 1) e USING (id)""")
+         .select("id", F.concat(F.lit(last_look.PROMPT), "text").alias("prompt")).repartition(32).createOrReplaceTempView("look_prompts"))
+        got = {r.id: r.r.result for r in spark.sql(f"SELECT id, ai_query('{SCREEN_MODEL}', prompt, failOnError => false) r FROM look_prompts").collect() if r.r is not None}
+        listed = collections.defaultdict(dict)
+        for r in spark.sql(f"SELECT id, n, o, score, extra FROM {LISTS}").collect():
+            listed[r.id][r.n] = r
+        answers = {x: last_look.picks(t, len(listed[x])) for x, t in got.items()}
+        named = [listed[x][n] for x, ns in answers.items() for n in ns or [] if n in listed[x]]
+        screened += len(to_look)
+        # the pairs it names join the near titles, then the judge's queue: a shared number first, then the nearest
+        add = sorted({r.o for r in named} - set(rights_any))
+        if add:
+            spark.createDataFrame([x.split(":", 1) for x in add], "registry string, number string").createOrReplaceTempView("look_add")
+            for r in spark.sql(f"SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s JOIN look_add USING (registry, number) WHERE s.side IS NOT NULL").collect():
+                sides.append(json.loads(r.side))
+                rights_any[f"{r.registry}:{r.number}"] = r.rights
+        pairs = {tuple(sorted((r.id, r.o))): (not r.extra, -(r.score or 0)) for r in named}
+        listed_already = {(a, b) for a, b, _ in near}
+        near.extend((*p, -s) for p, (_, s) in pairs.items() if p not in listed_already)
+        if pairs:
+            candidates = pair_any.candidates(sides, near=near)
+        queue = sorted((r for r in candidates if (r["a"], r["b"]) in pairs), key=lambda r: pairs[(r["a"], r["b"])])
+        for r in queue:   # its word stands over the pair screen's
+            if " screen-" in stood.get(key(r), {"judge": ""})["judge"]:
+                del stood[key(r)]
+        keep(queue, {i: {"verdict": "maybe", "confidence": "low", "reason": "named from the longer list"} for i in range(len(queue))}, f"{SCREEN_MODEL} {last_look.VERSION}")
+        passed.update(map(key, queue))
+        answered = [x for x, ns in answers.items() if ns is not None] + [x for x in to_look if x not in listed and x in carded]
+        if answered:
+            spark.createDataFrame([x.split(":", 1) for x in answered], "registry string, number string").createOrReplaceTempView("look_done")
+            spark.sql(f"INSERT INTO {LOOKS} SELECT registry, number, {title_neighbors.TITLE_HASH}, current_timestamp() FROM {ANY_SIDES} JOIN look_done USING (registry, number)")
+            looked.update(answered)
+        print(f"{dt.datetime.now():%H:%M} last look: {len(to_look)} records, {len(answered)} answered, {sum(bool(v) for v in answers.values())} with a name, {len(queue)} pairs")
+        left = {key(r) for r in pair_any.to_review(standing(), settled)}
+        judged_any += ask([r for r in queue if key(r) in left], "pairs from the longer list")
+        rivals()
+
+    spark.sql(f"""CREATE TABLE IF NOT EXISTS {LOOKS} (registry STRING, number STRING, title_hash STRING, looked_at TIMESTAMP)
+        COMMENT 'National trial registrations that had their last look before starting a trial (oxjob #3265, last_look.py)'""")
+    looked = {f"{r.registry}:{r.number}" for r in spark.sql(f"""SELECT DISTINCT l.registry, l.number FROM {LOOKS} l
+        JOIN (SELECT registry, number, {title_neighbors.TITLE_HASH} title_hash FROM {ANY_SIDES} WHERE side IS NOT NULL) s USING (registry, number, title_hash)""").collect()}
+    # ClinicalTrials.gov's expanded-access records get no trial (render_ctgov.render)
+    no_study = {f"nct:{r.n}" for r in spark.sql(f"""SELECT registration_number n FROM {RAW} WHERE registry = 'nct'
+        AND get_json_object(raw, '$.protocolSection.designModule.studyType') = 'EXPANDED_ACCESS'""").collect()}
     judged_any = screened = 0
     second(candidates)   # medium verdicts of earlier runs that no second model has read
     rivals()
@@ -409,6 +475,7 @@ if MORE:
     # nearest first, for the screen and the review alike, because most records need no second question.
     judged_any += ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
     rivals()
+    look_again()
     for register in range(len(pair_any.ANCHORS) + 1):
         for turn in range(3):
             open_rows = [r for r in pair_any.to_review(standing(), settled)
@@ -423,12 +490,12 @@ if MORE:
             print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
             judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
             rivals()
+    look_again()   # the records those reviews have cleared
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
-    # ClinicalTrials.gov's expanded-access records get no trial (render_ctgov.render)
-    no_study = {f"nct:{r.n}" for r in spark.sql(f"""SELECT registration_number n FROM {RAW} WHERE registry = 'nct'
-        AND get_json_object(raw, '$.protocolSection.designModule.studyType') = 'EXPANDED_ACCESS'""").collect()}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
+    look_left = sorted(pair_any.starting(final_any, sides, settled, held_out) - looked - known)
+    print(f"records that still wait for a last look: {len(look_left)}")
     # A near title isn't evidence enough to write down before a review has looked at it, unless a record waits for it.
     any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
                 or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
@@ -455,11 +522,14 @@ spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different reg
           f"registration gets no trial of its own yet (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
 if MORE:
     # Written last: the records these pairs cover. The ids stage gives a new record of a third registry no trial until it
-    # is in here, so a night whose pairs fail, or a title that got no vector, can't mint a second trial for one we hold.
+    # is in here, so a night whose pairs fail, a title that got no vector or a record that had no last look can't mint a
+    # second trial for one we hold.
+    spark.createDataFrame([(x,) for x in look_left], "id string").createOrReplaceTempView("look_left")
     spark.sql(f"""CREATE OR REPLACE TABLE {SEEN}
       COMMENT 'The registrations registry_pairs covers; one that is missing gets no trial of its own (oxjob #3265, trial_ids.py)' AS
       SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s
-      LEFT ANTI JOIN titles_left t ON t.registry = s.registry AND t.number = s.number WHERE s.side IS NOT NULL""")
+      LEFT ANTI JOIN titles_left t ON t.registry = s.registry AND t.number = s.number
+      LEFT ANTI JOIN look_left l ON l.id = concat(s.registry, ':', s.number) WHERE s.side IS NOT NULL""")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
