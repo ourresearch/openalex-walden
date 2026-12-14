@@ -575,14 +575,13 @@ def ojs_citation(sources):
 
 # oxjob #2965: Higher Education Press's platform (journal.hep.com.cn/oai, 666 journals) writes most bylines as one
 # dc:creator, '蒋荣, 马金明', which made two people one author on 41,537 of its first 57,377 records. Its commas separate
-# people: no record writes 'LI, Xiang'. The exceptions are organisations in English ('National Health Commission of ...',
-# 'Landhoo ... Co., Ltd.'), kept whole. Only this host: Japanese feeds write one person as '山田, 太郎'.
-# '等' is 'et al.'
+# people. Kept whole: organisations in English ('National Health Commission of ...', 'Landhoo ... Co., Ltd.') and a lone
+# 'LI, Xiang' (none seen yet). Only this host: Japanese feeds write one person as '山田, 太郎'. '等' is 'et al.'
 HEP_CREATORS_EXPR = r"""
 CASE WHEN oai_identifier LIKE 'oai:1045748351789510663.%'
       AND size(`ns0:metadata`.`ns1:dc`.`dc:creator`) = 1
       AND `ns0:metadata`.`ns1:dc`.`dc:creator`[0] LIKE '%,%'
-      AND NOT `ns0:metadata`.`ns1:dc`.`dc:creator`[0] RLIKE '(?i)\\bof\\b|, *(ltd|inc|llc)\\b'
+      AND NOT `ns0:metadata`.`ns1:dc`.`dc:creator`[0] RLIKE '(?i)\\bof\\b|, *(ltd|inc|llc)\\b|^[a-z\\u00C0-\\u024F.-]+,[^,]*$'
      THEN filter(transform(split(`ns0:metadata`.`ns1:dc`.`dc:creator`[0], ','), n -> trim(n)), n -> n NOT IN ('', '等'))
      ELSE `ns0:metadata`.`ns1:dc`.`dc:creator` END
 """
