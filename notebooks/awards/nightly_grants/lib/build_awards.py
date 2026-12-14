@@ -18,6 +18,7 @@ import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefi
 import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes out, FWF's spellings fold (fwf_ids.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
+import grant_keys   # award identity K1: records sharing a grant key (funder family, scope, number) fold by rule (grant_keys.py)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
     return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
@@ -127,12 +128,13 @@ def prepare(c):
         c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
+    grant_doi.prepare_fragments(c)   # wider rule 2 (#3124): grant DOIs cut short, read by keep_number here and in work_awards
     kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x'))+fwf_ids.keep_number(c,'x.funder_award_id','x.funder_id')   # grant_doi rule 2, fwf_ids rule 1
     bare_raw=(' WHERE TRUE'+kn) if kn else ''
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
-        struct(x.*) payload FROM raw_v x{owner_joins}{bare_raw})
+        struct(x.*) payload FROM raw_v x{owner_joins}{grant_doi.fragment_join(c,'x.funder_award_id')}{bare_raw})
       SELECT to_json(named_struct('adapter','raw','staging_id',id,'funder_id',funder_id,
         'award_key',lower(funder_award_id),'namespace',namespace,'native_id',source_record_id),map('ignoreNullFields','false')) observation_key,
         id staging_id,funder_id source_funder_id,lower(funder_award_id) award_key,namespace,source_record_id,
@@ -334,7 +336,8 @@ def plan(c):
       CASE WHEN n.sharp_eligible AND (b.is_direct OR NOT n.is_weak) THEN n.sharp_key END sk
       FROM {r}bound_observations b
       JOIN {r}normalization_lookup n ON n.funder_id <=> b.lookup_funder_id AND n.award_key <=> b.award_key AND n.is_direct=b.is_direct""")
-    route=grant_doi.doi_route(c,'shells')   # rule 1: a shell whose number holds a grant DOI the funder's own record carries
+    route=grant_doi.doi_route(c,'shells',nih_fold.unpinned(c,'resolved_observations'))   # rule 1: a shell whose number holds a grant DOI the funder's own record carries
+    # (wider, #3124: the one grant carrying it in its own record or registration, any funder, guarded)
     doi_cte=f",\n      doi AS ({route})" if route else ''
     doi_case=" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND coalesce(dr.n,0)=1 THEN dr.target_id" if route else ''
     doi_col=",coalesce(dr.n,0) doi_targets" if route else ''
@@ -359,6 +362,7 @@ def plan(c):
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
       WHERE e.entity_kind='SHELL' AND e.status<>'REDIRECTED'
       GROUP BY s.shell_id HAVING count(*)=count(s.proposed_target) AND count(DISTINCT s.proposed_target)=1 AND min(s.proposed_target)<>s.shell_id""")
+    grant_doi.route_pairs(c)   # #3124: the DOI route's folds among them (RETIREMENT_SAME_FUNDER exempts them; GD_ROUTE_FUSE)
     date_guard(c,r+'retirements_rule_proposed')   # a shell whose papers mostly predate the record's start is held, not retired
     # op14: manifest-driven retirements (migration release). A frozen, pinned manifest of proven-duplicate pairs is applied through
     # the SAME retirement path (journaled REDIRECTED transitions; keys never rebound; losers must be ACTIVE entities that were never
@@ -421,11 +425,14 @@ def plan(c):
     twins=registry_twin.doi_twins(c,c.has_extra('migration_manifest'))
     # oxjob #3033: a curator's merge of two of a funder's grants, admitted only when it passes every gate below (else held)
     curated=award_curations.merge_retirements(c,twins)
+    # award identity (#2485): a declared loader's records that share a grant key fold into one survivor, by rule (off unless config grant_keys.fold)
+    folds=grant_keys.fold(c,c.has_extra('migration_manifest'),twins,curated)
     # provenance kept separately; the operational set is deduplicated on (old_id, canonical_id)
     c.artifact('retirement_sources',f"SELECT old_id,canonical_id,'RULE' source FROM {r}retirements_rule"
                +(f" UNION ALL SELECT old_id,canonical_id,'MANIFEST' FROM {r}retirements_manifest" if c.has_extra('migration_manifest') else '')
                +f" UNION ALL SELECT old_id,canonical_id,{literal(registry_twin.DOI_TWIN_SOURCE)} FROM {twins}"
-               +(f" UNION ALL SELECT old_id,canonical_id,'CURATED_MERGE' FROM {curated}" if curated else ''))
+               +(f" UNION ALL SELECT old_id,canonical_id,'CURATED_MERGE' FROM {curated}" if curated else '')
+               +(f" UNION ALL SELECT old_id,canonical_id,{literal(grant_keys.FOLD_SOURCE)} FROM {folds}" if folds else ''))
     c.artifact('retirements',f"SELECT DISTINCT old_id,canonical_id FROM {r}retirement_sources")
     # composition: no retirement may target another retiring entity (bindings_final applies exactly one hop)
     c.zero('RETIREMENT_CHAIN',f'SELECT r.* FROM {r}retirements r JOIN {r}retirements t ON t.old_id=r.canonical_id')
@@ -435,6 +442,8 @@ def plan(c):
         same_funder=f"({same_funder}){funder_moved.retirement_exempt(c,'t')}"
     if registry_twin.number_twin_exempt(c,"t"):   # shape 1b: a funderless grant DOI into its prefix owner's grant (registry_twin.py)
         same_funder=f"({same_funder}){registry_twin.number_twin_exempt(c,'t')}"
+    if grant_doi.cross_funder_exempt(c,'t'):   # #3124: a DOI-route fold into the grant the DOI's registrant names (grant_doi.py)
+        same_funder=f"({same_funder}){grant_doi.cross_funder_exempt(c,'t')}"
     c.zero('RETIREMENT_SAME_FUNDER',f'SELECT t.* FROM {r}retirements t JOIN {r}ownership_plan a ON a.stable_id=t.old_id JOIN {r}ownership_plan b ON b.stable_id=t.canonical_id WHERE {same_funder}')
     # op24: a manifest pair of the shell class is the one sanctioned retirement into a non-direct (served) target.
     shell_exempt=(f" LEFT ANTI JOIN {r}retirements_manifest s ON s.old_id=t.old_id AND s.canonical_id=t.canonical_id AND s.evidence_class IN {tuple_sql(nih_fold.with_class(c,('SHELL_TO_SERVED_SHELL_SAME_NUMBER',PUBLIC_SHELL_CLASS),shell_target=True)+funder_moved.classes(c))}"

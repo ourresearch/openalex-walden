@@ -12,6 +12,7 @@
 --   platforms 'gallica', 'hispana' (oxjob #2611): digitized old print the holder itself calls a book (Gallica's own type set
 --   gallica:typedoc:monographies; Hispana records whose raw type is 'Impresos')
 --   platform 'uatezy' (oxjob #2824): Ukrainian and Belarusian repository records typed "Thesis" that are conference items
+--   platform 'duquesne-etd' (oxjob #3448): the Duquesne Scholarship Collection's set publication:etd, theses and dissertations
 -- Revert one platform: DELETE FROM openalex.works.record_declared_types WHERE platform = '<platform>' (the next night types
 -- its works back). Revert the mechanism: drop the rdt join and its WHEN in CreateWorksBase first (its LEFT JOIN fails on a
 -- missing table), then this table.
@@ -391,6 +392,52 @@ SELECT k.provenance, k.native_id, 'book' AS type, k.platform, k.native_id AS rec
 FROM keyed k
 -- one row per record across every platform: the End 2 End's LEFT JOIN would otherwise repeat the work
 LEFT ANTI JOIN openalex.works.record_declared_types t ON t.provenance = k.provenance AND t.native_id = k.native_id
+
+-- COMMAND ----------
+
+-- platform 'duquesne-etd' (oxjob #3448, ZD 29576). The Duquesne Scholarship Collection (source S7407161097, bepress Digital
+-- Commons, endpoint br61ggwmw4netdhyyxsi) files its theses and dissertations in the OAI-PMH set publication:etd (2,466
+-- records on 14 Dec 2026, identifiers oai:dsc.duq.edu:etd-<n>). Their oai_dc gives dc:type 'text' only and dc:source
+-- 'Electronic Theses and Dissertations', so the type map leaves them article. The repository's own page for each names the
+-- degree ('Submission Type' dissertation, thesis, capstone, recital; 'Degree Name' PhD, EdD, MA, MS, MM, OTD ...) and its
+-- citation tags fill citation_dissertation_institution 'Duquesne University'; the repository manager asked that every
+-- record of the set be typed dissertation (ZD 29576, 14 Dec 2026). Every record of the set gets a row; a record that
+-- already holds another platform's row (oxjob #3425's thesis-page-tag: 1,302 of them) keeps it. Bar 14 Dec: a seeded 45 of
+-- the works the rows re-type, each against its live page: 42 dissertation or thesis, 3 an MM 'Graduate Recital' (41 such
+-- in the set, kept in at the repository's request). The generic rdt line of CreateWorksBase re-types only base type article
+-- (~1,051 works on night 2026-12-14's openalex_works). Re-run this cell to give records harvested later a row.
+-- Revert: DELETE FROM openalex.works.record_declared_types WHERE platform = 'duquesne-etd' (the next night types them back).
+DELETE FROM openalex.works.record_declared_types WHERE platform = 'duquesne-etd';
+
+-- COMMAND ----------
+
+INSERT INTO openalex.works.record_declared_types
+WITH ver AS (
+  SELECT native_id, set_spec, _sequence FROM openalex.repo.repo_enriched
+  WHERE endpoint_id = 'br61ggwmw4netdhyyxsi' AND coalesce(_change_type, '') <> 'delete'
+  UNION ALL
+  SELECT native_id, set_spec, _sequence FROM openalex.repo.repo_enriched_reparse
+  WHERE endpoint_id = 'br61ggwmw4netdhyyxsi' AND coalesce(_change_type, '') <> 'delete'
+),
+latest AS (  -- each record's current version, as apply_changes keeps it
+  SELECT native_id, max_by(set_spec, _sequence) AS set_spec FROM ver GROUP BY native_id
+),
+rec AS (SELECT native_id FROM latest WHERE array_contains(coalesce(set_spec, array()), 'publication:etd')),
+degree AS (  -- the degree the item's own page names, for declared_code only
+  SELECT native_id,
+         max(regexp_extract(array_join(tx_meta, ' '), '(?i)citation_dissertation_name"? +content="([^"]{1,80})', 1)) AS dn
+  FROM openalex.landing_page.meta_tags_for_work_type
+  WHERE native_id_namespace = 'pmh' AND native_id LIKE 'oai:dsc.duq.edu:etd-%'
+  GROUP BY native_id
+)
+SELECT 'repo' AS provenance, r.native_id, 'dissertation' AS type, 'duquesne-etd' AS platform, r.native_id AS record_key,
+       concat('Duquesne Scholarship Collection (S7407161097) OAI-PMH set publication:etd, dc:source Electronic Theses and Dissertations',
+              CASE WHEN d.dn IS NOT NULL AND d.dn <> '' THEN concat('; page degree name ', d.dn) ELSE '' END) AS declared_code,
+       3448 AS oxjob, current_timestamp() AS harvested_at
+FROM rec r
+LEFT JOIN degree d ON d.native_id = r.native_id
+-- one row per record across every platform: the End 2 End's LEFT JOIN would otherwise repeat the work
+LEFT ANTI JOIN openalex.works.record_declared_types t ON t.provenance = 'repo' AND t.native_id = r.native_id
 
 -- COMMAND ----------
 

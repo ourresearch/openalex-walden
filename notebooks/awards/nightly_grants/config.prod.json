@@ -82,11 +82,16 @@
   },
   "grant_doi": {
     "bare_funders": "all",
-    "not_a_grant": "all"
+    "not_a_grant": "all",
+    "registered": true,
+    "fragments": false
   },
   "fwf_ids": {
     "aliases_on": ["DK"],
     "doi_alternate": true
+  },
+  "grant_keys": {
+    "fold": true
   },
   "alternate_ids": true,
   "award_proposals": true,

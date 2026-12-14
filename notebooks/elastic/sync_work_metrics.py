@@ -310,50 +310,73 @@ def log_row(**cols):
         .write.mode("append").saveAsTable(RUNS_TABLE)
 
 
+def set_refresh(interval):
+    """-1 holds the works index's refreshes; 1h is its normal clock. Either change refreshes every copy once, in the
+    background (IndexService.java), so a hold waits for that to pass before the first write."""
+    client = es_client()
+    try:
+        client.indices.put_settings(index=ELASTIC_INDEX, body={"index": {"refresh_interval": interval}})
+        print(f"{now_ct():%H:%M} CT {ELASTIC_INDEX} refresh_interval {interval}")
+        if interval == "-1":
+            time.sleep(30)
+    finally:
+        client.close()
+
+
 tot = {"ok": 0, "missing": 0, "failed": 0}
 stopped, too_many_rejected, t_send = None, False, time.time()
 if DRY_RUN and chunks:
     stopped = "dry_run: nothing sent"
     chunks = []
-for i, (band, h, k) in enumerate(chunks):
-    if STOP_AT and now_ct().strftime("%H:%M") >= STOP_AT:
-        stopped = f"stop_at {STOP_AT} CT reached before chunk {i + 1}/{len(chunks)}"
-        break
-    writers = min(WRITERS, DAY_WRITERS) if 7 <= now_ct().hour < 19 else WRITERS
-    t0 = time.time()
-    chunk_sql = f"SELECT * FROM {PUSH_TABLE} WHERE band = {band} AND pmod(xxhash64(id), {k}) = {h}"
-    out = spark.sql(chunk_sql).repartition(writers).rdd.mapPartitionsWithIndex(send).collect()  # counts + rejected ids
-    c = [o for o in out if o[0] == "counts"]
-    ok, missing, nfail, paused = (sum(o[j] for o in c) for j in (1, 2, 3, 4))
-    sent = ok + missing + nfail
-    if nfail > max(1000, 0.001 * sent):
-        # Not checkpointed: the whole chunk stays unsent in the state and is re-sent by the next run.
-        too_many_rejected = True
-        stopped = f"chunk {i + 1}: {nfail:,} of {sent:,} updates rejected (chunk not checkpointed); see {FAILED_TABLE}"
-    fails = [(o[1], o[2], started_at) for o in out if o[0] == "failed"]
-    if fails:
-        spark.createDataFrame(fails, FAILED_SCHEMA).write.mode("append").saveAsTable(FAILED_TABLE)
-    if too_many_rejected:
-        break
-    # The state takes the pushed values for every work of this chunk the index accepted (or doesn't hold).
-    spark.sql(f"""
-        MERGE INTO {SERVED_TABLE} AS s
-        USING (SELECT p.* FROM ({chunk_sql}) p LEFT ANTI JOIN {FAILED_TABLE} f ON f.id = p.id) AS p
-        ON s.id = p.id
-        WHEN MATCHED THEN UPDATE SET
-          s.fwci = p.fwci, s.citation_normalized_percentile = p.citation_normalized_percentile,
-          s.cited_by_percentile_year = p.cited_by_percentile_year, s.served_at = current_timestamp(),
-          s.served_by = 'sync_work_metrics'
-    """)
-    secs = time.time() - t0
-    tot["ok"] += ok; tot["missing"] += missing; tot["failed"] += nfail
-    done = sum(tot.values())
-    rate = done / max(time.time() - t_send, 1)
-    print(f"{now_ct():%H:%M} CT chunk {i + 1}/{len(chunks)} band {band}: {sent:,} docs in {secs / 60:.1f} min on {writers} "
-          f"writers (ok {ok:,}, missing {missing:,}, rejected {nfail:,}, paused {paused}s); total {done:,}/{n_push:,}, "
-          f"{rate:,.0f} docs/s, ETA {(n_push - done) / max(rate, 1) / 60:.0f} min", flush=True)
-    log_row(row_kind="chunk", chunk=f"{band}/{h}/{k}", writers=writers, pushed=sent, ok=ok, missing=missing,
-            failed=nfail, paused_seconds=paused, seconds=float(secs))
+# Hold the index's refreshes while this writes, as sync_works does (oxjob #3344): on its 1h clock each copy of a shard
+# opens these writes at its own time, so until the refresh below the two copies would disagree on
+# cited_by_percentile_year. An error below releases the hold; if the cluster itself dies, the index keeps serving the
+# last refresh until the next sync_works ends, or: PUT works/_settings {"index": {"refresh_interval": "1h"}}.
+if chunks:
+    set_refresh("-1")
+try:
+    for i, (band, h, k) in enumerate(chunks):
+        if STOP_AT and now_ct().strftime("%H:%M") >= STOP_AT:
+            stopped = f"stop_at {STOP_AT} CT reached before chunk {i + 1}/{len(chunks)}"
+            break
+        writers = min(WRITERS, DAY_WRITERS) if 7 <= now_ct().hour < 19 else WRITERS
+        t0 = time.time()
+        chunk_sql = f"SELECT * FROM {PUSH_TABLE} WHERE band = {band} AND pmod(xxhash64(id), {k}) = {h}"
+        out = spark.sql(chunk_sql).repartition(writers).rdd.mapPartitionsWithIndex(send).collect()  # counts + rejected ids
+        c = [o for o in out if o[0] == "counts"]
+        ok, missing, nfail, paused = (sum(o[j] for o in c) for j in (1, 2, 3, 4))
+        sent = ok + missing + nfail
+        if nfail > max(1000, 0.001 * sent):
+            # Not checkpointed: the whole chunk stays unsent in the state and is re-sent by the next run.
+            too_many_rejected = True
+            stopped = f"chunk {i + 1}: {nfail:,} of {sent:,} updates rejected (chunk not checkpointed); see {FAILED_TABLE}"
+        fails = [(o[1], o[2], started_at) for o in out if o[0] == "failed"]
+        if fails:
+            spark.createDataFrame(fails, FAILED_SCHEMA).write.mode("append").saveAsTable(FAILED_TABLE)
+        if too_many_rejected:
+            break
+        # The state takes the pushed values for every work of this chunk the index accepted (or doesn't hold).
+        spark.sql(f"""
+            MERGE INTO {SERVED_TABLE} AS s
+            USING (SELECT p.* FROM ({chunk_sql}) p LEFT ANTI JOIN {FAILED_TABLE} f ON f.id = p.id) AS p
+            ON s.id = p.id
+            WHEN MATCHED THEN UPDATE SET
+              s.fwci = p.fwci, s.citation_normalized_percentile = p.citation_normalized_percentile,
+              s.cited_by_percentile_year = p.cited_by_percentile_year, s.served_at = current_timestamp(),
+              s.served_by = 'sync_work_metrics'
+        """)
+        secs = time.time() - t0
+        tot["ok"] += ok; tot["missing"] += missing; tot["failed"] += nfail
+        done = sum(tot.values())
+        rate = done / max(time.time() - t_send, 1)
+        print(f"{now_ct():%H:%M} CT chunk {i + 1}/{len(chunks)} band {band}: {sent:,} docs in {secs / 60:.1f} min on {writers} "
+              f"writers (ok {ok:,}, missing {missing:,}, rejected {nfail:,}, paused {paused}s); total {done:,}/{n_push:,}, "
+              f"{rate:,.0f} docs/s, ETA {(n_push - done) / max(rate, 1) / 60:.0f} min", flush=True)
+        log_row(row_kind="chunk", chunk=f"{band}/{h}/{k}", writers=writers, pushed=sent, ok=ok, missing=missing,
+                failed=nfail, paused_seconds=paused, seconds=float(secs))
+except Exception:
+    set_refresh("1h")
+    raise
 if stopped:
     print(stopped)
 
@@ -362,8 +385,8 @@ if stopped:
 # Refresh, so both copies of every shard show the new values. Left to refresh_interval (1h), each copy refreshes on its
 # own clock, and for up to an hour the two disagree on cited_by_percentile_year, the first key of the API's default
 # sort: pages of one cursor walk served by different copies skipped works and repeated others (oxjob #3344, 12 Dec
-# 2026: 8 of 18 walks short 16 min after this task ended). sync_works ends with the same call every night.
-# A failure only prints: those copies then refresh within the hour, as before.
+# 2026: 8 of 18 walks short 16 min after this task ended). sync_works ends with the same two calls every night.
+# A failed refresh only prints: setting the interval back to 1h refreshes every copy again.
 if chunks:
     t0, client = time.time(), es_client()
     try:
@@ -375,6 +398,7 @@ if chunks:
         print(f"{now_ct():%H:%M} CT refresh of {ELASTIC_INDEX} FAILED after {time.time() - t0:.0f} s: {str(e)[:300]}")
     finally:
         client.close()
+    set_refresh("1h")
 
 # COMMAND ----------
 

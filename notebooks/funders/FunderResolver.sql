@@ -663,6 +663,47 @@ def funder_leaf_key(name):
     return funder_name_key(_PIPE.split(name)[-1]) or None
 
 
+# ---- registry-identity (9 Dec 2026, oxjob #2373, Kyle 17 Nov: "never use crossref funder id"). Depositors append the funder's
+# Crossref registry DOI to its name ("MCIN/AEI/" and the agency's DOI, "(Funder ID" and a DOI, see the tests), or print the
+# DOI alone). Every stage notebook stores a mention's name through funder_printed_name, so no rule, name-table row or matcher ask
+# ever sees the id, and the funder is chosen by the words alone. A name without a registry DOI comes back exactly as it was.
+_SLASH = r'\s*(?:\\?/|%2[fF])\s*'
+_URL = (r'(?:(?:https?:(?:\\?/){2})?(?:(?:dx|www)\.)?doi\.org(?:\\?/|%2[fF])'
+        r'|(?:https?:(?:\\?/){2})?id\.crossref\.org\\?/fundingdata\\?/funder\\?/|doi\s*:\s*)')
+_LABEL = r'(?:(?:cross|fund)\s*ref\s+)?(?:funder\s*(?:registry\s*)?id|doi)\s*:?\s*'
+_REGISTRY_ID = r'(?<![0-9.])(?:' + _URL + r')?10\.13039' + _SLASH + r'[0-9]{6,}(?:[?#][^\s()\[\]]*)?'
+_HAS_REGISTRY_ID = re.compile(r'(?<![0-9.])10\.13039' + _SLASH + r'[0-9]{6,}')
+_ID_IN_BRACKETS = re.compile(r'(?i)\s*[(\[]\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'\s*[)\]]')
+_ID_IN_TEXT = re.compile(r'(?i)[\s,:–—-]*(?:\\?/)*\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'(?:\s*\\?/)*')
+_ENDS = re.compile(r'^[\s/\\,:.–—-]+|[\s/\\,:.–—-]+$')
+
+
+def funder_printed_name(name):
+    """The name as printed, with any Crossref registry DOI in it taken out: "MCIN/AEI/" and the agency's registry DOI ->
+    "MCIN/AEI", the same followed by "/FEDER" -> "MCIN/AEI FEDER", "Agencia Estatal de Investigación (Funder ID" and its DOI
+    ")" -> "Agencia Estatal de Investigación" (the printed names in tests/test_funder_name_key.py). Empty when nothing but the
+    DOI was printed (no name, as every reader already treats an empty one). HTML-escaped text is read decoded, and only a
+    name that held a DOI comes back changed. Forms cut (outside review, 9 Dec): bare, after doi.org or the registry's own
+    fundingdata address, with or without a scheme, JSON-escaped or percent-encoded slashes, a query after it, in round or
+    square brackets, after a funder-id label ("Funder ID", "FunderID", "Funder Registry ID", a registry's name before
+    one) or "DOI". An id glued to a digit
+    or a dot before it is not one, and stays."""
+    if name is None:
+        return None
+    s = name
+    for _ in range(3):
+        t = html.unescape(s)
+        if t == s:
+            break
+        s = t
+    if not _HAS_REGISTRY_ID.search(s):
+        return name
+    s = _ID_IN_TEXT.sub(' ', _ID_IN_BRACKETS.sub(' ', s))
+    s = re.sub(r'\(\s*\)|\[\s*\]', ' ', s)
+    s = re.sub(r'\s+\)', ')', re.sub(r'\(\s+', '(', s))
+    return _ENDS.sub('', re.sub(r'\s+', ' ', s))
+
+
 # ---- v0.1 (name-matcher-mm, 21 Nov 2026): a looser key, used only by funder_resolver_loose.sql for names the resolver leaves
 # unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants), measured on the
 # holdout gold set v1b.
@@ -785,6 +826,47 @@ def funder_leaf_key(name):
     if name is None or not _PIPE.search(name):
         return None
     return funder_name_key(_PIPE.split(name)[-1]) or None
+
+
+# ---- registry-identity (9 Dec 2026, oxjob #2373, Kyle 17 Nov: "never use crossref funder id"). Depositors append the funder's
+# Crossref registry DOI to its name ("MCIN/AEI/" and the agency's DOI, "(Funder ID" and a DOI, see the tests), or print the
+# DOI alone). Every stage notebook stores a mention's name through funder_printed_name, so no rule, name-table row or matcher ask
+# ever sees the id, and the funder is chosen by the words alone. A name without a registry DOI comes back exactly as it was.
+_SLASH = r'\s*(?:\\?/|%2[fF])\s*'
+_URL = (r'(?:(?:https?:(?:\\?/){2})?(?:(?:dx|www)\.)?doi\.org(?:\\?/|%2[fF])'
+        r'|(?:https?:(?:\\?/){2})?id\.crossref\.org\\?/fundingdata\\?/funder\\?/|doi\s*:\s*)')
+_LABEL = r'(?:(?:cross|fund)\s*ref\s+)?(?:funder\s*(?:registry\s*)?id|doi)\s*:?\s*'
+_REGISTRY_ID = r'(?<![0-9.])(?:' + _URL + r')?10\.13039' + _SLASH + r'[0-9]{6,}(?:[?#][^\s()\[\]]*)?'
+_HAS_REGISTRY_ID = re.compile(r'(?<![0-9.])10\.13039' + _SLASH + r'[0-9]{6,}')
+_ID_IN_BRACKETS = re.compile(r'(?i)\s*[(\[]\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'\s*[)\]]')
+_ID_IN_TEXT = re.compile(r'(?i)[\s,:–—-]*(?:\\?/)*\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'(?:\s*\\?/)*')
+_ENDS = re.compile(r'^[\s/\\,:.–—-]+|[\s/\\,:.–—-]+$')
+
+
+def funder_printed_name(name):
+    """The name as printed, with any Crossref registry DOI in it taken out: "MCIN/AEI/" and the agency's registry DOI ->
+    "MCIN/AEI", the same followed by "/FEDER" -> "MCIN/AEI FEDER", "Agencia Estatal de Investigación (Funder ID" and its DOI
+    ")" -> "Agencia Estatal de Investigación" (the printed names in tests/test_funder_name_key.py). Empty when nothing but the
+    DOI was printed (no name, as every reader already treats an empty one). HTML-escaped text is read decoded, and only a
+    name that held a DOI comes back changed. Forms cut (outside review, 9 Dec): bare, after doi.org or the registry's own
+    fundingdata address, with or without a scheme, JSON-escaped or percent-encoded slashes, a query after it, in round or
+    square brackets, after a funder-id label ("Funder ID", "FunderID", "Funder Registry ID", a registry's name before
+    one) or "DOI". An id glued to a digit
+    or a dot before it is not one, and stays."""
+    if name is None:
+        return None
+    s = name
+    for _ in range(3):
+        t = html.unescape(s)
+        if t == s:
+            break
+        s = t
+    if not _HAS_REGISTRY_ID.search(s):
+        return name
+    s = _ID_IN_TEXT.sub(' ', _ID_IN_BRACKETS.sub(' ', s))
+    s = re.sub(r'\(\s*\)|\[\s*\]', ' ', s)
+    s = re.sub(r'\s+\)', ')', re.sub(r'\(\s+', '(', s))
+    return _ENDS.sub('', re.sub(r'\s+', ' ', s))
 
 
 # ---- v0.1 (name-matcher-mm, 21 Nov 2026): a looser key, used only by funder_resolver_loose.sql for names the resolver leaves
@@ -1096,7 +1178,7 @@ SELECT decode(unhex(raw_key),'UTF-8') raw_key, decode(unhex(country),'UTF-8') co
  ('686f6e67206b6f6e67207265736561726368206772616e7420636f756e63696c','2a',4320321592),
  ('696e6e6f766174696f6e2070726f6a656374206f66206775616e67786920677261647561746520656475636174696f6e','2a',4320327297),
  ('696e7465726e6174696f6e616c20736369656e6365202620746563686e6f6c6f677920636f6f7065726174696f6e2070726f6772616d206f66206368696e61','2a',4320335830),
- ('6d63696e2f6165692f31302e31333033392f353031313030303131303333','2a',4320322930),
+ ('6d63696e2f616569','2a',4320335598),
  ('6e6174696f6e616c206e61747572616c20736369656e63652066756e64','2a',4320321001),
  ('6e61747572616c20736369656e636520666f756e646174696f6e206f66206775616e677869','2a',4320322768),
  ('6e65772063656e7475727920657863656c6c656e742074616c656e747320696e20756e6976657273697479','2a',4320334924),
@@ -4606,7 +4688,24 @@ SELECT funder_id, decode(unhex(parent_ror),'UTF-8') parent_ror FROM VALUES
  (4320319801,'30306b346e36633332'),
  (1100377486,'30306b346e36633332'),
  (1196008253,'30306b346e36633332'),
- (4320327207,'30306b346e36633332')
+ (4320327207,'30306b346e36633332'),
+ (4320323236,'30306b776e68343035'),
+ (4320323172,'303577396572633631'),
+ (4320322769,'30326d6b7174613533'),
+ (4320334910,'303162396676643834'),
+ (4320323193,'303377687164663730'),
+ (4320338464,'3035796a3379393737'),
+ (4320337547,'3031626a3361773237'),
+ (4320334974,'303561376737663234'),
+ (4320323225,'303067736b796a3935'),
+ (4320322163,'303561376737663234'),
+ (4320322866,'303372627732773235'),
+ (4320334925,'30326d6b7174613533'),
+ (4320334898,'303536306474703038'),
+ (4320332587,'303067736b796a3935'),
+ (4320322107,'30307678676a773732'),
+ (4320335869,'30346d306d73393132'),
+ (4320321001,'3032377336386a3235')
 AS t(funder_id, parent_ror)
 
 -- COMMAND ----------

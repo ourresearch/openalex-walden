@@ -10,6 +10,7 @@ so a night that fails after its table swap is resent the next night.
 Modes: 'none' (skip search entirely), 'observe' (scan the live indexes, stage and check, write nothing), 'elasticsearch'.
 """
 import json
+import time
 
 from stable_award_ids import literal
 import number_years
@@ -17,6 +18,9 @@ from nih_fold import ALTERNATE_IDS
 from award_proposals import FIELD as PROPOSALS
 
 PARTITIONS = 96
+# A refresh waits 15 minutes at most (on 12 Dec 2026 the one after the upserts took over 180 s, and that ended two attempts). Longer
+# would not fit: two attempts that give up here and a third that waits as long and finishes must end inside the job's 6 hours.
+REFRESH_TIMEOUT_S, REFRESH_TRIES = 300, 3
 
 
 def check_refresh(result):
@@ -176,7 +180,11 @@ class Search:
         c.guard()
 
     def refresh(self, kind):
-        check_refresh(self.client.indices.refresh(index=self.awards if kind == "awards" else self.redirects))
+        """A refresh changes no document, so a timed-out one is asked again. Its seconds go to the run log (versions)."""
+        started = time.monotonic()
+        client = self.client.options(request_timeout=REFRESH_TIMEOUT_S, max_retries=REFRESH_TRIES - 1, retry_on_timeout=True)
+        check_refresh(client.indices.refresh(index=self.awards if kind == "awards" else self.redirects))
+        self.c.versions.setdefault("search_refresh_seconds", {}).setdefault(kind, []).append(round(time.monotonic() - started))
 
 
 def stage(c, search):

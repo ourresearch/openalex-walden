@@ -1,0 +1,27 @@
+source,unit,scope,projection,unique_query,unique_date,held_keys,fold,source_note
+usaspending,,,instalments,,2026-12-11,965,1,"F3: one FAIN written two ways (DOE 3,591 keys, DoD 1); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held). Instalments: USAspending files each spelling as its own award, so each record holds only the amounts and dates filed under it (aik1d 11 Dec: 99 of 100 sampled pairs differ in amount); waits for the summing projection"
+usaspending_usda,,,elect,,2026-12-11,47,1,"F3: one FAIN written two ways (133 keys); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+usaspending_usaid,,,elect,,2026-12-11,1,1,"F3: one FAIN written two ways (2 keys); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+nafosted,,,elect,,2026-12-11,25,1,"F1/F2: one grant listed twice (82 keys, 67 with one title); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+fwo_fris,,,elect,,2026-12-11,88,1,"F1/F2: one grant listed twice, partner rows with cut titles (104 keys); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+min_sante_fr,,,elect,,2026-12-11,0,1,"F1: one grant listed twice (52 keys, one title each); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+ncbr,,,elect,,2026-12-11,25,1,"F2: Polish and English rows of one grant (26 keys); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+mitacs_projects,,,elect,,2026-12-11,0,1,"F1: one grant listed twice (3 keys); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held); its numbers are title slugs, so no key is left"
+gates_foundation,,,elect,,2026-12-11,11,0,"0 of 11 pairs agree on 10 Dec: the generic key collides different grants (OPP5_02 / OPP502 are two grants); waits for a normalizer that keeps them apart (K3); held_keys = pairs held, dev check aik1a 11 Dec"
+sfi_open_data,,,elect,,2026-12-11,10,0,"0 of 10 pairs proved on 11 Dec (r13): its one title pair shares a title 30 keys carry; declared, not folded; held_keys = keys the proof holds (r13, 11 Dec, served rows)"
+hec_pakistan_nrpu,,,elect,,2026-12-11,8,0,"0 of 8 pairs agree on 10 Dec: the generic key collides different grants (44-1 / 441 are two grants); waits for K3's boundary normalizer; held_keys = pairs held, dev check aik1a 11 Dec"
+vlaio_fris,,,elect,,2026-12-11,6,1,"F1: 7 keys; r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+isvavai_msm,,,elect,,2026-12-11,6,0,"0 of 6 pairs agree on 10 Dec (titles differ); not folded until a pair is read; held_keys = pairs held, dev check aik1a 11 Dec"
+ies_official,,,elect,,2026-12-11,5,0,"0 of 5 pairs agree on 10 Dec (titles differ); not folded until a pair is read; held_keys = pairs held, dev check aik1a 11 Dec"
+aramis_seri,,,elect,,2026-12-11,2,1,"5 keys; r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+nsf_sri_lanka_gmis,,,elect,,2026-12-11,4,1,"4 keys; r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+argentina_mincyt,,,elect,,2026-12-11,0,1,"2 keys, twins (design q08); r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+lmt_spektras,,,elect,,2026-12-11,0,1,"2 keys; r04 10 Dec; held_keys = keys the proof holds (r15, 11 Dec, served rows, partners and title slugs held)"
+kaken,,,elect,,2026-12-11,2,0,"0 of 2 pairs agree on 10 Dec (titles differ); not folded until a pair is read; held_keys = pairs held, dev check aik1a 11 Dec"
+hrsa_data_warehouse,before::,,instalments,,2026-12-10,0,0,"F5: HRSA keys year records grant:year:hash; the grant is the number before the first ':' (71,955 records, 27,910 grants, r04 10 Dec). Folds once the instalments projection is built"
+mhlw_grants_niph,,,elect,,2026-12-10,703,0,different grants under one generic key (703 of 762 keys): K3 keys MHLW with letters of any script first
+foerderkatalog,,,elect,,2026-12-10,472,0,different grants under one generic key (472 of 477): K3 keeps the /n separator first
+trdizin_tubitak_projects,,,elect,,2026-12-10,20,0,different grants under one generic key (20 of 22): K3 boundary normalizer first
+etis_etag,,,elect,,2026-12-10,4,0,ETAG: K3 boundary normalizer first
+osti_facility,,,elect,,2026-12-10,703,0,"a site-local number taken as the award id (703 numbers on 2 facilities): K6 scopes it by facility, on Kyle's answer"
+cfi_opendata,,,elect,,2026-12-10,6,0,no funder number in the source: the key is our own hash (6 collisions); nothing to fold by

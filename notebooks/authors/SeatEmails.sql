@@ -9,7 +9,8 @@
 -- MAGIC 2. GROBID TEI header `<author>`/`<email>` (`seat_emails_s2`, rules tei_person with a name match, email_named); the store
 -- MAGIC    `oxjob3157_tei_emails` was filled once from R2 (9 Dec, 100.4M TEIs); each night adds the TEIs parsed since from
 -- MAGIC    `openalex.pdf.grobid_processing_results.xml_content`;
--- MAGIC 3. PDF correspondence lines read by #736 / #3027 / #3094 (`seat_emails_s3`, rule email_named);
+-- MAGIC 3. PDF correspondence lines (#736 / #3094, closed) and first pages (#3094 / #3027, `oxjob3094_byline_read`)
+-- MAGIC    (`seat_emails_s3`, rules email_named, reader_named);
 -- MAGIC 4. landing-page `citation_author_email` meta tags (`seat_emails_s4`, rule lp_author); the store `oxjob3157_lp_emails` was
 -- MAGIC    filled once from `openalex.landing_page.meta_tags` (11 Dec) and each night adds the pages harvested since;
 -- MAGIC 5. PMC JATS author `<email>` (`seat_emails_s5`, rules jats_direct, jats_corresp); store `oxjob3157_jats_emails`, filled by
@@ -414,29 +415,48 @@ GROUP BY work_id, email
 
 -- COMMAND ----------
 
--- #3157 source 3: emails on PDF correspondence lines read by #736 (openalex.pdf.pdf_corresponding_reads, reader
--- 0f908f5b) and #3094 (pdf_corresponding_reads_v3), tied to seats of the work the PDF was matched to at read time.
+-- #3157 source 3: emails on PDF correspondence lines and first pages, tied to seats of the work the PDF was matched to at
+-- read time. Two kinds (column `source`): pdf_corresp_line = read by #736 (pdf_corresponding_reads, reader 0f908f5b) and #3094
+-- (pdf_corresponding_reads_v3), both closed; pdf_first_pages = pages 1-2, #3094's byline reader (oxjob3094_byline_read;
+-- shared-domain lists like {a,b}@x and role mailboxes are left out). An address both kinds hold is the first's.
 -- Rules (column `how`), first that applies:
 --   email_named  exactly one seat of the work matches the address strongly and no other seat matches it at all
 --                (strong / weak as in s1a_found.sql v2)
 --   line_person  the line names one person and prints one address, no seat matches the address at all, and exactly one
 --                seat has that person's family name and first initial
+--   reader_named other seats match weakly, but one alone matches strongly and the byline reader, with its stricter name rule,
+--                fitted the address to that seat in every copy, on the same author names (fp); source pdf_first_pages
+-- A pdf_first_pages address on 3+ papers is dropped when fewer than half of them tie it: an editor's, a journal's or another
+-- non-author's address that now and then resembles an author.
 -- Anything else is not tied (not stored here). Revert: DROP TABLE openalex_restricted.author_emails.seat_emails_s3.
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s3
-COMMENT 'oxjob #3157 source 3: emails from PDF correspondence lines (#736/#3094 reads), tied to seats (internal only)'
+COMMENT 'oxjob #3157 source 3: emails from PDF correspondence lines and first pages (#736/#3094 reads), tied to seats (internal only)'
 AS
 WITH reads AS (
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads
+  SELECT work_id, pdf_key, tier, who, evidence, 'pdf_corresp_line' AS src, size(emails) AS n_em, CAST(NULL AS INT) AS seat, CAST(NULL AS STRING) AS fp, em
+  FROM openalex_restricted.author_emails.pdf_corresponding_reads LATERAL VIEW explode(emails) e AS em
   WHERE error IS NULL AND size(emails) > 0
   UNION ALL
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads_v3
+  SELECT work_id, pdf_key, tier, who, evidence, 'pdf_corresp_line' AS src, size(emails) AS n_em, CAST(NULL AS INT) AS seat, CAST(NULL AS STRING) AS fp, em
+  FROM openalex_restricted.author_emails.pdf_corresponding_reads_v3 LATERAL VIEW explode(emails) e AS em
   WHERE error IS NULL AND size(emails) > 0
+  UNION ALL
+  SELECT work_id, pdf_key, tier, CAST(NULL AS ARRAY<STRING>) AS who, 'first pages of the PDF' AS evidence, 'pdf_first_pages' AS src,
+    size(b.em) AS n_em, z.em_seat AS seat, fp, z.em AS em
+  FROM openalex_restricted.author_emails.oxjob3094_byline_read b LATERAL VIEW explode(arrays_zip(b.em, b.em_seat)) e AS z
+  WHERE err IS NULL AND NOT coalesce(em_shared, false) AND size(b.em) > 0 AND size(b.em) = size(b.em_seat)
+    AND NOT regexp_extract(lower(z.em), '^([^@]+)@', 1) RLIKE
+      '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
+    AND NOT regexp_extract(lower(z.em), '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
 ),
 pairs AS (
-  SELECT work_id, regexp_replace(lower(trim(em)), '[._-]+$', '') AS email, first(tier) AS tier,
-    first(CASE WHEN size(who) = 1 AND size(emails) = 1 THEN who[0] END) AS sole_person,
-    first(pdf_key) AS pdf_key, first(substr(evidence, 1, 1000)) AS evidence
-  FROM reads LATERAL VIEW explode(emails) e AS em
+  SELECT work_id, regexp_replace(lower(trim(em)), '[._-]+$', '') AS email, min(src) AS src,   -- 'pdf_corresp_line' sorts first
+    min_by(tier, struct(src, pdf_key)) AS tier, min(CASE WHEN size(who) = 1 AND n_em = 1 THEN who[0] END) AS sole_person,
+    min(struct(src, pdf_key)).pdf_key AS pdf_key, min_by(substr(evidence, 1, 1000), struct(src, pdf_key)) AS evidence,
+    CASE WHEN count(seat) = count_if(src = 'pdf_first_pages') AND count(fp) = count(seat) AND min(seat) = max(seat) AND min(fp) = max(fp)
+      THEN min(seat) END AS r_seat,
+    min(fp) AS r_fp, min(CASE WHEN src = 'pdf_first_pages' THEN pdf_key END) AS r_pdf_key
+  FROM reads
   WHERE em RLIKE '^[a-zA-Z0-9][a-zA-Z0-9._%+-]*@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)*\\.[a-zA-Z]{2,}$'
     AND NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE z.email_sha256 = sha2(regexp_replace(lower(trim(em)), '[._-]+$', ''), 256))  -- the delete list
   GROUP BY work_id, regexp_replace(lower(trim(em)), '[._-]+$', '')
@@ -449,8 +469,13 @@ byline AS (
       t -> t <> '') AS toks
   FROM openalex.works.work_authors wa WHERE wa.work_id IN (SELECT work_id FROM pairs)
 ),
+now_fp AS (   -- the author list as it stands, for the ties the byline reader made
+  SELECT work_id, md5(array_join(array_sort(collect_list(raw_author_name)), '|')) AS fp_now FROM byline
+  WHERE work_id IN (SELECT work_id FROM pairs WHERE r_seat IS NOT NULL) GROUP BY work_id
+),
 j AS (
   SELECT p.*, b.author_sequence, b.author_id, b.raw_author_name, b.toks,
+    coalesce(p.r_seat = b.author_sequence AND p.r_fp = f.fp_now, false) AS reader_match,
     regexp_replace(split(p.email, '@')[0], '[^a-z]', '') AS l,
     get(b.toks, size(b.toks) - 1) AS fam_l, get(b.toks, 0) AS fam_f,
     array_join(transform(slice(b.toks, 1, greatest(size(b.toks) - 1, 1)), t -> substr(t, 1, 1)), '') AS ini_l,
@@ -459,7 +484,7 @@ j AS (
       'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
       'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus')), '[^a-z]+'),
       t -> t <> '') AS ptoks
-  FROM pairs p JOIN byline b ON b.work_id = p.work_id
+  FROM pairs p JOIN byline b ON b.work_id = p.work_id LEFT JOIN now_fp f ON f.work_id = p.work_id
 ),
 m AS (
   SELECT *,
@@ -480,14 +505,23 @@ g AS (
     count_if(strong_match) OVER w AS n_strong, count_if(weak_match OR strong_match) OVER w AS n_any,
     count_if(person_match) OVER w AS n_person
   FROM m WINDOW w AS (PARTITION BY work_id, email)
+),
+t AS (
+  SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
+    IF(h.by_reader, 'pdf_first_pages', src) AS source, IF(h.by_reader, r_pdf_key, pdf_key) AS source_id,
+    IF(h.by_reader, 'first pages of the PDF', evidence) AS evidence, h.how,
+    (weak_match OR strong_match) AS name_match, strong_match, tier
+  FROM (SELECT *, named_struct('by_reader', n_any > 1 AND n_strong = 1 AND strong_match AND reader_match,
+      'how', CASE WHEN n_any = 1 AND n_strong = 1 AND strong_match THEN 'email_named'
+                  WHEN n_any > 1 AND n_strong = 1 AND strong_match AND reader_match THEN 'reader_named'
+                  WHEN sole_person IS NOT NULL AND n_any = 0 AND person_match AND n_person = 1 THEN 'line_person' END) AS h FROM g)
+  WHERE h.how IS NOT NULL
 )
-SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
-  'pdf_corresp_line' AS source, pdf_key AS source_id, IF(size(zl.zs) = 0, evidence, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc))) AS evidence,
-  CASE WHEN strong_match AND n_strong = 1 AND n_any = 1 THEN 'email_named' ELSE 'line_person' END AS how,
-  (weak_match OR strong_match) AS name_match, strong_match, tier, current_timestamp() AS collected_at
-FROM g CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
-WHERE (strong_match AND n_strong = 1 AND n_any = 1)
-   OR (sole_person IS NOT NULL AND n_any = 0 AND person_match AND n_person = 1)
+SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, IF(size(zl.zs) = 0, evidence, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc))) AS evidence,
+  how, name_match, strong_match, tier, current_timestamp() AS collected_at
+FROM t JOIN (SELECT email AS e, count(DISTINCT work_id) AS n_papers FROM j GROUP BY email) n ON n.e = t.email
+CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
+QUALIFY source = 'pdf_corresp_line' OR n_papers < 3 OR count(*) OVER (PARTITION BY email) >= 0.5 * n_papers   -- t holds one row per (work, address)
 
 -- COMMAND ----------
 
@@ -682,7 +716,7 @@ GROUP BY work_id, author_sequence, author_id, raw_author_name, email
 -- v2 (11 Dec 2026): sources 4 (landing-page citation_author_email) and 5 (PMC JATS) join, as a second tier: where a
 -- first-tier source (raw affiliation strings, GROBID TEI, PDF correspondence lines) ties the (work, address), its seat
 -- stands and a second-tier row only adds its source when it agrees; a second-tier source ties a pair alone only when no
--- first-tier source speaks. A pair that two sources of the same deciding tier tie to different seats is left out (kept
+-- first-tier source speaks. Source 3's pdf_first_pages ties (14 Dec 2026) are second tier too. A pair that two sources of the same deciding tier tie to different seats is left out (kept
 -- in the source tables), as in v1. Addresses on the delete list (seat_emails_suppress) never enter.
 -- Revert: DROP TABLE openalex_restricted.author_emails.seat_emails (or RESTORE it to the version before the run).
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_next
@@ -692,8 +726,9 @@ WITH src AS (
   SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex_restricted.author_emails.seat_emails_s1 WHERE how IN ('own_named', 'shared_named', 'own_unnamed')
   UNION ALL
-  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
-  FROM openalex_restricted.author_emails.seat_emails_s3 WHERE how IN ('email_named')
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at,
+    IF(source = 'pdf_corresp_line', 1, 2) AS tier
+  FROM openalex_restricted.author_emails.seat_emails_s3 WHERE how IN ('email_named', 'reader_named')
   UNION ALL
   SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex_restricted.author_emails.seat_emails_s2 WHERE (how = 'tei_person' AND name_match) OR how = 'email_named'
