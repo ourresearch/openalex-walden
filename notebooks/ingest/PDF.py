@@ -425,6 +425,9 @@ def grobid_raw():
     return (
         spark.readStream
         .format("delta")
+        # a takedown deletes a file's rows here by hand; without this the stream stops on that commit. Safe because
+        # every writer of this table only appends (a skipped commit's inserts would be lost). Oxjob #1452.
+        .option("skipChangeCommits", "true")
         .table("openalex.pdf.grobid_processing_results")
         .where("source_pdf_id IS NOT NULL")
         .where("status LIKE 'success%'")
@@ -670,7 +673,9 @@ CLEAN_REFERENCES = (
 @dlt.table
 def pdf_combined():
     return (
-        dlt.read_stream("pdf_parse").unionByName(dlt.read_stream("pdf_backfill"))
+        # skipChangeCommits: as in grobid_raw, a takedown's delete in pdf_parse must not stop the stream (oxjob #1452)
+        spark.readStream.option("skipChangeCommits", "true").table("LIVE.pdf_parse")
+        .unionByName(dlt.read_stream("pdf_backfill"))
         .join(_removed_pdf_urls(), "native_id", "left")
         .withColumn("_grobid_uuid", expr("regexp_replace(try_element_at(filter(ids, x -> x.namespace = 'docs.parsed-pdf'), 1).id, '\\\\.xml\\\\.gz$', '')"))
         .join(_corrected_licenses(), ["native_id", "_grobid_uuid"], "left")
