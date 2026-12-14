@@ -8,6 +8,8 @@ resources:
         (1,024 parts, ~1 TB) to /Volumes/openalex/works/data/location_work_match/vectors/<build>/ with a manifest, and
         current.json names the newest complete build (2 builds kept). KnnSearch (job Match Locations To Works) reads it when it
         is at least as new as the table's last data change, else it reads the table itself (same exact search, slower).
+        Then place (oxjob #2198) writes the build again grouped by nearest list centre (<build>/ivf/, PlaceVectorLists) for
+        KnnSearch's approximate search; a build without lists is searched exactly.
       email_notifications:
         on_failure:
           - casey@ourresearch.org
@@ -25,6 +27,15 @@ resources:
             notebook_path: notebooks/location_matching/ExportVectorShards
             source: GIT
           job_cluster_key: export_cpu
+        - task_key: place
+          depends_on:
+            - task_key: export
+          notebook_task:
+            notebook_path: notebooks/location_matching/PlaceVectorLists
+            source: GIT
+          job_cluster_key: place_gpu
+          max_retries: 1
+          min_retry_interval_millis: 120000
       job_clusters:
         - job_cluster_key: export_cpu
           new_cluster:
@@ -41,6 +52,20 @@ resources:
               spark.sql.execution.arrow.maxRecordsPerBatch: "8192"
             custom_tags:
               oxjob: "1668"
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+        - job_cluster_key: place_gpu
+          new_cluster:
+            spark_version: 16.4.x-gpu-ml-scala2.13
+            # the knn GPU pools (g5.2xlarge workers, g5.4xlarge driver, us-east-1f; see Knn Pools Reset), idle at this hour.
+            # Four tasks per GPU: eight ran a 32 GB worker out of memory on 8 Dec (oxjob #2198)
+            instance_pool_id: 1203-183607-dregs43-pool-joldlaog
+            driver_instance_pool_id: 1203-183607-fuzed55-pool-q4wr82z4
+            num_workers: 16
+            spark_conf:
+              spark.task.resource.gpu.amount: "0.25"
+              spark.sql.execution.arrow.maxRecordsPerBatch: "8192"
+            # no custom_tags: the pools carry oxjob 2198, and a cluster may not repeat a pool's tag key
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
       git_source:

@@ -10,6 +10,10 @@
 # MAGIC the task tops, written to `location_work_match_knn_raw` (+ `knn_q`, query index -> seed). `sql/knn_rank.sql` (features task)
 # MAGIC keeps the works that existed before the run and ranks 1-10. Runs on the job's GPU cluster (1-GPU workers, two tasks per
 # MAGIC GPU), alongside the candidate lookup. Checked 2026-10-24 against SQL (max |diff| 1.7e-7) and Elasticsearch (90% of its top 10).
+# MAGIC
+# MAGIC `knn_search = approximate` (oxjob #2198): when the export build also has its lists (`PlaceVectorLists`), each query is compared
+# MAGIC only with the vectors of its `nprobe` nearest lists (2,048 of 131,072, ~1.6% of the corpus), same selection, scores and output;
+# MAGIC a build without lists, or `knn_search = exact`, gets the exact search above. The task value `corpus` says which ran.
 
 # COMMAND ----------
 
@@ -25,12 +29,17 @@ dbutils.widgets.text("night", "")
 dbutils.widgets.text("parts", "80")
 dbutils.widgets.text("volume_dir", "/Volumes/openalex/works/data/location_work_match")
 dbutils.widgets.text("vectors_dir", "/Volumes/openalex/works/data/location_work_match/vectors")
+dbutils.widgets.text("knn_search", "approximate")
+dbutils.widgets.text("nprobe", "2048")
+dbutils.widgets.text("table_prefix", "openalex.works.location_work_match_")
 NIGHT = dbutils.widgets.get("night").strip()   # set only for a standalone run; in the job the prepare task names the night
 if not NIGHT:
     NIGHT = dbutils.jobs.taskValues.get(taskKey="prepare", key="night", debugValue="")
 PARTS = int(dbutils.widgets.get("parts"))
-T = "openalex.works.location_work_match_"
-K, DIM, BLOCK, RCH = 20, 1024, 32768, 4096
+T = dbutils.widgets.get("table_prefix").strip()
+SEARCH, NPROBE = dbutils.widgets.get("knn_search").strip(), int(dbutils.widgets.get("nprobe"))
+assert SEARCH in ("approximate", "exact"), SEARCH
+K, DIM, BLOCK, RCH, LPG = 20, 1024, 32768, 4096, 128
 # GPU memory per task (two tasks share one 22 GiB A10G): the queries in fp32 (nq x 4 KiB) stay on the GPU, and each
 # selection step allocates a QCH x BLOCK fp16 matrix (plus topk's temporary of the same size). Night 2026-12-08: 1,616,126
 # queries = 6.2 GiB per task, and QCH 32768 (2 GiB a step) ran out of memory on 4 of 4 attempts (oxjob #1642). So the chunk
@@ -94,13 +103,20 @@ def _searcher():
             top_s[q0:q1], top_i[q0:q1] = ts, ci.gather(1, tj)
 
     def result():
-        qi = torch.arange(QLO, QLO + nq, dtype=torch.int32, device=dev).unsqueeze(1).expand(nq, K)
-        keep = top_i >= 0
-        qa, wid, cos = qi[keep].cpu().numpy(), top_i[keep].cpu().numpy(), top_s[keep].cpu().numpy()
-        for i in range(0, len(qa), 2_000_000):
-            yield pa.RecordBatch.from_arrays([pa.array(qa[i:i + 2_000_000]), pa.array(wid[i:i + 2_000_000]),
-                                              pa.array(cos[i:i + 2_000_000])], names=["qi", "wid", "cos"])
+        yield from _tops(top_s, top_i)
     return add, result, dev
+
+
+def _tops(top_s, top_i):
+    """A task's running top K per query (rows QLO.. of q.npy) as Arrow batches of (qi, wid, cos)."""
+    import torch
+    nq = top_s.shape[0]
+    qi = torch.arange(QLO, QLO + nq, dtype=torch.int32, device=top_s.device).unsqueeze(1).expand(nq, K)
+    keep = top_i >= 0
+    qa, wid, cos = qi[keep].cpu().numpy(), top_i[keep].cpu().numpy(), top_s[keep].cpu().numpy()
+    for i in range(0, len(qa), 2_000_000):
+        yield pa.RecordBatch.from_arrays([pa.array(qa[i:i + 2_000_000]), pa.array(wid[i:i + 2_000_000]),
+                                          pa.array(cos[i:i + 2_000_000])], names=["qi", "wid", "cos"])
 
 
 def knn_table(batches):
@@ -136,6 +152,87 @@ def knn_export(batches):
     yield from result()
 
 
+def knn_lists(batches):
+    """Corpus = the build's lists (PlaceVectorLists), one task = a set of list groups. A query probes a list when the list's
+    centre scores at least the query's NPROBE-th best centre (TAU, fp16 like here), so it meets ~1.6% of the vectors. Within a
+    list the same selection and scores as `_searcher` (fp16 selects, fp32 dot scores), list by list in BLOCK-row slices."""
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+    import torch
+    from pyspark import TaskContext
+    gpu = TaskContext.get().resources().get("gpu")
+    dev = torch.device(f"cuda:{gpu.addresses[0]}" if gpu else "cuda:0")
+    torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+    lgs = [g for b in batches for row in b.column(0).to_pylist() for g in row]
+    q32 = torch.from_numpy(np.ascontiguousarray(np.load(QPATH, mmap_mode="r")[QLO:QHI])).to(dev)
+    nq = q32.shape[0]
+    QB = 16384 if nq <= QCH_SMALL_NQ else 4096   # queries per step: a QB x BLOCK fp16 matrix (1 GiB / 0.25 GiB)
+    tau = torch.from_numpy(np.load(TAU_PATH)).to(dev)
+    cent = np.load(f"{IVF_DIR}/centroids.npy", mmap_mode="r")
+    top_s = torch.full((nq, K), -2.0, device=dev)
+    top_i = torch.full((nq, K), -1, dtype=torch.int64, device=dev)
+    for g in lgs:
+        L0 = g * LPG
+        cg = torch.from_numpy(np.ascontiguousarray(cent[L0:L0 + LPG])).to(dev).half()
+        qs, ls = [], []
+        for s in range(0, nq, 262144):
+            r, c = ((q32[s:s + 262144].half() @ cg.T) >= tau[s:s + 262144].unsqueeze(1)).nonzero(as_tuple=True)
+            qs.append(r + s)
+            ls.append(c)
+        qs, ls = torch.cat(qs), torch.cat(ls)
+        if not len(qs):
+            continue
+        order = torch.argsort(ls, stable=True)
+        qs, ls = qs[order], ls[order]
+        qoff = np.r_[0, np.cumsum(torch.bincount(ls, minlength=LPG).cpu().numpy())]
+        ids = np.fromfile(f"{IVF_DIR}/lg-{g:05d}.ids.bin", dtype=np.int64)
+        voff = np.searchsorted(np.fromfile(f"{IVF_DIR}/lg-{g:05d}.list.bin", dtype=np.int32) - L0, np.arange(LPG + 1))
+        vec = np.memmap(f"{IVF_DIR}/lg-{g:05d}.vec.bin", dtype=np.float16, mode="r", shape=(len(ids), DIM))
+        for j in range(LPG):
+            qj = qs[qoff[j]:qoff[j + 1]]
+            if not len(qj):
+                continue   # no query probes this list: its vectors are never read
+            for v0 in range(voff[j], voff[j + 1], BLOCK):
+                v1 = min(voff[j + 1], v0 + BLOCK)
+                c16 = torch.from_numpy(np.ascontiguousarray(vec[v0:v1])).to(dev)
+                c32, wids, k = c16.float(), torch.from_numpy(ids[v0:v1]).to(dev), min(K, v1 - v0)
+                for q0 in range(0, len(qj), QB):
+                    qb = qj[q0:q0 + QB]
+                    qb32 = q32[qb]
+                    sel = (qb32.half() @ c16.T).topk(k, dim=1).indices
+                    s = torch.cat([(qb32[r0:r0 + RCH].unsqueeze(1) * c32[sel[r0:r0 + RCH]]).sum(-1)
+                                   for r0 in range(0, len(qb), RCH)])
+                    ts, tj = torch.cat([top_s[qb], s], 1).topk(K, dim=1)
+                    top_s[qb], top_i[qb] = ts, torch.cat([top_i[qb], wids[sel]], 1).gather(1, tj)
+    yield from _tops(top_s, top_i)
+
+
+def probe_thresholds():
+    """This pass's TAU on the driver's GPU: each query's NPROBE-th best centre score, fp16 as the tasks compare it."""
+    import torch
+    torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+    dev = torch.device("cuda:0")
+    C16 = torch.from_numpy(np.load(f"{IVF_DIR}/centroids.npy")).half().to(dev)
+    Q = np.load(QPATH, mmap_mode="r")
+    tau = np.empty(QHI - QLO, dtype=np.float16)
+    for s in range(QLO, QHI, 8192):
+        q = torch.from_numpy(np.ascontiguousarray(Q[s:min(QHI, s + 8192)])).to(dev).half()
+        tau[s - QLO:s - QLO + len(q)] = (q @ C16.T).topk(NPROBE, dim=1).values[:, -1].cpu().numpy()
+    np.save(TAU_PATH, tau)
+    del C16
+    torch.cuda.empty_cache()
+
+
+def group_bins():
+    """The build's list groups in PARTS tasks of about equal vectors (largest first, each to the lightest task)."""
+    bins, load = [[] for _ in range(PARTS)], [0] * PARTS
+    for grp in sorted(ivf["groups"], key=lambda x: -x["n"]):
+        i = load.index(min(load))
+        bins[i].append(grp["lg"])
+        load[i] += grp["n"]
+    bins = [b for b in bins if b]
+    return spark.createDataFrame(spark.sparkContext.parallelize([(b,) for b in bins], len(bins)), "lgs ARRAY<INT>")
+
+
 def current_export():
     """The export's manifest when it is at least as new as the table's last data change, else (None, reason)."""
     try:
@@ -153,15 +250,29 @@ def current_export():
 
 t = time.time()
 manifest, why = current_export()
+IVF_DIR, ivf = None, None
 if manifest:
     BUILD_DIR = f"{VEC_ROOT}/{manifest['build']}"
     corpus = f"export {manifest['build']} ({manifest['rows']:,} vectors)"
+    if SEARCH == "approximate":
+        try:
+            ivf = json.load(open(f"{BUILD_DIR}/ivf/manifest.json"))
+        except FileNotFoundError:
+            corpus += ", exact: the build has no lists"
+        else:
+            assert ivf["rows"] == manifest["rows"], (ivf["rows"], manifest["rows"])
+            IVF_DIR = f"{BUILD_DIR}/ivf"
+            corpus = f"lists of export {manifest['build']} ({ivf['rows']:,} vectors, {ivf['lists']:,} lists), nprobe {NPROBE}"
 else:
     corpus = f"table {SRC} ({why})"
 log(f"corpus: {corpus}")
 GROUPS = [(lo, min(NQ, lo + QGROUP)) for lo in range(0, NQ, QGROUP)] or [(0, 0)]
 for g, (QLO, QHI) in enumerate(GROUPS):   # the UDFs below pickle QLO / QHI as they are now, so each pass sees its own group
-    if manifest:
+    if IVF_DIR:
+        TAU_PATH = f"{DIR}/tau_{g}.npy"
+        probe_thresholds()
+        raw = group_bins().mapInArrow(knn_lists, "qi INT, wid BIGINT, cos FLOAT")
+    elif manifest:
         parts = spark.createDataFrame([(p["part"],) for p in manifest["parts"]], "part INT").repartition(PARTS)
         raw = parts.mapInArrow(knn_export, "qi INT, wid BIGINT, cos FLOAT")
     else:
