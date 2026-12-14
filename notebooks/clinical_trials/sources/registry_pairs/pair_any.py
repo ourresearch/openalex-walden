@@ -477,6 +477,19 @@ def starting(rows, sides, settled=(), waiting=()):
     return {x for x in ids if x not in waiting and (x not in g.group or new(x))}
 
 
+def printed_elsewhere(rows, sides, settled=()):
+    """National records that print a ClinicalTrials.gov or ISRCTN number, in no group with a record of those registers: by their own
+    word the trial is registered there, and the number is mistyped, a sister trial's or not here yet. They wait, with what is grouped with them."""
+    g, out = _groups(rows, settled), set()
+    for s in sides:
+        x = rid(s)
+        if s["registry"] not in ANCHORS and any((s["cites"] or {}).get(a) for a in ANCHORS):
+            members = g.members[g.group[x]] if x in g.group else {x}
+            if not any(tg.registry(m) in ANCHORS for m in members):
+                out |= members
+    return out
+
+
 def towards(row):
     """Which registers a near title is looked for in first: 0 ClinicalTrials.gov, 1 ISRCTN, 2 another national register."""
     regs = {tg.registry(row["a"]), tg.registry(row["b"])}

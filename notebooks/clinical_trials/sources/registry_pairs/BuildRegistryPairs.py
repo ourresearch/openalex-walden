@@ -303,11 +303,12 @@ if MORE:
     candidates = pair_any.candidates(sides, near=near)
     print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
     # verdicts by pair and signature; near titles the screen let through, still to review; those of them that share a number or an acronym
-    stood, passed, shares = {}, set(), set()
+    stood, passed, shares, named = {}, set(), set(), set()   # named: from the longer list
     asked_about = {key(r) for r in candidates}
     for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), struct(CASE WHEN judge LIKE '% screen-%' THEN 0
                              WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
-                             max(reason <> '{last_look.NAMED}') through, max(reason = '{last_look.SHARES}') shares FROM {VERDICTS_ANY}
+                             max(reason <> '{last_look.NAMED}') through, max(reason = '{last_look.SHARES}') shares,
+                             max(judge LIKE '%{last_look.VERSION}') named FROM {VERDICTS_ANY}
                            GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():
         # on one signature the second model's word stands over the judge's, and the judge's over the screen's, whenever given
         k = (v.a, v.b, v.signature)
@@ -316,6 +317,8 @@ if MORE:
                 passed.add(k)
             if v.shares:
                 shares.add(k)
+            if v.named:
+                named.add(k)
         elif k in asked_about:
             stood[k] = {"signature": v.signature, **v.v.asDict()}
     for k in [k for k in shares if " screen-" in stood.get(k, {"judge": ""})["judge"]]:
@@ -436,17 +439,17 @@ if MORE:
         for r in spark.sql(f"SELECT id, n, o, score, extra FROM {LISTS}").collect():
             listed[r.id][r.n] = r
         answers = {x: last_look.picks(t, len(listed[x])) for x, t in got.items()}
-        named = [listed[x][n] for x, ns in answers.items() for n in ns or [] if n in listed[x]]
+        hits = [listed[x][n] for x, ns in answers.items() for n in ns or [] if n in listed[x]]
         screened += len(to_look)
         # the pairs it names join the near titles, then the judge's queue: a shared number first, then the nearest
-        add = sorted({r.o for r in named} - set(rights_any))
+        add = sorted({r.o for r in hits} - set(rights_any))
         if add:
             spark.createDataFrame([x.split(":", 1) for x in add], "registry string, number string").createOrReplaceTempView("look_add")
             for r in spark.sql(f"SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s JOIN look_add USING (registry, number) WHERE s.side IS NOT NULL").collect():
                 sides.append(json.loads(r.side))
                 rights_any[f"{r.registry}:{r.number}"] = r.rights
         pairs = {}
-        for r in named:
+        for r in hits:
             p = tuple(sorted((r.id, r.o)))
             pairs[p] = (pairs.get(p, (False,))[0] or r.extra, r.score or 0)
         listed_already = {(a, b) for a, b, _ in near}
@@ -456,6 +459,7 @@ if MORE:
         for why, part in ((last_look.NAMED, [r for r in candidates if pairs.get((r["a"], r["b"]), (None,))[0] is False]),
                           (last_look.SHARES, [r for r in candidates if pairs.get((r["a"], r["b"]), (None,))[0]])):
             keep(part, {i: {"verdict": "maybe", "confidence": "low", "reason": why} for i in range(len(part))}, f"{SCREEN_MODEL} {last_look.VERSION}")
+            named.update(map(key, part))
             for k in map(key, part if why == last_look.SHARES else []):   # straight to the judge, whatever the pair screen said of it
                 passed.add(k)
                 shares.add(k)
@@ -471,6 +475,10 @@ if MORE:
     def near_titles():
         """One register after the other and each record's nearest first, for the screen and the review alike, because most records need no second question."""
         global judged_any, screened
+        for r in candidates:   # named from the list and turned down as a pair: at this score the small model's no isn't safe enough
+            if r["near"] >= pair_any.SAME_WORDS and key(r) in named and " screen-" in stood.get(key(r), {"judge": ""})["judge"]:
+                del stood[key(r)]
+                passed.add(key(r))
         judged_any += ask([r for r in pair_any.to_review(standing(), settled) if key(r) in shares], "pairs that share a number or an acronym")
         rivals()
         for register in range(len(pair_any.ANCHORS) + 1):
@@ -507,8 +515,10 @@ if MORE:
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
-    look_left = sorted(pair_any.starting(final_any, sides, settled, held_out) - looked - known)
-    print(f"records that still wait for a last look: {len(look_left)}")
+    unlooked = pair_any.starting(final_any, sides, settled, held_out) - looked - known
+    printed = pair_any.printed_elsewhere(final_any, sides, settled) - set(held_out) - known
+    print(f"records that still wait for a last look: {len(unlooked)}; that print a number of a trial they aren't grouped with: {len(printed)}")
+    left_out = sorted(unlooked | printed)
     # A near title isn't evidence enough to write down before a review has looked at it, unless a record waits for it.
     any_rows = [r for r in final_any if not r["evidence"].startswith("similar title") or key(r) in waiting
                 or (r["verdict"], r["confidence"]) not in ((None, None), ("different", "low"))]
@@ -535,14 +545,14 @@ spark.sql(f"COMMENT ON TABLE {PAIRS} IS 'Pairs of registrations of different reg
           f"registration gets no trial of its own yet (oxjob #3265, {pair_rule.RULE_VERSION}, {pair_any.RULE_VERSION})'")
 if MORE:
     # Written last: the records these pairs cover. The ids stage gives a new record of a third registry no trial until it
-    # is in here, so a night whose pairs fail, a title that got no vector or a record that had no last look can't mint a
-    # second trial for one we hold.
-    spark.createDataFrame([(x,) for x in look_left], "id string").createOrReplaceTempView("look_left")
+    # is in here, so a night whose pairs fail, a title that got no vector or a record that had no last look or prints
+    # a number of a trial it isn't grouped with can't mint a second trial for one we hold.
+    spark.createDataFrame([(x,) for x in left_out], "id string").createOrReplaceTempView("pairs_any_left_out")
     spark.sql(f"""CREATE OR REPLACE TABLE {SEEN}
       COMMENT 'The registrations registry_pairs covers; one that is missing gets no trial of its own (oxjob #3265, trial_ids.py)' AS
       SELECT s.registry, s.number registration_number FROM {ANY_SIDES} s
       LEFT ANTI JOIN titles_left t ON t.registry = s.registry AND t.number = s.number
-      LEFT ANTI JOIN look_left l ON l.id = concat(s.registry, ':', s.number) WHERE s.side IS NOT NULL""")
+      LEFT ANTI JOIN pairs_any_left_out l ON l.id = concat(s.registry, ':', s.number) WHERE s.side IS NOT NULL""")
 dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups, "judged": len(todo),
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
