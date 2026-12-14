@@ -395,10 +395,10 @@ if MORE:
         global judged_any, screened
         for _ in range(3):   # reading a rival can confirm a pair, which can have rivals of its own
             left = pair_any.rivals_left(standing())
-            fresh = [r for r in left if r["evidence"] == "similar title" and key(r) not in passed][:max(0, MAX_SCREEN - screened)]
+            fresh = [r for r in left if r["evidence"] == "similar title" and key(r) not in passed and not r["verdict"]][:max(0, MAX_SCREEN - screened)]
             screen(fresh)
             screened += len(fresh)
-            asked = ask([r for r in left if r["evidence"] != "similar title" or key(r) in passed], "rivals by title of a confirmed pair")
+            asked = ask([r for r in left if r["evidence"] != "similar title" or key(r) in passed or r["verdict"]], "rivals by title of a confirmed pair")
             judged_any += asked
             if not fresh and not asked:
                 break

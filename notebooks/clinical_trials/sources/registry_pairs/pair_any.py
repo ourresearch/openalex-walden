@@ -280,6 +280,7 @@ def candidates(sides, near=()):
         # sister trials of one programme can share a code stem and every word but the phase
         other_phase = bool(x["phases"] and y["phases"] and not x["phases"] & y["phases"])
         reason = ("conflict" if conflicts else "sub-study" if sub else "title only" if own >= STRENGTH["same title"]
+                  else "another phase" if lv == "one cites" and other_phase   # a record may print its sister trial's number
                   else "protocol code only" if lv == "same protocol code" and (title < CODE_TITLE or other_phase or (a, b) not in whole)
                   else None if agree else "no agreement")
         rows.append({"a": a, "b": b, "decision": "hold" if reason else "group", "hold_reason": reason, "evidence": lv,
@@ -300,10 +301,10 @@ def finish(rows, verdicts, settled=(), known=frozenset()):
     for r in rows:
         v = verdicts.get((r["a"], r["b"]))
         r["judge"] = r["verdict"] = r["confidence"] = None
-        if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold":
+        # the small model's no counts for near titles only: a pair that has shown more since goes to the judge
+        if v is not None and v["signature"] == r["signature"] and r["decision"] == "hold" and (
+                strong(r) == STRENGTH["similar title"] or not _screened_out(v)):
             r.update(judge=v["judge"], verdict=v["verdict"], confidence=v["confidence"])
-            if (v["verdict"], v["confidence"]) == ("different", "low") and strong(r) < STRENGTH["similar title"]:
-                r["verdict"] = "unsure"   # a number, code or title they share outweighs a doubtful no: the record waits
             if (v["verdict"], v["confidence"]) == ("same", "high") and r["elsewhere"]:
                 r["hold_reason"] = "prints another trial's number"
             elif (v["verdict"], v["confidence"]) == ("same", "high"):
@@ -346,7 +347,8 @@ def _twins(rows, known):
     """Takes back a confirmed pair that rests on titles alone while a rival is open: another record of either side's partner
     registry with as near a title, or with stronger evidence, that no model has called different. Two trials of one
     programme can share every word of their title. The rivals still to read are marked `rival` (see `rivals_left`).
-    The small model's "different" is enough: of 6,533 such pairs the judge read as well, it called 11 the same (#3265).
+    The small model's "different" is enough, unless the rival's title is the nearer one: of 6,533 such pairs the judge read as well, it called 11
+    the same (#3265).
     Nearness is the best score of any title. Comparing a record's own title and its English ones apart flagged 6,703 more, 3 of them the same trial.
     A pair whose two records have trials already stays when the rival is a new record: trials shouldn't split over it."""
     title = lambda r: STRENGTH[r["evidence"].split(";")[0]] >= STRENGTH["same title"]  # noqa: E731
@@ -360,11 +362,12 @@ def _twins(rows, known):
             continue
         stands = r["a"] in known and r["b"] in known
         rivals = [t for x, y in ((r["a"], r["b"]), (r["b"], r["a"])) for t in tied[(x, tg.registry(y))]
-                  if t is not r and (t["near"] >= r["near"] - TWIN or not title(t)) and t["verdict"] != "different"
+                  if t is not r and (t["near"] >= r["near"] - TWIN or not title(t))
+                  and (t["verdict"] != "different" or t["near"] > max(r["near"], READ_NEAREST) and _screened_out(t))
                   and not (stands and not (t["a"] in known and t["b"] in known))]
         if rivals:
             back.append(r)
-            unread = [t for t in rivals if t["verdict"] is None and t["decision"] != "group"]
+            unread = [t for t in rivals if (t["verdict"] is None or _screened_out(t)) and t["decision"] != "group"]
             for t in unread:
                 t["rival"] = min(len(unread), t.get("rival") or len(unread))
     for r in back:
@@ -397,6 +400,7 @@ def _unanchored(g):
 # start a trial, its "no" to that title was wrong for 6 of 45 at 0.94-0.95, 1 of 60 at 0.92-0.94 and none of 120 at 0.87-0.92, but two more
 # at 0.90-0.91 turned up in the duplicate checks (#3265).
 READ_NEAREST = 0.90
+READ_ALL = 0.94   # and every title this near
 SAME_WORDS = 0.92   # titles this near need a firm "different" before the record starts a trial: a doubtful one leaves it waiting
 
 
@@ -408,7 +412,7 @@ APART = {tg.HELD, tg.PRINTS, tg.DAMPED}   # why two groups may not join that als
 
 
 def _open(rows, g, weakest="similar title"):
-    """The rows worth a review: unread, or a record's nearest title, nearly identical, that only the small model turned down
+    """The rows worth a review: unread, or a nearly identical title that only the small model turned down
     (marked `straight`: it goes to the judge without asking the small model). A trial that is full, or that holds a record of this one's register already, can't
     take it in, but may still be its trial: a register may file one trial twice, and the second must not start another."""
     new, best = _unanchored(g), {}
@@ -416,7 +420,7 @@ def _open(rows, g, weakest="similar title"):
         for x, y in ((r["a"], r["b"]), (r["b"], r["a"])):
             best[(x, tg.registry(y))] = max(best.get((x, tg.registry(y)), 0), r["near"])
     for r in rows:
-        r["straight"] = r["near"] >= READ_NEAREST and any(
+        r["straight"] = r["near"] >= READ_ALL or r["near"] >= READ_NEAREST and any(
             tg.registry(x) not in ANCHORS and r["near"] >= best[(x, tg.registry(y))] for x, y in ((r["a"], r["b"]), (r["b"], r["a"])))
 
     def worth(r):
@@ -443,7 +447,10 @@ def held_out(rows, settled=(), known=frozenset(), no_study=frozenset()):
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
         a, b = r["a"], r["b"]
-        doubtful = r["near"] >= SAME_WORDS and r["confidence"] != "high" and not _screened_out(r)
+        # a doubtful no: the record waits, unless it prints another trial's number. A shared number, code or title outweighs only a low one.
+        strength = STRENGTH[r["evidence"].split(";")[0]]
+        doubtful = not _screened_out(r) and not r["elsewhere"] and (
+            r["near"] >= SAME_WORDS and r["confidence"] != "high" or strength < STRENGTH["similar title"] and r["confidence"] == "low")
         if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting and not doubtful:
             continue
         # a near title no one has judged counts only while it waits for a review: many trials have a like title

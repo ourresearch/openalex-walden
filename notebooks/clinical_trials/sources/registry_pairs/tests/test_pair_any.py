@@ -208,9 +208,40 @@ def test_a_nearly_identical_title_needs_more_than_the_small_models_no():
         got = rows(GERMAN, ENGLISH, near=[(*PAIR, score)], verdicts=verdicts(first, {PAIR: ("different", "high")}))
         assert not pa.to_review(got.values()) and not pa.held_out(got.values())
     # only the nearest one: the small model's no to the next stands
-    other, next_one, near = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002"), [(*PAIR, 0.96), (PAIR[0], "nct:NCT00000002", 0.95)]
+    other, next_one, near = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002"), [(*PAIR, 0.92), (PAIR[0], "nct:NCT00000002", 0.91)]
     got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(rows(GERMAN, ENGLISH, other, near=near), {PAIR: no, next_one: no}))
     assert [(r["a"], r["b"]) for r in pa.to_review(got.values())] == [PAIR]
+    near = [(*PAIR, 0.96), (*next_one, 0.95)]   # but every title this near is read
+    got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(rows(GERMAN, ENGLISH, other, near=near), {PAIR: ("different", "high"), next_one: no}))
+    assert [(r["a"], r["b"]) for r in pa.to_review(got.values())] == [next_one] and PAIR[0] in pa.held_out(got.values())
+
+
+def test_a_nearer_title_only_the_small_model_turned_down_is_read_before_a_confirmed_pair_groups():
+    other, rival = dict(ENGLISH, number="NCT00000002"), (PAIR[0], "nct:NCT00000002")
+    for score, stands in ((0.93, False), (0.90, True)):
+        near = [(*PAIR, 0.91), (*rival, score)]
+        first = rows(GERMAN, ENGLISH, other, near=near)
+        got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), rival: ("different", "low", "small screen-v1")}))
+        assert (got[PAIR]["decision"] == "group") == stands
+        assert [(r["a"], r["b"]) for r in pa.rivals_left(got.values())] == ([] if stands else [rival])
+        got = rows(GERMAN, ENGLISH, other, near=near, verdicts=verdicts(first, {PAIR: ("same", "high"), rival: ("different", "high")}))
+        assert got[PAIR]["decision"] == "group"
+
+
+def test_the_small_models_no_does_not_count_once_a_pair_shares_a_code():
+    sides = side("tfda", "1010000001", protocol=["ABC-123-301"], sponsors=[]), side("nct", "NCT00000001", title=OTHER, protocol=["ABC-123-301"])
+    first = rows(*sides)
+    (pair,) = first
+    assert pa.to_review(rows(*sides, verdicts=verdicts(first, {pair: ("different", "low", "small screen-v1")})).values())
+    got = rows(*sides, verdicts=verdicts(first, {pair: ("different", "low")})).values()   # the judge's doubtful no: the record waits
+    assert not pa.to_review(got) and "tfda:1010000001" in pa.held_out(got)
+
+
+def test_a_citation_of_another_phase_is_read_first():
+    sides = [side("drks", "DRKS00000001", title="Phase II trial of drug A in asthma", cites={"nct": ["NCT00000001"]}),
+             side("nct", "NCT00000001", title="Phase III trial of drug A in asthma")]
+    (got,) = rows(*sides).values()
+    assert got["hold_reason"] == "another phase" and pa.to_review([got])
 
 
 def test_a_doubtful_no_does_not_outweigh_a_shared_title():
@@ -272,7 +303,7 @@ def test_a_shared_part_of_two_longer_codes_is_only_reviewed():
 
 def test_of_new_groups_that_may_be_one_trial_only_one_waits():
     d, e, t = side("drks", "DRKS1"), side("eclaire", "E1"), side("tfda", "T1")
-    base = {"decision": "candidate", "hold_reason": None, "evidence": "same title", "verdict": "unsure", "confidence": "medium", "prints": {}, "near": 1.0}
+    base = {"decision": "candidate", "hold_reason": None, "evidence": "same title", "verdict": "unsure", "confidence": "medium", "prints": {}, "near": 1.0, "elsewhere": False}
     pairs = [dict(base, a="drks:DRKS1", b="tfda:T1", decision="group"), dict(base, a="drks:DRKS1", b="eclaire:E1"), dict(base, a="eclaire:E1", b="tfda:T1")]
     assert set(pa.held_out(pairs)) == {"eclaire:E1"} and d and e and t
 
