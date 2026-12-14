@@ -414,7 +414,7 @@ GROUP BY work_id, email
 
 -- COMMAND ----------
 
--- #3157 source 3: emails on PDF correspondence lines read by #736 (openalex.pdf.pdf_corresponding_reads, reader
+-- #3157 source 3: emails on PDF correspondence lines read by #736 (pdf_corresponding_reads, reader
 -- 0f908f5b) and #3094 (pdf_corresponding_reads_v3), tied to seats of the work the PDF was matched to at read time.
 -- Rules (column `how`), first that applies:
 --   email_named  exactly one seat of the work matches the address strongly and no other seat matches it at all
@@ -426,10 +426,10 @@ CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s3
 COMMENT 'oxjob #3157 source 3: emails from PDF correspondence lines (#736/#3094 reads), tied to seats (internal only)'
 AS
 WITH reads AS (
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads
+  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex_restricted.author_emails.pdf_corresponding_reads
   WHERE error IS NULL AND size(emails) > 0
   UNION ALL
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads_v3
+  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex_restricted.author_emails.pdf_corresponding_reads_v3
   WHERE error IS NULL AND size(emails) > 0
 ),
 pairs AS (
