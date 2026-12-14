@@ -2,10 +2,9 @@ resources:
   jobs:
     Authors:
       name: Authors
-      schedule:
-        quartz_cron_expression: 36 0 12 * * ?
-        timezone_id: UTC
-        pause_status: UNPAUSED
+      # No schedule on purpose (oxjob #2871): the End 2 End's Start_Authors task starts this job right after it publishes
+      # openalex_works (by 14 Dec that was ~07:20-13:30 UTC). On its old 12:00 UTC clock it could read the tables while a late
+      # night rebuilt them (31 Oct 2026: 2.5M profiles lost their ORCID for ~22 h).
       tasks:
         - task_key: Sync_Author_Name_Curations
           notebook_task:

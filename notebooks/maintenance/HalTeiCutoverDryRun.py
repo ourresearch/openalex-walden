@@ -61,8 +61,8 @@ def load(rel_path):
 
 hal = load("../ingest/HalTei.py")
 repo = load("../ingest/Repo.py")
-# hal_tei_parsed's dc struct is a hand copy of Repo.py's repository_schema `ns1:dc`; they must match exactly
-assert hal["_dc_struct"] == repo["repository_schema"]["ns0:metadata"].dataType["ns1:dc"].dataType, "dc struct drifted"
+# hal_tei_parsed's dc struct is a hand copy of the `ns1:dc` shape Repo.py stores; they must match exactly
+assert hal["_dc_struct"] == repo["_dc_record_struct"], "dc struct drifted"
 print("loaded HalTei.py and Repo.py; dc structs match")
 
 # COMMAND ----------

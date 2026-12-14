@@ -180,7 +180,7 @@ def test_cut_off_tags_at_the_end():
     for s, want in [("of the algebra <mml:math xmlns:", "of the algebra"), ("P ( Y n = k <mml:mo st", "P ( Y n = k"),
                     ("in an economy<span xml:lang", "in an economy"), ('see <a href="http://x.org/a', "see"),
                     ("comment </p --> more", "comment more"),
-                    ("D(P/spl par/Q)</spl infin/. We ask when p>0", "D(P/spl par/Q)</spl infin/. We ask when p>0"),
+                    ("D(P/spl par/Q)</spl infin/. We ask when p>0", "D(P\u2225Q)<\u221e. We ask when p>0"),  # #3426 decodes the codes
                     ("Δt <p for a buildup test", "Δt <p for a buildup test"), ("values at <LOD in", "values at <LOD in")]:
         assert tc.clean_title(s) == want, (s, tc.clean_title(s))
 
@@ -715,6 +715,151 @@ def test_small_caps_rule_idempotent():
                 "<scp>x</scp>", "<scp></scp>", "a<scp/>b", "<scp>A</scp>", "s<scp>"]:
         once = tc.clean_title(raw)
         assert tc.clean_title(once) == once, raw
+
+
+# oxjob #3426: typed-out formula codes, private-use characters, a footnote mark at the end of a title
+def test_formula_codes():
+    cases = [
+        ("Second-harmonic generation from CuInSe/sub 2/ thin films", "Second-harmonic generation from CuInSe2 thin films"),
+        ("Nd:YVO/sub 4/ laser at 1.06 /spl mu/m", "Nd:YVO4 laser at 1.06 μm"),
+        ("Ba/sub 0.5/Sr/sub 0.5/TiO/sub 3/ films", "Ba0.5Sr0.5TiO3 films"),
+        ("10/spl times/10 array at 77 /spl deg/C, /spl plusmn/2%", "10×10 array at 77 °C, ±2%"),
+        ("loss /spl les/ 3 dB", "loss ≤ 3 dB"),
+        ("A /sup /spl minus/1/ cm", "A ⁻¹ cm"),
+        ("CO{sub 2} and {sup 239}Pu {gamma}-ray yields {approx} 5", "CO2 and ²³⁹Pu γ-ray yields ≈ 5"),
+        ("$sup 239$PuO$sub 2$ fuel", "²³⁹PuO2 fuel"),
+        ("K{sup {+-}} mesons", "K± mesons"),
+        ("for all finite {Xi}i∈n ⊆ A and {pi} here", "for all finite {Xi}i∈n ⊆ A and {pi} here"),   # math sets
+        ("X{sup 2}{Pi}{sub j} and 5 {mu}m and {pi} mesons", "X²Πj and 5 μm and π mesons"),
+        ("a 10 {mu}m film", "a 10 μm film"), ("TGF-{beta} and {approx} 5", "TGF-β and ≈ 5"),
+        ("L {r{underscore}arrow} {gamma} phase", "L → γ phase"),
+        ("O(n/sup 3.5/) at 10/sup -3/ Pa and 10/sup th/ order", "O(n^3.5) at 10⁻³ Pa and 10th order"),
+        ("H-bar/sub O/sub 2// and epsilon/sup 1/2/ and Al/sub 2/O/sub 3/", "H-barO2 and epsilon^(1/2) and Al2O3"),
+        ("Gd/ sub x/Th/sub 1-x/Ru/sub 2/", "GdxTh1-xRu2"),
+        ("Pe/spl acute/rez and /spl unknownname/", "Pe/spl acute/rez and /spl unknownname/"),   # left as they are
+        ("x^{mu} and \\mathrm{mu} and {foo}", "x^{mu} and \\mathrm{mu} and {foo}"),            # LaTeX, unknown names
+        ("input/output and his/her support/submit", "input/output and his/her support/submit"),
+    ]
+    for raw, want in cases:
+        assert tc.clean_title(raw) == want, (raw, tc.clean_title(raw))
+        assert tc.clean_title(want) == want
+
+
+def test_private_use_characters():
+    cases = [
+        ("Fe\uE5F8Mn\uE5F8Si and H2C\uE5F8C\uE5FBCH2", "Fe–Mn–Si and H2C–C=CH2"),
+        ("10 \uF06Dm, \uF0B1 5 \uF0B0C, \uF061 = 0.05", "10 μm, ± 5 °C, α = 0.05"),
+        ("the \uF001nancial \uF002ow", "the financial flow"),
+        ("C\uF8FFH and CH\uF8FECH2 and C\uF8FDN", "C–H and CH=CH2 and C≡N"),
+        ("tako\uF8FFer and gra\uF8FFa", "tako\uF8FFer and gra\uF8FFa"),      # Croatian letter, not a bond: left
+        ("Hartree\uE011Fock in 0\uE01005 of it\uE10Bs cases", "Hartree-Fock in 0.05 of it's cases"),
+        ("widely used.\uE003", "widely used."),
+        ("1\uE003 resolution", "1\uE003 resolution"),                         # E003 inside the text: left
+        ("\uF06E On a scale", "\uF06E On a scale"),                           # Symbol nu or a Wingdings bullet: left
+    ]
+    for raw, want in cases:
+        assert tc.clean_title(raw) == want, (raw, tc.clean_title(raw))
+        assert tc.clean_title(want) == want
+
+
+def test_final_note_mark():
+    cases = [
+        ("Gas Exchange of Field-Grown Soybean under Drought<sup>1</sup>", "Gas Exchange of Field-Grown Soybean under Drought"),
+        ("Hormonal Dynamics<sup>1,2</sup>", "Hormonal Dynamics"),
+        ("In Vitro Studies<jats:sup>*</jats:sup>.", "In Vitro Studies."),
+        ("A Study of Rats <sup><xref>2</xref></sup>", "A Study of Rats"),
+        ("Hormonal Dynamics During Luteal-Follicular Transition*", "Hormonal Dynamics During Luteal-Follicular Transition"),
+        ("Effect of Smoking in Habitual Users **", "Effect of Smoking in Habitual Users"),
+        ("FP Fusion Protein in a Retinal Pigment Epithelium Cell Line†", "FP Fusion Protein in a Retinal Pigment Epithelium Cell Line"),
+        # kept
+        ("Landsat8", "Landsat8"), ("Change detection with Landsat8", "Change detection with Landsat8"),
+        ("Rings over Z<sup>2</sup>", "Rings over Z2"), ("Ca<sup>2+</sup>", "Ca2+"),
+        # a power or a count on a symbol glued to the word before it (Crossref deposits), not a note
+        ("Tame arcs in<i>E</i><sup>3</sup>", None), ("Groups of Order<i>p</i><sup>4</sup>", None),
+        ("Laser deposited on SrTiO<sup>3</sup>", "Laser deposited on SrTiO3"), ("Nucleon form factors at lowQ<sup>2</sup>", None),
+        ("Lensed galaxies over 600 deg<sup>2</sup>", "Lensed galaxies over 600 deg2"),
+        ("Resonances at Q<sup>2</sup> &lt; 5 GeV<sup>2</sup>", "Resonances at Q2 < 5 GeV2"),
+        ("The functor Hom<sup>*</sup>", "The functor Hom*"), ("Annihilation into KKππ<sup>0</sup>", "Annihilation into KKππ0"),
+        ("Giovanni Salanitro †", "Giovanni Salanitro †"), ("Enzo Degani†", "Enzo Degani†"),
+        ("Foundations of RDF*", "Foundations of RDF*"), ("The A*", "The A*"),
+        ("Coetzee's *In the Heart of the Country*", "Coetzee's *In the Heart of the Country*"),
+        ("Drought<sup>1</sup> and Heat", "Drought1 and Heat"),
+        ("11584, 1827-12-03, BEA ***", "11584, 1827-12-03, BEA ***"), ("28947, 1866-03-14, Mme***", "28947, 1866-03-14, Mme***"),
+        ("19940b, 1850-07-05, Removed from Sussex; A baronet†", "19940b, 1850-07-05, Removed from Sussex; A baronet†"),
+        ("Democracy* Ann Marie Gray,† Gráinne McKeever‡ and Mark Simpson§",
+         "Democracy* Ann Marie Gray,† Gráinne McKeever‡ and Mark Simpson§"),
+    ]
+    for raw, want in cases:
+        got = tc.clean_title(raw)
+        if want is None:                       # the power stays, whatever the spacing rule does with the tag
+            assert got[-1] in "234", (raw, got)
+            want = got
+        assert got == want, (raw, got)
+        assert tc.clean_title(want) == want
+
+
+def test_formula_codes_review_cases():
+    """oxjob #3426, from the code review: each case was a loss or a non-fixpoint before."""
+    cases = [
+        ("A\uF03CB dan A\uF03EB.", "A\uF03CB dan A\uF03EB."),            # Symbol-font < > stay boxes, never a tag
+        ("where ${\\text {prime}} \\equiv 1$", "where ${\\text {prime}} \\equiv 1$"),   # LaTeX with a space
+        ("Ga/sub <i>x</i>/In", "GaxIn"),                                     # a tag inside a code
+        ("levels for fertile/sub fertile/infertile differ", "levels for fertile/sub fertile/infertile differ"),
+        ("H/sub infinity / control", "Hinfinity control"),
+        ("Microprocessors/spl amp/microsystems", "Microprocessors/spl amp/microsystems"),
+        ("CuInSe/sub\n2/ films", "CuInSe2 films"), ("CO{sub\xa02} uptake", "CO2 uptake"),
+        ("C  \uF8FFH bond", "C –H bond"), ("\uF001\uF8FFH", "fi–H"),
+        ("x \uE003  y\uE003 ", "x \uE003 y"),
+        ("Iminiumsalze CF<sub>3</sub>\uF8FFNX=CF2", "Iminiumsalze CF3–NX=CF2"),
+        ("[CH\n                    <sub>3</sub>\n                    \uF8FFO(H)", "[CH 3 –O(H)"),
+    ]
+    for raw, want in cases:
+        assert tc.clean_title(raw) == want, (raw, tc.clean_title(raw))
+        assert tc.clean_title(want) == want
+    import time
+    t = time.time()
+    tc.map_private_use("a\uE003" + " " * 40000 + "x")
+    assert time.time() - t < 0.5
+
+
+def test_formula_codes_outside_reviews():
+    """oxjob #3426, from the two outside reviews (14 Dec 2026)."""
+    same = ["\\frac{alpha}{beta}", "\\frac{1}{ne}+\\mathrm{alpha}", "x_ {beta}", "\\text{sub group}", "x^{+-}",
+            "https://example.org/{degree}/{percent}", "http://x.org/sup 1/", "The template {{alpha}}", "Nile {Delta} Region",
+            "Acute/sub acute/chronic", "Path planning with Theta*",
+            "The set {pi} and \\mathrm{alpha}",
+            "Apple \uF8FF", "C\uF8FE", "A tribute to Enzo Degani\u2020",
+            "In memory of Giovanni Salanitro\u2020"]
+    for s in same:
+        assert tc.clean_title(s) == s, (s, tc.clean_title(s))
+    cases = [
+        # a power no superscript character can write keeps a '^': '10/sup 2.5/' is not 102.5
+        ("10/sup 2.5/", "10^2.5"), ("10{sup -3.5}", "10^-3.5"), ("10/sup 1/2/", "10^(1/2)"), ("E = mc/sup 2x/", "E = mc^(2x)"),
+        ("a/sup 1-x/ phase", "a^(1-x) phase"), ("/sup 99m/Tc uptake", "99mTc uptake"), ("with/sup 99m/Tc", "with99mTc"),
+        ("the 10/sup th/ L/sup p/ space", "the 10th Lp space"),
+        # any run of whitespace inside a code, so the second cleaning finds nothing new (#191.1)
+        ("CO{sub  2} uptake", "CO2 uptake"), ("CuInSe/sub\n  2/ films", "CuInSe2 films"), ("10/sup  -3/ Pa", "10⁻³ Pa"),
+        ("/spl  mu/m grains", "μm grains"), ("CO{sub" + "\n" + " " * 30 + "2} uptake", "CO2 uptake"),
+        ("1 pT/Hz/sup -1/2/ at T/sup /spl minus/1/4/", "1 pT/Hz^(-1/2) at T^(−1/4)"),
+        ("O(2/sup n/2/) time, 10/sup 5/V/cm, 3 cm/sup 2/10/sup 5/ ions", "O(2^(n/2)) time, 10⁵V/cm, 3 cm²10⁵ ions"),
+        ("10{sup <i>2.5</i>} and 10$sup <i>-3</i>$ and <i>x</i>/sup 1/2/", "10^2.5 and 10⁻³ and x^(1/2)"),
+        ("e/sup -x/ decay, {-+}1 {pi}", "e^(-x) decay, ∓1 π"),
+        ("the 2/sup 2k/ functions at x/sup k+2/ or x/sup a+b/", "the 2^(2k) functions at x^(k+2) or x^(a+b)"),
+        ("B/sup 0/ to K/sup *0/, 7.6 x 10/sup  -4/ and 2{sup - 4}, N{sup 3'}", "B⁰ to K*0, 7.6 x 10⁻⁴ and 2⁻⁴, N3'"),
+        ("R \uF8FE z. B. CH3", "R = z. B. CH3"), ("CH2 \uF8FF of ethanol", "CH2 – of ethanol"),
+        ("T-violation in K{sub {mu}3} decay", "T-violation in Kμ3 decay"), ("2.4x10{sup 13 protons}", "2.4x10¹³ protons"),
+        ("Accretion flow models of SgrA*", "Accretion flow models of SgrA*"),          # the black hole's name
+        ("Stability in distributed memoryless systems\u2020", "Stability in distributed memoryless systems"),
+        ("Search at \u221as = 13 TeV*", "Search at \u221as = 13 TeV"),
+        ("a" + "\uE003" * 100000, "a"), ("Word<sup>1</sup>" + " " * 40000 + "x", "Word1 x"),
+    ]
+    import time
+    t = time.time()
+    for raw, want in cases:
+        assert tc.clean_title(raw) == want, (raw[:80], tc.clean_title(raw)[:80])
+        assert tc.clean_title(want) == want
+    assert time.time() - t < 2
+
 
 if __name__ == "__main__":
     fns = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]

@@ -25,6 +25,7 @@ All functions are pure Python (no Spark) so they unit-test without a cluster, an
 """
 
 import html
+import html.entities
 import re
 import unicodedata
 
@@ -735,6 +736,330 @@ def _disarm(s):
 
 
 # --------------------------------------------------------------------------- #
+# Typed-out formula codes and private-use characters (oxjob #3426)
+# --------------------------------------------------------------------------- #
+
+# Three old typesetting conventions write a formula as codes, and we served the codes ('CuInSe/sub 2/', '/spl mu/m',
+# 'CO{sub 2}', '$sup 239$PuO$sub 2$'), so a search for the formula (CuInSe2, μm, CO2) missed the work.
+#   IEEE / INSPEC:  '/sub X/', '/sup X/' and '/spl NAME/' with NAME an SGML (ISO 8879) entity name ('mu', 'plusmn', 'les')
+#   OSTI / DOE:     '{sub X}', '{sup X}' and '{NAME}' with NAME from OSTI's own list ('{mu}', '{approx}', '{yields}')
+#   older records:  '$sub X$', '$sup X$'
+# A subscript closes up, the same form `strip_tags` gives `CO<sub>2</sub>` (#365): 'CuInSe2'. A superscript becomes
+# superscript characters when every character has one ('cm/sup -1/' -> 'cm⁻¹', '{sup 239}Pu' -> '²³⁹Pu', 'Ca$sup 2+$'
+# -> 'Ca²⁺'), so '10/sup -3/' does not read '10-3'; the search analyzer folds them to digits (#2645). Any other power
+# takes a '^' ('10/sup 2.5/' -> '10^2.5', never '102.5'; '10/sup 1/2/' -> '10^(1/2)'); a label closes up ('10/sup th/' ->
+# '10th', 'L/sup p/' -> 'Lp', '/sup 99m/Tc' -> '99mTc'). Inner codes go first: 'H/sub O/sub 2//' ->
+# 'HO2'. Nothing inside a TeX command's argument, a '{{template}}' or a web address is a code ('\\frac{alpha}{beta}').
+# A named symbol becomes its character; OSTI names of 2-3 letters ('{xi}', '{mu}') and capitals ('{Delta}') only in a
+# text that has other OSTI codes, since '{Xi}' can be a set and 'Nile {Delta}' is a BibTeX title ('{mu}' before a unit letter, '{mu}m', always). A name we do not
+# know stays as it is, and so do the ISO accent names ('acute',
+# 'uml'), which modify a neighbouring letter in a way the text does not show.
+_SPL_RE = re.compile(r"/spl\s+([A-Za-z]+)\s*/")
+# a fraction first, its own slash inside the code: 'Hz/sup -1/2/', '2/sup n/2/', 'E/sub 1/2/' ('/sub 2/3/sub 4/' is two)
+_SLASH_FRACTION_RE = re.compile(r"/\s*su([bp])\s+((?:(?<=[p\s]\s)[^/\s<>]{1,12}|\d{1,3})/\d{1,3})\s*/(?!su[bp]\s)")
+_SLASH_SUBSUP_RE = re.compile(r"/\s*su([bp])\s+([^/\s<>]{1,12})\s*/(?!su[bp]\s)")
+_BRACE_SUBSUP_RE = re.compile(r"\{su([bp])\s+([^{}\s<>][^{}<>]{0,14}?)\s*\}")
+_DOLLAR_SUBSUP_RE = re.compile(r"\$su([bp])\s+([^$\s<>][^$<>]{0,14}?)\s*\$")
+_CODE_HINT_RE = re.compile(r"/\s*s(?:u[bp]|pl)\s|\{|\$su[bp]\s")
+_PROSE_BEFORE_RE = re.compile(r"(?<![A-Za-z])[a-z]{4,}$")
+_BRACE_NAME_RE = re.compile(r"\{([A-Za-z_]{2,24})\}")
+_SUPERSCRIPTS = str.maketrans("0123456789+-−=()ni", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻⁼⁽⁾ⁿⁱ")
+_SPL_OVERRIDES = {"les": "≤", "ges": "≥", "lscr": "ℓ", "epsiv": "ε", "epsi": "ε"}
+_SPL_SKIP = frozenset("acute grave uml tilde circ dot cedil ring macr breve caron dblac ogon die".split())
+_OSTI_NAMES = {
+    "minus": "−", "plus": "+", "plus_minus": "±", "times": "×", "divided_by": "÷",
+    "approx": "≈", "approximately": "≈", "approx_equal": "≃", "congruent": "≅",
+    "similar_to": "∼", "equivalent_to": "≡", "proportional_to": "∝", "ne": "≠",
+    "le": "≤", "ge": "≥", "much_lt": "≪", "much_gt": "≫", "approx_lt": "≲",
+    "approx_gt": "≳", "yields": "→", "r_arrow": "→", "l_arrow": "←",
+    "leftrightarrow": "↔", "degree": "°", "degrees": "°", "micro": "µ", "angstrom": "Å",
+    "radical": "√", "infinity": "∞", "integral": "∫", "summation": "∑",
+    "partial_derivative": "∂", "del": "∇", "prime": "′", "double_prime": "″",
+    "center_dot": "·", "sm_bullet": "•", "circle_dot": "⊙", "parallel": "∥",
+    "perpendicular": "⊥", "element_of": "∈", "triangle": "△", "ell": "ℓ", "h_bar": "ℏ",
+    "triple_bond": "≡", "double_bond": "=", "vert_bar": "|", "per_thousand": "‰", "percent": "%",
+    "endash": "–", "hor_ellipsis": "…", "open_quote": "‘", "close_quote": "’",
+    "open_quotes": "“", "close_quotes": "”", "l_angle": "⟨", "r_angle": "⟩",
+    "trademark": "™", "reg_sign": "®", "copyright": "©", "number_sign": "#", "asterisk": "*",
+    "at": "@", "underscore": "_",
+    "alpha": "α", "beta": "β", "gamma": "γ", "delta": "δ", "epsilon": "ε",
+    "var_epsilon": "ε", "zeta": "ζ", "eta": "η", "theta": "θ", "iota": "ι",
+    "kappa": "κ", "lambda": "λ", "mu": "μ", "nu": "ν", "xi": "ξ", "omicron": "ο",
+    "pi": "π", "rho": "ρ", "sigma": "σ", "tau": "τ", "upsilon": "υ", "phi": "φ",
+    "var_phi": "ϕ", "chi": "χ", "psi": "ψ", "omega": "ω",
+    "Gamma": "Γ", "Delta": "Δ", "Theta": "Θ", "Lambda": "Λ", "Xi": "Ξ", "Pi": "Π",
+    "Sigma": "Σ", "Upsilon": "Υ", "Phi": "Φ", "Psi": "Ψ", "Omega": "Ω",
+}
+
+
+def _spl_char(m):
+    name = m.group(1)
+    if name in _SPL_SKIP:
+        return m.group(0)
+    ch = _SPL_OVERRIDES.get(name) or html.entities.html5.get(name + ";")
+    return ch if ch and not any(c in ch for c in "<>&") else m.group(0)   # nothing a later pass would read as markup
+
+
+def _in_web_address(s, i):
+    while i > 0 and not s[i - 1].isspace():    # the start of this word
+        i -= 1
+        if s.startswith("://", i):
+            return True
+    return False
+
+
+def _not_a_code(s, i, end):
+    """Is the '{...}' at s[i:end] something else than an OSTI code: a TeX argument ('\\mathrm{mu}', '\\text {prime}',
+    'x^{mu}', the second one of '\\frac{alpha}{beta}'), a '{{template}}' slot, or part of a web address?"""
+    if s[i - 1:i] == "{" and s[end:end + 1] == "}":
+        return True
+    j = i
+    for _ in range(6):                         # back over the arguments before this one
+        while j > 0 and s[j - 1] == " ":
+            j -= 1
+        k = s.rfind("{", max(0, j - 60), j - 1) if j > 1 and s[j - 1] == "}" else -1
+        if k < 0:
+            break
+        j = k
+    if j > 0 and s[j - 1] in "^_":
+        return True
+    while j > 0 and s[j - 1].isalpha():
+        j -= 1
+    return (j > 0 and s[j - 1] == "\\") or _in_web_address(s, i)
+
+
+def _osti_char(m, osti_text):
+    s, i, name = m.string, m.start(), m.group(1)
+    if name not in _OSTI_NAMES or _not_a_code(s, i, m.end()):
+        return m.group(0)
+    if (len(name) <= 3 or name[0].isupper()) and not osti_text and not (name == "mu" and s[m.end():m.end() + 1].isalpha()):
+        return m.group(0)                      # '{Xi}', '{xi}', '{pi}' can be a set in math text: only beside other codes
+    return _OSTI_NAMES[name]
+
+
+def _is_osti_text(s):
+    """A text written in OSTI's code convention: it has a subscript or superscript code, or a long OSTI name."""
+    return (any(not _not_a_code(s, m.start(), m.end()) for m in _BRACE_OPEN_RE.finditer(s))
+            or any(len(m.group(1)) >= 4 and m.group(1)[0].islower() and m.group(1) in _OSTI_NAMES and not _not_a_code(s, m.start(), m.end())
+                   for m in _BRACE_NAME_RE.finditer(s)))
+
+
+_BRACE_OPEN_RE = re.compile(r"\{(?:su[bp]\s|\+-\}|-\+\})")
+_BRACE_SIGN_RE = re.compile(r"\{(\+-|-\+)\}")
+
+
+def _sign_char(m):
+    if _not_a_code(m.string, m.start(), m.end()):
+        return m.group(0)
+    return "±" if m.group(1) == "+-" else "∓"
+
+
+# The stored-text rebuilds stage rows by this Spark (Java) regex, broader than the rules on purpose (the opening of any
+# code, any '{word}', any kind of space): the cleaner decides, and only rows whose text changes are kept.
+GATE_FORMULA_CODES = (r"/[\s\p{Z}\x{85}\x{1C}-\x{1F}]*s(?:u[bp]|pl)[\s\p{Z}\x{85}\x{1C}-\x{1F}]"
+                      r"|[{$]su[bp][\s\p{Z}\x{85}\x{1C}-\x{1F}]|\{[A-Za-z_]{2,24}\}|\{(?:\+-|-\+)\}|[\x{E000}-\x{F8FF}]")
+
+
+_PLAIN_POWER_RE = re.compile(r"[+\-−]?\d+(?:[.,]\d+)*")                         # '2.5', '-3.5'
+# '2k', '-d2', '1/2', 'k+2', 'a+b': a power that needs brackets; not a label: 'th', 'p', 'D1', '*0', '99m' of '/sup 99m/Tc'
+_OTHER_POWER_RE = re.compile(r"(?!\d{1,3}(?:st|nd|rd|th|m\d?|['′″\"*]+)$)(?:[+\-−(]?\d.+|[+\-−][^\W\d_]+|.*[^\W_)]\s?[+\-−/]\s?[^\W_(].*)", re.I)
+
+
+def _subsup(m):
+    s, i, kind, x = m.string, m.start(), m.group(1), m.group(2)
+    if s[i] == "/":
+        if x.isalpha() and len(x) >= 5 and (_PROSE_BEFORE_RE.search(s, max(0, i - 30), i)
+                                            or s[max(0, i - len(x)):i].lower() == x.lower()):
+            return m.group(0)                  # prose: 'Fertile/sub fertile/infertile' ('H/sub infinity/' is a code)
+        if _in_web_address(s, i):
+            return m.group(0)
+    elif s[i] == "{" and _not_a_code(s, i, m.end()):
+        return m.group(0)                      # '\text{sub group}'
+    if kind == "b":
+        return x
+    x = re.sub(r"^([+\-−])\s+(?=\d)", r"\1", x)      # '10/sup - 4/'
+    n = re.match(r"[+\-−]?\d+(?=\s+[^\W\d_]{2})", x)
+    if n:                                      # '10{sup 13 protons}'
+        return n.group(0).translate(_SUPERSCRIPTS) + x[n.end():]
+    if all(c in "0123456789+-−=()ni" for c in x):
+        return x.translate(_SUPERSCRIPTS)
+    base = s[i - 1:i]
+    if base == ">":                            # '<i>x</i>/sup 1/2/'
+        base = _TAG_ANY_RE.sub("", s[max(0, i - 60):i])[-1:]
+    if base.isalnum() or base in (")", "]"):   # on a base, so '10/sup 2.5/' never reads '102.5'
+        if _PLAIN_POWER_RE.fullmatch(x):
+            return "^" + x
+        if _OTHER_POWER_RE.fullmatch(x):
+            return "^" + x if x[0] == "(" and x[-1] == ")" else f"^({x})"
+    return x
+
+
+def decode_formula_codes(s):
+    """'CuInSe/sub 2/' -> 'CuInSe2', '/spl mu/m' -> 'μm', 'CO{sub 2}' -> 'CO2', '{gamma}-ray' -> 'γ-ray',
+    '$sup 239$Pu' -> '²³⁹Pu' (oxjob #3426). Symbols first, so '/sup /spl minus/1/' is '−1'. Idempotent."""
+    if not s or not isinstance(s, str) or not _CODE_HINT_RE.search(s):
+        return s
+    if "/spl" in s:
+        s = _SPL_RE.sub(_spl_char, s)
+    osti_text = "{" in s and _is_osti_text(s)
+    for _ in range(3):                         # a code inside a code: '/sup 1/sub 2//', '{r{underscore}arrow}' (rare)
+        prev = s
+        if "{" in s:
+            s = _BRACE_SIGN_RE.sub(_sign_char, _BRACE_NAME_RE.sub(lambda m: _osti_char(m, osti_text), s))
+        if "su" in s:
+            s = _SLASH_SUBSUP_RE.sub(_subsup, _SLASH_FRACTION_RE.sub(_subsup, s))
+        if "{su" in s:
+            s = _BRACE_SUBSUP_RE.sub(_subsup, s)
+        if "$su" in s:
+            s = _DOLLAR_SUBSUP_RE.sub(_subsup, s)
+        if s == prev:
+            break
+    return s
+
+
+# Private-use characters (U+E000-U+F8FF) have no meaning outside the font that put them there, so every reader saw a
+# box: Elsevier's bonds ('Fe\uE5F8Mn\uE5F8Si'), the Symbol font's Greek and operators ('10 \uF06Dm', '\uF0B1 5'),
+# Adobe's ligatures ('\uF001nancial'), and the markers of Chinese full-text databases ('Hartree\uE011Fock'). Each code
+# below was read in context across the corpus (oxjob #3426 work/) and has one meaning wherever it occurs. Not mapped:
+# codes with two meanings (Symbol's l, n, q, u, v are also Wingdings bullets; E006, E001, E5FC), except Wiley's bonds, which
+# are mapped only in context (below), and codes with no meaning we could read.
+_PUA_MAP = {
+    # Adobe Symbol font, as Windows maps it to U+F020-U+F0FF (Greek letters, operators, the bullet)
+    "\uF020": " ", "\uF02A": "*", "\uF02B": "+", "\uF02D": "−", "\uF03D": "=",
+    "\uF041": "Α", "\uF042": "Β", "\uF043": "Χ", "\uF044": "Δ", "\uF045": "Ε",
+    "\uF046": "Φ", "\uF047": "Γ", "\uF048": "Η", "\uF049": "Ι", "\uF04B": "Κ",
+    "\uF04C": "Λ", "\uF04D": "Μ", "\uF04E": "Ν", "\uF04F": "Ο", "\uF050": "Π",
+    "\uF051": "Θ", "\uF052": "Ρ", "\uF053": "Σ", "\uF054": "Τ", "\uF055": "Υ",
+    "\uF057": "Ω", "\uF058": "Ξ", "\uF059": "Ψ", "\uF05A": "Ζ",
+    "\uF061": "α", "\uF062": "β", "\uF063": "χ", "\uF064": "δ", "\uF065": "ε",
+    "\uF066": "φ", "\uF067": "γ", "\uF068": "η", "\uF069": "ι", "\uF06A": "ϕ",
+    "\uF06B": "κ", "\uF06D": "μ", "\uF070": "π", "\uF072": "ρ", "\uF073": "σ",
+    "\uF074": "τ", "\uF077": "ω", "\uF078": "ξ", "\uF079": "ψ", "\uF07A": "ζ",
+    "\uF0A2": "′", "\uF0A3": "≤", "\uF0A5": "∞", "\uF0AC": "←", "\uF0AE": "→",
+    "\uF0B0": "°", "\uF0B1": "±", "\uF0B2": "″", "\uF0B3": "≥", "\uF0B4": "×",
+    "\uF0B5": "∝", "\uF0B6": "∂", "\uF0B7": "•", "\uF0B9": "≠", "\uF0BA": "≡",
+    "\uF0BB": "≈", "\uF0CE": "∈", "\uF0D6": "√", "\uF0D7": "⋅", "\uF0E5": "∑",
+    "\uF0F2": "∫",
+    # Adobe / Mac ligatures
+    "\uF001": "fi", "\uF002": "fl",
+    # Elsevier bonds: single (an en dash, also where ACS abstracts use it between words), double
+    "\uE5F8": "–", "\uE5FB": "=", "\uE605": "=",
+    # Chinese full-text database markers (MAG, CNKI-sourced journals): full stop or decimal point, hyphen, apostrophe,
+    # comma, thin space, the Φ that marks a diameter in Chinese engineering text; E00A toggles italics
+    "\uE010": ".", "\uE011": "-", "\uE4D3": "-", "\uE10B": "'", "\uE131": "'", "\uE584": ",", "\uE5E6": " ",
+    "\uE788": "Φ", "\uE00A": "",
+}
+# Wiley's bonds (U+F8FF single, U+F8FE double, U+F8FD triple) only after a letter, digit or bracket and not before a
+# lower-case letter ('C\uF8FFH', 'CH\uF8FECH2', 'M \uF8FE V'): in Croatian text U+F8FF is a letter between lower-case
+# letters ('tako\uF8FFer', 'Ma\uF8FFarske'), in formulas U+F8F1-F8FE are pieces of a large brace among spaces and symbols.
+_PUA_BONDS = {"\uF8FF": "–", "\uF8FE": "=", "\uF8FD": "≡"}
+_BOND_LEFT = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789)]")
+# E003 / E004 close a paragraph in the same databases ('... widely used.\uE003'): dropped at the end of the text only.
+_PUA_END = "\uE003\uE004"
+_PUA_RE = re.compile("[\uE000-\uF8FF]")
+_PUA_SUB_RE = re.compile("[" + "".join(sorted(_PUA_MAP)) + "]")
+_PUA_BOND_RE = re.compile("[" + "".join(sorted(_PUA_BONDS)) + "]")
+
+
+def _bond_char(m):
+    s, i = m.string, m.start()
+    j = i - 1
+    while j >= 0 and i - j <= 64 and s[j].isspace():
+        j -= 1                                 # 'C \uF8FFH', 'M \uF8FE V', a pretty-printed deposit's line break
+    k = i + 1
+    while k < len(s) and k - i <= 64 and s[k].isspace():
+        k += 1
+    nxt = s[k:k + 1]                           # nothing after it ('Apple \uF8FF'), or a tag: not yet, or never, a bond
+    if (j < 0 or s[j] not in _BOND_LEFT or not nxt or nxt == "<"
+            or (nxt.isalpha() and nxt.islower() and k == i + 1)):
+        return m.group(0)                      # ('R \uF8FE z. B. CH3' is an equals sign)
+    return _PUA_BONDS[m.group(0)]
+
+
+def map_private_use(s):
+    """Replace the private-use characters whose meaning is known (oxjob #3426); leave the rest. Idempotent."""
+    if not s or not isinstance(s, str) or not _PUA_RE.search(s):
+        return s
+    s = _PUA_SUB_RE.sub(lambda m: _PUA_MAP[m.group(0)], s)
+    if "\uF8FD" in s or "\uF8FE" in s or "\uF8FF" in s:
+        s = _PUA_BOND_RE.sub(_bond_char, s)   # after the map, so a bond sees its mapped neighbour ('\uF001\uF8FF')
+    n = len(s)
+    while n and (s[n - 1] in _PUA_END or s[n - 1].isspace()):
+        n -= 1
+    return s[:n] if "\uE003" in s[n:] or "\uE004" in s[n:] else s
+
+
+# A footnote mark at the end of a title (oxjob #3426): 'Gas Exchange of Field-Grown Soybean under Drought<sup>1</sup>'
+# was served 'under Drought1', a word no one searches. A final <sup> holding a note mark (1-2 digits, a list of them,
+# or * † ‡ § ¶ #) after a word of 3+ letters is dropped before the tags go. Without the <sup> a final digit stays:
+# 'Landsat8', 'Sentinel2' and 'COVID19' are names. A final run of asterisks after a word of 3+ letters is a note mark
+# too ('Luteal-Follicular Transition*'), unless the title has another asterisk ('*In the Heart of the Country*') or the
+# word is capitals in a mixed-case title ('RDF*', 'SPARQL*'); three asterisks hide a name ('Baron ***', 'Mme***'). A
+# dagger without <sup> is dropped only glued to a word in a title of 5+ words with no other mark: after a name it marks a
+# death ('Giovanni Salanitro †', 'Enzo Degani†'). A numbered catalogue entry keeps its marks ('5004, 1793-02-18, POOL
+# (Isaac), notaire †', '19940b, 1850-07-05, Removed from Sussex; A baronet†': Lugt's sale catalogues, a death).
+_END_SUP_RE = re.compile(
+    r"<((?:[\w.-]+:)?sup)\b[^<>]*>\s*(?:<[^<>/][^<>]*>\s*)*"
+    r"([0-9]{1,2}(?:\s*[,–-]\s*[0-9]{1,2})*|[*†‡§¶#]{1,3})"
+    r"\s*(?:</[^<>]+>\s*)*</\1\s*>((?:\s*</[^<>]+>)*(?:\s*\.)?)\s*$", re.I)
+_TAG_ANY_RE = re.compile(r"<[^<>]*>")
+_WORD_BEFORE_MARK_RE = re.compile(r"[^\W\d_]{3}[\s?!)\"”’]*$")
+# ... but not when the <sup> is a power or a count on a symbol the deposit glued to the word before it: a single letter in
+# its own tag ('in<i>R</i><sup>2</sup>', 'of Order<i>p</i><sup>4</sup>'), a word that ends in a lone capital ('inR',
+# 'SrTiO' of a deposit that writes its formulas with <sup>, 'lowQ', 'CaF'), or a unit or operator ('600 deg<sup>2</sup>',
+# '9.0 GeV<sup>2</sup>', 'Hom<sup>*</sup>'): 210 of Crossref's 119,146 final <sup> marks (14 Dec 2026), nearly all real.
+_ONE_LETTER_TAG_RE = re.compile(r"<((?:[\w.-]+:)?\w+)\b[^<>]*>\s*[^\W\d_]\s*</\1\s*>\s*$")
+_POWER_BASE_RE = re.compile(r"[a-z\u03b1-\u03c9][A-Z]$|(?<![^\W_])(?:Heis|Hom|Ext|Tor|Aut|Spin|Theta|log|sin|cos|tan|exp)$")
+_UNIT_RE = re.compile(r"(?<![^\W_])(?:deg|[kMGT]eV|arcmin|arcsec|Gauss)$")     # squared or cubed; '13 TeV*' is a note
+_END_STARS_RE = re.compile(r"(?<=[^\W\d_]{3}) ?\*{1,2}$")
+_NUMBERED_ENTRY_RE = re.compile(r"^\d+[a-z]?, ")
+_END_DAGGERS_RE = re.compile(r"(?<=[^\W\d_]{3})[†‡§¶]{1,3}$")
+_MEMORIAL_RE = re.compile(r"\bin memor(?:y|iam)\b|\bmemorial|\btribute|obituar|homage|hommage|homenaje|nachruf|nekrolog|necrolog|gedenk|in honou?r|ricordo", re.I)
+
+
+def _is_power_base(before, mark):
+    if _UNIT_RE.search(before):
+        return mark[0].isdigit()
+    return bool(_POWER_BASE_RE.search(before))
+
+
+def drop_final_sup_mark(title):
+    """Drop a final <sup> note mark after a word from a RAW (still tagged) title (oxjob #3426)."""
+    if not title or not isinstance(title, str) or "<" not in title:
+        return title
+    m = _END_SUP_RE.search(title)
+    if not m:
+        return title
+    before = _TAG_ANY_RE.sub("", title[:m.start()])
+    if not _WORD_BEFORE_MARK_RE.search(before):
+        return title
+    mark = m.group(2)
+    if mark[0] == "0" or _ONE_LETTER_TAG_RE.search(title[:m.start()]) or _is_power_base(before.rstrip(), mark):
+        return title                           # a power or a charge, not a note
+    return title[:m.start()] + m.group(3)
+
+
+def drop_final_note_mark(title):
+    """Drop a final asterisk run (or a glued dagger in a long title) after a word from a cleaned title (#3426)."""
+    if not title or not isinstance(title, str) or title[-1] not in "*†‡§¶" or _NUMBERED_ENTRY_RE.match(title):
+        return title
+    m = _END_STARS_RE.search(title)
+    if m:
+        stars = m.group(0).strip()
+        if title.count("*") != len(stars):
+            return title
+        word = title[:m.start()].split()[-1] if title[:m.start()].split() else ""
+        if (word.isupper() and title != title.upper()) or _is_power_base(word, stars):
+            return title
+        return title[:m.start()].rstrip()
+    m = _END_DAGGERS_RE.search(title)
+    if m and len(title.split()) >= 5 and not any(c in "*†‡§¶" for c in title[:m.start()]) \
+            and not _MEMORIAL_RE.search(title):
+        return title[:m.start()].rstrip()
+    return title
+
+
+# --------------------------------------------------------------------------- #
 # Combined cleaners
 # --------------------------------------------------------------------------- #
 
@@ -748,10 +1073,15 @@ def clean_text(s):
     for _ in range(_MAX_CLEAN_ROUNDS):
         s = decode_entities(s)
         s = repair_mojibake(s)
+        # oxjob #3426: formula codes and private-use characters inside the fixpoint (a mapped character can complete
+        # mojibake: 'Ã' + Symbol-font degree), and before the tags go ('D(P/spl par/Q)</spl infin/' is '<∞', not a tag)
+        s = map_private_use(decode_formula_codes(s))
         if s == prev:
             break
         prev = s
-    return strip_tags(s)
+    # ... and once more after the tags go: a tag inside a code ('/sub <i>x</i>/'), a bond after a tag ('CF<sub>3</sub>'
+    # + Wiley's single bond)
+    return map_private_use(decode_formula_codes(strip_tags(s)))
 
 
 # oxjob #2059: a leading "Abstract" heading, any case ("A BSTRACT" is small caps), followed by a label mark or by a word
@@ -1238,5 +1568,6 @@ def clean_title(title):
     through unchanged. Applied AFTER merge_key derivation so the matching key is unaffected."""
     if not title or not isinstance(title, str):
         return title
-    cleaned = " ".join(drop_wrap_whitespace(clean_text(title)).split()).strip()
+    cleaned = " ".join(drop_wrap_whitespace(clean_text(drop_final_sup_mark(title))).split()).strip()
+    cleaned = drop_final_note_mark(cleaned)   # oxjob #3426
     return cleaned if cleaned else title

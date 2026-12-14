@@ -38,7 +38,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.53-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
 # MAGIC %restart_python
 
 # COMMAND ----------
@@ -106,7 +106,12 @@ GATE_GLUE = (
 # oxjob #2729: invisible characters and line-break hyphens ('my\u00adocardial', 'deficien- cies'); the gate lives in
 # dlt_utils, shared with CleanLocationAbstracts; broad on purpose, the cleaner decides.
 from openalex.dlt.text_clean import GATE_HIDDEN_WORDS
-GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN_WORDS})"
+# oxjob #3426: typed-out formula codes ('/sub 2/', '/spl mu/', '{sub 2}', '{gamma}') and private-use characters; the gate
+# lives in dlt_utils, shared with CleanLocationAbstracts; broad on purpose (any '{word}'), the cleaner decides. A build
+# with this gate needs rescan=true (a new stage) into its own build_table.
+from openalex.dlt.text_clean import GATE_FORMULA_CODES
+GATE = (f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})|({GATE_HIDDEN_WORDS})"
+        f"|({GATE_FORMULA_CODES})")
 
 print(f"source  : {SOURCE_TABLE}")
 print(f"stage   : {STAGE_TABLE}")
@@ -337,21 +342,23 @@ print(f"repeated index keys merged, of {spark.table(REPEATED_KEY_STAGE_TABLE).co
 # COMMAND ----------
 
 from openalex.dlt.text_clean import space_sentence_joins
-from openalex.dlt.transform import _inverted_index_from_cleaned, abstract_features_struct_type, clean_if_hidden_words
+from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_if_formula_codes,
+                                    clean_if_hidden_words)
 import pandas as pd
 
 
 @F.pandas_udf(abstract_features_struct_type)
 def _spaced_features(abstract: pd.Series, index: pd.Series) -> pd.DataFrame:
     """oxjob #2689: only the sentence-join rule, never the whole cleaner again; except a text #2729's rules change,
-    which goes through the whole 0.3.51 cleaner (its output is a fixpoint of the cleaner). A row they change gets its index
+    which goes through the whole 0.3.51 cleaner (its output is a fixpoint of the cleaner), and so does a text #3426's
+    formula-code / private-use rules change (0.3.60). A row they change gets its index
     rebuilt from the new text (#191.1); every other row keeps its text and index as they are, and no row is dropped."""
     rows = []
     for a, i in zip(abstract, index):
         if not isinstance(a, str):
             rows.append((a, i))
             continue
-        n = clean_if_hidden_words(a) or space_sentence_joins(a)
+        n = clean_if_hidden_words(a) or clean_if_formula_codes(a) or space_sentence_joins(a)
         rows.append((n, _inverted_index_from_cleaned(n)) if n and n != a else (a, i))
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 

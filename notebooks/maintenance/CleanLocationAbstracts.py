@@ -10,6 +10,9 @@
 # MAGIC mode=hidden_words (oxjob #2729, dlt_utils 0.3.51): only the rows `fix_hidden_words` changes ('my\u00adocardial' ->
 # MAGIC 'myocardial', 'deficien- cies' -> 'deficiencies'), and those through the whole `clean_abstract_text`, so the stored
 # MAGIC text is the cleaner's fixpoint; on rows its own narrow gate stages. A text that cleans to nothing is left as it is.
+# MAGIC mode=formula_codes (oxjob #3426, dlt_utils 0.3.60): only the rows the formula-code and private-use rules change
+# MAGIC ('CuInSe/sub 2/' -> 'CuInSe2', '/spl mu/m' -> 'μm', an Elsevier bond or Symbol-font Greek letter -> its character),
+# MAGIC and those through the whole `clean_abstract_text`, as hidden_words; on rows `GATE_FORMULA_CODES` stages.
 # MAGIC mode=full: the whole cleaner via `udf_abstract_features` (measurement only). It writes only its own build tables;
 # MAGIC a separate, guarded MERGE (oxjob #2689 work/) applies them to the source table.
 # MAGIC
@@ -19,7 +22,7 @@
 
 # COMMAND ----------
 
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.53-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -29,9 +32,9 @@ from pyspark.sql import functions as F
 
 import pandas as pd
 
-from openalex.dlt.text_clean import GATE_HIDDEN_WORDS, space_sentence_joins
-from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_if_hidden_words,
-                                    udf_abstract_features)
+from openalex.dlt.text_clean import GATE_FORMULA_CODES, GATE_HIDDEN_WORDS, space_sentence_joins
+from openalex.dlt.transform import (_inverted_index_from_cleaned, abstract_features_struct_type, clean_if_formula_codes,
+                                    clean_if_hidden_words, udf_abstract_features)
 
 
 @F.pandas_udf(abstract_features_struct_type)
@@ -57,6 +60,17 @@ def _hidden_word_features(abstract: pd.Series) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
 
 
+@F.pandas_udf(abstract_features_struct_type)
+def _formula_code_features(abstract: pd.Series) -> pd.DataFrame:
+    """oxjob #3426: only the texts the formula-code and private-use rules change, through the whole 0.3.60 cleaner. The
+    new text and its index, or NULLs for every other row."""
+    rows = []
+    for a in abstract:
+        n = clean_if_formula_codes(a)
+        rows.append((n, _inverted_index_from_cleaned(n)) if n and n != a else (None, None))   # never an empty text
+    return pd.DataFrame(rows, columns=["abstract", "abstract_inverted_index"])
+
+
 SOURCES = {
     "pdf": "openalex.pdf.pdf_works",
     "landing_page": "openalex.landing_page.landing_page_works",
@@ -68,7 +82,7 @@ SOURCES = {
 dbutils.widgets.dropdown("source", "pdf", list(SOURCES), "Source")
 dbutils.widgets.text("build_table", "", "Build table (required)")
 dbutils.widgets.text("chunks", "8", "Chunks")
-dbutils.widgets.dropdown("mode", "narrow", ["narrow", "hidden_words", "full"], "narrow = sentence-join rule only")
+dbutils.widgets.dropdown("mode", "narrow", ["narrow", "hidden_words", "formula_codes", "full"], "narrow = sentence-join rule only")
 dbutils.widgets.text("stage_table", "", "Reuse this stage (default {build_table}_stage)")
 SOURCE = dbutils.widgets.get("source")
 SOURCE_TABLE = SOURCES[SOURCE]
@@ -78,7 +92,8 @@ MODE = dbutils.widgets.get("mode")
 STAGE_TABLE = dbutils.widgets.get("stage_table").strip() or f"{BUILD_TABLE}_stage"
 LEDGER_TABLE = f"{BUILD_TABLE}_chunks"
 N_CHUNKS = int(dbutils.widgets.get("chunks"))
-FEATURES = {"narrow": _spaced_features, "hidden_words": _hidden_word_features}.get(MODE, udf_abstract_features)
+FEATURES = {"narrow": _spaced_features, "hidden_words": _hidden_word_features,
+            "formula_codes": _formula_code_features}.get(MODE, udf_abstract_features)
 
 # narrow / full modes: the gate of notebooks/maintenance/CleanAbstractsBackfill before #2729, byte for byte (copied 28 Nov 2026 from walden 3daa4d9c): broad
 # on purpose; the cleaner decides, and only rows whose text changes are kept.
@@ -99,6 +114,8 @@ GATE_GLUE = (
 GATE = f"({GATE_ENTITY})|({GATE_TAG})|({GATE_MOJIBAKE})|({GATE_HEADING})|({GATE_WRAP})|({GATE_GLUE})"
 if MODE == "hidden_words":   # oxjob #2729: its own gate, from dlt_utils (shared with CleanAbstractsBackfill)
     GATE = GATE_HIDDEN_WORDS
+if MODE == "formula_codes":  # oxjob #3426: its own gate, from dlt_utils
+    GATE = GATE_FORMULA_CODES
 print(f"source {SOURCE_TABLE} -> {BUILD_TABLE} ({N_CHUNKS} chunks, mode {MODE}, stage {STAGE_TABLE})")
 
 # COMMAND ----------

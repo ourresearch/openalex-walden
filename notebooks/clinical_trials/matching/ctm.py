@@ -38,9 +38,10 @@ TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders"
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
 TM_FORMS = ("name", "facility_city_country", "facility_city", "facility", "affiliation")   # the forms institutions.sql asks
 # Officials' routes to authors: authors.sql's two, then the works author matcher's binds (works_cascade.sql): by ORCID, by
-# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one.
+# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one; and where
+# it binds nobody, the only profile that fits at the institution or one far bigger than the others (authors_decide.sql).
 AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution",
-                  "works_name_trial_institution", "works_name_no_institution")
+                  "works_name_trial_institution", "works_name_no_institution", "works_name_main_profile")
 
 
 # A type, or some of its methods, may serve only some registries: a route that misses its bar on a registry stays off there.

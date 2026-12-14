@@ -12,11 +12,39 @@
 --      and a fill never takes a decision of 1-2 away: one that names an author already bound on the trial to a person
 --      whose name contradicts it is held itself. Without a shared institution it judged 83% on trials (PREREG_bars.md): a trial
 --      has no coauthors, and its papers' journals and topics are shared by namesakes. Where it disagrees with 2 it mostly
---      picks a splinter of the same person, since big profiles' canonical names can be corrupt (#3318).
+--      picks a splinter of the same person.
+--      works_name_main_profile  the cascade binds nobody, but one profile fits: same first and last name, a middle name that does not
+--      contradict the seat's (none or an initial agrees), a shared institution. The only such profile, or the one with at
+--      least 5 times the works of the next (Stefano Zaffagnini, 1,258 works, beside his own 8-work splinter); never when
+--      two of them carry different middle names. Judged 96.4-98.0%; at 2 to 5 times 79.9%, below 60.9% (PREREG_bars.md).
 -- One author named by 1-2 for two officials of a trial whose names contradict each other ("John A Smith", "John B
 -- Smith"): both held. A trial often prints one person twice, as official and as responsible party ("Hamit Tunç", "Hamit
 -- Tunc, PhD"; "Liu Zhishun", "Zhishun Liu"; "Dr. J. House", "James House"): names agree when every word of one is in the
 -- other (accents folded, an initial stands for its word), or their letters are the same ("ElMelhat", "El Melhat").
+CREATE OR REPLACE TABLE __P__works_main CLUSTER BY (work_id) AS
+WITH seat AS (   -- a name with no middle has '' there, not null
+  SELECT p.work_id, p.author_sequence, n.parsed_name.first AS first, nullif(n.parsed_name.middle, '') AS middle, n.parsed_name.last AS last, p.institution_ids,
+    xxhash64(n.parsed_name.first, n.parsed_name.middle, n.parsed_name.last, p.institution_ids) AS k
+  FROM __P__works_pending p JOIN openalex.authors.author_names n ON n.raw_author_name = trim(p.raw_author_name)
+  WHERE p.existing_author_id IS NULL AND size(p.institution_ids) > 0 AND length(n.parsed_name.first) > 1 AND n.parsed_name.last <> ''
+),
+fits AS (   -- no middle agrees with every one, an initial with every name it starts
+  SELECT s.k, a.author_id, a.works_count, nullif(a.middle, '') AS middle
+  FROM (SELECT DISTINCT k, first, middle, last, institution_ids FROM seat) s
+  JOIN openalex.authors.authors_for_matching a ON a.block_key = concat(left(s.first, 1), ' ', s.last) AND a.first = s.first AND a.last = s.last
+    AND arrays_overlap(a.institution_ids, s.institution_ids)
+    AND (s.middle IS NULL OR nullif(a.middle, '') IS NULL OR s.middle = a.middle
+      OR (least(length(s.middle), length(a.middle)) = 1 AND left(s.middle, 1) = left(a.middle, 1)))
+),
+main AS (
+  SELECT k, max_by(author_id, struct(works_count, -author_id)) AS author_id, count(*) AS n_profiles,
+    max(works_count) AS works, coalesce(get(sort_array(collect_list(works_count), false), 1), 0) AS next_works
+  FROM fits GROUP BY k
+  HAVING works > 0 AND works >= 5 * next_works
+    AND count(DISTINCT left(middle, 1)) < 2 AND count(DISTINCT CASE WHEN length(middle) > 1 THEN middle END) < 2
+)
+SELECT s.work_id, s.author_sequence, m.author_id, m.n_profiles, m.works, m.next_works FROM seat s JOIN main m ON m.k = s.k
+;
 CREATE OR REPLACE TABLE __P__official_decisions CLUSTER BY (registration_number) AS
 WITH wk AS (
   SELECT s.registry, s.registration_number, s.position, p.existing_author_id AS author_id,
@@ -29,6 +57,10 @@ WITH wk AS (
   JOIN __P__people_keyed s ON xxhash64(s.registry, s.registration_number) = p.work_id AND s.position = p.author_sequence
   LEFT JOIN openalex.authors.authors_for_matching m ON m.author_id = p.existing_author_id
   WHERE p.existing_author_id IS NOT NULL
+  UNION ALL
+  SELECT s.registry, s.registration_number, s.position, t.author_id, 'works_name_main_profile',
+    to_json(named_struct('profiles', t.n_profiles, 'works', t.works, 'next_works', t.next_works))
+  FROM __P__works_main t JOIN __P__people_keyed s ON xxhash64(s.registry, s.registration_number) = t.work_id AND s.position = t.author_sequence
 ),
 named AS (   -- a name printed twice on a trial with one affiliation is one person (ISRCTN lists each contact by role, the
              -- ORCID on one of them): every copy has every copy's routes, so they get one answer
