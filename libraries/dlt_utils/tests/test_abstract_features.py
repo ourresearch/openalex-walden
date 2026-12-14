@@ -8,21 +8,25 @@ import ast
 import os
 import re
 
-from openalex.dlt.text_clean import (clean_text, drop_wrap_whitespace, fix_hidden_words, space_sentence_joins,
-                                     strip_abstract_heading)
+from openalex.dlt.text_clean import (clean_text, decode_formula_codes, drop_wrap_whitespace, fix_hidden_words,
+                                     map_private_use, space_sentence_joins, strip_abstract_heading, strip_tags)
 
 _SRC = open(os.path.join(os.path.dirname(__file__), "..", "openalex", "dlt", "transform.py")).read()
 _ns = {"clean_text": clean_text, "drop_wrap_whitespace": drop_wrap_whitespace, "space_sentence_joins": space_sentence_joins,
-       "strip_abstract_heading": strip_abstract_heading, "fix_hidden_words": fix_hidden_words, "re": re}
+       "strip_abstract_heading": strip_abstract_heading, "fix_hidden_words": fix_hidden_words, "re": re,
+       "decode_formula_codes": decode_formula_codes, "map_private_use": map_private_use,
+       "strip_tags": strip_tags}
 for _node in ast.parse(_SRC).body:
     if isinstance(_node, ast.FunctionDef) and _node.name in (
-            "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index", "clean_if_hidden_words"):
+            "clean_abstract_text", "_inverted_index_from_cleaned", "f_generate_inverted_index", "clean_if_hidden_words",
+            "clean_if_formula_codes"):
         exec(compile(ast.get_source_segment(_SRC, _node), "transform.py", "exec"), _ns)
 
 clean_abstract_text = _ns["clean_abstract_text"]
 _inverted_index_from_cleaned = _ns["_inverted_index_from_cleaned"]
 f_generate_inverted_index = _ns["f_generate_inverted_index"]
 clean_if_hidden_words = _ns["clean_if_hidden_words"]
+clean_if_formula_codes = _ns["clean_if_formula_codes"]
 
 CASES = [
     None,
@@ -160,3 +164,17 @@ def test_stored_text_rebuild_gives_the_cleaner_fixpoint():
     assert clean_if_hidden_words("A plain stored abstract with nothing hidden in it at all.") is None
     assert clean_if_hidden_words(None) is None
 
+
+
+def test_clean_if_formula_codes():
+    """oxjob #3426: the stored-text rebuild takes only rows the formula-code / private-use rules change, through the
+    whole cleaner (a fixpoint), and leaves every other row (None)."""
+    assert clean_if_formula_codes("Thin films of CuInSe/sub 2/ grown at 77 /spl deg/C.") == "Thin films of CuInSe2 grown at 77 °C."
+    assert clean_if_formula_codes("Fe\ue5f8Mn\ue5f8Si alloys with 5 \uf06dm grains") == "Fe\u2013Mn\u2013Si alloys with 5 \u03bcm grains"
+    assert clean_if_formula_codes("Plain abstract.With a glued sentence.") is None
+    assert clean_if_formula_codes("A {foo} brace and \\mathrm{mu} stay.") is None
+    assert clean_if_formula_codes(None) is None
+    for raw in ("CO{sub 2} uptake {approx} 5% at 10{sup -3} Pa.", "\uf061 = 0.05 and \uf062-catenin", "x/sub 2/<i>y</i>",
+                "Ga/sub <i>x</i>/In layers", "CuInSe/sub\n2/ films", "CO{sub\xa02} uptake", "/spl\tmu/m grains"):
+        once = clean_if_formula_codes(raw)
+        assert once and clean_abstract_text(once) == once, raw
