@@ -12,7 +12,7 @@ Adding an agency (mEDRA #2955, KISTI #2956, JaLC #2257, EU Publications Office #
      2 (level with DataCite) lets its record take titles and bylines from PubMed, MAG and repository records, which
      can swap romanized bylines for non-Latin ones (#2956: 236K held KISTI works); a value after the existing rows
      fills only what nothing else gives. Never renumber the existing rows: other code hard-codes them (e.g.
-     CreateCrossrefSuperAuthorships' 8);
+     CreateDoiSuperAuthorships' 8);
   3. its ingest, parser and pilot, in the agency's own job.
 
 How a site is marked (the SQL and Python stay literal, so nothing changes at run time):

@@ -12,7 +12,7 @@
 # MAGIC its metadata JSON, then the article's JATS up to `</front>` (`utils/pmc_jats.py`).
 # MAGIC
 # MAGIC Writes ONLY its own tables in `openalex.pubmed_central` (nothing else reads them until the merge step in
-# MAGIC `CreateCrossrefSuperAuthorships` ships):
+# MAGIC `CreateDoiSuperAuthorships` ships):
 # MAGIC - `pmc_oa_inventory`: the newest inventory (overwritten each run).
 # MAGIC - `pmc_oa_articles`: one row per article version read (append-only; newest `fetched_at` per key wins).
 # MAGIC - `pmc_oa_progress`: one row per finished chunk (restart-safe: a rerun anti-joins on (key, etag, parser_version)).
@@ -253,7 +253,7 @@ for chunk_no in range(n_chunks):
 # COMMAND ----------
 
 # pmc_oa_authors: one row per DOI from its newest readable version; authors shaped like locations_parsed.authors,
-# author_key from the same UDF every Walden source uses, so CreateCrossrefSuperAuthorships can match on it.
+# author_key from the same UDF every Walden source uses, so CreateDoiSuperAuthorships can match on it.
 from openalex.dlt.normalize import normalize_doi_spark_col, udf_last_name_only  # noqa: E402
 
 latest = spark.sql(f"""
