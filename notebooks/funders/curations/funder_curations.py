@@ -312,10 +312,10 @@ def upload_decisions_sql(t=TABLES, current=None):
           count_if(coalesce(trim(funder_award_id),'')='') unreadable,count_if(coalesce(trim(funder_award_id),'')<>'' AND dup>1) duplicates
         FROM rows GROUP BY upload_id,canon),
       cur AS (SELECT funder_id,lower(trim(funder_award_id)) nk FROM {current}),
-      dropped AS (SELECT s.upload_id,count(c.nk) dropped,(SELECT count(*) FROM cur c2 WHERE c2.funder_id=s.funder_id) loaded
-        FROM stats s LEFT JOIN cur c ON c.funder_id=s.funder_id
-          AND c.nk NOT IN (SELECT r.nk FROM rows r WHERE r.upload_id=s.upload_id AND r.nk IS NOT NULL)
-        GROUP BY s.upload_id,s.funder_id)
+      kept AS (SELECT DISTINCT upload_id,nk FROM rows WHERE nk IS NOT NULL),
+      dropped AS (SELECT s.upload_id,count_if(c.nk IS NOT NULL AND k.nk IS NULL) dropped,count(c.funder_id) loaded
+        FROM stats s LEFT JOIN cur c ON c.funder_id=s.funder_id LEFT JOIN kept k ON k.upload_id=s.upload_id AND k.nk=c.nk
+        GROUP BY s.upload_id)
       SELECT s.upload_id,s.funder_id,
         CASE WHEN s.readable=0 THEN 'failed' WHEN d.dropped>greatest({UPLOAD_DROP_MIN},{UPLOAD_DROP_SHARE}*d.loaded) THEN 'failed' ELSE 'loaded' END status,
         CASE WHEN s.readable=0 THEN 'no_readable_rows'
