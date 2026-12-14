@@ -24,9 +24,55 @@ OpenAIRE's copies of FWF's own records. Three rules, for every funder, with no p
 3. AGGREGATOR COPY. An aggregator's copy (rank 3: OpenAIRE, Dimensions, ...) carrying a DOI that the funder's own record carries
    retires into it, through registry_twin.doi_twins: the holds, fuse and redirects of shape 2.
 
-Off unless config grant_doi; with it absent every statement renders as before.
+Wider rule 1 (oxjob #3124; Kyle, 8 Dec: match on the DOI, not on the funder in the note; card grant-doi-scope-1208, option A
+parts 1-2). Config grant_doi.registered: true.
+- The DOI decides the grant, whatever funder the paper filed it under. The target is the one grant carrying the DOI in its own
+  record (rank 1) or its registration (rank 2: a Crossref grant or DataCite award record). FRQ, JST, HFSP, ACS and others have no
+  feed of their own, so their grants are registration-only and old rule 1 never reached them. A paper that filed FRQ's DOI under
+  FRQ-SC, FCT's under an FCT research unit, or JGI's under JGI now reaches FRQ's, FCT's or DOE's grant. The paper's own funder
+  claim stays where a funder source carries it (funding_links' funder rows read the paper's sources, never the grant); the
+  paper also gains the grant's funder. A funder that reached the paper only as the placeholder's own funder (an award row, no
+  funder source) follows the link to the grant's funder: on dev check gd3 vs main, 14 such pairs on fold papers.
+- Guard, per DOI; a failing DOI leaves its placeholder for tonight, tried again next night (counts gd_route_held_<reason>,
+  observations; gd_route_pass, gd_route_pass_lenient and gd_route_pass_despaced):
+  SHARED (a): exactly one grant carries the DOI at the best rank that carries it: the funder's own record over a registration
+    (the rank rule of registry_twin and award_source_rank). OSTI's 703 numbers shared by two facilities sit on OSTI's own record
+    and on one Crossref record holding both DOIs: OSTI's record is the grant, as old rule 1 had it. Two own records, or two
+    registrations and no own record, carrying one DOI: held.
+  COPY_ONLY: only an aggregator's copy (rank 3) carries the DOI; a copy is no evidence of the grant.
+  OTHER_DOI (b): the grant carries no other DOI (a Crossref record keyed on funder + number can hold two grants: 803 on 8 Dec).
+  NO_FUNDER, NOT_REGISTRANT (c): the DOI's registrant names the grant's funder. A registration is the registrant's own statement
+    of the funder, read from the registration record itself (its source funder), not from the grant's assigned funder. Where
+    registrations of the DOI name a funder, they decide: all of them must name the grant's funder (registrations that disagree
+    hold it). Where none does, the funders' reviewed prefix table (number_twins.prefixes) must name the grant's funder as the
+    prefix's one owner, every row of the prefix mapped. A grant with no funder (14,672 under 10.82286 on 8 Dec) never passes.
+    An EU grant whose registration names another EU funder waits.
+  TARGET_MANIFEST: the grant retires tonight by the migration manifest (the fold would chain).
+  FUNDER_COUNTRY, per observation: the paper's funder and the grant's funder are in different countries (both known). The
+    folds this rule is for stay inside one country (FCT units -> FCT, FRQ sub-funds -> FRQ, JGI -> DOE); across countries the
+    grant record's funder is in doubt: Australia's Research Training Program DOI (10.82133/c42f-k220, a DataCite record naming
+    no funder; ~2,000 paper links filed under Australian funders) is a grant OpenAlex's name matcher gave to New Jersey's
+    Department of Education (11 Dec).
+  FUNDER_UNCONFIRMED, per observation: a cross-funder fold needs the grant's funder from a Crossref grant record (the funder
+    deposits it, naming itself; CreateCrossrefAwards reads that ROR, though an earlier answer, the prefix table or the name
+    matcher can stand in) or the reviewed prefix table's one owner. A DataCite record names no funder of its own for most grants:
+    its funder is OpenAlex's reading (CreateDataCiteAwards: a published value, a ROR, or the name matcher), so alone it confirms
+    nothing: an Australian paper filing the RTP DOI under "Commonwealth Fund" (US) is held, not folded into New Jersey's grant.
+    A same-funder fold needs no more than the guard above.
+  The date guard (d) holds a fold like any shell rule retirement (build_awards.date_guard).
+- The number is read leniently: Unicode hyphens as '-', an HTML-escaped slash as '/', brackets end a DOI ('[10.47379/LS20065]');
+  if the DOI as written is carried by no grant, the DOI with every space taken out is tried ('10.54499/uidb/ 04674/2020').
+- RETIREMENT_SAME_FUNDER exempts these pairs (cross_funder_exempt). GD_ROUTE_FUSE stops the night above grant_doi.route_fuse.
+Wider rule 2 (part 3). Config grant_doi.fragments: true, in bare_funders' scope. A whole number that, spaces out and any 'doi'
+word or doi.org link off, is a bare prefix ('https://doi.org/10.69777') is no grant; nor is a grant DOI cut short: the prefix and
+a suffix of 1 to 5 letters and digits that starts a DOI some grant carries and is no grant's DOI ('10.55776/p3715', '10.55776/p',
+'10.54499/uidb/'). A grant's own record (ranks 1-3) is never dropped this way. A number with more in it ('uid/04138/2025 (doi:
+https://doi.org/10.54499/') is left as it is. The paper keeps its funder.
+
+Off unless config grant_doi; with it absent every statement renders as before, and so does each wider rule without its key.
 """
-from stable_award_ids import norm_doi_sql
+from stable_award_ids import literal, norm_doi_sql
+import award_source_rank
 
 # lower(trim(number)) of a bare prefix or fragment: '10.55776', '10.13039/', 'doi 10.55776', 'doi: 10.37807', 'doi 10',
 # 'grant-doi 10.54499'. Not '10.13' or '10.02' (a 4-9 digit prefix is needed without a 'doi' word): those can be real numbers.
@@ -129,14 +175,17 @@ def keep_number(c, number, funder, direct=None):
     #2952's rules."""
     clauses = ''
     allow = ALLOWLIST in (c.config.get('extra_inputs') or {})
-    for key, drop in (('bare_funders', f"lower(trim({number})) RLIKE '{BARE}'"), ('not_a_grant', not_a_grant(number))):
+    rules = [('bare_funders', f"lower(trim({number})) RLIKE '{BARE}'"), ('not_a_grant', not_a_grant(number))]
+    if fragments(c):
+        rules.append(('bare_funders', fragment_sql(c, number)))   # wider rule 2: in bare_funders' scope
+    for i, (key, drop) in enumerate(rules):
         funders = scope(c, key)
         if funders is None:
             continue
         drop = f"coalesce({drop},false)"
         if funders != 'all':
             drop += f" AND coalesce({funder} IN ({','.join(str(f) for f in funders)}),false)"   # a NULL funder is in no list
-        if direct and key == 'not_a_grant':
+        if direct and (key == 'not_a_grant' or i == 2):   # a grant's own record is never dropped by #2952's rules or as a fragment
             drop += f" AND NOT coalesce({direct},false)"
         if allow:
             drop += " AND NOT " + ALLOWED.format(k=number)
@@ -158,9 +207,12 @@ def own_dois(c):
       JOIN {r}ownership_plan e USING(stable_id) WHERE b.source_rank=1 AND {ndoi} IS NOT NULL AND e.funder_id IS NOT NULL""")
 
 
-def doi_route(c, shells):
+def doi_route(c, shells, resolved=None):
     """Rule 1 as shell_targets' third route: (observation_key, n, target_id), or None when off. A shell's observation proposes the
-    one own record of its funder carrying the DOI in its number; two records carrying it propose nothing."""
+    one own record of its funder carrying the DOI in its number; two records carrying it propose nothing. With config
+    grant_doi.registered, the wider rule above (resolved: the relation the shells CTE reads)."""
+    if registered(c):
+        return registered_route(c, resolved)
     own = own_dois(c)
     if own is None:
         return None
@@ -176,3 +228,189 @@ def aggregator_sides(c, r, best):
     return f"""
       UNION SELECT DISTINCT 'L' side,b.stable_id,{ndoi} doi FROM {r}bindings b JOIN {best} x USING(stable_id)
         WHERE b.source_rank=3 AND x.best=3 AND {ndoi} IS NOT NULL"""
+
+
+# ---- wider rule 1 (config grant_doi.registered) and wider rule 2 (config grant_doi.fragments), oxjob #3124 ----
+
+HYPHENS = '\u2010\u2011\u2012\u2013\u2014\u2212'   # Unicode hyphens and dashes papers write inside DOIs ('10.46540/4260\u201000050B')
+WORDS = "^(grant-?)?(doi[:#]?)?(https?://(dx[.])?doi[.]org/)?"   # what may precede a whole number's DOI once spaces are out
+FRAGMENT_SHAPE = "^10[.][1-9][0-9]{3,8}/[a-z0-9._/-]{1,15}$"
+ROUTE_FUSE = 10000   # a bug, not a size limit: about 3,300 placeholders resolve on the first night (8 Dec sizes)
+ROUTE_HOLDS = ('SHARED', 'COPY_ONLY', 'OTHER_DOI', 'NO_FUNDER', 'NOT_REGISTRANT', 'TARGET_MANIFEST', 'FUNDER_COUNTRY',
+               'FUNDER_UNCONFIRMED')
+CROSSREF = 'crossref_work'   # a Crossref grant record's provenance (award_source_rank.GRANT_DOI): the one rank-2 record that states a funder
+
+
+def _key(c, name):
+    return on(c) and bool((c.config.get('grant_doi') or {}).get(name))
+
+
+def registered(c):
+    return _key(c, 'registered')
+
+
+def fragments(c):
+    return _key(c, 'fragments')
+
+
+def lenient(k, despace=False):
+    """lower(k) read leniently: Unicode hyphens as '-', an HTML-escaped slash as '/' (its backslash out), brackets as commas (a
+    DOI ends there); with despace, every space out too."""
+    x = (f"translate(replace(replace(translate(lower({k}),'{HYPHENS}','{'-' * len(HYPHENS)}'),'&#x2f;','/'),'&#x5c;',''),"
+         "'[]',',,')")
+    return f"regexp_replace({x},'\\\\s+','')" if despace else x
+
+
+def doi_starts(expr):
+    """How many DOIs number expr starts, spaces allowed inside one ('10 . 55776/', '1 0.37807/'). A start right after a prefix's
+    'digits/' is that DOI's suffix, not a second DOI (OSTI's '10.46936/10.25585/60008299' is one)."""
+    return f"cardinality(regexp_extract_all({lenient(expr)},'(^|[^/]|[^0-9]/)1\\\\s*0\\\\s*[.]\\\\s*[0-9]{{4,9}}\\\\s*/',0))"
+
+
+def in_number_lenient(expr, despace=False):
+    """The one DOI in number expr read leniently, or NULL. NULL when the number names two or more DOIs, a spaced one counted
+    too ('10 . 55776/P1; 10.55776/P2' names two, though only the second reads as a DOI). With despace, the DOI with the spaces
+    out (taking them out of two DOIs would glue them into one)."""
+    one = IN_NUMBER.format(k=lenient(expr, despace)).replace(f"lower({lenient(expr, despace)})", lenient(expr, despace))
+    return f"CASE WHEN {doi_starts(expr)}<=1 THEN {one} END"
+
+
+def whole_sql(k):
+    """A whole number as a DOI-like string: read leniently, spaces out, a leading 'grant', 'doi' word or doi.org link off."""
+    return f"regexp_replace({lenient(k, True)},'{WORDS}','')"
+
+
+def fragment_key(k):
+    """The join key of number k against gd_fragments: its whole form when it could be one (has a '.'), else NULL."""
+    return f"CASE WHEN instr({k},'.')>0 THEN {whole_sql(k)} END"
+
+
+def fragment_join(c, k, r=None):
+    """Wider rule 2's lookup, for the caller's FROM: gdf.f is set when number k is a grant DOI cut short. A hash join: an array
+    lookup would scan every fragment for every row. Empty unless config grant_doi.fragments."""
+    return f" LEFT JOIN {r or c.r}gd_fragments gdf ON gdf.f={fragment_key(k)}" if fragments(c) else ''
+
+
+def fragment_sql(c, k):
+    """Wider rule 2: number k is a bare prefix in any dress, or a grant DOI cut short (matched by fragment_join)."""
+    return f"(instr({k},'.')>0 AND {whole_sql(k)} RLIKE '^10[.][1-9][0-9]{{3,8}}/?$' OR gdf.f IS NOT NULL)"
+
+
+def prepare_fragments(c):
+    """gd_fragments: every start of a DOI some grant's own record, registration or copy carries (raw_v, ranks 1-3), cut after
+    1 to 5 letters and digits of its suffix, that is no grant's DOI itself. Built before raw_observations (rule 2 joins it there and
+    in work_awards, fragment_join). No-op unless config grant_doi.fragments."""
+    if not fragments(c):
+        return None
+    ndoi = norm_doi_sql('x.doi')
+    sfx = "substr(t.f,length(regexp_extract(t.f,'^(10[.][0-9]+/)',1))+1)"
+    return c.artifact('gd_fragments', f"""WITH h AS (SELECT DISTINCT {ndoi} d FROM raw_v x WHERE {award_source_rank.is_direct_sql('x')} AND {ndoi} IS NOT NULL),
+      s AS (SELECT d,length(regexp_extract(d,'^(10[.][0-9]+/)',1)) p FROM h WHERE d RLIKE '^10[.][0-9]+/'),
+      t AS (SELECT DISTINCT substr(s.d,1,s.p+e.i) f FROM s LATERAL VIEW explode(sequence(1,least(length(s.d)-s.p-1,15))) e AS i
+        WHERE length(s.d)-s.p>1)
+      SELECT t.f FROM t LEFT ANTI JOIN h ON h.d=t.f
+      WHERE length(regexp_replace({sfx},'[^a-z0-9]','')) BETWEEN 1 AND 5 AND t.f RLIKE '{FRAGMENT_SHAPE}'""")
+
+
+def route_targets(c):
+    """gd_targets: per DOI a grant carries in a direct record (ranks 1-3), the grant at the best rank carrying it (the funder's own
+    record, else its registration, else an aggregator's copy; min id) and why the guard holds it, or NULL when it passes.
+    gd_carriers: (stable_id, doi, source_rank); gd_best: (doi, best, carriers, target_id)."""
+    r = c.r
+    ndoi = norm_doi_sql('b.payload.doi')
+    # registrant: the funder a registration (rank 2) names itself, from its own record, not the grant's assigned funder;
+    # stated: a registration whose funder is the registrant's statement, not OpenAlex's reading (a DataCite record's is ours)
+    c.artifact('gd_carriers', f"""SELECT DISTINCT b.stable_id,{ndoi} doi,b.source_rank,
+        CASE WHEN b.source_rank=2 THEN coalesce(f.canonical_funder_id,b.source_funder_id) END registrant,
+        b.source_rank=2 AND coalesce(b.payload.provenance='{CROSSREF}',false) stated FROM {r}bindings b
+      LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id
+      WHERE b.source_rank<{award_source_rank.LOWEST} AND {ndoi} IS NOT NULL""")
+    c.artifact('gd_best', f"""WITH best AS (SELECT doi,min(source_rank) best FROM {r}gd_carriers GROUP BY doi)
+      SELECT x.doi,b.best,count(DISTINCT x.stable_id) carriers,min(x.stable_id) target_id FROM {r}gd_carriers x
+      JOIN best b ON b.doi=x.doi AND b.best=x.source_rank GROUP BY x.doi,b.best""")
+    prefixes = (c.config.get('number_twins') or {}).get('prefixes')
+    owner_join, owner_ok = '', 'false'
+    if prefixes:
+        c.bind('gd_grant_doi_prefixes', prefixes)
+        c.artifact('gd_prefix_owners', f"""SELECT p.prefix,max(f.canonical_funder_id) owner FROM gd_grant_doi_prefixes_v p
+          LEFT JOIN {r}funder_canon f ON f.funder_id=p.funder_id GROUP BY p.prefix
+          HAVING count(DISTINCT f.canonical_funder_id)=1 AND count(f.canonical_funder_id)=count(*)""")   # every row mapped, one owner
+        owner_join = f" LEFT JOIN {r}gd_prefix_owners po ON po.prefix=regexp_extract(t.doi,'^(10[.][0-9]+)/',1)"
+        owner_ok = 'coalesce(po.owner=t.funder_id,false)'
+    manifest = c.has_extra('migration_manifest')
+    in_manifest = " WHEN m.loser_id IS NOT NULL THEN 'TARGET_MANIFEST'" if manifest else ''
+    manifest_join = " LEFT JOIN (SELECT DISTINCT loser_id FROM migration_manifest_v) m ON m.loser_id=t.target_id" if manifest else ''
+    # each join reads t and one relation only (build_awards op21)
+    return c.artifact('gd_targets', f"""WITH dois AS (SELECT stable_id,count(DISTINCT doi) n FROM {r}gd_carriers GROUP BY stable_id),
+        reg AS (SELECT doi,count(DISTINCT registrant) n,max(registrant) registrant,bool_or(stated) stated FROM {r}gd_carriers
+          WHERE source_rank=2 AND registrant IS NOT NULL GROUP BY doi),
+        t AS (SELECT d.*,o.funder_id FROM {r}gd_best d LEFT JOIN {r}ownership_plan o ON o.stable_id=d.target_id)
+      SELECT t.doi,t.target_id,t.funder_id,t.best,coalesce(g.stated,false) OR {owner_ok} confirmed,
+        CASE WHEN t.best=3 THEN 'COPY_ONLY' WHEN t.carriers<>1 THEN 'SHARED' WHEN n.n<>1 THEN 'OTHER_DOI'
+          WHEN t.funder_id IS NULL THEN 'NO_FUNDER'
+          WHEN g.doi IS NOT NULL AND NOT (g.n=1 AND g.registrant=t.funder_id) THEN 'NOT_REGISTRANT'
+          WHEN g.doi IS NULL AND NOT {owner_ok} THEN 'NOT_REGISTRANT'{in_manifest} END hold
+      FROM t JOIN dois n ON n.stable_id=t.target_id LEFT JOIN reg g ON g.doi=t.doi{owner_join}{manifest_join}""")
+
+
+def registered_route(c, resolved):
+    """Wider rule 1 as shell_targets' DOI route: (observation_key, n, target_id) for every paper-side observation whose number
+    names a DOI the guard passes; resolved: the observations relation the shell rule reads."""
+    r = c.r
+    targets = route_targets(c)
+    c.artifact('gd_shell_dois', f"""SELECT observation_key,funder_id,{in_number('award_key')} strict,{in_number_lenient('award_key')} doi,{in_number_lenient('award_key', True)} doi_ns
+      FROM {resolved} WHERE NOT is_direct AND {lenient('award_key', True)} RLIKE '10[.][0-9]{{4,9}}/'
+        AND stable_id IN (SELECT stable_id FROM {r}ownership_plan WHERE entity_kind='SHELL')""")
+    # repair: how the DOI was read when not as written, LENIENT (hyphens, escapes, brackets) or DESPACED (spaces out); counted,
+    # and each graded on its own
+    # x.funder_id: the paper's funder, canonical. country_held: FUNDER_COUNTRY, a cross-funder match whose two funders are in
+    # different countries (both known); unconfirmed_held: FUNDER_UNCONFIRMED, a cross-funder fold (or the paper's funder unknown)
+    # into a grant whose funder neither a Crossref grant record nor the prefix table gives
+    c.artifact('gd_route_dois', f"""SELECT x.observation_key,x.doi,x.repair IS NOT NULL repaired,x.repair,
+        coalesce(x.funder_id<>t.funder_id AND fo.country_code<>ft.country_code,false) country_held,
+        coalesce((x.funder_id IS NULL OR x.funder_id<>t.funder_id) AND NOT t.confirmed,false) unconfirmed_held
+      FROM (
+        SELECT observation_key,funder_id,doi,CASE WHEN doi IS NULL OR coalesce(doi=strict,false) THEN NULL
+          WHEN coalesce(doi=lenient,false) THEN 'LENIENT' ELSE 'DESPACED' END repair FROM (
+        SELECT s.observation_key,coalesce(fc.canonical_funder_id,s.funder_id) funder_id,s.strict,s.doi lenient,
+          CASE WHEN a.doi IS NOT NULL THEN s.doi ELSE s.doi_ns END doi
+        FROM {r}gd_shell_dois s LEFT JOIN {targets} a ON a.doi=s.doi LEFT JOIN {r}funder_canon fc ON fc.funder_id=s.funder_id)) x
+      LEFT JOIN {targets} t ON t.doi=x.doi LEFT JOIN funders_v fo ON fo.funder_id=x.funder_id LEFT JOIN funders_v ft ON ft.funder_id=t.funder_id""")
+    for k in ['held_' + h.lower() for h in ROUTE_HOLDS] + ['pass', 'pass_lenient', 'pass_despaced']:
+        c.counts['gd_route_' + k] = 0
+    # observations, before a number match takes precedence (shell_targets): not the placeholders finally held
+    for row in c.sql(f"""SELECT coalesce(t.hold,CASE WHEN x.country_held THEN 'FUNDER_COUNTRY'
+          WHEN x.unconfirmed_held THEN 'FUNDER_UNCONFIRMED' END,'PASS') hold,count(DISTINCT x.observation_key) n,
+          count(DISTINCT CASE WHEN x.repair='LENIENT' THEN x.observation_key END) lenient,
+          count(DISTINCT CASE WHEN x.repair='DESPACED' THEN x.observation_key END) despaced
+        FROM {r}gd_route_dois x JOIN {targets} t ON t.doi=x.doi GROUP BY 1""").collect():
+        if row.hold == 'PASS':
+            c.counts.update(gd_route_pass=int(row.n), gd_route_pass_lenient=int(row.lenient), gd_route_pass_despaced=int(row.despaced))
+        else:
+            c.counts['gd_route_held_' + row.hold.lower()] = int(row.n)
+    return f"""SELECT x.observation_key,count(DISTINCT t.target_id) n,min(t.target_id) target_id FROM {r}gd_route_dois x
+        JOIN {targets} t ON t.doi=x.doi AND t.hold IS NULL WHERE NOT x.country_held AND NOT x.unconfirmed_held GROUP BY x.observation_key"""
+
+
+def route_pairs(c):
+    """After retirements_rule_proposed: the shell rule's retirements that the DOI route proposed (no number match came first),
+    for RETIREMENT_SAME_FUNDER's exemption, the fuse and the undo; only a shell every observation of which proposes the one
+    target, so a pair the rule won't make is never exempt. None unless config grant_doi.registered."""
+    if not registered(c):
+        return None
+    r = c.r
+    pairs = c.artifact('gd_route_pairs', f"""SELECT DISTINCT p.old_id,p.canonical_id FROM {r}retirements_rule_proposed p
+      WHERE EXISTS (SELECT 1 FROM {r}shell_targets s WHERE s.shell_id=p.old_id AND s.proposed_target=p.canonical_id
+        AND s.generic_targets=0 AND s.sharp_targets=0 AND s.doi_targets=1)""")
+    c.count('gd_route_pairs', pairs)
+    fuse = int((c.config.get('grant_doi') or {}).get('route_fuse', ROUTE_FUSE))
+    c.zero('GD_ROUTE_FUSE', f"SELECT count(*) n FROM {pairs} HAVING n>{fuse}")
+    return pairs
+
+
+def cross_funder_exempt(c, alias):
+    """RETIREMENT_SAME_FUNDER's exemption for a DOI-route fold into another funder's grant: the guard checked the grant's funder
+    against the DOI's registrant. Empty unless config grant_doi.registered."""
+    if not registered(c):
+        return ''
+    return f" AND NOT EXISTS (SELECT 1 FROM {c.r}gd_route_pairs n WHERE n.old_id={alias}.old_id AND n.canonical_id={alias}.canonical_id)"

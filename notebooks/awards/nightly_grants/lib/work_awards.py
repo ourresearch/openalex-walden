@@ -47,7 +47,7 @@ def observations_sql(c,r):
     number on a scheme FWF doesn't fund (fwf_ids.py rule 1)."""
     kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')
     return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
-            +(f" WHERE TRUE{kn}" if kn else ''))
+            +grant_doi.fragment_join(c,'o.award_key',r)+(f" WHERE TRUE{kn}" if kn else ''))
 
 
 def run(c):
