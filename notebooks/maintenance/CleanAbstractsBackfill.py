@@ -260,7 +260,9 @@ import pandas as pd
 
 # A key is a JSON string right after "{" or ","; inside the index's values only digits follow a ",", so this finds
 # every key. Kept as one constant: the dry run (oxjobs #1040 work/) counted the class with exactly this pattern.
-INDEX_KEY_PATTERN = r'[{,]\s*"((?:[^"\\]|\\.)*)"\s*:'
+# Possessive ("*+", oxjob #3426): the greedy form recurses once per character in Java's regex, so a long key overflowed
+# the stack on a non-Photon cluster (14 Dec 2026). It finds the same keys (161.6M on 1.01M rows, 0 rows differ).
+INDEX_KEY_PATTERN = r'[{,]\s*"((?:[^"\\]|\\.)*+)"\s*:'
 
 
 def merged_index_text(index_s):
