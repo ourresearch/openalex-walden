@@ -4,7 +4,8 @@ The near-title list is short (title_neighbors.TOP), so a record whose titles hav
 check of records about to start one, most of those we held already had never had the right pair read, though its title scored
 0.84-0.91, or both records print a number no other rule compares (a Swiss ethics number, a code under another sponsor's name).
 Here a small model sees the record's card and one longer list: its nearest titles on ClinicalTrials.gov and ISRCTN, and the records
-there that share a number or an acronym with it. It names those that could be the same study; the judge then reads them as any pair.
+there that share a number or an acronym with it. It names those that could be the same study. They join the near titles and are read
+like those, first by the small model as a pair, then by the judge; one that shares a number or an acronym goes straight to the judge.
 It can only add pairs to read: it never groups two records and never clears one.
 
 A record is looked at once for each wording of its titles (table `registry_last_looks`); until then it waits without a trial.
@@ -12,6 +13,7 @@ A record is looked at once for each wording of its titles (table `registry_last_
 import re
 
 VERSION = "screen-list-v1"   # " screen-" in a verdict's judge marks a small model's word (pair_any._screened_out)
+NAMED, SHARES = "named from the longer list", "named from the longer list, shares a number or an acronym"   # why a pair is a 'maybe'
 TITLES, EXTRA = 25, 8        # nearest titles and number or acronym matches on one list
 COMMON = 10                  # a number or an acronym on more records than this says nothing
 PICKS = 3

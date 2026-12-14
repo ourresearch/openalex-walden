@@ -302,19 +302,24 @@ if MORE:
     key = lambda r: (r["a"], r["b"], r["signature"])  # noqa: E731
     candidates = pair_any.candidates(sides, near=near)
     print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
-    stood, passed = {}, set()   # verdicts by pair and signature; near titles the screen let through, still to review
+    # verdicts by pair and signature; near titles the screen let through, still to review; those of them that share a number or an acronym
+    stood, passed, shares = {}, set(), set()
     asked_about = {key(r) for r in candidates}
     for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), struct(CASE WHEN judge LIKE '% screen-%' THEN 0
-                             WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v FROM {VERDICTS_ANY}
+                             WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
+                             max(reason <> '{last_look.NAMED}') through, max(reason = '{last_look.SHARES}') shares FROM {VERDICTS_ANY}
                            GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():
         # on one signature the second model's word stands over the judge's, and the judge's over the screen's, whenever given
         k = (v.a, v.b, v.signature)
         if k in asked_about and v.v.verdict == "maybe":
-            passed.add(k)
+            if v.through:   # one the longer list only named has still to pass the screen
+                passed.add(k)
+            if v.shares:
+                shares.add(k)
         elif k in asked_about:
             stood[k] = {"signature": v.signature, **v.v.asDict()}
-    for k in [k for k in passed if " screen-" in stood.get(k, {"judge": ""})["judge"]]:
-        del stood[k]   # turned down as a pair, then named from the longer list (last_look.py): still to review
+    for k in [k for k in shares if " screen-" in stood.get(k, {"judge": ""})["judge"]]:
+        del stood[k]   # turned down by the screen, but it shares a number or an acronym (last_look.py): still to review
     carded = set()   # the records whose card this run has written
 
     def write_cards(ids):
@@ -440,26 +445,48 @@ if MORE:
             for r in spark.sql(f"SELECT s.registry, s.number, s.rights, s.side FROM {ANY_SIDES} s JOIN look_add USING (registry, number) WHERE s.side IS NOT NULL").collect():
                 sides.append(json.loads(r.side))
                 rights_any[f"{r.registry}:{r.number}"] = r.rights
-        pairs = {tuple(sorted((r.id, r.o))): (not r.extra, -(r.score or 0)) for r in named}
+        pairs = {}
+        for r in named:
+            p = tuple(sorted((r.id, r.o)))
+            pairs[p] = (pairs.get(p, (False,))[0] or r.extra, r.score or 0)
         listed_already = {(a, b) for a, b, _ in near}
-        near.extend((*p, -s) for p, (_, s) in pairs.items() if p not in listed_already)
+        near.extend((*p, s) for p, (_, s) in pairs.items() if p not in listed_already)
         if pairs:
             candidates = pair_any.candidates(sides, near=near)
-        queue = sorted((r for r in candidates if (r["a"], r["b"]) in pairs), key=lambda r: pairs[(r["a"], r["b"])])
-        for r in queue:   # its word stands over the pair screen's
-            if " screen-" in stood.get(key(r), {"judge": ""})["judge"]:
-                del stood[key(r)]
-        keep(queue, {i: {"verdict": "maybe", "confidence": "low", "reason": "named from the longer list"} for i in range(len(queue))}, f"{SCREEN_MODEL} {last_look.VERSION}")
-        passed.update(map(key, queue))
+        for why, part in ((last_look.NAMED, [r for r in candidates if pairs.get((r["a"], r["b"]), (None,))[0] is False]),
+                          (last_look.SHARES, [r for r in candidates if pairs.get((r["a"], r["b"]), (None,))[0]])):
+            keep(part, {i: {"verdict": "maybe", "confidence": "low", "reason": why} for i in range(len(part))}, f"{SCREEN_MODEL} {last_look.VERSION}")
+            for k in map(key, part if why == last_look.SHARES else []):   # straight to the judge, whatever the pair screen said of it
+                passed.add(k)
+                shares.add(k)
+                if " screen-" in stood.get(k, {"judge": ""})["judge"]:
+                    del stood[k]
         answered = [x for x, ns in answers.items() if ns is not None] + [x for x in to_look if x not in listed and x in carded]
-        if answered:
+        if answered:   # after the names are saved: a record is looked at once
             spark.createDataFrame([x.split(":", 1) for x in answered], "registry string, number string").createOrReplaceTempView("look_done")
             spark.sql(f"INSERT INTO {LOOKS} SELECT registry, number, {title_neighbors.TITLE_HASH}, current_timestamp() FROM {ANY_SIDES} JOIN look_done USING (registry, number)")
             looked.update(answered)
-        print(f"{dt.datetime.now():%H:%M} last look: {len(to_look)} records, {len(answered)} answered, {sum(bool(v) for v in answers.values())} with a name, {len(queue)} pairs")
-        left = {key(r) for r in pair_any.to_review(standing(), settled)}
-        judged_any += ask([r for r in queue if key(r) in left], "pairs from the longer list")
+        print(f"{dt.datetime.now():%H:%M} last look: {len(to_look)} records, {len(answered)} answered, {sum(bool(v) for v in answers.values())} with a name, {len(pairs)} pairs")
+
+    def near_titles():
+        """One register after the other and each record's nearest first, for the screen and the review alike, because most records need no second question."""
+        global judged_any, screened
+        judged_any += ask([r for r in pair_any.to_review(standing(), settled) if key(r) in shares], "pairs that share a number or an acronym")
         rivals()
+        for register in range(len(pair_any.ANCHORS) + 1):
+            for turn in range(3):
+                open_rows = [r for r in pair_any.to_review(standing(), settled)
+                             if r["evidence"] == "similar title" and pair_any.towards(r) == register]
+                if not open_rows:
+                    break
+                now = open_rows if turn == 2 else pair_any.nearest(open_rows)
+                fresh = [r for r in now if key(r) not in passed and not r["straight"]][:max(0, MAX_SCREEN - screened)]
+                screen(fresh)
+                screened += len(fresh)
+                worth = [r for r in now if key(r) in passed or r["straight"]]
+                print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
+                judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
+                rivals()
 
     spark.sql(f"""CREATE TABLE IF NOT EXISTS {LOOKS} (registry STRING, number STRING, title_hash STRING, looked_at TIMESTAMP)
         COMMENT 'National trial registrations that had their last look before starting a trial (oxjob #3265, last_look.py)'""")
@@ -471,26 +498,12 @@ if MORE:
     judged_any = screened = 0
     second(candidates)   # medium verdicts of earlier runs that no second model has read
     rivals()
-    # Evidence by number, code or the same title first. Then near titles, one register after the other and each record's
-    # nearest first, for the screen and the review alike, because most records need no second question.
+    # Evidence by number, code or the same title first, then near titles
     judged_any += ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
     rivals()
-    look_again()
-    for register in range(len(pair_any.ANCHORS) + 1):
-        for turn in range(3):
-            open_rows = [r for r in pair_any.to_review(standing(), settled)
-                         if r["evidence"] == "similar title" and pair_any.towards(r) == register]
-            if not open_rows:
-                break
-            now = open_rows if turn == 2 else pair_any.nearest(open_rows)
-            fresh = [r for r in now if key(r) not in passed and not r["straight"]][:max(0, MAX_SCREEN - screened)]
-            screen(fresh)
-            screened += len(fresh)
-            worth = [r for r in now if key(r) in passed or r["straight"]]
-            print(f"{dt.datetime.now():%H:%M} near titles, register {register}, turn {turn}: {len(open_rows)} open, {len(fresh)} screened, {len(worth)} worth a review")
-            judged_any += ask(worth if turn == 2 else pair_any.nearest(worth), "near titles")
-            rivals()
-    look_again()   # the records those reviews have cleared
+    for _ in range(2):   # the second look is for the records the first round's reviews have cleared
+        look_again()
+        near_titles()
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
