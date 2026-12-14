@@ -41,9 +41,10 @@ GROUP BY lm.work_id, lower(lm.native_id), trim(f.name)
 -- COMMAND ----------
 
 INSERT INTO openalex.funders.funder_mentions REPLACE WHERE source = 'pubmed'
-WITH k AS (SELECT funder_name, openalex.funders.funder_name_key(funder_name) name_key, openalex.funders.funder_leaf_key(funder_name) leaf_key
-           FROM (SELECT DISTINCT funder_name FROM pubmed_funder_references))
-SELECT r.mention_id, 'pubmed' source, r.native_id record_id, r.work_id, r.funder_name, coalesce(k.name_key, '') name_key, k.leaf_key,
+WITH k AS (SELECT funder_name, printed_name, openalex.funders.funder_name_key(printed_name) name_key, openalex.funders.funder_leaf_key(printed_name) leaf_key
+           FROM (SELECT funder_name, openalex.funders.funder_printed_name(funder_name) printed_name
+           FROM (SELECT DISTINCT funder_name FROM pubmed_funder_references)))
+SELECT r.mention_id, 'pubmed' source, r.native_id record_id, r.work_id, k.printed_name funder_name, coalesce(k.name_key, '') name_key, k.leaf_key,
  CAST(NULL AS STRING) deposit_ror, true forward
 FROM pubmed_funder_references r JOIN k USING (funder_name)
 

@@ -142,6 +142,19 @@ def nih_guard_merges():
     return [(int(a), int(b)) for a, b in re.findall(r'\((\d+)L,(\d+)L\)', m.group(1))] if m else []
 
 
+def test_edits_never_trip_the_nih_guard():
+    """oxjob #2373, 11 Dec (outside review): the guard stops the whole run when a night changes status, merge or ror_id on or into a
+    pinned NIH funder. A reviewed edits.csv row that does so (set_ror, clear_ror or withdraw on a pinned id, or a merge into one
+    outside nih_guard_merges) would stop every Funders run from the push on; it fails here instead of in production."""
+    import csv
+    edits = list(csv.DictReader((ROOT / 'notebooks/funders/edits.csv').open(newline='', encoding='utf-8')))
+    allowed = set(nih_guard_merges())
+    bad = [(r['action'], r['funder_id'], r['target']) for r in edits
+           if (r['action'] in ('set_ror', 'clear_ror', 'withdraw') and int(r['funder_id']) in NIH_IDS)
+           or (r['action'] == 'merge' and int(r['target']) in NIH_IDS and (int(r['funder_id']), int(r['target'])) not in allowed)]
+    assert not bad, f"edits.csv rows the NIH guard stops on: {bad}"
+
+
 def test_nih_guard_allows_exactly_the_reviewed_merges_of_pinned_ids():
     """oxjob #2373, 8 Dec: an NIH institute's old record merges into its current record through edits.csv. The guard allows exactly
     those merges (a pinned loser into its own survivor, nothing else about it changing) and every other pinned check stays."""

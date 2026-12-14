@@ -294,8 +294,11 @@ def build(on=None):
         "-- MAGIC the stage notebooks key names with these, and the number steps check formats with the last.",
         f"CREATE OR REPLACE FUNCTION {S}funder_name_key(name STRING) RETURNS STRING LANGUAGE PYTHON AS $$\n{key_py}\nreturn funder_name_key(name)\n$$",
         f"CREATE OR REPLACE FUNCTION {S}funder_leaf_key(name STRING) RETURNS STRING LANGUAGE PYTHON AS $$\n{key_py}\nreturn funder_leaf_key(name)\n$$",
+        # the name a stage notebook stores: as printed, without a Crossref registry DOI (registry-identity, 9 Dec 2026)
+        f"CREATE OR REPLACE FUNCTION {S}funder_printed_name(name STRING) RETURNS STRING LANGUAGE PYTHON AS $$\n{key_py}\nreturn funder_printed_name(name)\n$$",
         f"CREATE OR REPLACE FUNCTION openalex.awards.award_fits_format(funder_id BIGINT, award_id STRING) RETURNS BOOLEAN RETURN\n{fit}",
         f"SELECT assert_true({S}funder_name_key('The National Natural Science Foundation of China') = 'national natural science foundation of china', 'funder_name_key')",
+        f"SELECT assert_true({S}funder_printed_name('MCIN/AEI/10.13039/501100011033') = 'MCIN/AEI', 'funder_printed_name')",
         # both stages create these too; made here first, so the two parallel stage tasks never race to create them on night 1
         f"CREATE TABLE IF NOT EXISTS {S}funder_mentions (mention_id STRING, source STRING, record_id STRING, work_id BIGINT,\n"
         " funder_name STRING, name_key STRING, leaf_key STRING, deposit_ror STRING, forward BOOLEAN) USING delta PARTITIONED BY (source)",
