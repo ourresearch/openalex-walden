@@ -12,8 +12,9 @@
 # MAGIC GPU), alongside the candidate lookup. Checked 2026-10-24 against SQL (max |diff| 1.7e-7) and Elasticsearch (90% of its top 10).
 # MAGIC
 # MAGIC `knn_search = approximate` (oxjob #2198): when the export build also has its lists (`PlaceVectorLists`), each query is compared
-# MAGIC only with the vectors of its `nprobe` nearest lists (2,048 of 131,072, ~1.6% of the corpus), same selection, scores and output;
-# MAGIC a build without lists, or `knn_search = exact`, gets the exact search above. The task value `corpus` says which ran.
+# MAGIC only with the vectors of its `nprobe` nearest lists (8,192 of 131,072, ~6% of the corpus), same output; a build without lists,
+# MAGIC or `knn_search = exact`, gets the exact search above. The task value `corpus` says which ran. Night 12-14 test (123,122 queries,
+# MAGIC 16 GPUs): 180 s vs 439 s exact; 99.74% of the exact top 10, 2,064 of 2,065 embedding-only binds.
 
 # COMMAND ----------
 
@@ -30,7 +31,7 @@ dbutils.widgets.text("parts", "80")
 dbutils.widgets.text("volume_dir", "/Volumes/openalex/works/data/location_work_match")
 dbutils.widgets.text("vectors_dir", "/Volumes/openalex/works/data/location_work_match/vectors")
 dbutils.widgets.text("knn_search", "approximate")
-dbutils.widgets.text("nprobe", "2048")
+dbutils.widgets.text("nprobe", "8192")
 dbutils.widgets.text("table_prefix", "openalex.works.location_work_match_")
 NIGHT = dbutils.widgets.get("night").strip()   # set only for a standalone run; in the job the prepare task names the night
 if not NIGHT:
@@ -154,7 +155,7 @@ def knn_export(batches):
 
 def knn_lists(batches):
     """Corpus = the build's lists (PlaceVectorLists), one task = a set of list groups. A query probes a list when the list's
-    centre scores at least the query's NPROBE-th best centre (TAU, fp16 like here), so it meets ~1.6% of the vectors. Within a
+    centre scores at least the query's NPROBE-th best centre (TAU, fp16 like here), so it meets ~6% of the vectors. Within a
     list every score is fp32: a list gathers near-duplicates, and an fp16 shortlist of K tied at ~1.0 dropped the best of them
     (test of night 12-14: 7 copies at cos 1.0000 lost to copies at 0.9999). BLOCK-row slices, list by list."""
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")

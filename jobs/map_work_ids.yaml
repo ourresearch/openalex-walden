@@ -79,7 +79,7 @@ resources:
           # corpus tasks for the kNN (two run per GPU)
           default: "80"
         - name: knn_search
-          # approximate: each query meets only its 2,048 nearest lists of the export build (PlaceVectorLists), exact when the
+          # approximate: each query meets only its 8,192 nearest lists of the export build (PlaceVectorLists), exact when the
           # build has no lists; exact: every vector, as before 15 Dec (oxjob #2198)
           default: approximate
         - name: volume_dir

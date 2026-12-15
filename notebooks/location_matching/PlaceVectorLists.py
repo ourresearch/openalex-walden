@@ -5,10 +5,9 @@
 # MAGIC Puts every vector of one export build (`ExportVectorShards`) in its nearest of 131,072 list centres and writes the build again,
 # MAGIC grouped: `<build>/ivf/lg-NNNNN.{vec,ids,list}.bin` (list group lg = list DIV 128; rows sorted by list inside a group;
 # MAGIC fp16 n x 1024, int64 work ids, int32 lists) + `centroids.npy` + `manifest.json` (written last: the build's lists are complete).
-# MAGIC `KnnSearch` then compares each query with the vectors of its 2,048 nearest lists only (~1.6% of the corpus) instead of all of
+# MAGIC `KnnSearch` then compares each query with the vectors of its 8,192 nearest lists only (~6% of the corpus) instead of all of
 # MAGIC them; it searches exactly when a build has no lists. The centres are #1648's related-works clustering (27 Oct), copied to
-# MAGIC this volume so a change there cannot move ours. Replay of night 12-08 at 2,048 lists: 99.5% of the exact top 10, bound
-# MAGIC works 99.3-100%.
+# MAGIC this volume so a change there cannot move ours. 500.9M vectors placed in 26 min on 16 GPUs (14 Dec).
 
 # COMMAND ----------
 
