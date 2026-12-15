@@ -1,0 +1,65 @@
+# oxjob #3536: a full copy of the ORCID registry in openalex.orcid.records_raw (each record file as ORCID serves it) and
+# openalex.orcid.records (parsed, one row per iD). Nightly: fetch every iD whose date on ORCID's change list is newer than
+# our fetch, drop iDs that left the list. ORCID writes its change list around 00:00 UTC; nothing in End 2 End reads these
+# tables yet. Run once with mode=full to (re)load everything from our S3 copy.
+resources:
+  jobs:
+    ORCID_Records:
+      name: ORCID Records
+      schedule:
+        quartz_cron_expression: "0 30 6 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+      tasks:
+        - task_key: Sync_Orcid_Records
+          notebook_task:
+            notebook_path: notebooks/orcid/SyncOrcidRecords
+            source: GIT
+          job_cluster_key: orcid_cluster
+          timeout_seconds: 21600
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      job_clusters:
+        - job_cluster_key: orcid_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            aws_attributes:
+              first_on_demand: 1
+              availability: SPOT_WITH_FALLBACK
+              zone_id: auto
+              spot_bid_price_percent: 100
+            # a night is ~120K record files; mode=full reads 32M from S3 and scales out
+            node_type_id: m5d.2xlarge
+            driver_node_type_id: m5d.2xlarge
+            autoscale:
+              min_workers: 2
+              max_workers: 32
+            enable_elastic_disk: true
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            custom_tags:
+              oxjob: "3536"
+      parameters:
+        - name: mode
+          default: nightly
+        - name: schema
+          default: openalex.orcid
+        - name: list_source
+          default: orcid
+        - name: sync
+          default: "true"
+        - name: folders_per_batch
+          default: "50"
+        - name: limit_folders
+          default: "0"
+        - name: max_fetch
+          default: "1000000"
+        - name: max_api_fetch
+          default: "5000"

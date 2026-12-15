@@ -16,6 +16,7 @@ include:
   - jobs/autocomplete_edge.yaml
   - jobs/create_or_update_awards.yaml
   - jobs/create_or_update_funders.yaml
+  - jobs/orcid_records.yaml
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
   - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
