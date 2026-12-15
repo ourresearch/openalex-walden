@@ -405,7 +405,9 @@ LEFT ANTI JOIN openalex.works.record_declared_types t ON t.provenance = k.proven
 -- already holds another platform's row (oxjob #3425's thesis-page-tag: 1,302 of them) keeps it. Bar 14 Dec: a seeded 45 of
 -- the works the rows re-type, each against its live page: 42 dissertation or thesis, 3 an MM 'Graduate Recital' (41 such
 -- in the set, kept in at the repository's request). The generic rdt line of CreateWorksBase re-types only base type article
--- (~1,051 works on night 2026-12-14's openalex_works). Re-run this cell to give records harvested later a row.
+-- (~1,051 works on night 2026-12-14's openalex_works). Since oxjob #3509 (15 Dec 2026) the End 2 End's
+-- CreateLocationsWithTypes types every record of the set dissertation itself (OAI ids oai:dsc.duq.edu:etd-<n>), records
+-- harvested later too, so this cell needs no re-run; its rows stay as the record of #3448's fix.
 -- Revert: DELETE FROM openalex.works.record_declared_types WHERE platform = 'duquesne-etd' (the next night types them back).
 DELETE FROM openalex.works.record_declared_types WHERE platform = 'duquesne-etd';
 
