@@ -118,6 +118,13 @@ assert newest > RUN_START - timedelta(hours=48), f"change list is stale: newest 
 
 # COMMAND ----------
 
+
+def parse_part(rows):
+    now = datetime.utcnow()
+    for r in rows:
+        yield ox.as_tuple(ox.parse(r.orcid, r.xml), RECORD_SCHEMA) + (r.fetched_at, now)
+
+
 if MODE == "full":
     folders = sorted(f.name.strip("/") for f in dbutils.fs.ls(S3_COPY) if f.name.endswith("/"))
     if LIMIT_FOLDERS:
@@ -134,6 +141,12 @@ if MODE == "full":
          .write.mode("append").saveAsTable(RAW))
         done = i + len(batch)
         log(f"S3 copy: {done}/{len(folders)} folders, {(time.time() - t0) / 60:.0f} min")
+    # records is rebuilt from records_raw before tonight's fetch, so a failed fetch leaves both tables whole for a nightly rerun.
+    (spark.createDataFrame(spark.table(RAW).select("orcid", "xml", "fetched_at").rdd.mapPartitions(parse_part), OUT_SCHEMA)
+     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(RECORDS))
+    spark.sql(f"COMMENT ON TABLE {RECORDS} IS 'One row per ORCID iD: its ORCID record parsed (notebooks/orcid/orcid_xml.py), "
+              f"rebuilt from records_raw (oxjob #3536)'")
+    spark.sql(f"ALTER TABLE {RECORDS} SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'true')")
 
 n_raw = spark.table(RAW).count()
 log(f"{RAW}: {n_raw:,} rows")
@@ -212,23 +225,8 @@ if SYNC:
 
 # COMMAND ----------
 
-# Parse: all of records_raw on a full run, only what was fetched tonight on a nightly one.
-
-
-def parse_part(rows):
-    now = datetime.utcnow()
-    for r in rows:
-        yield ox.as_tuple(ox.parse(r.orcid, r.xml), RECORD_SCHEMA) + (r.fetched_at, now)
-
-
-if MODE == "full":
-    src = spark.table(RAW)
-    (spark.createDataFrame(src.select("orcid", "xml", "fetched_at").rdd.mapPartitions(parse_part), OUT_SCHEMA)
-     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(RECORDS))
-    spark.sql(f"COMMENT ON TABLE {RECORDS} IS 'One row per ORCID iD: its ORCID record parsed (notebooks/orcid/orcid_xml.py), "
-              f"rebuilt from records_raw (oxjob #3536)'")
-    spark.sql(f"ALTER TABLE {RECORDS} SET TBLPROPERTIES ('delta.enableDeletionVectors' = 'true')")
-elif fetched is not None:
+# Parse what tonight fetched into records; drop records whose iD left records_raw.
+if fetched is not None:
     parsed = spark.createDataFrame(fetched.select("orcid", "xml", "fetched_at").rdd.mapPartitions(parse_part), OUT_SCHEMA)
     parsed.createOrReplaceTempView("orcid_parsed")
     spark.sql(f"""MERGE INTO {RECORDS} t USING orcid_parsed s ON t.orcid = s.orcid
