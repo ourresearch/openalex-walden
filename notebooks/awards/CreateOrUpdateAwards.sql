@@ -43,8 +43,8 @@ DECLARE OR REPLACE VARIABLE awards_to_merge ARRAY<STRING>;
 CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (1, 'nsf_award_search', 3, 98, array(4320306076L), 'weekly', 1, 'nsf_award_search', false),
  (2, 'wellcome_trust', 22, 98, array(4320311904L), 'monthly', 1, 'wellcome_trust', false),
- (3, 'cordis', 27, 98, array(4320320300L, 4320338438L, 4320338448L), 'manual', 1, 'cordis', false),
- (4, 'gates_foundation', 4, 98, array(4320306137L), 'manual', 1, 'gates_foundation', false),
+ (3, 'cordis', 27, 98, array(4320320300L, 4320338438L, 4320338448L), 'monthly', 1, 'cordis', false),
+ (4, 'gates_foundation', 4, 98, array(4320306137L), 'monthly', 1, 'gates_foundation', false),
  (5, 'kaken', 10, 98, array(4320334764L), 'monthly', 1, 'kaken', false),
  (6, 'aacr_funded_research', 560, 98, array(4320306091L), 'frozen', 1, 'aacr_funded_research', false),
  (7, 'aar_rome_prize_fellows', 172, 98, array(4320320895L), 'frozen', 1, 'aar_rome_prize_fellows', false),
@@ -1317,7 +1317,7 @@ SELECT * FROM incoming)
 UNION ALL
 -- Legacy mapping from CreateEuropeanCommissionAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
--- cordis: priority 27, manual fetch cadence (descriptive).
+-- cordis: priority 27, monthly fetch cadence (descriptive).
 SELECT 'cordis' AS _source, 'cordis' AS _prov, false AS _ak, * FROM (
 WITH cordis_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/european_commission/*.parquet', format => 'parquet'))
@@ -1512,7 +1512,7 @@ SELECT * FROM incoming)
 UNION ALL
 -- Legacy mapping from CreateGatesAwards.ipynb, origin c3db0a32.
 -- _change is runner metadata, never a raw column. Compare all 22 other columns null-safely.
--- gates_foundation: priority 4, manual fetch cadence (descriptive).
+-- gates_foundation: priority 4, monthly fetch cadence (descriptive).
 SELECT 'gates_foundation' AS _source, 'gates_foundation' AS _prov, false AS _ak, * FROM (
 WITH gates_foundation_input AS (
     SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gates/*.parquet', format => 'parquet'))
