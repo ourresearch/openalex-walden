@@ -45,6 +45,7 @@ MAX_FETCH = int(dbutils.widgets.get("max_fetch"))
 MAX_API_FETCH = int(dbutils.widgets.get("max_api_fetch"))
 
 RAW, RECORDS = f"{SCHEMA}.records_raw", f"{SCHEMA}.records"
+CHANGE_LIST, FETCHED = f"{SCHEMA}.change_list", f"{SCHEMA}.records_fetched"
 VOLUME = "/Volumes/" + SCHEMA.replace(".", "/") + "/files"
 S3_COPY = "s3://openalex-ingest/orcid/summaries/"
 ORCID_SUMMARIES, ORCID_LISTS = "v3.0-summaries-prod-use2", "orcid-lambda-file-prod-use2"
@@ -103,11 +104,13 @@ change_list = (spark.read.option("header", True)
                .csv(VOLUME + "/last_modified.csv")
                .select("orcid", F.to_timestamp("last_modified").alias("list_last_modified"))
                .where(F.col("orcid").rlike(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$"))
-               .dropDuplicates(["orcid"])
-               .localCheckpoint())
+               .groupBy("orcid").agg(F.max("list_last_modified").alias("list_last_modified")))
 if MODE == "full" and LIMIT_FOLDERS:
     folders = sorted(f.name.strip("/") for f in dbutils.fs.ls(S3_COPY) if f.name.endswith("/"))[:LIMIT_FOLDERS]
-    change_list = change_list.where(F.substring("orcid", -3, 3).isin(folders)).localCheckpoint()
+    change_list = change_list.where(F.substring("orcid", -3, 3).isin(folders))
+change_list.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(CHANGE_LIST)
+spark.sql(f"COMMENT ON TABLE {CHANGE_LIST} IS 'ORCID change list as of the last ORCID Records run: every iD and when ORCID last changed it (oxjob #3536)'")
+change_list = spark.table(CHANGE_LIST)
 n_list, newest = change_list.agg(F.count("*"), F.max("list_last_modified")).first()
 log(f"change list: {n_list:,} iDs, newest change {newest}")
 assert LIMIT_FOLDERS or n_list > 30_000_000, f"change list has only {n_list:,} iDs"
@@ -144,7 +147,7 @@ fetched = None
 if SYNC:
     todo = (change_list.join(spark.table(RAW).select("orcid", "fetched_at"), "orcid", "left")
             .where(F.col("fetched_at").isNull() | (F.col("list_last_modified") > F.col("fetched_at") + F.expr("INTERVAL 1 SECOND")))
-            .select("orcid").localCheckpoint())
+            .select("orcid"))
     n_todo = todo.count()
     log(f"to fetch: {n_todo:,}")
     assert n_todo <= MAX_FETCH, f"{n_todo:,} iDs to fetch is over max_fetch {MAX_FETCH:,}: check the change list before raising it"
@@ -169,9 +172,11 @@ if SYNC:
         with ThreadPoolExecutor(16) as ex:
             yield from ex.map(one, [r.orcid for r in rows])
 
-    fetched = spark.createDataFrame(
-        todo.repartition(max(8, n_todo // 2000)).rdd.mapPartitions(fetch_part),
-        "orcid STRING, xml STRING, fetched_at TIMESTAMP, fetched_from STRING, error STRING").localCheckpoint()
+    (spark.createDataFrame(todo.repartition(max(8, n_todo // 2000)).rdd.mapPartitions(fetch_part),
+                           "orcid STRING, xml STRING, fetched_at TIMESTAMP, fetched_from STRING, error STRING")
+     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(FETCHED))
+    spark.sql(f"COMMENT ON TABLE {FETCHED} IS 'Record files the last ORCID Records run fetched, with any fetch error (oxjob #3536)'")
+    fetched = spark.table(FETCHED)
     errors = {r.error: r.n for r in fetched.where("error IS NOT NULL").groupBy("error").agg(F.count("*").alias("n")).collect()}
     log(f"fetched from ORCID's bucket: {fetched.where('error IS NULL').count():,}; errors: {errors}")
 
@@ -192,8 +197,8 @@ if SYNC:
             time.sleep(0.25)
         log(f"fetched from ORCID's public API: {len(api_rows):,} of {len(no_file):,} with no file in ORCID's bucket")
     if api_rows:
-        fetched = fetched.unionByName(spark.createDataFrame(api_rows, fetched.schema))
-    fetched = fetched.where("xml IS NOT NULL").drop("error").localCheckpoint()
+        spark.createDataFrame(api_rows, fetched.schema).write.mode("append").saveAsTable(FETCHED)
+    fetched = spark.table(FETCHED).where("xml IS NOT NULL").drop("error")
     fetched.createOrReplaceTempView("orcid_fetched")
     spark.sql(f"""MERGE INTO {RAW} t USING orcid_fetched s ON t.orcid = s.orcid
                   WHEN MATCHED THEN UPDATE SET * WHEN NOT MATCHED THEN INSERT *""")
