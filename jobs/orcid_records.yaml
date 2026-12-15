@@ -42,6 +42,11 @@ resources:
               min_workers: 2
               max_workers: 32
             enable_elastic_disk: true
+            # re-run tasks that lag far behind (spot reclaims, slow S3 reads)
+            spark_conf:
+              spark.speculation: "true"
+              spark.speculation.multiplier: "3"
+              spark.speculation.quantile: "0.9"
             data_security_mode: SINGLE_USER
             runtime_engine: STANDARD
             custom_tags:
@@ -56,7 +61,7 @@ resources:
         - name: sync
           default: "true"
         - name: folders_per_batch
-          default: "50"
+          default: "100"
         - name: limit_folders
           default: "0"
         - name: max_fetch

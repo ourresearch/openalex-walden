@@ -30,7 +30,7 @@ dbutils.widgets.dropdown("mode", "nightly", ["nightly", "full"])
 dbutils.widgets.text("schema", "openalex.orcid")
 dbutils.widgets.dropdown("list_source", "orcid", ["orcid", "s3_copy"])
 dbutils.widgets.dropdown("sync", "true", ["true", "false"])
-dbutils.widgets.text("folders_per_batch", "50")
+dbutils.widgets.text("folders_per_batch", "100")
 dbutils.widgets.text("limit_folders", "0")
 dbutils.widgets.text("max_fetch", "1000000")
 dbutils.widgets.text("max_api_fetch", "5000")
@@ -130,6 +130,8 @@ if MODE == "full":
     if LIMIT_FOLDERS:
         folders = folders[:LIMIT_FOLDERS]
     spark.sql(f"TRUNCATE TABLE {RAW}")
+    # ~500 small files per task instead of ~14,000: a batch no longer waits minutes on its slowest tasks
+    spark.conf.set("spark.sql.files.maxPartitionBytes", "16m")
     t0 = time.time()
     for i in range(0, len(folders), FOLDERS_PER_BATCH):
         batch = folders[i:i + FOLDERS_PER_BATCH]
