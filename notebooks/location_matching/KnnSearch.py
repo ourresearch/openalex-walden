@@ -155,17 +155,19 @@ def knn_export(batches):
 def knn_lists(batches):
     """Corpus = the build's lists (PlaceVectorLists), one task = a set of list groups. A query probes a list when the list's
     centre scores at least the query's NPROBE-th best centre (TAU, fp16 like here), so it meets ~1.6% of the vectors. Within a
-    list the same selection and scores as `_searcher` (fp16 selects, fp32 dot scores), list by list in BLOCK-row slices."""
+    list every score is fp32: a list gathers near-duplicates, and an fp16 shortlist of K tied at ~1.0 dropped the best of them
+    (test of night 12-14: 7 copies at cos 1.0000 lost to copies at 0.9999). BLOCK-row slices, list by list."""
     os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
     import torch
     from pyspark import TaskContext
     gpu = TaskContext.get().resources().get("gpu")
     dev = torch.device(f"cuda:{gpu.addresses[0]}" if gpu else "cuda:0")
     torch.backends.cuda.matmul.allow_fp16_reduced_precision_reduction = False
+    torch.backends.cuda.matmul.allow_tf32 = False
     lgs = [g for b in batches for row in b.column(0).to_pylist() for g in row]
     q32 = torch.from_numpy(np.ascontiguousarray(np.load(QPATH, mmap_mode="r")[QLO:QHI])).to(dev)
     nq = q32.shape[0]
-    QB = 16384 if nq <= QCH_SMALL_NQ else 4096   # queries per step: a QB x BLOCK fp16 matrix (1 GiB / 0.25 GiB)
+    QB = 8192 if nq <= QCH_SMALL_NQ else 2048   # queries per step: a QB x BLOCK fp32 matrix (1 GiB / 0.25 GiB)
     tau = torch.from_numpy(np.load(TAU_PATH)).to(dev)
     cent = np.load(f"{IVF_DIR}/centroids.npy", mmap_mode="r")
     top_s = torch.full((nq, K), -2.0, device=dev)
@@ -193,14 +195,11 @@ def knn_lists(batches):
                 continue   # no query probes this list: its vectors are never read
             for v0 in range(voff[j], voff[j + 1], BLOCK):
                 v1 = min(voff[j + 1], v0 + BLOCK)
-                c16 = torch.from_numpy(np.ascontiguousarray(vec[v0:v1])).to(dev)
-                c32, wids, k = c16.float(), torch.from_numpy(ids[v0:v1]).to(dev), min(K, v1 - v0)
+                c32 = torch.from_numpy(np.ascontiguousarray(vec[v0:v1])).to(dev).float()
+                wids, k = torch.from_numpy(ids[v0:v1]).to(dev), min(K, v1 - v0)
                 for q0 in range(0, len(qj), QB):
                     qb = qj[q0:q0 + QB]
-                    qb32 = q32[qb]
-                    sel = (qb32.half() @ c16.T).topk(k, dim=1).indices
-                    s = torch.cat([(qb32[r0:r0 + RCH].unsqueeze(1) * c32[sel[r0:r0 + RCH]]).sum(-1)
-                                   for r0 in range(0, len(qb), RCH)])
+                    s, sel = (q32[qb] @ c32.T).topk(k, dim=1)
                     ts, tj = torch.cat([top_s[qb], s], 1).topk(K, dim=1)
                     top_s[qb], top_i[qb] = ts, torch.cat([top_i[qb], wids[sel]], 1).gather(1, tj)
     yield from _tops(top_s, top_i)
