@@ -45333,7 +45333,8 @@ UNION ALL
 -- The id is the one a paper-side AEI grant with the same number already has (funder id and lower-case number), so such a
 -- grant keeps its id and shows AEI's record; spellings that differ only in case, dashes or spaces retire into it by
 -- Nightly's generic rule. It ranks as AEI's own data (rank 1).
--- Three holds, each lifted by its own later change:
+-- Three holds. The second and third let a reference through only when Nightly Grants folds its copies into it the same night
+-- (12 Dec 2026, oxjob #3301), so no grant is served twice; what is left waits for January:
 --   - call years before 2014 are not served yet (the brief's scope; those calls were MICINN's and MINECO's, so the funder
 --     to credit is Rohan's decision);
 --   - a reference a BDNS grant may already serve (bdns_aei, the frozen object below; its concession numbers are SB/PR
@@ -45341,14 +45342,18 @@ UNION ALL
 --     (CIF) and amount match a BDNS row (on the BDNS call year where its title names one; a collaborative reference by its
 --     total or any partner's), or match two BDNS rows that add up to it (BDNS splits some 2023 grants in two); and, for a
 --     BDNS row still unmatched, the entity's references of that call year in the programmes its call's matched rows carry
---     (CPP for the 2021 public-private call), since which one it duplicates can't be told;
+--     (CPP for the 2021 public-private call), since which one it duplicates can't be told. Let through: the references listed
+--     in openalex.awards.award_feed_twins (rule aei_bdns), each paired with its one BDNS row, which redirects to it
+--     (lib/feed_twin.py);
 --   - a reference AEI does not yet serve under its own number (no AEI award with the same generic key) waits for the same
 --     merge when OpenAlex already serves it another way: under another funder with the same generic key (the ministries
 --     that ran AEI's calls, MINECO, MICINN, MCIU, credited by papers), or under any funder with the number truncated or
 --     prefixed (CPP2021-009045, CPP2021-9045 or "MINECO AGL2014-52396-P" for CPP2021-009045-P01 or AGL2014-52396-P: the same
 --     prefix, year and number, and one tail starting the other; a sibling sub-project, -C3-1 beside -C3-2, holds
---     nothing). Read from yesterday's served awards; this source's own records never hold a reference, so a sub-project
---     served last month never holds its sibling.
+--     nothing). Let through: a reference from a call of 2016 or later whose every copy has its own number and sits under one
+--     of the ministries of aei_finder_ministries, which redirect to it (lib/cross_funder_shell.py; config.prod.json lists the
+--     same funders and year, and a test compares them). Read from yesterday's served awards; this source's own records never
+--     hold a reference, so a sub-project served last month never holds its sibling.
 -- The generic key is Nightly's (lower case, a-z and 0-9 only; lib/stable_award_ids.py generic_sql).
 -- aei_finder: priority 99, monthly fetch cadence (descriptive).
 SELECT 'aei_finder' AS _source, 'aei_finder' AS _prov, false AS _ak, * FROM (
@@ -45358,6 +45363,19 @@ WITH aei_finder_input AS (
 ),
 aei_finder_scope AS (
     SELECT 2014 AS first_call_year
+),
+
+aei_finder_ministries AS (
+    -- The ministries and state offices that ran AEI's calls: their paper-side copies fold into AEI's record.
+    SELECT funder_id, 2016 AS first_call_year
+    FROM VALUES (4320322930), (4320315062), (4320321837), (4320326262), (4320335204), (4320321838), (4320323737),
+        (4320324278), (4320335160), (4320336576) AS m(funder_id)
+),
+
+aei_finder_listed AS (
+    SELECT DISTINCT lower(trim(target_number)) AS reference_lower
+    FROM openalex.awards.award_feed_twins
+    WHERE rule = 'aei_bdns'
 ),
 
 aei_finder_funder AS (
@@ -45510,7 +45528,8 @@ aei_finder_held_elsewhere AS (
     FROM aei_finder_unserved u
     JOIN aei_finder_served s ON s.gkey = u.gkey
     CROSS JOIN aei_finder_funder f
-    WHERE s.funder_id != f.funder_id
+    LEFT JOIN aei_finder_ministries m ON m.funder_id = s.funder_id AND u.call_year >= m.first_call_year
+    WHERE s.funder_id != f.funder_id AND m.funder_id IS NULL
     UNION
     SELECT DISTINCT u.reference
     FROM aei_finder_unserved u
@@ -45608,7 +45627,8 @@ awards_transformed AS (
 
     FROM aei_finder_rows r
     CROSS JOIN aei_finder_funder f
-    LEFT ANTI JOIN aei_finder_held h ON h.reference = r.reference
+    LEFT JOIN aei_finder_listed l ON l.reference_lower = lower(r.reference)
+    LEFT ANTI JOIN aei_finder_held h ON h.reference = r.reference AND l.reference_lower IS NULL
     LEFT ANTI JOIN aei_finder_held_elsewhere e ON e.reference = r.reference
 ),
 incoming AS (

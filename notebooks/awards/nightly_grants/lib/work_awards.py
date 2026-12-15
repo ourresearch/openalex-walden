@@ -7,6 +7,7 @@ pinned legacy aliases + release aliases third, and a SHELL whose key legacy only
 its own entity) last — so papers keep linking to the family's newest-year record while the shell stays an ACTIVE public entity."""
 DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders')"   # legacy is_registry = provenance NOT IN
 import award_relations
+import cross_funder_shell
 import list_legs
 import nih_fold
 import funder_moved
@@ -149,6 +150,7 @@ def run(c):
       FROM {r}work_normalized w
       LEFT JOIN {r}work_key_map g ON g.regime='g' AND g.funder_id=w.funder_id AND g.nk=w.nk
       LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk""")
+    cross_funder_shell.links(c)   # before the lists and funding_links, which read it
     c.artifact('work_election_report',f"""SELECT match_route,elected_pref,generic_targets>1 generic_tie,sharp_targets>1 sharp_tie,count(*) observations,count(DISTINCT work_id) works
       FROM {r}work_matches WHERE stable_id IS NOT NULL GROUP BY 1,2,3,4""")
     c.artifact('gtr_work_matches',f"""SELECT DISTINCT g.work_id,x.stable_id FROM gtr_v g
@@ -195,6 +197,8 @@ def run(c):
     funder_twin.link_conservation(c)
     import title_lead_twin
     title_lead_twin.link_conservation(c)
+    import feed_twin
+    feed_twin.link_conservation(c)
     nih_fold.link_conservation(c)
     funder_moved.link_conservation(c)
     import grant_keys

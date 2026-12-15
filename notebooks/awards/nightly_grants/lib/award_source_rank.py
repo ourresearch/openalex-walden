@@ -57,6 +57,9 @@ COPIES_FOR_FUNDER = (
     ("exact", "ncn_ranking_lists", 4320322511,
      "NCN's ranking lists (call results: title, lead, amount, made-up ids): where a project is also in Poland's POLON registry "
      "(polon_ncn: number, summary, dates) and the two are one grant (title_lead_twin.py), the registry record wins (oxjob #2014)"),
+    ("exact", "bdns_aei", 4320335598,
+     "AEI's grants in Spain's subsidy database (payment codes, the call's legal name as title): where one is also in AEI's own list "
+     "(aei_finder) and the two are one grant (feed_twin.py), AEI's record wins (oxjob #3301)"),
 )
 # Not decided (19 Nov), left at rank 1 until Rohan or Kyle says otherwise; the dev run measures what moving each to rank 3 changes:
 UNDECIDED = (

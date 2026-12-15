@@ -8,6 +8,7 @@ PUBLIC_DOI_CLASS='PUBLIC_DOI_EQUALS_TARGET_DOI'
 # punctuation/case (e.g. 'HL-079457' vs 'HL079457'). Both are public, so the loser is allowed to be public.
 PUBLIC_SHELL_CLASS='PUBLIC_SHELL_SAME_NUMBER'
 import funder_twin   # 12-03: paper-side copies of a grant retired into the funder's own record (funder_twin.py)
+import feed_twin   # 12-12: a grant on two of a funder's lists under two numbers is served once (feed_twin.py)
 import title_lead_twin   # 12-03: a funder's call-result record retired into the full record of the same project (title_lead_twin.py)
 import award_source_rank   # 11-19: the one rank table for grant sources (rank 1 = highest)
 import registry_twin   # 11-10: funder-feed records twinned by the funder's Crossref deposits (registry_twin.py)
@@ -16,6 +17,7 @@ import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefixes are no grant (grant_doi.py)
 import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes out, FWF's spellings fold (fwf_ids.py)
+import cross_funder_shell   # 12-12: a paper-side copy under another funder of a listed funder's own grant (cross_funder_shell.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
 import grant_keys   # award identity K1: records sharing a grant key (funder family, scope, number) fold by rule (grant_keys.py)
@@ -284,23 +286,23 @@ def plan(c):
     # programmes (oxjob #2014, 2 Dec 2026; pipeline-cleanup). Otherwise every binding counts, as before.
     own_record = "bool_or(b.is_direct AND f.canonical_funder_id IS NOT NULL)"
     c.artifact('ownership_plan',f"""SELECT b.stable_id,
-      CASE WHEN {own_record} THEN min(CASE WHEN b.is_direct THEN f.canonical_funder_id END) ELSE min(f.canonical_funder_id) END funder_id,
+      CASE WHEN {own_record} THEN min(CASE WHEN b.is_direct THEN f.canonical_funder_id END) ELSE min({cross_funder_shell.binding_funder(c,'b','e','f')}) END funder_id,
       CASE WHEN bool_or(b.is_direct) THEN 'DIRECT' ELSE max(e.entity_kind) END entity_kind
       FROM {r}bindings b JOIN {r}entities_allocated e USING(stable_id)
       LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id GROUP BY b.stable_id""")
     nih_fold.pin_ownership(c)
     c.zero('ENTITY_FUNDER_AMBIGUOUS',f"""SELECT b.stable_id FROM {r}bindings b LEFT JOIN {r}funder_canon f
-      ON f.funder_id=b.source_funder_id{nih_fold.exempt_survivors(c,'b')} GROUP BY b.stable_id
+      ON f.funder_id=b.source_funder_id{cross_funder_shell.entity_join(c,'b','xe')}{nih_fold.exempt_survivors(c,'b')} GROUP BY b.stable_id
       HAVING CASE WHEN {own_record}
         THEN count(DISTINCT CASE WHEN b.is_direct THEN to_json(named_struct('f',f.canonical_funder_id),map('ignoreNullFields','false')) END)
-        ELSE count(DISTINCT to_json(named_struct('f',f.canonical_funder_id),map('ignoreNullFields','false'))) END>1""")
+        ELSE count(DISTINCT to_json(named_struct('f',{cross_funder_shell.binding_funder(c,'b','xe','f')}),map('ignoreNullFields','false'))) END>1""")
     # A native hit proves the current observation's continuity. Other direct changes need row proof. A mention on a direct award
     # doesn't decide its funder while the award's own record is bound (ownership_plan above); with no direct binding tonight it does.
-    c.artifact('ownership_changes',f"""SELECT b.observation_key,b.stable_id,e.funder_id old_funder_id,f.canonical_funder_id new_funder_id,
+    c.artifact('ownership_changes',f"""SELECT b.observation_key,b.stable_id,e.funder_id old_funder_id,{cross_funder_shell.binding_funder(c,'b','e','f')} new_funder_id,
       b.namespace,b.source_record_id,(b.is_direct OR (e.entity_kind='DIRECT' AND NOT d.has_direct)) is_direct,l.native_hit
       FROM {r}bindings b JOIN (SELECT stable_id,bool_or(is_direct) has_direct FROM {r}bindings GROUP BY stable_id) d USING(stable_id)
       JOIN {r}entities_before e USING(stable_id) JOIN {r}lookup l USING(observation_key)
-      LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id WHERE NOT (e.funder_id <=> f.canonical_funder_id)""")
+      LEFT JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id WHERE NOT (e.funder_id <=> {cross_funder_shell.binding_funder(c,'b','e','f')})""")
     c.zero('DIRECT_CORRECTION_UNPROVEN',f"""SELECT o.* FROM {r}ownership_changes o
       LEFT JOIN {r}funder_canon fc ON fc.funder_id=o.old_funder_id
       LEFT ANTI JOIN continuity_v m ON m.new_observation_key=o.observation_key AND m.stable_id=o.stable_id
@@ -347,6 +349,11 @@ def plan(c):
     fwf_case=(" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+" AND coalesce(fr.n,0)=1 THEN fr.target_id") if fwf else ''
     fwf_col=",coalesce(fr.n,0) fwf_targets" if fwf else ''
     fwf_join=" LEFT JOIN fwf fr USING(observation_key)" if fwf else ''
+    xfs=cross_funder_shell.route(c,nih_fold.unpinned(c,'resolved_observations'))   # the last route: another funder's own record
+    xfs_free="xr.n=1 AND coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+(" AND coalesce(fr.n,0)=0" if fwf else '')
+    xfs_case=f" WHEN {xfs_free} THEN xr.target_id" if xfs else ''
+    xfs_col=f",coalesce({xfs_free},false) cross_funder" if xfs else ''
+    xfs_join=f" LEFT JOIN {xfs} xr USING(observation_key)" if xfs else ''
     c.artifact('shell_targets',f"""WITH direct AS (SELECT DISTINCT stable_id,funder_id,nk,sk FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE is_direct),
       shells AS (SELECT * FROM {nih_fold.unpinned(c,'resolved_observations')} WHERE NOT is_direct),
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
@@ -354,9 +361,9 @@ def plan(c):
       sharp AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
         JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}{fwf_cte}
       SELECT s.observation_key,s.stable_id shell_id,
-        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case}{fwf_case} END proposed_target,
-        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}{fwf_col}
-      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}{fwf_join}""")
+        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case}{fwf_case}{xfs_case} END proposed_target,
+        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}{fwf_col}{xfs_col}
+      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}{fwf_join}{xfs_join}""")
     c.artifact('retirements_rule_proposed',f"""SELECT s.shell_id old_id,min(s.proposed_target) canonical_id
       FROM {r}shell_targets s JOIN {r}entities_allocated e ON e.stable_id=s.shell_id
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
@@ -364,6 +371,7 @@ def plan(c):
       GROUP BY s.shell_id HAVING count(*)=count(s.proposed_target) AND count(DISTINCT s.proposed_target)=1 AND min(s.proposed_target)<>s.shell_id""")
     grant_doi.route_pairs(c)   # #3124: the DOI route's folds among them (RETIREMENT_SAME_FUNDER exempts them; GD_ROUTE_FUSE)
     date_guard(c,r+'retirements_rule_proposed')   # a shell whose papers mostly predate the record's start is held, not retired
+    cross_funder_shell.retired(c)   # which of them crossed funders, under its fuse
     # op14: manifest-driven retirements (migration release). A frozen, pinned manifest of proven-duplicate pairs is applied through
     # the SAME retirement path (journaled REDIRECTED transitions; keys never rebound; losers must be ACTIVE entities that were never
     # public, i.e. allocated >= 9e9). Rule retirements and manifest retirements are unioned into `retirements`.
@@ -392,9 +400,10 @@ def plan(c):
         mm=funder_twin.filter(c,mm)   # paper-side copies into the funder's record: held pairs never reach the gates (funder_twin.py)
         mm=funder_moved.filter(c,mm)   # funder-moved pairs failing their proof are held (funder_moved.py)
         mm=title_lead_twin.filter(c,mm)   # call-result records into the project's full record: held pairs never reach the gates
+        mm=feed_twin.add(c,mm)   # pairs listed by number, their ids read tonight: only proven ones are added (feed_twin.py)
         # loser: allocated by a registry release (origin NEW, id >= 9e9), never published, an ACTIVE entity, bound in this release, no NATIVE key
         c.zero('MIGRATION_LOSER_NEVER_PUBLIC',f"""SELECT m.* FROM {mm} m LEFT JOIN {r}entities_allocated e ON e.stable_id=m.loser_id
-          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,title_lead_twin.with_class(c,PUBLIC_TWIN_CLASSES)))+funder_moved.classes(c))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
+          WHERE m.evidence_class NOT IN {tuple_sql(nih_fold.with_class(c,funder_twin.with_class(c,feed_twin.with_class(c,title_lead_twin.with_class(c,PUBLIC_TWIN_CLASSES))))+funder_moved.classes(c))} AND (e.stable_id IS NULL OR m.loser_id<9000000000 OR NOT COALESCE(e.origin='NEW',false) OR e.first_published_release IS NOT NULL OR e.first_published_at IS NOT NULL)""")
         c.zero('MIGRATION_LOSER_ACTIVE_ENTITY',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}entities_allocated e ON e.stable_id=m.loser_id AND e.status='ACTIVE'")
         c.zero('MIGRATION_LOSER_BOUND',f"SELECT m.* FROM {mm} m LEFT ANTI JOIN {r}bindings b ON b.stable_id=m.loser_id")
         c.zero('MIGRATION_LOSER_NO_NATIVE',f"SELECT m.* FROM {mm} m JOIN {p}award_keys k ON k.stable_id=m.loser_id AND k.key_type='NATIVE' WHERE m.evidence_class NOT IN ({literal(DOI_CLASS)},{literal(PUBLIC_DOI_CLASS)},{literal(uk_lineage.LINEAGE_TWIN_CLASS)}){nih_fold.native_loser_exempt(c,'m')}")
@@ -444,6 +453,8 @@ def plan(c):
         same_funder=f"({same_funder}){registry_twin.number_twin_exempt(c,'t')}"
     if grant_doi.cross_funder_exempt(c,'t'):   # #3124: a DOI-route fold into the grant the DOI's registrant names (grant_doi.py)
         same_funder=f"({same_funder}){grant_doi.cross_funder_exempt(c,'t')}"
+    if cross_funder_shell.targets(c):   # a copy under another funder retires into the listed funder's own record (cross_funder_shell.py)
+        same_funder=f"({same_funder}){cross_funder_shell.retirement_exempt(c,'t')}"
     c.zero('RETIREMENT_SAME_FUNDER',f'SELECT t.* FROM {r}retirements t JOIN {r}ownership_plan a ON a.stable_id=t.old_id JOIN {r}ownership_plan b ON b.stable_id=t.canonical_id WHERE {same_funder}')
     # op24: a manifest pair of the shell class is the one sanctioned retirement into a non-direct (served) target.
     shell_exempt=(f" LEFT ANTI JOIN {r}retirements_manifest s ON s.old_id=t.old_id AND s.canonical_id=t.canonical_id AND s.evidence_class IN {tuple_sql(nih_fold.with_class(c,('SHELL_TO_SERVED_SHELL_SAME_NUMBER',PUBLIC_SHELL_CLASS),shell_target=True)+funder_moved.classes(c))}"

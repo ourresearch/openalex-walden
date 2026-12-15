@@ -242,7 +242,7 @@ def resolve_curations(c, survivors, move):
           CASE action WHEN 'add' THEN 'ADD' ELSE 'SUPPRESS' END action,created FROM ({src})
         WHERE property='awards' AND action IN ('add','remove')) l
       LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=l.work_id {joins}),
-    pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({award_relations.to_top(c, suppress_keyed_sql(survivors, on), 'award_id')}))
+    pinned AS (SELECT DISTINCT served_work_id,award_id FROM ({award_relations.to_top(c, suppress_keyed_sql(c, survivors, on), 'award_id')}))
     SELECT k.*,CASE WHEN k.work_id IS NULL THEN 'NO_WORK'
         WHEN k.resolution IN ('UNRESOLVED','NO_DOCUMENT') THEN k.resolution
         WHEN {LOSES.format(key=top, moved="k.resolution='REDIRECTED'")} THEN 'SUPERSEDED'
@@ -270,10 +270,12 @@ def resolve_curations(c, survivors, move):
     c.count("funder_curations_rows", rel)
 
 
-def suppress_keyed_sql(survivors, on):
+def suppress_keyed_sql(c, survivors, on):
     """Pinned SUPPRESS rows on the served work id (merged works moved like every other link): apply() and resolve_curations()."""
+    import cross_funder_shell   # it reads F_ID from here
     return (f"SELECT s.*,coalesce(m.survivor_work_id,s.work_id) served_work_id,{G.format('s.award_id')} award_url\n"
-            f"      FROM list_suppress_v s LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=s.work_id")
+            f"      FROM list_suppress_v s LEFT JOIN {survivors} m ON {on} AND m.loser_work_id=s.work_id"
+            f"{cross_funder_shell.keep_links(c, survivors, on)}")
 
 
 def links_sql(c):
@@ -296,7 +298,7 @@ def apply(c, survivors, move, unsuppressed):
     # reason 'funder_removed' (audit detail 'funder': they are the funder curation's), unless a newer winning grant add on that
     # (work, grant) keeps it (a newer grant remove must not keep the funder: its row would read 'suppressed', and a suppressed grant
     # keeps its funder; with parts on, a grant add on a part keeps its top-level award, where the link is served)
-    c.artifact("list_suppress_keyed", award_relations.to_top(c, f"""{suppress_keyed_sql(survivors, on)}
+    c.artifact("list_suppress_keyed", award_relations.to_top(c, f"""{suppress_keyed_sql(c, survivors, on)}
       UNION ALL SELECT 'curations',NULL,curation_id,work_id,stable_id,NULL,served_work_id,{G.format('stable_id')} FROM {r}curations_keyed
         WHERE not_applied IS NULL AND action='SUPPRESS'
       UNION ALL SELECT 'curations',NULL,f.curation_id,f.work_id,g.award_id,'funder_removed',f.served_work_id,g.award_url

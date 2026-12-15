@@ -142,3 +142,12 @@ def test_bdns_holds_exact_split_and_unmatched_rows_of_the_same_programme():
     assert "SELECT DISTINCT m.call_title, regexp_extract(m.reference, '^([A-Z]+)', 1) AS prefix FROM aei_finder_bdns_matched m" in s
     for cte in ('aei_finder_bdns_matched', 'aei_finder_bdns_pairs', 'aei_finder_bdns_left'):
         assert f'FROM {cte}' in s, cte
+
+
+def test_a_held_reference_is_released_only_with_its_copies():
+    """A BDNS hold lifts for a reference on the reviewed list only; the other hold for copies the ministry rule folds only."""
+    s = squash(MAP)
+    assert "FROM openalex.awards.award_feed_twins WHERE rule = 'aei_bdns'" in s
+    assert "LEFT ANTI JOIN aei_finder_held h ON h.reference = r.reference AND l.reference_lower IS NULL" in s
+    assert "m.funder_id = s.funder_id AND u.call_year >= m.first_call_year WHERE s.funder_id != f.funder_id AND m.funder_id IS NULL" in s
+    assert "LEFT ANTI JOIN aei_finder_held_elsewhere e ON e.reference = r.reference )" in s, "never lifted by the list"

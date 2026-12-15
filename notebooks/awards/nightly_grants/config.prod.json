@@ -95,10 +95,20 @@
   },
   "alternate_ids": true,
   "award_proposals": true,
+  "cross_funder_shell": {
+    "funders": {"4320335598": [4320322930, 4320315062, 4320321837, 4320326262, 4320335204, 4320321838, 4320323737, 4320324278, 4320335160, 4320336576]},
+    "first_year": {"4320335598": 2016},
+    "fuse": 35000,
+    "wrong_funder_lists": [
+      "oxjob624_wrong_funder_w1",
+      "oxjob624_wrong_funder_w2"
+    ]
+  },
   "extra_inputs": {
     "award_id_allowlist": "openalex.common.funder_award_id_allowlist",
     "award_relations_raw": "openalex.awards.award_relations_raw",
     "migration_manifest": "openalex.awards.award_migration_manifest",
+    "feed_twins": "openalex.awards.award_feed_twins",
     "affiliation_answers": "openalex.institutions.affiliation_matcher_answers",
     "award_recipients_raw": "openalex.awards.award_recipients_raw",
     "exchange_rates": "openalex.common.exchange_rates",
