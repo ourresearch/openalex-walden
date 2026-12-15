@@ -11,6 +11,8 @@ resources:
         on_failure:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
+      # Twice the longest run in 30 days (10,664 s, a hand-run backfill of the matcher on 12 Dec 2026); a scheduled run takes ~5,400 s.
+      timeout_seconds: 21600
       tasks:
         # oxjob #2373: the one funder name matcher, for every reader. Each source stages its funder names; the shared resolver's
         # rules answer once for all of them; the funder name matcher (FunderMatcherNightly, Haiku picker on new names,

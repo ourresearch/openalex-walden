@@ -12,6 +12,7 @@ resources:
         on_failure:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
+      timeout_seconds: 1800   # longest run in 30 days: 155 s; a hung run stops in time to rerun it before Nightly Grants (00:00 UTC)
       tasks:
         # oxjob #2373: the DataCite deposit reader, one job per source (Casey, 1 Dec). It reads its staged funder names' final
         # answers and asserts every staged mention has an answer, as the Crossref reader does.

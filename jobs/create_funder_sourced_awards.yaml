@@ -104,7 +104,9 @@ resources:
           timeout_seconds: 0
           webhook_notifications: {}
       email_notifications:
-        no_alert_for_skipped_runs: false
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
       environments:
         - environment_key: Default
           spec:
@@ -113,7 +115,9 @@ resources:
       performance_target: PERFORMANCE_OPTIMIZED
       queue:
         enabled: true
-      timeout_seconds: 0
+      # Run by hand, a task or two at a time: longest run in 60 days 220 s. If one is stopped, rerun it before 00:00 UTC: each task
+      # deletes its funder's rows from raw, then inserts them again.
+      timeout_seconds: 1800
       webhook_notifications: {}
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
