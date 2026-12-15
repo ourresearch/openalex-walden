@@ -1652,6 +1652,26 @@ def repo_parsed_hexagon():
     )
 
 
+@dlt.table(
+    name="repo_parsed_ndl",
+    temporary=True,
+    comment="Streaming read of NDL article-index records using CDF (oxjob #2619)"
+)
+def repo_parsed_ndl():
+    # oxjob #2619: NDL's article index (雑誌記事索引), written by notebooks/ingest/NDL.py. Raw CDF passthrough like
+    # repo_parsed_cinii_books; deletes forwarded (#881). The table's ndl_* columns (NDL's own fields, the journal labels) are
+    # left behind by apply_walden_schema: kept there, not published.
+    schema = spark.table("openalex.repo.ndl_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.ndl_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -1875,6 +1895,14 @@ def repo_enriched_cordis_deliverables():
 def repo_enriched_hexagon():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_hexagon"))
 
+# oxjob #2619: NDL's article index, rank 2 like HAL TEI (one _sequence type for every flow); its own stream and flow (#1786).
+# Ordinary merge keys (title + first author; no DOIs): a record binds through the location matcher (its lb layer binds on
+# journal + volume / issue + pages), else mints.
+@dlt.table(name="repo_enriched_ndl",
+           comment="NDL article-index records (oxjob #2619) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_ndl():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_ndl"))
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -1925,3 +1953,6 @@ dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_
 
 # oxjob #2989: Hexagon's papers.
 dlt.create_auto_cdc_flow(source="repo_enriched_hexagon", name="repo_works_hexagon", **REPO_WORKS_CDC)
+
+# oxjob #2619: NDL's article index (雑誌記事索引).
+dlt.create_auto_cdc_flow(source="repo_enriched_ndl", name="repo_works_ndl", **REPO_WORKS_CDC)

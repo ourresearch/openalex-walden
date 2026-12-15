@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- oxjob #2619: NDL article-index records for tests/test_ndl_rows.py. The first is NDL's OAI-PMH record of 1 Oct 2026 (pilot
+     harvest, page_00000) as served; the second is the first record of NDL's full file 00000 of 7 Nov 2026, trimmed of its
+     dcndl:Item; the rest are made from them to test one rule each. -->
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><ListRecords>
+<record>
+  <header>
+    <identifier>oai:ndlsearch.ndl.go.jp:R000000004-I025070349</identifier>
+    <datestamp>2026-10-01T15:53:23Z</datestamp>
+    <setSpec>article</setSpec>
+    <setSpec>zassaku</setSpec>
+  </header>
+  <metadata>
+    <rdf:RDF xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:owl="http://www.w3.org/2002/07/owl#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+      <dcndl:BibAdminResource rdf:about="https://ndlsearch.ndl.go.jp/books/R000000004-I025070349">
+        <dcndl:catalogingStatus>C7</dcndl:catalogingStatus>
+        <dcterms:description>type : article</dcterms:description>
+        <dcndl:bibRecordCategory>R000000004</dcndl:bibRecordCategory>
+        <dcndl:bibRecordSubCategory>632</dcndl:bibRecordSubCategory>
+        <dcndl:record rdf:resource="https://ndlsearch.ndl.go.jp/books/R000000004-I025070349#material"/>
+      </dcndl:BibAdminResource>
+      <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R000000004-I025070349#material">
+        <rdfs:seeAlso rdf:resource="http://id.ndl.go.jp/bib/025070349"/>
+        <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">025070349</dcterms:identifier>
+        <dcterms:title>イキイキ解説 組織変革10の施策 : 人事部門がリードする! ご機嫌な職場づくり</dcterms:title>
+        <dc:title>
+          <rdf:Description>
+            <rdf:value>イキイキ解説 組織変革10の施策 : 人事部門がリードする! ご機嫌な職場づくり</rdf:value>
+            <dcndl:transcription>イキイキ カイセツ ソシキ ヘンカク 10 ノ シサク : ジンジ ブモン ガ リード スル! ゴキゲン ナ ショクバズクリ</dcndl:transcription>
+          </rdf:Description>
+        </dc:title>
+        <dcterms:creator>
+          <foaf:Agent>
+            <foaf:name>高橋 克徳</foaf:name>
+          </foaf:Agent>
+        </dcterms:creator>
+        <dc:creator>高橋 克徳</dc:creator>
+        <dcterms:publisher>
+          <foaf:Agent>
+            <foaf:name>東京 : イマージョン</foaf:name>
+          </foaf:Agent>
+        </dcterms:publisher>
+        <dcndl:publicationPlace rdf:datatype="http://purl.org/dc/terms/ISO3166">JP</dcndl:publicationPlace>
+        <dcterms:date>23(12)=276:2013.12</dcterms:date>
+        <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">2013-12</dcterms:issued>
+        <dcterms:subject rdf:resource="http://id.ndl.go.jp/class/ndlc/ZD25"/>
+        <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+        <dcndl:materialType rdf:resource="http://ndl.go.jp/ndltype/Article" rdfs:label="記事・論文"/>
+        <dcndl:publicationName>人事マネジメント = Monthly HRM materials : 人財「採用・育成、評価・賃金」実務資料誌</dcndl:publicationName>
+        <dcndl:publicationVolume>23</dcndl:publicationVolume>
+        <dcndl:number>12</dcndl:number>
+        <dcndl:issue>276</dcndl:issue>
+        <dcndl:pageRange>27-41</dcndl:pageRange>
+        <dcterms:audience>一般</dcterms:audience>
+        <rdfs:seeAlso rdf:resource="https://ndlsearch.ndl.go.jp/books/R000000004-I025070349"/>
+        <dcterms:isPartOf rdf:resource="https://id.ndl.go.jp/bib/000000096416"/>
+      </dcndl:BibResource>
+    </rdf:RDF>
+  </metadata>
+</record>
+<record>
+  <header>
+    <identifier>oai:ndlsearch.ndl.go.jp:R000000004-I2816555</identifier>
+    <datestamp>2026-01-12T16:30:00Z</datestamp>
+    <setSpec>article</setSpec>
+    <setSpec>zassaku</setSpec>
+  </header>
+  <metadata>
+    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/" xmlns:owl="http://www.w3.org/2002/07/owl#">
+      <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R000000004-I2816555#material">
+        <rdfs:seeAlso rdf:resource="http://id.ndl.go.jp/bib/2816555"/>
+        <dcterms:identifier rdf:datatype="http://ndl.go.jp/dcndl/terms/NDLBibID">2816555</dcterms:identifier>
+        <dcterms:title>2月の劇場--たかが脚本,されど脚本</dcterms:title>
+        <dcndl:seriesTitle>
+          <rdf:Description>
+            <rdf:value>劇評</rdf:value>
+            <dcndl:transcription>ゲキヒョウ</dcndl:transcription>
+          </rdf:Description>
+        </dcndl:seriesTitle>
+        <dcterms:creator>
+          <foaf:Agent>
+            <foaf:name>近藤 瑞男</foaf:name>
+          </foaf:Agent>
+        </dcterms:creator>
+        <dcterms:publisher>
+          <foaf:Agent>
+            <foaf:name>東京 : カモミール社</foaf:name>
+          </foaf:Agent>
+        </dcterms:publisher>
+        <dcterms:date>(通号 530) 1987.04</dcterms:date>
+        <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1987-04</dcterms:issued>
+        <dcterms:description>資料形態 : テキストデータ プレーンテキスト</dcterms:description>
+        <dcterms:subject rdf:resource="http://id.ndl.go.jp/class/ndlc/ZK8"/>
+        <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">jpn</dcterms:language>
+        <dcndl:materialType rdf:resource="http://ndl.go.jp/ndltype/Article" rdfs:label="記事・論文"/>
+        <dcndl:publicationName>テアトロ : 総合演劇雑誌</dcndl:publicationName>
+        <dcndl:issue>530</dcndl:issue>
+        <dcndl:pageRange>p56～62</dcndl:pageRange>
+        <dcterms:accessRights>国立国会図書館内限定公開</dcterms:accessRights>
+        <dcterms:audience>一般</dcterms:audience>
+        <rdfs:seeAlso rdf:resource="https://ndlsearch.ndl.go.jp/books/R000000004-I2816555"/>
+        <dcterms:isPartOf rdf:resource="https://id.ndl.go.jp/bib/000000015458"/>
+        <dcterms:isPartOf rdf:resource="https://dl.ndl.go.jp/pid/7900746"/>
+      </dcndl:BibResource>
+    </rdf:RDF>
+  </metadata>
+</record>
+<record>
+  <header>
+    <identifier>oai:ndlsearch.ndl.go.jp:R000000004-I2484529</identifier>
+    <datestamp>2026-10-01T15:53:23Z</datestamp>
+    <setSpec>article</setSpec>
+    <setSpec>zassaku</setSpec>
+  </header>
+  <metadata>
+    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rdfs="http://www.w3.org/2000/01/rdf-schema#" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/" xmlns:foaf="http://xmlns.com/foaf/0.1/">
+      <dcndl:BibResource rdf:about="https://ndlsearch.ndl.go.jp/books/R000000004-I2484529#material">
+        <dcterms:title>口周囲のシビレ感と構音障害を伴った急性失調型多発性神経根炎の1例</dcterms:title>
+        <dcterms:alternative>
+          <rdf:Description>
+            <rdf:value>A case of acute ataxic polyradiculoneuritis</rdf:value>
+          </rdf:Description>
+        </dcterms:alternative>
+        <dcterms:creator><foaf:Agent><foaf:name>荒木 邦治</foaf:name></foaf:Agent></dcterms:creator>
+        <dcterms:creator><foaf:Agent><foaf:name>山田 太郎 監修</foaf:name></foaf:Agent></dcterms:creator>
+        <dcterms:creator><foaf:Agent><foaf:name>吉田 文</foaf:name></foaf:Agent></dcterms:creator>
+        <dcterms:creator><foaf:Agent><foaf:name>Jason  Durkee</foaf:name></foaf:Agent></dcterms:creator>
+        <dcterms:creator><foaf:Agent><foaf:name>荒木 邦治</foaf:name></foaf:Agent></dcterms:creator>
+        <dcterms:publisher><foaf:Agent><foaf:name>京都 : 京都府立医科大学 ; 1926-2026</foaf:name></foaf:Agent></dcterms:publisher>
+        <dcterms:issued rdf:datatype="http://purl.org/dc/terms/W3CDTF">1982-13</dcterms:issued>
+        <dcterms:description>記事分類: 医学--精神神経科学</dcterms:description>
+        <dcterms:description>記事分類</dcterms:description>
+        <dcterms:language rdf:datatype="http://purl.org/dc/terms/ISO639-2">eng</dcterms:language>
+        <dcndl:publicationName>京都府立医科大学雑誌 = Journal of Kyoto Prefectural University of Medicine / 京都府立医科大学雑誌編集委員会 編</dcndl:publicationName>
+        <dcndl:publicationVolume>91</dcndl:publicationVolume>
+        <dcndl:number>3</dcndl:number>
+        <dcndl:pageRange>p２１３～２１７</dcndl:pageRange>
+        <dcterms:isPartOf rdf:resource="http://iss.ndl.go.jp/issn/00236012"/>
+        <dcterms:isPartOf rdf:resource="http://iss.ndl.go.jp/issnl/0023-6012"/>
+        <dcterms:isPartOf rdf:resource="https://id.ndl.go.jp/bib/000000005572"/>
+      </dcndl:BibResource>
+    </rdf:RDF>
+  </metadata>
+</record>
+<record>
+  <header status="deleted">
+    <identifier>oai:ndlsearch.ndl.go.jp:R000000004-I9999999</identifier>
+    <datestamp>2026-10-02T01:00:00Z</datestamp>
+    <setSpec>zassaku</setSpec>
+  </header>
+</record>
+<record>
+  <header>
+    <identifier>oai:ndlsearch.ndl.go.jp:R100000002-I000000001</identifier>
+    <datestamp>2026-10-02T01:00:00Z</datestamp>
+    <setSpec>book</setSpec>
+  </header>
+  <metadata>
+    <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcndl="http://ndl.go.jp/dcndl/terms/">
+      <dcndl:BibResource rdf:about="x"><dcterms:title>A book, not an article</dcterms:title></dcndl:BibResource>
+    </rdf:RDF>
+  </metadata>
+</record>
+</ListRecords></OAI-PMH>
