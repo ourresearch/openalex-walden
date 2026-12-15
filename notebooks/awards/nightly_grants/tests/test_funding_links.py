@@ -1,10 +1,10 @@
-"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and End 2 End's funders step (CreateWorksEnriched
-cell 19) serves the view work_funders over it.
+"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and End 2 End's funders step (in
+CreateWorksEnriched) serves the view work_funders over it.
 
-The serving tests run the real SQL on DuckDB (the builder, the view in sql/NIGHTLY-DDL.sql, and cell 19's redirect step through
-sqlglot) on one fixture with every case the old six-leg cell 19 handled: a merged funder, a withdrawn funder, a text name off the
+The serving tests run the real SQL on DuckDB (the builder, the view in sql/NIGHTLY-DDL.sql, and the funders step's redirects through
+sqlglot) on one fixture with every case the old six-leg funders cell handled: a merged funder, a withdrawn funder, a text name off the
 keep list, a grant link a SUPPRESS list took out (it keeps its funder), a pinned list, GtR with and without a paper, the union's
-provenances, and one pair named by several legs. EXPECTED is what the old cell 19 gave on this fixture (asserted equal at 820bfa1f,
+provenances, and one pair named by several legs. EXPECTED is what the old cell gave on this fixture (asserted equal at 820bfa1f,
 before the switch); on 30 Nov's real inputs the two gave the same work.funders for all 38,383,112 works (oxjob #2014 COMPARE)."""
 import json
 import re
@@ -21,7 +21,7 @@ import work_awards  # noqa: E402
 duckdb = pytest.importorskip("duckdb")
 sqlglot = pytest.importorskip("sqlglot")
 
-CELL19 = "".join(json.loads((ROOT.parents[1] / "end2end/CreateWorksEnriched.ipynb").read_text())["cells"][19]["source"])
+WORKS_ENRICHED = ROOT.parents[1] / "end2end/CreateWorksEnriched.ipynb"
 DDL = (ROOT / "sql/NIGHTLY-DDL.sql").read_text()
 F = "https://openalex.org/F"
 G = "https://openalex.org/G"
@@ -160,11 +160,20 @@ EXPECTED = [(10, F + "1", "NIH", "r1"), (11, F + "4", "Wellcome", "r4"), (12, F 
             (20, F + "4", "Wellcome", "r4"), (22, F + "6", "JSPS", "r6")]
 
 
-def cell19_pairs(db):
-    """Cell 19's (work, funder) pairs after tonight's work redirects, before it rolls them into work.funders arrays."""
-    head = CELL19.split("\nMERGE INTO")[0].replace("%sql", "")
-    sql = sqlglot.transpile(head + "\nSELECT DISTINCT work_id, id, display_name, ror FROM projected", read="spark", write="duckdb")[0]
-    return sorted(db.execute(sql).fetchall())
+def funders_step():
+    """The query of End 2 End's funders step, found by the view it reads, so moving or renaming the step doesn't break the test."""
+    view = "openalex.awards.work_funders"
+    cells = ["".join(c["source"]) for c in json.loads(WORKS_ENRICHED.read_text())["cells"] if c["cell_type"] == "code"]
+    ctes = [cte.this for cell in cells if view in cell
+            for cte in sqlglot.parse_one(cell.replace("%sql", ""), read="databricks").find_all(sqlglot.exp.CTE)
+            if view in map(sqlglot.exp.table_name, cte.this.find_all(sqlglot.exp.Table))]
+    assert len(ctes) == 1, f"{len(ctes)} steps in CreateWorksEnriched read {view}, not 1"
+    return ctes[0].sql("duckdb")
+
+
+def served_pairs(db):
+    """The funders step's (work, funder) pairs after tonight's work redirects, before it rolls them into work.funders arrays."""
+    return sorted(db.execute(f"SELECT DISTINCT work_id, id, display_name, ror FROM ({funders_step()})").fetchall())
 
 
 def view_sql():
@@ -182,19 +191,19 @@ def built():
     return db, c, links
 
 
-def test_cell_19_serves_what_the_six_legs_served():
+def test_funders_step_serves_what_the_six_legs_served():
     db, c, links = built()
     assert sorted(db.execute(view_sql()).fetchall()) == EXPECTED
-    assert cell19_pairs(db) == EXPECTED
+    assert served_pairs(db) == EXPECTED
 
 
-def test_cell_19_still_applies_tonights_work_redirects():
+def test_funders_step_still_applies_tonights_work_redirects():
     """A merged-away paper's funders move to its survivor; while the loser is still a live row it keeps them too (as before)."""
     db, c, links = built()
     db.execute("INSERT INTO openalex.works.funder_work_survivors VALUES (12, 23), (16, 24)")
     db.execute("DELETE FROM openalex.works.openalex_works_build WHERE id = 16")
     moved = [(23, F + "2", "NSF", None), (23, F + "4", "Wellcome", "r4"), (24, F + "2", "NSF", None)]
-    assert cell19_pairs(db) == sorted([p for p in EXPECTED if p[0] != 16] + moved)
+    assert served_pairs(db) == sorted([p for p in EXPECTED if p[0] != 16] + moved)
 
 
 def test_each_claim_is_a_row_with_its_source():
