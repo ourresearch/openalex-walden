@@ -122,3 +122,62 @@ resources:
         git_branch: main
       queue:
         enabled: true
+    # oxjob #2373: the names tonight's run didn't reach, answered before the tagger reads the answers. The same last three
+    # tasks as Funder Names, again at 10:00 UTC: after DataCite Awards (08:33) reads the final answers, done before Tag Pdf
+    # Awards (13:00) reads them and asks the same model endpoint, and long before Funder Names (19:30). The matcher asks the
+    # same queue (staged at 19:30; tag-only names last, oldest found first), writes answers insert-only and rewrites the final
+    # answers and numbers, so the tagger decides a name the nightly left the next morning, not a day later; with nothing left
+    # it asks nothing and rewrites them from the same answers. At most 16,000 names a run: about $9 billed a day at most
+    # ($0.44 of model and $0.09 of compute per 1,000 names on 12-13 Dec's bills, plus about $0.70 a run). The timeout stops it
+    # by 12:50 UTC, and a late run is skipped, not queued, so it never overlaps the tagger or tonight's run.
+    Funder_Names_Backlog:
+      name: Funder Names Backlog
+      tags: {area: funding, stage: match}
+      schedule:
+        quartz_cron_expression: 0 0 10 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 10200
+      tasks:
+        - task_key: funder_matcher
+          notebook_task:
+            notebook_path: notebooks/funders/FunderMatcherNightly
+            source: GIT
+            # max_usd is at list price; with 16,000 names it stays near $2 (about $7 billed)
+            base_parameters:
+              max_names: "16000"
+              max_minutes: "120"
+              llm_deadline_min: "115"
+              max_usd: "3"
+          environment_key: Default
+          timeout_seconds: 9000
+        - task_key: funder_resolver_numbers
+          depends_on:
+            - task_key: funder_matcher
+          notebook_task:
+            notebook_path: notebooks/funders/FunderResolverNumbers
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: funder_matcher_check
+          depends_on:
+            - task_key: funder_resolver_numbers
+          notebook_task:
+            notebook_path: notebooks/funders/FunderMatcherCheck
+            source: GIT
+          environment_key: Default
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: false
