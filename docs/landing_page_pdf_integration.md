@@ -68,7 +68,7 @@ GROBID TEI-XML parsing. Key columns:
 
 ## Super Authorships: How Authors Get Merged
 
-See `CreateCrossrefSuperAuthorships.ipynb` (keyed by DOI) and `CreateRepoSuperAuthorships.ipynb` (keyed by pmh_id).
+See `CreateDoiSuperAuthorships.ipynb` (keyed by DOI) and `CreateRepoSuperAuthorships.ipynb` (keyed by pmh_id).
 
 ### Author names (who is the authoritative author list?)
 - **Crossref**: crossref(1) / landing_page(2) — PDF is NOT used for names
