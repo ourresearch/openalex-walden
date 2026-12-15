@@ -51,13 +51,14 @@ def branch_of(source):
 
 
 def test_chunks():
-    """Sources go in csv order into chunks of gen.CHUNK, number-keyed ones first, then award-keyed ones in chunks of their own:
-    one candidate view and one guard each, then one MERGE over all."""
+    """Sources go in csv order into chunks of gen.CHUNK, number-keyed ones first, then award-keyed ones, then reference-keyed ones
+    in chunks of their own: one candidate view and one guard each, then one MERGE over all."""
     assert len(VIEWS) == len(GUARDS) == NCHUNK
     assert sorted(r['source'] for c in CHUNKS for r in c) == sorted(r['source'] for r in ROWS)
     kinds = [c[0]['keying'] for c in CHUNKS]
     assert all(len({r['keying'] for r in c}) == 1 and len(c) <= gen.CHUNK for c in CHUNKS)
-    assert kinds == sorted(kinds, key=lambda k: k == 'award') and 'award' in kinds and len(CHUNKS[0]) == gen.CHUNK
+    order = ('number', 'award', 'reference')
+    assert kinds == sorted(kinds, key=order.index) and 'award' in kinds and 'reference' in kinds and len(CHUNKS[0]) == gen.CHUNK
     for c, view in enumerate(VIEWS, start=1):
         assert view.count('CREATE OR REPLACE TEMP VIEW awards_candidate_') == 1 and f'awards_candidate_{c} AS' in view
         assert f's.chunk = {c}' in view and f'WHERE chunk = {c})' in GUARDS[c - 1]
@@ -156,7 +157,8 @@ def test_compare_and_merge_contract():
         assert f'rtrim(i.{name}) <=> rtrim(b.{name})' in CANDIDATE
     assert 'rtrim(x3.asserted_by)' in CANDIDATE
     assert 'i.funder <=> b.funder' not in CANDIDATE
-    assert 'CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder' in CANDIDATE
+    # a row keeps its funder struct while it keeps its funder (only a reference-keyed row can move funder on a match)
+    assert 'CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder' in CANDIDATE
     assert 'CASE WHEN _exists THEN baseline_row.created_date ELSE created_date END AS created_date' in CANDIDATE
     assert 'CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date' in CANDIDATE
     assert "WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c" in MERGE
@@ -165,7 +167,7 @@ def test_compare_and_merge_contract():
             '<=> c._match_key AND (c._match_id IS NULL OR t.id = c._match_id)') in MERGE   # the raw row the guard matched
     assert 'CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id' in CANDIDATE
     assert "WHEN MATCHED AND c._change = 'changed'" in MERGE
-    assert 'created_date = t.created_date' in MERGE and 'funder = t.funder' in MERGE
+    assert 'created_date = t.created_date' in MERGE and 'funder = CASE WHEN t.funder_id <=> c.funder_id THEN t.funder ELSE c.funder END' in MERGE
     updates = re.search(r'THEN UPDATE SET\s+(.*?)\s+WHEN NOT MATCHED', MERGE, re.S).group(1)
     assert [assignment.split('=')[0].strip() for assignment in updates.split(',')] == COLUMNS
     insert = re.search(r'WHEN NOT MATCHED THEN INSERT \(([^)]+)\)', MERGE).group(1)
@@ -377,3 +379,50 @@ def test_number_keys_meet_null_safely():
     the blank number either way; this keeps its counts the same)."""
     k = gen.join_key('k', '_by_id')
     assert "CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END" in k
+
+
+def test_keying_reference():
+    """oxjob #2014 (11 Dec 2026): a source whose own reference names one grant whatever funder it is filed under (GtR's projects,
+    award_source_rank.NATIVE_LOADERS) meets raw on the reference alone. A project UKRI moves from a council to UKRI then updates
+    its own raw row in the one MERGE (funder, id, funder struct), instead of a new row beside the old one: two rank-1 rows of one
+    grant under two funders stop the Nightly (ENTITY_FUNDER_AMBIGUOUS), and a hand DELETE after the Awards run is skipped by
+    the Nightly's 6-hour trailing-DELETE rule."""
+    import importlib
+    import sys
+    sys.path.insert(0, str(AWARDS / 'nightly_grants/lib'))
+    rank = importlib.import_module('award_source_rank')
+    ref = [r for r in ROWS if r['keying'] == 'reference']
+    assert {(r['provenance'], int(r['priority'])) for r in ref} == set(rank.NATIVE_LOADERS) == {('gateway_to_research', 30)}
+    c = [r['keying'] for r in (ch[0] for ch in CHUNKS)].index('reference')
+    view, guard = VIEWS[c], GUARDS[c]
+    assert [r['source'] for r in CHUNKS[c]] == ['gateway_to_research'] and gen.NO_SHARED in view and gen.NO_SHARED in guard
+    # file and raw meet on the reference alone: no funder, no id in the key
+    key = "concat('ref', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) AS _jk"
+    assert view.count(key) == 2 and 'CAST(k.funder_id AS string)' not in view
+    # the MERGE matches the raw row the guard matched (its old funder and number) and writes the file's funder, id and struct
+    assert 'CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder' in view
+    assert 'CASE WHEN _exists AND _unchanged THEN baseline_row.funder_id ELSE funder_id END AS funder_id' in view
+    assert 'AND (i.funder_id <=> b.funder_id)' in view   # a moved row is a changed row
+    # the guard: a reference once in the file and once in raw (else a duplicate key, the source skipped); a reference still in
+    # the file under any funder is not gone; a reference under another funder is a move, counted by the content gate
+    assert 'SELECT _source, min(funder_id) funder_id, _key award_key, count(*) n,' in guard
+    assert 'c JOIN s ON s.source = c._source GROUP BY _source, _key\n' in guard
+    assert 'ON k._source = b._src AND b._bkey = k.award_key),' in guard
+    assert gen.MOVED_BY_REFERENCE in guard and gen.MOVED_BY_NUMBER not in guard
+    assert '(SELECT _src, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1)' in guard
+    assert "IF(gated AND rows_prev > 0 AND moved * 100 > rows_prev * 2, format_string('funder changed on" in guard
+    # every other chunk keeps the (funder, key) guard exactly as before
+    for g, ch in zip(GUARDS, CHUNKS):
+        if ch[0]['keying'] != 'reference':
+            assert ' SELECT _source, funder_id, _key award_key, count(*) n,' in g
+            assert 'GROUP BY _source, funder_id, _key\n' in g and gen.MOVED_BY_NUMBER in g
+            assert '(SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1)' in g
+
+
+def test_reference_keying_is_a_known_value(tmp_path):
+    r = dict(gen.load()[0])
+    (tmp_path / 'sources').mkdir()
+    (tmp_path / 'sources.csv').write_text(','.join(gen.COLUMNS) + '\n' + ','.join(r[c] for c in gen.COLUMNS) + '\n')
+    (tmp_path / 'sources' / f"{r['source']}.sql").write_text('-- keying: referenced\n' + r['mapping'] + '\n')
+    with pytest.raises(SystemExit, match='keying must be number'):
+        gen.load(tmp_path)

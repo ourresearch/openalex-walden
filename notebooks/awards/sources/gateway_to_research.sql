@@ -1,3 +1,4 @@
+-- keying: reference   (a GtR reference names one project, whatever funder it is filed under: award_source_rank.NATIVE_LOADERS; oxjob #2014)
 -- Gateway to Research projects (UKRI's councils and Innovate UK), from openalex-ingest gtr_awards (monthly, day 1).
 -- Ported from CreateGTRProjectAwards.ipynb (via the 3 Nov GtR kit): the PI's names and ORCID, and every PI, fellow and
 -- co-investigator in the fetcher's sorted order. Ids and keys as the notebook made them.

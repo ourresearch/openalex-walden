@@ -14,6 +14,11 @@ Edit only the inputs, then rerun this script and commit all three:
   notebooks/awards/sources/<source>.sql  the mapping: comment lines, then WITH ... awards_transformed AS (...),
       reading <source>_input. It ends at the closing parenthesis of awards_transformed. A mapping that is only comment lines
       with '-- same mapping as: <other source>' reuses that source's mapping over its own input (IATI's publishers).
+      '-- keying: award' keys rows by rule A (no number, a shared number, repeated rows). '-- keying: reference' is for a source
+      whose own reference names one grant whatever funder it is filed under (award_source_rank.NATIVE_LOADERS, GtR's projects):
+      its rows meet raw on the reference alone, so a project that moves funder updates its own row (funder, id and funder
+      struct) in the one MERGE instead of leaving the old row beside a new one (oxjob #2014, 11 Dec 2026). The same reference
+      twice in the file, or in raw's slice, is a duplicate key, and a move counts toward the content gate's funder share.
 
 One pass for every source, so the run grows by a branch per source, not by statements per source:
 pin each source's object (a frozen row names it; a prefix row's newest *.parquet) and the raw version once; map every source into one candidate view and compare it
@@ -237,7 +242,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -277,7 +283,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -318,28 +324,26 @@ bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), 
  LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
   AND sh.nk = lower(b.funder_award_id)),
 k AS (
- SELECT _source, funder_id, _key award_key, count(*) n,
+ SELECT _source, {k_funder}, _key award_key, count(*) n,
  count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
  count_if(funder_id IS NULL
  OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
  OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
  OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
  {gate_k}
- FROM awards_candidate_{chunk} c JOIN s ON s.source = c._source GROUP BY _source, funder_id, _key
+ FROM awards_candidate_{chunk} c JOIN s ON s.source = c._source GROUP BY {k_group}
 ),
 c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
  sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
  {gate_c} FROM k GROUP BY _source),
 prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
 gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
- ON k._source = b._src AND b.funder_id = k.funder_id AND b._bkey = k.award_key),
+ ON k._source = b._src{gone_funder} AND b._bkey = k.award_key),
 retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
--- a funder change: a key gone from the file whose award id the file now has under another funder
-moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
- JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),
+{moved}
 -- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
 -- duplicate key
-dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, funder_id, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, {dup_cols}_bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
 m AS (
  SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
  coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
@@ -407,7 +411,7 @@ WHEN MATCHED AND c._change = 'changed' THEN UPDATE SET
  funder_award_id = c.funder_award_id,
  amount = c.amount,
  currency = c.currency,
- funder = t.funder,
+ funder = CASE WHEN t.funder_id <=> c.funder_id THEN t.funder ELSE c.funder END,
  funding_type = c.funding_type,
  funder_scheme = c.funder_scheme,
  provenance = c.provenance,
@@ -510,8 +514,8 @@ def load(awards=AWARDS):
         mapping = mapping_file.read_text().rstrip('\n')
         r['provenance'] = directive(mapping, 'provenance') or s
         r['keying'] = directive(mapping, 'keying') or 'number'
-        if r['keying'] not in ('number', 'award'):
-            fail(f'sources/{s}.sql: keying must be number (the default) or award')
+        if r['keying'] not in ('number', 'award', 'reference'):
+            fail(f'sources/{s}.sql: keying must be number (the default), award or reference')
         if not re.fullmatch(r'[a-z][a-z0-9_]*', r['provenance']):
             fail(f'sources/{s}.sql: provenance {r["provenance"]!r} must be lower_snake')
         same = directive(mapping, 'same mapping as')
@@ -586,12 +590,30 @@ def shared_sql(file_rel, raw_rel, chunk_filter):
             "    WHERE greatest(coalesce(f.n, 0), coalesce(r.n, 0)) > 1")
 
 
-def join_key(x, flag):
-    """The one equality the file and raw's slice meet on: 'id:<award id>' for a row keyed on its id, else funder and number."""
+def join_key(x, flag, reference=False):
+    """The one equality the file and raw's slice meet on: 'id:<award id>' for a row keyed on its id, else funder and number; for
+    a reference-keyed source the reference alone, whatever funder it is filed under."""
+    if reference:
+        return (f"concat('ref', CASE WHEN {x}.funder_award_id IS NULL THEN '~' ELSE concat('=', lower({x}.funder_award_id)) END)")
     return (f"CASE WHEN {x}.{flag} THEN concat('id:', CAST({x}.id AS string), ':', coalesce(CAST({x}.funder_id AS string), ''), ':', "
             f"lower(coalesce({x}.funder_award_id, ''))) "
             f"ELSE concat(coalesce(CAST({x}.funder_id AS string), ''), ':', "
             f"CASE WHEN {x}.funder_award_id IS NULL THEN '~' ELSE concat('=', lower({x}.funder_award_id)) END) END")   # <=> on the number
+
+
+# The guard's key, per chunk kind: a number- or award-keyed key is (funder, key); a reference-keyed one is the reference alone,
+# so the file and raw may each name a reference once, and a reference under another funder is a move the MERGE makes.
+MOVED_BY_NUMBER = """-- a funder change: a key gone from the file whose award id the file now has under another funder
+moved AS (SELECT g._src, count(DISTINCT g.funder_id, g.award_key) moved FROM gone g
+ JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0 GROUP BY g._src),"""
+MOVED_BY_REFERENCE = """-- a funder change: a reference of raw's slice that the file now has under another funder (the MERGE moves its row)
+moved AS (SELECT b._src, count(DISTINCT b.funder_id, b._bkey) moved FROM bl b
+ JOIN k ON k._source = b._src AND k.award_key = b._bkey AND NOT (k.funder_id <=> b.funder_id) GROUP BY b._src),"""
+GUARD_KEY = {
+    False: dict(k_funder='funder_id', k_group='_source, funder_id, _key', gone_funder=' AND b.funder_id = k.funder_id',
+                moved=MOVED_BY_NUMBER, dup_cols='funder_id, '),
+    True: dict(k_funder='min(funder_id) funder_id', k_group='_source, _key', gone_funder='', moved=MOVED_BY_REFERENCE, dup_cols=''),
+}
 
 
 def file_format(r):
@@ -611,8 +633,9 @@ def branch(r):
 
 
 def chunks(rows):
-    """Sources in csv order: number-keyed ones in chunks of CHUNK, then award-keyed ones in chunks of their own."""
-    groups = ([r for r in rows if r['keying'] != 'award'], [r for r in rows if r['keying'] == 'award'])
+    """Sources in csv order: number-keyed ones in chunks of CHUNK, then award-keyed ones, then reference-keyed ones, in chunks of
+    their own."""
+    groups = tuple([r for r in rows if r['keying'] == k] for k in ('number', 'award', 'reference'))
     return [g[i:i + CHUNK] for g in groups for i in range(0, len(g), CHUNK)]
 
 
@@ -632,7 +655,7 @@ def render(rows):
                                                  for r in rows if r['fetch_cadence'] != 'frozen'])
     n = len(rows)
     gate = gate_sql()
-    gate.update(norm_b=norm('b'), norm_i=norm('i'), b_jk=join_key('k', '_b_by_id'), i_jk=join_key('k', '_by_id'))
+    gate.update(norm_b=norm('b'), norm_i=norm('i'))
     keyed = dict(shared_incoming=shared_sql('awards_incoming', 'baseline_slice', ''),
                  shared_candidate=shared_sql('awards_candidate_{chunk}',
                                              '(SELECT b.*, s.award_keyed _ak FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority)', ''),
@@ -641,6 +664,8 @@ def render(rows):
     views = [CHUNK_VIEW.format(chunk=c, chunks=len(groups), count=len(g), kind=g[0]['keying'],
                                first=ord_of[g[0]['source']], last=ord_of[g[-1]['source']],
                                branches='\nUNION ALL\n'.join(branch(r) for r in g),
+                               b_jk=join_key('k', '_b_by_id', g[0]['keying'] == 'reference'),
+                               i_jk=join_key('k', '_by_id', g[0]['keying'] == 'reference'), **GUARD_KEY[g[0]['keying'] == 'reference'],
                                **gate, **(keyed if g[0]['keying'] == 'award' else plain)).replace('awards_candidate_{chunk}', f'awards_candidate_{c}')
              for c, g in enumerate(groups, start=1)]
     candidates = ' UNION ALL '.join(f'SELECT * FROM awards_candidate_{c}' for c in range(1, len(groups) + 1))

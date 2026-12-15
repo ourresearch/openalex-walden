@@ -415,7 +415,7 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (372, 'foerderkatalog', 36, 98, array(4320321114L), 'frozen', 4, 'foerderkatalog', false),
  (373, 'nhmrc', 12, 98, array(4320334705L), 'frozen', 4, 'nhmrc', false),
  (374, 'forskningsportal_dk', 30, 98, array(4320322928L), 'frozen', 4, 'forskningsportal_dk', false),
- (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 4, 'gateway_to_research', false),
+ (375, 'gateway_to_research', 30, 85, array(4320334627L, 4320334626L, 4320334632L, 4320334629L, 4320334631L, 4320334630L, 4320334609L, 4320335087L), 'monthly', 6, 'gateway_to_research', false),
  (376, 'uiuc_research_board', 589, 98, array(4320332222L), 'monthly', 4, 'uiuc_research_board', false),
  (377, 'argentina_mincyt', 43, 98, array(4320321594L, 4320326565L, 4320334832L), 'frozen', 5, 'argentina_mincyt', true),
  (378, 'guangdong_nsf', 445, 98, array(4320321921L), 'frozen', 5, 'guangdong_nsf', true),
@@ -903,7 +903,7 @@ EXECUTE IMMEDIATE awards_sql;
 
 -- COMMAND ----------
 
--- Chunk 1 of 5: 100 number-keyed sources of sources.csv rows 1 to 100, in order. Each source's candidate rows: its mapping over
+-- Chunk 1 of 6: 100 number-keyed sources of sources.csv rows 1 to 100, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_1 AS
 WITH awards_incoming AS (
@@ -12148,7 +12148,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -12212,7 +12213,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -12335,7 +12336,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 2 of 5: 100 number-keyed sources of sources.csv rows 101 to 200, in order. Each source's candidate rows: its mapping over
+-- Chunk 2 of 6: 100 number-keyed sources of sources.csv rows 101 to 200, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_2 AS
 WITH awards_incoming AS (
@@ -23194,7 +23195,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -23258,7 +23260,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -23381,7 +23383,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 3 of 5: 100 number-keyed sources of sources.csv rows 201 to 300, in order. Each source's candidate rows: its mapping over
+-- Chunk 3 of 6: 100 number-keyed sources of sources.csv rows 201 to 300, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_3 AS
 WITH awards_incoming AS (
@@ -34526,7 +34528,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -34590,7 +34593,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -34713,7 +34716,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 4 of 5: 88 number-keyed sources of sources.csv rows 301 to 400, in order. Each source's candidate rows: its mapping over
+-- Chunk 4 of 6: 87 number-keyed sources of sources.csv rows 301 to 400, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_4 AS
 WITH awards_incoming AS (
@@ -43751,281 +43754,6 @@ incoming AS (
 )
 SELECT * FROM incoming)
 UNION ALL
--- Gateway to Research projects (UKRI's councils and Innovate UK), from openalex-ingest gtr_awards (monthly, day 1).
--- Ported from CreateGTRProjectAwards.ipynb (via the 3 Nov GtR kit): the PI's names and ORCID, and every PI, fellow and
--- co-investigator in the fetcher's sorted order. Ids and keys as the notebook made them.
--- gateway_to_research: priority 30, monthly fetch cadence (descriptive).
-SELECT 'gateway_to_research' AS _source, 'gateway_to_research' AS _prov, false AS _ak, * FROM (
-WITH gateway_to_research_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gateway_to_research/*.parquet', format => 'parquet'))
-    WHERE _file_path = try_element_at(session.awards_objects, 'gateway_to_research')
-),
--- Map grant ID prefix directly to OpenAlex funder_id
--- Using explicit funder_ids avoids alternate_title collisions (e.g., "NERC" matching both
--- Natural Environment Research Council AND Sight Research UK which was formerly
--- "National Eye Research Centre")
-prefix_to_funder AS (
-    SELECT * FROM (VALUES
-        ('EP/', 4320334627),  -- EPSRC
-        ('MR/', 4320334626),  -- MRC
-        ('ST/', 4320334632),  -- STFC
-        ('BB/', 4320334629),  -- BBSRC
-        ('NE/', 4320334631),  -- NERC
-        ('ES/', 4320334630),  -- ESRC
-        ('AH/', 4320334609)   -- AHRC
-    ) AS t(prefix, funder_id)
-),
-
--- Get OpenAlex funder records for UK research councils using explicit funder_ids
-funders AS (
-    SELECT
-        funder_id,
-        display_name,
-        ror_id,
-        doi
-    FROM openalex.funders.funders
-    WHERE funder_id IN (
-        4320334609,  -- Arts and Humanities Research Council (AHRC)
-        4320334629,  -- Biotechnology and Biological Sciences Research Council (BBSRC)
-        4320334627,  -- Engineering and Physical Sciences Research Council (EPSRC)
-        4320334630,  -- Economic and Social Research Council (ESRC)
-        4320334626,  -- Medical Research Council (MRC)
-        4320334631,  -- Natural Environment Research Council (NERC)
-        4320334632,  -- Science and Technology Facilities Council (STFC)
-        4320335087   -- Innovate UK
-    )
-),
-
--- List of council names for identifying programmes vs standard council grants
-council_names AS (
-    SELECT explode(array(
-        'AHRC', 'BBSRC', 'EPSRC', 'ESRC', 'MRC', 'NERC', 'STFC', 'Innovate UK',
-        'Arts and Humanities Research Council',
-        'Biotechnology and Biological Sciences Research Council',
-        'Engineering and Physical Sciences Research Council',
-        'Economic and Social Research Council',
-        'Medical Research Council',
-        'Natural Environment Research Council',
-        'Science and Technology Facilities Council'
-    )) AS council_name
-),
-
--- The investigators: everyone whose best GtR role is PI, fellow, co-investigator or researcher co-investigator, in the
--- file's order (so the PI comes first). Project managers (PM_PER) and named researchers (RESEARCH_PER) stay in the S3 file
--- only. An ORCID is kept as https://orcid.org/<iD> when GtR's value is well formed, else NULL.
-people AS (
-    SELECT
-        g.*,
-        CASE WHEN upper(regexp_replace(trim(g.pi_orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', ''))
-                  RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$'
-             THEN concat('https://orcid.org/', upper(regexp_replace(trim(g.pi_orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', '')))
-        END AS pi_orcid_url,
-        filter(transform(g.persons, p -> named_struct(
-            'person_id', p.person_id, 'role', p.role, 'given_name', p.given_name, 'family_name', p.family_name,
-            'orcid', CASE WHEN upper(regexp_replace(trim(p.orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', ''))
-                               RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$'
-                          THEN concat('https://orcid.org/', upper(regexp_replace(trim(p.orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', '')))
-                     END)),
-            p -> p.role IN ('PI_PER', 'FELLOW_PER', 'COI_PER', 'RESEARCH_COI_PER') AND p.family_name IS NOT NULL
-        ) AS named_investigators
-    FROM gateway_to_research_input g
-),
-
--- Parse grant reference to extract funder and programme
-parsed AS (
-    SELECT
-        g.*,
-        -- Extract prefix (e.g., "EP/" from "EP/Y036530/1")
-        CASE
-            WHEN g.grant_reference IS NOT NULL AND LENGTH(g.grant_reference) >= 3
-            THEN CONCAT(SUBSTRING(g.grant_reference, 1, 2), '/')
-            ELSE NULL
-        END as grant_prefix,
-
-        -- Determine if lead_funder is a council name or a programme name
-        -- If it's NOT a council name, it's a programme (UKRI FLF, GCRF, etc.)
-        CASE
-            WHEN g.lead_funder IN (SELECT council_name FROM council_names)
-            THEN NULL  -- Standard council grant, no special programme
-            ELSE g.lead_funder  -- This is a programme name
-        END as programme
-    FROM people g
-    WHERE g.grant_reference IS NOT NULL
-),
-
--- Join to get funder_id from grant prefix or lead_funder
-with_funder AS (
-    SELECT
-        p.*,
-        -- Use prefix to determine funder_id, fall back to lead_funder matching
-        COALESCE(
-            ptf.funder_id,
-            CASE
-                WHEN p.lead_funder = 'Innovate UK' THEN 4320335087
-                WHEN p.lead_funder LIKE '%EPSRC%' THEN 4320334627
-                WHEN p.lead_funder LIKE '%MRC%' THEN 4320334626
-                WHEN p.lead_funder LIKE '%BBSRC%' THEN 4320334629
-                WHEN p.lead_funder LIKE '%NERC%' THEN 4320334631
-                WHEN p.lead_funder LIKE '%ESRC%' THEN 4320334630
-                WHEN p.lead_funder LIKE '%AHRC%' THEN 4320334609
-                WHEN p.lead_funder LIKE '%STFC%' THEN 4320334632
-                ELSE NULL
-            END
-        ) as matched_funder_id
-    FROM parsed p
-    LEFT JOIN prefix_to_funder ptf ON p.grant_prefix = ptf.prefix
-),
-
--- Final join with funders
-awards_transformed AS (
-    SELECT
-        -- Generate unique ID using xxhash64 of funder_id:grant_reference
-        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.grant_reference)))) % 9000000000 as id,
-
-        -- Display name = project title
-        g.title as display_name,
-
-        -- Description = abstract
-        g.abstract as description,
-
-        -- Funder info
-        f.funder_id,
-        g.grant_reference as funder_award_id,
-
-        -- Funding amount
-        CAST(g.amount AS DOUBLE) as amount,
-        'GBP' as currency,
-
-        -- Funder struct
-        struct(
-            CONCAT('https://openalex.org/F', f.funder_id) as id,
-            f.display_name,
-            f.ror_id,
-            f.doi
-        ) as funder,
-
-        -- Map grant_category to funding_type
-        CASE
-            WHEN g.grant_category = 'Research Grant' THEN 'research'
-            WHEN g.grant_category = 'Fellowship' THEN 'fellowship'
-            WHEN g.grant_category = 'Training Grant' THEN 'training'
-            WHEN g.grant_category = 'Studentship' THEN 'studentship'
-            WHEN g.grant_category = 'Vouchers' THEN 'voucher'
-            WHEN g.grant_category IS NULL THEN NULL
-            ELSE LOWER(REPLACE(g.grant_category, ' ', '_'))
-        END as funding_type,
-
-        -- Programme name as funder_scheme (UKRI FLF, GCRF, etc.) or NULL
-        g.programme as funder_scheme,
-
-        -- Provenance
-        'gateway_to_research' as provenance,
-
-        -- Dates
-        -- start_year/end_year are nulled when start is more than one year
-        -- in the future. GTR carries draft project records pre-dated to
-        -- 2028+; see plans/awards/how-to-add-a-funder.md
-        -- "Future-dated start/end years".
-        CAST(g.start_date AS DATE) as start_date,
-        CAST(g.end_date AS DATE) as end_date,
-        CASE WHEN YEAR(g.start_date) > YEAR(current_date()) + 1
-             THEN NULL
-             ELSE YEAR(g.start_date)
-        END as start_year,
-        CASE WHEN YEAR(g.start_date) > YEAR(current_date()) + 1
-             THEN NULL
-             ELSE YEAR(g.end_date)
-        END as end_year,
-
-        -- Lead investigator: the project's PI (GtR PI_PER), affiliated with the lead organisation
-        CASE
-            WHEN g.pi_family_name IS NOT NULL THEN
-                struct(
-                    g.pi_given_name as given_name,
-                    g.pi_family_name as family_name,
-                    g.pi_orcid_url as orcid,
-                    CAST(NULL AS DATE) as role_start,
-                    struct(
-                        g.lead_org_name as name,
-                        'United Kingdom' as country,
-                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
-                    ) as affiliation
-                )
-            ELSE NULL
-        END as lead_investigator,
-
-        -- GtR has no co-lead role; co-investigators are listed in investigators
-        CAST(NULL AS STRUCT<
-            given_name:STRING,
-            family_name:STRING,
-            orcid:STRING,
-            role_start:DATE,
-            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
-        >) as co_lead_investigator,
-
-        -- Every investigator, PI first. Only the PI carries an affiliation (GtR names no organisation per co-investigator).
-        CASE
-            WHEN size(g.named_investigators) > 0 THEN
-                transform(g.named_investigators, p -> struct(
-                    p.given_name as given_name,
-                    p.family_name as family_name,
-                    p.orcid as orcid,
-                    CAST(NULL AS DATE) as role_start,
-                    CASE WHEN p.person_id <=> g.pi_id THEN struct(
-                        g.lead_org_name as name,
-                        'United Kingdom' as country,
-                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
-                    ) END as affiliation
-                ))
-            ELSE NULL
-        END as investigators,
-
-        -- Landing page URL
-        CONCAT('https://gtr.ukri.org/projects?ref=', g.grant_reference) as landing_page_url,
-
-        -- No DOI for GTR grants
-        CAST(NULL AS STRING) as doi,
-
-        -- Works API URL
-        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.grant_reference)))) % 9000000000) as works_api_url,
-
-        -- Timestamps
-        session.awards_timestamp as created_date,
-        session.awards_timestamp as updated_date
-
-    FROM with_funder g
-    JOIN funders f ON g.matched_funder_id = f.funder_id
-    WHERE g.matched_funder_id IS NOT NULL
-),
-incoming AS (
-    SELECT CAST(id AS bigint) AS id,
-        CAST(display_name AS string) AS display_name,
-        CAST(description AS string) AS description,
-        CAST(funder_id AS bigint) AS funder_id,
-        CAST(funder_award_id AS string) AS funder_award_id,
-        CAST(amount AS double) AS amount,
-        CAST(currency AS string) AS currency,
-        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
-        CAST(funding_type AS string) AS funding_type,
-        CAST(funder_scheme AS string) AS funder_scheme,
-        CAST(provenance AS string) AS provenance,
-        CAST(start_date AS date) AS start_date,
-        CAST(end_date AS date) AS end_date,
-        CAST(start_year AS bigint) AS start_year,
-        CAST(end_year AS bigint) AS end_year,
-        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
-        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
-        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
-        CAST(landing_page_url AS string) AS landing_page_url,
-        CAST(doi AS string) AS doi,
-        CAST(works_api_url AS string) AS works_api_url,
-        CAST(created_date AS timestamp) AS created_date,
-        CAST(updated_date AS timestamp) AS updated_date,
-        30 AS priority
-    FROM awards_transformed
-)
-SELECT * FROM incoming)
-UNION ALL
 -- Illinois Campus Research Board awards, read from the newest object under s3://openalex-ingest/awards/uiuc_research_board/
 -- (openalex-ingest uiuc_research_board_awards.py, monthly: the Board's public past-awards API, every field as published;
 -- oxjob #2628). One award per LogID, the number papers cite (RB24096).
@@ -45947,7 +45675,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -46011,7 +45740,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -46134,7 +45863,7 @@ FROM v));
 
 -- COMMAND ----------
 
--- Chunk 5 of 5: 12 award-keyed sources of sources.csv rows 377 to 399, in order. Each source's candidate rows: its mapping over
+-- Chunk 5 of 6: 12 award-keyed sources of sources.csv rows 377 to 399, in order. Each source's candidate rows: its mapping over
 -- its pinned object, cast to the raw contract, compared with its slice.
 CREATE OR REPLACE TEMP VIEW awards_candidate_5 AS
 WITH awards_incoming AS (
@@ -47693,7 +47422,8 @@ keyed AS (
          AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
 ),
 -- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
--- Existing funder structs are frozen independently of other payload changes.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
 compared AS (
     SELECT i.*, struct(b.*) AS baseline_row,
         b.funder_id IS NOT NULL AS _exists,
@@ -47757,7 +47487,7 @@ SELECT
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
     CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
     CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
-    CASE WHEN _exists THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
     CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
     CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
@@ -47884,6 +47614,509 @@ FROM v));
 
 -- COMMAND ----------
 
+-- Chunk 6 of 6: 1 reference-keyed sources of sources.csv rows 375 to 375, in order. Each source's candidate rows: its mapping over
+-- its pinned object, cast to the raw contract, compared with its slice.
+CREATE OR REPLACE TEMP VIEW awards_candidate_6 AS
+WITH awards_incoming AS (
+-- keying: reference   (a GtR reference names one project, whatever funder it is filed under: award_source_rank.NATIVE_LOADERS; oxjob #2014)
+-- Gateway to Research projects (UKRI's councils and Innovate UK), from openalex-ingest gtr_awards (monthly, day 1).
+-- Ported from CreateGTRProjectAwards.ipynb (via the 3 Nov GtR kit): the PI's names and ORCID, and every PI, fellow and
+-- co-investigator in the fetcher's sorted order. Ids and keys as the notebook made them.
+-- gateway_to_research: priority 30, monthly fetch cadence (descriptive).
+SELECT 'gateway_to_research' AS _source, 'gateway_to_research' AS _prov, false AS _ak, * FROM (
+WITH gateway_to_research_input AS (
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/gateway_to_research/*.parquet', format => 'parquet'))
+    WHERE _file_path = try_element_at(session.awards_objects, 'gateway_to_research')
+),
+-- Map grant ID prefix directly to OpenAlex funder_id
+-- Using explicit funder_ids avoids alternate_title collisions (e.g., "NERC" matching both
+-- Natural Environment Research Council AND Sight Research UK which was formerly
+-- "National Eye Research Centre")
+prefix_to_funder AS (
+    SELECT * FROM (VALUES
+        ('EP/', 4320334627),  -- EPSRC
+        ('MR/', 4320334626),  -- MRC
+        ('ST/', 4320334632),  -- STFC
+        ('BB/', 4320334629),  -- BBSRC
+        ('NE/', 4320334631),  -- NERC
+        ('ES/', 4320334630),  -- ESRC
+        ('AH/', 4320334609)   -- AHRC
+    ) AS t(prefix, funder_id)
+),
+
+-- Get OpenAlex funder records for UK research councils using explicit funder_ids
+funders AS (
+    SELECT
+        funder_id,
+        display_name,
+        ror_id,
+        doi
+    FROM openalex.funders.funders
+    WHERE funder_id IN (
+        4320334609,  -- Arts and Humanities Research Council (AHRC)
+        4320334629,  -- Biotechnology and Biological Sciences Research Council (BBSRC)
+        4320334627,  -- Engineering and Physical Sciences Research Council (EPSRC)
+        4320334630,  -- Economic and Social Research Council (ESRC)
+        4320334626,  -- Medical Research Council (MRC)
+        4320334631,  -- Natural Environment Research Council (NERC)
+        4320334632,  -- Science and Technology Facilities Council (STFC)
+        4320335087   -- Innovate UK
+    )
+),
+
+-- List of council names for identifying programmes vs standard council grants
+council_names AS (
+    SELECT explode(array(
+        'AHRC', 'BBSRC', 'EPSRC', 'ESRC', 'MRC', 'NERC', 'STFC', 'Innovate UK',
+        'Arts and Humanities Research Council',
+        'Biotechnology and Biological Sciences Research Council',
+        'Engineering and Physical Sciences Research Council',
+        'Economic and Social Research Council',
+        'Medical Research Council',
+        'Natural Environment Research Council',
+        'Science and Technology Facilities Council'
+    )) AS council_name
+),
+
+-- The investigators: everyone whose best GtR role is PI, fellow, co-investigator or researcher co-investigator, in the
+-- file's order (so the PI comes first). Project managers (PM_PER) and named researchers (RESEARCH_PER) stay in the S3 file
+-- only. An ORCID is kept as https://orcid.org/<iD> when GtR's value is well formed, else NULL.
+people AS (
+    SELECT
+        g.*,
+        CASE WHEN upper(regexp_replace(trim(g.pi_orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', ''))
+                  RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$'
+             THEN concat('https://orcid.org/', upper(regexp_replace(trim(g.pi_orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', '')))
+        END AS pi_orcid_url,
+        filter(transform(g.persons, p -> named_struct(
+            'person_id', p.person_id, 'role', p.role, 'given_name', p.given_name, 'family_name', p.family_name,
+            'orcid', CASE WHEN upper(regexp_replace(trim(p.orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', ''))
+                               RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$'
+                          THEN concat('https://orcid.org/', upper(regexp_replace(trim(p.orcid), '(?i)^(https?://)?(www[.])?orcid[.]org/', '')))
+                     END)),
+            p -> p.role IN ('PI_PER', 'FELLOW_PER', 'COI_PER', 'RESEARCH_COI_PER') AND p.family_name IS NOT NULL
+        ) AS named_investigators
+    FROM gateway_to_research_input g
+),
+
+-- Parse grant reference to extract funder and programme
+parsed AS (
+    SELECT
+        g.*,
+        -- Extract prefix (e.g., "EP/" from "EP/Y036530/1")
+        CASE
+            WHEN g.grant_reference IS NOT NULL AND LENGTH(g.grant_reference) >= 3
+            THEN CONCAT(SUBSTRING(g.grant_reference, 1, 2), '/')
+            ELSE NULL
+        END as grant_prefix,
+
+        -- Determine if lead_funder is a council name or a programme name
+        -- If it's NOT a council name, it's a programme (UKRI FLF, GCRF, etc.)
+        CASE
+            WHEN g.lead_funder IN (SELECT council_name FROM council_names)
+            THEN NULL  -- Standard council grant, no special programme
+            ELSE g.lead_funder  -- This is a programme name
+        END as programme
+    FROM people g
+    WHERE g.grant_reference IS NOT NULL
+),
+
+-- Join to get funder_id from grant prefix or lead_funder
+with_funder AS (
+    SELECT
+        p.*,
+        -- Use prefix to determine funder_id, fall back to lead_funder matching
+        COALESCE(
+            ptf.funder_id,
+            CASE
+                WHEN p.lead_funder = 'Innovate UK' THEN 4320335087
+                WHEN p.lead_funder LIKE '%EPSRC%' THEN 4320334627
+                WHEN p.lead_funder LIKE '%MRC%' THEN 4320334626
+                WHEN p.lead_funder LIKE '%BBSRC%' THEN 4320334629
+                WHEN p.lead_funder LIKE '%NERC%' THEN 4320334631
+                WHEN p.lead_funder LIKE '%ESRC%' THEN 4320334630
+                WHEN p.lead_funder LIKE '%AHRC%' THEN 4320334609
+                WHEN p.lead_funder LIKE '%STFC%' THEN 4320334632
+                ELSE NULL
+            END
+        ) as matched_funder_id
+    FROM parsed p
+    LEFT JOIN prefix_to_funder ptf ON p.grant_prefix = ptf.prefix
+),
+
+-- Final join with funders
+awards_transformed AS (
+    SELECT
+        -- Generate unique ID using xxhash64 of funder_id:grant_reference
+        abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.grant_reference)))) % 9000000000 as id,
+
+        -- Display name = project title
+        g.title as display_name,
+
+        -- Description = abstract
+        g.abstract as description,
+
+        -- Funder info
+        f.funder_id,
+        g.grant_reference as funder_award_id,
+
+        -- Funding amount
+        CAST(g.amount AS DOUBLE) as amount,
+        'GBP' as currency,
+
+        -- Funder struct
+        struct(
+            CONCAT('https://openalex.org/F', f.funder_id) as id,
+            f.display_name,
+            f.ror_id,
+            f.doi
+        ) as funder,
+
+        -- Map grant_category to funding_type
+        CASE
+            WHEN g.grant_category = 'Research Grant' THEN 'research'
+            WHEN g.grant_category = 'Fellowship' THEN 'fellowship'
+            WHEN g.grant_category = 'Training Grant' THEN 'training'
+            WHEN g.grant_category = 'Studentship' THEN 'studentship'
+            WHEN g.grant_category = 'Vouchers' THEN 'voucher'
+            WHEN g.grant_category IS NULL THEN NULL
+            ELSE LOWER(REPLACE(g.grant_category, ' ', '_'))
+        END as funding_type,
+
+        -- Programme name as funder_scheme (UKRI FLF, GCRF, etc.) or NULL
+        g.programme as funder_scheme,
+
+        -- Provenance
+        'gateway_to_research' as provenance,
+
+        -- Dates
+        -- start_year/end_year are nulled when start is more than one year
+        -- in the future. GTR carries draft project records pre-dated to
+        -- 2028+; see plans/awards/how-to-add-a-funder.md
+        -- "Future-dated start/end years".
+        CAST(g.start_date AS DATE) as start_date,
+        CAST(g.end_date AS DATE) as end_date,
+        CASE WHEN YEAR(g.start_date) > YEAR(current_date()) + 1
+             THEN NULL
+             ELSE YEAR(g.start_date)
+        END as start_year,
+        CASE WHEN YEAR(g.start_date) > YEAR(current_date()) + 1
+             THEN NULL
+             ELSE YEAR(g.end_date)
+        END as end_year,
+
+        -- Lead investigator: the project's PI (GtR PI_PER), affiliated with the lead organisation
+        CASE
+            WHEN g.pi_family_name IS NOT NULL THEN
+                struct(
+                    g.pi_given_name as given_name,
+                    g.pi_family_name as family_name,
+                    g.pi_orcid_url as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    struct(
+                        g.lead_org_name as name,
+                        'United Kingdom' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) as affiliation
+                )
+            ELSE NULL
+        END as lead_investigator,
+
+        -- GtR has no co-lead role; co-investigators are listed in investigators
+        CAST(NULL AS STRUCT<
+            given_name:STRING,
+            family_name:STRING,
+            orcid:STRING,
+            role_start:DATE,
+            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
+        >) as co_lead_investigator,
+
+        -- Every investigator, PI first. Only the PI carries an affiliation (GtR names no organisation per co-investigator).
+        CASE
+            WHEN size(g.named_investigators) > 0 THEN
+                transform(g.named_investigators, p -> struct(
+                    p.given_name as given_name,
+                    p.family_name as family_name,
+                    p.orcid as orcid,
+                    CAST(NULL AS DATE) as role_start,
+                    CASE WHEN p.person_id <=> g.pi_id THEN struct(
+                        g.lead_org_name as name,
+                        'United Kingdom' as country,
+                        CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
+                    ) END as affiliation
+                ))
+            ELSE NULL
+        END as investigators,
+
+        -- Landing page URL
+        CONCAT('https://gtr.ukri.org/projects?ref=', g.grant_reference) as landing_page_url,
+
+        -- No DOI for GTR grants
+        CAST(NULL AS STRING) as doi,
+
+        -- Works API URL
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.grant_reference)))) % 9000000000) as works_api_url,
+
+        -- Timestamps
+        session.awards_timestamp as created_date,
+        session.awards_timestamp as updated_date
+
+    FROM with_funder g
+    JOIN funders f ON g.matched_funder_id = f.funder_id
+    WHERE g.matched_funder_id IS NOT NULL
+),
+incoming AS (
+    SELECT CAST(id AS bigint) AS id,
+        CAST(display_name AS string) AS display_name,
+        CAST(description AS string) AS description,
+        CAST(funder_id AS bigint) AS funder_id,
+        CAST(funder_award_id AS string) AS funder_award_id,
+        CAST(amount AS double) AS amount,
+        CAST(currency AS string) AS currency,
+        CAST(funder AS struct<id:string,display_name:string,ror_id:string,doi:string>) AS funder,
+        CAST(funding_type AS string) AS funding_type,
+        CAST(funder_scheme AS string) AS funder_scheme,
+        CAST(provenance AS string) AS provenance,
+        CAST(start_date AS date) AS start_date,
+        CAST(end_date AS date) AS end_date,
+        CAST(start_year AS bigint) AS start_year,
+        CAST(end_year AS bigint) AS end_year,
+        CAST(lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS lead_investigator,
+        CAST(co_lead_investigator AS struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>) AS co_lead_investigator,
+        CAST(investigators AS array<struct<given_name:string,family_name:string,orcid:string,role_start:date,affiliation:struct<name:string,country:string,ids:array<struct<id:string,type:string,asserted_by:string>>>>>) AS investigators,
+        CAST(landing_page_url AS string) AS landing_page_url,
+        CAST(doi AS string) AS doi,
+        CAST(works_api_url AS string) AS works_api_url,
+        CAST(created_date AS timestamp) AS created_date,
+        CAST(updated_date AS timestamp) AS updated_date,
+        30 AS priority
+    FROM awards_transformed
+)
+SELECT * FROM incoming)
+),
+baseline_slice AS (
+    SELECT b.*, s.award_keyed AS _ak
+    FROM awards_baseline b JOIN awards_sources s ON s.provenance = b.provenance AND s.source_priority = b.priority AND s.chunk = 6
+),
+-- Keying rule A (oxjob #2014), only for a source whose mapping says '-- keying: award'; every other source keeps
+-- the number key and its guards exactly as before (a row with no number is invalid, a repeated number a duplicate key).
+-- For an award-keyed source a row is keyed on its grant number when the number names one award in the file AND in raw's
+-- slice (one flag from both sides, so the two sides always agree); with no number, or a shared one, it is keyed on its id,
+-- funder and number together (ids hash funder and number into 9e9, so distinct awards can share an id).
+shared AS (
+    SELECT * FROM VALUES (CAST(NULL AS string), CAST(NULL AS int), CAST(NULL AS bigint), CAST(NULL AS string))
+    AS t(provenance, priority, funder_id, nk) WHERE false   -- no award-keyed source in this chunk
+),
+baseline AS (
+    SELECT k.*, concat('ref', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) AS _jk FROM (
+        SELECT b.*, b._ak AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _b_by_id
+        FROM baseline_slice b LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority
+         AND sh.funder_id <=> b.funder_id AND sh.nk = lower(b.funder_award_id)) k
+),
+-- One row per award in an award-keyed file (a row per linked paper, a copy per year): the copy equal to raw's row is kept,
+-- else the lowest payload hash, then funder and dates, so a re-read never flips it.
+baseline_ids AS (
+    SELECT b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id) AS nk, min(xxhash64(to_json(named_struct('display_name', rtrim(b.display_name), 'description', rtrim(b.description), 'funder_award_id', rtrim(b.funder_award_id), 'currency', rtrim(b.currency), 'funding_type', rtrim(b.funding_type), 'funder_scheme', rtrim(b.funder_scheme), 'provenance', rtrim(b.provenance), 'landing_page_url', rtrim(b.landing_page_url), 'doi', rtrim(b.doi), 'works_api_url', rtrim(b.works_api_url), 'funder_id', b.funder_id, 'amount', b.amount, 'start_date', b.start_date, 'end_date', b.end_date, 'start_year', b.start_year, 'end_year', b.end_year, 'lead_investigator', b.lead_investigator, 'co_lead_investigator', b.co_lead_investigator, 'investigators', b.investigators)))) AS _h
+    FROM baseline b WHERE b._ak GROUP BY b.provenance, b.priority, b.id, b.funder_id, lower(b.funder_award_id)
+),
+deduped AS (
+    SELECT i.* FROM awards_incoming i
+),
+keyed AS (
+    SELECT k.*, concat('ref', CASE WHEN k.funder_award_id IS NULL THEN '~' ELSE concat('=', lower(k.funder_award_id)) END) AS _jk FROM (
+        SELECT d.*, d._ak AND (nullif(trim(d.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL) AS _by_id
+        FROM deduped d LEFT JOIN shared sh ON sh.provenance = d._prov AND sh.priority = d.priority
+         AND sh.funder_id <=> d.funder_id AND sh.nk = lower(d.funder_award_id)) k
+),
+-- Compare trailing-space-normalized payload only; never normalize emitted baseline values.
+-- Existing funder structs are frozen independently of other payload changes, while the row keeps its funder (a reference-keyed
+-- row that moves funder takes the file's struct with its new funder id).
+compared AS (
+    SELECT i.*, struct(b.*) AS baseline_row,
+        b.funder_id IS NOT NULL AS _exists,
+        (i.id <=> b.id)
+        AND (rtrim(i.display_name) <=> rtrim(b.display_name))
+        AND (rtrim(i.description) <=> rtrim(b.description))
+        AND (i.funder_id <=> b.funder_id)
+        AND (rtrim(i.funder_award_id) <=> rtrim(b.funder_award_id))
+        AND (i.amount <=> b.amount)
+        AND (rtrim(i.currency) <=> rtrim(b.currency))
+        AND (rtrim(i.funding_type) <=> rtrim(b.funding_type))
+        AND (rtrim(i.funder_scheme) <=> rtrim(b.funder_scheme))
+        AND (rtrim(i.provenance) <=> rtrim(b.provenance))
+        AND (i.start_date <=> b.start_date)
+        AND (i.end_date <=> b.end_date)
+        AND (i.start_year <=> b.start_year)
+        AND (i.end_year <=> b.end_year)
+        AND (IF(i.lead_investigator IS NULL, NULL, named_struct('given_name', rtrim(i.lead_investigator.given_name), 'family_name', rtrim(i.lead_investigator.family_name), 'orcid', rtrim(i.lead_investigator.orcid), 'role_start', i.lead_investigator.role_start, 'affiliation', IF(i.lead_investigator.affiliation IS NULL, NULL, named_struct('name', rtrim(i.lead_investigator.affiliation.name), 'country', rtrim(i.lead_investigator.affiliation.country), 'ids', transform(i.lead_investigator.affiliation.ids, x2 -> IF(x2 IS NULL, NULL, named_struct('id', rtrim(x2.id), 'type', rtrim(x2.type), 'asserted_by', rtrim(x2.asserted_by)))))))) <=> IF(b.lead_investigator IS NULL, NULL, named_struct('given_name', rtrim(b.lead_investigator.given_name), 'family_name', rtrim(b.lead_investigator.family_name), 'orcid', rtrim(b.lead_investigator.orcid), 'role_start', b.lead_investigator.role_start, 'affiliation', IF(b.lead_investigator.affiliation IS NULL, NULL, named_struct('name', rtrim(b.lead_investigator.affiliation.name), 'country', rtrim(b.lead_investigator.affiliation.country), 'ids', transform(b.lead_investigator.affiliation.ids, x2 -> IF(x2 IS NULL, NULL, named_struct('id', rtrim(x2.id), 'type', rtrim(x2.type), 'asserted_by', rtrim(x2.asserted_by)))))))))
+        AND (IF(i.co_lead_investigator IS NULL, NULL, named_struct('given_name', rtrim(i.co_lead_investigator.given_name), 'family_name', rtrim(i.co_lead_investigator.family_name), 'orcid', rtrim(i.co_lead_investigator.orcid), 'role_start', i.co_lead_investigator.role_start, 'affiliation', IF(i.co_lead_investigator.affiliation IS NULL, NULL, named_struct('name', rtrim(i.co_lead_investigator.affiliation.name), 'country', rtrim(i.co_lead_investigator.affiliation.country), 'ids', transform(i.co_lead_investigator.affiliation.ids, x2 -> IF(x2 IS NULL, NULL, named_struct('id', rtrim(x2.id), 'type', rtrim(x2.type), 'asserted_by', rtrim(x2.asserted_by)))))))) <=> IF(b.co_lead_investigator IS NULL, NULL, named_struct('given_name', rtrim(b.co_lead_investigator.given_name), 'family_name', rtrim(b.co_lead_investigator.family_name), 'orcid', rtrim(b.co_lead_investigator.orcid), 'role_start', b.co_lead_investigator.role_start, 'affiliation', IF(b.co_lead_investigator.affiliation IS NULL, NULL, named_struct('name', rtrim(b.co_lead_investigator.affiliation.name), 'country', rtrim(b.co_lead_investigator.affiliation.country), 'ids', transform(b.co_lead_investigator.affiliation.ids, x2 -> IF(x2 IS NULL, NULL, named_struct('id', rtrim(x2.id), 'type', rtrim(x2.type), 'asserted_by', rtrim(x2.asserted_by)))))))))
+        AND (transform(i.investigators, x0 -> IF(x0 IS NULL, NULL, named_struct('given_name', rtrim(x0.given_name), 'family_name', rtrim(x0.family_name), 'orcid', rtrim(x0.orcid), 'role_start', x0.role_start, 'affiliation', IF(x0.affiliation IS NULL, NULL, named_struct('name', rtrim(x0.affiliation.name), 'country', rtrim(x0.affiliation.country), 'ids', transform(x0.affiliation.ids, x3 -> IF(x3 IS NULL, NULL, named_struct('id', rtrim(x3.id), 'type', rtrim(x3.type), 'asserted_by', rtrim(x3.asserted_by))))))))) <=> transform(b.investigators, x0 -> IF(x0 IS NULL, NULL, named_struct('given_name', rtrim(x0.given_name), 'family_name', rtrim(x0.family_name), 'orcid', rtrim(x0.orcid), 'role_start', x0.role_start, 'affiliation', IF(x0.affiliation IS NULL, NULL, named_struct('name', rtrim(x0.affiliation.name), 'country', rtrim(x0.affiliation.country), 'ids', transform(x0.affiliation.ids, x3 -> IF(x3 IS NULL, NULL, named_struct('id', rtrim(x3.id), 'type', rtrim(x3.type), 'asserted_by', rtrim(x3.asserted_by))))))))))
+        AND (rtrim(i.landing_page_url) <=> rtrim(b.landing_page_url))
+        AND (rtrim(i.doi) <=> rtrim(b.doi))
+        AND (rtrim(i.works_api_url) <=> rtrim(b.works_api_url))
+        AND (i.priority <=> b.priority) AS _unchanged,
+        CASE WHEN b.funder_id IS NULL THEN NULL ELSE array(
+         CAST((nullif(trim(i.lead_investigator.family_name), '') IS NOT NULL AND nullif(trim(b.lead_investigator.family_name), '') IS NOT NULL
+         AND NOT (rtrim(i.lead_investigator.family_name) <=> rtrim(b.lead_investigator.family_name))) AS INT),
+         CAST((nullif(trim(i.lead_investigator.affiliation.name), '') IS NOT NULL AND nullif(trim(b.lead_investigator.affiliation.name), '') IS NOT NULL
+         AND NOT (rtrim(i.lead_investigator.affiliation.name) <=> rtrim(b.lead_investigator.affiliation.name))) AS INT),
+         CAST(nullif(trim(b.display_name), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.display_name), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.description), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.description), '') IS NOT NULL AS INT),
+         CAST(b.amount IS NOT NULL AS INT) - CAST(i.amount IS NOT NULL AS INT),
+         CAST(nullif(trim(b.currency), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.currency), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.funding_type), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.funding_type), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.funder_scheme), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.funder_scheme), '') IS NOT NULL AS INT),
+         CAST(b.start_date IS NOT NULL AS INT) - CAST(i.start_date IS NOT NULL AS INT),
+         CAST(b.end_date IS NOT NULL AS INT) - CAST(i.end_date IS NOT NULL AS INT),
+         CAST(b.start_year IS NOT NULL AS INT) - CAST(i.start_year IS NOT NULL AS INT),
+         CAST(b.end_year IS NOT NULL AS INT) - CAST(i.end_year IS NOT NULL AS INT),
+         CAST(nullif(trim(b.lead_investigator.family_name), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.lead_investigator.family_name), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.lead_investigator.given_name), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.lead_investigator.given_name), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.lead_investigator.orcid), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.lead_investigator.orcid), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.lead_investigator.affiliation.name), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.lead_investigator.affiliation.name), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.lead_investigator.affiliation.country), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.lead_investigator.affiliation.country), '') IS NOT NULL AS INT),
+         CAST(coalesce(size(b.lead_investigator.affiliation.ids) > 0, false) AS INT) - CAST(coalesce(size(i.lead_investigator.affiliation.ids) > 0, false) AS INT),
+         CAST(nullif(trim(b.co_lead_investigator.family_name), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.co_lead_investigator.family_name), '') IS NOT NULL AS INT),
+         CAST(coalesce(size(b.investigators) > 0, false) AS INT) - CAST(coalesce(size(i.investigators) > 0, false) AS INT),
+         CAST(nullif(trim(b.landing_page_url), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.landing_page_url), '') IS NOT NULL AS INT),
+         CAST(nullif(trim(b.doi), '') IS NOT NULL AS INT) - CAST(nullif(trim(i.doi), '') IS NOT NULL AS INT)) END AS _gate
+    FROM keyed i LEFT JOIN baseline b
+      ON b.provenance = i._prov AND b.priority = i.priority AND b._jk = i._jk
+)
+SELECT
+    _source,
+    _prov,
+    _ak,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.id ELSE id END AS id,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.display_name ELSE display_name END AS display_name,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.description ELSE description END AS description,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.funder_id ELSE funder_id END AS funder_id,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.funder_award_id ELSE funder_award_id END AS funder_award_id,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.amount ELSE amount END AS amount,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.currency ELSE currency END AS currency,
+    CASE WHEN _exists AND baseline_row.funder_id <=> funder_id THEN baseline_row.funder ELSE funder END AS funder,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.funding_type ELSE funding_type END AS funding_type,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.funder_scheme ELSE funder_scheme END AS funder_scheme,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.provenance ELSE provenance END AS provenance,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.start_date ELSE start_date END AS start_date,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.end_date ELSE end_date END AS end_date,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.start_year ELSE start_year END AS start_year,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.end_year ELSE end_year END AS end_year,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.lead_investigator ELSE lead_investigator END AS lead_investigator,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.co_lead_investigator ELSE co_lead_investigator END AS co_lead_investigator,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.investigators ELSE investigators END AS investigators,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.landing_page_url ELSE landing_page_url END AS landing_page_url,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.doi ELSE doi END AS doi,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.works_api_url ELSE works_api_url END AS works_api_url,
+    CASE WHEN _exists THEN baseline_row.created_date ELSE created_date END AS created_date,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.updated_date ELSE updated_date END AS updated_date,
+    CASE WHEN _exists AND _unchanged THEN baseline_row.priority ELSE priority END AS priority,
+    CASE WHEN NOT _exists THEN 'new' WHEN _unchanged THEN 'unchanged' ELSE 'changed' END AS _change,
+    CASE WHEN _by_id THEN concat('id:', CAST(id AS string), ':', lower(coalesce(funder_award_id, ''))) ELSE lower(funder_award_id) END AS _key,
+    -- what the MERGE matches: a number-keyed row on funder and number, as before; an id-keyed row also on the matched id
+    CASE WHEN _exists THEN baseline_row.funder_id ELSE funder_id END AS _match_funder,
+    CASE WHEN _exists THEN lower(baseline_row.funder_award_id) ELSE lower(funder_award_id) END AS _match_key,
+    CASE WHEN _by_id THEN CASE WHEN _exists THEN baseline_row.id ELSE id END END AS _match_id,
+    _gate
+FROM compared;
+
+-- COMMAND ----------
+
+-- Chunk 6: guard metrics in one pass over its candidate (grouped once by key), appended to the result rows and
+-- frozen before MERGE (views themselves are lazy).
+SET VAR awards_results = concat(session.awards_results, (
+WITH s AS (SELECT * FROM awards_sources WHERE chunk = 6),
+shared AS (
+    SELECT * FROM VALUES (CAST(NULL AS string), CAST(NULL AS int), CAST(NULL AS bigint), CAST(NULL AS string))
+    AS t(provenance, priority, funder_id, nk) WHERE false   -- no award-keyed source in this chunk
+),
+bl AS (SELECT b.*, CASE WHEN s.award_keyed AND (nullif(trim(b.funder_award_id), '') IS NULL OR sh.nk IS NOT NULL)
+   THEN concat('id:', CAST(b.id AS string), ':', lower(coalesce(b.funder_award_id, ''))) ELSE lower(b.funder_award_id) END AS _bkey,
+ s.source AS _src FROM awards_baseline b JOIN s ON s.provenance = b.provenance AND s.source_priority = b.priority
+ LEFT JOIN shared sh ON sh.provenance = b.provenance AND sh.priority = b.priority AND sh.funder_id <=> b.funder_id
+  AND sh.nk = lower(b.funder_award_id)),
+k AS (
+ SELECT _source, min(funder_id) funder_id, _key award_key, count(*) n,
+ count_if(_change = 'new') new, count_if(_change = 'changed') changed, count_if(_change = 'unchanged') unchanged,
+ count_if(funder_id IS NULL
+ OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))
+ OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))
+ OR NOT (c.provenance <=> s.provenance) OR NOT (priority <=> s.source_priority) OR NOT array_contains(s.funder_ids, funder_id)) invalid_rows,
+ sum(_gate[0]) lead_changed, sum(_gate[1]) institution_changed, sum(_gate[2]) lost_title, sum(_gate[3]) lost_description, sum(_gate[4]) lost_amount, sum(_gate[5]) lost_currency, sum(_gate[6]) lost_funding_type, sum(_gate[7]) lost_scheme, sum(_gate[8]) lost_start_date, sum(_gate[9]) lost_end_date, sum(_gate[10]) lost_start_year, sum(_gate[11]) lost_end_year, sum(_gate[12]) lost_lead, sum(_gate[13]) lost_lead_given_name, sum(_gate[14]) lost_lead_orcid, sum(_gate[15]) lost_institution, sum(_gate[16]) lost_institution_country, sum(_gate[17]) lost_institution_ids, sum(_gate[18]) lost_co_lead, sum(_gate[19]) lost_investigators, sum(_gate[20]) lost_landing_page_url, sum(_gate[21]) lost_doi
+ FROM awards_candidate_6 c JOIN s ON s.source = c._source GROUP BY _source, _key
+),
+c AS (SELECT _source, sum(n) rows_in, sum(new) new, sum(changed) changed, sum(unchanged) unchanged,
+ sum(invalid_rows) invalid_rows, count_if(n > 1) dup_in,
+ sum(lead_changed) lead_changed, sum(institution_changed) institution_changed, sum(lost_title) lost_title, sum(lost_description) lost_description, sum(lost_amount) lost_amount, sum(lost_currency) lost_currency, sum(lost_funding_type) lost_funding_type, sum(lost_scheme) lost_scheme, sum(lost_start_date) lost_start_date, sum(lost_end_date) lost_end_date, sum(lost_start_year) lost_start_year, sum(lost_end_year) lost_end_year, sum(lost_lead) lost_lead, sum(lost_lead_given_name) lost_lead_given_name, sum(lost_lead_orcid) lost_lead_orcid, sum(lost_institution) lost_institution, sum(lost_institution_country) lost_institution_country, sum(lost_institution_ids) lost_institution_ids, sum(lost_co_lead) lost_co_lead, sum(lost_investigators) lost_investigators, sum(lost_landing_page_url) lost_landing_page_url, sum(lost_doi) lost_doi FROM k GROUP BY _source),
+prev AS (SELECT _src, count(*) rows_prev FROM bl GROUP BY _src),
+gone AS (SELECT b._src, b.funder_id, b._bkey award_key FROM bl b LEFT ANTI JOIN k
+ ON k._source = b._src AND b._bkey = k.award_key),
+retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src),
+-- a funder change: a reference of raw's slice that the file now has under another funder (the MERGE moves its row)
+moved AS (SELECT b._src, count(DISTINCT b.funder_id, b._bkey) moved FROM bl b
+ JOIN k ON k._source = b._src AND k.award_key = b._bkey AND NOT (k.funder_id <=> b.funder_id) GROUP BY b._src),
+-- raw's slice must name each award once (the MERGE matches a raw row on its id, funder and number): a repeated row is a
+-- duplicate key
+dup_prev AS (SELECT _src, count(*) n FROM (SELECT _src, _bkey FROM bl GROUP BY ALL HAVING count(*) > 1) GROUP BY _src),
+m AS (
+ SELECT s.ord, s.source, try_element_at(session.awards_objects, s.source) object, s.row_floor_pct, s.fetch_cadence <> 'frozen' gated,
+ coalesce(c.rows_in, 0) rows_in, coalesce(p.rows_prev, 0) rows_prev, coalesce(c.new, 0) new, coalesce(c.changed, 0) changed,
+ coalesce(c.unchanged, 0) unchanged, coalesce(r.retained, 0) retained, coalesce(c.dup_in, 0) + coalesce(dp.n, 0) duplicate_keys,
+ coalesce(c.invalid_rows, 0) invalid_rows, coalesce(c.changed, 0) + coalesce(c.unchanged, 0) matched, coalesce(mv.moved, 0) moved,
+ coalesce(c.lead_changed, 0) lead_changed, coalesce(c.institution_changed, 0) institution_changed, coalesce(c.lost_title, 0) lost_title, coalesce(c.lost_description, 0) lost_description, coalesce(c.lost_amount, 0) lost_amount, coalesce(c.lost_currency, 0) lost_currency, coalesce(c.lost_funding_type, 0) lost_funding_type, coalesce(c.lost_scheme, 0) lost_scheme, coalesce(c.lost_start_date, 0) lost_start_date, coalesce(c.lost_end_date, 0) lost_end_date, coalesce(c.lost_start_year, 0) lost_start_year, coalesce(c.lost_end_year, 0) lost_end_year, coalesce(c.lost_lead, 0) lost_lead, coalesce(c.lost_lead_given_name, 0) lost_lead_given_name, coalesce(c.lost_lead_orcid, 0) lost_lead_orcid, coalesce(c.lost_institution, 0) lost_institution, coalesce(c.lost_institution_country, 0) lost_institution_country, coalesce(c.lost_institution_ids, 0) lost_institution_ids, coalesce(c.lost_co_lead, 0) lost_co_lead, coalesce(c.lost_investigators, 0) lost_investigators, coalesce(c.lost_landing_page_url, 0) lost_landing_page_url, coalesce(c.lost_doi, 0) lost_doi
+ FROM s LEFT JOIN c ON c._source = s.source LEFT JOIN prev p ON p._src = s.source
+ LEFT JOIN retained r ON r._src = s.source LEFT JOIN dup_prev dp ON dp._src = s.source
+ LEFT JOIN moved mv ON mv._src = s.source
+),
+-- The content gate, for a source that reads the newest object of its prefix (not frozen) and has rows in raw: the file is
+-- held when a field's fill on the rows it shares with raw drops more than 5 points, or when leads or institutions
+-- change on more than 2% of them, or awards move funder on more than 2% of raw's rows.
+g AS (
+ SELECT m.*, concat_ws('; ',
+ IF(gated AND rows_prev > 0 AND lead_changed * 100 > matched * 2, format_string('leads changed on %.1f%% of rows', 100 * try_divide(lead_changed, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND institution_changed * 100 > matched * 2, format_string('institutions changed on %.1f%% of rows', 100 * try_divide(institution_changed, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND moved * 100 > rows_prev * 2, format_string('funder changed on %.1f%% of rows', 100 * try_divide(moved, rows_prev)), NULL),
+ IF(gated AND rows_prev > 0 AND matched * 100 < rows_prev * row_floor_pct, format_string('only %d of %d rows in raw are in the file', matched, rows_prev), NULL),
+ IF(gated AND rows_prev > 0 AND lost_title * 100 > matched * 5, format_string('title fill -%.1f points', 100 * try_divide(lost_title, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_description * 100 > matched * 5, format_string('description fill -%.1f points', 100 * try_divide(lost_description, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_amount * 100 > matched * 5, format_string('amount fill -%.1f points', 100 * try_divide(lost_amount, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_currency * 100 > matched * 5, format_string('currency fill -%.1f points', 100 * try_divide(lost_currency, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_funding_type * 100 > matched * 5, format_string('funding_type fill -%.1f points', 100 * try_divide(lost_funding_type, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_scheme * 100 > matched * 5, format_string('scheme fill -%.1f points', 100 * try_divide(lost_scheme, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_start_date * 100 > matched * 5, format_string('start_date fill -%.1f points', 100 * try_divide(lost_start_date, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_end_date * 100 > matched * 5, format_string('end_date fill -%.1f points', 100 * try_divide(lost_end_date, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_start_year * 100 > matched * 5, format_string('start_year fill -%.1f points', 100 * try_divide(lost_start_year, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_end_year * 100 > matched * 5, format_string('end_year fill -%.1f points', 100 * try_divide(lost_end_year, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_lead * 100 > matched * 5, format_string('lead fill -%.1f points', 100 * try_divide(lost_lead, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_lead_given_name * 100 > matched * 5, format_string('lead_given_name fill -%.1f points', 100 * try_divide(lost_lead_given_name, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_lead_orcid * 100 > matched * 5, format_string('lead_orcid fill -%.1f points', 100 * try_divide(lost_lead_orcid, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_institution * 100 > matched * 5, format_string('institution fill -%.1f points', 100 * try_divide(lost_institution, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_institution_country * 100 > matched * 5, format_string('institution_country fill -%.1f points', 100 * try_divide(lost_institution_country, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_institution_ids * 100 > matched * 5, format_string('institution_ids fill -%.1f points', 100 * try_divide(lost_institution_ids, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_co_lead * 100 > matched * 5, format_string('co_lead fill -%.1f points', 100 * try_divide(lost_co_lead, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_investigators * 100 > matched * 5, format_string('investigators fill -%.1f points', 100 * try_divide(lost_investigators, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_landing_page_url * 100 > matched * 5, format_string('landing_page_url fill -%.1f points', 100 * try_divide(lost_landing_page_url, matched)), NULL),
+ IF(gated AND rows_prev > 0 AND lost_doi * 100 > matched * 5, format_string('doi fill -%.1f points', 100 * try_divide(lost_doi, matched)), NULL)) gate_reason
+ FROM m
+),
+v AS (
+ SELECT g.*, concat_ws('; ',
+ IF(rows_in * 100 < rows_prev * row_floor_pct, format_string('%d rows < %d%% of %d', rows_in, row_floor_pct, rows_prev), NULL),
+ IF(duplicate_keys > 0, format_string('%d duplicate keys', duplicate_keys), NULL),
+ IF(invalid_rows > 0, format_string('%d invalid rows', invalid_rows), NULL),
+ IF(object IS NULL, 'no object', NULL),
+ nullif(gate_reason, '')) reason
+ FROM g
+)
+SELECT transform(array_sort(collect_list(named_struct('ord', ord, 'r', named_struct('source', source, 'object', object, 'baseline_version', session.awards_version,
+ 'rows_in', rows_in, 'rows_prev', rows_prev, 'new', new, 'changed', changed, 'unchanged', unchanged,
+ 'retained', retained, 'duplicate_keys', duplicate_keys, 'invalid_rows', invalid_rows,
+ 'state', CASE WHEN rows_in * 100 < rows_prev * row_floor_pct OR duplicate_keys > 0 OR invalid_rows > 0 OR object IS NULL OR gate_reason <> '' THEN 'skipped' ELSE 'written' END,
+ 'reason', nullif(reason, ''))))), x -> x.r)
+FROM v));
+
+-- COMMAND ----------
+
 -- The sources that pass and have a new or changed row. A skipped source contributes nothing: no DELETE branch, no absent-row UNION.
 SET VAR awards_to_merge = (SELECT collect_list(r.source) FROM (SELECT explode(session.awards_results) AS r) WHERE r.state = 'written' AND r.new + r.changed > 0);
 
@@ -47902,7 +48135,7 @@ SELECT CASE WHEN (SELECT max(version) FROM (DESCRIBE HISTORY IDENTIFIER(:raw_tab
 
 -- Write, one MERGE statement for every source. Unchanged rows are left out of the source: they already match raw.
 MERGE INTO IDENTIFIER(session.awards_target) t
-USING (SELECT * FROM (SELECT * FROM awards_candidate_1 UNION ALL SELECT * FROM awards_candidate_2 UNION ALL SELECT * FROM awards_candidate_3 UNION ALL SELECT * FROM awards_candidate_4 UNION ALL SELECT * FROM awards_candidate_5) WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c
+USING (SELECT * FROM (SELECT * FROM awards_candidate_1 UNION ALL SELECT * FROM awards_candidate_2 UNION ALL SELECT * FROM awards_candidate_3 UNION ALL SELECT * FROM awards_candidate_4 UNION ALL SELECT * FROM awards_candidate_5 UNION ALL SELECT * FROM awards_candidate_6) WHERE array_contains(session.awards_to_merge, _source) AND _change <> 'unchanged') c
 ON t.provenance = c._prov AND t.priority = c.priority
  AND t.funder_id <=> c._match_funder AND lower(t.funder_award_id) <=> c._match_key AND (c._match_id IS NULL OR t.id = c._match_id)
 WHEN MATCHED AND c._change = 'changed' THEN UPDATE SET
@@ -47913,7 +48146,7 @@ WHEN MATCHED AND c._change = 'changed' THEN UPDATE SET
  funder_award_id = c.funder_award_id,
  amount = c.amount,
  currency = c.currency,
- funder = t.funder,
+ funder = CASE WHEN t.funder_id <=> c.funder_id THEN t.funder ELSE c.funder END,
  funding_type = c.funding_type,
  funder_scheme = c.funder_scheme,
  provenance = c.provenance,
