@@ -98,6 +98,7 @@ def test_trial_links_read_the_stored_label():
     src = (NB / 'clinical_trials' / 'links' / 'TypeTrialWorkLinks.py').read_text()
     assert 'LEFT JOIN openalex.works.works_study_design wsd ON wsd.work_id = w.id' in src
     assert 'transform(w.study_designs' not in src
+    assert CALL.format(p='w') + ' AS work_type' in src
 
 
 if __name__ == '__main__':

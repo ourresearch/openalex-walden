@@ -91,7 +91,12 @@ ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
     T("trial_work_link_copy_works")))
 # the candidate works' facts, read once (never SELECT * from works: it carries fulltext)
 ctas("trial_work_link_work_facts", f"""
-SELECT w.id AS work_id, w.type AS work_type, to_date(w.publication_date) AS publication_date, w.title,
+SELECT w.id AS work_id,
+  -- oxjob #3395: the type the rules and the model's card were built on: a study's plan served as study-registration reads
+  -- as the article or review it was (notebooks/work_types/MatchWorkType.sql), so its links, its rules (a review protocol
+  -- is still not primary) and its card hash stay as they were; registry records read as study-registration
+  openalex.common.match_work_type(w.type, transform(w.locations, l -> l.location_type), w.primary_location.location_type) AS work_type,
+  to_date(w.publication_date) AS publication_date, w.title,
   wsd.study_designs,
   CAST(regexp_extract(w.ids['pmid'], '([0-9]+)$', 1) AS BIGINT) AS pmid, left(w.abstract, 1800) AS abstract,
   w.primary_location.source.display_name AS journal, slice(transform(w.authorships, a -> a.author.display_name), 1, 4) AS first_authors
