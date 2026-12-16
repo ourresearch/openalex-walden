@@ -143,8 +143,12 @@ WHERE s.work_id IS NULL AND s.mintable AND NOT s.is_retry
   -- tonight; with none of them it registers NULL, and the nightly retry binds it once Crossref has a DOI for its page. A retry
   -- never goes back to the matcher: to give parked MUSE records a second look (a better matcher), delete their NULL rows from
   -- location_work_ids and they come back as first sights. `mintable` is left alone, so the matcher's inputs do not change.
-  -- Revert: delete this condition.
-  AND NOT COALESCE(s.first_sight AND s.provenance IN ('repo', 'repo_backfill')
+  -- oxjob #3127 (2026-12-16): re-pinned MUSE records too, not only first sights. A record whose work was deleted comes back
+  -- with its registry row purged but still pinned in __REG_OLD__ (the previous night's pin), so it is not a first sight and
+  -- took this mint: on night 2026-12-16, 582 MUSE records whose canary works were dropped on 12-15 minted 582 new works on
+  -- their titles. On that night's verdicts this condition blocks those 582 and no other record. Revert: put back
+  -- `s.first_sight AND` in front of the provenance test (or delete the condition to undo both).
+  AND NOT COALESCE(s.provenance IN ('repo', 'repo_backfill')
                    AND lower(s.native_id) LIKE 'oai:muse.jhu.edu:/%', FALSE)
   AND NOT EXISTS (
     SELECT 1 FROM __VERDICTS__ x
