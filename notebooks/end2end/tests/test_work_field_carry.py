@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Offline checks for oxjob #3459: SyncWorkFieldCurations carries a merged-away work's curations of the publication to
 its live winner (work_field_curations_on_live), the winner's own curation wins, and curations of one record (is_pulled,
-is_xpac true, an abstract or biblio remove) stay on their record. Runs the notebook's own view SQL in DuckDB over small
-tables. No warehouse, no network.
+is_xpac true, an abstract or biblio remove) stay on their record; and oxjob #3548's seat corresponding flags. Runs the
+notebook's own view SQL in DuckDB over small tables. No warehouse, no network.
 
 Run from any directory: python3 notebooks/end2end/tests/test_work_field_carry.py   (also collected by pytest)
 """
@@ -50,6 +50,7 @@ def night(rows, merges=()):
     con.execute('CREATE VIEW on_live AS ' + view_sql('openalex.works.work_field_curations_on_live'))
     con.execute('CREATE VIEW wcf AS ' + view_sql('openalex.works.work_curated_fields'))
     con.execute('CREATE VIEW names AS ' + view_sql('openalex.works.work_curated_author_names'))
+    con.execute('CREATE VIEW corr AS ' + view_sql('openalex.works.work_curated_corresponding'))  # oxjob #3548
     return con
 
 
@@ -118,6 +119,23 @@ def test_unmerged_works_unchanged():
     assert fields(con, 2)['is_pulled'] is True
     assert fields(con, 3)['fields'] == ['abstract']
     assert con.execute('SELECT COUNT_IF(carried), COUNT(*) FROM on_live').fetchone() == (0, 4)
+
+
+def test_corresponding_seat_curations():
+    # oxjob #3548 (ZD 1345): is_corresponding["<served name>"] true/false, latest per (work, name); other values ignored
+    con = night([('x', 4205428004, 'is_corresponding["Shuang Xu"]', 'replace', 'true', 1),
+                 ('c', 4205428004, 'is_corresponding["Bo Cao"]', 'replace', '"true"', 1),
+                 ('o', 4205428004, 'is_corresponding["Liuchen Chang"]', 'replace', 'true', 1),
+                 ('n', 4205428004, 'is_corresponding["Liuchen Chang"]', 'replace', 'FALSE', 2),   # newer wins
+                 ('m', 4205428004, 'is_corresponding["Riming Shao"]', 'replace', 'maybe', 1),     # ignored
+                 ('e', 5, 'is_corresponding[""]', 'replace', 'true', 1),                          # no name: ignored
+                 ('r', 6, 'is_corresponding["A"]', 'remove', None, 1),                            # replace only
+                 ('w', 20, 'is_corresponding["B"]', 'replace', 'true', 1),                        # carries to 10
+                 ('own', 10, 'is_corresponding["B"]', 'replace', 'false', 0)],                    # the winner's own wins
+                merges=[(20, 10)])
+    rows = con.execute('SELECT work_id, raw_author_name, is_corresponding FROM corr ORDER BY 1, 2').fetchall()
+    assert rows == [(10, 'B', False), (4205428004, 'Bo Cao', True), (4205428004, 'Liuchen Chang', False),
+                    (4205428004, 'Shuang Xu', True)]
 
 
 if __name__ == '__main__':
