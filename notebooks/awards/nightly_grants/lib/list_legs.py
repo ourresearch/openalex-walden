@@ -22,6 +22,7 @@ import json
 import re
 
 import award_relations
+import one_grant
 
 from stable_award_ids import ident, literal
 
@@ -358,10 +359,15 @@ def apply(c, survivors, move, unsuppressed):
     for row in rows:
         got.setdefault(row.list_name, {})[row.status] = int(row.n)
         c.counts[f"list_{row.list_name}_{row.status.lower()}"] = int(row.n)
+    dropped = {}
+    if one_grant.on(c):
+        for row in c.sql(f"SELECT list_name,count(*) n FROM ({no_grant_rows_sql(r)}) GROUP BY 1").collect():
+            dropped[row.list_name] = c.counts[f"list_{row.list_name}_no_grant"] = int(row.n)
     for name, s in getattr(c, "list_specs", {}).items():
         st = got.get(name, {})
-        if s["action"] == "suppress" and st.get("NOT_SERVED", 0) > s["max_unmatched"]:
-            raise RuntimeError(f"LIST_SUPPRESS_UNMATCHED_FUSE: {name} not_served={st['NOT_SERVED']} max={s['max_unmatched']}")
+        missed = st.get("NOT_SERVED", 0) - dropped.get(name, 0)
+        if s["action"] == "suppress" and missed > s["max_unmatched"]:
+            raise RuntimeError(f"LIST_SUPPRESS_UNMATCHED_FUSE: {name} not_served={missed} max={s['max_unmatched']}")
         bad = sum(st.get(k, 0) for k in ("UNRESOLVED", "NO_DOCUMENT", "UNMATCHED", "NO_WORK"))
         if s["action"] == "add" and bad > s["max_unresolved"]:
             raise RuntimeError(f"LIST_ADD_UNRESOLVED_FUSE: {name} unresolved_or_unmatched_or_no_work={bad} max={s['max_unresolved']}")
@@ -376,6 +382,15 @@ def apply(c, survivors, move, unsuppressed):
     c.zero("LIST_SUPPRESSED_GONE", f"""SELECT w.work_id,w.award.id FROM {r}work_awards_candidate w
       JOIN {r}list_suppress_keyed s ON s.served_work_id=w.work_id AND s.award_url=w.award.id""")
     link_accounting(c, before, added)
+
+
+def no_grant_rows_sql(r):
+    """SUPPRESS rows with nothing left to remove because one_grant.py drops the grant's number tonight and no other spelling keeps
+    the grant: no miss. Read by the registry's own funder and number, which a GONE grant keeps, so it holds on later nights too."""
+    return (f"SELECT a.list_name,a.work_id,a.award_stable_id FROM {r}list_audit a JOIN {r}entities_before e ON e.stable_id=a.award_stable_id "
+            f"LEFT SEMI JOIN {r}{one_grant.TABLE} g ON g.source_funder_id=e.funder_id AND g.award_key=lower(e.award_key) "
+            f"LEFT ANTI JOIN {r}awards_candidate t ON t.id=a.award_stable_id "
+            f"WHERE a.action='SUPPRESS' AND a.status='NOT_SERVED'")
 
 
 def previous(c, query, default=0):

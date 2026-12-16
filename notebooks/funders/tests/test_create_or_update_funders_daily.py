@@ -67,17 +67,44 @@ def test_propagation_covers_every_unpropagated_merge():
     prop = [i for i, s in enumerate(CELLS) if s.startswith('%sql\n-- propagation_')]
     assert prop[0] == plan and prop[-1] == record and record == publish - 1
     for i in prop:
+        assert "IDENTIFIER(trim(:prefix) || 'funders_propagation')" in CELLS[i], i
         assert "run_id=('fd' || trim(:run_id))" not in CELLS[i], i
         assert "LEFT ANTI JOIN IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[i], i
-    s = CELLS[plan]
-    body = s[s.index('CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || \'funders_propagation_\''):]
-    assert "run_id = ('fd'" not in body and 'run_id=(' not in body
-    assert "WHERE f.status IN ('merged','withdrawn')" in body
+    assert 'funders_propagation_' not in ''.join(CELLS)
+    assert 'run_id' not in CELLS[plan]
+    assert "WHERE f.status IN ('merged','withdrawn')" in CELLS[plan]
     assert "INSERT INTO IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[record]
     # Ledger exists (baseline from the pinned pre-run registry) before any registry write.
     ledger = CELLS[cell('-- fuse_stage:')]
     assert "CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || 'funders_propagated') AS" in ledger
     assert 'FROM registry_prev_funder' in ledger
+
+
+def test_propagation_retry_rebuilds_pending_work_and_records_it_once():
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+
+    def statement(tag, start):
+        s = CELLS[cell(tag)]
+        q = s[s.index(start):].split(';')[0]
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', q)
+        return sqlglot.parse_one(q.replace("trim(:run_id)", "'42'"), read='spark').sql(dialect='duckdb')
+
+    assert "CREATE OR REPLACE TABLE IDENTIFIER(trim(:prefix) || 'funders_propagation') AS" in CELLS[cell('-- propagation_map')]
+    plan = statement('-- propagation_map', 'CREATE ')
+    record = statement('-- propagation_record:', 'INSERT INTO')
+    db = duckdb.connect()
+    db.execute("CREATE TABLE funder AS SELECT * FROM (VALUES (1,'merged',2),(3,'withdrawn',NULL)) f(funder_id,status,merged_into_id)")
+    db.execute("CREATE TABLE registry_edits AS SELECT 3 funder_id, 'withdraw' AS action")
+    db.execute("CREATE TABLE funders_propagated AS SELECT *, 'old' run_id, now() propagated_at FROM funder WHERE false")
+    db.execute(plan)
+    db.execute(plan)  # retry before the ledger write
+    assert db.execute('SELECT funder_id FROM funders_propagation ORDER BY 1').fetchall() == [(1,), (3,)]
+    db.execute(record)
+    db.execute(plan)  # retry after the ledger write only replays the reviewed edit
+    assert db.execute('SELECT funder_id FROM funders_propagation').fetchall() == [(3,)]
+    db.execute(record)
+    assert db.execute('SELECT funder_id,run_id FROM funders_propagated ORDER BY 1').fetchall() == [(1, 'fd42'), (3, 'fd42')]
 
 
 def test_cell0_guard_unchanged():
@@ -87,6 +114,7 @@ def test_cell0_guard_unchanged():
 
 def test_daily_yaml_is_production_unpaused():
     job = yaml.safe_load((ROOT / 'jobs/create_or_update_funders.yaml').read_text())['resources']['jobs']['Create_Or_Update_Funders']
+    assert job['max_concurrent_runs'] == 1  # the propagation table is shared between runs
     ror = yaml.safe_load((ROOT / 'jobs/ror_load.yaml').read_text())['resources']['jobs']['ROR_Load']
     assert 'schedule' not in job   # daily, started by the job ROR once the day's ROR is loaded (Casey's review, 3 Dec)
     assert ror['schedule'] == {'quartz_cron_expression': '0 35 18 * * ?', 'timezone_id': 'UTC', 'pause_status': 'UNPAUSED'}
@@ -798,6 +826,36 @@ def test_reask_new_names_behaviour():
     left = sorted(con.execute('SELECT name_key, context_key, decider FROM dev_funder_name_answers').fetchall())
     assert left == [('not tonight', '*', 'none'), ('reviewed', '*', 'held_reviewed'), ('sentence', 's:abc', 'none'),
                     ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
+
+
+def test_stored_name_answers_follow_a_merge():
+    """oxjob #667: an answer naming a merged funder takes its survivor (also one merged on an earlier night), in place and once; every
+    other answer is untouched. One that rests on a name a drop_alias row takes off the merged record goes, so the matcher asks it again.
+    Runs after the catalogue is published and before the names are asked again."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    i = cell('-- merged_name_answers'); assert cell('-- publish_compat') < i < cell('-- funder_reask_names')
+    body = '\n'.join(l for l in CELLS[i].split('\n') if not l.startswith('--') and l.strip() not in ('BEGIN', 'END;', '%sql'))
+    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'dev_\1', body)
+    drop, merge, check = [x for x in body.split(';') if x.strip()]
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+    con.execute('CREATE MACRO try_element_at(m, k) AS element_at(m, k)[1]' if con.execute("SELECT typeof(element_at(MAP {1: 2}, 1))").fetchone()[0].endswith('[]')
+                else 'CREATE MACRO try_element_at(m, k) AS element_at(m, k)')
+    con.execute('CREATE TABLE dev_funder (funder_id BIGINT, status VARCHAR, merged_into_id BIGINT)')
+    con.execute("INSERT INTO dev_funder VALUES (1, 'merged', 2), (3, 'merged', 2), (2, 'active', NULL), (5, 'active', NULL)")
+    con.execute('CREATE TABLE dev_funder_name_answers (name_key VARCHAR, name VARCHAR, funder_ids BIGINT[])')
+    con.execute("INSERT INTO dev_funder_name_answers VALUES ('a', 'A', [1]), ('b', 'B', [5, 3]), ('c', 'C', [1, 2]), ('d', 'D', [5]), ('e', 'E', []), ('f', 'F', NULL), "
+                "('g', ' xyz', [1]), ('h', 'XYZ', [5])")
+    # 'XYZ' leaves the merged record 1 (its answer goes), and is another funder's name too (that answer stays); 5 is not merged (its answer stays)
+    con.execute("CREATE TABLE registry_edits AS SELECT * FROM (VALUES ('drop_alias', 1, 'XYZ'), ('drop_alias', 5, 'D'), ('merge', 1, '2')) t(action, funder_id, target)")
+    sql = lambda x: sqlglot.parse_one(x, read='spark').sql(dialect='duckdb')
+    assert con.execute(sql(check)).fetchall() == [(False,)]
+    con.execute(sql(drop)); con.execute(sql(merge))
+    assert con.execute(sql(check)).fetchall() == [(True,)]
+    # sorted: Spark's array_distinct keeps the stored order, DuckDB's does not
+    assert con.execute('SELECT name_key, list_sort(funder_ids) FROM dev_funder_name_answers ORDER BY 1').fetchall() == [
+        ('a', [2]), ('b', [2, 5]), ('c', [2]), ('d', [5]), ('e', []), ('f', None), ('h', [5])]
 
 
 def test_reviewed_ror_mints_cell():

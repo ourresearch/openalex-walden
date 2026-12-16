@@ -125,18 +125,36 @@ def test_nightly_reads_the_leg_like_europe_pmc():
 
 
 def test_every_deposited_list_names_the_leg():
-    """The paper-side provenances (work_awards.DEPOSITED) are copied into SQL notebooks; all copies must agree."""
-    nightly = (ROOT / 'notebooks/awards/nightly_grants/lib/work_awards.py').read_text()
-    deposited = re.search(r'^DEPOSITED = "(\(.*?\))"', nightly, re.M).group(1)
-    assert f"'{PROVENANCE}'" in deposited and "'europepmc_work_funders'" in deposited
-    copies = 0
-    for p in sorted((ROOT / 'notebooks').rglob('*')):
-        if p.suffix not in ('.sql', '.py', '.ipynb') or 'tests' in p.parts:
-            continue
-        for lst in re.findall(r"\('crossref_work_funders','crossref_work\.grants'[^)]*\)", p.read_text()):
-            assert lst == deposited, (str(p), lst)
-            copies += 1
-    assert copies >= 4
+    """Find paper-side lists regardless of order, including the generator and notebook code cells."""
+    import ast
+    import sys
+    sys.path.insert(0, str(ROOT / 'notebooks/awards/nightly_grants/lib'))
+    from work_awards import DEPOSITED
+
+    deposited = set(ast.literal_eval(DEPOSITED))
+    assert {PROVENANCE, 'europepmc_work_funders'} <= deposited
+    lists = re.compile(r"""[({\[]\s*(?:['"][\w.-]+['"]\s*,\s*)+['"][\w.-]+['"]\s*,?\s*[)}\]]""")
+    copies, drift = [], []
+    for top in ('notebooks', 'scripts'):
+        for p in (ROOT / top).rglob('*'):
+            if p.suffix not in ('.sql', '.py', '.ipynb') or 'tests' in p.parts:
+                continue
+            text = p.read_text()
+            if '_work_funders' not in text:
+                continue
+            if p.suffix == '.ipynb':
+                text = '\n'.join(''.join(c['source']) for c in json.loads(text)['cells'] if c['cell_type'] == 'code')
+            for literal in lists.findall(text):
+                names = set(ast.literal_eval(literal))
+                # The Crossref-only and reader-only lists each share three names. The input inventory is much larger.
+                shared = len(names & deposited)
+                if shared >= 4 and shared > len(names) / 2:
+                    copies.append(p.relative_to(ROOT).as_posix())
+                    if names != deposited:
+                        drift.append((copies[-1], names ^ deposited))
+    assert not drift, drift
+    assert copies.count('notebooks/funders/FunderResolver.sql') == 2
+    assert 'scripts/build_funder_resolver_notebook.py' in copies
 
 
 def test_union_reads_the_leg_after_it_is_rebuilt():

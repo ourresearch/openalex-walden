@@ -117,11 +117,14 @@ def test_every_write_before_the_test_mode_return_targets_one_of_our_tables(match
     assert len(targets) >= 10, targets
     for target in targets:
         assert re.fullmatch(r'\{P\}\w*|\{LINKS\}|\{NIGHTS\}', target), target
+    # OUT is a folder of ours: OUTPUT_DIR/<build>, never production's. The fitted models are saved there (the matcher, 7 Dec 2026)
+    assert code.count('\nVOL = "/Volumes/openalex/works/data/listed_outputs_matcher"\n') == 1 and code.count('\nOUT = f"{VOL}/{BUILD}"\n') == 1
+    assert 'MODELS = f"{OUT}/models.pkl"' in code and re.findall(r'open\((\w+), "[wax]', code) == ['MODELS']
     for m in api_writes.finditer(code[:guard]):
         target = m.group(1) if m.group(1) is not None else m.group(2)
         if m.group(0).startswith(('.parquet', '.csv', '.json')) and 'spark.read' in code[max(0, m.start() - 40):m.start()]:
             continue                                                                          # a read
-        assert re.fullmatch(r'f"\{P\}\w*"|NIGHTS|out_dir', target), (m.group(0), target)
+        assert re.fullmatch(r'f"\{P\}\w*"|NIGHTS|out_dir|OUT', target), (m.group(0), target)
 
 
 def test_the_substitutions_fit_and_a_failed_stage_fails(nb, matcher):

@@ -1653,6 +1653,27 @@ def repo_parsed_hexagon():
 
 
 @dlt.table(
+    name="repo_parsed_osti",
+    temporary=True,
+    comment="Streaming read of OSTI.GOV records from OSTI itself using CDF (oxjob #2651)"
+)
+def repo_parsed_osti():
+    # oxjob #2651: OSTI's records from its own bulk export / API, written by notebooks/ingest/OSTI.py under the OAI copies' own
+    # native ids (oai:osti.gov:<id>), so each replaces its copy in place. Raw CDF passthrough like repo_parsed_cinii_books;
+    # deletes forwarded (#881). The table's os_* columns (research and sponsor orgs, contract numbers) are left behind by
+    # apply_walden_schema: kept there for the organisation typing and the funding handoff, not published.
+    schema = spark.table("openalex.repo.osti_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.osti_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
+@dlt.table(
     name="repo_parsed_ndl",
     temporary=True,
     comment="Streaming read of NDL article-index records using CDF (oxjob #2619)"
@@ -1895,6 +1916,14 @@ def repo_enriched_cordis_deliverables():
 def repo_enriched_hexagon():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_hexagon"))
 
+# oxjob #2651: OSTI.GOV records read from OSTI itself, rank 2 like HAL TEI (one _sequence type for every flow); their own stream
+# and flow (#1786). Same native_id as the frozen OAI copy, and a newer updated_date (the export's date), so each row replaces
+# its copy: same location, same work.
+@dlt.table(name="repo_enriched_osti",
+           comment="OSTI.GOV records from OSTI itself (oxjob #2651) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_osti():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_osti"))
+
 # oxjob #2619: NDL's article index, rank 2 like HAL TEI (one _sequence type for every flow); its own stream and flow (#1786).
 # Each record keys on its own NDL id ('ndl-zassaku:R000000004-I<n>', 25+ characters; NDL ids run from I1), never its title, as CORDIS deliverables do:
 # a Japanese title + first-author key is short in characters (中小企業問題に関する一考察_滝沢;菊, 18), so the > 20 guard parked
@@ -1959,6 +1988,9 @@ dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_
 
 # oxjob #2989: Hexagon's papers.
 dlt.create_auto_cdc_flow(source="repo_enriched_hexagon", name="repo_works_hexagon", **REPO_WORKS_CDC)
+
+# oxjob #2651: OSTI.GOV records from OSTI itself (repo_enriched_osti above).
+dlt.create_auto_cdc_flow(source="repo_enriched_osti", name="repo_works_osti", **REPO_WORKS_CDC)
 
 # oxjob #2619: NDL's article index (雑誌記事索引).
 dlt.create_auto_cdc_flow(source="repo_enriched_ndl", name="repo_works_ndl", **REPO_WORKS_CDC)

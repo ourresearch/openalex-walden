@@ -16,7 +16,7 @@ implemented in the notebooks; this generator emits keys + weakness + verdicts.
 Usage: python3 scripts/gen_award_norm_key.py [--schema openalex.awards]
 Emits notebooks/awards/AwardNormKey.sql (function + verdict table).
 """
-import argparse, os, sys
+import argparse, os, re, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
@@ -529,6 +529,23 @@ WHERE EXISTS (SELECT 1 FROM {schema}.award_id_label_entangled e
 """
 
 
+def tested_formats_body():
+    """"Does {number} fit {funder}'s tested number format?" as one Spark SQL expression, for Nightly Grants' one_grant.py (oxjob
+    #2176; Kyle, 17 Nov: never drop a string that fits the funder's tested format). True for what the verdicts above call plausible
+    (the funder's grammar, or its extractor fires), for a complete id of any funder inside the string (CHASSIS_ANYWHERE) and for
+    FUNDER_KEEPS. Written to notebooks/awards/nightly_grants/identity/tested_formats.sql; scripts/test_tested_formats.py keeps
+    the file equal to this."""
+    def body(sql):
+        return re.sub(r"\bnorm\b", "_n", sql)
+    own = "\n".join(f"  WHEN {{funder}} = {r['fid']} THEN ({body(r['gram'])})"
+                    + (f"\n    OR ({body(r['xkey'])}) IS NOT NULL" if r["fid"] in EXTRACTIVE_FIDS else "")
+                    for r in FUNDERS.values())
+    anywhere = "\n  OR ".join(f"_n rlike '{p}'" for p in CHASSIS_ANYWHERE)
+    keeps = "\n  OR ".join(f"({{funder}} = {fid} AND _n rlike '{p}')" for fid, p in FUNDER_KEEPS)
+    return (f"exists(array({NORM.format(c='{number}')}), _n -> coalesce(CASE\n{own}\n  END, false)\n"
+            f"  OR {anywhere}\n  OR coalesce({keeps}, false))\n")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--schema", default="openalex.awards")
@@ -537,3 +554,7 @@ if __name__ == "__main__":
                        "notebooks", "awards", "AwardNormKey.sql")
     open(out, "w").write(gen(a.schema))
     print(f"wrote {os.path.normpath(out)} (schema={a.schema})")
+    body = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "notebooks", "awards", "nightly_grants",
+                        "identity", "tested_formats.sql")
+    open(body, "w", encoding="utf-8").write(tested_formats_body())
+    print(f"wrote {os.path.normpath(body)}")
