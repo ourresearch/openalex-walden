@@ -8,23 +8,6 @@
    "lambda": 6,
    "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step (Work_Citation_Metrics)"
   },
-  "-- oxjob #1156 / #1444: byline names as the work prints them": {
-   "regex": 7,
-   "case": 8,
-   "lambda": 17,
-   "move": "byline names: into Authorships, so authorships arrive finished (#1156, #1444, #3125)"
-  },
-  "-- oxjob #2075: the CRediT roles each author played, as the ": {
-   "regex": 3,
-   "window": 1,
-   "case": 13,
-   "lambda": 23,
-   "move": "contributor roles table: built in a step after Works_Base (#2075)"
-  },
-  "-- oxjob #2075: lay the roles onto the build's authorships. ": {
-   "lambda": 2,
-   "move": "roles onto authorships: into Authorships (#2075)"
-  },
   "-- oxjob #1162, ruling D7 (16 Nov 2026), step 4: the confere": {
    "regex": 63,
    "function_call": 4,

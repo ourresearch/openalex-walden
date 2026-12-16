@@ -944,6 +944,19 @@ resources:
             # per-seat lambdas, was fixed in walden f3ed3ef9 (7 clean nights, 21-27 Nov), so the dedicated cold warehouse
             # jobs-4xl-authorships (206883a966070d92) is retired. Revert: 206883a966070d92, while that warehouse still exists.
             warehouse_id: 4d37bf76372a2901  # jobs-4xl: on jobs-3xl its main statement spilled and ran 290 s vs 224 s (oxjob #2833)
+        # oxjob #2198 (16 Dec 2026): the authorships Works_Enriched serves, finished right after Authorships: the byline
+        # names (#1156, #1444) and contributor roles (#2075, #2512, #1817) laid on work_authorships, written to
+        # work_authorships_served (+ work_authorships_renamed, work_contributor_roles). Until 16 Dec these were three cells of
+        # CreateWorksEnriched, each rewriting the build. work_authorships itself is unchanged (awards, funder, review links read it).
+        - task_key: Finish_Authorships
+          timeout_seconds: 1800
+          max_retries: 1
+          depends_on:
+            - task_key: Authorships
+          notebook_task:
+            notebook_path: notebooks/end2end/FinishWorkAuthorships
+            source: GIT
+            warehouse_id: 4d37bf76372a2901  # jobs-4xl, as Authorships
         - task_key: Works_Enriched
           # one automatic retry (oxjob #1642): its MERGEs into openalex_works_build can collide with the warehouse's own
           # background compaction of that table (DELTA_CONCURRENT_DELETE_DELETE, night 2026-12-13). A rerun is safe: the
@@ -953,7 +966,8 @@ resources:
           retry_on_timeout: false
           timeout_seconds: 5700
           depends_on:
-            - task_key: Authorships
+            # the authorships join reads work_authorships_served (oxjob #2198)
+            - task_key: Finish_Authorships
             - task_key: Concepts
             # the keywords merge reads work_keywords_v2, which task Keywords fills for tonight's new works (oxjob #2937)
             - task_key: Keywords_Gate

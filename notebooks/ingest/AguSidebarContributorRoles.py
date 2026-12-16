@@ -14,9 +14,9 @@
 # MAGIC   have today, against today's bylines; same columns as `fulltext_contributor_roles`. A statement counts only when the
 # MAGIC   PDF prints the work's own DOI.
 # MAGIC
-# MAGIC CreateWorksEnriched (work_contributor_roles) uses it after Crossref and PubMed Central and before
+# MAGIC FinishWorkAuthorships (work_contributor_roles; in CreateWorksEnriched until 16 Dec 2026, oxjob #2198) uses it after Crossref and PubMed Central and before
 # MAGIC `fulltext_contributor_roles`: the sidebar is the whole list as printed, the GROBID text often holds part of it.
-# MAGIC Revert: take the table out of CreateWorksEnriched's `by_work` CTE, then drop the task from the job (the next night
+# MAGIC Revert: take the table out of FinishWorkAuthorships' `by_work` CTE, then drop the task from the job (the next night
 # MAGIC rebuilds the served roles from the GROBID text reads, which this never touches).
 
 # COMMAND ----------
