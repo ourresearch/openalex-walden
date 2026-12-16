@@ -207,7 +207,7 @@ if SYNC:
                 if r.status_code not in (429, 500, 502, 503, 504):
                     break
                 time.sleep(5 * (attempt + 1))
-            if b"<record:record" in r.content[:4000] or b"<error:error" in r.content[:4000]:
+            if b"<record:record" in r.content[:4000] or b"http://www.orcid.org/ns/error" in r.content[:1000]:
                 api_rows.append((oid, r.content.decode("utf-8"), datetime.utcnow(), "orcid_api", None))
             time.sleep(0.25)
         log(f"fetched from ORCID's public API: {len(api_rows):,} of {len(no_file):,} with no file in ORCID's bucket")
