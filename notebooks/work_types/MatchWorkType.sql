@@ -1,7 +1,8 @@
 -- openalex.common.match_work_type: the work type that matching and merging read (oxjob #3395).
 -- A study's plan published as a journal paper is served as `study-registration` (CreateWorksBase's type CASE), while its
 -- locations keep their own types (the journal copy stays article). The location matcher (features.sql, qwen_pairs.sql and
--- ScoreXgboost's registration hold), MergeDeclaredLinks and MergeIdenticalKeyWorks were built, trained and judged when
+-- ScoreXgboost's registration hold), MergeDeclaredLinks, MergeIdenticalKeyWorks and the trial links' rules and cards
+-- (TypeTrialWorkLinks) were built, trained and judged when
 -- such works were article or review, and their registration holds mean "this work holds a registry record" (OSF,
 -- PROSPERO, ISRCTN ...: a location typed study-registration by CreateLocationsWithTypes). So they read the plan as the
 -- article or review it was: the same matches and merges as before the type moved, and a plan is still held apart from its

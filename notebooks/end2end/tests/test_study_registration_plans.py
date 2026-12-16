@@ -83,7 +83,7 @@ def test_matching_and_merging_read_the_function():
     # every read whose type a class or the registration guard uses goes through WORKS_READ
     assert mik.count('{WORKS_READ}') == 12
     queue = (NB / 'study_design' / 'BuildStudyDesignQueue.py').read_text()
-    assert 'openalex.common.match_work_type(w.type, transform(w.locations, l -> l.location_type),' in queue
+    assert "OR (w.type = 'study-registration' AND w.primary_location.location_type IN ('article', 'review')))" in queue
 
 
 def test_reread_rule():
