@@ -4,9 +4,9 @@
   "-- oxjob #2198: the ready joins, in one MERGE (Casey, 9 Dec ": {
    "regex": 4,
    "window": 1,
-   "case": 41,
+   "case": 45,
    "lambda": 6,
-   "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step (Work_Citation_Metrics)"
+   "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step (Work_Citation_Metrics), the apc_paid rule on five types -> its owner's step (#3385, 4 CASEs, on main since 13 Dec). 45 = 37 + #3385's 4 + the 4 presence-flag CASEs of Work_Citation_Metrics' columns (#2198 move 2)"
   },
   "-- oxjob #1162, ruling D7 (16 Nov 2026), step 4: the confere": {
    "regex": 63,
