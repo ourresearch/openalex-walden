@@ -1896,12 +1896,18 @@ def repo_enriched_hexagon():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_hexagon"))
 
 # oxjob #2619: NDL's article index, rank 2 like HAL TEI (one _sequence type for every flow); its own stream and flow (#1786).
-# Ordinary merge keys (title + first author; no DOIs): a record binds through the location matcher (its lb layer binds on
-# journal + volume / issue + pages), else mints.
+# Each record keys on its own NDL id ('ndl-zassaku:R000000004-I<n>', 25+ characters; NDL ids run from I1), never its title, as CORDIS deliverables do:
+# a Japanese title + first-author key is short in characters (中小企業問題に関する一考察_滝沢;菊, 18), so the > 20 guard parked
+# 26% of a 29,287-record rehearsal (they would never mint), and assign_work_ids mints one work per key, so a recurring column
+# by one author (読者相談室_杉本;恵) pools every issue's article into one work. Records carry no DOI, PMID or arXiv id, so the
+# location matcher decides every bind (its lb layer binds on journal + volume / issue + pages) and every mint, as #2619's
+# matcher test measured it (work/lwm_test, 30 Nov 2026).
 @dlt.table(name="repo_enriched_ndl",
            comment="NDL article-index records (oxjob #2619) after repo_enriched's rules; a CDC source of repo_works")
 def repo_enriched_ndl():
-    return enrich_hal_tei(dlt.read_stream("repo_parsed_ndl"))
+    df = enrich_hal_tei(dlt.read_stream("repo_parsed_ndl"))
+    return df.withColumn("merge_key", F.col("merge_key").withField(
+        "title_author", F.regexp_replace("native_id", "^oai:ndlsearch\\.ndl\\.go\\.jp:", "ndl-zassaku:")))
 
 dlt.create_streaming_table(
     name="repo_works",

@@ -376,27 +376,14 @@ display(spark.sql("""SELECT coalesce(ndl_journal_label, '(no label)') AS label, 
 
 # COMMAND ----------
 
-# What Walden's own rules will do with these records, before any is written: repo_filters' title minimum, and the merge key
-# Map_Work_Ids keys on (title_author: normalized title + first author's key). A record whose key is 20 characters or shorter
-# (and that has no DOI, PMID or arXiv id: none of these do) is parked by the location matcher when it would mint: it never
-# becomes a work of its own (match_locations_by_identifier.sql can_mint; frame.sql 'park').
-from openalex.dlt.normalize import authors_row_udf, create_merge_column
+# What Walden's own rules will do with these records before any is written. repo_filters drops a title shorter than
+# MIN_TITLE_LENGTH characters (巻頭言 'foreword', 編集後記 'editor's note': 1.1% of 178,390 records in a 300-file desk check).
+# Every other record keys on its own NDL id in Repo.py (repo_enriched_ndl), so none is parked or pooled by a short title key.
 from openalex.dlt.repo_filters import MIN_TITLE_LENGTH
-from openalex.dlt.transform import enrich_with_features_and_author_keys
 
-# the same author keys and merge key Repo.py's finish_repo_enriched gives a record (before its keep-a-key filter)
-_keys = create_merge_column(enrich_with_features_and_author_keys(
-    spark.table("ndl_new").withColumn("provenance", F.lit("repo")), authors_udf=authors_row_udf))
-_keys.createOrReplaceTempView("ndl_keys")
 display(spark.sql(f"""SELECT coalesce(ndl_journal_label, '(no label)') AS label, count(*) n,
-  count_if(length(trim(title)) < {MIN_TITLE_LENGTH}) dropped_by_title_minimum,
-  count_if(merge_key.title_author IS NULL) no_key,
-  count_if(length(merge_key.title_author) <= 20) parked_if_minted,
-  count_if(size(authors) > 0 AND length(merge_key.title_author) <= 20) parked_with_authors,
-  percentile_approx(length(merge_key.title_author), 0.5) key_len_p50
-  FROM ndl_keys GROUP BY 1 ORDER BY 2 DESC"""))
-display(spark.sql("""SELECT title, authors[0].name AS first_author, merge_key.title_author FROM ndl_keys
-  WHERE length(merge_key.title_author) <= 20 LIMIT 30"""))
+  count_if(length(trim(title)) < {MIN_TITLE_LENGTH}) dropped_by_title_minimum
+  FROM ndl_new GROUP BY 1 ORDER BY 2 DESC"""))
 
 # COMMAND ----------
 
