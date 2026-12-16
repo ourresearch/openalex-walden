@@ -92,10 +92,14 @@ ctas("trial_work_link_pairs", twl.pairs_sql("(" + " UNION ALL ".join([
 # the candidate works' facts, read once (never SELECT * from works: it carries fulltext)
 ctas("trial_work_link_work_facts", f"""
 SELECT w.id AS work_id, w.type AS work_type, to_date(w.publication_date) AS publication_date, w.title,
-  transform(w.study_designs, s -> regexp_extract(s.id, '([^/]+)$', 1)) AS study_designs,
+  wsd.study_designs,
   CAST(regexp_extract(w.ids['pmid'], '([0-9]+)$', 1) AS BIGINT) AS pmid, left(w.abstract, 1800) AS abstract,
   w.primary_location.source.display_name AS journal, slice(transform(w.authorships, a -> a.author.display_name), 1, 4) AS first_authors
-FROM {WORKS} w LEFT SEMI JOIN {T('trial_work_link_pairs')} p ON p.work_id = w.id""")
+FROM {WORKS} w LEFT SEMI JOIN {T('trial_work_link_pairs')} p ON p.work_id = w.id
+-- oxjob #3395: the stored study designs (slugs), Study Protocol included: the served works.study_designs no longer
+-- carries it (a study's plan is the work type study-registration), and a plan published before its trial started, with no
+-- "protocol" in its title, would lose its protocol link
+LEFT JOIN openalex.works.works_study_design wsd ON wsd.work_id = w.id""")
 # MEDLINE publication types, latest version of each candidate PMID (pubmed_works keeps only one type)
 # shortcut: scans pubmed_items each night; keep an incremental pmid -> types table past ~1 h
 ctas("trial_work_link_pub_types", f"""

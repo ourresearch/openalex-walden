@@ -19,14 +19,16 @@ r AS (
   QUALIFY row_number() OVER (PARTITION BY s.seed_id ORDER BY l.openalex_updated_dt DESC) = 1
 ),
 w AS (
-  SELECT id, title, publication_year AS yr, type, doi,
+  -- oxjob #3395: the type the judge was trained on (features.sql's work side reads the same)
+  SELECT id, title, publication_year AS yr,
+    openalex.common.match_work_type(o.type, transform(o.locations, l -> l.location_type), o.primary_location.location_type) AS type, doi,
     transform(slice(authorships, 1, 8), a -> a.author.display_name) AS authors, size(authorships) AS n_authors,
     coalesce(primary_location.source.display_name, primary_location.raw_source_name) AS venue,
     primary_location.provenance AS prov, primary_location.version AS version,
     regexp_extract(primary_location.landing_page_url, '^https?://([^/]+)', 1) AS host,
     concat_ws(' ', biblio.volume, biblio.issue, biblio.first_page) AS biblio,
     substr(abstract, 1, 400) AS abstract, cited_by_count AS cites, locations_count
-  FROM openalex.works.openalex_works VERSION AS OF __V__
+  FROM openalex.works.openalex_works VERSION AS OF __V__ o
   WHERE id IN (SELECT cid FROM e)
 )
 SELECT c.seed_id, c.cid, c.rank, c.p_raw,

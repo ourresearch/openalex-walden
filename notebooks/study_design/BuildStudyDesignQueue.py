@@ -19,6 +19,12 @@
 # MAGIC Rebuilt from scratch on every run (CREATE OR REPLACE); the tagger table is
 # MAGIC the only state. No chunk needs a global sort: chunk = priority * 1e6 +
 # MAGIC hash(work_id) mod buckets(priority).
+# MAGIC
+# MAGIC oxjob #3395: a work is read again when its abstract has grown by half or more
+# MAGIC since the tagger read it (a finished Cochrane review that replaced its
+# MAGIC protocol kept the protocol's label), and a study's plan typed
+# MAGIC `study-registration` stays in the queue as the article or review it was
+# MAGIC (`openalex.common.match_work_type`); registry records stay out.
 
 # COMMAND ----------
 
@@ -75,6 +81,16 @@ TBLPROPERTIES ('delta.autoOptimize.optimizeWrite' = 'true')
 COMMENT 'Automated study-design tagging per work (oxjob #1312). Append-only; latest updated_at per (work_id, tagger_version) wins.'
 """)
 
+# oxjob #3395: a work the tagger read as a study's plan goes back in the queue when its abstract has grown by half or
+# more since (its latest row's abstract_chars): a finished Cochrane review that replaced its protocol's 300-character
+# abstract kept the protocol's Study Protocol label, and that label now sets the work type (study-registration). Never on
+# any change: our cleaning since shortened 1,026 real Cochrane protocols by one sentence, and re-reading them drops the
+# label. Past sd.ABSTRACT_CHARS the tagger reads the same opening, so growth there doesn't count. Only plans for now: the
+# same growth on every tagged work is ~2.4M works (16 Dec 2026; ~$140 of Jev, past max_total_usd), a call for #1312.
+# A study's plan served as study-registration is queued as the article or review it was (match_work_type); registry
+# records, typed study-registration by their location, stay out.
+REREAD_GROWTH = 1.5
+REREAD_VALUE = sd.VALUE_ID["protocol"]
 CAND = f"""
 SELECT w.id AS work_id, w.title, w.primary_location.source.display_name AS venue, w.abstract,
        w.publication_year, w.type,
@@ -84,9 +100,17 @@ SELECT w.id AS work_id, w.title, w.primary_location.source.display_name AS venue
             WHEN w.publication_year >= 2000 THEN 2
             ELSE 3 END AS priority
 FROM openalex.works.openalex_works w
-LEFT ANTI JOIN {TAGGER} t
-  ON w.id = t.work_id AND t.tagger_version IN ({sd.sql_versions()})
-WHERE w.type IN ({TYPES})  -- xpac works too since oxjob #1649 (the old NOT w.is_xpac had no written reason)
+LEFT ANTI JOIN (
+  SELECT work_id, max_by(abstract_chars, updated_at) AS read_chars,
+         array_contains(max_by(tagger_values, updated_at), '{REREAD_VALUE}') AS read_as_plan
+  FROM {TAGGER} WHERE tagger_version IN ({sd.sql_versions()}) GROUP BY work_id
+) t
+  ON w.id = t.work_id
+ AND NOT coalesce(t.read_as_plan AND t.read_chars < {sd.ABSTRACT_CHARS}
+                  AND length(w.abstract) >= t.read_chars * {REREAD_GROWTH}, FALSE)
+WHERE openalex.common.match_work_type(w.type, transform(w.locations, l -> l.location_type),
+                                      w.primary_location.location_type) IN ({TYPES})
+  -- xpac works too since oxjob #1649 (the old NOT w.is_xpac had no written reason)
   AND w.title IS NOT NULL AND length(w.title) >= 10
   AND w.abstract IS NOT NULL AND length(w.abstract) >= {MIN_ABS}
   AND (w.publication_year IS NULL OR w.publication_year >= {MIN_YEAR})

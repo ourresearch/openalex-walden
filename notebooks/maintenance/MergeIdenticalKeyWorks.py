@@ -187,6 +187,11 @@ REGISTRY = "openalex.works.location_work_ids"
 MAP = "openalex.works.work_id_map"
 CURATIONS = "openalex.curations.raw_curations"
 WORKS = "openalex.works.openalex_works"
+# oxjob #3395: what the classes and guards read: the works with the type they had before a study's plan published as a
+# journal paper became study-registration (notebooks/work_types/MatchWorkType.sql), so they merge and hold as before, and
+# study_registration_guard's is_sr still means "holds a registry record". Writes and id-only reads use WORKS.
+WORKS_READ = ("(SELECT * EXCEPT (type), openalex.common.match_work_type(type, transform(locations, l -> l.location_type), "
+              f"primary_location.location_type) AS type FROM {WORKS})")
 REFS = "openalex.works.work_references"
 LEDGER = "openalex.works.deleted_works"
 END2END_JOB_ID = 616701029470182
@@ -268,7 +273,7 @@ def class_sql():
              primary_location.source.id AS src, biblio.volume AS vol, biblio.first_page AS fp,
              COALESCE(cited_by_count, 0) AS cites,
              array_distinct(filter(split(regexp_replace(lower(COALESCE(abstract, '')), '[^a-z0-9 ]', ' '), ' +'), x -> length(x) > 3)) AS abs_tokens
-      FROM {WORKS}
+      FROM {WORKS_READ}
     ),
     {title_key_sides()},
     winners AS (SELECT * FROM sides WHERE rn = 1),
@@ -338,14 +343,16 @@ def study_registration_guard(sql):
     (6 Nov sizing, same title + year: ~6.6K OSF projects and ~3K articles, preprints from PsyArXiv, SSRN ...), and before the
     type existed those records were held as `other` / `dataset` / `report`. Such pairs are held as `study_registration`.
     Two registrations pass through to the class's own holds. The location matcher applies the same rule (ScoreXgboost,
-    `sr_hold`): change both together. Undo: return `sql` unchanged."""
+    `sr_hold`): change both together. Both read the matching type (WORKS_READ, features.sql; oxjob #3395), so a study
+    registration here is a work that holds a registry record, never a study's plan published in a journal. Undo: return
+    `sql` unchanged."""
     guid = "regexp_extract(lower(COALESCE({c}, '')), 'osf\\\\.io/(?:v2/registrations/)?([a-z0-9]{{5}})(?![a-z0-9])', 1)"
     return f"""
     WITH gc AS ({sql}),
     gw AS (
       SELECT id, type = '{STUDY_REGISTRATION}' AS is_sr, lower(doi) AS doi,
              {guid.format(c='doi')} AS doi_guid, {guid.format(c='primary_location.landing_page_url')} AS lp_guid
-      FROM {WORKS}),
+      FROM {WORKS_READ}),
     gs AS (
       SELECT gc.*, l.is_sr AS l_sr, w.is_sr AS w_sr,
              (l.doi IS NOT NULL AND l.doi = w.doi)
@@ -426,7 +433,7 @@ def same_doi_class_sql():
              primary_location.source.id AS src, biblio.volume AS vol, biblio.first_page AS fp,
              COALESCE(cited_by_count, 0) AS cites,
              array_distinct(filter(split(regexp_replace(lower(COALESCE(abstract, '')), '[^a-z0-9 ]', ' '), ' +'), x -> length(x) > 3)) AS abs_tokens
-      FROM {WORKS}
+      FROM {WORKS_READ}
     ),
     sides AS (
       SELECT kl.ta, g.n_ids, g.n_doi, kl.work_id, kl.has_doi, kl.repo_only, kl.n_locations, w.yr, w.type, w.title_norm, w.title_tokens, w.src, w.vol, w.fp, w.cites, w.abs_tokens,
@@ -490,7 +497,7 @@ def exact_signature_class_sql():
     surnames = "transform(authorships, a -> lower(regexp_replace(element_at(split(trim(a.author.display_name), ' '), -1), '[^\\\\p{L}]', '')))"
     journalish = "('article', 'review', 'other', 'paratext', 'editorial', 'letter')"
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     s AS (
       SELECT 'biblio' AS sn, id, concat_ws('|', primary_location.source.id, publication_year, lower(biblio.volume), lower(biblio.issue),
                                            lower(biblio.first_page), {norm.format(c='title')}) AS sig FROM live
@@ -623,7 +630,7 @@ def declared_version_class_sql():
     norm = "regexp_replace(lower({c}), '[^\\\\p{{L}}\\\\p{{N}}]', '')"
     doi_clean = "regexp_replace(regexp_replace(lower(trim({c})), '^(https?://(dx\\\\.)?doi\\\\.org/|doi:)', ''), '[^a-z0-9./-]', '')"
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     rel AS (
       SELECT DISTINCT l.work_id AS a, {doi_clean.format(c='i.id')} AS target_doi
       FROM {LM} l LATERAL VIEW explode(l.ids) e AS i
@@ -659,7 +666,7 @@ def pair_list_class_sql():
         raise Exception("class_mode=pair_list needs pair_sql (winner_work_id, loser_work_id, signals)")
     doi_clean = "regexp_replace(regexp_replace(lower(trim({c})), '^(https?://(dx\\\\.)?doi\\\\.org/|doi:)', ''), '[^a-z0-9./-]', '')"
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     src AS (SELECT DISTINCT CAST(winner_work_id AS BIGINT) AS winner_work_id, CAST(loser_work_id AS BIGINT) AS loser_work_id,
                    CAST(signals AS STRING) AS signals FROM ({PAIR_SQL})),
     wf AS (SELECT id, {doi_clean.format(c='doi')} AS d, publication_year AS yr, type, primary_location.source.id AS src,
@@ -690,7 +697,7 @@ def crossref_preprint_class_sql():
     doi_clean = "regexp_replace(regexp_replace(lower(trim({c})), '^(https?://(dx\\\\.)?doi\\\\.org/|doi:)', ''), '[^a-z0-9./-]', '')"
     norm = "regexp_replace(lower({c}), '[^\\\\p{{L}}\\\\p{{N}}]', '')"
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     cr AS (SELECT native_id AS doi, relation FROM {CROSSREF_RAW}
            WHERE size(relation.`is-preprint-of`) > 0 OR size(relation.`has-preprint`) > 0),
     links AS (
@@ -768,7 +775,7 @@ def build_two_doi_features():
       ids AS (SELECT a_id AS id FROM {feats}_keys UNION SELECT b_id FROM {feats}_keys),
       w AS (SELECT id, type, publication_year AS yr, title, primary_location.source.id AS src, primary_location.source.type AS st,
                    biblio.volume AS vol, biblio.issue AS iss, biblio.first_page AS fp
-            FROM {WORKS} o LEFT SEMI JOIN ids ON ids.id = o.id),
+            FROM {WORKS_READ} o LEFT SEMI JOIN ids ON ids.id = o.id),
       p AS (SELECT k.*, sh.ta IS NOT NULL AS share_doi,
                    wa.type AS a_type, wb.type AS b_type, wa.yr AS a_yr, wb.yr AS b_yr, wa.title AS a_title, wb.title AS b_title,
                    wa.src AS a_src, wb.src AS b_src, wa.st AS a_st, wb.st AS b_st, wa.vol AS a_vol, wb.vol AS b_vol,
@@ -889,7 +896,7 @@ def feed_twin_class_sql():
                       "'^([^?#]*/article/view/[0-9]+)', 1)")
     dk = lambda c: f"NULLIF(regexp_replace(lower({c}), '[^a-z0-9./-]', ''), '')"
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     scope AS ({FEED_SCOPE_SQL}),
     feed AS (
       SELECT l.native_id, l.work_id, YEAR(l.published_date) AS yr, l.normalized_title AS nt, {dk('l.merge_key.doi')} AS dk,
@@ -960,7 +967,7 @@ def zenodo_twin_class_sql():
     scope = (f"(x.src IN (SELECT source_id FROM scope) OR y.src IN (SELECT source_id FROM scope))" if TWIN_SCOPE_SQL else "TRUE")
     scope_cte = f"scope AS ({TWIN_SCOPE_SQL})," if TWIN_SCOPE_SQL else ""
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     {scope_cte}
     dc AS (SELECT l.work_id, lower(l.native_id) AS doi, l.ids FROM {LM} l
            WHERE l.provenance = 'datacite' AND l.work_id IS NOT NULL AND lower(l.native_id) NOT LIKE '10.48550/%' {prior_exclusion()}),
@@ -1089,7 +1096,7 @@ def build_version_group_tables():
                                AND {norm.format(c='d.title')} = {norm.format(c='l.title')})
            GROUP BY m.grp, m.member),
     ids AS (SELECT anchor AS id FROM anc UNION SELECT member FROM mem),
-    live AS (SELECT w.* FROM {WORKS} w LEFT SEMI JOIN ids ON ids.id = w.id LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    live AS (SELECT w.* FROM {WORKS_READ} w LEFT SEMI JOIN ids ON ids.id = w.id LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     wf AS (SELECT id, lower(doi) AS d, publication_year AS yr, type, CAST(regexp_extract(primary_location.source.id, '([0-9]+)$', 1) AS BIGINT) AS src,
                   {norm.format(c='title')} AS tn, (title IS NULL OR trim(title) = '') AS no_title, COALESCE(cited_by_count, 0) AS cites,
                   filter(split(lower(get(authorships, 0).author.display_name), '[^\\\\p{{L}}]+'), t -> length(t) >= 3) AS a1 FROM live)
@@ -1151,7 +1158,7 @@ def legacy_twin_class_sql():
     winners all the same article (oxjobs #1427 work/q45–q47). Holds: not_one_to_one, title_short (< 40 chars), year_differs
     (or unknown), type_differs, junk_type, plus the mechanical holds; `ta` = 'leg:<winner id>'."""
     return f"""
-    WITH live AS (SELECT w.* FROM {WORKS} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
+    WITH live AS (SELECT w.* FROM {WORKS_READ} w LEFT ANTI JOIN {MERGED} m ON m.loser_work_id = w.id),
     scope AS ({FEED_SCOPE_SQL}),
     feedw AS (SELECT DISTINCT l.work_id FROM {LM} l JOIN scope s ON s.endpoint_id = l.endpoint_id
               WHERE l.provenance IN ('repo', 'repo_backfill') AND l.work_id IS NOT NULL {prior_exclusion()}),
