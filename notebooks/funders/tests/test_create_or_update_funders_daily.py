@@ -67,17 +67,44 @@ def test_propagation_covers_every_unpropagated_merge():
     prop = [i for i, s in enumerate(CELLS) if s.startswith('%sql\n-- propagation_')]
     assert prop[0] == plan and prop[-1] == record and record == publish - 1
     for i in prop:
+        assert "IDENTIFIER(trim(:prefix) || 'funders_propagation')" in CELLS[i], i
         assert "run_id=('fd' || trim(:run_id))" not in CELLS[i], i
         assert "LEFT ANTI JOIN IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[i], i
-    s = CELLS[plan]
-    body = s[s.index('CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || \'funders_propagation_\''):]
-    assert "run_id = ('fd'" not in body and 'run_id=(' not in body
-    assert "WHERE f.status IN ('merged','withdrawn')" in body
+    assert 'funders_propagation_' not in ''.join(CELLS)
+    assert 'run_id' not in CELLS[plan]
+    assert "WHERE f.status IN ('merged','withdrawn')" in CELLS[plan]
     assert "INSERT INTO IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[record]
     # Ledger exists (baseline from the pinned pre-run registry) before any registry write.
     ledger = CELLS[cell('-- fuse_stage:')]
     assert "CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || 'funders_propagated') AS" in ledger
     assert 'FROM registry_prev_funder' in ledger
+
+
+def test_propagation_retry_rebuilds_pending_work_and_records_it_once():
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+
+    def statement(tag, start):
+        s = CELLS[cell(tag)]
+        q = s[s.index(start):].split(';')[0]
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', q)
+        return sqlglot.parse_one(q.replace("trim(:run_id)", "'42'"), read='spark').sql(dialect='duckdb')
+
+    assert "CREATE OR REPLACE TABLE IDENTIFIER(trim(:prefix) || 'funders_propagation') AS" in CELLS[cell('-- propagation_map')]
+    plan = statement('-- propagation_map', 'CREATE ')
+    record = statement('-- propagation_record:', 'INSERT INTO')
+    db = duckdb.connect()
+    db.execute("CREATE TABLE funder AS SELECT * FROM (VALUES (1,'merged',2),(3,'withdrawn',NULL)) f(funder_id,status,merged_into_id)")
+    db.execute("CREATE TABLE registry_edits AS SELECT 3 funder_id, 'withdraw' AS action")
+    db.execute("CREATE TABLE funders_propagated AS SELECT *, 'old' run_id, now() propagated_at FROM funder WHERE false")
+    db.execute(plan)
+    db.execute(plan)  # retry before the ledger write
+    assert db.execute('SELECT funder_id FROM funders_propagation ORDER BY 1').fetchall() == [(1,), (3,)]
+    db.execute(record)
+    db.execute(plan)  # retry after the ledger write only replays the reviewed edit
+    assert db.execute('SELECT funder_id FROM funders_propagation').fetchall() == [(3,)]
+    db.execute(record)
+    assert db.execute('SELECT funder_id,run_id FROM funders_propagated ORDER BY 1').fetchall() == [(1, 'fd42'), (3, 'fd42')]
 
 
 def test_cell0_guard_unchanged():
@@ -87,6 +114,7 @@ def test_cell0_guard_unchanged():
 
 def test_daily_yaml_is_production_unpaused():
     job = yaml.safe_load((ROOT / 'jobs/create_or_update_funders.yaml').read_text())['resources']['jobs']['Create_Or_Update_Funders']
+    assert job['max_concurrent_runs'] == 1  # the propagation table is shared between runs
     ror = yaml.safe_load((ROOT / 'jobs/ror_load.yaml').read_text())['resources']['jobs']['ROR_Load']
     assert 'schedule' not in job   # daily, started by the job ROR once the day's ROR is loaded (Casey's review, 3 Dec)
     assert ror['schedule'] == {'quartz_cron_expression': '0 35 18 * * ?', 'timezone_id': 'UTC', 'pause_status': 'UNPAUSED'}

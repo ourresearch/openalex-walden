@@ -48,6 +48,17 @@ def test_columns_keep_their_order():
     assert c.sql('SELECT * FROM awards_candidate LIMIT 0').columns == before
 
 
+def test_final_projection_clears_only_the_word_null():
+    c = night()
+    c.sql("ALTER TABLE awards_candidate ADD COLUMN description VARCHAR")
+    c.sql("UPDATE awards_candidate SET display_name=' NuLL ', description='null' WHERE id=1")
+    c.sql("UPDATE awards_candidate SET display_name=' Null hypothesis ', description='Not null' WHERE id=2")
+    c.sql("UPDATE awards_candidate SET display_name=NULL, description=' NULL ' WHERE id=4")
+    build_awards.keep_created_date(c)
+    assert c.db.execute('SELECT display_name, description FROM awards_candidate ORDER BY id').fetchall() == [
+        (None, None), (' Null hypothesis ', 'Not null'), (None, None)]
+
+
 def test_the_gate_stops_a_night_that_moves_a_served_date_later():
     c = night()
     build_awards.keep_created_date(c)

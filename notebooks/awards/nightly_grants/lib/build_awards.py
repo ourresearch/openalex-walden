@@ -635,7 +635,11 @@ def keep_created_date(c):
     cols=c.sql(f'SELECT * FROM {r}awards_candidate_before_created LIMIT 0').columns
     restore=c.has_extra('created_date_restore')
     earliest='least(a.created_date,p.created_date'+(',x.created_date)' if restore else ')')
-    pick=','.join(f'{earliest} created_date' if k=='created_date' else f'a.{k}' for k in cols)
+    # Clean source placeholders in the final projection, after folds can replace the title and description.
+    fields={'created_date':f'{earliest} created_date'}
+    for k in ('display_name','description'):
+        fields[k]=f"CASE WHEN lower(trim(a.{k}))='null' THEN NULL ELSE a.{k} END {k}"
+    pick=','.join(fields.get(k,f'a.{k}') for k in cols)
     c.artifact('awards_candidate',f"""SELECT {pick} FROM {r}awards_candidate_before_created a
       LEFT JOIN (SELECT id,created_date FROM awards_v) p ON p.id=a.id"""+(' LEFT JOIN created_date_restore_v x ON x.id=a.id' if restore else ''))
     c.zero('CREATED_DATE_SAME_ROWS',f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_created)

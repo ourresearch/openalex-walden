@@ -216,7 +216,7 @@ SELECT assert_true(count(*)>0,'Funder resolver: the signed name lookup does not 
 -- Numbers in funders' own records, keyed as the Nightly keys them.
 CREATE OR REPLACE TABLE openalex.funders.funder_registry_keys AS
 SELECT DISTINCT funder_id, openalex.awards.award_norm_key(funder_id, funder_award_id, 'registry') award_key
-FROM openalex.awards.awards_api WHERE provenance NOT IN ('crossref_work_funders','europepmc_work_funders','crossref_work.grants','crossref_work','datacite_work_funders') AND funder_award_id IS NOT NULL AND funder_id IS NOT NULL
+FROM openalex.awards.awards_api WHERE provenance NOT IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders') AND funder_award_id IS NOT NULL AND funder_id IS NOT NULL
 
 -- COMMAND ----------
 
@@ -234,7 +234,7 @@ rec AS (SELECT record_id, num, count(DISTINCT coalesce(CAST(funder_id AS STRING)
  FROM named GROUP BY record_id, num),
 nums AS (SELECT funder_id, num FROM rec WHERE listers=1 AND unresolved=0
  UNION SELECT funder_id, upper(trim(funder_award_id)) FROM openalex.awards.awards_api
- WHERE provenance NOT IN ('crossref_work_funders','europepmc_work_funders','crossref_work.grants','crossref_work','datacite_work_funders') AND funder_award_id IS NOT NULL AND funder_id IS NOT NULL AND openalex.common.is_usable_award_id(funder_award_id)),
+ WHERE provenance NOT IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders') AND funder_award_id IS NOT NULL AND funder_id IS NOT NULL AND openalex.common.is_usable_award_id(funder_award_id)),
 d AS (SELECT DISTINCT funder_id, num, translate(num, '0123456789', '9999999999') l FROM nums),
 s AS (SELECT funder_id, 'L' kind, l shape, count(*) n FROM d GROUP BY funder_id, l
  UNION ALL SELECT funder_id, 'G', translate(l, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'AAAAAAAAAAAAAAAAAAAAAAAAAA'), count(*) FROM d

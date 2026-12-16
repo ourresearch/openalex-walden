@@ -25,7 +25,7 @@ What is applied, and where (the last curation wins per slot; a curation beats ev
     funder: an F id claims the grant for that funder (followed through funder merges); '' or null releases it (no funder).
     amount, currency, title (display_name), description, start_date / end_date (and their years), funder_scheme,
     funding_type, lead_investigator (an A id: the profile's name and ORCID, linked to the profile; or JSON
-    {given_name, family_name, orcid}). '' clears a field. A value that can't be read (amount not a number >= 0, currency not
+    {given_name, family_name, orcid}). '' or 'null' clears a field. A value that can't be read (amount not a number >= 0, currency not
     three letters, a date that isn't one, an unknown funder or author) is INVALID and never enters the slot.
     work_awards' award struct (display name, funder) is rebuilt for the grants whose funder or title moved, so works agree.
   - merge_into (award_field_curations): merge_retirements() adds the pair to tonight's retirements (registry REDIRECTED, as a
@@ -290,13 +290,14 @@ def _apply(c):
     # 2. one row per curated award: the winning value of each property
     has = lambda prop: f"bool_or(property={literal(prop)}) has_{prop}"
     pick = lambda prop, expr, name: f"max(CASE WHEN property={literal(prop)} THEN {expr} END) {name}"
+    text_v = "CASE WHEN NOT cleared THEN v END"
     cols = [has(x) for x in FIELD_PROPERTIES] + [
         pick('funder', 'funder_v', 'funder_v'),
         pick('amount', 'amount_v', 'amount_v'),
-        pick('currency', "upper(nullif(v,''))", 'currency_v'),
+        pick('currency', f"upper({text_v})", 'currency_v'),
         pick('start_date', 'date_v', 'start_date_v'),
         pick('end_date', 'date_v', 'end_date_v'),
-        *[pick(x, "nullif(v,'')", x + '_v') for x in STRING_FACTS],
+        *[pick(x, text_v, x + '_v') for x in STRING_FACTS],
         "bool_or(property='lead_investigator' AND cleared) lead_clear",
         pick('lead_investigator', 'coalesce(p_given,j_given)', 'lead_given'),
         pick('lead_investigator', 'coalesce(p_family,j_family)', 'lead_family'),

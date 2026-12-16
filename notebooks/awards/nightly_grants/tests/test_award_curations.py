@@ -271,6 +271,18 @@ def test_facts_beat_the_source_and_the_last_curation_wins():
     assert n.con.execute("SELECT award.display_name FROM work_awards_candidate WHERE work_id=2").fetchone()[0] == "A better title"
 
 
+@pytest.mark.parametrize("value", ["null", " NuLl ", ""])
+def test_clear_text_facts_and_currency(value):
+    n = Night()
+    n.con.execute("UPDATE awards_candidate SET funder_scheme='Scheme', funding_type='Grant' WHERE id=102")
+    fields = {"currency": "currency", **award_curations.STRING_FACTS}
+    for prop in fields:
+        n.field(prop, 102, prop, value, 1)
+    award = n.run().awards()[102]
+    for col in fields.values():
+        assert award[col] is None, col
+
+
 def test_lead_investigator_from_a_profile_is_linked():
     n = Night()
     n.field("lead", 104, "lead_investigator", "https://openalex.org/A14", 1)

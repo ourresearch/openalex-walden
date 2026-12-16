@@ -108,7 +108,7 @@ LOOSE_INPUTS = {'funder_resolver_loose_names': S + 'funder_resolver_loose_names'
                 'funder_loose_key': S + 'funder_loose_key',   # functions: the notebook names every object with its schema
                 'funder_skeleton_key': S + 'funder_skeleton_key'}
 # award provenances that come from papers or deposits, not from a funder's own records
-DEPOSITED = "('crossref_work_funders','europepmc_work_funders','crossref_work.grants','crossref_work','datacite_work_funders')"
+DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders')"
 # a funder's own grant-DOI prefix: one funder owns every registry award DOI with it, and at least 200 (awards_api, 17 Nov 2026)
 # The rest (purge step 5, matcher-legs 30 Nov 2026): each prefix that registers 20+ Crossref grant records whose deposited
 # funder names the matcher answers with one funder, and whose Crossref member is that funder (10.67297: BOEM, not its parent
