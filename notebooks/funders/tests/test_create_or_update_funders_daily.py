@@ -828,6 +828,36 @@ def test_reask_new_names_behaviour():
                     ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
 
 
+def test_stored_name_answers_follow_a_merge():
+    """oxjob #667: an answer naming a merged funder takes its survivor (also one merged on an earlier night), in place and once; every
+    other answer is untouched. One that rests on a name a drop_alias row takes off the merged record goes, so the matcher asks it again.
+    Runs after the catalogue is published and before the names are asked again."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    i = cell('-- merged_name_answers'); assert cell('-- publish_compat') < i < cell('-- funder_reask_names')
+    body = '\n'.join(l for l in CELLS[i].split('\n') if not l.startswith('--') and l.strip() not in ('BEGIN', 'END;', '%sql'))
+    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'dev_\1', body)
+    drop, merge, check = [x for x in body.split(';') if x.strip()]
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+    con.execute('CREATE MACRO try_element_at(m, k) AS element_at(m, k)[1]' if con.execute("SELECT typeof(element_at(MAP {1: 2}, 1))").fetchone()[0].endswith('[]')
+                else 'CREATE MACRO try_element_at(m, k) AS element_at(m, k)')
+    con.execute('CREATE TABLE dev_funder (funder_id BIGINT, status VARCHAR, merged_into_id BIGINT)')
+    con.execute("INSERT INTO dev_funder VALUES (1, 'merged', 2), (3, 'merged', 2), (2, 'active', NULL), (5, 'active', NULL)")
+    con.execute('CREATE TABLE dev_funder_name_answers (name_key VARCHAR, name VARCHAR, funder_ids BIGINT[])')
+    con.execute("INSERT INTO dev_funder_name_answers VALUES ('a', 'A', [1]), ('b', 'B', [5, 3]), ('c', 'C', [1, 2]), ('d', 'D', [5]), ('e', 'E', []), ('f', 'F', NULL), "
+                "('g', ' xyz', [1]), ('h', 'XYZ', [5])")
+    # 'XYZ' leaves the merged record 1 (its answer goes), and is another funder's name too (that answer stays); 5 is not merged (its answer stays)
+    con.execute("CREATE TABLE registry_edits AS SELECT * FROM (VALUES ('drop_alias', 1, 'XYZ'), ('drop_alias', 5, 'D'), ('merge', 1, '2')) t(action, funder_id, target)")
+    sql = lambda x: sqlglot.parse_one(x, read='spark').sql(dialect='duckdb')
+    assert con.execute(sql(check)).fetchall() == [(False,)]
+    con.execute(sql(drop)); con.execute(sql(merge))
+    assert con.execute(sql(check)).fetchall() == [(True,)]
+    # sorted: Spark's array_distinct keeps the stored order, DuckDB's does not
+    assert con.execute('SELECT name_key, list_sort(funder_ids) FROM dev_funder_name_answers ORDER BY 1').fetchall() == [
+        ('a', [2]), ('b', [2, 5]), ('c', [2]), ('d', [5]), ('e', []), ('f', None), ('h', [5])]
+
+
 def test_reviewed_ror_mints_cell():
     """oxjob #667: reviewed_ror_mints is a temp view of ROR records a person approved as funders of their own (ZD 27161: Global Water
     Futures Observatories, ROR 028n22487, typed 'education', whose name holds every word of our Global Water Futures). It is built and
