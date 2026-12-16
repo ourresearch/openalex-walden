@@ -73,6 +73,7 @@
   "legacy_lock": "openalex.awards.award_registry_lock",
   "require_databricks_run_id": true,
   "gone_fuse": 5000,
+  "work_links_drop_fuse": 0.03,
   "number_twins": {
     "prefixes": "openalex.funders.funder_grant_doi_prefixes"
   },
@@ -86,6 +87,7 @@
     "registered": true,
     "fragments": false
   },
+  "one_grant": true,
   "fwf_ids": {
     "aliases_on": ["DK"],
     "doi_alternate": true

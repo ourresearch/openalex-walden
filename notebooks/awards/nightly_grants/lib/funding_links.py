@@ -15,6 +15,8 @@ record), status ('served' | 'suppressed' | 'removed'), status_reason (the SUPPRE
   - Funder rows: the other five legs cell 19 reads, each with the work id the leg has (End 2 End still applies tonight's work
     redirects): legacy mid.work_funder, paper text through the keep list, GtR, Crossref deposits, and the funder-reported union
     with each row's own provenance as its source.
+  - A number one_grant.py drops makes no grant row; its paper still names the funder, so the claim is a funder row (same source,
+    evidence the string), whichever reader gave it.
   - A paper-side reader named in config funding_links.direct_claims (PAPER_READERS) gives its funder claims from its own table as
     tonight's night binds it, not from the union's copy: the union only adds (10 Aug rule), so a pair its source dropped or moved
     stayed served (Casey's review, 3 Dec: 30,964 such links). The union's rows of that provenance are not read.
@@ -24,6 +26,7 @@ served, and never stops the night. End 2 End's funders step reads the view; Nigh
 gated before any state change, and publishes it in the same swap as work_awards."""
 import cross_funder_shell
 import list_legs
+import one_grant
 
 # the leg (work_awards.LEGS view, 'gtr') or union provenance -> the source that made the claim; a pinned list keeps its own source
 SOURCE = {'work_funder': 'legacy', 'grobid': 'fulltext', 'crossref_work_funders': 'crossref_deposit',
@@ -42,7 +45,8 @@ def source_sql(col):
 def rows_sql(r, direct=(), claims=''):
     """Every claim, funder ids projected one merge hop onto the live registry, as cell 19's funder_projection does. A reader in
     direct (config funding_links.direct_claims) is read from its own table; the union's copy of it is skipped. claims: more legs, the
-    funder a paper named where its grant link now reads another funder (cross_funder_shell.claims_sql)."""
+    funder a paper named where its grant link now reads another funder (cross_funder_shell.claims_sql) or its number makes no grant
+    (one_grant.funder_claims)."""
     union = "SELECT work_id,funder_id,provenance,NULL FROM funder_reported_work_funders_v"
     if direct:
         union += " WHERE provenance NOT IN (" + ",".join(f"'{d}'" for d in direct) + ")"
@@ -119,7 +123,7 @@ def run(c):
     direct = list(cfg.get("direct_claims", []))                # bound with the night's inputs, the version the grant legs read
     c.require(set(direct) <= set(PAPER_READERS) and len(set(direct)) == len(direct), f"FUNDING_LINKS_DIRECT_CLAIMS: {direct}")
     r = c.r
-    links = c.artifact('funding_links', rows_sql(r, direct, cross_funder_shell.claims_sql(c)))
+    links = c.artifact('funding_links', rows_sql(r, direct, cross_funder_shell.claims_sql(c) + one_grant.funder_claims(c)))
     c.count('funding_links_rows_without_ids', f"(SELECT * FROM {links} WHERE work_id IS NULL OR funder_id IS NULL)")   # kept, not served
     audit_funder_curations(c, links)
     # grant rows that are served are exactly tonight's work_awards, both ways

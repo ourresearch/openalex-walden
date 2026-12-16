@@ -16,6 +16,7 @@ PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWI
 import uk_lineage
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefixes are no grant (grant_doi.py)
+import one_grant   # 12-15: a string that can't be one grant's number makes no grant (one_grant.py)
 import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes out, FWF's spellings fold (fwf_ids.py)
 import cross_funder_shell   # 12-12: a paper-side copy under another funder of a listed funder's own grant (cross_funder_shell.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
@@ -130,13 +131,14 @@ def prepare(c):
         c.counts['source_owners_registered']=len(owned); c.counts['_source_owners_none']=sorted(s for s,f in owned.items() if not f)
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
+    one_grant.prepare(c)   # the strings that name no one grant (#2176), read by keep_number here and in work_awards
     grant_doi.prepare_fragments(c)   # wider rule 2 (#3124): grant DOIs cut short, read by keep_number here and in work_awards
-    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x'))+fwf_ids.keep_number(c,'x.funder_award_id','x.funder_id')   # grant_doi rule 2, fwf_ids rule 1
+    kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x'))+fwf_ids.keep_number(c,'x.funder_award_id','x.funder_id')+one_grant.keep_number(c,award_source_rank.is_direct_sql('x'))   # grant_doi rule 2, fwf_ids rule 1, one_grant
     bare_raw=(' WHERE TRUE'+kn) if kn else ''
     c.artifact('raw_observations',f"""WITH classified AS (
       SELECT x.*,{award_source_rank.rank_sql('x',not_own)} source_rank,{award_source_rank.namespace_sql('x')} namespace,
         {award_source_rank.native_id_sql('x', rawdoi)} source_record_id,
-        struct(x.*) payload FROM raw_v x{owner_joins}{grant_doi.fragment_join(c,'x.funder_award_id')}{bare_raw})
+        struct(x.*) payload FROM raw_v x{owner_joins}{grant_doi.fragment_join(c,'x.funder_award_id')}{one_grant.join(c,'x.funder_award_id','x.funder_id')}{bare_raw})
       SELECT to_json(named_struct('adapter','raw','staging_id',id,'funder_id',funder_id,
         'award_key',lower(funder_award_id),'namespace',namespace,'native_id',source_record_id),map('ignoreNullFields','false')) observation_key,
         id staging_id,funder_id source_funder_id,lower(funder_award_id) award_key,namespace,source_record_id,
