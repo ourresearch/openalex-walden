@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Offline checks for oxjob #3459: SyncWorkFieldCurations carries a merged-away work's curations of the publication to
 its live winner (work_field_curations_on_live), the winner's own curation wins, and curations of one record (is_pulled,
-is_xpac true, an abstract or biblio remove) stay on their record; and oxjob #3548's seat corresponding flags. Runs the
+is_xpac true, an abstract or biblio remove) stay on their record; oxjob #3548's seat corresponding flags; and oxjob #3412's
+seat removes by place. Runs the
 notebook's own view SQL in DuckDB over small tables. No warehouse, no network.
 
 Run from any directory: python3 notebooks/end2end/tests/test_work_field_carry.py   (also collected by pytest)
@@ -51,6 +52,7 @@ def night(rows, merges=()):
     con.execute('CREATE VIEW wcf AS ' + view_sql('openalex.works.work_curated_fields'))
     con.execute('CREATE VIEW names AS ' + view_sql('openalex.works.work_curated_author_names'))
     con.execute('CREATE VIEW corr AS ' + view_sql('openalex.works.work_curated_corresponding'))  # oxjob #3548
+    con.execute('CREATE VIEW drops AS ' + view_sql('openalex.works.work_curated_seat_drops'))  # oxjob #3412
     return con
 
 
@@ -143,3 +145,25 @@ if __name__ == '__main__':
         if name.startswith('test_'):
             fn()
             print('ok', name)
+
+
+def test_seat_place_removes():
+    # oxjob #3412 (ZD 29880, 29882): raw_author_name["<name>"][<n>] remove drops the n-th seat serving that name; the
+    # latest per (work, property) wins and a replace undoes; never carried; the name-keyed view never sees the form
+    con = night([('n2', 7096109038, 'raw_author_name["David Navalho"][2]', 'remove', 'David Navalho [2]', 1),
+                 ('n3', 7096109038, 'raw_author_name["David Navalho"][3]', 'remove', 'David Navalho [3]', 1),
+                 ('l2', 7095995999, 'raw_author_name["Lamia Benmouffok"][2]', 'remove', 'Lamia Benmouffok [2]', 1),
+                 ('u1', 7, 'raw_author_name["A"][1]', 'remove', 'A [1]', 1),
+                 ('u2', 7, 'raw_author_name["A"][1]', 'replace', 'A', 2),                    # newer replace undoes
+                 ('z', 8, 'raw_author_name["B"][0]', 'remove', 'B [0]', 1),                  # n = 0: not a place
+                 ('q', 8, 'raw_author_name["B"][x]', 'remove', 'B [x]', 1),                  # not a number
+                 ('m', 20, 'raw_author_name["C"][2]', 'remove', 'C [2]', 1),                 # merged away: stays put
+                 ('k', 9, 'raw_author_name["Cebe, P."]', 'remove', 'Cebe, P.', 1)],          # name-keyed: names view
+                merges=[(20, 10)])
+    assert con.execute('SELECT work_id, from_name, occurrence FROM drops ORDER BY 1, 3').fetchall() == [
+        (20, 'C', 2), (7095995999, 'Lamia Benmouffok', 2), (7096109038, 'David Navalho', 2),
+        (7096109038, 'David Navalho', 3)]
+    assert con.execute("SELECT COUNT_IF(carried) FROM on_live WHERE curation_id = 'm'").fetchone()[0] == 0
+    # a malformed place ([0], [x]) is in neither view: read as a name remove it would drop seats named ''
+    assert con.execute('SELECT work_id, from_name, action FROM names ORDER BY 1').fetchall() == [
+        (9, 'Cebe, P.', 'remove')]
