@@ -255,3 +255,21 @@ def test_headless_table_next_to_an_erratum_is_not_read():
             "typographical error. In the Author Contributions section the last line appeared as \"Writing -review & "
             "Editing: Shan Wang.\" It should be \"Writing -review & Editing: Jian Zhen Yu.\"")
     assert parse(text, ["Shan Wang", "Qiongqiong Wang", "Jian Zhen Yu"]).status != "ok"
+
+
+def test_initials_before_an_apostrophe_family_name():
+    # "T. P. O'Brien" and "L. D'Auria": the family name's apostrophe must not cost the seat (or the whole statement)
+    text = ("Author Contributions: Conceptualization: T. P. O’Brien, Jane Smith Writing – original draft: "
+            "L. D'Auria, J. Smith Writing – review & editing: O'Brien")
+    r = parse(text, ["Timothy P. O'Brien", "Luca D'Auria", "Jane Smith"])
+    assert r.status == "ok"
+    assert r.roles[0] == ["conceptualization", "writing-review-editing"]
+    assert r.roles[1] == ["writing-original-draft"]
+    assert r.roles[2] == ["conceptualization", "writing-original-draft"]
+
+
+def test_apostrophe_name_does_not_fit_a_different_family_name():
+    text = ("Author Contributions: Conceptualization: T. O'Neil, Jane Smith Writing – original draft: Jane Smith, "
+            "T. O'Neil")
+    r = parse(text, ["Timothy O'Brien", "Jane Smith"])
+    assert 0 not in (r.roles or {})
