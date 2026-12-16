@@ -26,12 +26,15 @@
 #
 # Journal labels (ndl_journal_label: scholarly / professional / general; ndl_mark_not_scholarly) come from `journals_table`:
 # NDL's list of the 26,980 journals it has indexed, labelled by Jev (#2619, 30 Nov and 3 Dec 2026; Nick's exception to his
-# no-LLM rule for this job), stored once, not re-asked here. They are kept, not published: how a work is marked is a separate
-# decision.
+# no-LLM rule for this job), stored once, not re-asked here. Only records of journals whose label is in `labels` (default
+# scholarly) are written: professional and general magazines (trade, practitioner and news periodicals) and journals without a
+# label are left out (Jason, 17 Dec 2026: "load only the scholarly journals"; oxjobs RULINGS.md § 3), and a stored record whose
+# journal has left `labels` is deleted like a record NDL deleted.
 #
 # Fails before writing when a record lacks an identifier or datestamp, when more than max_bad of a run's records cannot be
 # shaped (no title, an unparsed date), when more than max_new records are new (the first load passes the whole index), or, in
-# mode full, when more than delete_cap stored records are missing from the input.
+# mode full, when more than delete_cap stored records are missing from the input, or when more than delete_cap stored records
+# would be deleted (NDL's deletions plus records whose journal is now left out).
 #
 # Revert: pause the NDL job; DELETE FROM openalex.repo.ndl_parsed; let a Repo pipeline update carry the deletes into repo_works
 # (repo_works_ndl must still be deployed); let the next End 2 End drop the locations and the works minted only for them; only
@@ -56,6 +59,7 @@ dbutils.widgets.dropdown("dry_run", "true", ["true", "false"])  # true: parse an
 dbutils.widgets.text("max_new", "200000")  # the first load passes 16000000; a daily increment is ~5K
 dbutils.widgets.text("delete_cap", "1000")
 dbutils.widgets.text("max_bad", "0.02")  # share of records that may be dropped as unshapeable
+dbutils.widgets.text("labels", "scholarly")  # journal labels to index, comma-separated; other labels and unlabelled journals are left out
 INPUT_PATH = dbutils.widgets.get("input_path")
 FILE_GLOB = dbutils.widgets.get("file_glob")
 MODE = dbutils.widgets.get("mode")
@@ -66,6 +70,7 @@ DRY_RUN = dbutils.widgets.get("dry_run") == "true"
 MAX_NEW = int(dbutils.widgets.get("max_new"))
 DELETE_CAP = int(dbutils.widgets.get("delete_cap"))
 MAX_BAD = float(dbutils.widgets.get("max_bad"))
+LABELS = [x.strip() for x in dbutils.widgets.get("labels").split(",") if x.strip()]
 
 # COMMAND ----------
 
@@ -362,8 +367,15 @@ parsed = live.subtract(bad).select(
     "references", "urls", "mesh", "is_oa", "endpoint_id", F.current_timestamp().alias("ingested_at"),
     *[c for c in COLUMNS if c.startswith("ndl_") and c != "ndl_deleted"], "ndl_journal_label", "ndl_mark_not_scholarly",
 )
+# Only journals labelled in LABELS are indexed; the rest are left out, and deleted if stored (a journal relabelled since).
+_keep = F.coalesce(F.col("ndl_journal_label").isin(LABELS), F.lit(False))
+left_out = parsed.filter(~_keep)
+parsed = parsed.filter(_keep)
 parsed.createOrReplaceTempView("ndl_new")
-deleted = raw.filter("ndl_deleted").select("native_id", "ndl_datestamp")
+left_out.createOrReplaceTempView("ndl_left_out")
+display(spark.sql("SELECT coalesce(ndl_journal_label, '(no label)') AS left_out_label, count(*) n FROM ndl_left_out GROUP BY 1 ORDER BY 2 DESC"))
+deleted = (raw.filter("ndl_deleted").select("native_id", "ndl_datestamp")
+           .unionByName(left_out.select("native_id", "ndl_datestamp")))
 deleted.createOrReplaceTempView("ndl_deleted")
 
 display(spark.sql("""SELECT coalesce(ndl_journal_label, '(no label)') AS label, count(*) n,
@@ -407,6 +419,11 @@ if MODE == "full":
     print(f"{gone:,} stored records missing from the input")
     if gone > DELETE_CAP:
         raise ShapeError(f"{gone:,} stored records missing from the input (delete_cap {DELETE_CAP:,}). Nothing written")
+
+dropping = spark.sql(f"SELECT count(*) FROM {TARGET} t LEFT SEMI JOIN ndl_deleted d USING (native_id)").first()[0]
+print(f"{dropping:,} stored records to delete (deleted by NDL, or their journal is left out)")
+if dropping > DELETE_CAP:
+    raise ShapeError(f"{dropping:,} stored records to delete (delete_cap {DELETE_CAP:,}). Nothing written")
 
 CONTENT = [c for c in spark.table("ndl_new").columns if c not in ("updated_date", "ingested_at", "ndl_datestamp")]
 _t = ", ".join(f"t.`{c}`" for c in CONTENT)
