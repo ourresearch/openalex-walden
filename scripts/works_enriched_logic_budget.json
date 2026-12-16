@@ -1,35 +1,18 @@
 {
  "_about": "oxjob #2198 (Casey, 10 Dec 2026): CreateWorksEnriched is a simple combination of prebuilt data. Cells that still hold logic, today's counts, and where the logic moves; scripts/check_works_enriched_simple.py fails if a count goes up or an unlisted cell gains logic. Lower or delete an entry when its move lands.",
  "cells": {
-  "-- oxjob #2314: referenced_works comes from the citations ta": {
-   "case": 1,
-   "move": "citations freshness check: with the citations step (#2314)"
-  },
   "-- oxjob #2198: the ready joins, in one MERGE (Casey, 9 Dec ": {
    "regex": 4,
    "window": 1,
-   "case": 37,
+   "case": 41,
    "lambda": 6,
-   "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step"
-  },
-  "-- Calculate and MERGE the citations": {
-   "regex": 1,
-   "function_call": 1,
-   "lambda": 1,
-   "move": "cited_by_count / counts_by_year: a per-work table built right after Citations (#2314, #3168)"
+   "move": "stays: the one MERGE of prebuilt tables (presence-flag CASEs). Rules folded into it move to their owners: date precision -> Work_Date_Precision (#1709), component open access -> Work_Parents (#2065), the SDG furniture gate -> the SDG step after Decide_Work_Types (#2703), the referenced_works clear -> the citations step (Work_Citation_Metrics)"
   },
   "-- oxjob #1156 / #1444: byline names as the work prints them": {
    "regex": 7,
    "case": 8,
    "lambda": 17,
    "move": "byline names: into Authorships, so authorships arrive finished (#1156, #1444, #3125)"
-  },
-  "-- FWCI + cohort percentile (pub+3 within pub_year/subfield_": {
-   "regex": 1,
-   "function_call": 2,
-   "window": 7,
-   "case": 5,
-   "move": "FWCI and percentiles: a per-work table built after Citations (with cited_by_count)"
   },
   "-- oxjob #2075: the CRediT roles each author played, as the ": {
    "regex": 3,

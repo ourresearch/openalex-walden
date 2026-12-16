@@ -406,6 +406,24 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkAlternateTitles
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2198: referenced_works, cited_by_count / counts_by_year and fwci / citation percentiles (#2314, #1642, #3066,
+        # #3168, #1271, #2716) as their own step right after Citations, beside the author steps: it reads tonight's
+        # work_citations, openalex_works_base, work_type_decisions, work_topics_v2 and work_parents, and writes
+        # openalex.works.work_referenced_works, citation_counts_by_work and work_citation_metrics, which Works_Enriched joins
+        # in its one MERGE (until 16 Dec 2026 these were Works_Enriched cells after that MERGE). A failure stops the night
+        # before Works_Enriched. Revert: git revert the commit (the cells go back into CreateWorksEnriched).
+        - task_key: Work_Citation_Metrics
+          timeout_seconds: 1800
+          max_retries: 1
+          depends_on:
+            - task_key: Citations
+            - task_key: Decide_Work_Types_Gate
+            - task_key: Topics
+            - task_key: Work_Parents
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkCitationMetrics
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #2198: the work-type decision (#1976) as its own step, off the critical path: it reads only tonight's
         # openalex_works_base, last night's openalex_works and the classifier's scores, and writes
         # openalex.works.work_type_decisions, which Works_Enriched joins. Any error inside keeps last night's decisions (its
@@ -959,6 +977,8 @@ resources:
             - task_key: Decide_Work_Types_Gate
             # the alternate_titles join reads work_alternate_titles (oxjob #1610, #2590, #2198)
             - task_key: Work_Alternate_Titles
+            # referenced_works, the counts, fwci and the citation percentiles (oxjob #2198)
+            - task_key: Work_Citation_Metrics
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksEnriched
             source: GIT
