@@ -480,7 +480,8 @@ def iris_citation(relations):
 # --- iris citation block (oxjob #2850): end ---
 
 
-# --- ojs citation block (oxjob #3361): start. notebooks/ingest/tests/test_repo_ojs_citation.py runs it ---
+# --- ojs citation block (oxjob #3361): start. RepoBackfill.py holds the same block, byte for byte (its identifier
+# citation block reads the word lists); notebooks/ingest/tests/test_repo_ojs_citation.py runs it ---
 # oxjob #3361: Open Journal Systems states an article's volume, issue and pages only in dc:source, as "<journal>; <issue
 # label>; <pages>": "Scientific Behavior; Vol. 7 No. 2 (2024): Title; 34-59", once per interface language, with the ISSNs
 # in dc:source values of their own. Read as: the first ';' part after the journal that opens with a volume or issue word
@@ -572,6 +573,80 @@ def ojs_citation(sources):
 # --- ojs citation block (oxjob #3361): end ---
 
 
+# --- identifier citation block (oxjob #3589): start. RepoBackfill.py holds the same block, byte for byte ---
+# oxjob #3589: DSpace (dc.identifier.citation) and EPrints send the item's own citation as a dc:identifier, and many
+# records state their volume, issue and pages nowhere else: 'Свободная мысль. – 2015. – № 2. – С. 81-94' (BNTU),
+# 'Endocrine Journal, T. 67, nr 3, s. 367-371' (Jagiellonian RUJ), 'Revista CEJ, Brasília, v. 21, n. 72, p. 54-67'
+# (BDJur), 'Child Indicators Research. pp. 367-383' (EPrints). Read as:
+#   * Only values that are a citation: not a URL, DOI, URN, handle, ISBN, ISSN or RePEc id, with a digit and a word.
+#   * A volume or an issue is a number after one of #3361's words (ojs citation block above), under its number rules: a
+#     volume 1-4 digits and not a year, an issue 1-3 digits or a combined one; supplements and special issues state none.
+#     An issue counts only in a citation that also states a volume or pages: a series' own number ('CP No.30',
+#     'Hofgeismarer Protokolle ; No. 251', 'art. no. 042') is not an issue of the work.
+#   * Pages are one range after 'p.' / 'pp.' or a local word for page (#3187: s., S., ss., str., pag., pág., págs., С.),
+#     with #1098's limits: not from page 0 or 1, not backwards, at most 500 pages.
+#   * Each field counts only when the record's citations state exactly one value for it.
+# SQL RLIKE pre-filter on each dc:identifier value: the UDF sees NULL on records with none that could be a citation
+CITATION_IDENTIFIER_GATE = r"(?s)^(?!\s*(?i:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:))(?=.*[0-9]).*\p{L}\p{L}"
+CITATION_NOT_RE = re.compile(r"\s*(?:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:)", re.I)
+CITATION_LABEL_RE = re.compile(
+    r"(?<![^\W_])(" + "|".join(sorted(map(re.escape, OJS_VOLUME_WORDS | OJS_ISSUE_WORDS), key=len, reverse=True))
+    + r")(?:(?<![^\W\d_])[\s.:]*|[\s.:]+)([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?)(?=[\s,:;()\]]|\.(?![0-9])|$)", re.I)
+# a label right after one of these numbers an article, a paper or a series, not an issue ('art. no. 042', 'Supplement No. 8')
+CITATION_SERIES_RE = re.compile(
+    r"(?<![^\W_])(?:art|arts|article|paper|papers|report|reports|series|serie|suppl|supl|supp|supplement|working|discussion)"
+    r"[\s.:]*$", re.I)
+# OJS_SPECIAL_RE reads ', 4' after an issue as a second issue number; in a citation the comma leads to the pages
+# ('Vol. 26, No. 2, 161-161')
+CITATION_COMMA_RE = re.compile(r"\s*,\s*[0-9]")
+CITATION_LONE_PAGE_RE = re.compile(r"(?<![\w/.-])(?:pp?|ss?|str|p[áa]gs?|[Сс])\.\s*[0-9]{1,6}(?![0-9\w])", re.I)
+CITATION_PAGES_RE = re.compile(
+    r"(?<![\w/.-])(?:pp?\.?|(?:ss?|str|p[áa]gs?|[Сс])\.)\s*([0-9]{1,6})\s*[-–—]\s*([0-9]{1,6})(?![0-9\w-])", re.I)
+
+
+def _citation_fields(citation):
+    """(volumes, issues, page ranges) one citation states, as sets."""
+    volumes, issues = set(), set()
+    for m in CITATION_LABEL_RE.finditer(citation):
+        word, number = m[1].lower(), m[2]
+        if CITATION_SERIES_RE.search(citation, 0, m.start()):
+            continue
+        if word in OJS_VOLUME_WORDS:
+            v = OJS_VOLUME_RE.fullmatch(number)
+            if v:
+                volumes.add(v[1])
+        special = OJS_SPECIAL_RE.match(citation, m.end())
+        if word in OJS_ISSUE_WORDS and OJS_ISSUE_RE.fullmatch(number) and not (special and not CITATION_COMMA_RE.match(special[0])):
+            issues.add(re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-"))
+    pages = set()
+    for m in CITATION_PAGES_RE.finditer(citation):
+        a, b = int(m[1]), int(m[2])
+        pages.add((str(a), str(b)) if 1 < a <= b <= a + 500 else None)
+    if not (volumes or pages - {None} or CITATION_LONE_PAGE_RE.search(citation)):
+        issues = set()
+    return volumes, issues, pages
+
+
+def identifier_citation(identifiers):
+    """[volume, issue, first_page, last_page] that a record's dc:identifier citations state, each None when none or when
+    they disagree; None for a record that states nothing."""
+    volumes, issues, pages = set(), set(), set()
+    for value in identifiers or []:
+        citation = re.sub(r"\s+", " ", html.unescape(html.unescape(value or ""))).strip()
+        if CITATION_NOT_RE.match(citation) or not re.search(r"[^\W\d_]{2}", citation) or not re.search(r"[0-9]", citation):
+            continue
+        v, i, p = _citation_fields(citation)
+        volumes |= v
+        issues |= i
+        pages |= p
+    volume, issue = _only(volumes), _only(issues)
+    page = next(iter(pages)) if len(pages) == 1 else None
+    if not (volume or issue or page):
+        return None
+    return [volume, issue, *(page or (None, None))]
+# --- identifier citation block (oxjob #3589): end ---
+
+
 
 # oxjob #2965: Higher Education Press's platform (journal.hep.com.cn/oai, 666 journals) writes most bylines as one
 # dc:creator, '蒋荣, 马金明', which made two people one author on 41,537 of its first 57,377 records. Its commas separate
@@ -600,6 +675,11 @@ def iris_citation_udf(relations: pd.Series) -> pd.Series:
 @F.pandas_udf(ArrayType(StringType()))
 def ojs_citation_udf(sources: pd.Series) -> pd.Series:
     return sources.apply(lambda s: None if s is None else ojs_citation(list(s)))
+
+
+@F.pandas_udf(ArrayType(StringType()))
+def identifier_citation_udf(identifiers: pd.Series) -> pd.Series:
+    return identifiers.apply(lambda i: None if i is None else identifier_citation(list(i)))
 
 # COMMAND ----------
 
@@ -867,11 +947,25 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # Revert: drop _ojs and _ojs_pages and the four coalesces; the raw values stay in repo_items.dc_sources.
     .withColumn("_ojs", ojs_citation_udf(F.when(F.exists(_sources, lambda x: x.contains(";")), _sources)))
     .withColumn("_ojs_pages", F.when(no_doi, F.col("_ojs")))
-    .withColumn("issue", F.coalesce(F.col("_iris_biblio").getItem(2), F.col("_ojs").getItem(1)) if issue is None else issue)
-    .withColumn("volume", F.coalesce(F.col("_iris_biblio").getItem(1), F.col("_ojs").getItem(0)) if volume is None else volume)
-    .withColumn("first_page", F.coalesce(F.col("_iris_biblio").getItem(3), F.col("_ojs_pages").getItem(2))
+    # oxjob #3589: the citation a DSpace or EPrints record states in dc:identifier, [volume, issue, first_page, last_page]
+    # (identifier citation block above). Below the IRIS and OJS values, as #3361's: volume and issue from any record, the
+    # page range only from a record with no DOI and no first page of its own (never one page from each).
+    # Revert: drop _idc and _idc_pages and the identifier terms of the four columns.
+    .withColumn("_idc", identifier_citation_udf(F.when(
+        F.exists(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array().cast("array<string>")),
+                 lambda x: F.coalesce(x.rlike(CITATION_IDENTIFIER_GATE), F.lit(False))),
+        F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"))))
+    .withColumn("_idc_pages", F.when(no_doi & F.col("_iris_biblio").getItem(3).isNull() & F.col("_ojs_pages").getItem(2).isNull(),
+                                     F.col("_idc")))
+    .withColumn("issue", F.coalesce(F.col("_iris_biblio").getItem(2), F.col("_ojs").getItem(1), F.col("_idc").getItem(1))
+                if issue is None else issue)
+    .withColumn("volume", F.coalesce(F.col("_iris_biblio").getItem(1), F.col("_ojs").getItem(0), F.col("_idc").getItem(0))
+                if volume is None else volume)
+    .withColumn("first_page", F.coalesce(F.col("_iris_biblio").getItem(3), F.col("_ojs_pages").getItem(2),
+                                         F.col("_idc_pages").getItem(2))
                 if first_page is None else first_page)
-    .withColumn("last_page", F.coalesce(F.col("_iris_biblio").getItem(4), F.col("_ojs_pages").getItem(3))
+    .withColumn("last_page", F.coalesce(F.col("_idc_pages").getItem(3), F.col("_iris_biblio").getItem(4),
+                                        F.col("_ojs_pages").getItem(3))
                 if last_page is None else last_page)
     .withColumn("is_retracted", F.lit(None).cast("boolean"))
     .withColumn(
