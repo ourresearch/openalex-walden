@@ -21,7 +21,7 @@ r AS (
 w AS (
   -- oxjob #3395: the type the judge was trained on (features.sql's work side reads the same)
   SELECT id, title, publication_year AS yr,
-    openalex.common.match_work_type(o.type, transform(o.locations, l -> l.location_type), o.primary_location.location_type) AS type, doi,
+    openalex.common.match_work_type(o.type, o.primary_location.location_type) AS type, doi,
     transform(slice(authorships, 1, 8), a -> a.author.display_name) AS authors, size(authorships) AS n_authors,
     coalesce(primary_location.source.display_name, primary_location.raw_source_name) AS venue,
     primary_location.provenance AS prov, primary_location.version AS version,

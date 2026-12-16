@@ -27,13 +27,14 @@ def all_cells(nb_path):
 
 TYPE_WHEN = ("WHEN s.type IN ('article', 'review') AND ctc.ctc_work_id IS NULL AND spl.spl_work_id IS NOT NULL\n"
              "      THEN 'study-registration'\n      ELSE s.type\n    END AS type,")
-CALL = "openalex.common.match_work_type({p}.type, transform({p}.locations, l -> l.location_type), {p}.primary_location.location_type)"
+CALL = "openalex.common.match_work_type({p}.type, {p}.primary_location.location_type)"
 
 
 def test_type_rule_is_the_last_when_of_the_type_case():
     cell = cell_with(NB / 'end2end' / 'CreateWorksBase.ipynb', 'END AS type,')
     assert cell.count(TYPE_WHEN) == 1
     assert "WHERE array_contains(study_designs, 'study-protocol')) spl ON spl.spl_work_id = s.id" in cell
+    assert "SELECT DISTINCT work_id AS spl_work_id FROM openalex.works.works_study_design" in cell
     hint = next(l for l in cell.split('\n') if 'BROADCAST(rdt)' in l and '/*+' in l)
     assert 'BROADCAST(spl)' in hint
 
@@ -47,26 +48,27 @@ def test_study_protocol_is_not_served():
 
 def test_function_body():
     sql = (NB / 'work_types' / 'MatchWorkType.sql').read_text()
-    assert 'CREATE OR REPLACE FUNCTION openalex.common.match_work_type(work_type STRING, location_types ARRAY<STRING>,' in sql
+    assert 'CREATE OR REPLACE FUNCTION openalex.common.match_work_type(work_type STRING, primary_location_type STRING)' in sql
     body = sql.split('RETURN', 1)[1]
-    assert "WHEN work_type = 'study-registration' AND NOT coalesce(array_contains(location_types, 'study-registration'), FALSE)" in body
+    assert ("WHEN work_type = 'study-registration' AND primary_location_type IS NOT NULL\n"
+            "       AND primary_location_type <> 'study-registration'") in body
     assert "THEN CASE WHEN primary_location_type = 'review' THEN 'review' ELSE 'article' END" in body
 
 
-def match_work_type(work_type, location_types, primary_location_type):
+def match_work_type(work_type, primary_location_type):
     """The function's body, in Python, for the cases below."""
-    if work_type == 'study-registration' and 'study-registration' not in (location_types or []):
+    if work_type == 'study-registration' and primary_location_type not in (None, 'study-registration'):
         return 'review' if primary_location_type == 'review' else 'article'
     return work_type
 
 
 def test_function_cases():
-    assert match_work_type('study-registration', ['article', 'article'], 'article') == 'article'      # journal plan
-    assert match_work_type('study-registration', ['review'], 'review') == 'review'                   # review protocol
-    assert match_work_type('study-registration', ['study-registration'], 'study-registration') == 'study-registration'
-    assert match_work_type('study-registration', ['article', 'study-registration'], 'article') == 'study-registration'
-    assert match_work_type('article', ['article'], 'article') == 'article'
-    assert match_work_type('preprint', None, None) == 'preprint'
+    assert match_work_type('study-registration', 'article') == 'article'                  # journal plan
+    assert match_work_type('study-registration', 'review') == 'review'                    # review protocol
+    assert match_work_type('study-registration', 'study-registration') == 'study-registration'   # registry record
+    assert match_work_type('study-registration', None) == 'study-registration'            # no primary: fail closed
+    assert match_work_type('article', 'article') == 'article'
+    assert match_work_type('preprint', None) == 'preprint'
 
 
 def test_matching_and_merging_read_the_function():
@@ -78,8 +80,7 @@ def test_matching_and_merging_read_the_function():
     assert mdl.count(CALL.format(p='w') + ' AS type') == 3 and mdl.count(CALL.format(p='o') + ' AS type') == 1
     assert not re.search(r'SELECT [wo]\.id, (w\.publication_year AS yr, )?[wo]\.type\b', mdl)
     mik = (NB / 'maintenance' / 'MergeIdenticalKeyWorks.py').read_text()
-    assert ("openalex.common.match_work_type(type, transform(locations, l -> l.location_type), \"\n"
-            "              f\"primary_location.location_type) AS type FROM {WORKS})") in mik
+    assert 'openalex.common.match_work_type(type, primary_location.location_type) AS type' in mik
     # every read whose type a class or the registration guard uses goes through WORKS_READ
     assert mik.count('{WORKS_READ}') == 12
     queue = (NB / 'study_design' / 'BuildStudyDesignQueue.py').read_text()
@@ -89,9 +90,9 @@ def test_matching_and_merging_read_the_function():
 def test_reread_rule():
     queue = (NB / 'study_design' / 'BuildStudyDesignQueue.py').read_text()
     assert 'REREAD_GROWTH = 1.5' in queue
-    assert 'REREAD_VALUE = sd.VALUE_ID["protocol"]' in queue
-    assert (" AND NOT coalesce(t.read_as_plan AND t.read_chars < {sd.ABSTRACT_CHARS}\n"
-            "                  AND length(w.abstract) >= t.read_chars * {REREAD_GROWTH}, FALSE)") in queue
+    assert "JOIN {TAGGER} t ON t.work_id = d.work_id AND t.tagger_version = d.tagger_version AND t.updated_at = d.tagged_at" in queue
+    assert "WHERE r.read_chars < {sd.ABSTRACT_CHARS} AND length(w.abstract) >= r.read_chars * {REREAD_GROWTH}" in queue
+    assert "SELECT {COLS}, 0 AS priority" in queue
 
 
 def test_trial_links_read_the_stored_label():

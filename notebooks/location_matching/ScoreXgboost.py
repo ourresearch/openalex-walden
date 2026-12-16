@@ -31,7 +31,7 @@ T0 = time.time()
 # Registration pairs that are not the same registration: the record's DOIs and OSF ids (its keys and ids) against those of
 # the work's locations, matched by explode + join (array set functions gave run-varying answers in big queries)
 # type_b is the work's matching type (features.sql, openalex.common.match_work_type, oxjob #3395): 'study-registration' there
-# means the work holds a registry record; a study's plan published in a journal reads as the article or review it was.
+# means the work is led by a registry record; a study's plan published in a journal reads as the article or review it was.
 spark.sql(f"""
   CREATE OR REPLACE TEMP VIEW sr_hold AS
   WITH p AS (

@@ -49,7 +49,7 @@ f AS (
 SELECT w.id AS cid, f.nt, f.akey, f.keys,
   -- oxjob #3395: the type the matcher was trained and judged on: a study's plan served as study-registration reads as the
   -- article or review it was, and type_b = 'study-registration' still means a registry record (ScoreXgboost's sr_hold)
-  w.publication_year AS yr, openalex.common.match_work_type(w.type, transform(w.locations, l -> l.location_type), w.primary_location.location_type) AS type,
+  w.publication_year AS yr, openalex.common.match_work_type(w.type, w.primary_location.location_type) AS type,
   w.language, lower(w.publisher) AS publisher,
   nullif(trim(w.biblio.volume), '') AS volume, nullif(trim(w.biblio.issue), '') AS issue,
   nullif(trim(w.biblio.first_page), '') AS first_page, w.is_retracted, w.is_xpac,

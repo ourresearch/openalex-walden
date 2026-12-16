@@ -189,9 +189,9 @@ CURATIONS = "openalex.curations.raw_curations"
 WORKS = "openalex.works.openalex_works"
 # oxjob #3395: what the classes and guards read: the works with the type they had before a study's plan published as a
 # journal paper became study-registration (notebooks/work_types/MatchWorkType.sql), so they merge and hold as before, and
-# study_registration_guard's is_sr still means "holds a registry record". Writes and id-only reads use WORKS.
-WORKS_READ = ("(SELECT * EXCEPT (type), openalex.common.match_work_type(type, transform(locations, l -> l.location_type), "
-              f"primary_location.location_type) AS type FROM {WORKS})")
+# study_registration_guard's is_sr still means "led by a registry record". Writes and id-only reads use WORKS.
+WORKS_READ = (f"(SELECT * EXCEPT (type), openalex.common.match_work_type(type, primary_location.location_type) AS type "
+              f"FROM {WORKS})")
 REFS = "openalex.works.work_references"
 LEDGER = "openalex.works.deleted_works"
 END2END_JOB_ID = 616701029470182
@@ -344,7 +344,7 @@ def study_registration_guard(sql):
     type existed those records were held as `other` / `dataset` / `report`. Such pairs are held as `study_registration`.
     Two registrations pass through to the class's own holds. The location matcher applies the same rule (ScoreXgboost,
     `sr_hold`): change both together. Both read the matching type (WORKS_READ, features.sql; oxjob #3395), so a study
-    registration here is a work that holds a registry record, never a study's plan published in a journal. Undo: return
+    registration here is a work led by a registry record, never a study's plan published in a journal. Undo: return
     `sql` unchanged."""
     guid = "regexp_extract(lower(COALESCE({c}, '')), 'osf\\\\.io/(?:v2/registrations/)?([a-z0-9]{{5}})(?![a-z0-9])', 1)"
     return f"""

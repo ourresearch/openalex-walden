@@ -81,40 +81,48 @@ TBLPROPERTIES ('delta.autoOptimize.optimizeWrite' = 'true')
 COMMENT 'Automated study-design tagging per work (oxjob #1312). Append-only; latest updated_at per (work_id, tagger_version) wins.'
 """)
 
-# oxjob #3395: a work the tagger read as a study's plan goes back in the queue when its abstract has grown by half or
-# more since (its latest row's abstract_chars): a finished Cochrane review that replaced its protocol's 300-character
-# abstract kept the protocol's Study Protocol label, and that label now sets the work type (study-registration). Never on
-# any change: our cleaning since shortened 1,026 real Cochrane protocols by one sentence, and re-reading them drops the
-# label. Past sd.ABSTRACT_CHARS the tagger reads the same opening, so growth there doesn't count. Only plans for now: the
-# same growth on every tagged work is ~2.4M works (16 Dec 2026; ~$140 of Jev, past max_total_usd), a call for #1312.
-# A study's plan served as study-registration stays in the queue; registry records, typed study-registration by their
-# location, stay out.
+# oxjob #3395: a work served the Study Protocol design goes back in the queue, first (priority 0), when its abstract has
+# grown by half or more since the tagger read it (abstract_chars of the tagger row the served table came from): a finished
+# Cochrane review that replaced its protocol's 300-character abstract kept the protocol's label, and that label now sets
+# the work type (study-registration). Never on any change: our cleaning since shortened 1,026 real Cochrane protocols by
+# one sentence, and re-reading them drops the label. Past sd.ABSTRACT_CHARS the tagger reads the same opening, so growth
+# there doesn't count. Only plans for now: the same growth on every tagged work is ~2.4M works (16 Dec 2026; ~$140 of Jev,
+# past max_total_usd), a call for the Study Design job. A study's plan served as study-registration stays in the ordinary
+# queue when its journal copy leads; registry records, typed study-registration by their location, stay out.
 REREAD_GROWTH = 1.5
-REREAD_VALUE = sd.VALUE_ID["protocol"]
-CAND = f"""
-SELECT w.id AS work_id, w.title, w.primary_location.source.display_name AS venue, w.abstract,
+SERVED = f"{SCHEMA}.works_study_design"
+COLS = """w.id AS work_id, w.title, w.primary_location.source.display_name AS venue, w.abstract,
        w.publication_year, w.type,
-       CAST(regexp_extract(w.ids['pmid'], '(\\\\d+)$', 1) AS BIGINT) AS pmid,
+       CAST(regexp_extract(w.ids['pmid'], '(\\\\d+)$', 1) AS BIGINT) AS pmid"""
+TYPE_OK = f"""(w.type IN ({TYPES})  -- xpac works too since oxjob #1649 (the old NOT w.is_xpac had no written reason)
+       -- oxjob #3395: a study's plan led by its journal copy; a registry record leads with its registry location
+       OR (w.type = 'study-registration' AND w.primary_location.location_type IN ('article', 'review')))"""
+FILTERS = f"""{TYPE_OK}
+  AND w.title IS NOT NULL AND length(w.title) >= 10
+  AND w.abstract IS NOT NULL AND length(w.abstract) >= {MIN_ABS}
+  AND (w.publication_year IS NULL OR w.publication_year >= {MIN_YEAR})"""
+CAND = f"""
+SELECT {COLS},
        CASE WHEN w.created_date >= date_sub(current_date(), {NEW_DAYS}) THEN 0
             WHEN w.ids['pmid'] IS NOT NULL THEN 1
             WHEN w.publication_year >= 2000 THEN 2
             ELSE 3 END AS priority
 FROM openalex.works.openalex_works w
-LEFT ANTI JOIN (
-  SELECT work_id, max_by(abstract_chars, updated_at) AS read_chars,
-         array_contains(max_by(tagger_values, updated_at), '{REREAD_VALUE}') AS read_as_plan
-  FROM {TAGGER} WHERE tagger_version IN ({sd.sql_versions()}) GROUP BY work_id
-) t
-  ON w.id = t.work_id
- AND NOT coalesce(t.read_as_plan AND t.read_chars < {sd.ABSTRACT_CHARS}
-                  AND length(w.abstract) >= t.read_chars * {REREAD_GROWTH}, FALSE)
-WHERE (w.type IN ({TYPES})  -- xpac works too since oxjob #1649 (the old NOT w.is_xpac had no written reason)
-       -- oxjob #3395: a study's plan led by its journal copy; a registry record leads with its registry location. The
-       -- primary location, not every location (openalex.common.match_work_type), keeps this scan off the locations column
-       OR (w.type = 'study-registration' AND w.primary_location.location_type IN ('article', 'review')))
-  AND w.title IS NOT NULL AND length(w.title) >= 10
-  AND w.abstract IS NOT NULL AND length(w.abstract) >= {MIN_ABS}
-  AND (w.publication_year IS NULL OR w.publication_year >= {MIN_YEAR})
+LEFT ANTI JOIN {TAGGER} t
+  ON w.id = t.work_id AND t.tagger_version IN ({sd.sql_versions()})
+WHERE {FILTERS}
+UNION ALL
+SELECT {COLS}, 0 AS priority
+FROM openalex.works.openalex_works w
+JOIN (
+  SELECT d.work_id, t.abstract_chars AS read_chars
+  FROM {SERVED} d
+  JOIN {TAGGER} t ON t.work_id = d.work_id AND t.tagger_version = d.tagger_version AND t.updated_at = d.tagged_at
+  WHERE array_contains(d.study_designs, '{sd.VALUE_ID["protocol"]}')
+  QUALIFY row_number() OVER (PARTITION BY d.work_id ORDER BY t.abstract_chars DESC) = 1
+) r ON r.work_id = w.id
+WHERE r.read_chars < {sd.ABSTRACT_CHARS} AND length(w.abstract) >= r.read_chars * {REREAD_GROWTH}
+  AND {FILTERS}
 """
 
 # COMMAND ----------
