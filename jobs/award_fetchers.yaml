@@ -1,0 +1,177 @@
+# The award fetchers: one job per funder, each running notebooks/awards/fetchers/FetchAwards for its module in
+# notebooks/awards/fetchers/lib/, which writes one dated parquet under s3://openalex-ingest/awards/<source>/ for the next
+# Awards run (the newest object of the prefix its sources.csv row reads). Moved from openalex-ingest's Heroku Scheduler
+# (atlas gap 6, oxjob #2014): a schedule, run history and failure email per feed, and code changes ship as walden commits.
+# Each job ships PAUSED with target volume, and is unpaused by a commit that also sets target s3, after its first run by
+# hand has been checked (Rohan's yes to fetchers as Databricks jobs, 15 Dec): Run now (volume), a person checks the file,
+# then Run now with target staged publishes exactly that file. pause_status is what every bundle deploy applies.
+resources:
+  jobs:
+    Fetch_NIH_Awards:
+      name: Fetch NIH Awards
+      description: NIH RePORTER projects (ExPORTER FY1985-2025, RePORTER API from FY2026) into s3://openalex-ingest/awards/nih_reporter/, weekly.
+      tags: {area: funding, stage: ingest}
+      # Monday 06:00 UTC: after RePORTER's Sunday-night refresh, at night ET as NIH asks of big jobs.
+      schedule:
+        quartz_cron_expression: "0 0 6 ? * MON"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 7200
+      tasks:
+        - task_key: fetch
+          notebook_task:
+            notebook_path: notebooks/awards/fetchers/FetchAwards
+            source: GIT
+            base_parameters: {fetcher: nih, target: volume}   # s3 in the commit that unpauses it: until then a Run now only stages
+          environment_key: Default
+          timeout_seconds: 7200
+          max_retries: 0
+      environments:
+        - environment_key: Default
+          spec:
+            client: "4"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+    Fetch_AEI_Awards:
+      name: Fetch AEI Awards
+      description: Spain's AEI grants, from AEI's own awarded-grants finder (one CSV per call year) into s3://openalex-ingest/awards/aei_finder/, monthly.
+      tags: {area: funding, stage: ingest}
+      # The 1st, 07:00 UTC: AEI adds resolved calls over the year and names no refresh day.
+      schedule:
+        quartz_cron_expression: "0 0 7 1 * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      tasks:
+        - task_key: fetch
+          notebook_task:
+            notebook_path: notebooks/awards/fetchers/FetchAwards
+            source: GIT
+            base_parameters: {fetcher: aei, target: volume}   # s3 in the commit that unpauses it: until then a Run now only stages
+          environment_key: Default
+          timeout_seconds: 3600
+          max_retries: 0
+      environments:
+        - environment_key: Default
+          spec:
+            client: "4"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+    Fetch_Research_Council_Of_Norway_Awards:
+      name: Fetch Research Council of Norway Awards
+      description: Research Council of Norway projects (Prosjektbanken, RCN's own FORISS grants) into s3://openalex-ingest/awards/rcn_project_bank/, monthly.
+      tags: {area: funding, stage: ingest}
+      # The 1st, 07:30 UTC: Prosjektbanken changes daily and names no refresh day; about 90 pages, a few minutes.
+      schedule:
+        quartz_cron_expression: "0 30 7 1 * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 1800
+      tasks:
+        - task_key: fetch
+          notebook_task:
+            notebook_path: notebooks/awards/fetchers/FetchAwards
+            source: GIT
+            base_parameters: {fetcher: rcn, target: volume}   # s3 in the commit that unpauses it: until then a Run now only stages
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 0
+      environments:
+        - environment_key: Default
+          spec:
+            client: "4"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+    Fetch_Illinois_Research_Board_Awards:
+      name: Fetch Illinois Research Board Awards
+      description: Illinois Campus Research Board awards (UIUC) into s3://openalex-ingest/awards/uiuc_research_board/, monthly.
+      tags: {area: funding, stage: ingest}
+      # The 1st, 08:00 UTC: the board awards in rounds and names no refresh day; 15 requests 10 s apart, ~2.5 min (30 Nov).
+      schedule:
+        quartz_cron_expression: "0 0 8 1 * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 900
+      tasks:
+        - task_key: fetch
+          notebook_task:
+            notebook_path: notebooks/awards/fetchers/FetchAwards
+            source: GIT
+            base_parameters: {fetcher: uiuc_research_board, target: volume}   # s3 in the commit that unpauses it: until then a Run now only stages
+          environment_key: Default
+          timeout_seconds: 900
+          max_retries: 0
+      environments:
+        - environment_key: Default
+          spec:
+            client: "4"
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+    Fetch_KAKEN_Awards:
+      name: Fetch KAKEN Awards
+      description: Japan's KAKEN grants (JSPS/MEXT KAKENHI) from the CiNii KAKEN API into s3://openalex-ingest/awards/kaken_api/, monthly.
+      tags: {area: funding, stage: ingest}
+      # The 1st, 20:00 UTC (05:00 in Japan, when the API is quiet): ~3.2 h of 500-record pages, 1 s apart; the next day's
+      # Awards run reads it. Needs the secret openalex/kaken-appid.
+      schedule:
+        quartz_cron_expression: "0 0 20 1 * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 25200
+      tasks:
+        - task_key: fetch
+          notebook_task:
+            notebook_path: notebooks/awards/fetchers/FetchAwards
+            source: GIT
+            base_parameters: {fetcher: kaken, target: volume}   # s3 in the commit that unpauses it: until then a Run now only stages
+          environment_key: Default
+          timeout_seconds: 25200
+          max_retries: 0
+      environments:
+        - environment_key: Default
+          spec:
+            client: "4"
+            dependencies:
+              - lxml==6.2.1
+      performance_target: STANDARD   # no tight deadline: the cheaper serverless mode
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
