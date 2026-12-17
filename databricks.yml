@@ -10,7 +10,7 @@ run_as:
 
 permissions:
   - group_name: users
-    level: CAN_MANAGE
+    level: CAN_RUN
 
 include:
   - jobs/autocomplete_edge.yaml
