@@ -81,6 +81,7 @@ ALLOW = {
     "notebooks/awards/AwardNormKey.sql": (6, "E3", "strips a leading FUNDREF label from grant strings; a grant string that is a funder DOI is no grant"),
     "notebooks/awards/TagPdfAwardsIncremental.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
     "notebooks/awards/BackfillPdfAwardMatches.sql": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
+    "notebooks/awards/pairing/apply_answers.py": (1, "E4", "step 5b's statement, token for token (a test pins it): a funder DOI is never the tail of a grant number (#2952)"),
     "notebooks/awards/nightly_grants/lib/pdf_backfill.py": (1, "E4", "a funder DOI is never the tail of a grant number (PDF award tagging)"),
     "notebooks/awards/IsUsableAwardId.sql": (3, "E6", "a grant number that is only a funder DOI or registry id is no grant (#2952 rule A; FUNDREF is a word it strips)"),
     "notebooks/awards/nightly_grants/lib/grant_doi.py": (1, "E6", "the same rule in Nightly Grants, grant_doi.A_WORDS"),

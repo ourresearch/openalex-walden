@@ -3,8 +3,9 @@ resources:
     Tag_Pdf_Awards_Incremental:
       name: Tag Pdf Awards Incremental
       tags: {area: funding, stage: claims}
-      # It starts 13:00 UTC daily. Longest run in the 30 days to 15 Dec 2026: 3.8 h. A run past 6 h sends one warning email; at 8 h,
-      # about twice the longest, it is stopped and a failure email goes out. A stopped run loses no PDFs: the checkpoint moves only
+      # It starts 13:00 UTC daily. Longest tagger run in the 30 days to 15 Dec 2026: 3.8 h. Step 5p's answering (oxjob #2952) adds
+      # 4-6 h after it and stops asking 6.5 h after the start, so a run past 7.5 h sends one warning email; at 8 h, it is stopped
+      # and a failure email goes out. A stopped run loses no PDFs: the checkpoint moves only
       # at the end, so the next run reads the same PDFs again. Before a large PDF backfill (3M PDFs took 19 h in November), raise
       # this limit, or every run stops at 8 h and starts over.
       email_notifications:
@@ -17,18 +18,70 @@ resources:
         rules:
           - metric: RUN_DURATION_SECONDS
             op: GREATER_THAN
-            value: 21600
+            value: 27000
       timeout_seconds: 28800
       schedule:
         quartz_cron_expression: 0 0 13 * * ?
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
+        # oxjob #2952: publishes openalex.pdf.pair_award_numbers, the clause rule step 5p calls (written from
+        # notebooks/awards/pairing/pair_award_numbers.py by scripts/build_pair_award_numbers.py)
+        - task_key: Pair_Award_Numbers_Function
+          notebook_task:
+            notebook_path: notebooks/awards/PairAwardNumbersFunction
+            source: GIT
+            warehouse_id: 68e75a54dd65f6e6
         - task_key: Tag_Pdf_Awards_Incremental
+          depends_on:
+            - task_key: Pair_Award_Numbers_Function
           notebook_task:
             notebook_path: notebooks/awards/TagPdfAwardsIncremental
             source: GIT
             warehouse_id: 68e75a54dd65f6e6
+        # oxjob #2952 (#2205's helper): answers the questions the tagger staged in openalex.pdf.model_asks, per token
+        # (utils/fmapi_per_token.py), each step under its own cap. Step 5p: one Haiku question per held text, about 9-12K a night,
+        # 4-6 h at the workspace's Haiku token limit. It stops asking 6.5 h after the job started (the rest wait for the next night),
+        # so it and the apply step end inside the job's 8 h.
+        # No automatic retry (serverless retries a failed task by default): it fails on purpose at its cap, and a retry would ask
+        # every question again under a new cap.
+        # The two caps ($8 here, $12 in the apply step) are twice a usual night's bill; at both caps every night, a month stays under
+        # the $710 approved for step 5p.
+        - task_key: Answer_Model_Asks
+          depends_on:
+            - task_key: Tag_Pdf_Awards_Incremental
+          notebook_task:
+            notebook_path: notebooks/awards/AnswerModelAsks
+            source: GIT
+            base_parameters:
+              steps: '[{"step": "5p", "parallel": 16, "cap_usd": 8}]'
+              job_started_ms: "{{job.start_time.timestamp_ms}}"
+              stop_after_minutes: "390"
+          environment_key: Default
+          timeout_seconds: 25200
+          max_retries: 0
+          disable_auto_optimization: true
+        # oxjob #2952: Sonnet's second opinion on the pairs arm 4 gives it, then files the answers through step 5b's statement;
+        # the rest stay held. ALL_DONE: a capped or stopped answering step still files what it answered.
+        - task_key: Apply_Pairing_Answers
+          depends_on:
+            - task_key: Answer_Model_Asks
+          run_if: ALL_DONE
+          notebook_task:
+            notebook_path: notebooks/awards/ApplyPairingAnswers
+            source: GIT
+            base_parameters:
+              sonnet: '{"parallel": 8, "cap_usd": 12, "minutes": 45}'
+              job_started_ms: "{{job.start_time.timestamp_ms}}"
+              stop_after_minutes: "435"
+          environment_key: Default
+          timeout_seconds: 5400
+          max_retries: 0
+          disable_auto_optimization: true
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
