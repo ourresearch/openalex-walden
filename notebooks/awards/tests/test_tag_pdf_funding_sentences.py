@@ -246,9 +246,7 @@ def test_step_3c_checks_each_text_and_keeps_only_yes():
     assert 'GROUP BY s.work_id, s.all_sections, s.funder_id' in cands
     check = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
     assert "ai_query('databricks-claude-sonnet-5-5'" in check and 'failOnError => false' in check
-    assert "FROM prompts WHERE src = 'pdf_sentence'" in check
-    # oxjob #2737: open sentences are checked on Opus
-    assert "ai_query('databricks-claude-opus-5-5', prompt, failOnError => false) AS out\n  FROM prompts WHERE src = 'pdf_sentence_open'" in check
+    assert "FROM prompts WHERE src IN ('pdf_sentence', 'pdf_sentence_open')" in check
     assert 'a.all_sections = c.all_sections' in check
     assert 'raise_error' in code(cell('volume_check')) and 'raise_error' in code(cell('verdict_check'))
     drop = code(cell('MERGE INTO openalex.pdf.funder_matches_staging t'))
@@ -369,11 +367,16 @@ def test_step_3c_gives_open_sentences_their_own_prompt_and_leaves_the_others_as_
     assert re.search(r"WHEN t\.src = 'pdf_sentence_open'\s+THEN 'A reader took the sentences below from the full text of a "
                      r"scholarly PDF because they name funding, though their subject is not plainly this work", check)
     assert re.search(r"CASE WHEN t\.src = 'pdf_sentence_open'\s+THEN 'a funder of another funder \(\"X, which is funded by "
-                     r"Y\": Y is no, unless X is this work''s own project", check)
+                     r"Y\": Y is no\); the funder of a project, study, programme, mission, consortium", check)
     assert check.count("t.src = 'pdf_sentence_open'") == 2
-    for line in ['"This article is based upon work from COST Action X, supported by COST"',
-                 'observing time, beam time, computing time, samples or data from a facility, computing centre, survey or data source',
-                 "a conference''s or workshop''s sponsors"]:
+    # only the work's own or an author's own funding is yes for them (oxjob #2737's four bar draws)
+    for line in ["even when this work comes from it or is part of it: for these sentences yes means only that the text says the "
+                 "organisation paid for this work itself or for an author''s work",
+                 '"Our project, which is funded by Y", "The study is part of a programme funded by Y"',
+                 'observing time, beam time, computing time, samples or data from a facility',
+                 "a conference''s or workshop''s sponsors",
+                 "a sponsor that paid only to publish or print the text (open-access fees, SCOAP3, a thesis''s printing costs)",
+                 "the funding of another article that a comment, reply, review, correction or erratum carries"]:
         assert line in check, line
 
 

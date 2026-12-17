@@ -918,9 +918,7 @@ GROUP BY s.work_id, s.all_sections, s.funder_id;
 -- paces them under 25,000 / $8 a run, so these fire only if that pacing fails) have their own fuses:
 -- over 30,000 texts, or over $10 at Haiku 5.5's list price ($0.10 per million input tokens, ~3 characters a token with the
 -- prompt's ~3,000; $0.50 per million output tokens, ~400 a text with its thinking). ai_query bills bulk passes several times
--- list (#2858), so $10 at list is the night's ceiling, not its bill. The open sentences (oxjob #2737) go to Opus 5.5 and
--- have their own fuse: over $60 a run at its list price ($4 per million input tokens, the same ~3 characters a token and
--- ~3,000 of prompt; $20 per million output tokens, ~100 a text), about four times a night of new PDFs.
+-- list (#2858), so $10 at list is the night's ceiling, not its bill.
 SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
   THEN raise_error(concat('oxjob #2712: ', count(DISTINCT work_id, all_sections),
     ' funding-sentence texts to check in one run (limit 200,000); run them as a priced backfill'))
@@ -930,19 +928,12 @@ SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
   WHEN max(t.list_dollars) > 10
   THEN raise_error(concat('oxjob #2373: the funder-tag checks would cost $', round(max(t.list_dollars), 2),
     ' at list price in one run (limit 10); run them as a priced backfill'))
-  WHEN max(o.open_list_dollars) > 60
-  THEN raise_error(concat('oxjob #2737: the open-sentence checks would cost $', round(max(o.open_list_dollars), 2),
-    ' at list price in one run (limit 60); run them as a priced backfill'))
   END AS volume_check
 FROM openalex.pdf.pdf_sentence_candidates_run
 CROSS JOIN (
   SELECT coalesce(sum((length(all_sections) + 3000) / 3 * 0.10 / 1000000 + 400 * 0.50 / 1000000), 0) AS list_dollars
   FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_tag')
-) t
-CROSS JOIN (
-  SELECT coalesce(sum((length(all_sections) + 3000) / 3 * 4.0 / 1000000 + 100 * 20.0 / 1000000), 0) AS open_list_dollars
-  FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_sentence_open')
-) o;
+) t;
 
 -- COMMAND ----------
 
@@ -974,11 +965,11 @@ prompts AS (
       CASE WHEN st.help_counts
         THEN 'the sponsors of a facility, survey, cohort or data source the text names (the facility or source itself counts; its sponsors do not); '
         ELSE 'a facility or survey whose own sponsors are named; ' END,
-      -- oxjob #2737's policy for open sentences (README, 17 Dec): the work's own project, programme, consortium or author
-      -- funding is yes; what the text only describes (a facility, a conference, a centre's or publisher's standing funders,
-      -- a biography) is no
+      -- oxjob #2737's policy for open sentences (README, 17 Dec): only the work's own or an author's own funding is yes.
+      -- Four bar draws judged such pairs right 186 times in 191; a project, programme, study or facility the text names
+      -- was right 148 times in 195, on Sonnet and Opus alike, so those are no here
       CASE WHEN t.src = 'pdf_sentence_open'
-        THEN 'a funder of another funder ("X, which is funded by Y": Y is no, unless X is this work''s own project, study, programme, mission or consortium); the funder of a project, study, programme, centre, network, facility, data source, conference, series, journal, publisher or person the text describes, unless the text says this work comes from it, is part of it or is a result of it, or that the funder paid for an author''s work on this one ("Our project, which is funded by Y", "This paper is a result of the X project, supported by Y", "This article is based upon work from COST Action X, supported by COST" and "The first author was funded by Y" are yes; observing time, beam time, computing time, samples or data from a facility, computing centre, survey or data source, a conference''s or workshop''s sponsors, an obituary''s or annual report''s account of projects, the standing funders of a centre, series, journal or publisher, a biography and an affiliation note are no); funding notes of several different works printed together (a proceedings volume, an abstracts book, a collection); '
+        THEN 'a funder of another funder ("X, which is funded by Y": Y is no); the funder of a project, study, programme, mission, consortium, centre, network, facility, survey, data source, conference, series, journal, publisher or person the text names, even when this work comes from it or is part of it: for these sentences yes means only that the text says the organisation paid for this work itself or for an author''s work ("The first author was funded by Y", "Support for this work was provided by Y through grant Z" and "X acknowledges financial support from Y" are yes; "Our project, which is funded by Y", "The study is part of a programme funded by Y", observing time, beam time, computing time, samples or data from a facility, a conference''s or workshop''s sponsors, the standing funders of a centre, series, journal or publisher, a biography and an affiliation note are no); a sponsor that paid only to publish or print the text (open-access fees, SCOAP3, a thesis''s printing costs); the funding of another article that a comment, reply, review, correction or erratum carries (this work''s title says which it is); funding notes of several different works printed together (a proceedings volume, an abstracts book, a collection); '
         ELSE 'a funder of another funder ("X, which is funded by Y": Y is no); ' END,
       CASE WHEN st.help_counts THEN '' ELSE 'a person''s or a group''s help, permission or data without money; ' END,
       'a conflict-of-interest, competing-interest or financial disclosure, or a disclosure of company ties; a disclaimer that the work is not the organisation''s view or responsibility ("does not necessarily represent the official views of the National Institutes of Health": the NIH is no there, though a grant from it named elsewhere in the text is yes); a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). ',
@@ -998,13 +989,7 @@ answered AS (
   -- the sentence texts keep #2712's model; the finder's tag texts go to Haiku (cos-1203, 4 Dec: ai_query until #2914 moves
   -- the funder jobs to per-token calls)
   SELECT work_id, all_sections, ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out
-  FROM prompts WHERE src = 'pdf_sentence'
-  UNION ALL
-  -- oxjob #2737: open sentences go to Opus. Asked the same prompts, Sonnet passed about one pair in six against the open
-  -- policy (a facility's sponsors, a programme the paper only evaluates, an erratum's copy of the original's funding) and
-  -- Opus said no to most of them, keeping the right ones
-  SELECT work_id, all_sections, ai_query('databricks-claude-opus-5-5', prompt, failOnError => false) AS out
-  FROM prompts WHERE src = 'pdf_sentence_open'
+  FROM prompts WHERE src IN ('pdf_sentence', 'pdf_sentence_open')
   UNION ALL
   SELECT work_id, all_sections, ai_query('databricks-claude-haiku-5-5', prompt, failOnError => false) AS out
   FROM prompts WHERE src = 'pdf_tag'
