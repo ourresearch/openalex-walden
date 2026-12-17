@@ -253,7 +253,7 @@ RETURN transform(array(
     ), s -> named_struct('s', s, 'c', regexp_extract(s, '((?i:\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b)(?:\\s*(?!(?:which|managed|operated|approved|[Ee]thics|[Ee]thical)\\b|(?:granted|awarded|allocated) to\\b)\\S+){0,80})', 1), 'kind', CASE
         -- oxjob #2737: a facility's boilerplate ("The telescope operated by AURA is supported by the NSF") is never gated,
         -- where its subject would be cut off; it can be an open sentence (below)
-        WHEN s RLIKE '(?i)\\boperated by\\b' THEN CASE WHEN s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded)\\s+(?:(?:in part|partly|partially|jointly|mainly|primarily|largely|generously|financially|also|fully|wholly|principally|substantially|currently|additionally|kindly)\\s+){0,2}(?:by|from|through|under|via)\\b|\\b(?:supported|funded|sponsored|financed)\\s+with\\s+(?:a\\s+|an\\s+)?(?:[\\w-]+\\s+){0,2}?(?:grants?|funds?|funding|fellowships?|scholarships?|awards?)\\b|\\bfinancial(?:ly)?\\s+support|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:funding|financial support)' THEN 'open' END
+        WHEN s RLIKE '(?i)\\boperated by\\b' THEN CASE WHEN s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded)\\s+(?:(?:in part|partly|partially|jointly|mainly|primarily|largely|generously|financially|also|fully|wholly|principally|substantially|currently|additionally|kindly)\\s+){0,2}(?:by|from|through|under|via)\\b|\\b(?:supported|funded|sponsored|financed)\\s+with\\s+(?:a\\s+|an\\s+)?(?:[\\w-]+\\s+){0,2}?(?:grants?|funds?|funding|fellowships?|scholarships?|awards?)\\b|\\bfinancial(?:ly)?\\s+support|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:funding|financial support)' AND NOT s RLIKE '(?i)\\bdisclos|\\breports? (?:financial support|grants?|funding) (?:was|were) provided by\\b' THEN 'open' END
         -- gated: it says this work was paid for, one of:
         -- the work as subject ("This work was partly supported by"; never through "which ... is funded by")
         WHEN s RLIKE '(?i)\\b(?:this|the present|the current|our|present)\\s+(?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b(?:\\s+(?!(?:which|that|who|whose)\\b)[\\w,()-]+){0,6}?\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bthe\\s+(?:work|research|study|project|investigation|paper|article)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|(?-i:\\b(?:[A-Z]\\.\\s?)+[A-Z][a-z]+)[\\x27’]s\\s+(?:research|work|study|project)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bfunding (?:for|of) (?:this|the present|our) (?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b.{0,40}?\\b(?:was|is) provided by\\b'
@@ -270,8 +270,10 @@ RETURN transform(array(
         -- oxjob #2737: open, a funding sentence whose subject is not the work ("Our project, which is funded by the FNR",
         -- "The first author was funded by", "The BarnacleSat mission is supported by"), with a stricter cue: a funding verb
         -- used passively (supported / funded ... by, from, through, under), financial support, funding provided, an award
-        -- or contract "under", or thanks that name funding (never a bare "aided" or "the support of Dr X")
-        WHEN s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded)\\s+(?:(?:in part|partly|partially|jointly|mainly|primarily|largely|generously|financially|also|fully|wholly|principally|substantially|currently|additionally|kindly)\\s+){0,2}(?:by|from|through|under|via)\\b|\\b(?:supported|funded|sponsored|financed)\\s+with\\s+(?:a\\s+|an\\s+)?(?:[\\w-]+\\s+){0,2}?(?:grants?|funds?|funding|fellowships?|scholarships?|awards?)\\b|\\bfinancial(?:ly)?\\s+support|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:funding|financial support)' THEN 'open' END))),
+        -- or contract "under", or thanks that name funding (never a bare "aided" or "the support of Dr X"); never a
+        -- disclosure ("Disclosure: X's position is funded through unrestricted financial support from", "X reports
+        -- financial support was provided by")
+        WHEN s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded)\\s+(?:(?:in part|partly|partially|jointly|mainly|primarily|largely|generously|financially|also|fully|wholly|principally|substantially|currently|additionally|kindly)\\s+){0,2}(?:by|from|through|under|via)\\b|\\b(?:supported|funded|sponsored|financed)\\s+with\\s+(?:a\\s+|an\\s+)?(?:[\\w-]+\\s+){0,2}?(?:grants?|funds?|funding|fellowships?|scholarships?|awards?)\\b|\\bfinancial(?:ly)?\\s+support|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:funding|financial support)' AND NOT s RLIKE '(?i)\\bdisclos|\\breports? (?:financial support|grants?|funding) (?:was|were) provided by\\b' THEN 'open' END))),
     -- More than 4 gated sentences is a collection (a proceedings volume, an abstracts book, a review quoting each
     -- study's funding): none of them is the work's. Of each gated sentence step 3 reads from its first funding verb to
     -- 80 words on (c), since funders are named after the verb and what comes before it is the subject ("The National Drug
@@ -285,7 +287,8 @@ RETURN transform(array(
     -- oxjob #2737: an open sentence keeps what comes before its clause as written (its subject, which step 3c's model
     -- needs to tell whose funding it is) and its clause cut and tidied the same way, so its award numbers are the
     -- clause's. The open sentences come after chr(2) (step 2 makes them their own section, 'pdf_sentence_open'); more
-    -- than 4 of them is prose, and then none is read. The gated text before chr(2) is #2712's, unchanged.
+    -- than 4 of them is prose, and a text that still holds more than 2 acknowledgement headings is a supplement
+    -- of abstracts printed together: then none is read. The gated text before chr(2) is #2712's, unchanged.
     a -> CASE WHEN size(filter(a, x -> x.kind = 'gated')) <= 4 THEN transform(array(transform(
       filter(a, x -> x.kind IS NOT NULL), x -> named_struct('kind', x.kind, 't', concat(
         CASE WHEN x.kind = 'open' THEN substring(x.s, 1, instr(x.s, x.c) - 1) ELSE '' END,
@@ -295,7 +298,7 @@ RETURN transform(array(
           '\\b(Universit(?:y|é|à|ät|ad|ade|ate) of [A-Z][\\w.-]*(?: [A-Z][\\w.-]*){0,2}) at\\b', concat(chr(36), '1 ', chr(1), 'at')),
           ' (?:at|to) (?:the )?(?:[A-Z][^\\s,;()]*\\s?(?:(?:of|for|and|de|du|für|di)\\s(?:the\\s)?)?)+', ' '), chr(1), ''))))),
       b -> concat(array_join(transform(filter(b, x -> x.kind = 'gated'), x -> x.t), ' '), chr(2),
-        CASE WHEN size(filter(b, x -> x.kind = 'open')) <= 4
+        CASE WHEN size(filter(b, x -> x.kind = 'open')) <= 4 AND size(regexp_extract_all(t, '\\bAcknowledge?ments?\\b', 0)) <= 2
           THEN array_join(transform(filter(b, x -> x.kind = 'open'), x -> x.t), ' ') ELSE '' END))[0]
       ELSE '' END)[0]
   END)[0];
@@ -573,6 +576,10 @@ embedded_spans AS (
     OR s.before RLIKE '[A-Z][\\w-]*\\s+of\\s+(?:the\\s+)?$'
     OR (s.after RLIKE '^\\s+of\\s+(?:the\\s+)?[A-Z]' AND NOT fa.display_name RLIKE ' of ')
     OR s.after RLIKE '^\\s+(?:Research\\s+)?(?:Foundation|Fund|Council|Institute|Society|Association|Agency|Trust|Academy)\\b'
+    -- oxjob #2737: in an open sentence, also an organisation word and "for" before it ("Joanna Cocozza Foundation for
+    -- Children's Medical Research" is not the Children's Medical Research record)
+    OR (s.source = 'pdf_sentence_open'
+      AND s.before RLIKE '\\b(?:Foundation|Fund|Council|Institute|Society|Association|Agency|Trust|Academy|Centre|Center)\\s+for\\s+(?:the\\s+)?$')
 ),
 covered_spans AS (
   SELECT s.work_id, s.all_sections, s.funder_id_numeric, s.span_start, s.span_end
@@ -973,7 +980,9 @@ GROUP BY s.work_id, s.all_sections, s.funder_id;
 -- paces them under 25,000 / $8 a run, so these fire only if that pacing fails) have their own fuses:
 -- over 30,000 texts, or over $10 at Haiku 5.5's list price ($0.10 per million input tokens, ~3 characters a token with the
 -- prompt's ~3,000; $0.50 per million output tokens, ~400 a text with its thinking). ai_query bills bulk passes several times
--- list (#2858), so $10 at list is the night's ceiling, not its bill.
+-- list (#2858), so $10 at list is the night's ceiling, not its bill. The open sentences (oxjob #2737) go to Opus 5.5 and
+-- have their own fuse: over $60 a run at its list price ($4 per million input tokens, the same ~3 characters a token and
+-- ~3,000 of prompt; $20 per million output tokens, ~100 a text), about four times a night of new PDFs.
 SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
   THEN raise_error(concat('oxjob #2712: ', count(DISTINCT work_id, all_sections),
     ' funding-sentence texts to check in one run (limit 200,000); run them as a priced backfill'))
@@ -983,12 +992,19 @@ SELECT CASE WHEN count(DISTINCT work_id, all_sections) > 200000
   WHEN max(t.list_dollars) > 10
   THEN raise_error(concat('oxjob #2373: the funder-tag checks would cost $', round(max(t.list_dollars), 2),
     ' at list price in one run (limit 10); run them as a priced backfill'))
+  WHEN max(o.open_list_dollars) > 60
+  THEN raise_error(concat('oxjob #2737: the open-sentence checks would cost $', round(max(o.open_list_dollars), 2),
+    ' at list price in one run (limit 60); run them as a priced backfill'))
   END AS volume_check
 FROM openalex.pdf.pdf_sentence_candidates_run
 CROSS JOIN (
   SELECT coalesce(sum((length(all_sections) + 3000) / 3 * 0.10 / 1000000 + 400 * 0.50 / 1000000), 0) AS list_dollars
   FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_tag')
-) t;
+) t
+CROSS JOIN (
+  SELECT coalesce(sum((length(all_sections) + 3000) / 3 * 4.0 / 1000000 + 100 * 20.0 / 1000000), 0) AS open_list_dollars
+  FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_sentence_open')
+) o;
 
 -- COMMAND ----------
 
@@ -1024,7 +1040,7 @@ prompts AS (
       -- funding is yes; what the text only describes (a facility, a conference, a centre's or publisher's standing funders,
       -- a biography) is no
       CASE WHEN t.src = 'pdf_sentence_open'
-        THEN 'a funder of another funder ("X, which is funded by Y": Y is no, unless X is this work''s own project, study, programme, mission or consortium); the funder of a project, study, programme, centre, network, facility, data source, conference, series, journal, publisher or person the text describes, unless the text says this work comes from it, is part of it or is a result of it, or that the funder paid for an author''s work on this one ("Our project, which is funded by Y", "This paper is a result of the X project, supported by Y", "This article is based upon work from COST Action X, supported by COST" and "The first author was funded by Y" are yes; observing time, beam time, samples or data from a facility, survey or data source, a conference''s or workshop''s sponsors, an obituary''s or annual report''s account of projects, the standing funders of a centre, series, journal or publisher, a biography and an affiliation note are no); funding notes of several different works printed together (a proceedings volume, an abstracts book, a collection); '
+        THEN 'a funder of another funder ("X, which is funded by Y": Y is no, unless X is this work''s own project, study, programme, mission or consortium); the funder of a project, study, programme, centre, network, facility, data source, conference, series, journal, publisher or person the text describes, unless the text says this work comes from it, is part of it or is a result of it, or that the funder paid for an author''s work on this one ("Our project, which is funded by Y", "This paper is a result of the X project, supported by Y", "This article is based upon work from COST Action X, supported by COST" and "The first author was funded by Y" are yes; observing time, beam time, computing time, samples or data from a facility, computing centre, survey or data source, a conference''s or workshop''s sponsors, an obituary''s or annual report''s account of projects, the standing funders of a centre, series, journal or publisher, a biography and an affiliation note are no); funding notes of several different works printed together (a proceedings volume, an abstracts book, a collection); '
         ELSE 'a funder of another funder ("X, which is funded by Y": Y is no); ' END,
       CASE WHEN st.help_counts THEN '' ELSE 'a person''s or a group''s help, permission or data without money; ' END,
       'a conflict-of-interest, competing-interest or financial disclosure, or a disclosure of company ties; a disclaimer that the work is not the organisation''s view or responsibility ("does not necessarily represent the official views of the National Institutes of Health": the NIH is no there, though a grant from it named elsewhere in the text is yes); a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). ',
@@ -1044,7 +1060,13 @@ answered AS (
   -- the sentence texts keep #2712's model; the finder's tag texts go to Haiku (cos-1203, 4 Dec: ai_query until #2914 moves
   -- the funder jobs to per-token calls)
   SELECT work_id, all_sections, ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out
-  FROM prompts WHERE src IN ('pdf_sentence', 'pdf_sentence_open')
+  FROM prompts WHERE src = 'pdf_sentence'
+  UNION ALL
+  -- oxjob #2737: open sentences go to Opus. Asked the same prompts, Sonnet passed about one pair in six against the open
+  -- policy (a facility's sponsors, a programme the paper only evaluates, an erratum's copy of the original's funding) and
+  -- Opus said no to most of them, keeping the right ones
+  SELECT work_id, all_sections, ai_query('databricks-claude-opus-5-5', prompt, failOnError => false) AS out
+  FROM prompts WHERE src = 'pdf_sentence_open'
   UNION ALL
   SELECT work_id, all_sections, ai_query('databricks-claude-haiku-5-5', prompt, failOnError => false) AS out
   FROM prompts WHERE src = 'pdf_tag'

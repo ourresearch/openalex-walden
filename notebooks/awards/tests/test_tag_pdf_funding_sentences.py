@@ -54,6 +54,10 @@ OPERATED = literal_after('WHEN s RLIKE', nth=0)
 OPEN_CUE = literal_after('WHEN s RLIKE', nth=1)
 KEEP = [literal_after('WHEN s RLIKE', nth=2)] + [literal_after('OR s RLIKE', nth=i) for i in range(5)]
 assert literal_after('WHEN s RLIKE', nth=3) == OPEN_CUE
+OPEN_NOT = literal_after('AND NOT s RLIKE', nth=1)
+assert literal_after('AND NOT s RLIKE', nth=2) == OPEN_NOT
+ACKS = literal_after('regexp_extract_all(t,', nth=1)
+MAXACKS = int(re.search(r"regexp_extract_all\(t, '[^']*', 0\)\) <= (\d+)", READER).group(1))
 CLAUSE = literal_after('regexp_extract(s,')
 OWN_UNIT = literal_after('regexp_replace(x.c,')
 CONTRACTOR = LITS[LITS.index(OWN_UNIT) + 2]              # OWN_UNIT, '1,', CONTRACTOR
@@ -72,11 +76,12 @@ def tidy(c):
 
 
 def kind(s):
+    is_open = bool(re.search(OPEN_CUE, s)) and not re.search(OPEN_NOT, s)
     if re.search(OPERATED, s):
-        return 'open' if re.search(OPEN_CUE, s) else None
+        return 'open' if is_open else None
     if any(re.search(w, s) for w in KEEP):
         return 'gated'
-    return 'open' if re.search(OPEN_CUE, s) else None
+    return 'open' if is_open else None
 
 
 def tei_funding_sentences(xml):
@@ -93,7 +98,8 @@ def tei_funding_sentences(xml):
         return ''
     clause = [re.search(CLAUSE, s).group(1) for s in open_]
     return (' '.join(tidy(re.search(CLAUSE, s).group(1)) for s in gated) + '\x02' +
-            (' '.join(s[:s.index(c)] + tidy(c) for s, c in zip(open_, clause)) if len(open_) <= MAXOPEN else ''))
+            (' '.join(s[:s.index(c)] + tidy(c) for s, c in zip(open_, clause))
+             if len(open_) <= MAXOPEN and len(re.findall(ACKS, t)) <= MAXACKS else ''))
 
 
 def reader(xml):
@@ -133,9 +139,9 @@ def p(*sentences):
 
 def test_all_regexes_compile_in_python():
     for rx in [DROP, TAGS, SPACE, ABSTRACT_MARK, CAPS_TITLE, SPLIT, CUE, NOT, CLAUSE, OWN_UNIT, CONTRACTOR, UNIV_AT, HOST,
-               OPERATED, OPEN_CUE] + KEEP:
+               OPERATED, OPEN_CUE, OPEN_NOT, ACKS] + KEEP:
         re.compile(rx)
-    assert MAXLEN == 1500 and MAXSENT == 4 and MAXOPEN == 4
+    assert MAXLEN == 1500 and MAXSENT == 4 and MAXOPEN == 4 and MAXACKS == 2
     assert NOT_2712 != NOT and 'operated by' not in NOT
 
 
@@ -240,7 +246,9 @@ def test_step_3c_checks_each_text_and_keeps_only_yes():
     assert 'GROUP BY s.work_id, s.all_sections, s.funder_id' in cands
     check = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
     assert "ai_query('databricks-claude-sonnet-5-5'" in check and 'failOnError => false' in check
-    assert "FROM prompts WHERE src IN ('pdf_sentence', 'pdf_sentence_open')" in check
+    assert "FROM prompts WHERE src = 'pdf_sentence'" in check
+    # oxjob #2737: open sentences are checked on Opus
+    assert "ai_query('databricks-claude-opus-5-5', prompt, failOnError => false) AS out\n  FROM prompts WHERE src = 'pdf_sentence_open'" in check
     assert 'a.all_sections = c.all_sections' in check
     assert 'raise_error' in code(cell('volume_check')) and 'raise_error' in code(cell('verdict_check'))
     drop = code(cell('MERGE INTO openalex.pdf.funder_matches_staging t'))
@@ -364,7 +372,7 @@ def test_step_3c_gives_open_sentences_their_own_prompt_and_leaves_the_others_as_
                      r"Y\": Y is no, unless X is this work''s own project", check)
     assert check.count("t.src = 'pdf_sentence_open'") == 2
     for line in ['"This article is based upon work from COST Action X, supported by COST"',
-                 'observing time, beam time, samples or data from a facility, survey or data source',
+                 'observing time, beam time, computing time, samples or data from a facility, computing centre, survey or data source',
                  "a conference''s or workshop''s sponsors"]:
         assert line in check, line
 
@@ -372,3 +380,33 @@ def test_step_3c_gives_open_sentences_their_own_prompt_and_leaves_the_others_as_
 def test_step_5e_reads_no_body_sentence():
     rule = code(cell('CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS'))
     assert "WHERE source NOT IN ('pdf_sentence', 'pdf_sentence_open') AND" in rule
+
+
+def test_an_open_sentence_is_never_a_disclosure():
+    # slice D's bar draw (17 Dec): authors' salaries and Elsevier's competing-interest lines read as the work's funders
+    for s in ['Dovepress Disclosure David Blackburn and Mark Lemstra\'s positions at the University of Saskatchewan are funded '
+              'through unrestricted financial support from AstraZeneca Canada and Pfizer Canada.',
+              'Sanjay Shete reports financial support was provided by The University of Texas MD Anderson Cancer Center.']:
+        assert tei_funding_sentences(tei(p('Methods follow.', s))) == '\x02', s
+
+
+def test_a_supplement_of_abstracts_reads_no_open_sentence():
+    # one PDF holding a whole supplement: each abstract's "Acknowledgements" stays in the body text, and an open sentence
+    # there is a neighbour's (slice D: "Acknowledgements Funded by IDOR, CNPq and FAPERJ" on another abstract)
+    abstracts = [p(f'Results {n} follow.', 'Acknowledgements We thank the nurses.') for n in range(MAXACKS)]
+    open_s = 'Our registry, which is funded by the National Council for Scientific and Technological Development, grew.'
+    assert opened(tei(''.join(abstracts) + p('Methods follow.', open_s))) == open_s
+    abstracts.append(p('More results follow.', 'Acknowledgements We thank the pharmacists.'))
+    assert opened(tei(''.join(abstracts) + p('Methods follow.', open_s))) == ''
+    # the gated text is not touched by it
+    gated = 'This work was supported by the National Science Foundation under grant 12345.'
+    assert reader(tei(''.join(abstracts) + p('Methods follow.', gated))) == \
+        'supported by the National Science Foundation under grant 12345.'
+
+
+def test_step_3_guards_an_open_sentences_organisation_for_name():
+    step3 = code(cell('CREATE OR REPLACE TABLE openalex.pdf.funder_matches_staging AS'))
+    assert "OR (s.source = 'pdf_sentence_open'" in step3
+    rx = re.search(r"s\.source = 'pdf_sentence_open'\s+AND s\.before RLIKE '((?:[^'\\]|\\.)*)'", step3).group(1)
+    rx = re.sub(r'\\(.)', r'\1', rx)
+    assert re.search(rx, 'Joanna Cocozza Foundation for ') and not re.search(rx, 'supported by the ')

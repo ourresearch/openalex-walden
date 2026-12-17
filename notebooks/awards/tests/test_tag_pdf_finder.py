@@ -71,13 +71,18 @@ def test_a_tag_claim_links_to_the_matchers_served_answer_or_drops():
 
 def test_step_3c_checks_tag_links_on_haiku_with_its_own_fuses():
     check = squash(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
-    # (and oxjob #2737's open sentences)
-    assert ("ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out FROM prompts WHERE src IN ('pdf_sentence', "
-            "'pdf_sentence_open')") in check
+    assert "ai_query('databricks-claude-sonnet-5-5', prompt, failOnError => false) AS out FROM prompts WHERE src = 'pdf_sentence'" in check
+    # oxjob #2737's open sentences go to Opus
+    assert ("ai_query('databricks-claude-opus-5-5', prompt, failOnError => false) AS out FROM prompts "
+            "WHERE src = 'pdf_sentence_open'") in check
     assert "ai_query('databricks-claude-haiku-5-5', prompt, failOnError => false) AS out FROM prompts WHERE src = 'pdf_tag'" in check
     fuse = squash(cell('AS volume_check'))
     assert "> 30000" in fuse and "WHEN max(t.list_dollars) > 10" in fuse
     assert "sum((length(all_sections) + 3000) / 3 * 0.10 / 1000000 + 400 * 0.50 / 1000000)" in fuse
+    # oxjob #2737: the open sentences' Opus checks have their own fuse
+    assert "WHEN max(o.open_list_dollars) > 60" in fuse
+    assert ("sum((length(all_sections) + 3000) / 3 * 4.0 / 1000000 + 100 * 20.0 / 1000000), 0) AS open_list_dollars FROM "
+            "(SELECT DISTINCT work_id, all_sections FROM openalex.pdf.pdf_sentence_candidates_run WHERE src = 'pdf_sentence_open')") in fuse
     cands = squash(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run AS'))
     assert 'first(s.source) AS src' in cands
 
