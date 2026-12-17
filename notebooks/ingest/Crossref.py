@@ -638,6 +638,30 @@ def crossref_snapshots_exploded():
     .filter(~F.col("type").isin(unallowed_types))
   )
 
+# oxjob #837 (Casey, 17 Dec 2026; ZD 30140, 29782): crossref_deduplicated was sequenced by the DAY of `indexed`, and
+# APPLY CHANGES keeps the stored row on a tie, so a version Crossref indexed later the same day never replaced the
+# first one: 429,256 DOIs held an older same-day version on 17 Dec (10.1016/j.jval.2026.09.3130 lacked its CC BY-NC-ND
+# licence), and ~100K more a month. Now the newest `indexed` date-time wins. When the same version is delivered again
+# in a later harvest (53.5M DOIs; 99.9% of such copies are byte-identical), we keep the copy we got first, as before,
+# so repeats change nothing downstream. Copies within one harvest are ordered by content hash. Every term is stored in
+# crossref_exploded, so a full refresh keeps the same rows the incremental runs keep. A sequence_by change needs a full
+# refresh of crossref_deduplicated, then of crossref_parsed and crossref_works (#837 PLAN.md). Revert: git revert,
+# then the same refreshes.
+def _with_version_sequence(df):
+    hash_cols = sorted(c for c in df.columns if c != "ingested_at" and not c.startswith("_"))
+    seq = F.struct(
+        F.coalesce(F.try_to_timestamp(F.col("indexed.`date-time`")), F.col("updated_date").cast("timestamp")).alias("indexed"),
+        (-F.coalesce(F.unix_micros(F.col("ingested_at")), F.lit(0))).alias("first_harvest"),
+        F.xxhash64(*[F.col(f"`{c}`") for c in hash_cols]).alias("content_hash"),
+    )
+    seq_type = df.select(seq.alias("s")).schema["s"].dataType  # every field nullable on every path (PubMed.py, #1104)
+    return df.withColumn("_sequence", seq.cast(StructType([StructField(f.name, f.dataType, True) for f in seq_type.fields])))
+
+
+@dlt.view(name="crossref_exploded_sequenced", comment="crossref_exploded with the version order crossref_deduplicated keeps")
+def crossref_exploded_sequenced():
+    return _with_version_sequence(dlt.read_stream("crossref_exploded"))
+
 # This table will be the target for your merge operation
 dlt.create_streaming_table(
     name = "crossref_deduplicated",
@@ -655,9 +679,10 @@ dlt.create_streaming_table(
 # NOW, apply_changes reads from the new intermediate table by its string name.
 dlt.create_auto_cdc_flow(
     target="crossref_deduplicated",
-    source="crossref_exploded", # Use the name of the new table
+    source="crossref_exploded_sequenced",
     keys=["native_id"],
-    sequence_by="updated_date"
+    sequence_by="_sequence",  # oxjob #837
+    except_column_list=["_sequence"]
 )
 
 
@@ -1004,7 +1029,9 @@ dlt.create_auto_cdc_flow(
     target="crossref_parsed",
     source="crossref_parsed_source", # Use the name of the new table
     keys=["native_id"],
-    sequence_by="updated_date",
+    # oxjob #837: crossref_parsed copies crossref_deduplicated, so it applies dedup's changes in the order dedup committed
+    # them. updated_date (a DATE) tied a newer same-day version with the stored one, and the stored one stayed.
+    sequence_by="_commit_version",
     except_column_list=["_change_type", "_commit_version", "_commit_timestamp"],
     apply_as_deletes="lower(_change_type) = 'delete'",  # 👈 Enable DELETE detection
     # oxjob #1918: every update is a whole Crossref record, so the newest deposit replaces the row.
