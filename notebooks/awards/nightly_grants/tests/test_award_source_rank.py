@@ -18,8 +18,11 @@ duckdb = pytest.importorskip("duckdb")
 # provenance, old number, funder, expected rank (old numbers are the real ones on main, 19 Nov 2026)
 CASES = [
     ("nih_exporter", 3, 1, 1), ("nwopen", 11, 20, 1), ("fwf_open_api", 51, 30, 1), ("ucop_grants", 106, 40, 1),
-    ("bhf_europepmc_grist", 575, 50, 1),                        # not decided: stays rank 1
+    ("europepmc_grants", 575, 50, 1),                           # the list the funder registers with Europe PMC (Kyle, 15 Dec)
+    ("guys_st_thomas_360giving", 196, 50, 3), ("wolfson_foundation", 155, 50, 3), ("vivensa_360giving", 247, 50, 3),   # 360Giving
     ("gateway_to_research", 30, 4320335087, 3), ("gateway_to_research", 30, 4320306142, 1),   # a copy for Innovate UK, own data for a council
+    ("europepmc_grants", 575, 4320334629, 3), ("europepmc_grants", 575, 4320334626, 3),   # BBSRC, MRC: Gateway to Research's record wins
+    ("europepmc_grants", 575, 4320319990, 3), ("nihr", 13, 4320319990, 1),                   # NIHR: its own open data wins
     ("crossref_work", 1, 30, 2), ("datacite", 1, 40, 2),
     ("usaspending", 26, 1, 3), ("usaspending_subaward", 703, 1, 3), ("usaspending_cdc", 55, 1, 3), ("iati_fcdo", 600, 1, 3),
     ("idrc_iati", 37, 1, 3), ("hhs_taggs", 417, 1, 3), ("openaire_fwf", 29, 30, 3),
@@ -33,6 +36,19 @@ def con(rows):
     c.execute("CREATE TABLE raw(id BIGINT,provenance VARCHAR,priority INT,funder_id BIGINT,funder_award_id VARCHAR,doi VARCHAR,updated_date VARCHAR)")
     c.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?)", rows)
     return c
+
+
+def test_a_number_read_as_a_date_is_a_copy():
+    """NIHR's trial 15/01/19 is 15/01/2019 in our saved copy; with both on one grant, the right number wins. NIHR's own row wins elsewhere."""
+    N = 4320319990
+    c = con([(1, "nihr", 13, N, " 15/01/2019", None, None), (2, "europepmc_grants", 575, N, "15/01/19", None, None),
+             (3, "nihr", 13, N, "15/01/19", None, None), (4, "nihr", 13, 7, "15/01/2019", None, None), (5, "nihr", 13, N, None, None, None),
+             (6, "nihr", 13, N, "09/1801/1055", None, None)])
+    got = dict(c.execute(f"SELECT id,{R.rank_sql('x')} FROM raw x").fetchall())
+    assert got == {1: 3, 2: 3, 3: 1, 4: 1, 5: 1, 6: 1}
+    assert R.rank("nihr", 13, N, number=" 15/01/2019") == 3 and R.rank("nihr", 13, N, number="15/01/19") == R.rank("nihr", 13, N) == 1
+    best = f"SELECT funder_award_id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x WHERE id IN (%s)) ORDER BY {R.order_sql()} LIMIT 1"
+    assert c.execute(best % "1,2").fetchone() == ("15/01/19",)
 
 
 def test_names_say_rank_one_is_highest():
@@ -132,9 +148,19 @@ def test_a_row_without_a_number_has_no_rank():
 
 
 def test_undecided_sources_are_rank_one_and_named():
-    for prov in ("bhf_europepmc_grist", "guys_st_thomas_360giving", "agaur_raisc_socrata"):
+    for prov in ("agaur_raisc_socrata",):
         assert R.rank(prov, 100) == 1 and any(R._is(prov, k, x) for k, x, _ in R.UNDECIDED), prov
     assert not any(R._is("innovate_uk", k, x) for k, x, _ in R.UNDECIDED)
+
+
+def test_a_grant_registered_at_europe_pmc_crossref_or_datacite_beats_360giving():
+    """Kyle 15 Dec: funders keep the registered records current; a 360Giving file is a copy, whatever its number in sources.csv."""
+    VIVENSA = 4320320080
+    for other, old in (("europepmc_grants", 575), ("crossref_work", 1), ("datacite", 1)):
+        c = con([(1, "vivensa_360giving", 900, VIVENSA, "R1", None, "2026-12-01"), (2, other, old, VIVENSA, "R1", "10.1/x", "2020-01-01")])
+        assert c.execute(f"SELECT id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x) ORDER BY {R.order_sql()} LIMIT 1").fetchone() == (2,), other
+    c = con([(1, "vivensa_360giving", 247, VIVENSA, "R1", None, None), (2, "crossref_work_funders", 0, VIVENSA, "R1", None, None)])
+    assert c.execute(f"SELECT id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x) ORDER BY {R.order_sql()} LIMIT 1").fetchone() == (1,)
 
 
 def test_gateway_to_research_is_a_copy_only_for_innovate_uk():
@@ -435,7 +461,7 @@ def test_portals_own_none_and_a_source_owns_only_its_own_funders():
     cases = [("grantconnect", 415, GRANTCONNECT_HEALTH, 3), ("swecris", 437, SWECRIS_SPACE, 3), ("fct", 385, FCT, 1),
              ("fct", 385, EC, 3), ("nih_exporter", 3, CDC, 1), ("nih_exporter", 3, NIH, 1),
              ("nsf_award_search", 3, 4320306076, 1), ("nsf_award_search", 3, NIH, 3),          # a funder's list, another funder's grant
-             ("bhf_europepmc_grist", 575, 50, 1), ("templeton_wp", 39, 1, 1)]                    # parked; not in sources.csv
+             ("europepmc_grants", 575, 4320319992, 1), ("templeton_wp", 39, 1, 1)]               # parked; not in sources.csv
     for p, n, f, want in cases:
         assert R.rank(p, n, f, owners) == want, (p, f)
     c = con([(i, p, n, f, "x", None, None) for i, (p, n, f, _) in enumerate(cases)])

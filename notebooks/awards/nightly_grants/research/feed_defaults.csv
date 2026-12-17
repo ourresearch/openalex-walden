@@ -266,10 +266,8 @@ treilles_prix_jeune_chercheur,true,funder_default,1,yes,research funder feed: Fo
 genomebc_project_portfolio,true,funder_default,1,no,research funder feed: Genome British Columbia
 ccs_funding_results,true,funder_default,1,no,research funder feed: Canadian Cancer Society Research Institute
 nhf_australia_grant_recipients,true,funder_default,1,no,research funder feed: National Heart Foundation of Australia
-diabetes_uk_europepmc_grist,true,funder_default,1,no,research funder feed: Diabetes UK
 fls_beviljade_forskningsanslag,true,funder_default,1,no,research funder feed: Finska Läkaresällskapet
 potter_foundation_grants,mixed,,,yes,"Potter Foundation: civil society, education"
-india_alliance_europepmc_grist,true,funder_default,1,no,research funder feed: The Wellcome Trust DBT India Alliance
 parkinsonfonden_beviljade_anslag,true,funder_default,1,no,research funder feed: Parkinsonfonden
 jaes_donations_granted,mixed,,,yes,"Jane and Aatos Erkko Foundation: research, culture, welfare"
 ocast_award_lists,true,funder_default,1,no,research funder feed: Oklahoma Center for the Advancement of Science and Technology
@@ -316,7 +314,7 @@ ostersjostiftelsen,true,funder_default,1,yes,research funder feed: Östersjösti
 nbcf_research_projects,true,funder_default,1,no,research funder feed: National Breast Cancer Foundation
 bbva_frontiers,mixed,,,yes,BBVA Frontiers of Knowledge: sciences beside music
 cec_business_meeting_agendas,mixed,,,yes,California Energy Commission: R&D and deployment programmes
-vivensa,true,funder_default,1,yes,research funder feed: Dunhill Medical Trust
+vivensa_360giving,true,funder_default,1,yes,research funder feed: Dunhill Medical Trust
 carl_zeiss_stiftung,true,funder_default,1,yes,research funder feed: Carl-Zeiss-Stiftung
 rita_allen_scholars,true,funder_default,1,yes,research funder feed: Rita Allen Foundation
 bcrf_researchers,true,funder_default,1,no,research funder feed: Breast Cancer Research Foundation
@@ -430,3 +428,4 @@ liaoning_nsf,true,funder_default,1,no,research funder feed: Natural Science Foun
 nssfc,true,funder_default,1,no,research funder feed: National Social Science Fund of China
 cpsf,true,funder_default,1,no,research funder feed: China Postdoctoral Science Foundation
 most_key_rd,true,funder_default,1,no,research funder feed: National Key R&D Program of China
+europepmc_grants,true,funder_default,1,no,"research funder feed: 30 funders, e.g. British Heart Foundation"

@@ -15,7 +15,7 @@ election on rank (award_source_rank.COPIES_FOR_FUNDER). A pair is:
             run above max(100, 1% of the listed pairs). Rows are only added to the list: taking an applied one off would make the
             mapping hold the reference again while its copy stays redirected. The reasons:
     NOT_UNIQUE       a number belongs to more than one grant of its feed;
-    AMOUNT           the two rows don't give the same amount and currency;
+    AMOUNT           the two rows don't give the same amount and currency (rules with amounts_agree);
     FUNDER           either end is planned under another funder tonight;
     LOSER_SHARED     the copy has another observation (a paper, another source), whose data would ride the redirect;
     LOSER_NATIVE     the copy has a NATIVE key;
@@ -31,7 +31,18 @@ from stable_award_ids import literal
 
 FEED_TWIN_CLASS = 'PUBLIC_DIRECT_FEED_TWIN'
 HELD_REASONS = ('NOT_UNIQUE', 'AMOUNT', 'FUNDER', 'LOSER_SHARED', 'LOSER_NATIVE', 'LOSER_RETIRING', 'LOSER_IS_TARGET', 'TARGET_RETIRING', 'NOT_ACTIVE')
-FEED_TWIN_RULES = {'aei_bdns': {'funder_id': 4320335598, 'loser_feed': 'bdns_aei', 'target_feed': 'aei_finder'}}
+# amounts_agree: False where the list pairs two records another way, because the copy has no amount or another one. Europe PMC's lists
+# carry the funder's own grant numbers; our older copies of the same grants, from these funders' websites, carry made-up ones and have
+# no papers (oxjob #1357). Paired on title and lead surname, one record on each side; ZonMw's on the number inside our old id.
+# NIHR's are our own copy's numbers that a spreadsheet read as dates (15/01/2019 is the trial 15/01/19); the British Heart Foundation's are
+# seven that our copy of its printed reports has wrong (FFS/CRTF/24/24624).
+FEED_TWIN_RULES = {
+    'aei_bdns': {'funder_id': 4320335598, 'loser_feed': 'bdns_aei', 'target_feed': 'aei_finder'},
+    **{f'{feed}_epmc': {'funder_id': funder, 'loser_feed': feed, 'target_feed': 'europepmc_grants', 'amounts_agree': False} for feed, funder in (
+        ('telethon', 4320321179), ('zonmw_projects_jsonapi', 4320321007), ('acmedsci', 4320320241), ('cruk', 4320319985),
+        ('mq_mental_health', 4320324911), ('rnid', 4320320250), ('marie_curie', 4320320217), ('versus_arthritis', 4320327444),
+        ('breast_cancer_now', 4320311542), ('blood_cancer_uk', 4320329013), ('nihr', 4320319990), ('bhf_annual_reports', 4320319992))},
+}
 
 
 def on(c):
@@ -49,8 +60,8 @@ def add(c, mm):
         return mm
     r, p = c.r, c.p
     c.artifact('fd_rules', "SELECT * FROM VALUES " + ",".join(
-        f"({literal(name)},{int(x['funder_id'])},{literal(x['loser_feed'])},{literal(x['target_feed'])})"
-        for name, x in FEED_TWIN_RULES.items()) + " AS t(rule,funder_id,loser_feed,target_feed)")
+        f"({literal(name)},{int(x['funder_id'])},{literal(x['loser_feed'])},{literal(x['target_feed'])},{str(x.get('amounts_agree', True)).lower()})"
+        for name, x in FEED_TWIN_RULES.items()) + " AS t(rule,funder_id,loser_feed,target_feed,amounts_agree)")
     c.artifact('fd_listed', "SELECT rule,lower(trim(loser_number)) loser_key,lower(trim(target_number)) target_key FROM feed_twins_v")
     c.zero('FEED_TWIN_LISTED_SHAPE', f"""SELECT l.* FROM {r}fd_listed l LEFT JOIN {r}fd_rules u ON u.rule=l.rule
       WHERE u.rule IS NULL OR NOT COALESCE(l.loser_key<>'' AND l.target_key<>'' AND l.loser_key<>l.target_key,false)""")
@@ -65,7 +76,7 @@ def add(c, mm):
       WHERE b.is_direct GROUP BY 1,2,3""")
     c.artifact('fd_found', f"""SELECT l.rule,l.loser_key,l.target_key,lo.stable_id loser_id,ta.stable_id target_id,u.funder_id rule_funder_id,
         lo.grants=1 AND ta.grants=1 one_grant_each,
-        lo.amounts=1 AND ta.amounts=1 AND round(lo.amount,2)=round(ta.amount,2) AND lo.currency=ta.currency same_amount
+        NOT u.amounts_agree OR lo.amounts=1 AND ta.amounts=1 AND round(lo.amount,2)=round(ta.amount,2) AND lo.currency=ta.currency same_amount
       FROM {r}fd_listed l JOIN {r}fd_rules u ON u.rule=l.rule
       JOIN {r}fd_rows lo ON lo.rule=l.rule AND lo.side='LOSER' AND lo.k=l.loser_key
       JOIN {r}fd_rows ta ON ta.rule=l.rule AND ta.side='TARGET' AND ta.k=l.target_key""")

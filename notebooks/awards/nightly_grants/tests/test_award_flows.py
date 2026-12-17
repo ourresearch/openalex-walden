@@ -223,7 +223,7 @@ def test_feed_defaults_exempt_research_agencies_and_test_foundations():
     by = {r["provenance"]: r for r in award_research_scope.read_defaults(str(ROOT))}
     for p in ("nih_exporter", "nsf_award_search", "kaken", "gepris", "erc", "cihr_opendata", "foerderkatalog", "nsfc_kd", "anr_opendata", "nhmrc"):
         assert by[p]["recipient_test"] == "no", p
-    for p in ("gates_foundation", "wellcome_trust", "idrc_iati", "iati_fcdo", "hewlett_facetwp", "templeton_wp", "sloan_foundation", "vivensa"):
+    for p in ("gates_foundation", "wellcome_trust", "idrc_iati", "iati_fcdo", "hewlett_facetwp", "templeton_wp", "sloan_foundation", "vivensa_360giving"):
         assert by[p]["recipient_test"] == "yes", p
     assert by["edctp_grants_portal"]["recipient_test"] == "no"                       # Codex 10-09: EDCTP funds research only
     assert all(i.startswith("I") for i in award_research_scope.read_research_organisations(str(ROOT)))

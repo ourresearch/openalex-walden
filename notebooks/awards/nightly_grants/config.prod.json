@@ -58,6 +58,7 @@
     "merged_work_ids_map": "openalex.works.merged_work_ids_map"
   },
   "family_min_ratio": 0.98,
+  "source_min_ratio_overrides": {"bhf_europepmc_grist": 0, "diabetes_uk_europepmc_grist": 0, "india_alliance_europepmc_grist": 0, "vivensa": 0},
   "move_merged_work_links": true,
   "kept_fields_fuse": 100,
   "stop_before_apply": false,
@@ -99,6 +100,8 @@
     "doi_alternate": true,
     "scheme_names": true
   },
+  "number_endings": true,
+  "next_record": ["europepmc_grants", "gateway_to_research"],
   "grant_keys": {
     "fold": true
   },

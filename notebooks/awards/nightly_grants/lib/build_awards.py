@@ -22,6 +22,8 @@ import fwf_ids   # 12-09: FWF's numbers read by FWF's own guide: non-FWF schemes
 import cross_funder_shell   # 12-12: a paper-side copy under another funder of a listed funder's own grant (cross_funder_shell.py)
 import funder_moved   # 12-02: a grant whose papers now carry its number under another funder (funder_moved.py)
 import award_curations   # oxjob #3033: a curator's merge of two grants (off unless config curations.apply_merges)
+import number_endings   # 12-16: a grant number with and without its ending (G0401527 / G0401527/1) is one grant (number_endings.py)
+import next_record   # 12-16: what the shown record leaves empty, from the next record of the same grant (next_record.py)
 import grant_keys   # award identity K1: records sharing a grant key (funder family, scope, number) fold by rule (grant_keys.py)
 # a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
 def latest_unfinished(p):
@@ -353,8 +355,14 @@ def plan(c):
     fwf_case=(" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+" AND coalesce(fr.n,0)=1 THEN fr.target_id") if fwf else ''
     fwf_col=",coalesce(fr.n,0) fwf_targets" if fwf else ''
     fwf_join=" LEFT JOIN fwf fr USING(observation_key)" if fwf else ''
+    ends=number_endings.route(c,'shells',nih_fold.unpinned(c,'resolved_observations'))   # a number that leaves its ending out (G0401527 / G0401527/1)
+    ends_free="coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+(" AND coalesce(fr.n,0)=0" if fwf else '')
+    ends_cte=f",\n      ends AS ({ends})" if ends else ''
+    ends_case=f" WHEN {ends_free} AND ne.n=1 THEN ne.target_id" if ends else ''
+    ends_col=",coalesce(ne.n,0) ending_targets" if ends else ''
+    ends_join=" LEFT JOIN ends ne USING(observation_key)" if ends else ''
     xfs=cross_funder_shell.route(c,nih_fold.unpinned(c,'resolved_observations'))   # the last route: another funder's own record
-    xfs_free="xr.n=1 AND coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+(" AND coalesce(fr.n,0)=0" if fwf else '')
+    xfs_free="xr.n=1 AND coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+(" AND coalesce(fr.n,0)=0" if fwf else '')+(" AND coalesce(ne.n,0)=0" if ends else '')
     xfs_case=f" WHEN {xfs_free} THEN xr.target_id" if xfs else ''
     xfs_col=f",coalesce({xfs_free},false) cross_funder" if xfs else ''
     xfs_join=f" LEFT JOIN {xfs} xr USING(observation_key)" if xfs else ''
@@ -363,11 +371,11 @@ def plan(c):
       generic AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
         JOIN direct d ON s.funder_id=d.funder_id AND s.nk=d.nk WHERE s.nk IS NOT NULL GROUP BY s.observation_key),
       sharp AS (SELECT s.observation_key,count(DISTINCT d.stable_id) n,min(d.stable_id) target_id FROM shells s
-        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}{fwf_cte}
+        JOIN direct d ON s.funder_id=d.funder_id AND s.sk=d.sk WHERE s.sk IS NOT NULL GROUP BY s.observation_key){doi_cte}{fwf_cte}{ends_cte}
       SELECT s.observation_key,s.stable_id shell_id,
-        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case}{fwf_case}{xfs_case} END proposed_target,
-        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}{fwf_col}{xfs_col}
-      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}{fwf_join}{xfs_join}""")
+        CASE WHEN coalesce(g.n,0)=1 THEN g.target_id WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=1 THEN h.target_id{doi_case}{fwf_case}{ends_case}{xfs_case} END proposed_target,
+        coalesce(g.n,0) generic_targets,coalesce(h.n,0) sharp_targets{doi_col}{fwf_col}{ends_col}{xfs_col}
+      FROM shells s LEFT JOIN generic g USING(observation_key) LEFT JOIN sharp h USING(observation_key){doi_join}{fwf_join}{ends_join}{xfs_join}""")
     c.artifact('retirements_rule_proposed',f"""SELECT s.shell_id old_id,min(s.proposed_target) canonical_id
       FROM {r}shell_targets s JOIN {r}entities_allocated e ON e.stable_id=s.shell_id
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
@@ -591,6 +599,7 @@ def project(c):
     metadata=registry_twin.fill(c,metadata)   # registry twins: the Crossref lead ORCID onto the feed row
     metadata=feed_twin.fill(c,metadata)   # feed twins: the copy's start date and loan onto the funder's own record
     metadata=registry_twin.fill_gaps(c,metadata)   # a grant DOI that won over a copy: the title or description only the copy has (#2488)
+    metadata=next_record.fill(c,metadata)   # what a funder's Europe PMC list leaves empty, from the next record of the same grant (oxjob #3524)
     c.artifact('embedded_links',"SELECT w.id work_id,try_cast(regexp_replace(a.id,'^https://openalex[.]org/G','') AS BIGINT) old_id FROM works_v w LATERAL VIEW explode(w.awards) x AS a")
     resolve_embedded_links(c)   # a check on the pinned works only; funded_outputs is filled later, by work_awards.funded_outputs
     for v in ('topics_v','keywords_v','sdgs_v'):    # AwardTopics' three tables (oxjob #2125): one row per award each

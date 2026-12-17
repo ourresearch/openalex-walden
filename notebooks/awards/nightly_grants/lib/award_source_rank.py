@@ -28,6 +28,7 @@ before. A run's extra input `source_owners` (provenance, funder_id) replaces the
 What a higher rank wins, and what the merged grant keeps (the funder's own record against its own grant DOIs): registry_twin.py.
 """
 import csv
+import re
 from pathlib import Path
 
 NAMES = {1: "funder's own data", 2: "grant DOI", 3: "aggregator", 4: "mention-only grant"}
@@ -48,6 +49,13 @@ AGGREGATORS = (
     ("exact", "hhs_taggs", "HHS TAGGS, department-wide"),
     ("prefix", "openaire_", "OpenAIRE copy of a funder's grants"),
     ("prefix", "dimensions_", "Dimensions copy of a funder's grants"),
+    # 360Giving files (Kyle, 15 Dec 2026): a grant registered at Europe PMC, Crossref or DataCite comes first, because funders
+    # keep those current and correct them there.
+    ("suffix", "_360giving", "a 360Giving file"),
+    ("exact", "garfield_weston_foundation", "a 360Giving file"),
+    ("exact", "lloyds_register_foundation", "a 360Giving file"),
+    ("exact", "potter_foundation_grants", "a 360Giving file"),
+    ("exact", "wolfson_foundation", "a 360Giving file"),
 )
 # A source that, for one funder, gives way to a fuller list of the same grants (rank 3 for that funder only): another
 # funder's copy, or the funder's own shorter list. (how to match the provenance, text, funder_id, why).
@@ -66,11 +74,25 @@ COPIES_FOR_FUNDER = (
     ("exact", "frqs", 4320334618, "FRQ's health list: where FRQ registered a DOI for the grant, the DOI's record wins"),
     ("exact", "frqsc", 4320332645, "FRQ's society and culture list: where FRQ registered a DOI for the grant, the DOI's record wins"),
     ("exact", "frqnt", 4320334841, "FRQ's nature and technology list: where FRQ registered a DOI for the grant, the DOI's record wins"),
+    ("exact", "europepmc_grants", 4320334629,
+     "BBSRC's list at Europe PMC reaches back before 2006, where Gateway to Research starts; UKRI's own record (gateway_to_research) "
+     "has the dates and wins where both hold the grant (oxjob #3524: 4,169 of 12,349)"),
+    ("exact", "europepmc_grants", 4320334626,
+     "the MRC's list at Europe PMC, the same way: 7,771 of its 13,422 grants are also in Gateway to Research, whose record wins"),
+    ("exact", "europepmc_grants", 4320319990,
+     "NIHR's list at Europe PMC keeps the dates and amounts a grant was registered with; NIHR's open data (nihr) is updated and wins. "
+     "Where the two differ, NIHR's site agreed with our copy every time (16 Dec 2026: 1,024 end dates, 1,897 amounts; oxjob #3524)"),
 )
+# Rows of a funder's own list whose number a spreadsheet read as a date: copies of the grant with the right number, which feed_twin.py
+# pairs. From the night after the redirect both rows sit on one grant, and this one must not give it its number back.
+# (provenance, funder_id, SQL LIKE pattern of the number, why).
+DATE_NUMBERS = (
+    ("nihr", 4320319990, "__/__/____", "15/01/2019 is the trial 15/01/19: 131 of 10,763 rows, none of another kind (oxjob #3524)"),
+)
+# europepmc_grants (the grant lists funders register with Europe PMC) is rank 1 for every other funder: it puts its own list there and
+# corrects it there (Kyle, 15 Dec 2026).
 # Not decided (19 Nov), left at rank 1 until Rohan or Kyle says otherwise; the dev run measures what moving each to rank 3 changes:
 UNDECIDED = (
-    ("suffix", "_europepmc_grist", "a funder's grant list held by Europe PMC (BHF, Diabetes UK, India Alliance)"),
-    ("suffix", "_360giving", "a 360Giving file the funder publishes itself"),
     ("exact", "agaur_raisc_socrata", "the RAISC portal"),
 )
 
@@ -120,7 +142,7 @@ def native_id_sql(x, doi_sql):
     return f"CASE WHEN {is_grant_doi_sql(x)} THEN {doi_sql} {loaders} END"
 
 
-def rank(provenance, legacy_priority, funder_id=None, owners=None):
+def rank(provenance, legacy_priority, funder_id=None, owners=None, number=None):
     """Python twin of rank_sql, for tests and for reading. owners: {provenance: set(funder_id)} or None."""
     if legacy_priority is None:
         return None
@@ -131,6 +153,8 @@ def rank(provenance, legacy_priority, funder_id=None, owners=None):
     if any(_is(provenance or "", kind, text) for kind, text, _ in AGGREGATORS):
         return 3
     if any(_is(provenance or "", kind, text) and funder_id == fid for kind, text, fid, _ in COPIES_FOR_FUNDER):
+        return 3
+    if any(provenance == p and funder_id == fid and re.fullmatch(like.replace("_", "."), (number or "").strip()) for p, fid, like, _ in DATE_NUMBERS):
         return 3
     if owners and provenance in owners and funder_id not in owners[provenance]:
         return 3
@@ -162,9 +186,14 @@ def rank_sql(x="x", not_own=None):
 
 
 def copies_sql(x="x"):
-    """True for a row of a COPIES_FOR_FUNDER source written for that funder."""
-    return "(" + " OR ".join(f"({_is_sql(_prov(x), kind, text)} AND {x}.funder_id={int(fid)})"
-                             for kind, text, fid, _ in COPIES_FOR_FUNDER) + ")"
+    """True for a row of a COPIES_FOR_FUNDER source written for that funder, or one with a DATE_NUMBERS number."""
+    return "(" + " OR ".join([f"({_is_sql(_prov(x), kind, text)} AND {x}.funder_id={int(fid)})" for kind, text, fid, _ in COPIES_FOR_FUNDER]
+                             + [f"({_prov(x)}='{p}' AND {x}.funder_id={int(fid)} AND trim({_ref(x)}) LIKE '{like}')" for p, fid, like, _ in DATE_NUMBERS]) + ")"
+
+
+def misread_sql(prov, number):
+    """True for a row of a funder's own list whose number a spreadsheet read as a date (DATE_NUMBERS): the rest of the row is right."""
+    return "(" + " OR ".join(f"({prov}='{p}' AND trim({number}) LIKE '{like}')" for p, _, like, _ in DATE_NUMBERS) + ")"
 
 
 def owner_join_sql(x="x", owners="source_owners_v"):

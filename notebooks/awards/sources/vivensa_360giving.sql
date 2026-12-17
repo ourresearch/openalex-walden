@@ -1,4 +1,4 @@
--- Mapping from CreateVivensaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vivensa_input (was the
+-- Mapping from CreateVivensaAwards.ipynb (origin e22fdf7f): its awards-table SELECT over vivensa_360giving_input (was the
 -- staging table read from s3://openalex-ingest/awards/vivensa/vivensa_grants.parquet); created_date and updated_date are the run timestamp.
 WITH
 vivensa_funder AS (
@@ -21,7 +21,7 @@ awards_transformed AS (
         ) as funder,
         'grant' as funding_type,
         g.programme as funder_scheme,
-        'vivensa' as provenance,
+        'vivensa_360giving' as provenance,
         TRY_TO_DATE(g.start_date, 'yyyy-MM-dd') as start_date,
         TRY_TO_DATE(g.end_date, 'yyyy-MM-dd') as end_date,
         TRY_CAST(g.start_year AS INT) as start_year,
@@ -54,6 +54,6 @@ awards_transformed AS (
         CAST(NULL AS STRING) as works_api_url,
         session.awards_timestamp as created_date,
         session.awards_timestamp as updated_date
-    FROM vivensa_input g
+    FROM vivensa_360giving_input g
     CROSS JOIN vivensa_funder f
 )

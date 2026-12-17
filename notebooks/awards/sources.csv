@@ -102,7 +102,6 @@ defra_science_search,500,F4320319995,s3://openalex-ingest/awards/defra/defra_pro
 deutsche_krebshilfe,222,F4320323556,s3://openalex-ingest/awards/deutsche_krebshilfe/deutsche_krebshilfe_grants.parquet,frozen,98
 gepris,18,F4320320879,s3://openalex-ingest/awards/dfg/dfg_projects.parquet,frozen,98
 nihr_ods_dhsc,425,F4320319994,s3://openalex-ingest/awards/nihr_ods_dhsc/nihr_ods_dhsc_projects.parquet,frozen,98
-diabetes_uk_europepmc_grist,518,F4320320065,s3://openalex-ingest/awards/diabetes_uk/diabetes_uk_projects.parquet,frozen,98
 dnrf_dg_dk,484,F4320320943,s3://openalex-ingest/awards/dnrf/dnrf_projects.parquet,frozen,98
 doe_sc,381,F4320332359,s3://openalex-ingest/awards/doe_sc/doe_sc_grants.parquet,frozen,98
 doris_duke,143,F4320306134,s3://openalex-ingest/awards/doris_duke/doris_duke.parquet,frozen,98
@@ -178,7 +177,6 @@ iketani_grants_search,571,F4320325276,s3://openalex-ingest/awards/iketani/iketan
 imls_awarded_grants,536,F4320306122,s3://openalex-ingest/awards/imls/imls_projects.parquet,frozen,98
 inca,228,F4320323807,s3://openalex-ingest/awards/inca/inca_grants.parquet,frozen,98
 indam_cofund_fellows,556,F4320311030,s3://openalex-ingest/awards/indam/indam_projects.parquet,frozen,98
-india_alliance_europepmc_grist,543,F4320325580,s3://openalex-ingest/awards/india_alliance/india_alliance_projects.parquet,frozen,98
 innovate_uk,28,F4320335087,s3://openalex-ingest/awards/innovateuk/innovateuk_projects_20261207.parquet,frozen,98
 international_biology_prize,127,F4320334764,s3://openalex-ingest/awards/international_biology_prize/international_biology_prize_recipients.parquet,frozen,98
 irish_cancer_society,319,F4320320839,s3://openalex-ingest/awards/irish_cancer_society/irish_cancer_society_grants.parquet,frozen,98
@@ -342,7 +340,7 @@ versus_arthritis,313,F4320327444,s3://openalex-ingest/awards/versus_arthritis/ve
 vilcek_foundation,105,F4320307087,s3://openalex-ingest/awards/vilcek/vilcek_prizes.parquet,frozen,98
 villum_veluxfonden,191,F4320310490,s3://openalex-ingest/awards/villum/villum_projects.parquet,frozen,98
 swecris_vinnova,9,F4320321030,s3://openalex-ingest/awards/vinnova/vinnova_projects.parquet,frozen,98
-vivensa,247,F4320320080,s3://openalex-ingest/awards/vivensa/vivensa_grants.parquet,frozen,98
+vivensa_360giving,247,F4320320080,s3://openalex-ingest/awards/vivensa/vivensa_grants.parquet,frozen,98
 volkswagen_foundation_projektdatenbank,488,F4320320882,s3://openalex-ingest/awards/volkswagen_foundation/volkswagen_foundation_projects.parquet,frozen,98
 kaw_wallenberg_projects,111,F4320322327,s3://openalex-ingest/awards/wallenberg/wallenberg_projects.parquet,frozen,98
 warren_alpert_prize,126,F4320307125,s3://openalex-ingest/awards/warren_alpert_prize/warren_alpert_prize_recipients.parquet,frozen,98
@@ -358,7 +356,6 @@ zhejiang_nsf,403,F4320338464,s3://openalex-ingest/awards/zhejiang_nsf/zhejiang_n
 zonmw_projects_jsonapi,92,F4320321007,s3://openalex-ingest/awards/zonmw/zonmw_projects.parquet,frozen,98
 fct,385,F4320334779|F4320324421|F4320320300|F4320335322,s3://openalex-ingest/awards/fct_sciproj/2026-11-06.parquet,frozen,98
 fwf_open_api,51,F4320321181,s3://openalex-ingest/awards/fwf_open_api/,weekly,98
-bhf_europepmc_grist,575,F4320319992,s3://openalex-ingest/awards/bhf/bhf_grist_projects.parquet,frozen,98
 grb_nstc_projects,202,F2461203286,s3://openalex-ingest/awards/grb_nstc/,monthly,98
 grb_most_projects,210,F4320322795,s3://openalex-ingest/awards/taiwan_most_grb/taiwan_most_grb_projects.parquet,frozen,98
 nih_exporter,3,F4320332161|F4320332162|F4320332163|F4320332164|F4320332175|F4320332177|F4320306127|F4320337382|F4320337419|F4320332207|F4320332208|F4320332334,s3://openalex-ingest/awards/nih_reporter/,weekly,98
@@ -390,7 +387,7 @@ usaspending_dod,26,F4320306078,s3://openalex-ingest/awards/dod/dod_awards.parque
 iati_fcdo,600,F4320330760,s3://openalex-ingest/awards/iati_fcdo/,weekly,98
 iati_sida,600,F4320307875,s3://openalex-ingest/awards/iati_sida/,weekly,98
 iati_norad,600,F4320332589|F4320310117,s3://openalex-ingest/awards/iati_norad/,weekly,98
-movember_report_cards,611,F4320310747,s3://openalex-ingest/awards/movember/movember_report_cards.parquet,frozen,98
+movember_report_cards,611,F4320310747,s3://openalex-ingest/awards/movember/movember_report_cards_with_text.parquet,frozen,98
 polon_ncn,32,F4320322511,s3://openalex-ingest/awards/ncn/polon_ncn_20261203.parquet,frozen,98
 rscf,399,F4320324099,s3://openalex-ingest/awards/rscf/rscf_projects.parquet,frozen,98
 rfbr,401,F4320321079,s3://openalex-ingest/awards/rfbr/rfbr_projects.parquet,frozen,98
@@ -402,3 +399,4 @@ aei_finder,99,F4320335598,s3://openalex-ingest/awards/aei_finder/,monthly,98
 anid_github,35,F4320331146,s3://openalex-ingest/awards/anid/anid_projects.parquet,frozen,98
 cpsf,98,F4320321543,s3://openalex-ingest/awards/cpsf/,monthly,98
 most_key_rd,94,F4320335777,s3://openalex-ingest/awards/most_key_rd/most_key_rd_2026-12-15.parquet,frozen,98
+europepmc_grants,575,F4320334626|F4320334629|F4320319990|F4320319985|F4320319992|F4320321179|F4320327444|F4320321007|F4320320241|F4320320176|F4320315977|F4320312952|F4320307856|F4320311542|F4320320333|F4320320065|F4320329013|F4320325580|F4320338126|F4320320250|F4320320080|F4320320021|F4320320084|F4320317015|F4320312942|F4320320108|F4320320217|F4320313245|F4320311543|F4320324911,s3://openalex-ingest/awards/europepmc_grants/,monthly,98

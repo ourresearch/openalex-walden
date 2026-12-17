@@ -1,5 +1,6 @@
 """A grant on two of a funder's lists under two numbers is served once (lib/feed_twin.py, oxjob #3301). The rule runs as real SQL on
 DuckDB (through sqlglot); the build around it is the rendered one."""
+import csv
 import sys
 import types
 from datetime import date
@@ -93,19 +94,19 @@ class DuckC:
         return type("Frame", (), {"collect": lambda self: rows})()
 
 
-def run(bindings, listed=(("SB1", "PID2021-1OB-I00"),), rule_retirements=(), manifest=(), native=(), status=(), applied=()):
+def run(bindings, listed=(("SB1", "PID2021-1OB-I00"),), rule_retirements=(), manifest=(), native=(), status=(), applied=(), rule="aei_bdns", funder=AEI):
     """The pairs added for tonight, the held reasons and the counts. bindings: (stable_id, provenance, number, amount[, funder])."""
     c = DuckC()
     ex = c.db.execute
     ex("CREATE TABLE feed_twins_v (rule VARCHAR, loser_number VARCHAR, target_number VARCHAR)")
     for lo, ta in listed:
-        ex("INSERT INTO feed_twins_v VALUES ('aei_bdns', ?, ?)", [lo, ta])
+        ex("INSERT INTO feed_twins_v VALUES (?, ?, ?)", [rule, lo, ta])
     ex("CREATE TABLE b0 (stable_id BIGINT, prov VARCHAR, award_key VARCHAR, amount DOUBLE, source_funder_id BIGINT)")
     for b in bindings:
-        ex("INSERT INTO b0 VALUES (?, ?, lower(?), ?, ?)", (list(b) + [AEI])[:5])
+        ex("INSERT INTO b0 VALUES (?, ?, lower(?), ?, ?)", (list(b) + [funder])[:5])
     ex("""CREATE TABLE bindings AS SELECT stable_id, award_key, source_funder_id, prov NOT LIKE '%work_funders' is_direct,
         {'provenance': prov, 'amount': amount, 'currency': 'EUR'} payload FROM b0""")
-    ex(f"CREATE TABLE funder_canon AS SELECT * FROM (VALUES ({AEI}, {AEI}), (7, 7)) t(funder_id, canonical_funder_id)")
+    ex(f"CREATE TABLE funder_canon AS SELECT * FROM (VALUES ({funder}, {funder}), (7, 7)) t(funder_id, canonical_funder_id)")
     ex("CREATE TABLE ownership_plan AS SELECT DISTINCT stable_id, source_funder_id funder_id FROM b0")
     ex("CREATE TABLE entities_allocated AS SELECT DISTINCT stable_id, 'ACTIVE' status FROM b0")
     for i in status:
@@ -165,6 +166,17 @@ def test_a_record_not_loaded_yet_waits_and_stops_nothing():
 def test_a_failed_proof_holds_the_pair(reason, bindings, kw):
     added, held, _ = run(bindings, **kw)
     assert added == [] and reason in held
+
+
+TELETHON = {"rule": "telethon_epmc", "funder": 4320321179, "listed": [("telethon-816786", "0860C")]}
+
+
+@pytest.mark.parametrize("amounts", [(100.0, 90.0), (None, 100.0), (None, None), (100.0, 100.0)])
+def test_a_list_paired_on_title_and_lead_needs_no_equal_amount(amounts):
+    """Telethon's website copy and the list Telethon registers with Europe PMC: the copy goes whatever its amount."""
+    rows = [(5, "telethon", "telethon-816786", amounts[0]), (9000000001, "europepmc_grants", "0860C", amounts[1])]
+    assert run(rows, **TELETHON)[:2] == ([(5, 9000000001)], set())
+    assert run(rows + [(6, "telethon", "telethon-816786", 1.0)], **TELETHON)[1] == {"NOT_UNIQUE"}      # every other proof still holds
 
 
 def test_a_number_under_another_funder_is_not_the_pair():
@@ -242,3 +254,13 @@ def test_the_build_fills_after_the_election_and_before_the_served_record():
 
 def test_off_fills_nothing():
     assert filled((None, 2022, "grant"), [(1, "bdns_aei", "2023-06-19", "loan")], on=False)[0] == "meta"
+
+
+def test_the_copy_loses_the_election_once_both_rows_sit_on_one_grant():
+    """From the night after the redirect the copy's row binds to the funder's record, whose fields come from the row that wins: never the copy."""
+    path = Path(award_source_rank.SOURCES_CSV)
+    priority = {r["source"]: int(r["priority"]) for r in csv.DictReader(open(path, newline="", encoding="utf-8"))}
+    copy_number = {"nihr_epmc": "15/01/2019"}   # a rule that lists only some of its feed's rows: what their numbers look like
+    for name, x in feed_twin.FEED_TWIN_RULES.items():
+        place = lambda feed, number=None: (award_source_rank.rank(feed, priority[feed], x["funder_id"], number=number), -priority[feed])
+        assert place(x["target_feed"]) < place(x["loser_feed"], copy_number.get(name)), name

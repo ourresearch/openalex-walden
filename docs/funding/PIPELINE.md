@@ -126,12 +126,13 @@ gets three tries, then only the rules can answer; nothing alarms.
 ## How each funder's grant list is refreshed
 
 The Awards job reads every row of `notebooks/awards/sources.csv` each night, but a list is only as new as its file on S3. Of 401
-rows, 383 are `frozen`: one saved file, never refreshed. The other 18 read the newest file openalex-ingest has fetched:
+rows, 381 are `frozen`: one saved file, never refreshed. The other 20 read the newest file that has been fetched:
 
 | Fetched | Lists |
 |---|---|
 | weekly, Monday | NSF, NWO, FWF, NIH. FCT too, but its row is frozen at the 6 Nov file |
 | monthly, day 1 | Wellcome, CORDIS, Gates, ARC, Taiwan's NSTC (`grb_nstc_projects`), TÜBİTAK |
+| by a person, until its monthly fetch job ships (oxjob #3524) | `europepmc_grants`: the grant lists that funders register with Europe PMC |
 | only when a person runs the fetch | KAKEN, Research Council of Norway, Gateway to Research, Illinois Campus Research Board, AEI, IATI (FCDO, Sida, Norad) |
 
 Some rows' `fetch_cadence` says otherwise; the job only tells `frozen` from the rest. Nothing alarms when a fetch stops.
@@ -149,6 +150,11 @@ to `reviewed_ror_mints`.
 
 The Awards job loads it that night. Don't write a new loader notebook. For finding and downloading a funder's data, see
 `plans/awards/how-to-add-a-funder-v2.md`, steps 0–1; its later steps are out of date.
+
+**A funder that registers its grants with Europe PMC** (many medical charities do) needs no new source. Set `load` to `yes` on its row
+of the fetcher's `europepmc_grants_funders.csv` (in oxjob #3524's kit until the fetcher ships to `notebooks/awards/fetchers/lib/`), and add its id to the `europepmc_grants` row of `sources.csv`. If we
+already load the funder's own feed, compare first: a better feed keeps its place through `COPIES_FOR_FUNDER` in
+`award_source_rank.py`. A website copy of the same grants retires through the reviewed pair list (`feed_twin.py`).
 
 **3. A funder's own list of the papers it funded.** In `notebooks/awards/CreateFunderReportedLinks`, add a `<source>_listed`
 view, its line in `link_listed`, and a row in `link_sources`. Use the name its grants have in `sources.csv`, and load the grants

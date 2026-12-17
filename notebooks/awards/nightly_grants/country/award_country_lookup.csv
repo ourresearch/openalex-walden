@@ -1182,6 +1182,7 @@ zwe,*,ZW,high,organisation,ISO 3166-1 alpha-3
 *,etis_etag,,medium,assumed_domestic,one constant (EE) on 2460 awards; no organisation abroad seen next to it
 *,etis_etf,,medium,assumed_domestic,one constant (EE) on 2193 awards; no organisation abroad seen next to it
 *,etis_htm,,medium,assumed_domestic,one constant (EE) on 1953 awards; no organisation abroad seen next to it
+*,europepmc_grants,,high,organisation,the country of the ROR id that the funder gave for the institution
 *,fapemig_projetos_contratados,,medium,assumed_domestic,one constant (BR) on 23586 awards; no organisation abroad seen next to it
 *,fapesp_bv,,medium,assumed_domestic,one constant (BR) on 113347 awards; no organisation abroad seen next to it
 *,fct,,low,mixed,"FCT: Instituto Superior Tecnico carries Italy on 1,527 awards; Portugal sits next to Vigo, Utrecht, Amsterdam"
@@ -1417,7 +1418,7 @@ switzerland,snsf,CH,high,organisation,SNSF: Switzerland next to Swiss institutio
 *,vilcek_foundation,,medium,assumed_domestic,one constant (US) on 175 awards; no organisation abroad seen next to it
 *,villum_veluxfonden,,low,mixed,"Villum: non-Danish values sit next to Danish institutions (Aarhus University with US, DTU with SE): all 5 contradicted matches were correct"
 denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish institutions is reliable (971 of 978 awards)
-*,vivensa,,medium,assumed_domestic,one constant (GB) on 232 awards; no organisation abroad seen next to it
+*,vivensa_360giving,,medium,assumed_domestic,one constant (GB) on 232 awards; no organisation abroad seen next to it
 *,vlaamse_regering_fris,,medium,assumed_domestic,one constant (BE) on 17216 awards; no organisation abroad seen next to it
 *,vlaio_fris,,medium,assumed_domestic,one constant (BE) on 4241 awards; no organisation abroad seen next to it
 *,wellcome_trust,,high,organisation,97 countries recorded on 19618 awards
