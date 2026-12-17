@@ -1,0 +1,53 @@
+resources:
+  jobs:
+    ArXiv_LaTeX:
+      name: arXiv LaTeX
+      description: |
+        oxjob #3581: reads arXiv's bulk LaTeX source (s3://arxiv/src, requester pays; key in secret scope oxjob3581)
+        as reported: each paper's .tex files and its front-matter author commands, emails and ORCID iDs
+        (notebooks/authors/ArxivLatex, utils/arxiv_latex.py). Writes openalex_restricted.author_emails.oxjob3581_arxiv_latex
+        (internal only: it holds addresses) and the address-free openalex.authors.oxjob3581_arxiv_latex_front and
+        _tars. Each run reads only tars it has not read; arXiv adds tars about monthly. Feeds nothing yet.
+      schedule:
+        # arXiv's monthly tars land in the first week (manifest updated 7 Dec 2026)
+        quartz_cron_expression: 0 41 16 12 * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      email_notifications:
+        on_failure:
+          - casey@ourresearch.org
+        no_alert_for_skipped_runs: true
+      tasks:
+        - task_key: Read_arXiv_LaTeX
+          job_cluster_key: arxiv_latex_cluster
+          notebook_task:
+            notebook_path: notebooks/authors/ArxivLatex
+            source: GIT
+            base_parameters:
+              max_minutes: "240"
+          max_retries: 0
+          timeout_seconds: 21600
+      job_clusters:
+        # network- and gzip-bound: one ~500 MB tar per core, streamed
+        - job_cluster_key: arxiv_latex_cluster
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: rd-fleet.2xlarge
+            driver_node_type_id: rd-fleet.xlarge
+            num_workers: 16
+            aws_attributes:
+              zone_id: auto
+              availability: SPOT_WITH_FALLBACK
+              first_on_demand: 1
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+            custom_tags:
+              oxjob: "3581"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
