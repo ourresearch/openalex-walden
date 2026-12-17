@@ -55,7 +55,7 @@ def test_it_guards_the_decided_pairs():
         'CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run')
     for target in ('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run', 'INSERT INTO openalex.pdf.landing_page_funder_rows',
                    'INSERT INTO openalex.pdf.pdf_sentence_funder_rows', 'INSERT INTO openalex.works.fulltext_work_funders'):
-        found = [c for c in CELLS if target in c and "'award' AS kind" not in c]   # the funder rows, not the award rows
+        found = [c for c in CELLS if target in c and not re.search(r"'award' (?:END )?AS kind", c)]   # the funder rows, not the award rows
         assert len(found) == 1, target
         assert re.search(r'LEFT ANTI JOIN distrusted_acronym_matches d\s+ON s\.work_id = d\.work_id AND s\.funder_id = d\.funder_id',
                          code(found[0])), target

@@ -1,5 +1,7 @@
 """TagPdfAwardsIncremental step 1c (oxjob #2712): the funding-sentence reader takes the sentences of a PDF's whole TEI
-that say who paid for the work, outside the sections step 2 already reads.
+that say who paid for the work, outside the sections step 2 already reads. Oxjob #2737: after chr(2) it also returns the
+open sentences, funding sentences whose subject is not the work ("Our project, which is funded by ..."), from their start
+to the end of their funding clause; step 2 makes them a section of their own ('pdf_sentence_open') for step 3c to judge.
 
 The reader is one SQL expression of regexes. Every regex in it is written to run unchanged in Java and Python (fixed-width
 lookbehinds only), so these tests take the regexes out of the notebook and run the same steps in Python on fixture TEI.
@@ -47,35 +49,75 @@ CAPS_TITLE = literal_after('regexp_extract_all(t,')
 SPLIT = literal_after('split(t,')
 CUE = literal_after('AND s RLIKE')
 NOT = literal_after('AND NOT s RLIKE')
-KEEP = [literal_after('AND (s RLIKE')] + [literal_after('OR s RLIKE', nth=i) for i in range(5)]
+# the kind of a sentence: CASE WHEN OPERATED THEN (open if OPEN_CUE) WHEN W1 OR ... W5 THEN 'gated' WHEN OPEN_CUE THEN 'open'
+OPERATED = literal_after('WHEN s RLIKE', nth=0)
+OPEN_CUE = literal_after('WHEN s RLIKE', nth=1)
+KEEP = [literal_after('WHEN s RLIKE', nth=2)] + [literal_after('OR s RLIKE', nth=i) for i in range(5)]
+assert literal_after('WHEN s RLIKE', nth=3) == OPEN_CUE
 CLAUSE = literal_after('regexp_extract(s,')
-OWN_UNIT = LITS[LITS.index(CLAUSE) + 1]
+OWN_UNIT = literal_after('regexp_replace(x.c,')
 CONTRACTOR = LITS[LITS.index(OWN_UNIT) + 2]              # OWN_UNIT, '1,', CONTRACTOR
 UNIV_AT = LITS[LITS.index(CONTRACTOR) + 2]               # CONTRACTOR, '1 ', UNIV_AT
 HOST = LITS[LITS.index(UNIV_AT) + 3]                     # UNIV_AT, '1 ', 'at', HOST
 MAXLEN = number_after('length(s) <=')
-MAXSENT = number_after('size(a) <=')
+MAXSENT = number_after("size(filter(a, x -> x.kind = 'gated')) <=")
+MAXOPEN = number_after("size(filter(b, x -> x.kind = 'open')) <=")
 
 
-def reader(xml):
-    """The notebook's tei_funding_sentences, step by step (chr(36) is $, chr(1) the campus mark)."""
+def tidy(c):
+    c = re.sub(OWN_UNIT, r'\1,', c)
+    c = re.sub(CONTRACTOR, r'\1 ', c)
+    c = re.sub(UNIV_AT, '\\1 \x01at', c)
+    return re.sub(HOST, ' ', c).replace('\x01', '')
+
+
+def kind(s):
+    if re.search(OPERATED, s):
+        return 'open' if re.search(OPEN_CUE, s) else None
+    if any(re.search(w, s) for w in KEEP):
+        return 'gated'
+    return 'open' if re.search(OPEN_CUE, s) else None
+
+
+def tei_funding_sentences(xml):
+    """The notebook's tei_funding_sentences, step by step (chr(36) is $, chr(1) the campus mark, chr(2) the split)."""
     t = xml.split('<listBibl', 1)[0]
     t = re.sub(DROP, ' ', t)
     t = re.sub(SPACE, ' ', re.sub(TAGS, ' ', t)).replace('&amp;', '&')
     if re.search(ABSTRACT_MARK, t) or len(re.findall(CAPS_TITLE, t)) >= 2:
         return ''
-    kept = [s for s in re.split(SPLIT, t)
-            if len(s) <= MAXLEN and re.search(CUE, s) and not re.search(NOT, s) and any(re.search(w, s) for w in KEEP)]
-    if len(kept) > MAXSENT:
+    cued = [s for s in re.split(SPLIT, t) if len(s) <= MAXLEN and re.search(CUE, s) and not re.search(NOT, s)]
+    gated = [s for s in cued if kind(s) == 'gated']
+    open_ = [s for s in cued if kind(s) == 'open']
+    if len(gated) > MAXSENT:
         return ''
-    out = []
-    for s in kept:
-        c = re.search(CLAUSE, s).group(1)
-        c = re.sub(OWN_UNIT, r'\1,', c)
-        c = re.sub(CONTRACTOR, r'\1 ', c)
-        c = re.sub(UNIV_AT, '\\1 \x01at', c)
-        out.append(re.sub(HOST, ' ', c).replace('\x01', ''))
-    return ' '.join(out)
+    clause = [re.search(CLAUSE, s).group(1) for s in open_]
+    return (' '.join(tidy(re.search(CLAUSE, s).group(1)) for s in gated) + '\x02' +
+            (' '.join(s[:s.index(c)] + tidy(c) for s, c in zip(open_, clause)) if len(open_) <= MAXOPEN else ''))
+
+
+def reader(xml):
+    """Step 2's 'pdf_sentence' section: the text before chr(2) (#2712's gated sentences)."""
+    return tei_funding_sentences(xml).split('\x02')[0]
+
+
+def opened(xml):
+    """Step 2's 'pdf_sentence_open' section: the text after chr(2) (substring_index(sentences, chr(2), -1))."""
+    return tei_funding_sentences(xml).split('\x02')[-1]
+
+
+# #2712's reader as it was before #2737: the gated text must stay exactly this
+NOT_2712 = NOT.replace('declarations? of (?:competing )?interests?|', 'declarations? of (?:competing )?interests?|\\boperated by\\b|', 1)
+
+
+def reader_2712(xml):
+    t = xml.split('<listBibl', 1)[0]
+    t = re.sub(SPACE, ' ', re.sub(TAGS, ' ', re.sub(DROP, ' ', t))).replace('&amp;', '&')
+    if re.search(ABSTRACT_MARK, t) or len(re.findall(CAPS_TITLE, t)) >= 2:
+        return ''
+    kept = [s for s in re.split(SPLIT, t)
+            if len(s) <= MAXLEN and re.search(CUE, s) and not re.search(NOT_2712, s) and any(re.search(w, s) for w in KEEP)]
+    return '' if len(kept) > MAXSENT else ' '.join(tidy(re.search(CLAUSE, s).group(1)) for s in kept)
 
 
 def tei(body, back=''):
@@ -90,9 +132,11 @@ def p(*sentences):
 
 
 def test_all_regexes_compile_in_python():
-    for rx in [DROP, TAGS, SPACE, ABSTRACT_MARK, CAPS_TITLE, SPLIT, CUE, NOT, CLAUSE, OWN_UNIT, CONTRACTOR, UNIV_AT, HOST] + KEEP:
+    for rx in [DROP, TAGS, SPACE, ABSTRACT_MARK, CAPS_TITLE, SPLIT, CUE, NOT, CLAUSE, OWN_UNIT, CONTRACTOR, UNIV_AT, HOST,
+               OPERATED, OPEN_CUE] + KEEP:
         re.compile(rx)
-    assert MAXLEN == 1500 and MAXSENT == 4
+    assert MAXLEN == 1500 and MAXSENT == 4 and MAXOPEN == 4
+    assert NOT_2712 != NOT and 'operated by' not in NOT
 
 
 def test_a_first_page_footnote_run_into_the_body_is_read():
@@ -174,28 +218,34 @@ def test_no_unbounded_repeated_alternation():
 def test_step_2_adds_the_sentences_as_their_own_section():
     step2 = code(cell('CREATE OR REPLACE TEMP VIEW funder_sections AS'))
     assert 'tei_funding_sentences(xml_content) AS sentences' in step2
-    assert "'all_sections', sentences, 'source', 'pdf_sentence'" in step2
+    # oxjob #2737: the gated text before chr(2), the open sentences after it, each its own section
+    assert "'all_sections', substring_index(sentences, chr(2), 1), 'source', 'pdf_sentence'," in step2
+    assert "'all_sections', substring_index(sentences, chr(2), -1), 'source', 'pdf_sentence_open'," in step2
+    assert "OR (x.source IN ('pdf_sentence', 'pdf_sentence_open') AND x.all_sections != '')" in step2
     # raw_sections is read once: every read scans the GROBID table again
     assert len(re.findall(r'\bFROM raw_sections\b', step2)) == 1
 
 
 def test_step_3_guard_applies_to_funding_sentences_only():
     step3 = code(cell('CREATE OR REPLACE TABLE openalex.pdf.funder_matches_staging AS'))
-    assert "WHERE a.source = 'pdf_sentence'" in step3
+    assert "WHERE a.source IN ('pdf_sentence', 'pdf_sentence_open')" in step3
     assert re.search(r'suppressed_spans AS \(\s+SELECT \* FROM covered_spans\s+UNION\s+SELECT \* FROM embedded_spans', step3)
 
 
 def test_step_3c_checks_each_text_and_keeps_only_yes():
     cands = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_candidates_run AS'))
-    assert "WHERE s.source IN ('pdf_sentence', 'pdf_tag')" in cands and 'LEFT ANTI JOIN openalex.works.fulltext_work_funders f' in cands
+    assert "WHERE s.source IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')" in cands
+    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')) p" in cands
+    assert 'LEFT ANTI JOIN openalex.works.fulltext_work_funders f' in cands
     assert 'GROUP BY s.work_id, s.all_sections, s.funder_id' in cands
     check = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
     assert "ai_query('databricks-claude-sonnet-5-5'" in check and 'failOnError => false' in check
+    assert "FROM prompts WHERE src IN ('pdf_sentence', 'pdf_sentence_open')" in check
     assert 'a.all_sections = c.all_sections' in check
     assert 'raise_error' in code(cell('volume_check')) and 'raise_error' in code(cell('verdict_check'))
     drop = code(cell('MERGE INTO openalex.pdf.funder_matches_staging t'))
     assert "EXCEPT" in drop and "WHERE c.verdict = 'yes'" in drop and "t.source = r.source" in drop
-    assert "WHERE source IN ('pdf_sentence', 'pdf_tag')" in drop   # the sentence rows and the finder's tag rows
+    assert "WHERE source IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')" in drop   # the sentence rows and the finder's tag rows
     assert 't.all_sections = r.all_sections' in drop
     # the check runs before step 4 inserts and step 5 matches awards
     assert SQL.index('MERGE INTO openalex.pdf.funder_matches_staging t') < SQL.index(
@@ -208,6 +258,117 @@ def test_sentence_only_rows_are_logged_and_a_sentence_counts_as_a_pdf_for_landin
     assert "WHERE source <> 'landing_page') p" in step4a
     step4b = code(cell('Step 4b (oxjob #2712)'))
     assert 'INSERT INTO openalex.pdf.pdf_sentence_funder_rows' in step4b
-    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_tag')) p" in step4b and "WHERE s.source IN ('pdf_sentence', 'pdf_tag')" in step4b
+    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')) p" in step4b
+    assert "WHERE s.source IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')" in step4b
     step5d = code(cell('Step 5d (oxjob #2712)'))
-    assert "WHERE source IN ('pdf_sentence', 'pdf_tag')" in step5d and "WHERE source NOT IN ('pdf_sentence', 'pdf_tag')" in step5d
+    assert "WHERE source IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')" in step5d
+    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_tag', 'pdf_sentence_open')" in step5d
+    # oxjob #2737: a pair or award only an open sentence gave has its own kind, so its revert removes exactly those
+    assert "SELECT CASE WHEN bool_and(s.source = 'pdf_sentence_open') THEN 'funder_open' ELSE 'funder' END AS kind" in step4b
+    assert 'GROUP BY s.work_id, s.funder_id;' in step4b
+    assert "SELECT CASE WHEN bool_and(m.source = 'pdf_sentence_open') THEN 'award_open' ELSE 'award' END AS kind" in step5d
+    assert 'GROUP BY g.paper_id, g.funder_id, g.funder_award_id;' in step5d
+
+
+# oxjob #2737: open sentences
+
+
+def test_a_sentence_whose_subject_is_not_the_work_is_an_open_sentence_read_from_its_start():
+    # the residue's misses: each named a funder of the work but was dropped for its subject
+    for s in ['Our project, which is funded by the Fonds National de la Recherche, Luxembourg, explores migrants.',
+              'The BarnacleSat mission is currently supported by the Montana NASA Space Grant Consortium.',
+              'This research received support from the COST Action CA15120, funded by H2020.']:
+        x = tei(p('Methods follow.', s))
+        assert reader(x) == '' and opened(x) == s, s
+    x = tei(p('Methods follow.', 'Funding The first author was funded by the Post-Doctoral Scholarship Programme of Vingroup '
+              'Innovation Foundation (VINIF), code: VINIF.2024.STS.38.'))
+    assert opened(x) == ('Funding The first author was funded by the Post-Doctoral Scholarship Programme of Vingroup '
+                         'Innovation Foundation (VINIF), code: VINIF.2024.STS.38.')
+
+
+def test_an_open_sentence_keeps_its_subject_and_only_its_clause_is_tidied():
+    # the subject stays as written, " at <name>" included, so step 3c sees a facility's funder for what it is
+    s = 'Data were collected at the National Optical Astronomy Observatory, which is funded by the NSF.'
+    assert opened(tei(p('Methods follow.', s))) == s
+    # the clause is cut and tidied as a gated one: a host after the verb goes, the clause stops before "which"
+    assert opened(tei(p('Methods follow.', 'Our project, which is funded by the DFG at the University of Bonn, studies '
+                        'soils, which are managed by farmers.'))) == \
+        'Our project, which is funded by the DFG , studies soils,'
+
+
+def test_operated_by_is_never_gated_and_its_awards_stop_at_the_clause():
+    # a facility's subject cut off ("supported by the NSF") would read as the work's funder: it is an open sentence
+    s = 'The telescope operated by AURA is supported by the National Science Foundation.'
+    x = tei(p('Methods follow.', s))
+    assert reader(x) == '' and opened(x) == s
+    # an author's funding before a facility's operator: read to the end of the clause, so the facility's contract
+    # number (NAS5-26555) never reaches step 5
+    x = tei(p('Methods follow.', 'J.B. was supported by NASA through Hubble Fellowship grant HST-HF-51285.01 from the Space '
+              'Telescope Science Institute, which is operated by AURA under NASA contract NAS5-26555.'))
+    assert reader(x) == '' and opened(x) == ('J.B. was supported by NASA through Hubble Fellowship grant HST-HF-51285.01 '
+                                             'from the Space Telescope Science Institute,')
+
+
+def test_an_open_sentence_needs_the_stricter_cue():
+    for s in ['We acknowledge the continuous support of Dr. Takahisa Murata, The University of Tokyo.',
+              'Data collection was aided by the World Health Organization.',
+              'The Ministry of Health supported the survey in 2010.',
+              'Our hypothesis is supported by the results of the National Health Survey.']:
+        assert tei_funding_sentences(tei(p('Methods follow.', s))) in ('\x02', ''), s
+    for s in ['The program, which is funded in part by the National Institutes of Health, is free.',
+              'The consortium was supported with a grant from the Wellcome Trust.',
+              'Financial support for the network came from the European Commission.',
+              'The consortium acknowledges funding from the Research Council of Norway.']:
+        assert opened(tei(p('Methods follow.', s))) == s, s
+
+
+def test_more_open_sentences_than_the_limit_is_prose_and_none_is_read():
+    prose = [f'The {n}th programme, which is funded by the Ministry of Health, is free.' for n in range(MAXOPEN + 1)]
+    gated = 'This work was supported by the National Science Foundation under grant 12345.'
+    x = tei(p('Methods follow.', *prose, gated))
+    assert reader(x) == 'supported by the National Science Foundation under grant 12345.' and opened(x) == ''
+    assert opened(tei(p('Methods follow.', *prose[:MAXOPEN]))) == ' '.join(prose[:MAXOPEN])
+    # a collection (more than MAXSENT gated sentences) reads nothing, open sentences included
+    x = tei(p(*[f'This work was supported by the National Science Foundation under grant {n}.' for n in range(5)],
+              prose[0]))
+    assert tei_funding_sentences(x) == ''
+
+
+def test_the_gated_text_is_2712s_unchanged():
+    docs = [p('Methods follow.', 'Our project, which is funded by the FNR, explores migrants.',
+              'This work was supported by the National Science Foundation under grant 12345.'),
+            p('J.B. was supported by NASA through grant HST-HF-51285.01 from STScI, which is operated by AURA.',
+              'G. H. was supported by the Royal Society.'),
+            p('The telescope operated by AURA is supported by the NSF.', 'Supported by the Wellcome Trust.'),
+            p(*[f'This work was supported by the NSF under grant {n}.' for n in range(4)],
+              'The telescope operated by AURA is supported by the NSF under grant 9.'),
+            p('This work was supported by the PRACTIS Program at Hannover Medical School, funded by the German Research '
+              'Foundation (ME 3696/3-1).', 'Our hypothesis is supported by the results of the National Health Survey.')]
+    for d in docs:
+        assert reader(tei(d)) == reader_2712(tei(d)), d
+    # (the fourth: an "operated by" sentence never counts toward the collection limit, as before)
+    assert reader(tei(docs[3])).count('supported by the NSF') == 4
+
+
+def test_step_3c_gives_open_sentences_their_own_prompt_and_leaves_the_others_as_they_were():
+    check = code(cell('CREATE OR REPLACE TABLE openalex.pdf.pdf_sentence_checks_run AS'))
+    # #2712's and #2373's wording, unchanged
+    assert ("ELSE 'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding "
+            "statement; each is cut to start at its funding verb. A name matcher then linked organisation records to words "
+            "in them. ' END,") in check
+    assert "ELSE 'a funder of another funder (\"X, which is funded by Y\": Y is no); ' END," in check
+    # the open sentences' own opening and policy lines, only under their source
+    assert re.search(r"WHEN t\.src = 'pdf_sentence_open'\s+THEN 'A reader took the sentences below from the full text of a "
+                     r"scholarly PDF because they name funding, though their subject is not plainly this work", check)
+    assert re.search(r"CASE WHEN t\.src = 'pdf_sentence_open'\s+THEN 'a funder of another funder \(\"X, which is funded by "
+                     r"Y\": Y is no, unless X is this work''s own project", check)
+    assert check.count("t.src = 'pdf_sentence_open'") == 2
+    for line in ['"This article is based upon work from COST Action X, supported by COST"',
+                 'observing time, beam time, samples or data from a facility, survey or data source',
+                 "a conference''s or workshop''s sponsors"]:
+        assert line in check, line
+
+
+def test_step_5e_reads_no_body_sentence():
+    rule = code(cell('CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS'))
+    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_sentence_open') AND" in rule
