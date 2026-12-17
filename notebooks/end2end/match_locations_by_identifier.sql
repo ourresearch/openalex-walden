@@ -258,6 +258,14 @@ WHEN MATCHED THEN UPDATE SET t.doi = g.doi, t.doi_clean = regexp_replace(g.doi, 
 -- unfolded, 6 same-author records were withheld on night 2026-11-28 and fragments like 'mar' / 'nez' matched across people).
 -- A withheld record also loses its arXiv key unless it is an arXiv record: a repository record's arxiv comes from any arXiv URL
 -- in it, a thesis's reference list included, and carried one UAN thesis back to the work it cites on night 2026-11-29.
+-- oxjob #3667 (ZD 30277): a chapter on an edited book's DOI. The registry record of an edited volume lists its editors, not
+-- authors, so the name test above can't judge it, and every chapter a repository deposits with the book's DOI bound to the
+-- book: W4417486754 (Dykinson, 10.14679/4605, Crossref monograph with 5 editors) took 12 records of 6 chapters, one chapter's
+-- byline and pages, and another chapter's PDF as the book's open copy. A record typed book-chapter whose DOI's registry record
+-- is a book (book, monograph, edited-book ...) that lists no author, with a different title by the same title test, is
+-- withheld too, whatever the two languages (the registry record of a book often has none). Corpus (17 Dec): 23,710 such
+-- records sit on their book's work (16,076 works), 2,117 pinned since 28 Nov; random 40 of those, 40 chapters of the book
+-- (oxjob 3667 work/guard_sample40_2026-12-17.tsv). Pinned records are never re-resolved: the corpus needs a split of its own.
 MERGE INTO __PENDING__ AS t
 USING (
   WITH pr AS (
@@ -267,7 +275,7 @@ USING (
   ),
   rec AS (
     SELECT pr.provenance, pr.native_id_namespace, pr.native_id, pr.d, l.title, l.normalized_title AS nt, l.language AS lang,
-           year(l.published_date) AS yr,
+           year(l.published_date) AS yr, l.type AS typ,
            array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
              lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
              'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
@@ -278,7 +286,8 @@ USING (
     QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id ORDER BY l.updated_date DESC) = 1
   ),
   reg AS (
-    SELECT k.d, l.normalized_title AS nt, l.language AS lang, year(l.published_date) AS yr,
+    SELECT k.d, l.normalized_title AS nt, l.language AS lang, year(l.published_date) AS yr, l.type AS typ,
+           CASE WHEN l.authors IS NULL THEN 0 ELSE size(l.authors) END AS n_auth,
            array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
              lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
              'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
@@ -294,10 +303,14 @@ USING (
   WHERE rec.nt RLIKE '^[a-z0-9]+$' AND reg.nt RLIKE '^[a-z0-9]+$' AND rec.nt <> reg.nt
     AND instr(rec.nt, reg.nt) = 0 AND instr(reg.nt, rec.nt) = 0
     AND 1.0 - levenshtein(left(rec.nt, 200), left(reg.nt, 200)) / greatest(length(left(rec.nt, 200)), length(left(reg.nt, 200))) < 0.5
-    AND (rec.lang = reg.lang OR rec.yr >= reg.yr + 2)
-    AND coalesce(size(rec.names), 0) > 0 AND coalesce(size(reg.names), 0) > 0
-    AND NOT exists(rec.names, x -> exists(reg.names, y -> x = y OR (length(x) >= 4 AND length(y) >= 4 AND (instr(x, y) > 0 OR instr(y, x) > 0))))
-    AND NOT exists(concat(rec.names, reg.names), x -> x RLIKE '^(collaborat|consorti)')
+    AND (
+      ((rec.lang = reg.lang OR rec.yr >= reg.yr + 2)
+       AND coalesce(size(rec.names), 0) > 0 AND coalesce(size(reg.names), 0) > 0
+       AND NOT exists(rec.names, x -> exists(reg.names, y -> x = y OR (length(x) >= 4 AND length(y) >= 4 AND (instr(x, y) > 0 OR instr(y, x) > 0)))))
+      -- oxjob #3667: a chapter on the DOI of a book whose registry record names no author (an edited volume)
+      OR (rec.typ = 'book-chapter' AND reg.typ = 'book' AND reg.n_auth = 0)
+    )
+    AND NOT exists(concat(coalesce(rec.names, array()), coalesce(reg.names, array())), x -> x RLIKE '^(collaborat|consorti)')
     AND coalesce(lower(rec.title), '') NOT LIKE 'do not reclaim%'
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
