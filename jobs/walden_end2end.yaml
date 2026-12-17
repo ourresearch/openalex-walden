@@ -392,9 +392,10 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkParents
             source: GIT
             warehouse_id: 4d37bf76372a2901
-        # oxjob #2198: alternate_titles (#1610, #2590) as its own step, off the critical path: it reads tonight's
-        # openalex_works_base, crossref_deduplicated and pubmed_items (both written by this run's ingest tasks, upstream of
-        # Works_Base) and writes openalex.works.work_alternate_titles, which Works_Enriched joins. ~1.5 min on a 4X-Large.
+        # oxjob #2198: alternate_titles (#1610, #2590, #3662) as its own step, off the critical path: it reads tonight's
+        # openalex_works_base, crossref_deduplicated, pubmed_items and datacite_items (all written by this run's ingest tasks,
+        # upstream of Works_Base) and writes openalex.works.work_alternate_titles, which Works_Enriched joins. ~1.5 min on a
+        # 4X-Large, plus ~1-2 min for the DataCite cell (#3662).
         # Revert: move CreateWorkAlternateTitles' code cells back into CreateWorksEnriched before its one MERGE (reading
         # openalex_works_build there), then delete this task and Works_Enriched's dependency on it.
         - task_key: Work_Alternate_Titles
