@@ -33,7 +33,7 @@ def test_step4_skips_the_distrusted_pairs():
                      step4)
     # the view is built before step 4 and step 5 still matches award numbers for every staged pair
     assert SQL.index(VIEW) < SQL.index('INSERT INTO openalex.works.fulltext_work_funders')
-    assert 'distrusted_acronym_matches' not in cell('INSERT INTO openalex.pdf.grobid_award_matches')
+    assert 'distrusted_acronym_matches' not in cell('INSERT INTO openalex.pdf.grobid_award_matches\nWITH nested_awards')
 
 
 def test_the_rule_is_data_not_a_list():

@@ -524,3 +524,38 @@ def cross_funder_exempt(c, alias):
     if not registered(c):
         return ''
     return f" AND NOT EXISTS (SELECT 1 FROM {c.r}gd_route_pairs n WHERE n.old_id={alias}.old_id AND n.canonical_id={alias}.canonical_id)"
+
+
+MENTIONS = 'grant_doi_mentions'   # extra input: openalex.pdf.grant_doi_mentions, the DOIs of our grants that papers' texts cite
+CITED_FUSE = 50000   # a bug, not a size limit: pairs no number gives, about 8,000 with the PDF backlog, then about 40 a night
+
+
+def cited_rows(c):
+    """#3124 part 4, for work_awards.run's work_matches: a paper whose PDF text cites a grant's own DOI (TagPdfAwardsIncremental step
+    5e) links to the grant carrying it, under the folds' per-DOI holds, and only where the registration or the prefix table confirms
+    the grant's funder: the text need not name one. A grant a manifest retires tonight is followed to its target (TARGET_MANIFEST only
+    stops folds into it). The rows join work_matches, so every reader of tonight's matches sees them. They are in no observation
+    table, so they make no placeholder and propose no fold. '' without the input or grant_doi.registered."""
+    if not (registered(c) and c.has_extra(MENTIONS)):
+        return ''
+    r = c.r
+    c.artifact('gd_cited', f"""SELECT DISTINCT m.work_id,m.doi,t.funder_id,x.stable_id,CASE WHEN t.doi IS NULL THEN 'NO_GRANT'
+          WHEN t.hold<>'TARGET_MANIFEST' THEN t.hold WHEN NOT t.confirmed THEN 'FUNDER_UNCONFIRMED' WHEN x.stable_id IS NULL THEN 'NOT_ACTIVE' END hold
+      FROM {MENTIONS}_v m LEFT JOIN {r}gd_targets t ON t.doi=m.doi LEFT JOIN {r}resolve_candidate x ON x.owner_id=t.target_id AND x.status='ACTIVE'
+      LEFT ANTI JOIN {r}crossref_test_works w ON w.work_id=m.work_id WHERE m.work_id IS NOT NULL AND NOT m.held""")
+    for row in c.sql(f"SELECT coalesce(hold,'PASS') hold,count(*) pairs FROM {r}gd_cited GROUP BY 1").collect():
+        c.counts['gd_cited_' + ('pass' if row.hold == 'PASS' else 'held_' + row.hold.lower())] = int(row.pairs)
+    return f"""
+      UNION ALL SELECT '{MENTIONS}',work_id,CAST(NULL AS BIGINT),doi,false,false,funder_id,CAST(NULL AS STRING),CAST(NULL AS STRING),stable_id,'d',CAST(NULL AS INT),0,0
+      FROM {r}gd_cited WHERE hold IS NULL"""
+
+
+def cited_fuse(c):
+    """After work_matches: stops a night whose cited DOIs add too many pairs. Most are on papers whose number links the grant already."""
+    if not (registered(c) and c.has_extra(MENTIONS)):
+        return
+    m = f'{c.r}work_matches'
+    adds = f"""(SELECT DISTINCT d.work_id,d.stable_id FROM {m} d LEFT ANTI JOIN {m} n
+      ON n.source<>'{MENTIONS}' AND n.work_id=d.work_id AND n.stable_id=d.stable_id WHERE d.source='{MENTIONS}') x"""
+    c.count('gd_cited_adds', adds)
+    c.zero('GD_CITED_FUSE', f"SELECT count(*) n FROM {adds} HAVING n>{CITED_FUSE}")

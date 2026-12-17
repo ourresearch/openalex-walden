@@ -59,6 +59,7 @@
   },
   "family_min_ratio": 0.98,
   "move_merged_work_links": true,
+  "kept_fields_fuse": 100,
   "stop_before_apply": false,
   "number_years": {"mark": false},
   "sync": {
@@ -77,6 +78,7 @@
   "number_twins": {
     "prefixes": "openalex.funders.funder_grant_doi_prefixes"
   },
+  "same_number_twins": true,
   "nih_fold": {
     "amount": "sum",
     "by_year": "s3://openalex-ingest/awards/nih_reporter/"
@@ -124,7 +126,8 @@
     "investigator_authors": "openalex.awards.award_investigator_authors",
     "investigator_profiles": "openalex.authors.openalex_authors",
     "link_curations": "openalex.works.work_field_curations",
-    "created_date_restore": "openalex.awards.award_created_date_restore"
+    "created_date_restore": "openalex.awards.award_created_date_restore",
+    "grant_doi_mentions": "openalex.pdf.grant_doi_mentions"
   },
   "list_legs": {
     "add": [],

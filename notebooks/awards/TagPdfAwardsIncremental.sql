@@ -7,7 +7,7 @@
 -- MAGIC Writes to: `openalex.works.fulltext_work_funders`, `openalex.pdf.grobid_award_matches`, and its own state
 -- MAGIC (`openalex.pdf.funder_award_parse_checkpoint`, `openalex.pdf.landing_page_funder_checkpoint`,
 -- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`, `openalex.pdf.award_number_checks`,
--- MAGIC `openalex.pdf.award_short_code_drops`)
+-- MAGIC `openalex.pdf.award_short_code_drops`, `openalex.pdf.grant_doi_mentions`)
 -- MAGIC
 -- MAGIC Uses a checkpoint table with two columns:
 -- MAGIC - `window_start`: start of the range to process (set by previous run)
@@ -51,6 +51,10 @@
 -- MAGIC step 5s cells, then add to `openalex.pdf.grobid_award_matches` each row logged in `openalex.pdf.award_short_code_drops`
 -- MAGIC whose (paper, funder, number) it lacks (work_id as paper_id, batch_time now()). NightlyGrants' PDF backfill applies the
 -- MAGIC same rule and counts its drops (pdf_backfill_short_code_drops).
+-- MAGIC
+-- MAGIC Grant DOIs (oxjob #3124, Dec 2026): a text that cites the DOI one of our grants carries is logged in
+-- MAGIC `openalex.pdf.grant_doi_mentions` (step 5e), which NightlyGrants reads (config extra_inputs.grant_doi_mentions). Revert: take
+-- MAGIC that config line out; the links go at the next Nightly, and nothing else reads the table.
 
 -- COMMAND ----------
 
@@ -274,6 +278,9 @@ raw_sections AS (
       regexp_extract_all(xml_content, '<div[^>]*type="funding"[^>]*>(.*?)</div>', 1),
       block -> regexp_replace(block, '<[^>]+>', ' ')
     ), ' ') AS funding,
+    -- oxjob #3124: the PDF's own title and its authors' surnames, for step 5e to see whose text this is
+    regexp_extract(substring_index(xml_content, '</teiHeader>', 1), '(?s)<titleStmt>\\s*<title[^>]*>([^<]*)</title>', 1) AS pdf_title,
+    regexp_extract_all(substring_index(xml_content, '</teiHeader>', 1), '<surname>([^<]*)</surname>', 1) AS pdf_surnames,
     tei_funding_sentences(xml_content) AS sentences  -- oxjob #2712 (step 1c)
   FROM tagged_xml
 ),
@@ -313,7 +320,7 @@ page_sections AS (
 -- sentences outside those ('pdf_sentence'). raw_sections is read once (an explode, not a second UNION branch): each
 -- read of it scans the GROBID table again (~40 TB a run).
 SELECT
-  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags
+  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags, pdf_title, pdf_surnames
 FROM raw_sections
 LATERAL VIEW explode(array(
   named_struct('funders', funders, 'acknowledgement', acknowledgement, 'funding', funding,
@@ -326,7 +333,7 @@ UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
   concat_ws(' ', funders, acknowledgement, funding) AS all_sections,
-  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags
+  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames
 FROM page_sections
 WHERE acknowledgement != '' OR funding != '';
 
@@ -1556,6 +1563,98 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- COMMAND ----------
 
+-- Step 5e (oxjob #3124): a text that cites a grant's own DOI cites the grant. Step 5 offers the numbers on file for the funders a
+-- text names, so "https://doi.org/10.55776/P36413" found nothing unless some record's number was that DOI. Here every DOI one of
+-- our grants carries (its funder's feed or its registration, never a paper's deposit) is looked for in this run's texts. The
+-- parser breaks DOIs with spaces ("10.46936/ APS-183392/60011389"), so a DOI is read with a space allowed between its
+-- characters, and it must end there: "10.55776/P3" is not cited by "10.55776/P36413", "10.55776/P3-N28", "10.55776/P3- N28" or
+-- "10.55776/P3 6413". Where two held DOIs read from one place the longer is meant.
+-- The finds go to their own table, not to grobid_award_matches: a DOI is not a number to match, and the readers of those numbers
+-- (the placeholders, the grant folds) must not act on it. NightlyGrants decides which grant a DOI is (nightly_grants/lib/
+-- grant_doi.py, cited_rows), with the holds its DOI folds use, and only links the paper.
+CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS
+WITH held AS (
+  SELECT DISTINCT regexp_replace(lower(trim(oa.doi)), '^(doi:[ ]*|https?://(dx[.])?doi[.]org/)', '') AS doi
+  FROM openalex.awards.openalex_awards oa
+  -- not a record made from a paper's deposit; 'crossref_work' is the grant's own registration
+  WHERE oa.doi IS NOT NULL AND (oa.provenance = 'crossref_work'
+    OR NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false))
+),
+dois AS (SELECT doi FROM held WHERE doi RLIKE '^10[.][0-9]{4,9}/[0-9a-z./()_:;+-]*[0-9a-z]$'),
+texts AS (
+  -- a mark before each place a DOI starts: not after a digit ("2010.2166/"); a prefix inside another's suffix is part of it
+  -- ("10.46936/10.25585/60008299"). chr(36) is the dollar sign, which a job run would blank (scripts/check_notebook_sql_dollar.py)
+  SELECT work_id, source, all_sections, pdf_title, pdf_surnames,
+    split(regexp_replace(regexp_replace(regexp_replace(lower(all_sections), '[‐‑‒–—−]', '-'), '\\s+', ' '),
+      '(^|[^0-9])(1 ?0 ?[.] ?([0-9] ?){4,9}/( ?1 ?0 ?[.] ?([0-9] ?){4,9}/)?)', concat(chr(36), '1¦', chr(36), '2')), '¦') AS parts
+  FROM openalex.pdf.funder_sections_run
+  -- a funding sentence from a PDF's body counts only once step 3c has checked it, which answers for a funder, not a grant: left out
+  WHERE source <> 'pdf_sentence' AND all_sections RLIKE '1\\s*0\\s*[.]\\s*([0-9]\\s*){4,9}/'
+),
+places AS (
+  SELECT work_id, source, all_sections, pdf_title, pdf_surnames, substring(part, 1, 160) AS place, substring(replace(part, ' ', ''), 1, 80) AS packed
+  FROM texts LATERAL VIEW explode(parts) e AS part
+  WHERE part RLIKE '^1 ?0 ?[.]'
+),
+starts AS (
+  SELECT p.*, substring(p.packed, 1, n) AS doi
+  FROM (SELECT p.* FROM places p
+        LEFT SEMI JOIN (SELECT DISTINCT regexp_extract(doi, '^(10[.][0-9]+/)', 1) AS prefix FROM dois) x
+          ON x.prefix = regexp_extract(p.packed, '^(10[.][0-9]+/)', 1)
+        WHERE length(p.packed) >= 9) p
+  LATERAL VIEW explode(sequence(9, length(p.packed))) e AS n
+),
+cited AS (
+  SELECT s.work_id, s.source, s.all_sections, s.pdf_title, s.pdf_surnames, s.place, max_by(d.doi, length(d.doi)) AS doi
+  FROM starts s JOIN dois d ON d.doi = s.doi
+  -- the DOI, a space allowed between its characters, and its end: nothing after it, or no character a DOI goes on with. A dot may
+  -- close it. A hyphen, slash or underscore may too, unless more follows after a space; nor may a digit go on after a space
+  WHERE s.place RLIKE concat('^', array_join(transform(filter(split(d.doi, ''), ch -> ch <> ''),
+      ch -> CASE WHEN ch RLIKE '[0-9a-z]' THEN ch ELSE concat('[', ch, ']') END), ' ?'),
+    CASE WHEN d.doi RLIKE '[0-9]$' THEN '( *$| +[^0-9 ]' ELSE '( *$| ' END,
+    '|[^0-9a-z./_+ -]|[.]+( *$|[^0-9a-z./_+-])|[./_-]+( *$| +[^0-9a-z ]|[^0-9a-z./_+ -]))')
+  GROUP BY s.work_id, s.source, s.all_sections, s.pdf_title, s.pdf_surnames, s.place
+),
+words AS (
+  SELECT c.*, w.type,
+    array_distinct(filter(split(lower(regexp_replace(coalesce(w.title, ''), '<[^>]+>|&[a-zA-Z0-9#]+', ' ')), '[^\\p{L}\\p{N}]+'),
+      x -> length(x) >= 4 AND x RLIKE '[^0-9]')) AS title_words,
+    split(lower(regexp_replace(coalesce(c.pdf_title, ''), '<[^>]+>|&[a-zA-Z0-9#]+', ' ')), '[^\\p{L}\\p{N}]+') AS pdf_title_words,
+    split(lower(array_join(flatten(transform(w.authorships, a -> array(a.author.display_name, a.raw_author_name))), ' ')), '[^\\p{L}\\p{N}]+') AS author_words
+  FROM cited c JOIN openalex.works.openalex_works w ON w.id = c.work_id
+),
+own AS (
+  -- the text must be the paper's own. A peer review's PDF is the article under review, a conference abstract's the whole page or
+  -- book, and some papers carry another paper's file. So the PDF's title must hold half the paper's title words, or a fifth of its
+  -- surnames be the paper's authors (an abstract book names dozens, one of them this paper's). A PDF that names nobody passes
+  SELECT work_id, doi, all_sections, source FROM words
+  WHERE coalesce(type, '') NOT IN ('peer-review', 'conference-abstract')
+    AND (size(array_intersect(title_words, pdf_title_words)) * 2 >= greatest(size(title_words), 1)
+      OR size(filter(pdf_surnames, s -> size(array_intersect(filter(split(lower(s), '[^\\p{L}\\p{N}]+'), x -> length(x) >= 3), author_words)) > 0)) * 5
+        >= size(pdf_surnames))
+)
+-- one row per paper and DOI, with one text that cites it (a PDF's before a landing page's)
+SELECT work_id, doi, min_by(all_sections, struct(CASE WHEN source = 'landing_page' THEN 1 ELSE 0 END, all_sections)) AS all_sections,
+  min_by(source, struct(CASE WHEN source = 'landing_page' THEN 1 ELSE 0 END, all_sections)) AS source
+FROM own GROUP BY work_id, doi;
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.pdf.grant_doi_mentions (
+  work_id BIGINT, doi STRING, funding_sections STRING, source STRING, added_at TIMESTAMP, held BOOLEAN
+);
+
+-- COMMAND ----------
+
+-- A run finds about 400 (405 on 14 Dec 2026). One that finds over 10,000 has a re-parse in its window or a held DOI that isn't one
+-- grant's: its rows go in held, NightlyGrants leaves them out, and step 6f fails the run once the checkpoint has moved.
+INSERT INTO openalex.pdf.grant_doi_mentions
+SELECT r.work_id, r.doi, r.all_sections, r.source, now(), (SELECT count(*) > 10000 FROM openalex.pdf.grant_doi_mentions_run)
+FROM openalex.pdf.grant_doi_mentions_run r
+LEFT ANTI JOIN openalex.pdf.grant_doi_mentions m ON m.work_id = r.work_id AND m.doi = r.doi;
+
+-- COMMAND ----------
+
 -- Step 6c (oxjob #2373): the pairs of this run's released works leave the queue (linked by step 4 or dropped; a decided work
 -- held back by step 3a's release budget stays, decided, and goes first on a later run),
 -- and so do strings still unanswered after 14 days (the matcher answers a string the night after it is found; step 6d
@@ -1629,3 +1728,13 @@ FROM (
   GROUP BY w.work_id
   HAVING bool_and(w.decision IS NOT NULL) AND min(w.found_at) < max(cp.run_cutoff) - INTERVAL 5 DAYS
 );
+
+-- COMMAND ----------
+
+-- Step 6f (oxjob #3124): step 5e put a run's grant DOIs in held because it found over 10,000. Look at them, then set held to false
+-- or delete them. The run fails here, after its writes, so the failure email says so.
+SELECT CASE WHEN count(*) > 10000
+  THEN raise_error(concat('oxjob #3124: step 5e found ', count(*), ' grant DOIs in one run (limit 10,000); they are held in ',
+    'openalex.pdf.grant_doi_mentions'))
+  END AS grant_doi_check
+FROM openalex.pdf.grant_doi_mentions_run;

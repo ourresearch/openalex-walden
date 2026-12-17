@@ -164,7 +164,8 @@ def run(c):
       coalesce(g.targets,0) generic_targets,coalesce(s.targets,0) sharp_targets
       FROM {r}work_normalized w
       LEFT JOIN {r}work_key_map g ON g.regime='g' AND g.funder_id=w.funder_id AND g.nk=w.nk
-      LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk""")
+      LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk{grant_doi.cited_rows(c)}""")
+    grant_doi.cited_fuse(c)   # #3124: papers whose text cites a grant's own DOI, beside the number matches
     cross_funder_shell.links(c)   # before the lists and funding_links, which read it
     c.artifact('work_election_report',f"""SELECT match_route,elected_pref,generic_targets>1 generic_tie,sharp_targets>1 sharp_tie,count(*) observations,count(DISTINCT work_id) works
       FROM {r}work_matches WHERE stable_id IS NOT NULL GROUP BY 1,2,3,4""")

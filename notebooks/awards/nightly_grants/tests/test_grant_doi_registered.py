@@ -552,3 +552,75 @@ def test_a_number_both_rules_drop_keeps_its_funder_once():
     assert claims_night(both, junk) == ({4}, {1, 2}, {6}), "a row both drop is cut_short's, and in one table only"
     assert claims_night(CUT, junk) == ({4, 6}, {1, 2}, set()), "one_grant off: cut_short still drops and keeps the funder"
     assert claims_night({**both, "grant_doi": {"bare_funders": "all"}}, junk) == ({2, 4}, set(), {1, 6}), "cut_short off: one_grant keeps it"
+
+
+# ---- part 4: a paper whose PDF text cites a grant's own DOI links to that grant ---------------------------------------------
+
+CITED = [   # work, DOI its text cites, held, the grant it links to (None: no link)
+    ("w1", "10.69777/341529", False, 101),
+    ("w2", "10.55776/p36672", False, 107),                       # its number, P36672, links it too
+    ("w3", "10.55776/p11111", False, 130),                       # its grant was folded into 130 tonight
+    ("w4", "10.46936/10.25585/60008299", False, 103),
+    ("w5", "10.52926/a1", False, None),                          # OTHER_DOI
+    ("w6", "10.3030/101", False, None),                          # SHARED
+    ("w7", "10.55776/p99999", False, None),                      # COPY_ONLY
+    ("w8", "10.82133/c42f-k220", False, None),                   # FUNDER_UNCONFIRMED: neither a registration nor the prefix names DOE
+    ("w9", "10.55776/gone", False, None),                        # NO_GRANT: no grant carries it any more
+    ("w10", "10.55776/p33333", True, None),                      # a run step 5e held
+    ("w11", "10.69777/777", False, 131),                         # a manifest retires its grant tonight: the link follows it
+    ("w12", "10.55776/p36672", False, None),                     # one of Crossref's own test works
+]
+
+
+def cited(extra=True, config=WIDE):
+    n = Night()
+    n.db.execute("CREATE TABLE grant_doi_mentions_v (work_id VARCHAR,doi VARCHAR,held BOOLEAN)")
+    n.db.executemany("INSERT INTO grant_doi_mentions_v VALUES (?,?,?)", [(w, d, h) for w, d, h, _ in CITED])
+    n.db.execute(f"CREATE TABLE {R}resolve_candidate (owner_id BIGINT,stable_id BIGINT,status VARCHAR)")
+    n.db.executemany(f"INSERT INTO {R}resolve_candidate VALUES (?,?,'ACTIVE')", [(i, {115: 130, 110: 131}.get(i, i)) for i in sorted({b[0] for b in BINDINGS})])
+    n.db.execute(f"CREATE TABLE {R}crossref_test_works AS SELECT 'w12' work_id")
+    gd = load("gd_cited", ROOT / "lib" / "grant_doi.py")
+    c = RecordingC(extra={gd.MENTIONS} if extra else (), config=config)
+    rows = gd.cited_rows(c)
+    for name, q in c.statements:
+        if name == "gd_cited":
+            n.db.execute(f"CREATE TABLE {R}gd_cited AS " + n.tr(q))
+    return n, c, rows, gd
+
+
+def test_a_cited_grant_doi_links_its_grant_under_the_folds_holds():
+    n, c, rows, gd = cited()
+    number = (f"SELECT 'grobid' source,'w2' work_id,{FWF} source_funder_id,'p36672' award_key,false sharp_eligible,false is_direct,"
+              f"{FWF} funder_id,'p36672' nk,NULL sk,107 stable_id,'g' match_route,1 elected_pref,1 generic_targets,0 sharp_targets")
+    n.db.execute(f"CREATE TABLE {R}work_matches AS " + n.tr(number + rows))
+    got = n.rows(f"SELECT work_id,award_key,stable_id,funder_id,source_funder_id FROM {R}work_matches WHERE source='grant_doi_mentions'")
+    owner = {130: FWF, 101: FRQ, 107: FWF, 103: DOE, 131: FRQ}
+    assert sorted(got) == sorted((w, d, g, owner[g], None) for w, d, _, g in CITED if g)
+    holds = dict(n.rows(f"SELECT work_id,hold FROM {R}gd_cited WHERE hold IS NOT NULL"))
+    assert holds == {"w5": "OTHER_DOI", "w6": "SHARED", "w7": "COPY_ONLY", "w8": "FUNDER_UNCONFIRMED", "w9": "NO_GRANT"}
+    # the fuse counts the four pairs no number gives, not w2's
+    gd.CITED_FUSE = 4; gd.cited_fuse(c)
+    assert n.rows(n.tr(dict(c.statements)["GD_CITED_FUSE"])) == []
+    gd.CITED_FUSE = 3; gd.cited_fuse(c)
+    assert n.rows(n.tr(c.statements[-1][1])) == [(4,)]
+
+
+def test_cited_dois_need_the_input_and_the_wider_rule():
+    off = {"grant_doi": {**WIDE["grant_doi"], "registered": False}}
+    for extra, config in ((False, WIDE), (True, off)):
+        c = RecordingC(extra={"grant_doi_mentions"} if extra else (), config=config)
+        gd = load("gd_cited_off", ROOT / "lib" / "grant_doi.py")
+        assert gd.cited_rows(c) == "" and gd.cited_fuse(c) is None and c.statements == []
+
+
+def test_cited_dois_join_tonights_matches_and_no_observation():
+    """work_matches is what the link, list, conservation and funding-link steps read. The observations decide placeholders, folds and
+    dates, so a cited DOI is in none of them, nor in the number legs."""
+    wa = load("wa_cited", ROOT / "lib" / "work_awards.py")
+    src = (ROOT / "lib" / "work_awards.py").read_text()
+    assert "AND s.nk=w.sk{grant_doi.cited_rows(c)}" in src and src.index("c.artifact('work_matches'") < src.index("grant_doi.cited_fuse(c)") < src.index("c.artifact('work_links'")
+    assert "grant_doi_mentions" not in wa.leg_sql()
+    readers = [p.name for p in (ROOT / "lib").glob("*.py") if "grant_doi_mentions_v" in p.read_text() or "{MENTIONS}_v" in p.read_text()]
+    assert readers == ["grant_doi.py"]
+    fl = load("fl_cited", ROOT / "lib" / "funding_links.py")
+    assert fl.SOURCE["grant_doi_mentions"] == "fulltext"

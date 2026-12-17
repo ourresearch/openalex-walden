@@ -60,6 +60,12 @@ COPIES_FOR_FUNDER = (
     ("exact", "bdns_aei", 4320335598,
      "AEI's grants in Spain's subsidy database (payment codes, the call's legal name as title): where one is also in AEI's own list "
      "(aei_finder) and the two are one grant (feed_twin.py), AEI's record wins (oxjob #3301)"),
+    # FRQ's lists by sector, each under the funder id its loader writes (all FRQ since Nov 2026): a programme name as title, no
+    # dates, and the largest yearly payment as amount. FRQ's own grant DOIs carry the title, the dates and the whole amount
+    # (15 Dec 2026, against FRQ's directory: the DOI's amount right on 168 of 176 grants, the list's on 43; oxjob #2488).
+    ("exact", "frqs", 4320334618, "FRQ's health list: where FRQ registered a DOI for the grant, the DOI's record wins"),
+    ("exact", "frqsc", 4320332645, "FRQ's society and culture list: where FRQ registered a DOI for the grant, the DOI's record wins"),
+    ("exact", "frqnt", 4320334841, "FRQ's nature and technology list: where FRQ registered a DOI for the grant, the DOI's record wins"),
 )
 # Not decided (19 Nov), left at rank 1 until Rohan or Kyle says otherwise; the dev run measures what moving each to rank 3 changes:
 UNDECIDED = (

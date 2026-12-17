@@ -185,6 +185,7 @@ def test_writes_only_its_tables():
                       'openalex.pdf.award_number_candidates_run', 'openalex.pdf.award_number_checks_run',
                       'openalex.pdf.award_number_checks', 'openalex.pdf.funder_sections_run',
                       'openalex.pdf.award_short_codes_run', 'openalex.pdf.award_short_code_drops',
+                      'openalex.pdf.grant_doi_mentions_run', 'openalex.pdf.grant_doi_mentions',
                       'openalex.pdf.funder_claims_release_run'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 

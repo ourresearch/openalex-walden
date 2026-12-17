@@ -1,4 +1,5 @@
 """The four-tier rank table for grant sources (rank 1 = highest), on a local SQL engine. No warehouse, no network."""
+import json
 import pathlib
 import re
 import sys
@@ -235,6 +236,78 @@ def test_doi_twin_ucop_shape_feed_keeps_its_id():
     assert c.counts["doi_twin_pairs"] == 2 and c.counts["doi_twin_held"] == 4 and c.checks["DOI_TWIN_FUSE"]
 
 
+def kept_case(rows_before, rows_after, pairs, same_number=((30, 3, True),), **config):
+    c = DuckC({"kept_fields_fuse": 100, **config})
+    cols = ("id BIGINT,display_name VARCHAR,doi VARCHAR,start_date DATE,end_date DATE,amount DOUBLE,description VARCHAR,funder_scheme VARCHAR,"
+            "lead_investigator STRUCT(family_name VARCHAR,affiliation STRUCT(name VARCHAR)),co_lead_investigator VARCHAR,investigators VARCHAR[]")
+    c.db.execute("CREATE MACRO size(x) AS len(x)")
+    c.table("awards_v", cols, rows_before); c.table("ngr_awards_candidate", cols, rows_after)
+    c.table("ngr_retirement_sources", "old_id BIGINT,canonical_id BIGINT,source VARCHAR", pairs)
+    c.table("ngr_sn_candidates", "loser_id BIGINT,target_id BIGINT,loser_is_copy BOOLEAN", list(same_number))
+    return c
+
+
+def served(i, title="t", doi=None, start=None, end=None, amount=None, lead=None, people=()):
+    return (i, title, doi, start, end, amount, None, None, lead, people[0] if people else None, list(people))
+
+
+def test_a_merge_that_drops_a_field_is_counted_and_many_stop_the_night():
+    who = {"family_name": "Lee", "affiliation": {"name": "MIT"}}
+    before = [served(10, start="1999-10-01", lead=who, people=("Kim", "Roy")), served(1), served(20, amount=5.0), served(2, amount=6.0), served(30, amount=7.0), served(3),
+              served(4, doi="10.1/x"), served(5, end="2001-01-01")]
+    after = [served(1), served(2, amount=11.0), served(3), served(4, doi="10.1/x"), served(5)]
+    pairs = [(10, 1, "DOI_TWIN"), (20, 2, "GRANT_KEY_FOLD"), (20, 2, "RULE"), (30, 3, "DOI_TWIN"), (40, 4, "RULE")]
+    c = kept_case(before, after, pairs, same_number_twins=True)
+    registry_twin.conserve_fields(c)
+    assert c.checks["KEPT_FIELDS_LOST"] and {k: v for k, v in c.counts.items() if v} == {
+        "merge_lost_start_date": 1, "merge_lost_lead": 1, "merge_lost_lead_institution": 1, "merge_lost_co_lead": 1, "merge_lost_people": 1, "merge_no_amount_on_purpose": 1}, (
+        "10's date and lead are gone; 3's amount is withheld by shape 1c; 5 lost its end date with no merge: its source's own change")
+    c = kept_case(before, after, pairs, same_number_twins=True, kept_fields_fuse=0)
+    with pytest.raises(RuntimeError, match="KEPT_FIELDS_LOST"):
+        registry_twin.conserve_fields(c)
+    c = kept_case(before, after, pairs)                                        # shape 1c off: its amount would be a loss like any other
+    registry_twin.conserve_fields(c)
+    assert c.counts["merge_lost_amount"] == 1 and c.counts["merge_no_amount_on_purpose"] == 0
+    c = kept_case(before, after, pairs); c.table("no_total", "stable_id BIGINT", [(3,)])
+    registry_twin.conserve_fields(c, ["no_total"])
+    assert c.counts["merge_lost_amount"] == 0 and c.counts["merge_no_amount_on_purpose"] == 1
+
+
+def test_only_a_copys_own_amount_may_go():
+    """Codex, 16 Dec 2026: the first version excused every grant a same-number proposal named."""
+    sn = [(20, 2, True), (30, 3, False), (40, 4, True), (50, 5, True), (60, 6, True)]
+    before = [served(10, amount=5.0), served(1), served(20, amount=5.0), served(2, amount=6.0), served(30, amount=7.0), served(3),
+              served(41, amount=8.0), served(4), served(50, amount=8.0), served(5), served(60, amount=9.0), served(6)]
+    after = [served(i) for i in (1, 2, 3, 4, 5, 6)]
+    pairs = [(10, 1, "DOI_TWIN"), (20, 2, "DOI_TWIN"), (30, 3, "DOI_TWIN"), (41, 4, "RULE"), (50, 5, "MANIFEST"), (60, 6, "DOI_TWIN"), (60, 6, "RULE")]
+    c = kept_case(before, after, pairs, sn, same_number_twins=True)
+    registry_twin.conserve_fields(c)
+    assert {r["canonical_id"] for r in c.sql("SELECT canonical_id FROM ngr_kept_fields WHERE lost_amount").collect()} == {1, 2, 3, 4, 5}, (
+        "1 is another rule's merge; 2's DOI record showed an amount itself; 3 is the DOI's record giving way to the funder's own; 4's and 5's same-number pairs were held, and another rule merged")
+    assert {r["canonical_id"] for r in c.sql("SELECT canonical_id FROM ngr_kept_fields WHERE no_amount_on_purpose").collect()} == {6}
+
+
+def test_an_nih_project_without_a_total_is_not_a_loss():
+    """15 Dec 2026: 93 projects took a later year in and show no total, by NIH's own rule (P30CA016086 began in 1981)."""
+    import nih_fold
+    c = kept_case([served(10, amount=7044792.0), served(20, amount=5.0)], [served(1), served(2)], [(10, 1, "MANIFEST"), (20, 2, "RULE")], kept_fields_fuse=1)
+    assert nih_fold.no_total(c) == [], "no NIH pairs tonight"
+    c.nih = True; c.table("ngr_nih_choice", "stable_id BIGINT", [(1,)])
+    registry_twin.conserve_fields(c, nih_fold.no_total(c))
+    assert c.counts["merge_lost_amount"] == 1 and c.counts["merge_no_amount_on_purpose"] == 1
+    assert "conserve_fields(c,nih_fold.no_total(c)" in (ROOT / "lib" / "build_awards.py").read_text()
+
+
+def test_the_kept_fields_are_read_on_the_final_candidate():
+    text = (ROOT / "lib" / "build_awards.py").read_text()
+    project = text[text.index("def project(c):"):text.index("def keep_created_date(c):")]
+    assert project.index("number_years.project(c)") < project.index("keep_created_date(c)") < project.index("registry_twin.conserve_fields(c")
+
+
+def test_the_lost_fields_gate_is_on_in_production():
+    assert json.loads((ROOT / "config.prod.json").read_text())["kept_fields_fuse"] == 100
+
+
 def test_doi_twin_fuse_stops_a_runaway_night():
     c = twins_case()
     c.config["doi_twin_fuse"] = 1
@@ -329,7 +402,7 @@ def test_builder_uses_the_rank_and_the_one_rule():
     assert "registry_twin.doi_twins(c," in text and "registry_twin.DOI_TWIN_SOURCE" in text
     assert text.index("registry_twin.keep_grant_doi(c,merge_doi_metadata(c))") < text.index("registry_twin.fill(c,metadata)")
     assert "source_rank,o.priority DESC" in (ROOT / "lib" / "nih_fold.py").read_text()
-    assert (ROOT / "lib" / "registry_twin.py").read_text().count("award_source_rank.order_sql('b')") == 2
+    assert (ROOT / "lib" / "registry_twin.py").read_text().count("award_source_rank.order_sql('b')") == 3
     assert "award_source_rank.is_direct_sql('x')" in (ROOT / "lib" / "nightly_runtime.py").read_text()
     assert "award_source_rank.is_loader_sql('x')" in (ROOT / "lib" / "pdf_backfill.py").read_text()
 

@@ -32,7 +32,7 @@ import one_grant
 
 # the leg (work_awards.LEGS view, 'gtr') or union provenance -> the source that made the claim; a pinned list keeps its own source
 SOURCE = {'work_funder': 'legacy', 'grobid': 'fulltext', 'crossref_work_funders': 'crossref_deposit',
-          'datacite_work_funders': 'datacite_deposit', 'europepmc_work_funders': 'europepmc', 'pubmed_work_funders': 'pubmed',
+          'datacite_work_funders': 'datacite_deposit', 'europepmc_work_funders': 'europepmc', 'pubmed_work_funders': 'pubmed', 'grant_doi_mentions': 'fulltext',
           'funder_reported_links': 'funder_list', 'kaken_work_funders': 'funder_list:kaken', 'anr_work_funders': 'funder_list:anr_opendata',
           'hakai_publications': 'funder_list:hakai_publications', 'relink': 'nih_relink', list_legs.NUMBER_LEG: 'pinned_list', 'gtr': 'gtr'}
 F_ID = list_legs.F_ID   # a served funder URL -> its id (one expression: list_legs matches a person's funder remove with it)
@@ -76,10 +76,10 @@ def rows_sql(r, direct=(), claims=''):
       FROM {r}list_suppress_keyed GROUP BY 1,2),
     award_rows AS (
       SELECT l.work_id,'award' AS target,coalesce(f.merge_into_id,a.funder_id) AS funder_id,l.stable_id AS award_id,
-        {source_sql('l.source')} AS source,l.evidence,
+        l.source,l.evidence,
         CASE WHEN s.list_name IS NULL THEN 'served' WHEN s.funder_removed THEN 'removed' ELSE 'suppressed' END AS status,
         CASE WHEN s.funder_removed THEN 'person' ELSE s.list_name END AS status_reason
-      FROM (SELECT DISTINCT work_id,stable_id,source,evidence FROM {r}work_links_moved) l
+      FROM (SELECT DISTINCT work_id,stable_id,{source_sql('source')} AS source,evidence FROM {r}work_links_moved) l
       JOIN (SELECT id,{F_ID.format('funder.id')} AS funder_id FROM {r}awards_candidate) a ON a.id=l.stable_id
       LEFT JOIN live_funders_v f ON f.funder_id=a.funder_id
       LEFT JOIN suppressed s ON s.served_work_id=l.work_id AND s.award_id=l.stable_id)

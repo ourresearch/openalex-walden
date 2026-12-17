@@ -589,6 +589,8 @@ def project(c):
     c.zero('RETIRED_LOSER_ELECTED',f'SELECT a.stable_id FROM {r}award_metadata a JOIN {r}retirements t ON t.old_id=a.stable_id')  # op14 (Q5 risk 3)
     metadata=registry_twin.keep_grant_doi(c,merge_doi_metadata(c))   # 11-23: the served grant keeps its registered DOI (oxjob #2486)
     metadata=registry_twin.fill(c,metadata)   # registry twins: the Crossref lead ORCID onto the feed row
+    metadata=feed_twin.fill(c,metadata)   # feed twins: the copy's start date and loan onto the funder's own record
+    metadata=registry_twin.fill_gaps(c,metadata)   # a grant DOI that won over a copy: the title or description only the copy has (#2488)
     c.artifact('embedded_links',"SELECT w.id work_id,try_cast(regexp_replace(a.id,'^https://openalex[.]org/G','') AS BIGINT) old_id FROM works_v w LATERAL VIEW explode(w.awards) x AS a")
     resolve_embedded_links(c)   # a check on the pinned works only; funded_outputs is filled later, by work_awards.funded_outputs
     for v in ('topics_v','keywords_v','sdgs_v'):    # AwardTopics' three tables (oxjob #2125): one row per award each
@@ -618,6 +620,7 @@ def project(c):
       WHERE k.key_type='STAGING' AND (k.stable_id<>x.stable_id OR k.kind='ALIAS')""")
     uk_lineage.winner_metadata(c)
     keep_created_date(c)
+    registry_twin.conserve_fields(c,nih_fold.no_total(c))   # a grant that took another record in tonight keeps the title, DOI, dates and amount either one showed
     c.zero('CANDIDATE_UNIQUE',f'SELECT id FROM {r}awards_candidate GROUP BY id HAVING count(*)<>1 OR id IS NULL')
     c.zero('CANDIDATE_NONEMPTY',f'SELECT count(*) n FROM {r}awards_candidate HAVING n=0')
     c.zero('PROJECTED_SET_EQUAL',f'(SELECT id FROM {r}awards_candidate EXCEPT SELECT stable_id FROM {r}projected_ids) UNION ALL (SELECT stable_id FROM {r}projected_ids EXCEPT SELECT id FROM {r}awards_candidate)')

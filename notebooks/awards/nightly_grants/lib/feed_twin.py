@@ -23,6 +23,7 @@ election on rank (award_source_rank.COPIES_FOR_FUNDER). A pair is:
     LOSER_IS_TARGET, TARGET_RETIRING   a chain with tonight's other retirements;
     MANIFEST_TARGET  an earlier manifest pair points at the copy (retired, it would fail that pair's check the next night);
     NOT_ACTIVE       either end is not an ACTIVE grant.
+The copy then fills what the funder's own list leaves out (fill()): the start date, and that the award is a loan.
 Without the input, every statement renders as before.
 """
 import title_lead_twin
@@ -96,6 +97,32 @@ def add(c, mm):
     return c.artifact('migration_with_feed_twins', f"""SELECT loser_id,target_id,evidence_class,evidence_json FROM {mm}
       UNION ALL SELECT p.loser_id,p.target_id,{literal(FEED_TWIN_CLASS)},to_json(named_struct('rule',p.rule,'loser_number',p.loser_key,'target_number',p.target_key))
       FROM {r}fd_pairs p LEFT ANTI JOIN {r}fd_held h ON h.loser_id=p.loser_id""")
+
+
+def fill(c, metadata):
+    """The copy's row, now bound to the funder's record, gives the two facts the funder's list doesn't publish:
+      start date   where the record has none; start_year becomes its year (AEI's list gives only the call's year, usually one
+                   year early). BDNS's date is the day the award was granted;
+      loan         where the record says only 'grant' or 'infrastructure' (AEI's list doesn't say which awards are loans).
+    amount_usd follows from the date (award_usd.py). Field order is kept."""
+    if not on(c):
+        return metadata
+    r = c.r
+    c.artifact('fd_donors', f"""SELECT b.stable_id target_id,u.target_feed,b.payload.start_date,b.payload.funding_type
+      FROM {r}bindings_final b JOIN {r}funder_canon f ON f.funder_id=b.source_funder_id
+      JOIN {r}fd_rules u ON u.funder_id=f.canonical_funder_id AND b.payload.provenance=u.loser_feed WHERE b.is_direct
+      QUALIFY row_number() OVER(PARTITION BY b.stable_id ORDER BY b.payload.updated_date DESC NULLS LAST,b.observation_key)=1""")
+    c.artifact('fd_fills', f"""SELECT d.target_id,CASE WHEN m.payload.start_date IS NULL THEN d.start_date END start_date,
+        CASE WHEN d.funding_type='loan' AND m.payload.funding_type IN ('grant','infrastructure') THEN 'loan' END funding_type
+      FROM {r}fd_donors d JOIN {metadata} m ON m.stable_id=d.target_id AND m.payload.provenance=d.target_feed""")
+    c.count('fd_start_date_fills', f"(SELECT 1 x FROM {r}fd_fills WHERE start_date IS NOT NULL) x")
+    c.count('fd_loan_fills', f"(SELECT 1 x FROM {r}fd_fills WHERE funding_type IS NOT NULL) x")
+    new = {'start_date': 'coalesce(d.start_date,m.payload.start_date)', 'start_year': 'coalesce(year(d.start_date),m.payload.start_year)',
+           'funding_type': 'coalesce(d.funding_type,m.payload.funding_type)'}
+    fields = c.spark.table(metadata).schema['payload'].dataType.fieldNames()
+    cols = ",".join(f"{new.get(f, f'm.payload.`{f}`')} AS `{f}`" for f in fields)
+    return c.artifact('award_metadata_fd_filled', f"""SELECT m.* EXCEPT(payload),struct({cols}) payload
+      FROM {metadata} m LEFT JOIN {r}fd_fills d ON d.target_id=m.stable_id""")
 
 
 def link_conservation(c):

@@ -232,6 +232,16 @@ def test_each_claim_is_a_row_with_its_source():
     assert c.checks == {"FUNDING_LINKS_AWARDS_EQUAL": True} and c.counts["funding_links_rows_without_ids"] == 0
 
 
+def test_a_text_that_gives_a_doi_as_number_and_as_citation_is_one_claim():
+    """GROBID's number can be the DOI step 5e reads in the same text (19,629 pairs on 16 Dec 2026): both are 'fulltext', so one row."""
+    db = fixture()
+    for source in ("grobid", "grant_doi_mentions"):
+        db.execute("INSERT INTO work_links_moved (work_id,stable_id,source,evidence) VALUES (20, 502, ?, '10.35802/203139')", [source])
+    links = funding_links.run(DuckC(db))
+    rows = db.execute(f"SELECT source,evidence,status FROM {links} WHERE target='award' AND work_id=20 AND award_id=502").fetchall()
+    assert sorted(rows) == [("fulltext", "10.35802/203139", "served"), ("fulltext", "x1", "served")]
+
+
 def test_an_unreadable_or_unknown_funder_id_is_kept_not_served_and_never_stops_the_night():
     """The one deliberate difference from the old six-leg cell (0 such rows served on 30 Nov): it served a funder id the registry
     doesn't hold under the paper's own name, and an unreadable id as it came. Here the row is kept and counted, and the view serves

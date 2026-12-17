@@ -569,6 +569,13 @@ def pair_same_funder_exempt(c, manifest_alias):
 
 
 # ---------- project(): the project record ----------
+def no_total(c):
+    """Relations (stable_id) of tonight's NIH projects that show no amount on purpose (a year without a cost, or a start before
+    FY1985: complete totals only). For registry_twin.conserve_fields: on 15 Dec 2026, 93 of the 3,574 projects that took a later
+    year in."""
+    return [f"(SELECT a.id stable_id FROM {c.r}awards_candidate a JOIN {c.r}nih_choice n ON n.stable_id=a.id WHERE a.amount IS NULL) n"] if getattr(c, "nih", False) else []
+
+
 def project(c):
     """After awards_candidate is built: the NIH project record (_nih_project), then the EU survivors' published-row checks."""
     if getattr(c, "nih", False):

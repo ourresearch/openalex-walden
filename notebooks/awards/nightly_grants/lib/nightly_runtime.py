@@ -316,11 +316,12 @@ class Nightly:
         # "created_date_restore" (id, created_date; build_awards.keep_created_date): grant dates served before the 2026 churn
         # "feed_twins" (rule, loser_number, target_number): a grant on two of a funder's lists (feed_twin.py), oxjob #3301
         # "award_id_allowlist" (funder_award_id; grant_doi.keep_number): numbers rule 2 never drops, as is_usable_award_id (oxjob #2373)
+        # "grant_doi_mentions" (work_id, doi, held; grant_doi.cited_rows): the DOIs of our grants that papers' texts cite, oxjob #3124
         for view, relation in self.config.get("extra_inputs", {}).items():
             self.require(view in ("migration_manifest", "award_relations_raw", "award_recipients_raw", "award_classifications_raw",
                                   "exchange_rates", "exchange_rates_annual", "funding_flows_baseline", "affiliation_answers",
                                   "investigator_authors", "investigator_profiles", "source_owners", "link_curations",
-                                  "created_date_restore", "award_id_allowlist", "feed_twins"),
+                                  "created_date_restore", "grant_doi_mentions", "award_id_allowlist", "feed_twins"),
                          "UNKNOWN_EXTRA_INPUT: " + view)
             self.bind(view, relation)
         # yesterday's public state: ids in the live awards table are ACTIVE; everything else as the registry says

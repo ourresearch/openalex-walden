@@ -14,6 +14,12 @@ links: the registered DOI, the paper links and the lower record's id (as a redir
    funder Nightly has bound (the grant readers hold back a funder that would point its two keys at two grants:
    hold_split_grants), so it was served as its own funderless grant. number_twin_candidates() pairs it with the funder's own
    grant by the DOI's prefix owner and the number, and doi_twins() retires it like shape 2. Off unless config number_twins.
+1c. SAME NUMBER, LOADED UNDER TWO FUNDERS THAT ARE ONE NOW (oxjob #2488, FRQ: 8,946 grants on 15 Dec, 7,947 more once FRQNT
+   merges). FRQ's three sector lists were loaded under their own funders, its grant DOIs under FRQ; the funders merged in
+   November, but a merge of funders joins no grants, so each was served twice. same_number_candidates() pairs a Crossref grant
+   DOI with the loader record its own stated funder holds under the same number, and doi_twins() retires the lower rank into
+   the better one like shape 2 (rank 1 survives; a copy, rank 3, gives way to the grant DOI). fill_gaps() keeps what only the
+   copy says. Off unless config same_number_twins.
 3. OTHER SPELLING (class PUBLIC_REGISTRY_FEED_TWIN: Wellcome, DOE/OSTI, JSMF; 11-10). Feed and Crossref deposit write the
    number differently ('076576/Z/05/Z' vs '076576') and the feed carries no DOI, so only the registry norm key pairs them. A
    frozen, reviewed manifest retired the FEED id into the Crossref id (already applied: the ids served are Crossref's). From the
@@ -42,6 +48,10 @@ from stable_award_ids import literal, norm_doi_sql
 REGISTRY_TWIN_CLASS = 'PUBLIC_REGISTRY_FEED_TWIN'
 DOI_TWIN_SOURCE = 'DOI_TWIN'          # retirement_sources.source of shape 2
 DOI_TWIN_FUSE = 20000                 # night one: UCOP ~7.9K; config "doi_twin_fuse" overrides (a bug, not a size limit)
+KEPT_FIELDS = {"title": "display_name", "doi": "doi", "start_date": "start_date", "end_date": "end_date", "amount": "amount"}
+COUNTED_FIELDS = {"description": "description", "scheme": "funder_scheme", "lead": "lead_investigator",
+                  "lead_institution": "lead_investigator.affiliation.name", "co_lead": "co_lead_investigator", "people": "investigators"}
+SAME_NUMBER_FUSE = 20000              # shape 1c: FRQ's 16,893 in one night at most (a bug, not a size limit)
 FAM = "regexp_replace(lower({}.family_name),'[^a-z]','')"
 
 
@@ -114,6 +124,41 @@ def number_twin_candidates(c):
         JOIN t ON t.funder_id=p.owner AND t.award_key=l.award_key AND t.stable_id<>l.stable_id""")
 
 
+def same_number_candidates(c):
+    """Shape 1c: (loser_id, target_id, doi) pairs, or None when config same_number_twins is off (every statement then renders as
+    before). One side: a grant whose best observation is a Crossref grant DOI, the one grant DOI that states its funder. Other
+    side: a grant whose best observation is a loader's (rank 1 or 3). Same canonical funder, same number. The better rank is the
+    target. A Crossref record of two or more grant DOIs is left out: it holds grants that only share a number (703 of DOE's, two
+    unrelated projects each), and on a night one loader record is missing the other would look one to one.
+    loser_is_copy: the loader's record gives way (rank 3), not the DOI's (conserve_fields reads it)."""
+    if not c.config.get('same_number_twins'):
+        return None
+    r = c.r
+    return c.artifact('sn_candidates', f"""WITH best AS (SELECT stable_id,min(source_rank) best FROM {r}bindings GROUP BY stable_id),
+      s AS (SELECT DISTINCT b.stable_id,b.namespace,b.source_record_id doi,b.award_key,b.source_rank rk,a.funder_id FROM {r}bindings b
+        JOIN best x ON x.stable_id=b.stable_id AND x.best=b.source_rank JOIN {r}ownership_plan a ON a.stable_id=b.stable_id
+        WHERE b.source_rank<{award_source_rank.LOWEST} AND a.funder_id IS NOT NULL AND b.award_key IS NOT NULL)
+      SELECT DISTINCT CASE WHEN o.rk<d.rk THEN d.stable_id ELSE o.stable_id END loser_id,
+        CASE WHEN o.rk<d.rk THEN o.stable_id ELSE d.stable_id END target_id,d.doi,o.rk>d.rk loser_is_copy
+      FROM s d JOIN s o ON o.funder_id=d.funder_id AND o.award_key=d.award_key AND o.stable_id<>d.stable_id
+      WHERE d.rk=2 AND d.namespace='crossref_grant' AND o.rk IN (1,3)
+        AND d.stable_id NOT IN (SELECT stable_id FROM s WHERE namespace='crossref_grant' GROUP BY stable_id HAVING count(DISTINCT doi)>1)""")
+
+
+def other_doi(c):
+    """Shape 1c's pairs (loser_id, target_id) whose two grants name more than one DOI between them: two grants, so doi_twins holds them. Merged,
+    the grant would hold two grant DOIs, and the next night a paper that cites either would lose its link. A pair shape 2 makes too
+    (the funder's own record names this DOI) stays shape 2's."""
+    r, ndoi = c.r, norm_doi_sql('payload.doi')
+    c.artifact('sn_dois', f"""SELECT DISTINCT stable_id,doi FROM (SELECT stable_id,CASE WHEN source_rank=2 THEN source_record_id ELSE {ndoi} END doi
+      FROM {r}bindings WHERE source_rank<{award_source_rank.LOWEST}) x WHERE doi IS NOT NULL""")
+    return c.artifact('sn_other_doi', f"""SELECT x.loser_id,x.target_id FROM (
+        SELECT n.loser_id,n.target_id,d.doi FROM {r}sn_candidates n JOIN {r}sn_dois d ON d.stable_id=n.loser_id
+        UNION SELECT n.loser_id,n.target_id,d.doi FROM {r}sn_candidates n JOIN {r}sn_dois d ON d.stable_id=n.target_id) x
+      WHERE NOT EXISTS (SELECT 1 FROM {r}dt_candidates t WHERE t.loser_id=x.loser_id AND t.target_id=x.target_id)
+      GROUP BY x.loser_id,x.target_id HAVING count(DISTINCT x.doi)>1""")
+
+
 def number_twin_exempt(c, alias):
     """RETIREMENT_SAME_FUNDER's exemption for shape 1b: the loser has no funder by construction, the target's is the owner of the
     loser's DOI prefix. Empty when the rule is off."""
@@ -143,16 +188,23 @@ def doi_twins(c, manifest):
       JOIN {r}ownership_plan a ON a.stable_id=l.stable_id JOIN {r}ownership_plan b ON b.stable_id=t.stable_id
       WHERE l.side='L' AND a.funder_id IS NOT NULL AND a.funder_id=b.funder_id""")
     cands = r + 'dt_candidates'
-    numbers = number_twin_candidates(c)   # shape 1b, when on: the same held reasons, fuse and retirement as shape 2
-    if numbers:
-        cands = c.artifact('dt_candidates_all', f"SELECT loser_id,target_id,doi FROM {r}dt_candidates UNION SELECT loser_id,target_id,doi FROM {numbers}")
-        c.count('number_twin_candidates', numbers)
+    # shapes 1b and 1c, when on: the same held reasons, fuse and retirement as shape 2
+    more = {k: v for k, v in (('number_twin_candidates', number_twin_candidates(c)), ('same_number_candidates', same_number_candidates(c))) if v}
+    if more:
+        cands = c.artifact('dt_candidates_all', f"SELECT loser_id,target_id,doi FROM {r}dt_candidates" + "".join(
+            f" UNION SELECT loser_id,target_id,doi FROM {v}" for v in more.values()))
+        for k, v in more.items():
+            c.count(k, v)
     retiring = f"SELECT old_id,canonical_id FROM {r}retirements_rule" + (
         f" UNION ALL SELECT old_id,canonical_id FROM {r}retirements_manifest" if manifest else "")
+    # shape 1c can pair a copy with a grant DOI that itself gives way to the funder's own record: the copy goes first, the DOI the next night
+    chain = "UNION ALL SELECT x.loser_id,'LOSER_IS_TARGET' FROM x JOIN x y ON y.target_id=x.loser_id" if 'same_number_candidates' in more else ""
+    if 'same_number_candidates' in more:
+        chain += f" UNION ALL SELECT loser_id,'OTHER_DOI' FROM {other_doi(c)}"
     c.artifact('dt_held', f"""WITH x AS (SELECT DISTINCT loser_id,target_id FROM {cands}), t AS ({retiring})
       SELECT DISTINCT loser_id,reason FROM (
         SELECT loser_id,'NOT_ONE_TO_ONE' reason FROM x WHERE loser_id IN (SELECT loser_id FROM x GROUP BY 1 HAVING count(*)>1)
-          OR target_id IN (SELECT target_id FROM x GROUP BY 1 HAVING count(*)>1)
+          OR target_id IN (SELECT target_id FROM x GROUP BY 1 HAVING count(*)>1) {chain}
         UNION ALL SELECT x.loser_id,'TARGET_RETIRING' FROM x JOIN t ON t.old_id=x.target_id
         UNION ALL SELECT x.loser_id,'LOSER_RETIRING' FROM x JOIN t ON t.old_id=x.loser_id
         UNION ALL SELECT x.loser_id,'LOSER_IS_TARGET' FROM x JOIN t ON t.canonical_id=x.loser_id
@@ -163,7 +215,13 @@ def doi_twins(c, manifest):
     c.count('doi_twin_held', f"(SELECT DISTINCT loser_id FROM {r}dt_held) h")
     for row in c.sql(f"SELECT reason,count(DISTINCT loser_id) n FROM {r}dt_held GROUP BY 1").collect():
         c.counts['doi_twin_held_' + row.reason.lower()] = int(row.n)
-    c.zero('DOI_TWIN_FUSE', f"SELECT count(*) n FROM {pairs} HAVING n>{int(c.config.get('doi_twin_fuse', DOI_TWIN_FUSE))}")
+    others = pairs
+    if 'same_number_candidates' in more:   # shape 1c has a stop line of its own, so its first night can't use up the others'
+        mine = f"EXISTS (SELECT 1 FROM {r}sn_candidates n WHERE n.loser_id=p.old_id AND n.target_id=p.canonical_id)"
+        c.count('same_number_pairs', f"(SELECT p.* FROM {pairs} p WHERE {mine}) x")
+        c.zero('SAME_NUMBER_TWIN_FUSE', f"SELECT count(*) n FROM {pairs} p WHERE {mine} HAVING n>{SAME_NUMBER_FUSE}")
+        others = f"(SELECT p.* FROM {pairs} p WHERE NOT {mine}) x"
+    c.zero('DOI_TWIN_FUSE', f"SELECT count(*) n FROM {others} HAVING n>{int(c.config.get('doi_twin_fuse', DOI_TWIN_FUSE))}")
     return pairs
 
 
@@ -222,6 +280,64 @@ def fill(c, metadata):
     cols = ",".join(li + " AS lead_investigator" if f == 'lead_investigator' else f"m.payload.`{f}` AS `{f}`" for f in fields)
     return c.artifact('award_metadata_rt_filled', f"""SELECT m.* EXCEPT(payload),struct({cols}) payload
       FROM {metadata} m LEFT JOIN {r}rt_donors d ON d.target_id=m.stable_id""")
+
+
+def fill_gaps(c, metadata):
+    """Shape 1c: a served Crossref grant with no title, description or programme takes it from the copy that gave way to it
+    (award_source_rank.COPIES_FOR_FUNDER) and is bound to the same grant; its lead takes the copy's institution when both name the
+    same non-empty family name. Every other field is the Crossref record's own: an amount above all, because a copy may hold one
+    year of it. Field order is kept."""
+    if not c.config.get('same_number_twins'):
+        return metadata
+    r, plain = c.r, ('display_name', 'description', 'funder_scheme')
+    c.artifact('sn_gap_fills', f"""SELECT b.stable_id,b.payload.display_name,b.payload.description,b.payload.funder_scheme,b.payload.lead_investigator FROM {r}bindings_final b
+      JOIN {metadata} m ON m.stable_id=b.stable_id
+      WHERE {award_source_rank.copies_sql('b.payload')} AND m.payload.provenance='crossref_work'
+        AND (m.payload.lead_investigator.affiliation.name IS NULL OR {" OR ".join(f"m.payload.{f} IS NULL" for f in plain)})
+      QUALIFY row_number() OVER(PARTITION BY b.stable_id ORDER BY {award_source_rank.order_sql('b')},b.observation_key)=1""")
+    c.count('same_number_gap_fills', r + 'sn_gap_fills')
+    fields = c.spark.table(metadata).schema['payload'].dataType.fieldNames()
+    ml, gl = FAM.format('m.payload.lead_investigator'), FAM.format('g.lead_investigator')
+    lead = (f"CASE WHEN m.payload.lead_investigator.affiliation.name IS NULL AND g.lead_investigator.affiliation.name IS NOT NULL"
+            f" AND length({ml})>0 AND {ml}={gl} THEN named_struct('given_name',m.payload.lead_investigator.given_name,"
+            "'family_name',m.payload.lead_investigator.family_name,'orcid',m.payload.lead_investigator.orcid,"
+            "'role_start',m.payload.lead_investigator.role_start,'affiliation',g.lead_investigator.affiliation) ELSE m.payload.lead_investigator END")
+    cols = ",".join(f"coalesce(m.payload.{f},g.{f}) AS {f}" if f in plain else f"{lead} AS {f}" if f == 'lead_investigator'
+                    else f"m.payload.`{f}` AS `{f}`" for f in fields)
+    return c.artifact('award_metadata_gaps_filled', f"""SELECT m.* EXCEPT(payload),struct({cols}) payload
+      FROM {metadata} m LEFT JOIN {r}sn_gap_fills g ON g.stable_id=m.stable_id""")
+
+
+def conserve_fields(c, no_amount=()):
+    """A merge keeps what either record showed (cos-1215, 15 Dec 2026: a planned merge of 703 DOE copies would have dropped 703 start
+    dates, and no gate compared them). For every grant another record retired into tonight, by any rule: a title, DOI, date or amount that last
+    night's served copy of either record had, and tonight's grant lacks, is a loss. KEPT_FIELDS_LOST stops the night above config
+    kept_fields_fuse grants (a bug, not a size limit; off when unset); a few are the sources' own changes, so every loss is
+    counted, and COUNTED_FIELDS are counted only.
+    An amount may go on purpose: a copy that gave way to a grant DOI may hold one year of it (shape 1c), so the copy's amount
+    may go where the DOI's record showed none itself; its own amount may not. no_amount: relations (stable_id) of grants that show none on purpose (nih_fold.no_total). A one-off merge that gives up a field on purpose raises
+    kept_fields_fuse for its night and says so. AEI's merge of 15 Dec 2026 dropped 8,771 start dates by mistake: this would have
+    stopped it. It looks at a merge's first night only. Links have their own gates (link_conservation)."""
+    fuse = c.config.get('kept_fields_fuse')
+    if fuse is None:
+        return
+    r = c.r
+    copies = bool(c.config.get('same_number_twins'))
+    gave_way = f"LEFT JOIN (SELECT DISTINCT loser_id,target_id FROM {r}sn_candidates WHERE loser_is_copy) n ON p.by_doi_twins AND n.loser_id=p.old_id AND n.target_id=p.canonical_id" if copies else ""
+    excused = " UNION ".join(f"SELECT stable_id FROM {x}" for x in no_amount)
+    has = lambda x, f: f"coalesce(size({x}.{f}),0)>0" if f == "investigators" else f"{x}.{f} IS NOT NULL"
+    lost = lambda f: f"({has('o', f)} OR {has('t', f)}) AND NOT ({has('a', f)})"
+    cols = ",".join(f"{lost(f)} lost_{k}" for k, f in {**KEPT_FIELDS, **COUNTED_FIELDS}.items() if k != 'amount')
+    on_purpose = " OR ".join(["(n.loser_id IS NOT NULL AND t.amount IS NULL)"] * copies + ["a.id IN (SELECT stable_id FROM kept_no_amount)"] * bool(excused)) or "false"
+    c.artifact('kept_fields', (f"WITH kept_no_amount AS ({excused}) " if excused else "") + f"""SELECT p.old_id,p.canonical_id,p.sources,{cols},
+        {lost('amount')} AND NOT ({on_purpose}) lost_amount,{lost('amount')} AND ({on_purpose}) no_amount_on_purpose
+      FROM (SELECT old_id,canonical_id,min(source) sources,bool_or(source={literal(DOI_TWIN_SOURCE)}) by_doi_twins FROM {r}retirement_sources GROUP BY old_id,canonical_id) p
+      JOIN {r}awards_candidate a ON a.id=p.canonical_id LEFT JOIN awards_v o ON o.id=p.old_id LEFT JOIN awards_v t ON t.id=p.canonical_id {gave_way}""")
+    names = [f"lost_{k}" for k in (*KEPT_FIELDS, *COUNTED_FIELDS)] + ['no_amount_on_purpose']
+    for row in c.sql(f"SELECT {','.join(f'count(DISTINCT CASE WHEN {n} THEN canonical_id END) {n}' for n in names)} FROM {r}kept_fields").collect():
+        c.counts.update({'merge_' + k: int(v or 0) for k, v in row.asDict().items()})
+    c.zero('KEPT_FIELDS_LOST', f"""SELECT count(DISTINCT canonical_id) n FROM {r}kept_fields WHERE {' OR '.join(f'lost_{k}' for k in KEPT_FIELDS)}
+      HAVING n>{int(fuse)}""")
 
 
 def link_conservation(c):

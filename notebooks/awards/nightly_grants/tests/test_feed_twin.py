@@ -1,6 +1,8 @@
 """A grant on two of a funder's lists under two numbers is served once (lib/feed_twin.py, oxjob #3301). The rule runs as real SQL on
 DuckDB (through sqlglot); the build around it is the rendered one."""
 import sys
+import types
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -183,3 +185,60 @@ def test_many_failures_stop_the_run():
     rows = [(i, "bdns_aei", f"SB{i}", 1.0) for i in range(n)] + [(9000 + i, "aei_finder", f"PID{i}", 2.0) for i in range(n)]
     with pytest.raises(Stop, match="FEED_TWIN_HELD_FUSE"):
         run(rows, listed=[(f"SB{i}", f"PID{i}") for i in range(n)])
+
+
+FIELDS = ("provenance", "start_date", "start_year", "funding_type", "updated_date")
+
+
+def filled(own, copies, on=True):
+    """The served record after fill(). own: its (start_date, start_year, funding_type); copies: (stable_id, provenance, start_date, funding_type)."""
+    c = DuckC(); ex = c.db.execute
+    c.has_extra = lambda name: on
+    c.spark = types.SimpleNamespace(table=lambda name: types.SimpleNamespace(
+        schema={"payload": types.SimpleNamespace(dataType=types.SimpleNamespace(fieldNames=lambda: list(FIELDS)))}))
+    ex(f"CREATE TABLE fd_rules AS SELECT 'aei_bdns' rule, {AEI} funder_id, 'bdns_aei' loser_feed, 'aei_finder' target_feed")
+    ex(f"CREATE TABLE funder_canon AS SELECT {AEI} funder_id, {AEI} canonical_funder_id")
+    row = "{'provenance': ?, 'start_date': CAST(? AS DATE), 'start_year': CAST(? AS INT), 'funding_type': ?, 'updated_date': DATE '2026-12-15'}"
+    ex(f"CREATE TABLE meta AS SELECT CAST(1 AS BIGINT) stable_id, {row} payload", ["aei_finder", *own])
+    ex("CREATE TABLE bindings_final (stable_id BIGINT, observation_key VARCHAR, source_funder_id BIGINT, is_direct BOOLEAN, payload "
+       "STRUCT(provenance VARCHAR, start_date DATE, start_year INT, funding_type VARCHAR, updated_date DATE))")
+    for i, (sid, prov, day, kind) in enumerate(copies):
+        ex(f"INSERT INTO bindings_final SELECT ?, ?, {AEI}, true, {row}", [sid, f"o{i}", prov, day, None, kind])
+    out = feed_twin.fill(c, "meta")
+    p = ex(f"SELECT payload FROM {out}").fetchall()
+    assert len(p) == 1 and tuple(p[0][0]) == FIELDS, "one row a grant, fields in order"
+    return out, (p[0][0]["start_date"], p[0][0]["start_year"], p[0][0]["funding_type"]), c.counts
+
+
+@pytest.mark.parametrize("own,copy,want", [
+    ((None, 2022, "grant"), ("2023-06-19", "grant"), (date(2023, 6, 19), 2023, "grant")),             # the date and its year
+    ((None, 2022, "grant"), ("2023-06-19", "loan"), (date(2023, 6, 19), 2023, "loan")),
+    ((None, 2022, "infrastructure"), ("2022-12-01", "loan"), (date(2022, 12, 1), 2022, "loan")),
+    ((None, 2022, "fellowship"), ("2023-06-19", "loan"), (date(2023, 6, 19), 2023, "fellowship")),    # a precise type stays
+    ((None, 2022, "center"), ("2023-06-19", "grant"), (date(2023, 6, 19), 2023, "center")),
+    ((None, 2022, "grant"), (None, "grant"), (None, 2022, "grant")),                                  # no date: the call year stays
+    (("2023-09-01", 2023, "grant"), ("2024-06-19", "grant"), (date(2023, 9, 1), 2023, "grant")),      # the record's own date wins
+])
+def test_the_copy_gives_its_date_and_its_loan(own, copy, want):
+    out, got, counts = filled(own, [(1, "bdns_aei", *copy)])
+    assert out == "award_metadata_fd_filled" and got == want
+    assert counts == {"fd_start_date_fills": int(own[0] is None and copy[0] is not None), "fd_loan_fills": int(want[2] == "loan")}
+
+
+def test_only_the_copy_fills_and_only_its_own_grant():
+    own = (None, 2022, "grant")
+    assert filled(own, [(2, "bdns_aei", "2023-06-19", "loan")])[1] == own, "another grant's copy"
+    assert filled(own, [(1, "crossref_work", "2023-06-19", "loan")])[1] == own, "another source on the same grant"
+
+
+def test_the_build_fills_after_the_election_and_before_the_served_record():
+    mod = load("ba_fd_fill", ROOT / "lib" / "build_awards.py")
+    c = RecordingC(extra=("migration_manifest", "feed_twins"))
+    mod.run(c)
+    names, q = [n for n, _ in c.statements], dict(c.statements)
+    assert names.index("award_metadata") < names.index("fd_donors") < names.index("award_metadata_fd_filled") < names.index("awards_candidate")
+    assert "award_metadata_fd_filled m JOIN" in dict(c.statements[:names.index("awards_candidate") + 1])["awards_candidate"]
+
+
+def test_off_fills_nothing():
+    assert filled((None, 2022, "grant"), [(1, "bdns_aei", "2023-06-19", "loan")], on=False)[0] == "meta"
