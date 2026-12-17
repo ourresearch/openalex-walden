@@ -145,6 +145,7 @@ def test_one_row_per_paper_and_doi():
     assert run([(1, text, 'landing_page'), (1, text + '.', 'pdf'), (1, text + ' and 10.55776/P36413', 'pdf'), (2, text, 'landing_page')]) == [
         (1, '10.55776/p36413', 'pdf'), (2, '10.55776/p36413', 'landing_page')]
     assert run([(1, text, 'pdf_sentence')]) == []                        # step 3c's check of a body sentence is not for the grant
+    assert run([(1, text, 'pdf_sentence_open')]) == []                   # nor of an open sentence (oxjob #2737)
 
 
 def cited(pdf, work=PAPER, source='pdf'):
