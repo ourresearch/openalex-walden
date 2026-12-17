@@ -34,6 +34,14 @@
 -- MAGIC WHEN MATCHED THEN DELETE`, and the same for `openalex.pdf.grobid_award_matches` on (paper_id, funder_id,
 -- MAGIC funder_award_id) with kind = 'award' (the limit above applies too).
 -- MAGIC
+-- MAGIC Open sentences (oxjob #2737, Dec 2026): a funding sentence whose subject is not the work ("Our project, which is
+-- MAGIC funded by the FNR, explores ...", "The first author was funded by ...") is read whole, subject included, at most 6 a
+-- MAGIC PDF, and step 3c's prompt says yes only when the work comes from what was funded (the funders of a project, centre,
+-- MAGIC series, publisher or person the text only describes are no). Bar on a fresh slice: 37/40 works right. Revert: the
+-- MAGIC inverse commit, then delete from `openalex.works.fulltext_work_funders` (and `openalex.pdf.grobid_award_matches`) the
+-- MAGIC rows logged in `openalex.pdf.pdf_sentence_funder_rows` since the push whose pair the old step 1c no longer gives on
+-- MAGIC the work's TEI (oxjob #2737 work/: the old reader is `openalex.transient.oxjob2737_reader_main`).
+-- MAGIC
 -- MAGIC Funder names (oxjob #2373, Dec 2026): the funder of a string found in the text is the shared funder name matcher's answer
 -- MAGIC for that string and the paper's authors' countries, not the keep list row's fixed id (which named Zambia's NSTC on
 -- MAGIC Taiwanese papers). Step 3 still finds the keep list's strings. Step 3a queues each (work, string) in
@@ -140,7 +148,7 @@ WHEN MATCHED THEN UPDATE SET
 -- COMMAND ----------
 
 -- Step 1c (oxjob #2712): the funding-sentence reader, a temporary function for step 2. It returns the sentences of a
--- PDF's whole TEI that say who paid for the work, outside the sections step 2 already reads, cut to what step 3 should
+-- PDF's whole TEI that say who paid for the work or name its funding, outside the sections step 2 already reads, cut to what step 3 should
 -- read of each. The rules came from reading seeded samples of PDFs whose work served no funder (#2712 EXPLORE); each is
 -- named where it is written. One expression, because a SQL function can't be called inside another's lambda. Every
 -- regex runs unchanged in Python too (tests/test_tag_pdf_funding_sentences.py); none repeats an alternation without a
@@ -158,7 +166,7 @@ RETURN transform(array(
     -- notes can't be told from their neighbours': skip it (poster or session codes, or two numbered all-capitals titles).
     WHEN t RLIKE '\\b\\d{1,4}-(?:Pos|Plat|Symp|Subg|Wkshp)\\b|\\bBoard B\\d{1,4}\\b|\\b\\d{1,2}:\\d{2} [0-9]?[A-Z]{1,6}\\d{1,2}\\.'
       OR size(regexp_extract_all(t, '(?<![\\w.])\\d{1,4}\\s+[A-Z][A-Z-]{2,}(?:\\s+(?:[A-Z][A-Z,:-]+|A)){4,30}', 0)) >= 2 THEN ''
-    ELSE transform(array(filter(
+    ELSE transform(array(transform(filter(
       -- Sentences end at . ! ? before a capital (not after an initial or a common abbreviation), and also at a footnote
       -- number, an address, a copyright or "Received" line run into the paragraph, and a period with no space before
       -- the next article's title.
@@ -167,11 +175,12 @@ RETURN transform(array(
         -- a funding verb or phrase ("supported", "funded", "under grant", "financial support", "funding was provided")
         AND s RLIKE '(?i)\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b'
         -- not a report disclaimer, a "no funding" line, a conflict-of-interest line, a facility's boilerplate ("IRAM is
-        -- supported by", "operated by"), an idea supported by evidence, or a cited claim ("(Smith, 2017)")
-        AND NOT s RLIKE '(?i)prepared as an account of work sponsored|neither the united states government|nor any agency thereof|\\bno (?:[\\w-]+ ){0,3}(?:funding|financial support|grants?|funds|sponsorship)\\b|\\bnot (?:[\\w-]+ ){0,2}(?:funded|supported|sponsored)\\b|\\bwithout (?:any )?(?:[\\w-]+ )?(?:funding|financial support)\\b|conflicts? of interest|competing interests?|consult(?:ing|ancy) fees|consultant (?:to|for)\\b|\\bhonorari|speakers?\\W? (?:bureau|fees)|advisory board|\\bstock\\b|\\bequity\\b|royalt|\\bemployee of|declarations? of (?:competing )?interests?|\\boperated by\\b|\\bIRAM is supported\\b|\\bis a (?:national )?facility\\b|\\b(?:supported|funded) by (?:(?:the|a|an|these|this|our|their|previous|recent|other|several|many|some) )*(?:theor|findings?\\b|results?\\b|data\\b|evidence|literature|stud(?:y|ies)\\b|observations?\\b|analys|experiments?\\b|arguments?\\b|facts?\\b|examples?\\b|reports?\\b|the fact\\b|research\\b|data ?sets?\\b)|\\([A-Z][\\w .&-]{1,60},? (?:19|20)\\d\\d[a-z]?\\)|\\b[A-Z][a-z]+ (?:et al\\. )?\\((?:19|20)\\d\\d[a-z]?\\)|nothing to disclose'
-        -- and it says this work was paid for, one of:
+        -- supported by"), an idea supported by evidence, or a cited claim ("(Smith, 2017)")
+        AND NOT s RLIKE '(?i)prepared as an account of work sponsored|neither the united states government|nor any agency thereof|\\bno (?:[\\w-]+ ){0,3}(?:funding|financial support|grants?|funds|sponsorship)\\b|\\bnot (?:[\\w-]+ ){0,2}(?:funded|supported|sponsored)\\b|\\bwithout (?:any )?(?:[\\w-]+ )?(?:funding|financial support)\\b|conflicts? of interest|competing interests?|consult(?:ing|ancy) fees|consultant (?:to|for)\\b|\\bhonorari|speakers?\\W? (?:bureau|fees)|advisory board|\\bstock\\b|\\bequity\\b|royalt|\\bemployee of|declarations? of (?:competing )?interests?|\\bIRAM is supported\\b|\\bis a (?:national )?facility\\b|\\b(?:supported|funded) by (?:(?:the|a|an|these|this|our|their|previous|recent|other|several|many|some) )*(?:theor|findings?\\b|results?\\b|data\\b|evidence|literature|stud(?:y|ies)\\b|observations?\\b|analys|experiments?\\b|arguments?\\b|facts?\\b|examples?\\b|reports?\\b|the fact\\b|research\\b|data ?sets?\\b)|\\([A-Z][\\w .&-]{1,60},? (?:19|20)\\d\\d[a-z]?\\)|\\b[A-Z][a-z]+ (?:et al\\. )?\\((?:19|20)\\d\\d[a-z]?\\)|nothing to disclose'
+    ), s -> named_struct('s', s, 'gated',
+        -- gated: it says this work was paid for, one of:
         -- the work as subject ("This work was partly supported by"; never through "which ... is funded by")
-        AND (s RLIKE '(?i)\\b(?:this|the present|the current|our|present)\\s+(?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b(?:\\s+(?!(?:which|that|who|whose)\\b)[\\w,()-]+){0,6}?\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bthe\\s+(?:work|research|study|project|investigation|paper|article)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|(?-i:\\b(?:[A-Z]\\.\\s?)+[A-Z][a-z]+)[\\x27’]s\\s+(?:research|work|study|project)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bfunding (?:for|of) (?:this|the present|our) (?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b.{0,40}?\\b(?:was|is) provided by\\b'
+        s RLIKE '(?i)\\b(?:this|the present|the current|our|present)\\s+(?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b(?:\\s+(?!(?:which|that|who|whose)\\b)[\\w,()-]+){0,6}?\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bthe\\s+(?:work|research|study|project|investigation|paper|article)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|(?-i:\\b(?:[A-Z]\\.\\s?)+[A-Z][a-z]+)[\\x27’]s\\s+(?:research|work|study|project)\\s+(?:was|were|is|are|has been|have been|being)\\s+(?:[\\w,-]+\\s+){0,3}?(?:supported|funded|sponsored|financed|aided|subsidi[sz]ed|co-?funded)\\b|\\bfunding (?:for|of) (?:this|the present|our) (?:[\\w-]+\\s+){0,2}?(?:work|research|study|project|paper|article|investigation|manuscript|publication|review|trial|thesis|dissertation|book|chapter|report|contribution|experiments?|analysis|survey|collaboration|effort|material|note|letter|communication)\\b.{0,40}?\\b(?:was|is) provided by\\b'
           -- a work noun right before the verb ("* The project supported by", "based upon work supported by")
           OR s RLIKE '(?:(?i:\\b(?:the|this|our)\\s+(?:project|work|research|study))|\\b(?:Project|Work|Research|Study))\\s+(?i:(?:(?:was|is|has been)\\s+)?(?:(?:partially|partly|in part|financially|jointly|mainly|also)\\s+)?(?:supported|funded|sponsored|financed)\\s+(?:in part\\s+)?by)\\b|(?i:\\bbased (?:in part )?(?:up)?on work supported (?:in part )?by\\b)'
           -- a note's opening ("Supported in part by NSF grant ...")
@@ -181,21 +190,23 @@ RETURN transform(array(
           -- the authors' thanks that name money ("We acknowledge financial support from"; "the support of Dr. X" is help)
           OR s RLIKE '(?i)^(?=.*\\b(?:financial|financially|funding|funds?|grants?|fellowships?|scholarships?|awards?|contracts?|sponsor\\w*)\\b).*?(?:\\b(?:we|the authors?|authors?|I)\\s+(?:[\\w-]+\\s+){0,2}?(?:acknowledges?|thanks?|(?:is|are) grateful|gratefully acknowledges?)\\b.{0,120}?\\b(?:support|funding|grants?|fellowships?|scholarships?)\\b|\\b(?:financial|research)\\s+support\\s+(?:from|of|by)\\b.{0,160}?\\b(?:acknowledged|appreciated)\\b)'
           -- an author as subject ("H. Spinrad's research was supported by", "G. H. was supported by")
-          OR s RLIKE '(?:\\b(?:[A-Z]\\.\\s?){1,3}\\s?[A-Z][a-z]+|\\b(?:[A-Z]\\.\\s?){2,3}|\\b[A-Z][a-z]+\\s+[A-Z][a-z]+|\\b[A-Z]{2,4})(?:[\\x27’]s)?\\s+(?:(?:research|work)\\s+)?(?:is|was|were|are|has been|have been)\\s+(?:(?:partially|partly|also|in part|financially|generously)\\s+)?(?:supported|funded)\\s+(?:in part\\s+)?by\\b')
-    )),
-    -- More than 4 such sentences is a collection (a proceedings volume, an abstracts book, a review quoting each
-    -- study's funding): none of them is the work's. Of each kept sentence step 3 reads from its first funding verb to
+          OR s RLIKE '(?:\\b(?:[A-Z]\\.\\s?){1,3}\\s?[A-Z][a-z]+|\\b(?:[A-Z]\\.\\s?){2,3}|\\b[A-Z][a-z]+\\s+[A-Z][a-z]+|\\b[A-Z]{2,4})(?:[\\x27’]s)?\\s+(?:(?:research|work)\\s+)?(?:is|was|were|are|has been|have been)\\s+(?:(?:partially|partly|also|in part|financially|generously)\\s+)?(?:supported|funded)\\s+(?:in part\\s+)?by\\b'))),
+    -- More than 4 gated sentences is a collection (a proceedings volume, an abstracts book, a review quoting each
+    -- study's funding): none of them is the work's. Of each gated sentence step 3 reads from its first funding verb to
     -- 80 words on, since funders are named after the verb and what comes before it is the subject ("The National Drug
     -- and Alcohol Research Centre is supported by") or a heading or address run in. That stops before "which" (a
-    -- funder's own funders), "managed", "operated", "approved", ethics, and "granted / awarded to"; a contract's other
-    -- party ("under Contract No. X with the National Renewable Energy Laboratory") and " at / to <name>" (a programme's
-    -- host, a grant's recipient) are dropped, except an institution's own funding unit ("Deanship of Scientific
-    -- Research at King Saud University" becomes "..., King Saud University") and a campus ("University of California
-    -- at Berkeley" keeps its " at ", marked with chr(1) while the hosts are dropped). The replacements are written
-    -- with chr(36) because a job run blanks a literal dollar sign (#1932).
-    a -> CASE WHEN size(a) <= 4 THEN array_join(transform(a, s ->
-      replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
-        regexp_extract(s, '((?i:\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b)(?:\\s*(?!(?:which|managed|operated|approved|[Ee]thics|[Ee]thical)\\b|(?:granted|awarded|allocated) to\\b)\\S+){0,80})', 1),
+    -- funder's own funders), "managed", "operated", "approved", ethics, and "granted / awarded to". oxjob #2737: every
+    -- other funding sentence ("Our project, which is funded by the FNR", "The first author was funded by") is read
+    -- whole, subject included, so step 3c's model can tell whose funding it is; more than 6 of them is prose,
+    -- and then none is read. In both, a contract's other party ("under Contract No. X with the National Renewable Energy
+    -- Laboratory") and " at / to <name>" (a programme's host, a grant's recipient) are dropped, except an institution's own
+    -- funding unit ("Deanship of Scientific Research at King Saud University" becomes "..., King Saud University") and a
+    -- campus ("University of California at Berkeley" keeps its " at ", marked with chr(1) while the hosts are dropped).
+    -- The replacements are written with chr(36) because a job run blanks a literal dollar sign (#1932).
+    a -> CASE WHEN size(filter(a, x -> x.gated)) <= 4 THEN array_join(transform(
+      concat(transform(filter(a, x -> x.gated), x -> regexp_extract(x.s, '((?i:\\b(?:supported|funded|sponsored|financed|subsidi[sz]ed|co-?funded|aided)\\b|financial(?:ly)? support|\\bunder\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,3}?(?:grants?|awards?|contracts?)\\b|\\backnowledges?\\s+(?:the\\s+)?(?:[\\w-]+\\s+){0,2}?(?:support|funding)|\\bfunding\\b.{0,60}?\\b(?:was|were|is|has been) (?:provided|received|obtained)\\b)(?:\\s*(?!(?:which|managed|operated|approved|[Ee]thics|[Ee]thical)\\b|(?:granted|awarded|allocated) to\\b)\\S+){0,80})', 1)),
+             transform(filter(a, x -> NOT x.gated AND size(filter(a, y -> NOT y.gated)) <= 6), x -> x.s)), s ->
+      replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(s,
         '\\b((?:Deanship|Graduate School|Research Fund|Research Foundation|Scientific Research Projects?|Research Office|Office of Research)\\b[^,;()]{0,40}?) at\\b', concat(chr(36), '1,')),
         '((?:[Cc]ontract|[Aa]greement)\\b[^,;()]{0,40}?) with (?:the )?(?:[A-Z][^\\s,;()]*\\s?(?:(?:of|for|and|de|du|für|di)\\s(?:the\\s)?)?)+', concat(chr(36), '1 ')),
         '\\b(Universit(?:y|é|à|ät|ad|ade|ate) of [A-Z][\\w.-]*(?: [A-Z][\\w.-]*){0,2}) at\\b', concat(chr(36), '1 ', chr(1), 'at')),
@@ -834,7 +845,8 @@ LEFT ANTI JOIN author_countries h ON h.work_id = a.work_id AND h.country = a.hom
 -- noisier than an acknowledgement: a sentence can name a host, a contractor, an abstract printed beside this work, or an
 -- organisation whose name only contains a funder's alias; a tag can be a disclaimer's agency or a host. On a judged sample of
 -- 371 sentence pairs the reader alone was 91.6% right; with this check 98.1% (#2712 EXPLORE). Each section text is checked on
--- its own. A checked row survives only when the model said yes for that pair and that text; the rest leave the staging table
+-- its own. Oxjob #2737: a sentence whose subject is not the work comes whole, so the prompt also says when the work's own
+-- project counts and when a described project's funders don't. A checked row survives only when the model said yes for that pair and that text; the rest leave the staging table
 -- with their awards, including rows for pairs another source or an earlier run already gave (those are not checked, so a
 -- sentence or a tag never adds an unchecked award). Verdicts are kept in openalex.pdf.pdf_sentence_checks.
 -- Kyle's rule (20 Nov, purge-crossref-funder-ids DIRECTION-19NOV.md Round 4): an organisation the acknowledgements name is a
@@ -906,7 +918,7 @@ prompts AS (
     concat(
       CASE WHEN t.src = 'pdf_tag'
         THEN 'Below are the funding statement, acknowledgements and funder list of a scholarly PDF. A name matcher linked organisation records to organisations named there. '
-        ELSE 'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding statement; each is cut to start at its funding verb. A name matcher then linked organisation records to words in them. ' END,
+        ELSE 'A reader took the sentences below from the full text of a scholarly PDF because they look like a funding statement; each is cut to start at its funding verb, or given whole when its subject is not the work itself (a project, a mission, an author, a programme). A name matcher then linked organisation records to words in them. ' END,
       CASE WHEN st.help_counts
         THEN 'Decide for each linked organisation whether the text says it supported THIS work, or an author''s work on it: with money (a grant, award, contract, fellowship, scholarship or other funding), or, when the acknowledgements thank it, with data, access, facilities, equipment, samples or other in-kind help.\n\n'
         ELSE 'Decide for each linked organisation whether the text says it gave money (a grant, award, contract, fellowship, scholarship or other funding) for THIS work, or for an author''s work on it.\n\n' END,
@@ -914,7 +926,8 @@ prompts AS (
       CASE WHEN st.help_counts
         THEN 'the sponsors of a facility, survey, cohort or data source the text names (the facility or source itself counts; its sponsors do not); '
         ELSE 'a facility or survey whose own sponsors are named; ' END,
-      'a funder of another funder ("X, which is funded by Y": Y is no); ',
+      'a funder of another funder ("X, which is funded by Y": Y is no, unless X is this work''s own project, study, mission or author: "Our project, which is funded by Y" makes Y yes); ',
+      'the funder of a project, study, centre, programme, series, publisher or person the text describes, unless the text says this work comes from it or was paid for by it ("Our project, which is funded by Y" and "This paper is a result of the X project, supported by Y" are yes; an obituary''s or annual report''s account of projects, a centre''s, series'' or publisher''s standing funders, a biography or an affiliation note are no); funding notes of several different works printed together (a proceedings volume, an abstracts book, a collection); ',
       CASE WHEN st.help_counts THEN '' ELSE 'a person''s or a group''s help, permission or data without money; ' END,
       'a conflict-of-interest, competing-interest or financial disclosure, or a disclosure of company ties; a disclaimer that the work is not the organisation''s view or responsibility ("does not necessarily represent the official views of the National Institutes of Health": the NIH is no there, though a grant from it named elsewhere in the text is yes); a different organisation whose name only contains the matched words ("Swedish Medical Research Council" is not the UK Medical Research Council; "Royal Society of Tropical Medicine" is not the Royal Society); or when the funding sentence belongs to a different article, chapter, case study or conference abstract printed in the same PDF (for example it ends the abstract printed before this work''s title, or the text quotes several studies'' funding). ',
       CASE WHEN st.help_counts
