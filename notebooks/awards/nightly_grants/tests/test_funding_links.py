@@ -316,6 +316,61 @@ def test_a_drop_in_served_pairs_stops_the_publish():
     assert not c.swapped
 
 
+def last_night(db, rows):
+    """Last night's published table: (first work, how many works, funder, source) funder claims."""
+    db.execute("CREATE TABLE work_funding_links (work_id BIGINT, target VARCHAR, funder_id BIGINT, award_id BIGINT, source VARCHAR, "
+               "evidence VARCHAR, status VARCHAR, status_reason VARCHAR, release_id VARCHAR)")
+    for first, n, funder, source in rows:
+        db.execute("INSERT INTO work_funding_links SELECT f, 'funder', ?, NULL, ?, NULL, 'served', NULL, 'r0' FROM range(?, ?) t(f)",
+                   [funder, source, first, first + n])
+
+
+def reader_night(db, tables, **fuse):
+    """A night that reads PubMed and Europe PMC from their own tables (tables: {leg: rows}), against last_night's."""
+    for leg, rows in tables.items():
+        db.execute(f"DELETE FROM openalex.awards.{leg}_work_funders")
+        db.executemany(f"INSERT INTO openalex.awards.{leg}_work_funders VALUES (?, ?, [])", rows)
+    c = DuckC(db)
+    c.config["funding_links"].update(direct_claims=["europepmc_work_funders", "pubmed_work_funders"], min_ratio=0, reader_drop={
+        "source_min_ratio": 0.9, "funder_min_ratio": 0.7, "funder_min_pairs": 10, "reviewed": {}, **fuse})
+    funding_links.run(c)
+    return c
+
+
+def test_a_half_written_reader_table_stops_the_publish():
+    """A reader read from its own table has no add-only copy behind it: far fewer pairs than last night served from it stop the night."""
+    db = fixture()
+    last_night(db, [(100, 20, 1, "pubmed"), (17, 1, 6, "europepmc")])
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_SOURCE_DROP: pubmed 20 -> 17"):
+        reader_night(db, {"pubmed": [(w, 1) for w in range(100, 117)]})
+
+
+def test_one_funder_losing_a_large_share_of_a_readers_papers_stops_the_publish():
+    """4 Dec 2026: a reader rule cut most of one funder's papers (JSPS) while the reader's total barely moved. A funder whose drop was
+    reviewed passes down to the floor it was given, one under funder_min_pairs isn't judged, and a funder merged tonight is counted under its survivor."""
+    night = {"pubmed": [(w, 1) for w in range(100, 300)] + [(w, 6) for w in range(300, 306)]}       # JSPS: 6 of 20 left
+    db = fixture()
+    last_night(db, [(100, 200, 1, "pubmed"), (300, 20, 6, "pubmed"), (17, 1, 6, "europepmc")])
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_FUNDER_DROP: pubmed F6 20 -> 6$"):
+        reader_night(db, night)
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_FUNDER_DROP: pubmed F6 20 -> 6$"):
+        reader_night(db, night, reviewed={"pubmed": {"6": 7}})
+    c = reader_night(db, night, reviewed={"pubmed": {"6": 6}})
+    assert (c.counts["funding_links_pubmed_pairs_before"], c.counts["funding_links_pubmed_pairs"]) == (220, 206)
+    reader_night(db, night, funder_min_pairs=21)
+    db = fixture()
+    last_night(db, [(100, 20, 3, "pubmed"), (17, 1, 6, "europepmc")])                               # F3 merged into F4
+    reader_night(db, {"pubmed": [(w, 4) for w in range(100, 120)]})
+
+
+def test_rows_without_a_funder_id_are_no_drop():
+    """A row whose funder can't be read is kept, not served: the same 20 on both nights are neither a lost funder nor part of the total."""
+    db = fixture()
+    last_night(db, [(100, 30, 1, "pubmed"), (200, 20, None, "pubmed"), (17, 1, 6, "europepmc")])
+    c = reader_night(db, {"pubmed": [(w, 1) for w in range(100, 130)] + [(w, None) for w in range(200, 220)]})
+    assert (c.counts["funding_links_pubmed_pairs_before"], c.counts["funding_links_pubmed_pairs"]) == (30, 30)
+
+
 def test_a_check_run_builds_and_publishes_nothing():
     db = fixture()
     c = DuckC(db)

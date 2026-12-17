@@ -14,6 +14,7 @@ import award_source_rank   # 11-19: the one rank table for grant sources (rank 1
 import registry_twin   # 11-10: funder-feed records twinned by the funder's Crossref deposits (registry_twin.py)
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
 import uk_lineage
+import iuk_ids   # 12-12: Innovate UK's Application Number is its project's second number (iuk_ids.py)
 import number_years   # 12-03: start year read from the grant number where nothing else gives one (IAMHRF item 5)
 import grant_doi   # 12-04: a grant DOI names the funder's own grant; bare prefixes are no grant (grant_doi.py)
 import one_grant   # 12-15: a string that can't be one grant's number makes no grant (one_grant.py)
@@ -132,7 +133,7 @@ def prepare(c):
         c.counts['_source_owners_undeclared']=undeclared   # a test fails on any; listed here too
         owner_joins,not_own=award_source_rank.owner_join_sql('x',award_source_rank.owners_relation_sql(owned))
     one_grant.prepare(c)   # the strings that name no one grant (#2176), read by keep_number here and in work_awards
-    grant_doi.prepare_fragments(c)   # wider rule 2 (#3124): grant DOIs cut short, read by keep_number here and in work_awards
+    grant_doi.prepare_fragments(c,owner_joins,not_own)   # wider rule 2 (#3124): grant DOIs cut short, read by keep_number here and in work_awards
     kn=grant_doi.keep_number(c,'x.funder_award_id','x.funder_id',award_source_rank.is_direct_sql('x'))+fwf_ids.keep_number(c,'x.funder_award_id','x.funder_id')+one_grant.keep_number(c,award_source_rank.is_direct_sql('x'))   # grant_doi rule 2, fwf_ids rule 1, one_grant
     bare_raw=(' WHERE TRUE'+kn) if kn else ''
     c.artifact('raw_observations',f"""WITH classified AS (
@@ -346,7 +347,8 @@ def plan(c):
     doi_case=" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0 AND coalesce(dr.n,0)=1 THEN dr.target_id" if route else ''
     doi_col=",coalesce(dr.n,0) doi_targets" if route else ''
     doi_join=" LEFT JOIN doi dr USING(observation_key)" if route else ''
-    fwf=fwf_ids.route(c,'shells',nih_fold.unpinned(c,'resolved_observations'))   # fwf_ids rule 2: FWF's spellings, last route
+    # last route, one funder each: FWF's spellings (fwf_ids rule 2), Innovate UK's Application Numbers (iuk_ids)
+    fwf=" UNION ALL ".join(x for x in (m.route(c,'shells',nih_fold.unpinned(c,'resolved_observations')) for m in (fwf_ids,iuk_ids)) if x)
     fwf_cte=f",\n      fwf AS ({fwf})" if fwf else ''
     fwf_case=(" WHEN coalesce(g.n,0)=0 AND coalesce(h.n,0)=0"+(" AND coalesce(dr.n,0)=0" if route else '')+" AND coalesce(fr.n,0)=1 THEN fr.target_id") if fwf else ''
     fwf_col=",coalesce(fr.n,0) fwf_targets" if fwf else ''
@@ -371,9 +373,9 @@ def plan(c):
       LEFT ANTI JOIN {r}resolved_observations d ON d.stable_id=s.shell_id AND d.is_direct
       WHERE e.entity_kind='SHELL' AND e.status<>'REDIRECTED'
       GROUP BY s.shell_id HAVING count(*)=count(s.proposed_target) AND count(DISTINCT s.proposed_target)=1 AND min(s.proposed_target)<>s.shell_id""")
-    grant_doi.route_pairs(c)   # #3124: the DOI route's folds among them (RETIREMENT_SAME_FUNDER exempts them; GD_ROUTE_FUSE)
     date_guard(c,r+'retirements_rule_proposed')   # a shell whose papers mostly predate the record's start is held, not retired
     cross_funder_shell.retired(c)   # which of them crossed funders, under its fuse
+    grant_doi.route_pairs(c)   # #3124: the DOI route's retirements tonight (RETIREMENT_SAME_FUNDER exempts them; GD_ROUTE_FUSE)
     # op14: manifest-driven retirements (migration release). A frozen, pinned manifest of proven-duplicate pairs is applied through
     # the SAME retirement path (journaled REDIRECTED transitions; keys never rebound; losers must be ACTIVE entities that were never
     # public, i.e. allocated >= 9e9). Rule retirements and manifest retirements are unioned into `retirements`.
@@ -591,8 +593,9 @@ def project(c):
     resolve_embedded_links(c)   # a check on the pinned works only; funded_outputs is filled later, by work_awards.funded_outputs
     for v in ('topics_v','keywords_v','sdgs_v'):    # AwardTopics' three tables (oxjob #2125): one row per award each
         c.zero(v.split('_')[0].upper()+'_UNIQUE',f'SELECT award_id FROM {v} GROUP BY award_id HAVING count(*)<>1')
-    c.artifact('awards_candidate',f"""SELECT m.payload.* EXCEPT(id,funder_id,funder,start_year,end_year,works_api_url,priority),
-      m.stable_id id,e.funder_id,
+    schemes=fwf_ids.scheme_names(c,metadata)   # fwf_ids rule 5: FWF's scheme name where no source gave one
+    c.artifact('awards_candidate',f"""SELECT m.payload.* EXCEPT(id,funder_id,funder,start_year,end_year,works_api_url,priority{',funder_scheme' if schemes else ''}),
+      m.stable_id id,e.funder_id,{'coalesce(m.payload.funder_scheme,fs.name) funder_scheme,' if schemes else ''}
       CASE WHEN e.funder_id IS NULL THEN m.payload.funder ELSE named_struct(
         'id',concat('https://openalex.org/F',e.funder_id),'display_name',f.display_name,'ror_id',f.ror_id,'doi',f.doi) END funder,
       CASE WHEN m.payload.start_year>year(CAST(:ts AS TIMESTAMP))+1 THEN NULL ELSE m.payload.start_year END start_year,
@@ -603,7 +606,7 @@ def project(c):
       FROM {metadata} m JOIN {r}state_candidate e USING(stable_id)
       LEFT JOIN funders_v f ON f.funder_id=e.funder_id
       LEFT JOIN topics_v t ON t.award_id=m.stable_id LEFT JOIN keywords_v k ON k.award_id=m.stable_id
-      LEFT JOIN sdgs_v s ON s.award_id=m.stable_id WHERE e.status='ACTIVE'""")
+      LEFT JOIN sdgs_v s ON s.award_id=m.stable_id{f' LEFT JOIN {schemes} fs ON fs.award_id=m.stable_id' if schemes else ''} WHERE e.status='ACTIVE'""")
     nih_fold.project(c)                           # NIH project record: number, title/people, dates, amount (no-op without NIH pairs)
     number_years.project(c)                       # start year from the number (years/number_years.csv) where no source gave a year or date
     c.artifact('aliases_candidate',f"""SELECT k.staging_id old_id,k.funder_id,k.award_key old_funder_award_id,

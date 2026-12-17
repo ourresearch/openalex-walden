@@ -61,7 +61,8 @@ def test_each_key_alone():
 def test_wide_wiring_order_and_gates():
     names, q, _ = build(WIDE)
     order = ["gd_fragments", "raw_observations", "gd_carriers", "gd_best", "gd_prefix_owners", "gd_targets", "gd_shell_dois",
-             "gd_route_dois", "shell_targets", "retirements_rule_proposed", "gd_route_pairs", "GD_ROUTE_FUSE", "RETIREMENT_SAME_FUNDER"]
+             "gd_route_dois", "shell_targets", "retirements_rule_proposed", "retirements_rule", "gd_route_pairs", "GD_ROUTE_FUSE",
+             "RETIREMENT_SAME_FUNDER"]
     assert [names.index(n) for n in order] == sorted(names.index(n) for n in order)
     assert f"JOIN {R}gd_targets t ON t.doi=x.doi AND t.hold IS NULL" in q["shell_targets"]
     assert "s.funder_id=d.funder_id AND" not in q["shell_targets"].split("doi AS")[1].split("SELECT s.observation_key,s.stable_id")[0], \
@@ -86,12 +87,50 @@ def test_wide_wiring_order_and_gates():
     ("https://doi.org/10.55776/COE12,https://doi.org/10.55776/P36413", None, None),
     ("P 36672", None, None),
     ("10 . 55776/P35087; 10.55776/P35088", None, None),
+    ("2010.55776/P36672; 10 . 55776/P33333", None, None),   # the glued one reads, the spaced one is counted (GPT review, 15 Dec)
+    ("2010.55776/P36672; 10.55776/ P33333", None, None),     # Codex, 16 Dec: a space after the second's slash, so only the first reads
+    ("2010.55776/P36672; 3010.55776/ P33333", None, None), ("10.55776/P36672; 2010.55776/ P33333", None, None),
+    # with the spaces out these glue into one string, which is no grant's DOI, so it folds nothing
+    ("2010.55776/P36672 and 10.55 776/P33333", None, "10.55776/p36672and10.55776/p33333"),
+    ("10.55776/P36672 (2010 . 55776/P33333)", None, "10.55776/p36672(2010.55776/p33333"),
+    ("10.55776/ P36672; 2010.55776/P33333", None, None),
+    ("2010.55776/COE1 2; 10.55776/COE1 4", None, None), ("2010.55776/COE1; 1 0.55776/COE1", None, None),   # Codex, again: one DOI read twice
+    ("10.55776/P36672; 10.55\u00a0776/P33333", None, None), ("10\u202f.55776/P36672; 10.55\u202f776/P33333", None, None),   # spaces \\s misses
+    ("10.55776/P36672; 10.55776\\/P33333", None, None), ("10.55776/P36672; 10.55776&#47;P33333", None, None),   # slashes of other kinds
+    ("10.55776/P36672; 10&#46;55776/P33333", None, None), ("10.55776/P36672; １０．５５７７６/P33333", None, None),
+    ("10.55776/P36672, 10.55776 P33333", None, None),        # no slash at all
+    ("10.55776/P36672; 10.55\\u202f776/P33333", None, None), ("10.55776/P36672; 10%2E55776%2FP33333", None, None),   # escapes spelled out
+    ("10.55776/P36672; 10.&nbsp;55776/P33333", None, None), ("10.55776/P36672; 10·55776/P33333", None, None),
+    ("ryc2022\\u2013035684/aei/10.13039/501100011033", "10.13039/501100011033", "10.13039/501100011033"),   # one DOI beside an escape
+    ("10.55776/TCS128 and 0.55776/T1157", None, "10.55776/tcs128and0.55776/t1157"),   # W4417429451: the second lost its 1 (glued: no grant's)
+    ("10.55776/P36672; 10.55 &nbsp;776/P33333", None, None), ("10.55776/P36672; 10.55\\n776/P33333", None, None),
+    ("DOI: 10.54499/JPND/0001/2022; JPND/0002/2022", "10.54499/jpnd/0001/2022", "10.54499/jpnd/0001/2022"),   # W4412579048: the DOI's own grant
+    ("369777 https://doi.org/10.69777/369777", "10.69777/369777", "10.69777/369777"),   # the grant's number holds the prefix's digits
+    ("doi: 10.54499/\u202a2023.07458.ceecind/cp2842/ct0002", "10.54499/2023.07458.ceecind/cp2842/ct0002", "10.54499/2023.07458.ceecind/cp2842/ct0002"),
+    ("10.54499/la/p/0121/2020\u00a0", "10.54499/la/p/0121/2020", "10.54499/la/p/0121/2020"),   # W4408161615
+    ("https://doi.org/10.82133/C42F\\u2010K220", "10.82133/c42f-k220", "10.82133/c42f-k220"),   # W7204274417
+    ("10.82133&#x5c;&#x2f;c42f&#x5c;u2010k220", "10.82133/c42f-k220", "10.82133/c42f-k220"),
+    ("10.55776\\/COE12", "10.55776/coe12", "10.55776/coe12"),
+    ("10.82133%5C%2Fc42f%5Cu2010k220", "10.82133/c42f-k220", "10.82133/c42f-k220"),
+    ("https://doi.org/10.82133/C42F%E2%80%90K220", "10.82133/c42f-k220", "10.82133/c42f-k220"),
+    ("https://doi.org/10.82133/C42F&#8211;K220", "10.82133/c42f-k220", "10.82133/c42f-k220"),
+    ("10.54499%2FUIDB%2F04674%2F2020", "10.54499/uidb/04674/2020", "10.54499/uidb/04674/2020"),
+    ("PTDC/BIA-CEL/3594/2020 \\u2014DOI 10.54499/PTDC/BIA-CEL/3594/2020", "10.54499/ptdc/bia-cel/3594/2020", "10.54499/ptdc/bia-cel/3594/2020"),   # W7130412093
+    ("10.55776/12; 10.55776/13", None, None), ("10.1234/12 10.1234/13", None, None),
+    ("10. 10.55776/P36672 2023/24", "10.55776/p36672", "10.55776/p366722023/24"),   # one DOI after a stray '10.'
+    ("UIDB/50006/2020 DOI 10.54499/UIDB/50006/2020", "10.54499/uidb/50006/2020", "10.54499/uidb/50006/2020"),
+    ("10.55776/P36672, 10.55776/P36672", None, None),        # one grant twice: two starts, held as before
+    ("2010.55776/P36672", "10.55776/p36672", "10.55776/p36672"),
+    ("F83 10.55776/F8300", "10.55776/f8300", "10.55776/f8300"),   # with the spaces out the DOI follows a digit
     ("1 0.37807/GBMF9206", None, "10.37807/gbmf9206"),
-    ("10.46936/10.25585/60008299", "10.46936/10.25585/60008299", "10.46936/10.25585/60008299")])
+    ("10.46936/10.25585/60008299", "10.46936/10.25585/60008299", "10.46936/10.25585/60008299"),
+    ("https://doi.org/10.46936/10.25585/60008299", "10.46936/10.25585/60008299", "10.46936/10.25585/60008299"),
+    ("10.46936/cpbl.proj.2010.2166/60002889", "10.46936/cpbl.proj.2010.2166/60002889", "10.46936/cpbl.proj.2010.2166/60002889"),
+    ("10.55 776/P35087; 10.55776/P35088", None, None)])
 def test_lenient_doi_in_a_number(number, doi, despaced):
     db, tr = duck()
-    lit = "'" + number.replace("'", "''") + "'"
-    got = db.execute(tr(f"SELECT {gd.in_number_lenient(lit)}, {gd.in_number_lenient(lit, True)}")).fetchall()[0]
+    db.execute("CREATE OR REPLACE TABLE one_number (k STRING)"); db.execute("INSERT INTO one_number VALUES (?)", [number])
+    got = db.execute(tr(f"SELECT {gd.in_number_lenient('k')}, {gd.in_number_lenient('k', True)} FROM one_number")).fetchall()[0]
     assert got == (doi, despaced)
 
 
@@ -123,14 +162,24 @@ BINDINGS = [
     (113, 1, "10.3030/202", ERC), (114, 2, "10.3030/202", EC),        # own record, its registration names another funder
     (115, 1, "10.55776/P11111", FWF), (116, 2, "10.55776/p11111", FWF),  # own record + its not yet folded registration
     (117, 2, "10.46540/4260-00050B", DFF),
-    (118, 1, "10.55776/COE12", FWF),
+    (118, 1, "10.55776/COE12", FWF), (140, 1, "10.55776/COE1", FWF), (141, 1, "10.55776/COE3", FWF), (142, 1, "10.55776/COE345", FWF),
+    (143, 1, "10.54499/CEECINST/00002/2021", FCT), (143, 2, "10.54499/ceecinst/00002/2021", FCT),
+    (144, 1, "10.54499/CEECINST/00002/2021/CP2788/CT0004", FCT), (144, 2, "10.54499/ceecinst/00002/2021/cp2788/ct0004", FCT),
+    (145, 1, "10.54499/2022.00128", FCT), (145, 2, "10.54499/2022.00128", FCT),
+    (147, 1, "10.54499/2022.00128-X.VRE", FCT), (147, 2, "10.54499/2022.00128-x.vre", FCT),
+    (146, 1, "10.54499/2022.00128.CEECIND/CP1735/CT0019", FCT), (146, 2, "10.54499/2022.00128.ceecind/cp1735/ct0019", FCT),
     (119, 1, "10.55776/ZZ1", FWF), (119, 2, "10.55776/zz1", FWF, DFF),  # its registration names DFF: the registration decides
     (120, 2, "10.82133/c42f-k220", DOE),                              # a DataCite record only: its funder is our reading
     (121, 2, "10.46936/dc1", DOE),                                    # a DataCite record whose prefix the table gives to DOE
     (122, 1, "10.55776/P22222", FWF), (122, 2, "10.55776/p22222", FWF, 99),  # its registration names a funder we can't map
     (123, 1, "10.55776/P33333", FWF),
+    (125, 2, "10.99998/np1", DOE),                                    # a rank-2 record with no provenance: states no funder
+    (126, 1, "10.46936/k2/a", DOE), (126, 2, "10.46936/k2/a", DOE),   # OSTI's grant with a Crossref copy folded into it (K2) ...
+    (126, 2, "10.46936/k2/b", DOE), (127, 1, "10.46936/k2/b", DOE),   # ... whose second DOI is another OSTI grant's: both pass
+    (128, 1, "10.46936/k2/c", DOE), (128, 2, "10.46936/k2/d", DOE),   # the second DOI is nobody else's: both stay held
 ]
-DATACITE = {120, 121}   # bindings with provenance 'datacite'; the rest 'crossref_work'
+DATACITE = {120, 121}   # bindings with provenance 'datacite'; NOPROV with none; the rest 'crossref_work'
+NOPROV = {125}
 # observation, shell id, paper's funder, number, expected target (None: no DOI-route proposal)
 SHELLS = [
     ("o1", 201, FRQSC, "https://doi.org/10.69777/341529", 101),
@@ -156,25 +205,49 @@ SHELLS = [
     ("o21", 221, JGI_OLD, "10.46936/10.25585/60008299", 103),  # the paper's funder is canonical (JGI, US) before the country check
     ("o22", 222, FWF, "10.55776/P22222", None),              # NOT_REGISTRANT: a registration naming an unknown funder disagrees
     ("o23", 223, FWF, "10 . 55776/P35087; 10.55776/P33333", None),  # two DOIs, one spaced: no fold
+    ("o27", 227, FWF, "2010.55776/P36672; 10.55776/ P33333", None),  # two DOIs, the first glued, the second cut by a space: no fold
+    ("o29", 229, FWF, "2010.55776/COE12; 10.55776/COE12 4", None),  # the same DOI read twice, the second cut by a space: no fold
+    ("o31", 231, FWF, "10.55776/COE1 2", None),              # COE1 as written, COE12 with the spaces out, both grants: no fold
+    ("o34", 234, FWF, "10.55776/COE1 2 (COE12)", None), ("o35", 235, FWF, "10.55776/COE1 2\u00a0", None),   # the same, with more text after it
+    ("o36", 236, FWF, "10.55776/COE3 4 5", None),            # COE34 is no grant, COE345 is: no fold
+    ("o37", 237, FWF, "10.55776/COE1 2. (COE12)", None), ("o38", 238, FWF, "10.55776/COE1 2-N", None),   # Codex: other text after it
+    ("o39", 239, FCT, "10.54499/CEECINST/00002/2021 /CP2788/CT0004 (FCT)", None),   # split at a slash
+    ("o40", 240, FCT, "10.54499/2022.00128. CEECIND/CP1735/CT0019", None),   # split after a dot
+    ("o41", 241, FCT, "10.54499/CEECINST/00002/2021 (FCT)", 143), ("o42", 242, FWF, "10.55776/COE12\u00a0", 118),
+    ("o43", 243, FWF, "10.55776/COE12 and https://doi.org/55776/P33333", None),   # the second DOI lost its whole '10.'
+    ("o44", 244, FCT, "10.54499/2022.00128 \\u2010X.VRE", None), ("o45", 245, FWF, "10.55776/COE1 &nbsp;2", None),   # split, and what follows is escaped
+    ("o46", 246, FCT, "10.54499%2F2022.00128 %E2%80%90X.VRE", None), ("o47", 247, FCT, "10.54499/2022.00128 &#x2D;X.VRE", None),
+    ("o48", 248, FCT, "10.54499/2022.00128 (-) X/VRE", None),   # however the gap is written
+    ("o49", 249, FCT, "10.54499&#x5c;&#x2f;2022.00128 &#x5c;u2010X.VRE", None),   # escaped twice
+    ("o50", 250, FCT, "10.54499/2022.00128 (2022.00128.CEECIND/CP1735/CT0019)", None),   # the longer one named by its number
+    ("o51", 251, FWF, "10.55776/COE1%26%238203%3B2", None), ("o52", 252, FWF, "10.55776/COE1 ２", None),   # escaped in a way nothing decodes; a full-width 2
+    ("o53", 253, FWF, "https%3A%2F%2Fdoi.org%2F10.55776%2FCOE12", 118),   # COE12 starts no longer DOI: read
+    ("o54", 254, FWF, "10.55776/CO E1,2", None), ("o55", 255, FWF, "10.55776/COE 1 2", 118), ("o56", 256, FWF, "10.55776/COE 1&#8203;2", 118),   # the same with the spaces out
+    ("o32", 232, FWF, "10.55776/COE1 3", 140),               # COE13 is no grant: COE1
+    ("o33", 233, FWF, "10.55776/COE12 and 0.55776/P33333", None),  # the second DOI lost its 1: no fold
+    ("o30", 230, FWF, "10.55776/P36672; 10.55\u00a0776/P33333", None),  # the second's prefix holds a no-break space: no fold
+    ("o28", 228, FWF, "2010.55776/P36672 and 10.55 776/P33333", None),  # the same, read as one long string: no grant's DOI, no fold
     ("o24", 224, JGI, "10.46936/10.25585/60008299", 103),    # one placeholder, two papers: this one passes,
     ("o25", 224, AUS, "10.46936/10.25585/60008299", None),   # this one is held (FUNDER_COUNTRY): the placeholder stays, not exempt
+    ("o26", 226, JGI, "10.99998/np1", None),                 # FUNDER_UNCONFIRMED: cross-funder, no record states DOE
 ]
-HOLDS = {"10.52926/a1": "OTHER_DOI", "10.52926/a2": "OTHER_DOI", "10.82286/x1": "NO_FUNDER", "10.99999/q1": "NOT_REGISTRANT",
+HOLDS = {"10.46936/k2/c": "OTHER_DOI", "10.46936/k2/d": "OTHER_DOI", "10.52926/a1": "OTHER_DOI", "10.52926/a2": "OTHER_DOI", "10.82286/x1": "NO_FUNDER", "10.99999/q1": "NOT_REGISTRANT",
          "10.55776/p99999": "COPY_ONLY", "10.69777/777": "TARGET_MANIFEST", "10.3030/101": "SHARED", "10.3030/202": "NOT_REGISTRANT",
          "10.46936/cpbl.proj.2001.2166/60002889": "OTHER_DOI", "10.55776/zz1": "NOT_REGISTRANT", "10.55776/p22222": "NOT_REGISTRANT"}
 
 
 class Night:
-    STATEMENTS = ("gd_carriers", "gd_best", "gd_prefix_owners", "gd_targets", "gd_shell_dois", "gd_route_dois", "shell_targets",
+    STATEMENTS = ("gd_carriers", "gd_best", "gd_prefix_owners", "gd_targets", "gd_shell_dois", "gd_longer_dois", "gd_split_dois", "gd_route_dois", "shell_targets",
                   "retirements_rule_proposed", "gd_route_pairs")
 
-    def __init__(self, config=WIDE):
+    def __init__(self, config=WIDE, date_held=()):
+        self.date_held = date_held
         self.db, self.tr = duck()
         db = self.db
         db.execute(f"CREATE TABLE {R}bindings AS SELECT stable_id,source_rank,source_funder_id,{{'doi': doi, 'provenance': prov}} payload"
                    " FROM (VALUES "
                    + ",".join(f"({b[0]},{b[1]},{b[4] if len(b) > 4 else b[3] or 'NULL'},{repr(b[2]) if b[2] else 'NULL'},"
-                              f"'{'datacite' if b[0] in DATACITE else 'crossref_work'}')" for b in BINDINGS)
+                              + ("NULL)" if b[0] in NOPROV else f"'{'datacite' if b[0] in DATACITE else 'crossref_work'}')") for b in BINDINGS)
                    + ") v(stable_id,source_rank,source_funder_id,doi,prov)")
         plan = {b[0]: b[3] for b in BINDINGS} | {s: f for _, s, f, _, _ in SHELLS} | {299: X}
         db.execute(f"CREATE TABLE {R}ownership_plan (stable_id BIGINT,funder_id BIGINT,entity_kind VARCHAR)")
@@ -194,6 +267,9 @@ class Night:
         db.execute(f"CREATE TABLE {R}entities_allocated AS SELECT stable_id,entity_kind,'ACTIVE' status FROM {R}ownership_plan")
         _, self.q, self.c = build(config)
         for name in self.STATEMENTS:
+            if name == "gd_route_pairs":   # the date guard's output; its inputs (papers' dates) are not in this harness: none held
+                db.execute(f"CREATE OR REPLACE TABLE {R}retirements_rule AS SELECT old_id,canonical_id FROM {R}retirements_rule_proposed"
+                           + (f" WHERE old_id NOT IN ({','.join(map(str, self.date_held))})" if self.date_held else ""))
             db.execute(f"CREATE OR REPLACE TABLE {R}{name} AS " + self.tr(self.q[name]))
 
     def rows(self, sql):
@@ -227,11 +303,17 @@ def test_route_pairs_and_the_same_funder_exemption():
     assert n.rows(n.tr(n.q["GD_ROUTE_FUSE"])) == []
 
 
+def test_route_pairs_leave_out_date_held_shells():
+    """A DOI-route proposal the date guard holds is not retired tonight: not in the exempt pairs, the fuse or the undo's pairs."""
+    pairs = {p[0] for p in Night(date_held=(201,)).rows(f"SELECT old_id FROM {R}gd_route_pairs")}
+    assert 201 not in pairs and 202 in pairs
+
+
 def test_repaired_flag():
     """The DOI came from the lenient or space-free reading: brackets, Unicode hyphen, escaped slash."""
     n = Night()
     rep = dict(n.rows(f"SELECT observation_key,repair FROM {R}gd_route_dois WHERE repaired"))
-    assert rep == {"o6": "LENIENT", "o14": "LENIENT", "o15": "LENIENT", "o2": "DESPACED"}, rep
+    assert rep == {"o6": "LENIENT", "o14": "LENIENT", "o15": "LENIENT", "o2": "DESPACED", "o28": "DESPACED", "o33": "DESPACED", "o43": "DESPACED", "o42": "LENIENT", "o53": "LENIENT", "o55": "DESPACED", "o56": "DESPACED"}, rep
 
 
 def test_funder_country():
@@ -246,7 +328,7 @@ def test_funder_unconfirmed():
     or a prefix the reviewed table gives to the grant's funder, folds."""
     n = Night()
     held = {r[0] for r in n.rows(f"SELECT observation_key FROM {R}gd_route_dois WHERE unconfirmed_held")}
-    assert held == {"o18"}, held
+    assert held == {"o18", "o26"}, held
     conf = dict(n.rows(f"SELECT doi,confirmed FROM {R}gd_targets WHERE doi IN ('10.82133/c42f-k220','10.46936/dc1','10.69777/341529')"))
     assert conf == {"10.82133/c42f-k220": False, "10.46936/dc1": True, "10.69777/341529": True}, conf
 
@@ -335,3 +417,138 @@ def test_fragments_never_drop_a_grants_own_record():
     got = db.execute(tr(f"SELECT direct,(TRUE{kn}) FROM (VALUES ('10.55776/p3715',7,true),('10.55776/p3715',7,false)) x(n,f,direct)"
                         + gd.fragment_join(cf, "x.n"))).fetchall()
     assert dict(got) == {True: True, False: False}
+
+
+# ---- follow-up 2: a DOI cut short by its shape alone is no grant number ----------------------------------------------------
+
+@pytest.mark.parametrize("number,dropped", [
+    ("10.55776/p", True), ("10.55776/COE", True), ("10.54499/la/p/", True), ("https://doi.org/10.55776", True),
+    ("doi: 10.55776/", True), ("grant-doi 10.55776/p.", True), ("10.55 776/p", True),
+    ("doi.org/10.55776/p", True), ("doi: https://doi.org/10.55776/p", True), ("10.55776/coe,", True), ("10.54499/la/p/;", True),
+    ("10.55776/p3504", False), ("10.82133/kftb-pmnq", False), ("10.0030", False), ("10.13", False), ("P36672", False),
+    ("10.55776/P36672", False), ("10.46936/10.25585/60008299", False), ("10.55776/ZZ1", False), ("10.55776/abcde", False),
+])
+def test_cut_short_by_shape(number, dropped):
+    db, tr = duck()
+    gd = load("gd_cut", ROOT / "lib" / "grant_doi.py")
+    assert db.execute(tr(f"SELECT {gd.cut_short_sql('k')} FROM (SELECT '{number}' k)")).fetchone()[0] is dropped
+
+
+def test_cut_short_keeps_a_grants_own_record_and_is_off_by_default():
+    gd = load("gd_cut_kn", ROOT / "lib" / "grant_doi.py")
+    on = gd.keep_number(RecordingC(config={"grant_doi": {**PROD["grant_doi"], "cut_short": True}}), "x.n", "x.f", "x.direct")
+    assert gd.cut_short_sql("x.n") in on and on.count("AND NOT coalesce(x.direct,false)") == 2   # not_a_grant's and this one's
+    assert gd.cut_short_sql("x.n") not in gd.keep_number(RecordingC(config=PROD), "x.n", "x.f", "x.direct")
+
+
+# ---- a paper keeps the funder it named beside a DOI cut short -------------------------------------------------------------------
+
+CUT = {"grant_doi": {"bare_funders": "all", "cut_short": True}}
+FRQ_STUB, BARE_STUB, JUNK = "https://doi.org/10.69777", "10.55776", "horizon 2020"
+CLAIMS = [("grobid", 1, FRQ, FRQ_STUB), ("grobid", 2, FWF, "10.55776/coe"), ("grobid", 3, FWF, BARE_STUB), ("grobid", 4, FWF, "10.55776/p3504"),
+          ("grobid", 5, FRQ, FRQ_STUB), ("grobid", 6, X, JUNK)]   # work 5 is a Crossref test member's
+
+
+def claims_night(config, junk=(), own=(), allow=()):
+    """(rows the night reads, cut_short's dropped rows, one_grant's dropped rows) of CLAIMS. junk: the strings one_grant.py drops."""
+    wa = load("wa_cut", ROOT / "lib" / "work_awards.py")
+    wa.leg_sql = lambda: "SELECT * FROM legs"
+    db, tr = duck()
+    db.execute("CREATE TABLE legs (source VARCHAR,work_id BIGINT,source_funder_id BIGINT,award_key VARCHAR,sharp_eligible BOOLEAN,is_direct BOOLEAN)")
+    db.executemany("INSERT INTO legs VALUES (?,?,?,?,false,false)", CLAIMS)
+    db.execute(f"CREATE TABLE {R}crossref_test_works AS SELECT 5::BIGINT work_id")
+    db.execute(f"CREATE TABLE {R}not_one_grant (source_funder_id BIGINT,award_key VARCHAR)")
+    db.execute(f"CREATE TABLE {R}{gd.OWN_SHORT} (d VARCHAR)")
+    for d in own:
+        db.execute(f"INSERT INTO {R}{gd.OWN_SHORT} VALUES (?)", [d])
+    db.execute("CREATE TABLE award_id_allowlist_v (funder_award_id VARCHAR)")
+    for a in allow:
+        db.execute("INSERT INTO award_id_allowlist_v VALUES (?)", [a])
+    for row in junk:
+        db.execute(f"INSERT INTO {R}not_one_grant VALUES (?,?)", row)
+    c = RecordingC(config=config)
+    works = lambda q: {r[0] for r in db.execute(f"SELECT work_id FROM ({tr(q)}) q").fetchall()}
+    return (works(wa.observations_sql(c, R)), works(wa.cut_short_claims_sql(c, R)) if gd.keeps_funder(c) else set(),
+            works(wa.observations_sql(c, R, dropped=True)) if config.get("one_grant") else set())
+
+
+def test_cut_short_rows_are_kept_for_their_funder():
+    read, kept, _ = claims_night(CUT)
+    assert read == {4, 6} and kept == {1, 2}, "a bare prefix (3) is the older rule's, as before; a test member's (5) is nobody's"
+
+
+def test_one_stem_for_every_spelling_of_a_short_identifier():
+    """own_short and keep_number meet on stem_sql: a grant's own '10.55776/coe' keeps the paper's '10.55776/coe,' too."""
+    db, tr = duck()
+    gd = load("gd_stem", ROOT / "lib" / "grant_doi.py")
+    db.execute("CREATE TABLE s (k STRING)")
+    db.executemany("INSERT INTO s VALUES (?)", [("10.55776/coe",), ("10.55776/COE,",), ("doi.org/10.55776/coe;",), ("doi: https://doi.org/10.55776/coe).",)])
+    assert db.execute(tr(f"SELECT DISTINCT {gd.stem_sql('k')} FROM s")).fetchall() == [("10.55776/coe",)]
+
+
+def test_a_grants_own_short_identifier_is_never_cut_short():
+    assert claims_night(CUT, own=["10.55776/coe"])[:2] == ({2, 4, 6}, {1})
+    db, tr = duck()
+    db.execute("CREATE TABLE raw_v (funder_award_id VARCHAR,doi VARCHAR,provenance VARCHAR,priority INT,rank INT)")
+    db.executemany("INSERT INTO raw_v VALUES (?,?,'p',1,?)", [("10.54499/a", None, 1), ("X1", "https://doi.org/10.46936/b/", 2), ("10.55776/p", None, 3),
+                                                            ("10.55776/coe", None, 4), ("10.69777", None, 1), ("10.55776/P36672", None, 1)])
+    c = RecordingC(config=CUT)
+    gd.own_short(c)
+    q = dict(c.statements)[gd.OWN_SHORT].replace(gd.award_source_rank.rank_sql("x"), "x.rank")
+    assert {r[0] for r in db.execute(tr(q)).fetchall()} == {"10.54499/a", "10.46936/b"}, "ranks 1-2 only; a bare prefix is nobody's number"
+    # the real rank, with the owner rule: FCT's feed writing a row for another funder is a copy (rank 3), no evidence (Codex, 16 Dec)
+    db.execute("CREATE TABLE source_owners_v AS SELECT 'fct' provenance,7 funder_id")
+    db.execute("CREATE OR REPLACE TABLE raw_v AS SELECT * FROM (VALUES ('10.54499/la/p/',CAST(NULL AS VARCHAR),'fct',385,8),"
+               "('10.54499/uid/',NULL,'fct',385,7)) v(funder_award_id,doi,provenance,priority,funder_id)")
+    c = RecordingC(config=CUT)
+    gd.prepare_fragments(c, *gd.award_source_rank.owner_join_sql("x"))
+    assert {r[0] for r in db.execute(tr(dict(c.statements)[gd.OWN_SHORT])).fetchall()} == {"10.54499/uid"}
+    names, q, _ = build({**PROD, "grant_doi": {**PROD["grant_doi"], "cut_short": True}})
+    assert names.index(gd.OWN_SHORT) < names.index("raw_observations") and f"FROM {R}{gd.OWN_SHORT}" in q["raw_observations"]
+    assert gd.OWN_SHORT not in build(PROD)[0]
+
+
+def test_an_allowlisted_number_is_kept_in_any_case():
+    """Paper numbers arrive lower-cased, the allowlist as it was written: '10.55776/COE' keeps its papers' links too (Codex, 16 Dec)."""
+    config = {**CUT, "extra_inputs": {gd.ALLOWLIST: "openalex.common.funder_award_id_allowlist"}}
+    assert claims_night(config)[:2] == ({4, 6}, {1, 2}) and claims_night(config, allow=["10.55776/COE "])[:2] == ({2, 4, 6}, {1})
+
+
+def test_funder_keeping_is_off_with_cut_short():
+    for config in (PROD, {"grant_doi": {"cut_short": True}}, {}):
+        c = RecordingC(config=config)
+        assert not gd.keeps_funder(c) and gd.funder_claims(c) == ""
+    wa = load("wa_cut_fwf", ROOT / "lib" / "work_awards.py")
+    c = RecordingC(config={**CUT, "fwf_ids": {"aliases_on": []}, "package_root": str(ROOT)})
+    fwf = wa.fwf_ids.keep_number(c, "o.award_key", "o.source_funder_id")
+    assert fwf.startswith(" AND NOT (") and fwf in wa.cut_short_claims_sql(c, R), \
+        "a number on a scheme FWF doesn't fund keeps no funder"
+
+
+def test_the_nightlys_own_config_keeps_the_funder_of_every_number_cut_short():
+    import json
+    config = json.loads((ROOT / "config.prod.json").read_text())
+    c = RecordingC(config={k: config[k] for k in ("grant_doi", "number_twins")})
+    assert gd.keeps_funder(c) and gd.cut_short_sql("x.n") in gd.keep_number(c, "x.n", "x.f")
+    assert not gd.fragments(c), "fragments drops the same numbers and keeps no funder: give it a funder leg before turning both on"
+
+
+def test_a_paper_keeps_the_funder_a_cut_short_doi_named():
+    import test_funding_links as t
+    db = t.fixture()
+    t.table(db, gd.CUT_SHORT_CLAIMS, "source VARCHAR, work_id BIGINT, source_funder_id BIGINT, award_key VARCHAR", [("grobid", 23, 3, FRQ_STUB)])
+    c = t.DuckC(db)
+    rows = lambda: set(db.execute(f"SELECT work_id,funder_id,source,evidence FROM {t.funding_links.run(c)} WHERE target='funder'").fetchall())
+    before = rows()
+    c.config.update(CUT)
+    after = rows()
+    assert after - before == {(23, 4, "fulltext", FRQ_STUB)} and before <= after   # on the funder 3 was merged into
+
+
+@pytest.mark.skipif(not (ROOT / "lib" / "one_grant.py").exists(), reason="one_grant.py (#2176) is not in this build")
+def test_a_number_both_rules_drop_keeps_its_funder_once():
+    junk = [(FRQ, FRQ_STUB), (X, JUNK)]
+    both = {**CUT, "one_grant": True}
+    assert claims_night(both, junk) == ({4}, {1, 2}, {6}), "a row both drop is cut_short's, and in one table only"
+    assert claims_night(CUT, junk) == ({4, 6}, {1, 2}, set()), "one_grant off: cut_short still drops and keeps the funder"
+    assert claims_night({**both, "grant_doi": {"bare_funders": "all"}}, junk) == ({2, 4}, set(), {1, 6}), "cut_short off: one_grant keeps it"

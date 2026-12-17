@@ -1159,6 +1159,7 @@ zwe,*,ZW,high,organisation,ISO 3166-1 alpha-3
 *,costech_nfast_projects,,medium,assumed_domestic,one constant (TZ) on 421 awards; no organisation abroad seen next to it
 *,cottrell_scholars,,high,organisation,2 countries recorded on 612 awards
 *,cprit,,medium,assumed_domestic,one constant (US) on 2285 awards; no organisation abroad seen next to it
+*,cpsf,,medium,assumed_domestic,CN written by the mapping where the list prints the host institution (a postdoctoral station on the mainland); none where it doesn't
 *,crc_chairholders,,medium,assumed_domestic,one constant (CA) on 4085 awards; no organisation abroad seen next to it
 *,crohns_colitis_uk,,medium,assumed_domestic,one constant (GB) on 22 awards; no organisation abroad seen next to it
 *,crossref_work,,high,organisation,107 countries recorded on 7337 awards
@@ -1427,3 +1428,4 @@ denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish i
 *,jiangxi_nsf,,medium,assumed_domestic,one constant (CN) on 1034 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
 *,liaoning_nsf,,medium,assumed_domestic,one constant (CN) on 3507 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
 *,nssfc,,medium,assumed_domestic,one constant (CN) on 25060 awards; China's national social science fund for Chinese institutions (unserved-funders 9 Dec)
+*,most_key_rd,,medium,assumed_domestic,CN (HK for two Hong Kong universities) written by the mapping where the list prints the lead institution; none where it doesn't

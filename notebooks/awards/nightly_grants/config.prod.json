@@ -85,12 +85,17 @@
     "bare_funders": "all",
     "not_a_grant": "all",
     "registered": true,
-    "fragments": false
+    "fragments": false,
+    "cut_short": true
   },
   "one_grant": true,
+  "iuk_ids": {
+    "list": "s3://openalex-ingest/awards/innovateuk/innovateuk_projects_20261207.parquet"
+  },
   "fwf_ids": {
     "aliases_on": ["DK"],
-    "doi_alternate": true
+    "doi_alternate": true,
+    "scheme_names": true
   },
   "grant_keys": {
     "fold": true
@@ -140,7 +145,8 @@
   "funding_links": {
     "output": "openalex.awards.work_funding_links",
     "min_ratio": 0.98,
-    "direct_claims": [],
+    "direct_claims": ["europepmc_work_funders", "pubmed_work_funders"],
+    "reader_drop": {"source_min_ratio": 0.9, "funder_min_ratio": 0.7, "funder_min_pairs": 1000, "reviewed": {"pubmed": {"4320332161": 2000}}},
     "inputs": {
       "fulltext_work_funders": "openalex.works.fulltext_work_funders",
       "funder_names_keep": "openalex.common.funder_names_keep",

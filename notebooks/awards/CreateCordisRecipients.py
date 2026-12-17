@@ -31,8 +31,8 @@
 #
 # Guards, all before the write: a malformed or duplicate row, an unknown role, an empty result, or more removed rows than
 # `max_removed` (blank: 1% of the slice, at least 100) stop the run and change nothing. mode=dry reports and writes nothing.
-# Undo: the previous version of award_recipients_raw (RESTORE TABLE ... TO VERSION AS OF <the version before this run's
-# MERGE>), and remove this task from jobs/create_or_update_awards.yaml.
+# Undo: put back this task's rows from the version before this run's MERGE, and remove this task from
+# jobs/create_or_update_awards.yaml. Not RESTORE TABLE: CreateInnovateUKRecipients.py writes the same table.
 
 import json
 

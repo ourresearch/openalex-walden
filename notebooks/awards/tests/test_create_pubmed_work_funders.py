@@ -8,6 +8,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -73,7 +74,7 @@ def test_scope_is_set_where_the_mentions_are_staged():
     stage = squash(code(STAGE))
     assert "lm.provenance = 'pubmed' AND lm.work_id IS NOT NULL" in stage
     assert 'lm.published_date < make_date(CAST(:before_year AS INT), 1, 1)' in stage
-    assert "trim(f.name) RLIKE '(HHS| VA)$'" in stage
+    assert "trim(agency) RLIKE '(HHS| VA)$'" in stage
     for scope in ('published_date', 'before_year', 'pwf_before', 'RLIKE \'(HHS', 'locations_mapped'):
         assert scope not in code(SQL), scope
 
@@ -110,8 +111,46 @@ def test_stage_splits_packed_grant_strings_and_keeps_only_usable_ones():
     mentions = squash(code(STAGE).split('INSERT INTO openalex.funders.funder_mentions', 1)[1].split('INSERT INTO', 1)[0])
     assert 'CAST(NULL AS STRING) deposit_ror, true forward' in mentions   # no ROR read; the leg rebuilds from the whole scope
     refs = squash(code(cell_of(STAGE, 'CREATE OR REPLACE TEMPORARY VIEW pubmed_funder_references')))
-    assert "concat(lm.work_id, ':', lower(lm.native_id), ':', sha2(trim(f.name), 256)) mention_id" in refs   # one per (record, agency)
-    assert 'GROUP BY lm.work_id, lower(lm.native_id), trim(f.name)' in refs
+    assert "concat(work_id, ':', native_id, ':', sha2(trim(agency), 256)) mention_id" in refs   # one per (record, agency)
+    assert 'GROUP BY work_id, native_id, trim(agency)' in refs
+
+
+def test_stage_keeps_the_last_list_of_a_record_pubmed_empties():
+    """A link we serve stays when PubMed empties the record's whole GrantList, and leaves when the record names someone else (oxjob #2014).
+    By record: a merged paper follows its record, and one record's empty list neither hides nor keeps another's. The view itself runs here."""
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    view = cell_of(STAGE, 'CREATE OR REPLACE TEMPORARY VIEW pubmed_funder_references').split('VIEW pubmed_funder_references AS')[1]
+    sql = sqlglot.transpile(view.replace(':before_year', "'2000'").replace('xxhash64', 'hash'), read='databricks', write='duckdb')[0]
+    db = duckdb.connect()
+    db.execute("ATTACH ':memory:' AS openalex; CREATE SCHEMA openalex.works; CREATE SCHEMA openalex.pubmed")
+    db.execute("""CREATE TABLE openalex.works.locations_mapped (work_id BIGINT, native_id VARCHAR, provenance VARCHAR, published_date DATE, funders STRUCT(name VARCHAR, awards VARCHAR[])[]);
+        CREATE TABLE openalex.pubmed.pubmed_items (MedlineCitation STRUCT(PMID STRUCT(_VALUE BIGINT), DateRevised STRUCT("Year" INT, "Month" INT, "Day" INT),
+          Article STRUCT(GrantList STRUCT("Grant" STRUCT(Agency VARCHAR, GrantID VARCHAR)[]))), ingested_at TIMESTAMP)""")
+    nci, nia, wt = ('NCI NIH HHS', 'R01 CA1'), ('NIA NIH HHS', 'R01 AG2'), ('Wellcome Trust', '3')
+    now = {  # PMID: (work, year, what the record lists now)
+        1: (1, 1990, [nci]), 2: (20, 1990, []), 3: (3, 1990, [nia]), 4: (4, 1990, []), 5: (5, 1990, None), 6: (6, 1990, []),
+        7: (7, 1990, []), 8: (7, 1990, [wt]), 9: (9, 2005, []), 10: (10, 1990, [])}
+    for pmid, (work, year, grants) in now.items():
+        db.execute('INSERT INTO openalex.works.locations_mapped VALUES (?, ?, ?, ?, ?)', [work, str(pmid), 'pubmed', f'{year}-01-01',
+                   None if grants is None else [{'name': a, 'awards': [g]} for a, g in grants]])
+    old, new = '2026-04-28', '2026-12-12'
+    versions = [(1, 2020, old, [nci]), (2, 2020, old, [nci, nia]), (2, 2026, new, None), (3, 2020, old, [nci]), (3, 2026, new, [nia]), (4, 2020, old, None),
+                (5, 2019, old, [nia]), (5, 2020, old, [nci]), (5, 2026, new, None), (6, 2020, old, [nci]), (6, 2026, '2026-11-22', None), (6, 2026, new, None),
+                (7, 2020, old, [nci]), (7, 2026, new, None), (8, 2020, old, [nia]), (8, 2026, new, [wt]), (9, 2020, old, [nci]), (9, 2026, new, None),
+                (10, 2018, old, None), (10, 2020, old, [nci]), (10, 2026, new, None)]
+    for pmid, rev, arrived, grants in versions:
+        db.execute('INSERT INTO openalex.pubmed.pubmed_items VALUES (?, ?)', [{'PMID': {'_VALUE': pmid}, 'DateRevised': {'Year': rev, 'Month': 12, 'Day': 1},
+                   'Article': {'GrantList': {'Grant': None if grants is None else [{'Agency': a, 'GrantID': g} for a, g in grants]}}}, arrived])
+    rows = db.execute(sql).fetchall()
+    got = {(pmid, agency): awards for _, pmid, agency, awards, _ in rows}
+    assert got == {('1', 'NCI NIH HHS'): ['R01 CA1'],                                         # still listed
+                   ('2', 'NCI NIH HHS'): ['R01 CA1'], ('2', 'NIA NIH HHS'): ['R01 AG2'],      # emptied: its last list stays
+                   ('3', 'NIA NIH HHS'): ['R01 AG2'],                                         # names someone else now: NCI leaves
+                   ('5', 'NCI NIH HHS'): ['R01 CA1'],                                         # the last list, not an older one
+                   ('7', 'NCI NIH HHS'): ['R01 CA1'],                                         # beside record 8, whose NIA was corrected away
+                   ('10', 'NCI NIH HHS'): ['R01 CA1']}                                        # once empty, then listed, then emptied
+    assert {pmid: work for work, pmid, *_ in rows} == {'1': 1, '2': 20, '3': 3, '5': 5, '7': 7, '10': 10}   # 2's paper was merged into W20
+    # 4 never listed a grant; 6 was emptied before this source's first night; 9 is outside the years staged
 
 
 def test_nightly_reads_the_leg_like_europe_pmc():

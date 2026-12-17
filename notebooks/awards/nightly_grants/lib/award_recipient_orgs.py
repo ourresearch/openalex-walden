@@ -11,6 +11,7 @@ import csv
 from award_country import sql_string
 import award_keys
 import funding_population
+from stable_award_ids import generic_sql
 
 EMPTY_ANSWERS = "SELECT CAST(NULL AS STRING) raw_affiliation_string,CAST(NULL AS ARRAY<BIGINT>) institution_ids WHERE false"
 
@@ -37,8 +38,13 @@ def run(c):
     answers = 'affiliation_answers_v' if c.has_extra('affiliation_answers') else c.artifact('recipient_answers_empty', EMPTY_ANSWERS)
     c.zero('RECIPIENT_MATCHER_UNIQUE', f'SELECT raw_affiliation_string FROM {answers} GROUP BY 1 HAVING count(*)<>1')
     c.zero('RECIPIENT_INSTITUTIONS_UNIQUE', 'SELECT id FROM institutions_api_v GROUP BY 1 HAVING count(*)<>1')
-    c.artifact('recipient_org_selected', f"""SELECT DISTINCT award_id,name,role,country_code,ror,share,basis,asserted_by
-        FROM {r}recipients_resolved WHERE dropped IS NULL AND kind='organisation'""")
+    # Gateway to Research names only a project's lead, without a share, often under the company's later name. Where Innovate UK's own
+    # list (every partner, with shares) names that project's lead, the list is served and the Gateway's row gives way.
+    project=f"trim(LEADING '0' FROM {generic_sql('funder_award_id')})"      # one project, however each source writes its number
+    c.artifact('recipient_org_selected', f"""SELECT DISTINCT award_id,name,role,country_code,ror,share,basis,asserted_by FROM (
+          SELECT *,bool_or(provenance='innovate_uk' AND role='lead') OVER (PARTITION BY award_id,{project}) listed_lead
+          FROM {r}recipients_resolved WHERE dropped IS NULL AND kind='organisation')
+        WHERE NOT (provenance='gateway_to_research' AND role='lead' AND share IS NULL AND listed_lead)""")
     # Share is not an identity field: conflicting source assertions fail, never pick an arbitrary share.
     c.zero('RECIPIENT_ORG_CONFLICT', f"""SELECT award_id,name,role,country_code,ror FROM {r}recipient_org_selected
         GROUP BY ALL HAVING count(*)>1""")

@@ -53,6 +53,14 @@ def observations_sql(c,r,dropped=False):
             +grant_doi.fragment_join(c,'o.award_key',r)+one_grant.join(c,'o.award_key','o.source_funder_id',r)+(f" WHERE TRUE{kn}" if kn else ''))
 
 
+def cut_short_claims_sql(c,r):
+    """The rows observations_sql leaves out only because the number is a grant DOI cut short (grant_doi.py, cut_short)."""
+    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id',cut_short_only=True)+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')
+    return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
+            # every number cut_short drops has a dot: asked first, so the other rules' regexes skip nearly all of the ~100M rows
+            +grant_doi.fragment_join(c,'o.award_key',r)+f" WHERE instr(o.award_key,'.')>0{kn}")
+
+
 def run(c):
     c.guard(); p,r=c.p,c.r
     prefixes = ','.join(f"'{x}'" for x in CROSSREF_TEST_PREFIXES)
@@ -61,6 +69,9 @@ def run(c):
     if one_grant.on(c):
         c.artifact(one_grant.DROPPED,observations_sql(c,r,dropped=True))   # funding_links keeps their funder
     c.zero('WORK_FUNDER_COVERAGE',f'SELECT w.* FROM {r}work_observations w LEFT ANTI JOIN {r}funder_canon f ON f.funder_id=w.source_funder_id WHERE w.source_funder_id IS NOT NULL')
+    if grant_doi.keeps_funder(c):
+        c.artifact(grant_doi.CUT_SHORT_CLAIMS,cut_short_claims_sql(c,r))   # funding_links keeps their funder
+        c.count(grant_doi.CUT_SHORT_CLAIMS,r+grant_doi.CUT_SHORT_CLAIMS)
     c.zero('WORK_NORMALIZATION_COVERAGE',f"""SELECT w.* FROM {r}work_observations w LEFT JOIN {r}funder_canon f
       ON f.funder_id=w.source_funder_id LEFT ANTI JOIN {r}normalization_lookup n
       ON n.funder_id <=> f.canonical_funder_id AND n.award_key <=> w.award_key AND n.is_direct=w.is_direct""")

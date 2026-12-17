@@ -50,6 +50,8 @@ AWARDS = Path(__file__).resolve().parents[1] / 'notebooks/awards'
 COLUMNS = ['source', 'priority', 'funder_ids', 's3_path', 'fetch_cadence', 'row_floor_pct']
 PREFIX = 's3://openalex-ingest/awards/'
 WORDS = 'zero one two three four five six seven eight nine ten eleven twelve'.split()
+# SQL comments and strings; group 1 is a string with a doubled apostrophe inside
+SQL_TEXT = re.compile(r"""--[^\n]*|/\*.*?\*/|"[^"\n]*"|('(?:[^'\\]|\\.)*'(?:'(?:[^'\\]|\\.)*')+)|'(?:[^'\\]|\\.)*'""", re.S)
 CHUNK = 100   # sources per candidate view and guard: one plan over hundreds of branches grows faster than linearly
 # Rule A's steps (the shared-number flag, the per-award dedupe) read a chunk's files 8 times over, its slice 10 times: with
 # all 92 of chunk 4's sources under them its guard ran past 21 minutes (4 Dec, 3.1 before). So award-keyed sources get
@@ -536,6 +538,9 @@ def load(awards=AWARDS):
             fail(f'sources/{s}.sql: must read {s}_input and end with the awards_transformed CTE')
         if not code or not re.match(r'WITH\s', code[0] + ' ') or re.search(rf'\b{s}_input\s+AS\s*\(', mapping, re.I):
             fail(f'sources/{s}.sql: must start with WITH (after comment lines) and must not define {s}_input itself')
+        lost = next((m[1] for m in SQL_TEXT.finditer(mapping) if m[1]), None)
+        if lost:   # Spark joins two adjacent strings: 'Premier''s' is read as Premiers
+            fail(f"sources/{s}.sql: write \\' for an apostrophe inside a string, not '': {lost}")
         r['mapping'] = mapping
     slices = [(r['provenance'], r['priority']) for r in rows]
     if len(set(slices)) != len(slices):

@@ -201,6 +201,20 @@ def test_keying_rule_a():
     assert 'GROUP BY provenance, id HAVING' not in GUARD   # two awards sharing an id are not a duplicate
 
 
+def test_a_doubled_apostrophe_is_refused(tmp_path):
+    """Spark joins two adjacent strings, so 'Premier''s' reached 18 Ontario grants as Premiers (oxjob #2014)."""
+    (tmp_path / 'sources').mkdir()
+    r = gen.load()[0]
+    (tmp_path / 'sources.csv').write_text(','.join(gen.COLUMNS) + '\n' + ','.join(r[c] for c in gen.COLUMNS) + '\n')
+    mapping = "-- Guy''s in a comment\nWITH x AS (SELECT '' AS e, %s AS s FROM " + r['source'] + "_input), -- St Thomas' note\nawards_transformed AS (SELECT * FROM x)\n"
+    f = tmp_path / 'sources' / f"{r['source']}.sql"
+    f.write_text(mapping % r"'Premier\'s'")
+    gen.load(tmp_path)
+    f.write_text(mapping % "'Premier''s'")
+    with pytest.raises(SystemExit, match="for an apostrophe inside a string"):
+        gen.load(tmp_path)
+
+
 def test_mapping_must_start_with_with(tmp_path):
     (tmp_path / 'sources').mkdir()
     r = gen.load()[0]
@@ -224,11 +238,14 @@ def test_prod_job():
     assert 'new_cluster' not in job['tasks'][0] and 'existing_cluster_id' not in job['tasks'][0]
     # then CORDIS/ERC recipients from the object that run loaded (CreateCordisRecipients.py), its defaults the prod pair
     cordis = job['tasks'][1]
-    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients']
+    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients', 'create_innovate_uk_recipients']
     assert cordis['depends_on'] == [{'task_key': 'create_or_update_awards'}] and cordis['max_retries'] == 0
     assert cordis['notebook_task'] == {'notebook_path': 'notebooks/awards/CreateCordisRecipients', 'source': 'GIT'}
     assert cordis['environment_key'] == 'Default' and 'new_cluster' not in cordis
     assert job['timeout_seconds'] >= job['tasks'][0]['timeout_seconds'] and cordis['timeout_seconds'] <= 1800
+    iuk = job['tasks'][2]   # the same shape, after CORDIS's: both MERGE into one table
+    assert iuk == {**cordis, 'task_key': 'create_innovate_uk_recipients', 'depends_on': [{'task_key': 'create_cordis_recipients'}],
+                   'notebook_task': {'notebook_path': 'notebooks/awards/CreateInnovateUKRecipients', 'source': 'GIT'}}
 
 
 # A mapping may read one saved object of its own besides its input (declared here): grb_nstc_projects keeps the abstracts

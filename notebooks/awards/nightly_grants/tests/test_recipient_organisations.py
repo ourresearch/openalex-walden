@@ -15,9 +15,9 @@ def queries():
 
 def matched(names, answers, institutions):
     db=pytest.importorskip('duckdb').connect()
-    db.execute('CREATE TABLE recipients_resolved(award_id BIGINT,name VARCHAR,role VARCHAR,country_code VARCHAR,ror VARCHAR,share DOUBLE,basis VARCHAR,asserted_by VARCHAR,kind VARCHAR,dropped VARCHAR)')
+    db.execute('CREATE TABLE recipients_resolved(award_id BIGINT,name VARCHAR,role VARCHAR,country_code VARCHAR,ror VARCHAR,share DOUBLE,basis VARCHAR,asserted_by VARCHAR,kind VARCHAR,dropped VARCHAR,provenance VARCHAR,funder_award_id VARCHAR)')
     for row in names:
-        db.execute("INSERT INTO recipients_resolved VALUES (1,?,?,?,?,?,'funder_reported','funder','organisation',NULL)",row)
+        db.execute("INSERT INTO recipients_resolved VALUES (1,?,?,?,?,?,'funder_reported','funder','organisation',NULL,'a_feed','1')",row)
     db.execute('CREATE TABLE affiliation_answers_v(raw_affiliation_string VARCHAR,institution_ids BIGINT[])')
     for row in answers: db.execute('INSERT INTO affiliation_answers_v VALUES (?,?)',row)
     db.execute('CREATE TABLE institutions_api_v(id BIGINT,display_name VARCHAR,ror VARCHAR,country_code VARCHAR)')
@@ -67,6 +67,36 @@ def test_roles_survive_and_identical_source_rows_deduplicate():
     row=('Partner','partner','KE',None,None)
     db=matched([row,row,('Partner','implementing','KE',None,None)],[],[])
     assert db.execute('SELECT role FROM recipient_org_selected ORDER BY role').fetchall()==[('implementing',),('partner',)]
+
+
+def test_the_gateways_lead_gives_way_to_innovate_uks_own_list_of_the_project():
+    db=matched([],[],[]); q=queries()['recipient_org_selected']
+    def served(*rows):      # rows: source, name, role, share[, project, grant]
+        db.execute('DELETE FROM recipients_resolved')
+        for row in rows:
+            source,name,role,share,project,grant=(*row,'P1',1)[:6] if len(row)<6 else row
+            db.execute("INSERT INTO recipients_resolved VALUES (?,?,?,'GB',NULL,?,'funder_reported','funder','organisation',NULL,?,?)",(grant,name,role,share,source,project))
+        db.execute('CREATE OR REPLACE TABLE recipient_org_selected AS '+q)
+        return sorted(db.execute('SELECT award_id,name,role,share FROM recipient_org_selected').fetchall(),key=str)
+    conflicts=lambda: len(db.execute('SELECT award_id,name,role,country_code,ror FROM recipient_org_selected GROUP BY ALL HAVING count(*)>1').fetchall())
+    G,I='gateway_to_research','innovate_uk'
+    own=[(1,'Fianium Limited','lead',.6),(1,'University of Bath','partner',.4)]; listed=[(I,n,role,share) for _,n,role,share in own]
+    assert served((G,'Fianium Limited','lead',None),*listed)==own and not conflicts()    # with and without a share (16,570 grants)
+    assert served((G,'NKT PHOTONICS LTD','lead',None),*listed)==own                      # the later name is not a second lead
+    # kept: no listed lead (7 grants), no list, another grant's list, another project folded into the grant, another funder's lead
+    gateway=(1,'NKT PHOTONICS LTD','lead',None)
+    for other in ((I,'University of Bath','partner',None),(I,'Beta','lead',1.0,'P2',2),(I,'Beta','lead',1.0,'P2',1),('wellcome_trust','Beta','lead',None)):
+        assert gateway in served((G,'NKT PHOTONICS LTD','lead',None),other), other
+    # one project whose number each source writes its own way: still one lead, and nothing stops the run
+    for theirs,ours in (('00123','123'),('TS-123','ts 123'),(' 123','123')):
+        assert served((G,'Fianium Limited','lead',None,theirs,1),(I,'Fianium Limited','lead',.6,ours,1))==own[:1] and not conflicts(), theirs
+    # kept: the same project number on another grant
+    assert gateway in served((G,'NKT PHOTONICS LTD','lead',None),(I,'Beta','lead',1.0,'P1',2))
+    # two listed leads are both served
+    assert served((G,'NKT PHOTONICS LTD','lead',None),(I,'Fianium Limited','lead',.6),(I,'Beta','lead',.4))==[(1,'Beta','lead',.4),own[0]]
+    # kept: whatever else the Gateway may one day say, and a real disagreement still stops the run
+    assert (1,'Beta','partner',None) in served((G,'Beta','partner',None),*listed)
+    assert (1,'Fianium Limited','lead',.5) in served((G,'Fianium Limited','lead',.5),*listed) and conflicts()==1
 
 
 def test_geography_never_ranks_or_splits_organisation_rows():

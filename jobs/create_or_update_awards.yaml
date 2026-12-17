@@ -3,7 +3,7 @@ resources:
   jobs:
     Create_Or_Update_Awards:
       name: Awards
-      description: Refresh the award sources in notebooks/awards/sources.csv with SQL MERGE; preserve unchanged and absent rows. Then CORDIS/ERC recipients.
+      description: Refresh the award sources in notebooks/awards/sources.csv with SQL MERGE; preserve unchanged and absent rows. Then CORDIS/ERC and Innovate UK recipients.
       tags: {area: funding, stage: ingest}
       schedule:
         quartz_cron_expression: "0 30 21 * * ?"
@@ -33,6 +33,16 @@ resources:
             - task_key: create_or_update_awards
           notebook_task:
             notebook_path: notebooks/awards/CreateCordisRecipients
+            source: GIT
+          environment_key: Default
+          timeout_seconds: 1800
+          max_retries: 0
+        # Innovate UK's partners with their shares, from the object sources.csv names (oxjob #2014). After CORDIS's task: one table.
+        - task_key: create_innovate_uk_recipients
+          depends_on:
+            - task_key: create_cordis_recipients
+          notebook_task:
+            notebook_path: notebooks/awards/CreateInnovateUKRecipients
             source: GIT
           environment_key: Default
           timeout_seconds: 1800

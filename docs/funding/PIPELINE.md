@@ -125,8 +125,8 @@ gets three tries, then only the rules can answer; nothing alarms.
 
 ## How each funder's grant list is refreshed
 
-The Awards job reads every row of `notebooks/awards/sources.csv` each night, but a list is only as new as its file on S3. Of 400
-rows, 382 are `frozen`: one saved file, never refreshed. The other 18 read the newest file openalex-ingest has fetched:
+The Awards job reads every row of `notebooks/awards/sources.csv` each night, but a list is only as new as its file on S3. Of 401
+rows, 383 are `frozen`: one saved file, never refreshed. The other 18 read the newest file openalex-ingest has fetched:
 
 | Fetched | Lists |
 |---|---|
@@ -172,8 +172,9 @@ its source in `CreateFunderReportedWorkFunders` and in `SOURCE` (`nightly_grants
 
 ## Not finished, 14 Dec 2026
 
-- Europe PMC's, DataCite's and PubMed's funder claims (not their grant links) still reach Nightly Grants through
-  `funder_reported_work_funders`, so one PubMed has dropped stays served. The switch to their own tables (`direct_claims`) is
-  built but off. It won't help DataCite, whose own table keeps dropped claims too.
-- Some funders are still loaded by their own notebooks, run by hand: eleven in the job CreateFunderSourcedAwards, others in no
-  job. Gateway to Research is one of the eleven, and also has a row in `sources.csv`.
+- DataCite's funder claims (not its grant links) still reach Nightly Grants through `funder_reported_work_funders`, so a dropped one
+  stays served. Europe PMC's and PubMed's come from their own tables (`direct_claims`). DataCite waits for two things: its own table
+  keeps dropped claims too, and some repositories blanked their whole funding field (the British Library's, 15 Sep 2026), which is
+  no correction.
+- Some funders are still loaded by their own notebooks, run by hand: ten in the job CreateFunderSourcedAwards, others in no
+  job. Gateway to Research is one of the ten, and also has a row in `sources.csv`.

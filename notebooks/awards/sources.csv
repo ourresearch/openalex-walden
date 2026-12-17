@@ -179,7 +179,7 @@ imls_awarded_grants,536,F4320306122,s3://openalex-ingest/awards/imls/imls_projec
 inca,228,F4320323807,s3://openalex-ingest/awards/inca/inca_grants.parquet,frozen,98
 indam_cofund_fellows,556,F4320311030,s3://openalex-ingest/awards/indam/indam_projects.parquet,frozen,98
 india_alliance_europepmc_grist,543,F4320325580,s3://openalex-ingest/awards/india_alliance/india_alliance_projects.parquet,frozen,98
-innovate_uk,28,F4320335087,s3://openalex-ingest/awards/innovateuk/innovateuk_projects.parquet,frozen,98
+innovate_uk,28,F4320335087,s3://openalex-ingest/awards/innovateuk/innovateuk_projects_20261207.parquet,frozen,98
 international_biology_prize,127,F4320334764,s3://openalex-ingest/awards/international_biology_prize/international_biology_prize_recipients.parquet,frozen,98
 irish_cancer_society,319,F4320320839,s3://openalex-ingest/awards/irish_cancer_society/irish_cancer_society_grants.parquet,frozen,98
 irc_awardees_database,490,F4320321056,s3://openalex-ingest/awards/irish_research_council/irish_research_council_projects.parquet,frozen,98
@@ -399,3 +399,6 @@ jiangxi_nsf,465,F4320322665,s3://openalex-ingest/awards/jiangxi_nsf/jiangxi_nsf_
 liaoning_nsf,471,F4320323086,s3://openalex-ingest/awards/liaoning_nsf/liaoning_nsf_projects.parquet,frozen,98
 nssfc,475,F4320335869,s3://openalex-ingest/awards/nssfc/nssfc_projects.parquet,frozen,98
 aei_finder,99,F4320335598,s3://openalex-ingest/awards/aei_finder/,monthly,98
+anid_github,35,F4320331146,s3://openalex-ingest/awards/anid/anid_projects.parquet,frozen,98
+cpsf,98,F4320321543,s3://openalex-ingest/awards/cpsf/,monthly,98
+most_key_rd,94,F4320335777,s3://openalex-ingest/awards/most_key_rd/most_key_rd_2026-12-15.parquet,frozen,98

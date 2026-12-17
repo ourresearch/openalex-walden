@@ -132,6 +132,11 @@ EC-contribution shares come from the beneficiaries only (coordinator and partici
 a lead or partner row's share is its EC contribution over the beneficiaries' total (#3291); the other roles' share is null.
 `institution_awarded` stays the coordinator's.
 
+Innovate UK's partners come from `CreateInnovateUKRecipients`, the task after that one, built from `organisations_json` in the object
+`sources.csv` names: UKRI's lead participant `lead`, every other `partner`, each with its share of the project's award (#2014). The
+award's amount is the project's total, so partner amounts are share x amount. A partner UKRI gives no figure for has no share.
+Where that list names a project's lead, Gateway to Research's row for it gives way: it names the lead only, with no share.
+
 `recipients[]` contains `{id, display_name, ror, country_code, role, share, basis, asserted_by}`.
 It is sorted deterministically, capped at 100 for display, and uncapped in `recipients_full` for filters and hashing.
 An unmatched organisation keeps its source name in `display_name`, with null `id` and `ror`.

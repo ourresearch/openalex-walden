@@ -8,10 +8,10 @@
 -- MAGIC numbers, split on `,` or `;` ("CA11051, CA11198" packs two). `CreatePubmedWorkFunders` reads the matcher's answer for each
 -- MAGIC mention and keeps no name ladder of its own.
 -- MAGIC
--- MAGIC **Scope** is set here and only here: records published before `before_year` (2000) whose agency is a US Public Health
--- MAGIC Service code (`... NIH HHS`, `... CDC HHS`, `... HHS`, `... VA`). Later records wait for Kyle's call on PubMed Central's
--- MAGIC grant assertions (oxjob #2742); lifting the cutoff is this one parameter. The whole scope is staged every night (the
--- MAGIC reader rebuilds its leg from it), so every mention is `forward`. No ROR and no Crossref funder ID is read.
+-- MAGIC A link we serve stays when PubMed empties the record's whole GrantList: such a record is staged with the last list it had in
+-- MAGIC `openalex.pubmed.pubmed_items`, which holds every version received (oxjob #2014). Only for lists emptied since this source's
+-- MAGIC first night (23 Nov 2026): 128 older ones were never served, and 61% of the grants on emptied lists began after the paper (5% on
+-- MAGIC the lists that stand). A record that lists anything now is read as it stands.
 
 -- COMMAND ----------
 
@@ -28,15 +28,35 @@ CREATE TABLE IF NOT EXISTS openalex.funders.funder_mention_numbers (mention_id S
 
 -- COMMAND ----------
 
--- One mention per (record, agency) in scope, with every grant string the record lists under that agency.
+-- One mention per (record, agency) in scope, with every grant string the record lists under that agency. The versions are ordered
+-- as PubMed.py orders them (revision date, then arrival).
 CREATE OR REPLACE TEMPORARY VIEW pubmed_funder_references AS
-SELECT lm.work_id, lower(lm.native_id) native_id, trim(f.name) funder_name, flatten(collect_list(coalesce(f.awards, array()))) award_ids,
- concat(lm.work_id, ':', lower(lm.native_id), ':', sha2(trim(f.name), 256)) mention_id
-FROM openalex.works.locations_mapped lm LATERAL VIEW explode(lm.funders) e AS f
-WHERE lm.provenance = 'pubmed' AND lm.work_id IS NOT NULL AND size(lm.funders) > 0
- AND lm.published_date < make_date(CAST(:before_year AS INT), 1, 1)
- AND trim(f.name) RLIKE '(HHS| VA)$'
-GROUP BY lm.work_id, lower(lm.native_id), trim(f.name)
+WITH records AS (
+ SELECT lm.work_id, lower(lm.native_id) native_id, lm.funders, coalesce(size(lm.funders), 0) <= 0 emptied
+ FROM openalex.works.locations_mapped lm
+ WHERE lm.provenance = 'pubmed' AND lm.work_id IS NOT NULL AND lm.published_date < make_date(CAST(:before_year AS INT), 1, 1)),
+versions AS (
+ SELECT CAST(i.MedlineCitation.PMID._VALUE AS STRING) native_id, i.MedlineCitation.Article.GrantList.Grant grants, i.ingested_at,
+  struct(make_date(CAST(i.MedlineCitation.DateRevised.Year AS INT), CAST(i.MedlineCitation.DateRevised.Month AS INT),
+   CAST(i.MedlineCitation.DateRevised.Day AS INT)) AS revised, i.ingested_at AS arrived, xxhash64(to_json(i.MedlineCitation.Article.GrantList)) AS tie) place
+ FROM openalex.pubmed.pubmed_items i),
+last_lists AS (
+ SELECT v.native_id, max_by(v.grants, v.place) grants, max(v.place) place
+ FROM versions v JOIN records r ON r.native_id = v.native_id AND r.emptied
+ WHERE size(v.grants) > 0 GROUP BY v.native_id),
+kept_lists AS (
+ SELECT l.native_id, l.grants FROM last_lists l LEFT ANTI JOIN versions v
+ ON v.native_id = l.native_id AND coalesce(size(v.grants), 0) <= 0 AND v.place > l.place AND v.ingested_at < '2026-11-23'),
+listed AS (
+ SELECT work_id, native_id, f.name agency, f.awards FROM records LATERAL VIEW explode(funders) e AS f
+ UNION ALL
+ SELECT r.work_id, r.native_id, g.Agency, array(g.GrantID) FROM records r JOIN kept_lists l ON l.native_id = r.native_id
+ LATERAL VIEW explode(l.grants) e AS g)
+SELECT work_id, native_id, trim(agency) funder_name, flatten(collect_list(coalesce(awards, array()))) award_ids,
+ concat(work_id, ':', native_id, ':', sha2(trim(agency), 256)) mention_id
+FROM listed
+WHERE trim(agency) RLIKE '(HHS| VA)$'
+GROUP BY work_id, native_id, trim(agency)
 
 -- COMMAND ----------
 
