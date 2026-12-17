@@ -33,7 +33,9 @@
 # MAGIC   2010 passed the bar (old scanned issue PDFs: another article's text, page furniture; 0 real of 250 fresh), so
 # MAGIC   #1800's list `PDF_BACKFILL_TABLE` (built once by #1800 `work/pdf3/backfill_same_write.sql`; 28,310 on 31 Oct)
 # MAGIC   holds exactly those work_ids, reason `pdf_text`; this notebook copies them so a rebuild keeps them. Revert that
-# MAGIC   part: drop the branch below.
+# MAGIC   part: drop the branch below. The same list also holds (label_version `oxjob3689 ...`, 17 Dec 2026) the
+# MAGIC   editorials, book reviews, paratext, supplements, peer reviews, errata, letters, retractions and reference entries
+# MAGIC   whose backfill text is the PDF text CreateLocationsWithTypes stops serving as their abstract (oxjob #3689).
 # MAGIC - **Different-item pages** (oxjob #1790, 1 Nov 2026): a work whose stored landing page shows ANOTHER item (an
 # MAGIC   OECD / UN chapter's DOI on its book's page, a neighbouring article, a data record's parent article) and whose
 # MAGIC   backfill text is word for word that other item's abstract is flagged with reason `different_item`. The work_ids
