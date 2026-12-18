@@ -89,7 +89,10 @@ ALLOW = {
     # a mention's name through funder_printed_name, which cuts a registry DOI out of it, so no rule, name-table row or matcher ask
     # sees one ("MCIN/AEI/10.13039/501100011033" chose MCIN through name-table row 237 until then).
     "notebooks/funders/resolver/funder_name_key.py": (2, "E7", "funder_printed_name: a registry DOI printed in a funder's name is cut out before the name is stored"),
-    "notebooks/funders/FunderResolverFunctions.sql": (7, "E7", "funder_name_key.py, embedded in the three name functions, and the printed-name self-check"),
+    "notebooks/funders/FunderResolverFunctions.sql": (8, "E7", "funder_name_key.py, embedded in the three name functions, and the printed-name self-check; "
+                                                     "plus award_fits_format's DOE line inlined (E4 below)"),
+    "notebooks/funders/resolver/award_fits_format.body.sql": (1, "E4", "DOE's format line: a funder DOI glued to the end of a grant number is cut off "
+                                                              "first (the grant-number function's line, #2485 fc75ad7)"),
     "notebooks/funders/FunderResolver.sql": (4, "E7", "funder_name_key.py, embedded in funder_loose_key and funder_skeleton_key"),
     # E8 (oxjob #2373, 16 Dec 2026): the numbers hold list. A printed "grant number" that is or holds a funder DOI is on it to be
     # held (never kept for its funder), as fwf-guide's registry mistakes (#1765); nothing is matched on it.
