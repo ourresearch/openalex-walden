@@ -13,6 +13,8 @@ Two parts, both reading the notebooks' own text so they can't drift apart:
   ones, the flag and ok. Each case's hosts, DOIs and pids are made its own (c<n>.example.org ...), so cases never share a
   key unless a case says so. Run it on any SQL warehouse (it reads no table): every row must say ok = true.
   17 Dec 2026 (fix round 1): 73 / 73 ok on the lanes' Small warehouse.
+  Since oxjob #3497 (18 Dec 2026) the fold's output is locations_hosted_3638 and #3497's fold makes the final
+  locations_hosted; the fixture runs #3638's fold alone (no #3497 pair), so its output stands in for the final list.
 
 Run from any directory: python3 notebooks/end2end/tests/test_relay_page_fold_rule.py   (also collected by pytest)
 """
@@ -27,7 +29,7 @@ MAIN = next(''.join(c['source']) for c in json.loads((HERE / 'CreateWorksBase.ip
 INPUTS = next(''.join(c['source']) for c in json.loads((HERE / 'CreateWorksBaseInputs.ipynb').read_text())['cells']
               if 'CREATE OR REPLACE TABLE openalex.works.doi_registered_page_keys' in ''.join(c['source']))
 
-BLOCK = MAIN[MAIN.index(' AS locations_hosted_3017,\n') + len(' AS locations_hosted_3017,\n'):MAIN.index(' AS locations_hosted,\n      -- oxjob #3638: the record ids')]
+BLOCK = MAIN[MAIN.index(' AS locations_hosted_3017,\n') + len(' AS locations_hosted_3017,\n'):MAIN.index(' AS locations_hosted_3638,\n')]
 EXPR = BLOCK[BLOCK.index('      IF(dpk.work_id IS NULL'):]
 FOLD = MAIN[MAIN.index('IF(SIZE(locations_hosted) < SIZE(locations_hosted_2902),'):MAIN.index(' AS relay_records_folded,')]
 ARHF = MAIN[MAIN.index('      COALESCE(EXISTS(\n        s.locations_sorted,'):MAIN.index(' AS any_repository_has_fulltext')]
