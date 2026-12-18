@@ -138,6 +138,13 @@ def test_author_methods():
         ctm.author_methods("authorships:vector")
 
 
+def test_contact_route_reads_contacts_only_when_switched_on():
+    assert ctm.contact_on("sponsors,authorships") == "true"
+    assert ctm.contact_on("authorships:linked_paper+works_contact") == "true"
+    assert ctm.contact_on("authorships:linked_paper+name_institution") == "false"
+    assert ctm.contact_on("sponsors") == "false"
+
+
 def test_works_cascade_is_what_match_authors_renders():
     import gen_works_cascade as g
     sql = g.render(g.source_statement())

@@ -89,6 +89,13 @@ def author_methods(types_on):
     return ", ".join(f"'{m}'" for m in methods)
 
 
+def contact_on(types_on):
+    """SQL boolean: does the contact route run? Only when authorships are on and their list names works_contact (or is
+    empty: every route). Off, no contact detail is read (authors_decide.sql, inputs.sql)."""
+    toks = [methods for t, methods, _, _ in tokens(types_on) if t == "authorships"]
+    return "true" if toks and (not toks[0] or "works_contact" in toks[0]) else "false"
+
+
 def switches(types_on):
     """types_on -> {TYPE: SQL boolean} on the decision row d. trial_matcher is not here: it gates each slot's answer
     (trial_matcher_on)."""
@@ -346,6 +353,7 @@ def pins(p, fields=None):
     out["TM_ON_SLOT"] = trial_matcher_on(p["types_on"], "f.form", "f")
     out["TM_ON_AFFILIATION"] = trial_matcher_on(p["types_on"], "'affiliation'", "o")
     out["AUTHOR_METHODS"] = author_methods(p["types_on"])
+    out["CONTACT_ON"] = contact_on(p["types_on"])
     out.update(contract_pins(fields))
     out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),

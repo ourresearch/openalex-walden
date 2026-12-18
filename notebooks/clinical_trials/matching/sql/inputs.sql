@@ -9,12 +9,22 @@ CREATE TABLE IF NOT EXISTS __P__inputs_seen (registry STRING, registration_numbe
 CLUSTER BY (registration_number)
 ;
 CREATE OR REPLACE TABLE __P__src CLUSTER BY (registration_number) AS
-WITH s AS (
+WITH c AS (   -- the trial's contacts as the contact route reads them (authors_decide.sql), when it is on: a contact added,
+              -- dropped or put on the do-not-collect list changes the input hash, so the next nightly matches the trial again
+  SELECT c.registry, c.registration_number,
+    sha2(array_join(array_sort(collect_set(concat(lower(trim(c.person_name)), ' ', c.email))), ' '), 256) AS contacts
+  FROM openalex_restricted.author_emails.clinical_trial_contact_emails c
+  LEFT ANTI JOIN openalex_restricted.author_emails.seat_emails_suppress s ON s.email_sha256 = sha2(lower(trim(c.email)), 256)
+  WHERE __CONTACT_ON__ AND c.email LIKE '%@%' AND c.person_name IS NOT NULL
+  GROUP BY 1, 2
+),
+s AS (
   SELECT registry, registration_number, registration_id, study_type, start_date, registration_date, registry_last_updated,
     lead_sponsor, collaborators, sites, officials, secondary_ids, `references`,
     xxhash64(to_json(struct(registration_id, study_type, start_date, registration_date, lead_sponsor, collaborators, sites,
-      officials, secondary_ids, `references`))) AS input_hash
-  FROM __SRC__ WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
+      officials, secondary_ids, `references`, c.contacts))) AS input_hash   -- no contacts: null, dropped by to_json
+  FROM __SRC__ LEFT JOIN c USING (registry, registration_number)
+  WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
     AND registry IN (__REGISTRIES__)   -- a registry whose links nobody has judged yet gets none (ctm.REGISTRIES)
 )
 SELECT s.* FROM s LEFT JOIN __P__inputs_seen v USING (registry, registration_number)
