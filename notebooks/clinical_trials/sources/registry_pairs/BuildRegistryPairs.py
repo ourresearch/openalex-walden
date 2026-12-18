@@ -487,8 +487,8 @@ if MORE:
 
     def full_read():
         """The doubtful answers that leave a record waiting for good are read once more, with both records whole and the doubt
-        named (pair_judge_any.full_prompt), once per signature. Only a sure answer stands, over every other reader's; an unsure one
-        changes nothing. A "same" of medium confidence is read in full only after the second model has read it. In parts of 500,
+        named (pair_judge_any.full_prompt), once per signature. Only a sure answer the other model family also gives, reading the
+        two records on its own, stands, over every other reader's (pair_judge_any.confirm_full); any other changes nothing. A "same" of medium confidence is read in full only after the second model has read it. In parts of 500,
         each saved before the next is asked: the prompts are long."""
         global judged_full
         todo = [r for r in pair_any.unsettled(standing(), known) if key(r) not in read_full
@@ -528,6 +528,20 @@ if MORE:
             # an answer that can't be read is kept as unsure, so the pair isn't sent again every night; an error is asked again
             got = {i: pair_judge_any.parse_verdict(t) or {"verdict": "unsure", "confidence": "low", "reason": "full read: no readable answer"}
                    for i, t in answered.items()}
+            # a sure answer is read once more by the other model family, on its own; without its answer the pair is asked again next run
+            sure = [i for i, v in got.items() if v["confidence"] == "high"]
+            if sure:
+                spark.createDataFrame([(i, pair_judge_any.full_prompt_alone(part[i]["a"].split(":", 1)[0], raws[part[i]["a"]],
+                                                                            part[i]["b"].split(":", 1)[0], raws[part[i]["b"]])) for i in sure],
+                                      "i int, prompt string").repartition(32).createOrReplaceTempView("full_prompts_other")
+                other = {a.i: pair_judge_any.parse_verdict(a.r.result) for a in spark.sql(
+                    f"SELECT i, ai_query('{SECOND_MODEL}', prompt, failOnError => false) r FROM full_prompts_other").collect()
+                    if a.r is not None and a.r.result}
+                for i in sure:
+                    if other.get(i) is None:
+                        del got[i]
+                    else:
+                        got[i] = pair_judge_any.confirm_full(got[i], other[i])
             keep(part, got, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}{pair_judge_any.FULL}", stands=lambda v: v["confidence"] == "high")
             read_full.update(key(part[i]) for i in got)
             said_all.update((v["verdict"], v["confidence"]) for v in got.values())

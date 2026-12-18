@@ -127,6 +127,25 @@ def full_prompt(reg_a, raw_a, reg_b, raw_b, doubt):
     return (FULL_HEAD + FULL_DOUBT + doubt + FULL_ASK + f"\n\nRegistration 1 ({reg_a})\n" + full_text(reg_a, raw_a)
             + f"\n\nRegistration 2 ({reg_b})\n" + full_text(reg_b, raw_b))
 
+
+FULL_ALONE = "\n\nBelow are both records in full, as their registries publish them. Read them in full and decide.\n\nAnswer with one JSON"
+
+
+def full_prompt_alone(reg_a, raw_a, reg_b, raw_b):
+    """The other model family's full read: the same rubric and both whole records, with no earlier reader's answer or doubt."""
+    return (FULL_HEAD + FULL_ALONE + _ANSWER + f"\n\nRegistration 1 ({reg_a})\n" + full_text(reg_a, raw_a)
+            + f"\n\nRegistration 2 ({reg_b})\n" + full_text(reg_b, raw_b))
+
+
+def confirm_full(first, other):
+    """A sure full read stands only when the other model family, reading the same two records on its own, is sure of the same answer
+    (#3265, 18 Dec: alone, the full read called 30 of 264 pairs the same that the other family did not, most of them Health Canada
+    pairs whose protocol numbers differ). Otherwise it is kept at medium confidence: read, and changing nothing."""
+    if first["confidence"] != "high" or other is not None and (other["verdict"], other["confidence"]) == (first["verdict"], "high"):
+        return first
+    said = f"{other['verdict']}, {other['confidence']}: {other['reason']}" if other else "no answer"
+    return {"verdict": first["verdict"], "confidence": "medium", "reason": f"{first['reason']} | other family: {said}"}
+
 # The screen: a small model reads every pair that shares only a near title and drops the plainly different ones, so the
 # reviewer above sees what is left. It can only drop: it never groups two records. Measured in #3265 (judge_any.py, phase screen).
 SCREEN_VERSION = "screen-v1"
