@@ -55,7 +55,8 @@ resources:
             source: GIT
             base_parameters: {table_prefix: "", max_judge: "200"}
           environment_key: stdlib
-          timeout_seconds: 3600
+          # ~46 min a night with 200 reviews, plus up to max_full (300) full reads of doubtful pairs (#3265, 18 Dec)
+          timeout_seconds: 5400
           max_retries: 0
         - task_key: build_silver_ids
           depends_on: [{task_key: load_raw}, {task_key: registry_pairs}]
