@@ -26,3 +26,20 @@ def test_the_full_read_shows_both_records_whole_and_the_doubt():
     assert p.index("Registration 1 (drks)") < p.index("Registration 2 (nct)") and p.count("Answer with one JSON") == 1
     assert ja.full_text("isrctn", "<a>\n  <b>x</b></a>") == "<a> <b>x</b></a>"
     assert ja.full_text("drks", '{"t": "' + "x" * (ja.FULL_MAX_CHARS + 10) + '"}').endswith(" [cut]")
+
+
+def test_the_other_family_reads_both_records_on_its_own():
+    p = ja.full_prompt_alone("healthcanada", '{"title": "Metformin in early psychosis"}', "nct", '{"protocolSection": {"a": 1}}')
+    assert p.startswith(ja.FULL_HEAD) and "earlier readers" not in p and p.count("Answer with one JSON") == 1
+    assert p.index("Answer with one JSON") < p.index("Registration 1 (healthcanada)") < p.index("Registration 2 (nct)")
+
+
+def test_a_sure_full_read_stands_only_when_the_other_family_is_sure_of_the_same():
+    same = {"verdict": "same", "confidence": "high", "reason": "Identical title and sponsor."}
+    assert ja.confirm_full(same, {"verdict": "same", "confidence": "high", "reason": "x"}) == same
+    for other in ({"verdict": "different", "confidence": "medium", "reason": "Protocol numbers differ."},
+                  {"verdict": "same", "confidence": "medium", "reason": "y"}, None):
+        v = ja.confirm_full(same, other)
+        assert (v["verdict"], v["confidence"]) == ("same", "medium") and "other family" in v["reason"]
+    unsure = {"verdict": "unsure", "confidence": "medium", "reason": "z"}
+    assert ja.confirm_full(unsure, None) == unsure
