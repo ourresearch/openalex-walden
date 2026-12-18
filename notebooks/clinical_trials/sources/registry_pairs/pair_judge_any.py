@@ -5,6 +5,7 @@ longer named and two facts added that only other registries need: a national reg
 trial, and titles can be in different languages. Cards come from each registration's rendered record, so one function
 serves every registry. Change the rubric or the cards only with a new version and a new gate run. Stdlib only.
 """
+import json
 import re
 
 import pair_judge as pj
@@ -75,6 +76,55 @@ def second_opinion(v):
     agreed = (v["verdict"], v["confidence"]) == ("same", "high")
     return {"verdict": "same", "confidence": "high" if agreed else "medium",
             "reason": f"second model: {v['verdict']}, {v['confidence']}: {v['reason']}"}
+
+# The full read: a pair the two readers above left doubtful (an "unsure", a "same" below high, a doubtful "different") leaves its
+# record waiting for good, and more reviews of the same cards never settle it. The judge reads it once more with both records whole,
+# as the registries publish them, and the doubt named. Piloted in #3265 (work/full_read.py, 18 Dec 2026) on 218 doubtful pairs with
+# known answers from six registries, every registry number and protocol code hidden: 147 settled at high confidence (55 same, 92
+# different), none wrong. Its answer stands over every other reader's.
+FULL = " full-v1"         # in `judge`: the verdict of the full read
+FULL_MAX_CHARS = 60000    # of each record; a longer one is cut (ClinicalTrials.gov sends its protocol section only)
+FULL_HEAD, _ANSWER = RUBRIC.split("\n\nAnswer with one JSON")
+FULL_DOUBT = "\n\nTwo earlier readers saw only short summaries of these two records and could not settle it: "
+FULL_ASK = ("\nBelow are both records in full, as their registries publish them. Read them in full (descriptions, sites, investigators, "
+            "contacts, eligibility, arms, dates) and decide.\n\nAnswer with one JSON" + _ANSWER)
+
+
+def _compact(x):
+    """A record without its empty values."""
+    if isinstance(x, dict):
+        x = {k: _compact(v) for k, v in x.items()}
+        return {k: v for k, v in x.items() if v not in (None, "", [], {})}
+    if isinstance(x, list):
+        return [y for y in (_compact(v) for v in x) if y not in (None, "", [], {})]
+    return x
+
+
+def full_text(registry, raw):
+    """One record as the full read shows it: compact JSON without empty values (ClinicalTrials.gov: its protocol section; results,
+    documents and derived terms say nothing about which trial it is), or the raw text of a registry that sends XML."""
+    try:
+        d = json.loads(raw)
+        if registry == "nct":
+            d = d.get("protocolSection", d)
+        t = json.dumps(_compact(d), ensure_ascii=False, separators=(",", ":"))
+    except (TypeError, ValueError):
+        t = " ".join((raw or "").split())
+    return t if len(t) <= FULL_MAX_CHARS else t[:FULL_MAX_CHARS] + " [cut]"
+
+
+def doubt_of(first, second=None):
+    """The doubt, in the earlier readers' words: first = the judge's (verdict, confidence, reason), second = the second model's reason
+    line as second_opinion stored it ("second model: different, medium: ..."), or None."""
+    v, c, why = first
+    if second:
+        return f"the first said {v}, {c}: {why} The second said {second[len('second model: '):] if second.startswith('second model: ') else second}"
+    return f"the first said {v}, {c}: {why}"
+
+
+def full_prompt(reg_a, raw_a, reg_b, raw_b, doubt):
+    return (FULL_HEAD + FULL_DOUBT + doubt + FULL_ASK + f"\n\nRegistration 1 ({reg_a})\n" + full_text(reg_a, raw_a)
+            + f"\n\nRegistration 2 ({reg_b})\n" + full_text(reg_b, raw_b))
 
 # The screen: a small model reads every pair that shares only a near title and drops the plainly different ones, so the
 # reviewer above sees what is left. It can only drop: it never groups two records. Measured in #3265 (judge_any.py, phase screen).
