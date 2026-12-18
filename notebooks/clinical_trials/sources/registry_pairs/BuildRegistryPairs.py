@@ -51,6 +51,7 @@ dbutils.widgets.text("model", "databricks-claude-opus-5-5", "serving endpoint (t
 dbutils.widgets.text("second_model", "databricks-gpt-6-astra", "serving endpoint that reads the judge's medium-confidence 'same' pairs again")
 dbutils.widgets.text("max_screen", "10000", "most near-title pairs the small model screens in one run")
 dbutils.widgets.text("screen_model", "databricks-claude-haiku-5-5", "serving endpoint of the screen (measured on this model)")
+dbutils.widgets.text("max_full", "300", "most doubtful pairs the judge reads again with both records whole (pair_judge_any.full_prompt) in one run")
 dbutils.widgets.text("serve_also", "", "dev only: registries paired in this run beyond those sources.csv serves")
 SCHEMA = dbutils.widgets.get("schema")
 PREFIX = dbutils.widgets.get("table_prefix")
@@ -59,6 +60,7 @@ MODEL = dbutils.widgets.get("model")
 SECOND_MODEL = dbutils.widgets.get("second_model")
 MAX_SCREEN = int(dbutils.widgets.get("max_screen"))
 SCREEN_MODEL = dbutils.widgets.get("screen_model")
+MAX_FULL = int(dbutils.widgets.get("max_full"))
 assert PREFIX == "" or PREFIX.startswith("dev"), PREFIX
 SERVE_ALSO = {x.strip() for x in dbutils.widgets.get("serve_also").split(",") if x.strip()}
 if SERVE_ALSO and not PREFIX:   # prod pairs only what sources.csv serves
@@ -224,7 +226,7 @@ for r in final:
 # Every other pair of served registries (pair_any.py). Sides come from each registry's own parser; ClinicalTrials.gov's
 # from two modules of its record, kept only when it shares a number, an EU trial number, a protocol code or a title with
 # one of the others, or their titles mean nearly the same.
-any_rows, judged_any, seconded, screened, left_open, held_out = [], 0, 0, 0, 0, {}
+any_rows, judged_any, judged_full, seconded, screened, left_open, held_out = [], 0, 0, 0, 0, 0, {}
 if MORE:
     LIB = os.path.join(ROOT, "trial_build", "lib")
     parser_files = {**silver.parser_bundle(LIB, set(MORE.values()) | {"parse_isrctn", "ctgov_parse"}),
@@ -306,11 +308,12 @@ if MORE:
     stood, passed, shares, named = {}, set(), set(), set()   # named: from the longer list
     asked_about = {key(r) for r in candidates}
     for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), struct(CASE WHEN judge LIKE '% screen-%' THEN 0
-                             WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
+                             WHEN judge LIKE '%{pair_judge_any.FULL}' THEN 3 WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
                              max(reason <> '{last_look.NAMED}') through, max(reason = '{last_look.SHARES}') shares,
                              max(judge LIKE '%{last_look.VERSION}') named FROM {VERDICTS_ANY}
                            GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():
-        # on one signature the second model's word stands over the judge's, and the judge's over the screen's, whenever given
+        # on one signature the full read's word stands over the second model's, that over the judge's, and the judge's over the
+        # screen's, whenever given
         k = (v.a, v.b, v.signature)
         if k in asked_about and v.v.verdict == "maybe":
             if v.through:   # one the longer list only named has still to pass the screen
@@ -367,7 +370,7 @@ if MORE:
         global seconded
         medium = [r for r in rows if r["decision"] != "group" and not r["elsewhere"] and key(r) in stood
                   and (stood[key(r)]["verdict"], stood[key(r)]["confidence"]) == ("same", "medium")
-                  and pair_judge_any.SECOND not in stood[key(r)]["judge"]]
+                  and pair_judge_any.SECOND not in stood[key(r)]["judge"] and pair_judge_any.FULL not in stood[key(r)]["judge"]]
         medium = sorted(medium, key=lambda r: pair_any.STRENGTH[r["evidence"]])[:max(0, MAX_JUDGE - seconded)]
         for part in in_parts(medium, 2000):
             read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, SECOND_MODEL, pair_judge_any.RUBRIC).items()}
@@ -472,6 +475,49 @@ if MORE:
             looked.update(answered)
         print(f"{dt.datetime.now():%H:%M} last look: {len(to_look)} records, {len(answered)} answered, {sum(bool(v) for v in answers.values())} with a name, {len(pairs)} pairs")
 
+    def first_new(rows):
+        """In the first round, only the pairs of a record that has no trial yet: what waits for a review gets it before the sweep for
+        duplicates among trials already minted takes the night's budget (#3265: on 15-16 Dec that sweep took 344 of 365 calls)."""
+        return [r for r in rows if not new_first or r["a"] not in known or r["b"] not in known]
+
+    def full_read():
+        """The doubtful answers that leave a record waiting for good are read once more, with both records whole and the doubt
+        named (pair_judge_any.full_prompt); once per signature, and its answer stands over every other reader's."""
+        global judged_full
+        todo = [r for r in pair_any.unsettled(standing(), known) if pair_judge_any.FULL not in stood.get(key(r), {"judge": ""})["judge"]]
+        part = todo[:max(0, MAX_FULL - judged_full)]
+        if not part:
+            return
+        spark.createDataFrame([(r["a"], r["b"], r["signature"]) for r in part], "a string, b string, signature string").createOrReplaceTempView("full_want")
+        said = {}   # the judge's own answer and the second model's reason line, on the signature as it stands
+        for v in spark.sql(f"""SELECT v.a, v.b, max_by(struct(v.verdict, v.confidence, v.reason), v.judged_at) FILTER (WHERE v.judge NOT LIKE '% screen-%'
+                                 AND v.judge NOT LIKE '%{pair_judge_any.SECOND}%' AND v.judge NOT LIKE '%{pair_judge_any.FULL}') judge_said,
+                                 max_by(v.reason, v.judged_at) FILTER (WHERE v.judge LIKE '%{pair_judge_any.SECOND}%') second_said
+                               FROM {VERDICTS_ANY} v JOIN full_want w ON w.a = v.a AND w.b = v.b AND w.signature = v.signature GROUP BY 1, 2""").collect():
+            said[(v.a, v.b)] = v
+        ids = sorted({x for r in part for x in (r["a"], r["b"])})
+        spark.createDataFrame([x.split(":", 1) for x in ids], "registry string, number string").createOrReplaceTempView("full_ids")
+        raws = {f"{r.registry}:{r.registration_number}": r.raw for r in spark.sql(f"""SELECT r.registry, r.registration_number,
+              CASE WHEN r.registry = 'nct' THEN coalesce(get_json_object(r.raw, '$.protocolSection'), r.raw) ELSE r.raw END raw
+            FROM {RAW} r JOIN full_ids i ON i.registry = r.registry AND i.number = r.registration_number WHERE r.source_removed_at IS NULL""").collect()}
+        prompts = []
+        for i, r in enumerate(part):
+            s = said.get((r["a"], r["b"]))
+            first = s.judge_said if s is not None else None
+            if first is None or r["a"] not in raws or r["b"] not in raws:
+                continue   # no judge's answer on this signature (the second model's stands alone) or a record gone: not read
+            doubt = pair_judge_any.doubt_of((first.verdict, first.confidence, first.reason), s.second_said)
+            prompts.append((i, pair_judge_any.full_prompt(r["a"].split(":", 1)[0], raws[r["a"]], r["b"].split(":", 1)[0], raws[r["b"]], doubt)))
+        if not prompts:
+            return
+        spark.createDataFrame(prompts, "i int, prompt string").repartition(32).createOrReplaceTempView("full_prompts")
+        got = {a.i: pair_judge_any.parse_verdict(a.r.result) for a in spark.sql(
+            f"SELECT i, ai_query('{MODEL}', prompt, failOnError => false) r FROM full_prompts").collect() if a.r is not None and a.r.result}
+        n = keep(part, {i: v for i, v in got.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}{pair_judge_any.FULL}")
+        judged_full += len(prompts)
+        settled_now = collections.Counter((v["verdict"], v["confidence"]) for v in got.values() if v)
+        print(f"{dt.datetime.now():%H:%M} full read: {len(todo)} doubtful, {len(prompts)} read, {n} verdicts: {dict(settled_now)}")
+
     def near_titles():
         """One register after the other and each record's nearest first, for the screen and the review alike, because most records need no second question."""
         global judged_any, screened
@@ -479,11 +525,11 @@ if MORE:
             if r["near"] >= pair_any.SAME_WORDS and key(r) in named and " screen-" in stood.get(key(r), {"judge": ""})["judge"]:
                 del stood[key(r)]
                 passed.add(key(r))
-        judged_any += ask([r for r in pair_any.to_review(standing(), settled) if key(r) in shares], "pairs that share a number or an acronym")
+        judged_any += ask([r for r in first_new(pair_any.to_review(standing(), settled)) if key(r) in shares], "pairs that share a number or an acronym")
         rivals()
         for register in range(len(pair_any.ANCHORS) + 1):
             for turn in range(3):
-                open_rows = [r for r in pair_any.to_review(standing(), settled)
+                open_rows = [r for r in first_new(pair_any.to_review(standing(), settled))
                              if r["evidence"] == "similar title" and pair_any.towards(r) == register]
                 if not open_rows:
                     break
@@ -503,15 +549,18 @@ if MORE:
     # ClinicalTrials.gov's expanded-access records get no trial (render_ctgov.render)
     no_study = {f"nct:{r.n}" for r in spark.sql(f"""SELECT registration_number n FROM {RAW} WHERE registry = 'nct'
         AND get_json_object(raw, '$.protocolSection.designModule.studyType') = 'EXPANDED_ACCESS'""").collect()}
-    judged_any = screened = 0
+    judged_any = screened = judged_full = 0
+    new_first = True
     second(candidates)   # medium verdicts of earlier runs that no second model has read
     rivals()
     # Evidence by number, code or the same title first, then near titles
     judged_any += ask(pair_any.to_review(standing(), settled, "same title"), "numbers, codes, same titles")
     rivals()
-    for _ in range(2):   # the second look is for the records the first round's reviews have cleared
+    for new_first in (True, False):   # the second look is for the records the first round's reviews have cleared, and the rest
         look_again()
         near_titles()
+    full_read()
+    rivals()   # what a full read's "same" confirmed may have rivals to read
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
@@ -557,5 +606,5 @@ dbutils.notebook.exit(json.dumps({"groups": groups, "held": len(final) - groups,
                                   "other_groups": sum(1 for r in any_rows if r["decision"] == "group"),
                                   "other_held": sum(1 for r in any_rows if r["decision"] == "hold"),
                                   "other_candidates": sum(1 for r in any_rows if r["decision"] == "candidate"),
-                                  "other_judged": judged_any, "other_second": seconded, "other_screened": screened, "other_unreviewed": left_open,
+                                  "other_judged": judged_any, "other_full": judged_full, "other_second": seconded, "other_screened": screened, "other_unreviewed": left_open,
                                   "held_out": pd.Series([x.split(":")[0] for x in held_out]).value_counts().to_dict()}))
