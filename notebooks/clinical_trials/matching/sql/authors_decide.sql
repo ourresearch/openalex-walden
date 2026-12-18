@@ -17,6 +17,10 @@
 --      contradict the seat's (none or an initial agrees), a shared institution. The only such profile, or the one with at
 --      least 5 times the works of the next (Stefano Zaffagnini, 1,258 works, beside his own 8-work splinter); never when
 --      two of them carry different middle names. Judged 96.4-98.0%; at 2 to 5 times 79.9%, below 60.9% (PREREG_bars.md).
+--   4. works_contact      the trial lists the official among its contacts, and the contact details it prints for them sit on
+--      works' bylines whose profiles include exactly one with a name that agrees with the official's (same-person rule
+--      2, as linked_paper). Only where 1-3 named nobody: it fills, never overrides. An official read as an organisation
+--      (printed as the sponsor) that it binds is a person after all.
 -- One author named by 1-2 for two officials of a trial whose names contradict each other ("John A Smith", "John B
 -- Smith"): both held. A trial often prints one person twice, as official and as responsible party ("Hamit Tunç", "Hamit
 -- Tunc, PhD"; "Liu Zhishun", "Zhishun Liu"; "Dr. J. House", "James House"): names agree when every word of one is in the
@@ -45,6 +49,46 @@ main AS (
 )
 SELECT s.work_id, s.author_sequence, m.author_id, m.n_profiles, m.works, m.next_works FROM seat s JOIN main m ON m.k = s.k
 ;
+-- Route works_contact. Contact details are internal (openalex_restricted, never served): this table keeps the seat, the
+-- profile and a count, never an address. The do-not-collect list (seat_emails_suppress) applies. A contact is the
+-- official when the printed names are the same, or the same words in another order or case.
+CREATE OR REPLACE TABLE __P__contact_route CLUSTER BY (registration_number) AS
+WITH p AS (
+  SELECT registry, registration_number, position, fam_keys, given_key, lower(trim(raw_author_name)) AS nm,
+    array_join(array_sort(openalex.awards.award_investigator_name_tokens(raw_author_name)), ' ') AS wk
+  FROM __P__people WHERE size(fam_keys) > 0 AND given_key IS NOT NULL
+),
+ce AS (
+  SELECT DISTINCT c.registry, c.registration_number, lower(trim(c.person_name)) AS nm,
+    array_join(array_sort(openalex.awards.award_investigator_name_tokens(c.person_name)), ' ') AS wk, c.email
+  FROM openalex_restricted.author_emails.clinical_trial_contact_emails c
+  JOIN (SELECT DISTINCT registry, registration_number FROM p) t USING (registry, registration_number)
+  LEFT ANTI JOIN openalex_restricted.author_emails.seat_emails_suppress s ON s.email_sha256 = sha2(lower(trim(c.email)), 256)
+  WHERE c.email IS NOT NULL AND c.person_name IS NOT NULL
+),
+pe AS (
+  SELECT DISTINCT p.registry, p.registration_number, p.position, k, p.given_key, ce.email
+  FROM p JOIN ce ON ce.registry = p.registry AND ce.registration_number = p.registration_number
+    AND (ce.nm = p.nm OR (ce.wk = p.wk AND p.wk <> ''))
+  LATERAL VIEW explode(p.fam_keys) t AS k
+),
+ea AS (   -- each address's profiles on works' bylines
+  SELECT DISTINCT se.email, wa.author_id
+  FROM openalex_restricted.author_emails.seat_emails se
+  JOIN openalex.works.work_authors wa ON wa.work_id = se.work_id AND wa.author_sequence = se.author_sequence
+  WHERE wa.author_id IS NOT NULL AND se.email IN (SELECT email FROM pe)
+),
+named AS (
+  SELECT pe.registry, pe.registration_number, pe.position, ea.author_id, count(DISTINCT pe.email) AS addresses
+  FROM pe JOIN ea ON ea.email = pe.email
+  JOIN openalex.awards.award_investigator_profile_names pn ON pn.author_id = ea.author_id AND pn.last_key = pe.k
+  WHERE openalex.awards.award_investigator_names_agree(array(pe.k), pe.given_key, array(pn.last_key), pn.first_key)
+  GROUP BY 1, 2, 3, 4
+)
+SELECT registry, registration_number, position, min(author_id) AS author_id, 'works_contact' AS method,
+  to_json(named_struct('addresses', max(addresses))) AS evidence
+FROM named GROUP BY 1, 2, 3 HAVING count(DISTINCT author_id) = 1
+;
 CREATE OR REPLACE TABLE __P__official_decisions CLUSTER BY (registration_number) AS
 WITH wk AS (
   SELECT s.registry, s.registration_number, s.position, p.existing_author_id AS author_id,
@@ -66,7 +110,8 @@ named AS (   -- a name printed twice on a trial with one affiliation is one pers
              -- ORCID on one of them): every copy has every copy's routes, so they get one answer
   SELECT DISTINCT b.registry, b.registration_number, b.position, n.author_id, n.method, n.evidence
   FROM (SELECT registry, registration_number, position, author_id, method, evidence FROM __P__routes
-        UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM wk) n
+        UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM wk
+        UNION ALL SELECT registry, registration_number, position, author_id, method, evidence FROM __P__contact_route) n
   JOIN __P__people a USING (registry, registration_number, position)
   JOIN __P__people b ON b.registry = a.registry AND b.registration_number = a.registration_number
     AND b.raw_author_name = a.raw_author_name AND b.affiliation <=> a.affiliation
@@ -76,7 +121,8 @@ r AS (
     collect_list(named_struct('method', method, 'author_id', author_id, 'evidence', evidence)) AS named,
     max(CASE WHEN method = 'works_orcid' THEN author_id END) AS orcid_author,
     collect_set(CASE WHEN method IN ('linked_paper', 'name_institution') THEN author_id END) AS old_authors,
-    max(CASE WHEN startswith(method, 'works_name_') THEN author_id END) AS name_author
+    max(CASE WHEN startswith(method, 'works_name_') THEN author_id END) AS name_author,
+    max(CASE WHEN method = 'works_contact' THEN author_id END) AS contact_author
   FROM named
   WHERE method IN (__AUTHOR_METHODS__)
   GROUP BY 1, 2, 3
@@ -84,7 +130,7 @@ r AS (
 pick AS (
   SELECT r.*, coalesce(orcid_author, CASE WHEN size(old_authors) = 1 THEN old_authors[0] END) AS strong,
     orcid_author IS NULL AND size(old_authors) > 1 AS conflict,
-    CASE WHEN NOT (orcid_author IS NULL AND size(old_authors) > 1) THEN coalesce(strong, name_author) END AS pick
+    CASE WHEN NOT (orcid_author IS NULL AND size(old_authors) > 1) THEN coalesce(strong, name_author, contact_author) END AS pick
   FROM r
 ),
 b AS (
@@ -94,7 +140,9 @@ b AS (
     -- only where they filled the slot: naming them beside 1-2 would re-stamp ~97K served rows whose link stays the same
     -- (their agreement is in evidence)
     array_sort(array_distinct(transform(filter(pick.named, z -> (pick.pick IS NULL OR z.author_id = pick.pick)
-      AND (NOT startswith(z.method, 'works_name_') OR (pick.strong IS NULL AND NOT pick.conflict))), z -> z.method))) AS methods,
+      AND (NOT startswith(z.method, 'works_name_') OR (pick.strong IS NULL AND NOT pick.conflict))
+      AND (z.method <> 'works_contact' OR (pick.strong IS NULL AND NOT pick.conflict AND pick.name_author IS NULL))), z -> z.method))) AS methods,
+    coalesce(pick.strong IS NULL AND NOT pick.conflict AND pick.name_author IS NULL AND pick.contact_author IS NOT NULL, false) AS by_contact,
     to_json(pick.named) AS evidence
   FROM __P__people p LEFT JOIN pick USING (registry, registration_number, position)
 ),
@@ -106,7 +154,7 @@ x AS (
 ),
 s AS (
   SELECT x.*,
-    CASE WHEN not_a_person THEN 'not_a_person'
+    CASE WHEN not_a_person AND NOT by_contact THEN 'not_a_person'
          WHEN size(fam_keys) = 0 OR given_key IS NULL THEN 'no_name_key'
          WHEN conflict THEN 'route_conflict'
          WHEN bound IS NULL THEN 'no_match'
