@@ -81,8 +81,9 @@ def second_opinion(v):
 # record waiting for good, and more reviews of the same cards never settle it. The judge reads it once more with both records whole,
 # as the registries publish them, and the doubt named. Piloted in #3265 (work/full_read.py, 18 Dec 2026) on 218 doubtful pairs with
 # known answers from six registries, every registry number and protocol code hidden: 147 settled at high confidence (55 same, 92
-# different), none wrong. Its answer stands over every other reader's.
-FULL = " full-v1"         # in `judge`: the verdict of the full read
+# different), none wrong. Only a sure answer stands (over every other reader's); an unsure one leaves the pair as it was.
+FULL = " full-v1"         # in `judge`: the verdict of this version of the full read
+FULL_ANY = " full-"       # any version's
 FULL_MAX_CHARS = 60000    # of each record; a longer one is cut (ClinicalTrials.gov sends its protocol section only)
 FULL_HEAD, _ANSWER = RUBRIC.split("\n\nAnswer with one JSON")
 FULL_DOUBT = "\n\nTwo earlier readers saw only short summaries of these two records and could not settle it: "
@@ -105,7 +106,7 @@ def full_text(registry, raw):
     documents and derived terms say nothing about which trial it is), or the raw text of a registry that sends XML."""
     try:
         d = json.loads(raw)
-        if registry == "nct":
+        if registry == "nct" and isinstance(d, dict):
             d = d.get("protocolSection", d)
         t = json.dumps(_compact(d), ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
