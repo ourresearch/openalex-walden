@@ -91,6 +91,10 @@ ALLOW = {
     "notebooks/funders/resolver/funder_name_key.py": (2, "E7", "funder_printed_name: a registry DOI printed in a funder's name is cut out before the name is stored"),
     "notebooks/funders/FunderResolverFunctions.sql": (7, "E7", "funder_name_key.py, embedded in the three name functions, and the printed-name self-check"),
     "notebooks/funders/FunderResolver.sql": (4, "E7", "funder_name_key.py, embedded in funder_loose_key and funder_skeleton_key"),
+    # E8 (oxjob #2373, 16 Dec 2026): the numbers hold list. A printed "grant number" that is or holds a funder DOI is on it to be
+    # held (never kept for its funder), as fwf-guide's registry mistakes (#1765); nothing is matched on it.
+    "notebooks/funders/number_holds.csv": (10, "E8", "held numbers: a printed number holding a funder DOI is held, never matched"),
+    "notebooks/funders/FunderResolverNumbers.sql": (10, "E8", "number_holds.csv's hex mirror: held numbers, never matched"),
     "notebooks/sources/CreateSources.ipynb": (1, "D8", "crossref_id here is a journal's Crossref id, not a funder's"),
 }
 CHECKSUM = re.compile(r"xxhash64\(funder_id")   # the C4 line inside the two readers, which also hold class A lines

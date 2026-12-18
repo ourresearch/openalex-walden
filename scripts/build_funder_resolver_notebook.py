@@ -97,6 +97,24 @@ def format_number_cells(numbers=S + 'funder_mention_number_resolution', step=S +
                     "WHEN MATCHED THEN UPDATE SET t.kept = true, t.reason = 'fits the funder''s own format'"]
 
 
+def number_hold_cells(numbers=S + 'funder_mention_number_resolution'):
+    """The last word on a number (oxjob #2373): a number on notebooks/funders/number_holds.csv is held for its funder, whatever kept
+    it. The list is numbers the grant registry stores under the wrong grant (oxjob #1765); its rows leave when the registry's keys
+    are undone. An empty list changes nothing."""
+    holds = [(int(r['funder_id']), r['number'], r['reason']) for r in csv.DictReader((F / 'number_holds.csv').open(newline='', encoding='utf-8'))]
+    key = lambda c: f"regexp_replace(lower({c}), '[^a-z0-9]', '')"
+    table = values(('funder_id', 'number', 'reason'), holds) if holds else "SELECT CAST(NULL AS BIGINT) funder_id, CAST(NULL AS STRING) number, CAST(NULL AS STRING) reason WHERE false"
+    return [f"-- funder_number_holds: exact SQL mirror of notebooks/funders/number_holds.csv\nCREATE OR REPLACE TABLE {S}funder_number_holds AS\n{table}",
+            "-- oxjob #2373: a number on the holds list is held for its funder, whatever kept it: the grant registry stores it under the\n"
+            "-- wrong grant (oxjob #1765), so the Nightly would link the paper there. Matched on letters and digits only.\n"
+            f"MERGE INTO {numbers} t USING (\n"
+            f" SELECT r.mention_id, r.award_id, max(h.reason) reason FROM {numbers} r\n"
+            f" JOIN {S}funder_number_holds h ON h.funder_id = r.funder_id AND {key('h.number')} = {key('r.award_id')}\n"
+            " GROUP BY r.mention_id, r.award_id) s\n"
+            "ON t.mention_id = s.mention_id AND t.award_id = s.award_id\n"
+            "WHEN MATCHED AND t.kept THEN UPDATE SET t.kept = false, t.reason = s.reason"]
+
+
 def curated_ddl_cells():
     return [f"-- oxjob #3033: written by the Funder Curations job; empty until its first run\nCREATE TABLE IF NOT EXISTS {S}{t} {ddl}"
             for t, ddl in CURATED_DDL.items()]
@@ -283,7 +301,7 @@ def build(on=None):
         f" AND NOT EXISTS (SELECT 1 FROM {S}funder_resolver_rules r LEFT ANTI JOIN {S}funder_mention_resolution f ON f.mention_id = r.mention_id),"
         "'Funder resolver numbers: the final answers are not this run (FunderMatcherNightly did not write them)')",
     ] + (excluded_answer_cells() if on else []) + step_tables(first_numbers, {'funder_mention_resolution': S + 'funder_mention_resolution'}) + (
-        format_number_cells() if on else []) + [
+        format_number_cells() if on else []) + number_hold_cells() + [
         f"SELECT source, coalesce(resolution_path,'unresolved') resolution_path, coalesce(hold_reason,'-') hold_reason, count(*) mentions\nFROM {S}funder_mention_resolution GROUP BY 1,2,3 ORDER BY 1, mentions DESC",
     ]
     # the key functions the stage notebooks call (and the number steps' format check), before anything else runs: on a first
