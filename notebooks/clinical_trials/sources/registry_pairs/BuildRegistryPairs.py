@@ -305,16 +305,20 @@ if MORE:
     candidates = pair_any.candidates(sides, near=near)
     print(f"candidate pairs: {len(candidates)}, {sum(r['evidence'] == 'similar title' for r in candidates)} by a near title alone")
     # verdicts by pair and signature; near titles the screen let through, still to review; those of them that share a number or an acronym
-    stood, passed, shares, named = {}, set(), set(), set()   # named: from the longer list
+    stood, passed, shares, named, read_full = {}, set(), set(), set(), set()   # named: from the longer list
     asked_about = {key(r) for r in candidates}
     for v in spark.sql(f"""SELECT a, b, signature, max_by(struct(verdict, confidence, judge), struct(CASE WHEN judge LIKE '% screen-%' THEN 0
-                             WHEN judge LIKE '%{pair_judge_any.FULL}' THEN 3 WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
+                             WHEN judge LIKE '%{pair_judge_any.FULL_ANY}%' THEN IF(confidence = 'high', 3, -1)
+                             WHEN judge LIKE '%{pair_judge_any.SECOND}%' THEN 2 ELSE 1 END, judged_at)) v,
+                             max(judge LIKE '%{pair_judge_any.FULL}') read_full,
                              max(reason <> '{last_look.NAMED}') through, max(reason = '{last_look.SHARES}') shares,
                              max(judge LIKE '%{last_look.VERSION}') named FROM {VERDICTS_ANY}
                            GROUP BY a, b, signature, verdict = 'maybe'""").toLocalIterator():
-        # on one signature the full read's word stands over the second model's, that over the judge's, and the judge's over the
-        # screen's, whenever given
+        # on one signature the full read's word stands over the second model's when it is sure (else it changes nothing), the second
+        # model's over the judge's, and the judge's over the screen's, whenever given
         k = (v.a, v.b, v.signature)
+        if v.read_full:
+            read_full.add(k)
         if k in asked_about and v.v.verdict == "maybe":
             if v.through:   # one the longer list only named has still to pass the screen
                 passed.add(k)
@@ -322,7 +326,7 @@ if MORE:
                 shares.add(k)
             if v.named:
                 named.add(k)
-        elif k in asked_about:
+        elif k in asked_about and (" full-" not in v.v.judge or v.v.confidence == "high"):
             stood[k] = {"signature": v.signature, **v.v.asDict()}
     for k in [k for k in shares if " screen-" in stood.get(k, {"judge": ""})["judge"]]:
         del stood[k]   # turned down by the screen, but it shares a number or an acronym (last_look.py): still to review
@@ -351,15 +355,15 @@ if MORE:
         got = spark.sql(f"SELECT i, ai_query('{model}', prompt, failOnError => false) r FROM pairs_any_prompts").collect()
         return {a.i: a.r.result for a in got if a.r is not None and a.r.result}
 
-    def keep(rows, verdicts, judge):
-        """Saves one verdict per row index and adds it to `stood`. No verdict (an error, an unreadable answer): the
-        pair is asked again next run."""
+    def keep(rows, verdicts, judge, stands=lambda v: True):
+        """Saves one verdict per row index and adds those that stand to `stood`. No verdict (an error, an unreadable answer):
+        the pair is asked again next run."""
         new = [{"a": rows[i]["a"], "b": rows[i]["b"], "signature": rows[i]["signature"], **v, "judge": judge, "judged_at": NOW}
                for i, v in sorted(verdicts.items())]
         if new:
             spark.createDataFrame(pd.DataFrame(new)).select("a", "b", "signature", "verdict", "confidence", "judge",
                                                             "reason", "judged_at").write.mode("append").saveAsTable(VERDICTS_ANY)
-            stood.update({key(v): v for v in new if v["verdict"] != "maybe"})
+            stood.update({key(v): v for v in new if v["verdict"] != "maybe" and stands(v)})
         return len(new)
 
     def in_parts(rows, size):   # each part's answers are saved before the next is asked, so a failed run wastes little
@@ -370,7 +374,7 @@ if MORE:
         global seconded
         medium = [r for r in rows if r["decision"] != "group" and not r["elsewhere"] and key(r) in stood
                   and (stood[key(r)]["verdict"], stood[key(r)]["confidence"]) == ("same", "medium")
-                  and pair_judge_any.SECOND not in stood[key(r)]["judge"] and pair_judge_any.FULL not in stood[key(r)]["judge"]]
+                  and pair_judge_any.SECOND not in stood[key(r)]["judge"] and pair_judge_any.FULL_ANY not in stood[key(r)]["judge"]]
         medium = sorted(medium, key=lambda r: pair_any.STRENGTH[r["evidence"]])[:max(0, MAX_JUDGE - seconded)]
         for part in in_parts(medium, 2000):
             read = {i: pair_judge_any.parse_verdict(t) for i, t in model_answers(part, SECOND_MODEL, pair_judge_any.RUBRIC).items()}
@@ -404,6 +408,7 @@ if MORE:
         return pair_any.finish(candidates, {(r["a"], r["b"]): stood[key(r)] for r in candidates if key(r) in stood}, settled, known)
 
     def ask(rows, what):
+        rows = sorted(rows, key=lambda r: r["a"] in known and r["b"] in known)   # a record without a trial first; else as given
         part = rows[:max(0, MAX_JUDGE - judged_any)]
         got = review(part)
         print(f"{dt.datetime.now():%H:%M} {what}: {len(rows)} to review, {len(part)} asked, {got} verdicts")
@@ -482,16 +487,19 @@ if MORE:
 
     def full_read():
         """The doubtful answers that leave a record waiting for good are read once more, with both records whole and the doubt
-        named (pair_judge_any.full_prompt); once per signature, and its answer stands over every other reader's. In parts of 500,
+        named (pair_judge_any.full_prompt), once per signature. Only a sure answer stands, over every other reader's; an unsure one
+        changes nothing. A "same" of medium confidence is read in full only after the second model has read it. In parts of 500,
         each saved before the next is asked: the prompts are long."""
         global judged_full
-        todo = [r for r in pair_any.unsettled(standing(), known) if pair_judge_any.FULL not in stood.get(key(r), {"judge": ""})["judge"]]
-        said_all = collections.Counter()
-        for part in in_parts(todo[:max(0, MAX_FULL - judged_full)], 500):
+        todo = [r for r in pair_any.unsettled(standing(), known) if key(r) not in read_full
+                and not ((r["verdict"], r["confidence"]) == ("same", "medium") and pair_judge_any.SECOND not in stood.get(key(r), {"judge": ""})["judge"])]
+        said_all, start = collections.Counter(), 0
+        while start < len(todo) and judged_full < MAX_FULL:
+            part, start = todo[start:start + 500], start + 500
             spark.createDataFrame([(r["a"], r["b"], r["signature"]) for r in part], "a string, b string, signature string").createOrReplaceTempView("full_want")
             said = {}   # the judge's own answer and the second model's reason line, on the signature as it stands
-            for v in spark.sql(f"""SELECT v.a, v.b, max_by(struct(v.verdict, v.confidence, v.reason), v.judged_at) FILTER (WHERE v.judge NOT LIKE '% screen-%'
-                                     AND v.judge NOT LIKE '%{pair_judge_any.SECOND}%' AND v.judge NOT LIKE '%{pair_judge_any.FULL}') judge_said,
+            for v in spark.sql(f"""SELECT v.a, v.b, max_by(struct(v.verdict, v.confidence, v.reason), v.judged_at) FILTER (WHERE v.verdict <> 'maybe'
+                                     AND v.judge NOT LIKE '% screen-%' AND v.judge NOT LIKE '%{pair_judge_any.SECOND}%' AND v.judge NOT LIKE '%{pair_judge_any.FULL_ANY}%') judge_said,
                                      max_by(v.reason, v.judged_at) FILTER (WHERE v.judge LIKE '%{pair_judge_any.SECOND}%') second_said
                                    FROM {VERDICTS_ANY} v JOIN full_want w ON w.a = v.a AND w.b = v.b AND w.signature = v.signature GROUP BY 1, 2""").collect():
                 said[(v.a, v.b)] = v
@@ -499,24 +507,31 @@ if MORE:
             spark.createDataFrame([x.split(":", 1) for x in ids], "registry string, number string").createOrReplaceTempView("full_ids")
             raws = {f"{r.registry}:{r.registration_number}": r.raw for r in spark.sql(f"""SELECT r.registry, r.registration_number,
                   CASE WHEN r.registry = 'nct' THEN coalesce(get_json_object(r.raw, '$.protocolSection'), r.raw) ELSE r.raw END raw
-                FROM {RAW} r JOIN full_ids i ON i.registry = r.registry AND i.number = r.registration_number WHERE r.source_removed_at IS NULL""").collect()}
+                FROM {RAW} r JOIN full_ids i ON i.registry = r.registry AND i.number = r.registration_number
+                WHERE r.source_removed_at IS NULL AND r.raw IS NOT NULL""").collect()}
             prompts = []
             for i, r in enumerate(part):
                 s = said.get((r["a"], r["b"]))
                 first = s.judge_said if s is not None else None
                 if first is None or r["a"] not in raws or r["b"] not in raws:
-                    continue   # no judge's answer on this signature (the second model's stands alone) or a record gone: not read
+                    continue   # no judge's answer on this signature, or a record gone: not read, and not counted
+                if judged_full + len(prompts) >= MAX_FULL:
+                    break
                 doubt = pair_judge_any.doubt_of((first.verdict, first.confidence, first.reason), s.second_said)
                 prompts.append((i, pair_judge_any.full_prompt(r["a"].split(":", 1)[0], raws[r["a"]], r["b"].split(":", 1)[0], raws[r["b"]], doubt)))
-            judged_full += len(part)   # what the budget counts: pairs taken, read or not
+            judged_full += len(prompts)   # what the budget counts: pairs sent, answered or not
             if not prompts:
                 continue
             spark.createDataFrame(prompts, "i int, prompt string").repartition(32).createOrReplaceTempView("full_prompts")
-            got = {a.i: pair_judge_any.parse_verdict(a.r.result) for a in spark.sql(
-                f"SELECT i, ai_query('{MODEL}', prompt, failOnError => false) r FROM full_prompts").collect() if a.r is not None and a.r.result}
-            keep(part, {i: v for i, v in got.items() if v is not None}, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}{pair_judge_any.FULL}")
-            said_all.update((v["verdict"], v["confidence"]) for v in got.values() if v)
-            print(f"{dt.datetime.now():%H:%M} full read: {len(todo)} doubtful, {len(prompts)} of {len(part)} read, {sum(v is not None for v in got.values())} answers")
+            answered = {a.i: a.r.result for a in spark.sql(f"SELECT i, ai_query('{MODEL}', prompt, failOnError => false) r FROM full_prompts").collect()
+                        if a.r is not None and a.r.result}
+            # an answer that can't be read is kept as unsure, so the pair isn't sent again every night; an error is asked again
+            got = {i: pair_judge_any.parse_verdict(t) or {"verdict": "unsure", "confidence": "low", "reason": "full read: no readable answer"}
+                   for i, t in answered.items()}
+            keep(part, got, f"{MODEL} {pair_judge_any.RUBRIC_VERSION}{pair_judge_any.FULL}", stands=lambda v: v["confidence"] == "high")
+            read_full.update(key(part[i]) for i in got)
+            said_all.update((v["verdict"], v["confidence"]) for v in got.values())
+            print(f"{dt.datetime.now():%H:%M} full read: {len(todo)} doubtful, {len(prompts)} of {len(part)} read, {len(got)} answers")
         if said_all:
             print(f"full read, answers: {dict(said_all)}")
 
@@ -561,8 +576,8 @@ if MORE:
     for new_first in (True, False):   # the second look is for the records the first round's reviews have cleared, and the rest
         look_again()
         near_titles()
-    full_read()
-    rivals()   # what a full read's "same" confirmed may have rivals to read
+        if new_first:
+            full_read()   # before the second round, which reads the rivals of what it confirms
     final_any = standing()
     waiting = {key(r) for r in pair_any.to_review(final_any, settled)}
     left_open, held_out = len(waiting), pair_any.held_out(final_any, settled, known, no_study)
