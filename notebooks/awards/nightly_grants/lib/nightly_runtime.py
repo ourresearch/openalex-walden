@@ -27,7 +27,7 @@ DELETE_REWRITE_HOURS = 6
 # margin, since a run reads its bound version for hours (award_topics_v2, 1 Dec: a lone DELETE after a 16 Nov VACUUM).
 TIME_TRAVEL_DAYS = 6
 PARAM = re.compile(r":(rid|ts)\b")
-WRITE_TARGET = re.compile(r"\s*(?:CREATE (?:OR REPLACE )?TABLE|MERGE INTO|UPDATE|INSERT INTO|DELETE FROM)\s+(\S+)", re.I)
+WRITE_TARGET = re.compile(r"\s*(?:CREATE (?:OR REPLACE )?TABLE(?: IF NOT EXISTS)?|MERGE INTO|UPDATE|INSERT INTO|DELETE FROM)\s+(\S+)", re.I)
 
 # The WorkAwards legs (view, relation key in config["inputs"]) and every other input the build reads.
 REQUIRED_INPUTS = {
@@ -44,6 +44,9 @@ def raw_source_counts(raw, gtr, col):
     """Rows per source: raw award rows by provenance, and GtR rows (bound to works) as gtr_legacy."""
     return (f"SELECT provenance family,count(*) {col} FROM {raw} GROUP BY 1 "
             f"UNION ALL SELECT 'gtr_legacy',count(*) FROM {gtr} WHERE work_id IS NOT NULL")
+
+
+CHECK_RUN_WRITES = "openalex_dev."
 
 
 class Nightly:
@@ -64,6 +67,9 @@ class Nightly:
         ident(self.p + "award_entities"); ident(self.r + "x")
         self.fence = tuple(config["write_fence"])             # every write target must start with one of these
         self.require(len(self.fence) > 0, "WRITE_FENCE_REQUIRED")
+        # Every run gives new grants their permanent ids before any gate, so a check run works on a dev copy of the registry
+        # (22 Nov: one on the served registry gave out 91,102 ids, 60,486 of them never published).
+        self.require(not check or all(x.startswith(CHECK_RUN_WRITES) for x in (self.p, self.r, *self.fence)), "CHECK_RUN_WRITES_OUTSIDE_DEV")
         self.outputs = {k: ident(v) for k, v in config["outputs"].items()}
         self.require(set(self.outputs) - {"relations", "list_audit"} == {"awards", "aliases", "work_awards", "api"}, "OUTPUT_SET")   # relations: optional (award_relations.py); list_audit: optional (list_legs.py)
         self.versions, self.counts, self.checks, self.log = {}, {}, {}, []

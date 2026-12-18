@@ -12,6 +12,7 @@ import feed_twin   # 12-12: a grant on two of a funder's lists under two numbers
 import title_lead_twin   # 12-03: a funder's call-result record retired into the full record of the same project (title_lead_twin.py)
 import award_source_rank   # 11-19: the one rank table for grant sources (rank 1 = highest)
 import registry_twin   # 11-10: funder-feed records twinned by the funder's Crossref deposits (registry_twin.py)
+import unpublished_merges   # 12-17: merges a failed run left in the registry are checked too (unpublished_merges.py)
 PUBLIC_TWIN_CLASSES=(PUBLIC_DOI_CLASS,PUBLIC_SHELL_CLASS,'PUBLIC_GTR_LINEAGE_TWIN',registry_twin.REGISTRY_TWIN_CLASS)
 import uk_lineage
 import iuk_ids   # 12-12: Innovate UK's Application Number is its project's second number (iuk_ids.py)
@@ -25,10 +26,6 @@ import award_curations   # oxjob #3033: a curator's merge of two grants (off unl
 import number_endings   # 12-16: a grant number with and without its ending (G0401527 / G0401527/1) is one grant (number_endings.py)
 import next_record   # 12-16: what the shown record leaves empty, from the next record of the same grant (next_record.py)
 import grant_keys   # award identity K1: records sharing a grant key (funder family, scope, number) fold by rule (grant_keys.py)
-# a transition logged by a run that then failed before its swap (the only way a public id can already be moved in the registry)
-def latest_unfinished(p):
-    return f"""SELECT t.* FROM (SELECT * FROM state_transitions_v QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY recorded_at DESC)=1) t
-      JOIN {p}award_nightly_runs n ON n.run_id=t.run_id AND n.status NOT LIKE 'SUCCEEDED%'"""
 
 
 def tuple_sql(values):
@@ -492,10 +489,10 @@ def plan(c):
     c.zero('INHERITED_REDIRECT_TERMINAL',f"""SELECT p.stable_id FROM last_state p JOIN {r}entities_before e USING(stable_id)
       LEFT ANTI JOIN {r}inherited_redirects i USING(stable_id) WHERE p.status='ACTIVE' AND e.status='REDIRECTED'""")
     c.zero('INHERITED_REDIRECT_EXPLAINED',f"""SELECT i.stable_id FROM {r}inherited_redirects i JOIN {r}entities_before e USING(stable_id)
-      LEFT ANTI JOIN ({latest_unfinished(p)}) t ON t.stable_id=i.stable_id AND t.status='REDIRECTED' AND t.redirect_to<=>e.redirect_to""")
+      LEFT ANTI JOIN ({unpublished_merges.transitions(p)}) t ON t.stable_id=i.stable_id AND t.status='REDIRECTED' AND t.redirect_to<=>e.redirect_to""")
     c.artifact('inherited_gone',f"""SELECT p.stable_id FROM last_state p JOIN {r}entities_before e USING(stable_id)
       WHERE p.status='ACTIVE' AND e.status='GONE'""")
-    c.zero('INHERITED_GONE_EXPLAINED',f"SELECT g.stable_id FROM {r}inherited_gone g LEFT ANTI JOIN ({latest_unfinished(p)}) t ON t.stable_id=g.stable_id AND t.status='GONE'")
+    c.zero('INHERITED_GONE_EXPLAINED',f"SELECT g.stable_id FROM {r}inherited_gone g LEFT ANTI JOIN ({unpublished_merges.transitions(p)}) t ON t.stable_id=g.stable_id AND t.status='GONE'")
     c.artifact('dispositions',f"""SELECT p.stable_id,
       CASE WHEN n.stable_id IS NOT NULL THEN 'PRESENT' WHEN t.old_id IS NOT NULL THEN 'REDIRECTED' WHEN i.stable_id IS NOT NULL THEN 'REDIRECTED'
         WHEN w.withdrawal_proven THEN 'GONE' WHEN ig.stable_id IS NOT NULL AND coalesce(w.resolving_observations,0)=0 THEN 'GONE' ELSE 'RENUMBER' END disposition,
@@ -628,6 +625,7 @@ def project(c):
       JOIN {r}awards_candidate a ON a.id=x.stable_id
       WHERE k.key_type='STAGING' AND (k.stable_id<>x.stable_id OR k.kind='ALIAS')""")
     uk_lineage.winner_metadata(c)
+    unpublished_merges.find(c)                    # merges a failed run left in the registry: checked with tonight's own
     keep_created_date(c)
     registry_twin.conserve_fields(c,nih_fold.no_total(c))   # a grant that took another record in tonight keeps the title, DOI, dates and amount either one showed
     c.zero('CANDIDATE_UNIQUE',f'SELECT id FROM {r}awards_candidate GROUP BY id HAVING count(*)<>1 OR id IS NULL')
@@ -640,6 +638,11 @@ def project(c):
     c.zero('OBSERVATION_CONTINUITY',f"""SELECT b.observation_key,b.stable_id,n.stable_id FROM previous_bindings b
       JOIN {r}bindings_final n USING(observation_key) JOIN {r}resolve_candidate x ON x.owner_id=b.stable_id
       WHERE n.stable_id<>x.stable_id""")
+
+
+# What sources write in a title or description they have no value for (15 Dec 2026: 13,058 titles). Only a whole value counts.
+PLACEHOLDER_TEXTS=('','null','nil','none','n/a','na','not applicable','no aplica','unknown','untitled','sem título','sem titulo',
+                   'tbc','tbd','a definir','a designar','no publicable','xxx','-','--','0')
 
 
 def keep_created_date(c):
@@ -655,7 +658,7 @@ def keep_created_date(c):
     # Clean source placeholders in the final projection, after folds can replace the title and description.
     fields={'created_date':f'{earliest} created_date'}
     for k in ('display_name','description'):
-        fields[k]=f"CASE WHEN lower(trim(a.{k}))='null' THEN NULL ELSE a.{k} END {k}"
+        fields[k]=f"CASE WHEN lower(trim(a.{k})) IN {tuple_sql(PLACEHOLDER_TEXTS)} THEN NULL ELSE a.{k} END {k}"
     pick=','.join(fields.get(k,f'a.{k}') for k in cols)
     c.artifact('awards_candidate',f"""SELECT {pick} FROM {r}awards_candidate_before_created a
       LEFT JOIN (SELECT id,created_date FROM awards_v) p ON p.id=a.id"""+(' LEFT JOIN created_date_restore_v x ON x.id=a.id' if restore else ''))
@@ -671,6 +674,7 @@ def apply(c):
     cols=['status','redirect_to','funder_id','entity_kind']
     same=lambda a,b:' AND '.join(f'{a}.{v} <=> {b}.{v}' for v in cols)
     c.zero('THIRD_STATE_CONFLICT',f'SELECT e.stable_id FROM {p}award_entities e JOIN {r}entities_allocated b USING(stable_id) JOIN {r}entity_updates u USING(stable_id) WHERE NOT ({same("e","b")}) AND NOT ({same("e","u")})')
+    unpublished_merges.record(c)                  # why each merge was made: a restart after this point needs it
     c.write(f"""INSERT INTO {p}award_state_transitions (run_id,stable_id,old_status,status,redirect_to,recorded_at)
       SELECT :rid,u.stable_id,b.status,u.status,u.redirect_to,CAST(:ts AS TIMESTAMP) FROM {r}entity_updates u JOIN {r}entities_allocated b USING(stable_id)
       WHERE NOT(b.status<=>u.status) OR NOT(b.redirect_to<=>u.redirect_to)""")

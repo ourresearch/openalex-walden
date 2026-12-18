@@ -130,14 +130,14 @@ def test_input_set_is_exact():
 
 def test_check_run_builds_in_its_own_scratch():
     # 11-01..11-05: check runs rewrote the night's ngr_ scratch, so NIH relinks and DataCite Work Funders failed closed.
-    fence = ["dev.lab.ngr_", "dev.lab.ngrcheck_"]
+    fence = ["openalex_dev.lab.ngr_", "openalex_dev.lab.ngrcheck_"]
     spark = FakeSpark()
-    check = Nightly(spark, config(stop_before_apply=True, check_scratch_prefix="dev.lab.ngrcheck_", write_fence=fence))
-    assert check.r == "dev.lab.ngrcheck_"
+    check = Nightly(spark, config(registry_prefix="openalex_dev.lab.ngr_", scratch_prefix="openalex_dev.lab.ngr_s_", stop_before_apply=True, check_scratch_prefix="openalex_dev.lab.ngrcheck_", write_fence=fence))
+    assert check.r == "openalex_dev.lab.ngrcheck_"
     check.artifact("work_key_map", "SELECT 1 x")
-    assert "dev.lab.ngrcheck_work_key_map" in spark.statements[-1][0]
-    assert not any("dev.lab.ngr_s_" in s for s, _ in spark.statements)
-    assert Nightly(FakeSpark(), config(check_scratch_prefix="dev.lab.ngrcheck_", write_fence=fence)).r == "dev.lab.ngr_s_"
+    assert "openalex_dev.lab.ngrcheck_work_key_map" in spark.statements[-1][0]
+    assert not any("openalex_dev.lab.ngr_s_" in s for s, _ in spark.statements)
+    assert Nightly(FakeSpark(), config(scratch_prefix="openalex_dev.lab.ngr_s_", check_scratch_prefix="openalex_dev.lab.ngrcheck_", write_fence=fence)).r == "openalex_dev.lab.ngr_s_"
 
 
 def test_check_run_refuses_the_nights_scratch():
@@ -148,14 +148,20 @@ def test_check_run_refuses_the_nights_scratch():
             Nightly(FakeSpark(), config(stop_before_apply=True, check_scratch_prefix=prefix))
 
 
-def test_prod_check_scratch_is_separate_and_fenced():
+def test_a_check_run_writes_only_in_dev():
+    # 22 Nov: a check run on the served registry gave out 91,102 ids, 60,486 of them never published.
     import json
     cfg = json.loads((ROOT / "config.prod.json").read_text())
-    check, night = cfg["check_scratch_prefix"], cfg["scratch_prefix"]
-    assert not check.startswith(night) and not night.startswith(check)
-    assert any(check.startswith(f) for f in cfg["write_fence"])
-    assert Nightly(FakeSpark(), {**cfg, "stop_before_apply": True}, "1").r == check
-    assert Nightly(FakeSpark(), cfg, "1").r == night
+    assert Nightly(FakeSpark(), cfg, "1").r == cfg["scratch_prefix"]       # the night itself runs
+    dev = dict(stop_before_apply=True, legacy_lock=None, registry_prefix="openalex_dev.lab.r_", check_scratch_prefix="openalex_dev.lab.c_", write_fence=["openalex_dev.lab."])
+    for wrong in (dict(write_fence=cfg["write_fence"]), dict(write_fence=["openalex_dev.lab.", "openalex.awards.award_"]),
+                  dict(write_fence=["OpenAlex.awards."]), dict(write_fence=["awards."]), dict(write_fence=[" openalex.awards."]),
+                  dict(registry_prefix=cfg["registry_prefix"]), dict(check_scratch_prefix="openalex.awards.award_")):
+        spark = FakeSpark()
+        with pytest.raises(RuntimeError, match="CHECK_RUN_WRITES_OUTSIDE_DEV"):
+            Nightly(spark, {**cfg, **dev, **wrong}, "1")
+        assert not spark.statements
+    assert Nightly(FakeSpark(), {**cfg, **dev}, "1").r == "openalex_dev.lab.c_"
 
 
 # ---------- notebook order ----------

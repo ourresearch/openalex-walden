@@ -33,7 +33,7 @@ def test_payload_serves_keywords_and_sdgs_as_given_and_empty_when_none():
     f.con.execute("UPDATE awards SET keywords = ['kw'], sustainable_development_goals = ['sdg3'] WHERE id = ?", [tagged])
     sql = f.sqlglot.transpile(PAYLOAD.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
                               .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
-                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR), read="spark", write="duckdb")[0]
+                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{LEAD_ORGANISATION_SOURCES}", "NULL").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR), read="spark", write="duckdb")[0]
     rows = {i: (k, s) for i, k, s in f.con.execute(f"SELECT id, keywords, sustainable_development_goals FROM ({sql})").fetchall()}
     assert rows[tagged] == (["kw"], ["sdg3"])
     assert rows[bare] == ([], [])

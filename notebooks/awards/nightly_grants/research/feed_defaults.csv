@@ -39,6 +39,7 @@ humboldt,true,funder_default,1,yes,research funder feed: Alexander von Humboldt-
 trdizin_tubitak_projects,true,funder_default,1,no,research funder feed: Türkiye Bilimsel ve Teknolojik Araştırma Kurumu
 swecris_vinnova,true,funder_default,1,no,research funder feed: VINNOVA
 ncn_ranking_lists,true,funder_default,1,no,research funder feed: Narodowe Centrum Nauki
+polon_ncn,true,funder_default,1,no,research funder feed: Narodowe Centrum Nauki
 dimensions_cdmrp,true,funder_default,1,no,research funder feed: Congressionally Directed Medical Research Programs
 fapemig_projetos_contratados,true,funder_default,1,no,research funder feed: Fundação de Amparo à Pesquisa do Estado de Minas Gerais
 fwo_fris,true,funder_default,1,no,research funder feed: Fonds Wetenschappelijk Onderzoek
@@ -84,6 +85,7 @@ portal_fis_isciii,true,funder_default,1,no,research funder feed: Instituto de Sa
 foerderkatalog_bmel,true,funder_default,1,no,research funder feed: Bundesministerium für Ernährung und Landwirtschaft
 takeda_bopdb,true,funder_default,1,no,research funder feed: Takeda Science Foundation
 ucop_grants,true,funder_default,1,no,"research funder feed: Office of the President, University of California"
+uiuc_research_board,true,funder_default,1,no,"research funder feed: Campus Research Board, University of Illinois Urbana-Champaign"
 ffg_projektdatenbank,true,funder_default,1,no,research funder feed: Österreichische Forschungsförderungsgesellschaft
 usaspending_noaa,mixed,,,no,NOAA assistance: research and Sea Grant vs management and conservation
 ahmanson_grants_archive,mixed,,,yes,"Ahmanson Foundation: arts, education, health, religion grants in Los Angeles (Codex: dinners, organ reinstallation flagged research)"
@@ -120,6 +122,7 @@ vlaio_fris,true,funder_default,1,no,research funder feed: Agentschap voor Innova
 wolfson_foundation,mixed,,,yes,"Wolfson: capital grants to research, education, arts, health"
 lmt_spektras,true,funder_default,1,no,research funder feed: Lietuvos Mokslo Taryba
 bhf_annual_reports,true,funder_default,1,no,research funder feed: British Heart Foundation
+bhf_europepmc_grist,true,funder_default,1,no,research funder feed: British Heart Foundation
 aramis_seri,true,funder_default,1,no,"research funder feed: Staatssekretariat für Bildung, Forschung und Innovation"
 crc_chairholders,true,funder_default,1,no,research funder feed: Canada Research Chairs
 hainan_nsf,true,funder_default,1,no,research funder feed: Natural Science Foundation of Hainan Province
@@ -186,6 +189,7 @@ ontario_mcu,mixed,,,yes,Ontario Ministry of Colleges and Universities: research 
 itf_hk,true,funder_default,1,no,research funder feed: Innovation and Technology Fund
 hk_itc_itf,true,funder_default,1,no,research funder feed: Innovation and Technology Commission
 guys_st_thomas_360giving,mixed,,,yes,Guy's and St Thomas' Charity: health programmes
+movember_report_cards,mixed,,,yes,Movember: prostate and testicular cancer research beside men's health programmes
 srf_former_studies,true,funder_default,1,no,research funder feed: Smoking Research Foundation
 hhmi_scientist_pages,true,funder_default,1,no,research funder feed: Howard Hughes Medical Institute
 usaspending_ahrq,true,funder_default,1,no,research funder feed: Agency for Healthcare Research and Quality

@@ -140,10 +140,12 @@ def test_missing_input_and_clear_cover_organisation_only_awards():
     assert 'CAST(NULL AS STRING) name' in award_recipients.EMPTY_RAW
 
 
-def test_api_projects_orgs_without_altering_existing_institution_ctes():
+def test_api_projects_orgs_and_institution_ctes_read_only_the_lead_fallback():
     sql=(ROOT/'sql/api_payload.sql').read_text()
     assert 'oa.recipients,' in sql and 'oa.recipients_full' in sql
-    assert 'recipient_org' not in sql.split('SELECT\n  oa.id',1)[0]
+    head=sql.split('SELECT\n  oa.id',1)[0]
+    # The institution CTEs read organisations in one place: lead_organisations (behaviour: test_award_country.py).
+    assert head.count('recipients_full')==1 and 'recipients_full' in head.split('lead_organisations AS (',1)[1].split('\n),',1)[0]
 
 
 def test_known_wrong_stored_answer_is_rejected_without_dropping_organisation():

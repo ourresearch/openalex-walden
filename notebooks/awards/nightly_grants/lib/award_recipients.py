@@ -12,7 +12,8 @@ Served (extra columns on awards_candidate, nothing else changes):
   plus *_full siblings for search filters. Geography rules: when an award has rows on several bases the best one wins (funder_reported,
   then place_of_performance, then organisation_location: a US organisation working in Kenya lands in Kenya). Shares are the
   funder's; when any kept row has none, the kept rows split equally. amount_usd here is the award's amount_usd times the share
-  (award_usd.py runs first). institution_awarded is untouched.
+  (award_usd.py runs first). institution_awarded reads only a matched lead organisation
+  (sql/api_payload.sql lead_organisations).
 Failure policy: malformed or duplicate rows, an EMPTY side table, an ambiguous key, or more rows dropped than the fuse allows stop
 the run; rows whose award is not served tonight are dropped and counted. Against last night: the rows per (provenance, kind) the
 last successful night read, the served memberships and the awards with regions may not fall beyond the fuse. Rollback:

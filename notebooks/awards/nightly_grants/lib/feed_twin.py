@@ -27,6 +27,7 @@ The copy then fills what the funder's own list leaves out (fill()): the start da
 Without the input, every statement renders as before.
 """
 import title_lead_twin
+import unpublished_merges
 from stable_award_ids import literal
 
 FEED_TWIN_CLASS = 'PUBLIC_DIRECT_FEED_TWIN'
@@ -139,5 +140,5 @@ def fill(c, metadata):
 def link_conservation(c):
     """Tonight's retirements of the class, strict: no link is left on a copy, every link it had moves, the target keeps its own.
     AEI's BDNS copies had no paper links when the list was built (12 Dec 2026)."""
-    if on(c):
+    if on(c) or unpublished_merges.left(c, FEED_TWIN_CLASS):
         title_lead_twin.conserve_class(c, FEED_TWIN_CLASS, 'fd', 'FEED_TWIN')

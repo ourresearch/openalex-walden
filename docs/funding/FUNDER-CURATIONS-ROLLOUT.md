@@ -82,18 +82,16 @@ Rollback: set it to `false`, regenerate, push. The next run is main's SQL again,
 
 ## 4. Nightly Grants: `curations.enabled`, then `new_records`, then `apply_merges`
 
-Check runs stop before the first state change and build in their own scratch (`openalex.awards.ngrcheck_*`). Run them in
-daytime, never near 00:00 UTC (the lock), with the run-time parameter `overrides_json` (a run-now's `notebook_params`):
-
-```
-databricks jobs run-now --json '{"job_id": <Nightly Grants job id>, "notebook_params": {"overrides_json":
-  "{\"stop_before_apply\": true, \"curations\": {\"enabled\": true}}"}}' --no-wait --output json
-```
+A check run (`stop_before_apply`) stops before any grant changes state and before anything is published. It is refused unless everything it writes is in `openalex_dev`,
+because a run gives new grants permanent ids before any gate. So copy the registry tables (`award_entities`, `award_keys` and the other
+`award_*` state) to a dev prefix with shallow clones, and pass in `overrides_json`: `stop_before_apply` true, `registry_prefix` the copy,
+`scratch_prefix` and `check_scratch_prefix` two other dev prefixes, `write_fence` those three, `legacy_lock` null, `sync.mode` none, and
+`curations.enabled` true.
 
 ```sql
-SELECT status, error, details_json:counts FROM openalex.awards.award_nightly_runs ORDER BY started_at DESC LIMIT 1;
+SELECT status, error, details_json:counts FROM <registry copy>award_nightly_runs ORDER BY started_at DESC LIMIT 1;
 -- status CHECKED; no award_curations_error_* key; award_curations_<kind>_<status> counts as expected
-SELECT kind, status, reason, count(*) FROM openalex.awards.ngrcheck_award_curation_audit GROUP BY ALL;
+SELECT kind, status, reason, count(*) FROM <check scratch>award_curation_audit GROUP BY ALL;
 ```
 
 When it is CHECKED, set `"enabled": true` in `config.prod.json` and push. Then do a second check run with

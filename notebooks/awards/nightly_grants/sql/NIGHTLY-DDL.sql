@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS {P}award_bindings_last (observation_key STRING, stabl
 CREATE TABLE IF NOT EXISTS {P}award_merge_doi_pairs (loser_id BIGINT, target_id BIGINT);
 CREATE TABLE IF NOT EXISTS {P}award_state_transitions (run_id STRING NOT NULL, stable_id BIGINT NOT NULL, old_status STRING, status STRING NOT NULL,
   redirect_to BIGINT, recorded_at TIMESTAMP NOT NULL);
+-- {P}award_nightly_merge_reasons (why each merge was made) is created by the night itself: lib/unpublished_merges.record.
 -- identity basis for funders: the version the deployed chain was pinned to (openalex.funders.funders v34 = current on 09-29).
 -- Changing it is a reviewed step (a funder merge can collapse grants): re-create from the live table after a dev run shows the effect.
 CREATE TABLE IF NOT EXISTS {P}award_funders_basis AS SELECT * FROM openalex.funders.funders VERSION AS OF 34;

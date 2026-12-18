@@ -45021,10 +45021,11 @@ UNION ALL
 -- IAMHRF item 3). One row per AEI reference (PID2021-124572OB-C31, DER2014-53816-P, RYC-2014-14956), written monthly by
 -- openalex-ingest aei_awards.py from the finder's per-call-year CSV exports
 -- (https://www.aei.gob.es/ayudas-concedidas/buscador-ayudas-concedidas): AEI's title and summary (Resumen) as published,
--- the beneficiary entity, the granted amount (EUR; a collaborative project's partners summed), the call (funder_scheme) and
--- the call year. The finder publishes no PI name, ORCID or dates: start_year is the call year (the year the reference
--- itself carries), start_date stays null. AEI's legal notice allows reuse that cites the origin: the landing page is the
--- finder's own link for the reference.
+-- the beneficiary entity, the granted amount (EUR; a collaborative project's partners summed, one listed twice counted
+-- once), the call (funder_scheme) and the call year. The finder publishes no PI name, ORCID or dates. start_date is the one
+-- AEI's signed award resolution prints for the project, or for every project of the call (openalex.awards.award_official_dates,
+-- each with its document and page); without one it stays null and start_year is the call year (the year the reference itself
+-- carries). AEI's legal notice allows reuse that cites the origin: the landing page is the finder's own link for the reference.
 -- The id is the one a paper-side AEI grant with the same number already has (funder id and lower-case number), so such a
 -- grant keeps its id and shows AEI's record; spellings that differ only in case, dashes or spaces retire into it by
 -- Nightly's generic rule. It ranks as AEI's own data (rank 1).
@@ -45073,6 +45074,13 @@ aei_finder_listed AS (
     WHERE rule = 'aei_bdns'
 ),
 
+aei_finder_dates AS (
+    -- One date per reference; two would double the grant, which Nightly's unique-id gate stops.
+    SELECT DISTINCT lower(trim(award_number)) AS reference_lower, start_date
+    FROM openalex.awards.award_official_dates
+    WHERE funder_id = 4320335598 AND start_date IS NOT NULL
+),
+
 aei_finder_funder AS (
     SELECT funder_id, display_name, ror_id, doi
     FROM openalex.funders.funders
@@ -45100,7 +45108,10 @@ aei_finder_rows AS (
         upper(trim(g.entity_cif)) AS entity_cif,
         nullif(trim(g.entity_name), '') AS entity_name,
         nullif(upper(trim(g.region)), '') AS region,
-        CASE WHEN g.amount > 0 THEN round(g.amount, 2) END AS amount,
+        -- AEI lists a few partners twice at the same amount (7 references of the 2014 call): counted once.
+        CASE WHEN g.amount > 0 THEN round(aggregate(
+            array_distinct(transform(g.entities, e -> struct(e.cif AS cif, e.name AS name, CAST(e.amount AS DOUBLE) AS amount))),
+            CAST(0 AS DOUBLE), (total, e) -> total + e.amount), 2) END AS amount,
         g.entities,
         g.landing_page_url
     FROM aei_finder_input g
@@ -45275,9 +45286,9 @@ awards_transformed AS (
 
         'aei_finder' AS provenance,
 
-        CAST(NULL AS DATE) AS start_date,
+        d.start_date,
         CAST(NULL AS DATE) AS end_date,
-        r.call_year AS start_year,
+        COALESCE(year(d.start_date), r.call_year) AS start_year,
         CAST(NULL AS INT) AS end_year,
 
         CASE WHEN r.entity_name IS NOT NULL THEN
@@ -45323,6 +45334,7 @@ awards_transformed AS (
     FROM aei_finder_rows r
     CROSS JOIN aei_finder_funder f
     LEFT JOIN aei_finder_listed l ON l.reference_lower = lower(r.reference)
+    LEFT JOIN aei_finder_dates d ON d.reference_lower = lower(r.reference)
     LEFT ANTI JOIN aei_finder_held h ON h.reference = r.reference AND l.reference_lower IS NULL
     LEFT ANTI JOIN aei_finder_held_elsewhere e ON e.reference = r.reference
 ),

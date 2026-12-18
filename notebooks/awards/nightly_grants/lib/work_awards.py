@@ -219,6 +219,8 @@ def run(c):
     funder_moved.link_conservation(c)
     import grant_keys
     grant_keys.link_conservation(c)
+    import unpublished_merges
+    unpublished_merges.link_conservation(c)
     funded_outputs(c)
 
 

@@ -63,11 +63,20 @@ def test_country_only_from_a_spanish_region_and_research_default():
     assert len(feed) == 1 and feed[0]['is_research'] == 'true', feed
 
 
-def test_no_person_is_invented_and_dates_are_the_call_year_only():
+def test_no_person_is_invented_and_the_start_is_aeis_own_date_or_the_call_year():
     s = squash(MAP)
     assert 'CAST(NULL AS STRING) AS given_name, CAST(NULL AS STRING) AS family_name, CAST(NULL AS STRING) AS orcid' in s
-    assert 'CAST(NULL AS DATE) AS start_date, CAST(NULL AS DATE) AS end_date, r.call_year AS start_year' in s
+    assert ('d.start_date, CAST(NULL AS DATE) AS end_date, COALESCE(year(d.start_date), r.call_year) AS start_year') in s
+    assert (f'FROM openalex.awards.award_official_dates WHERE funder_id = {AEI} AND start_date IS NOT NULL') in s
+    assert 'LEFT JOIN aei_finder_dates d ON d.reference_lower = lower(r.reference)' in s, 'a grant without a date is kept'
     assert 'gender' not in MAP.lower()
+
+
+def test_a_partner_listed_twice_at_the_same_amount_counts_once():
+    s = squash(MAP)
+    assert ('CASE WHEN g.amount > 0 THEN round(aggregate( array_distinct(transform(g.entities, e -> '
+            'struct(e.cif AS cif, e.name AS name, CAST(e.amount AS DOUBLE) AS amount))), '
+            'CAST(0 AS DOUBLE), (total, e) -> total + e.amount), 2) END AS amount,') in s
 
 
 def test_calls_before_2014_are_not_served():

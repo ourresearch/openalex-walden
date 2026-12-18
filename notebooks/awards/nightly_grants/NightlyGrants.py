@@ -6,7 +6,7 @@
 # MAGIC documents, redirects and capped deletes to search. Replaces the RefreshAwards release chain (09-30).
 # MAGIC Every check runs before the first registry state change or table swap; a failed night leaves yesterday's tables in place
 # MAGIC and the next night simply runs again. Config: `config.prod.json` next to this notebook; the `overrides_json` parameter
-# MAGIC merges on top (e.g. `{"stop_before_apply": true, "sync": {"mode": "observe"}}` for a check run that changes nothing public).
+# MAGIC merges on top (a check run, `"stop_before_apply": true`, may write only in `openalex_dev`, on a copy of the registry).
 
 # COMMAND ----------
 
@@ -54,7 +54,7 @@ try:
     if search:
         sync_awards.stage(c, search)
     if config.get("stop_before_apply"):
-        c.finish("CHECKED")                           # everything built and checked; registry state and public tables untouched
+        c.finish("CHECKED")                           # everything built and checked, on a dev copy of the registry; nothing public changed
     else:
         build_awards.apply(c)                         # logs each status/redirect transition, then applies it
         # carried state first: every id that becomes public below has its bindings carried

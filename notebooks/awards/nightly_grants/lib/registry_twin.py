@@ -43,6 +43,7 @@ import award_source_rank
 import fwf_ids
 import grant_doi
 import list_legs
+import unpublished_merges
 from stable_award_ids import literal, norm_doi_sql
 
 REGISTRY_TWIN_CLASS = 'PUBLIC_REGISTRY_FEED_TWIN'
@@ -317,7 +318,8 @@ def conserve_fields(c, no_amount=()):
     An amount may go on purpose: a copy that gave way to a grant DOI may hold one year of it (shape 1c), so the copy's amount
     may go where the DOI's record showed none itself; its own amount may not. no_amount: relations (stable_id) of grants that show none on purpose (nih_fold.no_total). A one-off merge that gives up a field on purpose raises
     kept_fields_fuse for its night and says so. AEI's merge of 15 Dec 2026 dropped 8,771 start dates by mistake: this would have
-    stopped it. It looks at a merge's first night only. Links have their own gates (link_conservation)."""
+    stopped it. It looks at a merge's first night only, and at the merges an unfinished run left (unpublished_merges.py): for those a
+    target that isn't served lost everything. Links have their own gates (link_conservation)."""
     fuse = c.config.get('kept_fields_fuse')
     if fuse is None:
         return
@@ -328,11 +330,14 @@ def conserve_fields(c, no_amount=()):
     has = lambda x, f: f"coalesce(size({x}.{f}),0)>0" if f == "investigators" else f"{x}.{f} IS NOT NULL"
     lost = lambda f: f"({has('o', f)} OR {has('t', f)}) AND NOT ({has('a', f)})"
     cols = ",".join(f"{lost(f)} lost_{k}" for k, f in {**KEPT_FIELDS, **COUNTED_FIELDS}.items() if k != 'amount')
-    on_purpose = " OR ".join(["(n.loser_id IS NOT NULL AND t.amount IS NULL)"] * copies + ["a.id IN (SELECT stable_id FROM kept_no_amount)"] * bool(excused)) or "false"
+    left = unpublished_merges.field_pairs(c)
+    on_purpose = " OR ".join(["(n.loser_id IS NOT NULL AND t.amount IS NULL)"] * copies + ["(p.copy_gave_way AND t.amount IS NULL)"] * bool(left) + ["a.id IN (SELECT stable_id FROM kept_no_amount)"] * bool(excused)) or "false"
+    if left:
+        on_purpose = f"coalesce({on_purpose},false)"      # no target: not on purpose
     c.artifact('kept_fields', (f"WITH kept_no_amount AS ({excused}) " if excused else "") + f"""SELECT p.old_id,p.canonical_id,p.sources,{cols},
         {lost('amount')} AND NOT ({on_purpose}) lost_amount,{lost('amount')} AND ({on_purpose}) no_amount_on_purpose
-      FROM (SELECT old_id,canonical_id,min(source) sources,bool_or(source={literal(DOI_TWIN_SOURCE)}) by_doi_twins FROM {r}retirement_sources GROUP BY old_id,canonical_id) p
-      JOIN {r}awards_candidate a ON a.id=p.canonical_id LEFT JOIN awards_v o ON o.id=p.old_id LEFT JOIN awards_v t ON t.id=p.canonical_id {gave_way}""")
+      FROM (SELECT old_id,canonical_id,min(source) sources,bool_or(source={literal(DOI_TWIN_SOURCE)}) by_doi_twins{',false copy_gave_way' if left else ''} FROM {r}retirement_sources GROUP BY old_id,canonical_id{left}) p
+      {'LEFT ' if left else ''}JOIN {r}awards_candidate a ON a.id=p.canonical_id LEFT JOIN awards_v o ON o.id=p.old_id LEFT JOIN awards_v t ON t.id=p.canonical_id {gave_way}{f" WHERE a.id IS NOT NULL OR p.sources={literal(unpublished_merges.RESTART)}" if left else ''}""")
     names = [f"lost_{k}" for k in (*KEPT_FIELDS, *COUNTED_FIELDS)] + ['no_amount_on_purpose']
     for row in c.sql(f"SELECT {','.join(f'count(DISTINCT CASE WHEN {n} THEN canonical_id END) {n}' for n in names)} FROM {r}kept_fields").collect():
         c.counts.update({'merge_' + k: int(v or 0) for k, v in row.asDict().items()})
@@ -346,7 +351,8 @@ def link_conservation(c):
     pinned SUPPRESS row removes it); every link the target had stays (unless its producer is gone or SUPPRESSed). With parts on
     (award_relations.roll_up), a target that is a part of a grant is expected on its top-level award, where its links land."""
     r = c.r
-    if not enabled(c) and not c.counts.get('doi_twin_pairs'):
+    listed = enabled(c) or unpublished_merges.left(c, REGISTRY_TWIN_CLASS)
+    if not listed and not c.counts.get('doi_twin_pairs'):
         return
     live = c.outputs['work_awards']
     # yesterday's served links (on surviving works) and tonight's candidate links: shared by both shapes
@@ -356,18 +362,19 @@ def link_conservation(c):
       LEFT JOIN {r}work_survivors sv ON sv.loser_work_id=w.work_id
       EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""", url='award_id'))
     c.artifact('twin_candidate_edges', f"SELECT DISTINCT work_id,award.id award_id FROM {r}work_awards_candidate")
-    if enabled(c):
-        c.artifact('rt_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(REGISTRY_TWIN_CLASS)}", 'target_id'))
+    if listed:
+        c.artifact('rt_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(REGISTRY_TWIN_CLASS)}" + unpublished_merges.listed(c, REGISTRY_TWIN_CLASS), 'target_id'))
         _conserve(c, 'rt', 'REGISTRY_TWIN', strict=True)
     c.artifact('dt_applied', award_relations.to_top(c, f"SELECT DISTINCT old_id loser_id,canonical_id target_id FROM {r}retirement_sources WHERE source={literal(DOI_TWIN_SOURCE)}", 'target_id'))
     _conserve(c, 'dt', 'DOI_TWIN', strict=False)
 
 
-def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candidate_edges'):
+def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candidate_edges', every_link=False):
     """strict (shape 3, a one-off manifest night): every link a loser had moves to its target. Not strict (shape 2, a rule
     that runs every night): like nih_fold, only a link tonight's producers still make must survive; a paper whose
     acknowledgement vanished upstream tonight is an explained removal (counted), so one such paper can't stop every night.
-    With parts on, the applied targets are already on their top-level award and a producer's link on a part counts there too."""
+    With parts on, the applied targets are already on their top-level award and a producer's link on a part counts there too.
+    every_link: a producer's link is any work_links_moved holds, the register's own (gtr) too: the candidate is built from it."""
     r = c.r
     G = "concat('https://openalex.org/G',{})"
     c.artifact(x + '_links_before', f"""SELECT b.* FROM {r}{before} b JOIN (SELECT {G.format('loser_id')} a FROM {r}{x}_applied
@@ -383,7 +390,7 @@ def _conserve(c, x, gate, strict, before='twin_links_before', edges='twin_candid
       EXCEPT SELECT * FROM {r}{x}_candidate_edges""")
     c.artifact(x + '_link_producers', award_relations.to_top(c, f"""SELECT work_id,{G.format('stable_id')} award_id FROM {r}work_matches WHERE stable_id IS NOT NULL
       UNION ALL SELECT work_id,award_id FROM ({list_legs.added_pairs_sql(c)})
-      UNION ALL SELECT work_id,{G.format('stable_id')} FROM {r}work_links_moved WHERE work_id<>original_work_id""", url='award_id'))
+      UNION ALL SELECT work_id,{G.format('stable_id')} FROM {r}work_links_moved{'' if every_link else ' WHERE work_id<>original_work_id'}""", url='award_id'))
     c.artifact(x + '_supported_missing_target', f"""SELECT e.* FROM {r}{x}_missing_target e LEFT SEMI JOIN {r}{x}_link_producers p ON p.work_id=e.work_id AND p.award_id=e.award_id
       LEFT ANTI JOIN ({list_legs.removed_pairs_sql(c)}) s ON s.work_id=e.work_id AND s.award_id=e.award_id""")
     c.zero(gate + '_NO_LOSER_LINKS', f"SELECT * FROM {r}{x}_loser_edges")

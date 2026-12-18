@@ -9,6 +9,7 @@ supported by a producer are kept, target extras must be explained). The 09-24 ex
 """
 import award_relations
 import list_legs
+import unpublished_merges
 from stable_award_ids import literal
 
 LINEAGE_TWIN_CLASS = 'PUBLIC_GTR_LINEAGE_TWIN'
@@ -70,11 +71,11 @@ def link_conservation(c):
     """Strict link gates for tonight's lineage retirements (09-24 contract, counts reported instead of pinned). With parts on
     (award_relations.roll_up), a target that is a part of a grant is expected on its top-level award, and a producer's link on a
     part counts there, where work_awards puts it."""
-    if not enabled(c):
+    if not (enabled(c) or unpublished_merges.left(c, LINEAGE_TWIN_CLASS)):
         return
     r = c.r
     live = c.outputs['work_awards']
-    c.artifact('uk_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}", 'target_id'))
+    c.artifact('uk_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(LINEAGE_TWIN_CLASS)}" + unpublished_merges.listed(c, LINEAGE_TWIN_CLASS), 'target_id'))
     # Last night's links, with each paper mapped to its surviving paper (the job moves links off merged papers the same night).
     # A link only a person's add made, whose curation no longer applies, is an explained removal (list_legs.dropped_curation_pairs).
     # Parts: last night's link on a part (the first night with parts on) is read on its top-level award, where it is tonight.

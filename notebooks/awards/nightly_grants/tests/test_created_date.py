@@ -48,15 +48,27 @@ def test_columns_keep_their_order():
     assert c.sql('SELECT * FROM awards_candidate LIMIT 0').columns == before
 
 
-def test_final_projection_clears_only_the_word_null():
+PLACEHOLDERS = ['', 'NULL', 'nil', 'None', 'N/A', 'na', 'Not applicable', 'No aplica', 'UNKNOWN', 'Untitled', 'Sem título', 'SEM TÍTULO', 'Sem titulo', 'TBC',
+                'tbd', 'a definir', 'A designar', 'No publicable', 'XXX', '-', '--', '0']
+
+
+@pytest.mark.parametrize('text', PLACEHOLDERS)
+def test_a_placeholder_is_served_as_no_value_and_the_other_field_is_untouched(text):
     c = night()
     c.sql("ALTER TABLE awards_candidate ADD COLUMN description VARCHAR")
-    c.sql("UPDATE awards_candidate SET display_name=' NuLL ', description='null' WHERE id=1")
-    c.sql("UPDATE awards_candidate SET display_name=' Null hypothesis ', description='Not null' WHERE id=2")
-    c.sql("UPDATE awards_candidate SET display_name=NULL, description=' NULL ' WHERE id=4")
+    c.db.execute("UPDATE awards_candidate SET display_name=?, description='About mice' WHERE id=1", [f' {text} '])
+    c.db.execute("UPDATE awards_candidate SET display_name='Mice', description=? WHERE id=2", [text])
     build_awards.keep_created_date(c)
-    assert c.db.execute('SELECT display_name, description FROM awards_candidate ORDER BY id').fetchall() == [
-        (None, None), (' Null hypothesis ', 'Not null'), (None, None)]
+    assert c.db.execute('SELECT display_name, description FROM awards_candidate WHERE id<4 ORDER BY id').fetchall() == [(None, 'About mice'), ('Mice', None)]
+
+
+@pytest.mark.parametrize('text', ['Null hypothesis', 'Unknown unknowns in ecology', 'N/A-type receptors', 'Sem título: arte e museu', 'NAD', '007', '-1', 'None of the above'])
+def test_a_title_that_only_contains_a_placeholder_is_kept_as_it_is(text):
+    c = night()
+    c.sql("ALTER TABLE awards_candidate ADD COLUMN description VARCHAR")
+    c.db.execute('UPDATE awards_candidate SET display_name=?, description=? WHERE id=1', [f' {text} ', text])
+    build_awards.keep_created_date(c)
+    assert c.db.execute('SELECT display_name, description FROM awards_candidate WHERE id=1').fetchall() == [(f' {text} ', text)]
 
 
 def test_the_gate_stops_a_night_that_moves_a_served_date_later():

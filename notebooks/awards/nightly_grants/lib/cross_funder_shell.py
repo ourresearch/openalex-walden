@@ -9,12 +9,13 @@ region) is not listed: it is a funder of its own, so its copy stays.
 
 A mention-only grant S (a listed funder F) retires into record T when:
   - T is the funder's own data (rank 1) and the number, letters and digits only, is at least MIN_KEY long with both;
-  - T starts in or after config cross_funder_shell.first_year for that funder (AEI: 2016. It began operating on 20 Jun 2016, so the
-    grants of earlier calls were the ministry's; whose they are now is not decided);
+  - T's call is of config cross_funder_shell.first_year or later for that funder (AEI: 2016. It began operating on 20 Jun 2016, so the
+    grants of earlier calls were the ministry's; whose they are now is not decided). T's year is its start year, or, when T has a
+    start date, the year in its number if the start is at most two years after it: a grant of the 2015 call can start in 2016;
   - T is the only record of a grant, under any funder, with that number (a second one, or F's own record of it, stops it);
   - PROOF, any of three: a paper that credits S's number to F also credits a grant to T's funder; the number's leading letters are
     T's funder's (at least PREFIX_MIN grants of its own and PREFIX_SHARE of all direct grants that start so); or the number is a
-    scheme's letters, the year T's own record gives, and a serial (RTI2018-095756-B-I00, DI-16-08971), where other funders use the
+    scheme's letters, T's year (above), and a serial (RTI2018-095756-B-I00, DI-16-08971), where other funders use the
     letters too.
 It is the last route: the same-funder rules win. The builder's other rules apply unchanged: every mention of S must agree on T,
 S must hold no record of its own, nor be the id a manifest pair points at, and the date guard holds a number whose papers predate T.
@@ -33,6 +34,9 @@ MIN_KEY, PREFIX_MIN, PREFIX_SHARE, FUSE = 8, 100, 0.95, 10000
 STRONG = f"length({{0}})>={MIN_KEY} AND {{0}} RLIKE '[a-z]' AND {{0}} RLIKE '[0-9]'"
 PREFIX = "regexp_extract({},'^([a-z]+)[0-9]',1)"
 NUMBER_YEAR = "{0} RLIKE concat('^[a-z]+(',CAST({1} AS STRING),'[0-9]{{4,}}|',right(CAST({1} AS STRING),2),'[0-9]{{5,}})')"
+NUMBER_CALL = "try_cast(regexp_extract({0},'^[a-z]+(20[0-9]{{2}})[0-9]{{4}}',1) AS INT)"
+CALL_YEAR = ("CASE WHEN {1}.start_date IS NOT NULL AND " + NUMBER_CALL + " BETWEEN {1}.start_year-2 AND {1}.start_year"
+             " THEN " + NUMBER_CALL + " ELSE {1}.start_year END")
 
 
 def pairs(c):
@@ -75,10 +79,11 @@ def route(c, obs):
     if not ids:
         return None
     r, listed = c.r, ','.join(map(str, ids))
-    late = ''.join(f" AND NOT (o.funder_id={f} AND NOT COALESCE(b.payload.start_year>={y},false))" for f, y in sorted(first_years(c).items()))
+    year = CALL_YEAR.format('o.nk', 'b.payload')
+    late = ''.join(f" AND NOT (o.funder_id={f} AND NOT COALESCE({year}>={y},false))" for f, y in sorted(first_years(c).items()))
     # an id a manifest pair points at stays: retired, it would fail that pair's MIGRATION_APPLIED_MISMATCH the next night
     kept = ' LEFT ANTI JOIN migration_manifest_v m ON m.target_id=s.stable_id' if c.has_extra('migration_manifest') else ''
-    c.artifact('xfs_targets', f"""WITH own AS (SELECT DISTINCT o.nk,o.stable_id,o.funder_id,b.payload.start_year FROM {obs} o
+    c.artifact('xfs_targets', f"""WITH own AS (SELECT DISTINCT o.nk,o.stable_id,o.funder_id,{year} start_year FROM {obs} o
         JOIN {r}bindings b USING(observation_key)
         WHERE o.is_direct AND o.source_rank=1 AND o.funder_id IN ({listed}) AND {STRONG.format('o.nk')}{late})
       SELECT t.nk,min(t.stable_id) target_id,min(t.funder_id) target_funder,{PREFIX.format('t.nk')} prefix,min(t.start_year) start_year

@@ -60,14 +60,16 @@ class DuckC:
             self.db.execute(f"INSERT INTO {name} VALUES ({','.join('?' * len(r))})", r)
 
 
-def routed(shells, records=(), papers=(), config=ON, manifest=None):
-    """{shell number and funder: (target, proof)} for shells [(key, funder, nk)], beside 100 AEI pid grants."""
+def routed(shells, records=(), papers=(), config=ON, manifest=None, starts=None):
+    """{shell number and funder: (target, proof)} for shells [(key, funder, nk)], beside 100 AEI pid grants. starts: {number: start date}."""
     c = DuckC(config)
     own = [(f"o{i}", 1000 + i, AEI, f"pid2019{i:06d}gb", True, 1) for i in range(100)]
     own += [(f"d{k}", k, f, nk, True, rank) for k, f, nk, rank in records]
     c.table("obs", "observation_key VARCHAR, stable_id BIGINT, funder_id BIGINT, nk VARCHAR, is_direct BOOLEAN, source_rank INT",
             own + [(k, 9000 + i, f, nk, False, 4) for i, (k, f, nk) in enumerate(shells)])
-    c.db.execute("CREATE TABLE bindings AS SELECT observation_key, {'start_year': CASE WHEN nk LIKE '%2015%' THEN 2015 WHEN nk LIKE '%2016%' THEN 2016 END} payload FROM obs")
+    c.table("starts", "nk VARCHAR, d DATE", list((starts or {}).items()))
+    c.db.execute("""CREATE TABLE bindings AS SELECT observation_key, {'start_date': d, 'start_year': CASE WHEN d IS NOT NULL THEN year(d)
+        WHEN nk LIKE '%2015%' THEN 2015 WHEN nk LIKE '%2016%' THEN 2016 END} payload FROM obs LEFT JOIN starts USING(nk)""")
     c.table("funder_canon", "funder_id BIGINT, canonical_funder_id BIGINT", [(f, f) for f in (AEI, MINECO, MICINN, ERDF, NSF)])
     c.table("work_observations_in_v", "work_id BIGINT, source_funder_id BIGINT, award_key VARCHAR", list(papers))
     if manifest is not None:
@@ -119,6 +121,22 @@ def test_grants_of_calls_before_the_first_year_take_no_copies():
     dated = {"cross_funder_shell": {**ON["cross_funder_shell"], "first_year": {str(AEI): 2016}}}
     assert routed(shells, records=rec, config=dated) == {"y2016": (6, "NUMBER_PREFIX")}
     assert set(routed(shells, records=rec)) == {"y2015", "y2016", "none"}
+
+
+def test_a_start_date_does_not_move_a_grant_to_another_call():
+    """AEI's own start dates are mostly in the year after the call (two years after for Severo Ochoa 2021): the number gives the call."""
+    rec = [(5, AEI, "agl201563569r", 1), (6, AEI, "pid2016078901p", 1), (7, AEI, "cex2021001142s", 1)]
+    starts = {"agl201563569r": "2016-01-01", "pid2016078901p": "2017-01-01", "cex2021001142s": "2023-01-01"}
+    dated = {"cross_funder_shell": {**ON["cross_funder_shell"], "first_year": {str(AEI): 2016}}}
+    shells = [("y2015", MINECO, "agl201563569r"), ("y2016", MINECO, "pid2016078901p"), ("y2021", MINECO, "cex2021001142s")]
+    assert routed(shells, records=rec, config=dated, starts=starts) == {"y2016": (6, "NUMBER_PREFIX"), "y2021": (7, "NUMBER_YEAR")}
+
+
+def test_the_number_still_proves_itself_by_its_call_year_when_the_start_is_later():
+    """RTI2018-095756-B-I00 starts on 1 Jan 2019. A start long after the year in the number proves nothing."""
+    rec = [(5, AEI, "rti2018095756bi00", 1)]; shells = [("s", MINECO, "rti2018095756bi00")]
+    assert routed(shells, records=rec, starts={"rti2018095756bi00": "2019-01-01"}) == {"s": (5, "NUMBER_YEAR")}
+    assert routed(shells, records=rec, starts={"rti2018095756bi00": "2022-01-01"}) == {}
 
 
 def test_the_mapping_lets_through_what_the_rule_folds():

@@ -1,10 +1,8 @@
 {
   "registry_prefix": "openalex.awards.",
   "scratch_prefix": "openalex.awards.ngr_",
-  "check_scratch_prefix": "openalex.awards.ngrcheck_",
   "write_fence": [
     "openalex.awards.ngr_",
-    "openalex.awards.ngrcheck_",
     "openalex.awards.award_entities",
     "openalex.awards.award_keys",
     "openalex.awards.award_nightly_",
@@ -61,6 +59,7 @@
   "source_min_ratio_overrides": {"bhf_europepmc_grist": 0, "diabetes_uk_europepmc_grist": 0, "india_alliance_europepmc_grist": 0, "vivensa": 0},
   "move_merged_work_links": true,
   "kept_fields_fuse": 100,
+  "check_unpublished_merges": true,
   "stop_before_apply": false,
   "number_years": {"mark": false},
   "sync": {
@@ -160,6 +159,7 @@
     }
   },
   "org_id_rors": "openalex.awards.org_id_rors",
+  "lead_organisation_sources": ["gateway_to_research"],
   "relations_drop_fuse": 0.01,
   "parts": {"link_type": false, "roll_up_sources": ["nih_exporter_components"]},
   "recipients_drop_fuse": 0.01,

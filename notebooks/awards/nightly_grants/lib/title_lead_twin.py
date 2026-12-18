@@ -34,6 +34,7 @@ same title, or none. A list row the class cannot mean (an unknown rule, a number
 a target or number listed twice) stops the run. With no pair of the class listed, every statement renders exactly as before
 (one probe aside). Link gates (TITLE_LEAD_TWIN_*) are registry_twin's strict ones, as funder_twin.py's.
 """
+import unpublished_merges
 from stable_award_ids import literal
 
 TITLE_LEAD_TWIN_CLASS = 'PUBLIC_DIRECT_TITLE_LEAD_TWIN'
@@ -155,18 +156,24 @@ def link_conservation(c):
     """Tonight's retirements of the class, strict (a one-off list): no candidate link is left on a ranking-list record, every
     link it had moves to its target, every link the target had stays (registry_twin._conserve). The ranking-list records had
     no paper links when the list was built (0 of 23,765 on 3 Dec 2026), so this guards against one appearing since."""
-    if on(c):
+    if on(c) or unpublished_merges.left(c, TITLE_LEAD_TWIN_CLASS):
         conserve_class(c, TITLE_LEAD_TWIN_CLASS, 'tl', 'TITLE_LEAD_TWIN')
 
 
 def conserve_class(c, cls, x, gate):
-    """registry_twin._conserve, strict, over tonight's retirements of one class (feed_twin.py's too). x: its artifact prefix."""
+    """registry_twin._conserve, strict, over tonight's retirements of one class (feed_twin.py's too), and those a failed run of
+    tonight left. x: its artifact prefix."""
+    conserve_pairs(c, f"SELECT old_id loser_id,canonical_id target_id FROM {c.r}retirements_manifest WHERE evidence_class={literal(cls)}" + unpublished_merges.listed(c, cls), x, gate)
+
+
+def conserve_pairs(c, pairs, x, gate, strict=True):
+    """conserve_class over any (loser_id, target_id) query (unpublished_merges.py's too)."""
     import award_relations
     import list_legs
     import registry_twin
     r = c.r
     G = "concat('https://openalex.org/G',{})"
-    c.artifact(x + '_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(cls)}", 'target_id'))   # a target that is a part: its top-level award
+    c.artifact(x + '_applied', award_relations.to_top(c, pairs, 'target_id'))   # a target that is a part: its top-level award
     ids = award_relations.with_parts(c, f"""SELECT {G.format('loser_id')} award_id FROM {r}{x}_applied
       UNION ALL SELECT {G.format('target_id')} FROM {r}{x}_applied""", r + x + '_applied')   # and, with parts on, the targets' parts
     c.artifact(x + '_award_ids', f"SELECT DISTINCT award_id FROM ({ids})")
@@ -175,4 +182,4 @@ def conserve_class(c, cls, x, gate):
       EXCEPT SELECT * FROM {list_legs.dropped_curation_pairs(c)}""", url='award_id'))   # as registry_twin: a person's add that no longer applies; parts on the top-level award
     c.artifact(x + '_edges_all', f"""SELECT DISTINCT w.work_id,w.award.id award_id FROM {r}work_awards_candidate w
       JOIN {r}{x}_award_ids i ON i.award_id=w.award.id""")
-    registry_twin._conserve(c, x, gate, strict=True, before=x + '_links_all_before', edges=x + '_edges_all')
+    registry_twin._conserve(c, x, gate, strict=strict, before=x + '_links_all_before', edges=x + '_edges_all', every_link=not strict)

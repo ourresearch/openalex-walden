@@ -27,7 +27,7 @@ PAYLOAD = (ROOT / "sql/api_payload.sql").read_text()
 UNSORTED_PAYLOAD = re.sub(r"ARRAY_SORT\(COLLECT_LIST\(STRUCT\(\s*CONCAT\('https://openalex.org/I'(.*?)\)\)\) AS institution_awarded",
                           r"COLLECT_LIST(STRUCT(CONCAT('https://openalex.org/I'\1)) AS institution_awarded", PAYLOAD, flags=re.S)
 FLOW_COLUMNS = ("amount_usd DOUBLE", "amount_usd_basis VARCHAR", "recipient_countries VARCHAR[]", "recipient_regions VARCHAR[]",
-                "recipient_countries_full VARCHAR[]", "recipient_regions_full VARCHAR[]", "recipients VARCHAR[]", "recipients_full VARCHAR[]")
+                "recipient_countries_full VARCHAR[]", "recipient_regions_full VARCHAR[]", "recipients VARCHAR[]", "recipients_full STRUCT(id VARCHAR, display_name VARCHAR, ror VARCHAR, country_code VARCHAR, roles VARCHAR[], share DOUBLE, basis VARCHAR, asserted_by VARCHAR)[]")
 
 
 def payload_fixture(order_seed):
@@ -74,7 +74,7 @@ def payload_fixture(order_seed):
 def institution_arrays(f, payload):
     sql = (payload.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
            .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
-           .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
+           .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{LEAD_ORGANISATION_SOURCES}", "NULL").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
     sql = f.sqlglot.transpile(sql, read="spark", write="duckdb")[0]
     rows = f.con.execute(f"SELECT id, institution_awarded, institution_awarded_full FROM ({sql}) ORDER BY id").fetchall()
     return [(i, a, b) for i, a, b in rows]                     # whole elements, every field in order

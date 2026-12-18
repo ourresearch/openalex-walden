@@ -230,6 +230,22 @@ def test_feed_defaults_exempt_research_agencies_and_test_foundations():
     assert award_research_scope.read_research_codes(str(ROOT))[:2] == ["11182", "12182"]
 
 
+def test_every_listed_source_has_a_research_feed_default():
+    # A sources.csv feed with no row gets no research_scope, as if it were a citation stub: polon_ncn (21,841 grants) went 10 days
+    # with 346 marked research. A row's provenance is its name unless its mapping says '-- provenance: <name>' (gen_awards_sql).
+    import csv, re
+    awards = ROOT.parent
+    defaults = {r["provenance"] for r in award_research_scope.read_defaults(str(ROOT))}
+    missing = []
+    for row in csv.DictReader(open(awards / "sources.csv", newline="", encoding="utf-8")):
+        mapping = awards / "sources" / f"{row['source']}.sql"
+        named = re.search(r"^-- provenance: *([A-Za-z0-9_.]+)", mapping.read_text(encoding="utf-8"), re.M) if mapping.exists() else None
+        provenance = named.group(1) if named else row["source"]
+        if provenance not in defaults:
+            missing.append(provenance)
+    assert not missing, f"sources.csv feeds with no row in research/feed_defaults.csv: {missing}"
+
+
 def test_research_stub_feeds_get_no_scope():
     d, r = award_research_scope.read_defaults(str(ROOT)), award_research_scope.read_rules(str(ROOT))
     assert award_research_scope.scope_in_python(d, r, "crossref_work_funders", {}) is None

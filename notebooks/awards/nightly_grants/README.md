@@ -101,7 +101,8 @@ curation wins per slot and beats every source.
   main's. Turning each switch on, the check runs and rollback: `docs/funding/FUNDER-CURATIONS-ROLLOUT.md`.
 
 ## Institution matching: country guard and affiliation-matcher answers (proposal, oxjob #1518 workstream D23)
-`sql/api_payload.sql` builds `institution_awarded` from the affiliation names on the award. Three changes:
+`sql/api_payload.sql` builds `institution_awarded` from the affiliation names on the award (for the sources in `lead_organisation_sources`, the lead
+organisation when none matched: see Organisation recipients below). Three changes:
 - **Country codes.** `country/award_country_lookup.csv` maps each source's free-text `affiliation.country` to ISO 3166-1 alpha-2
   and says per source what the field means (its `*` row): the organisation's country, a US state (RWJF), the project's country
   (IDRC; NSF's place of performance), the investigator's own country (Kavli), or a constant the ingest notebook wrote. Only sources whose field is the organisation's country give a code; a source
@@ -147,9 +148,13 @@ The existing sovereign/territory country guard applies. Reviewed wrong name/id p
 `asserted_by=funder` describes the recipient assertion; `basis` is `ror`, `affiliation_matcher`, or `institution_name`
 for an institution match, otherwise the source assertion's `funder_reported`. Organisation shares are retained only when
 the source supplies them; they do not participate in the country/region allocation.
-`institution_awarded` and the research classifier continue to use their existing inputs.
+`institution_awarded` takes the matched `lead` organisation of a grant that names a person when no affiliation on it matched an
+institution (`lead_organisations` in `sql/api_payload.sql`, oxjob #2032), for the sources in config `lead_organisation_sources`
+(GtR; absent or `[]` = off). Partner and implementing organisations never count. The research classifier reads
+`institution_awarded` as before.
 
 Deploy the expanded producer and mapping with USD, recipient geography and research scope in one release.
 The content hash adds an organisation wrapper only for nonempty arrays: other awards keep the previous release's hash exactly.
-`clear_funding_flows` clears the organisation arrays along with the other fields. Missing source rows, ambiguous source
+`clear_funding_flows` clears the organisation arrays along with the other fields, and with them the institutions that came from a lead
+organisation. Missing source rows, ambiguous source
 assertions, and unexpected losses in recipient awards, institution matches or memberships stop the nightly.

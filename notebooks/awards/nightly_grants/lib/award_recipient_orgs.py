@@ -1,4 +1,5 @@
-"""Organisation recipients only; never feeds institution_awarded or geographic share selection.
+"""Organisation recipients; never feeds geographic share selection. A matched lead organisation feeds institution_awarded only
+where no affiliation on the award did, for the sources in config `lead_organisation_sources` (sql/api_payload.sql, oxjob #2032).
 
 Reuse stored matcher answers (including authoritative empty answers), explicit ROR ids,
 and unambiguous exact institution names. A multi-institution answer is ambiguous for one
@@ -17,7 +18,8 @@ EMPTY_ANSWERS = "SELECT CAST(NULL AS STRING) raw_affiliation_string,CAST(NULL AS
 
 
 def exclusion_relation_sql(package_root):
-    """Reviewed wrong name/id pairs only; never changes the shared matcher or institution_awarded."""
+    """Reviewed wrong name/id pairs only; never changes the shared matcher. An excluded pair never reaches institution_awarded through
+    the lead fallback (the affiliation route does not read this file)."""
     with open(Path(package_root) / 'recipients/match_exclusions.csv', newline='', encoding='utf-8') as fh:
         rows = list(csv.DictReader(fh))
     seen = set()
