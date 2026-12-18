@@ -449,3 +449,15 @@ def test_a_medium_same_groups_only_when_the_second_model_is_sure():
     assert (v("same", "high")["verdict"], v("same", "high")["confidence"]) == ("same", "high")
     for other in (("same", "medium"), ("unsure", "high"), ("different", "high")):
         assert (v(*other)["verdict"], v(*other)["confidence"]) == ("same", "medium")   # undecided: never a firm "different"
+
+
+def test_the_answers_that_leave_a_record_waiting_for_good_go_to_the_full_read():
+    near = [(*PAIR, pa.SAME_WORDS + 0.01)]
+    for said, sure, read in (("same", "medium", True), ("unsure", "low", True), ("different", "medium", True), ("different", "high", False),
+                             ("same", "high", False)):
+        got = rows(GERMAN, ENGLISH, near=near, verdicts=verdicts(rows(GERMAN, ENGLISH, near=near), {PAIR: (said, sure)})).values()
+        assert [(r["a"], r["b"]) for r in pa.unsettled(got)] == ([PAIR] if read else []), (said, sure)
+        assert not pa.unsettled(got, known=set(PAIR))   # both records have a trial: nothing waits on it
+    far = [(*PAIR, pa.SAME_WORDS - 0.01)]   # a doubtful no to a title less near leaves nothing waiting
+    got = rows(GERMAN, ENGLISH, near=far, verdicts=verdicts(rows(GERMAN, ENGLISH, near=far), {PAIR: ("different", "medium")})).values()
+    assert not pa.unsettled(got)

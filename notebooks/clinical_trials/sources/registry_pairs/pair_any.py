@@ -408,6 +408,22 @@ def _screened_out(r):
     return r["verdict"] == "different" and " screen-" in r["judge"]
 
 
+def _doubtful_no(r):
+    """A doubtful no: the record waits, unless it prints another trial's number. A shared number, code or title outweighs only a low one."""
+    strength = STRENGTH[r["evidence"].split(";")[0]]
+    return not _screened_out(r) and not r["elsewhere"] and (
+        r["near"] >= SAME_WORDS and r["confidence"] != "high" or strength < STRENGTH["similar title"] and r["confidence"] == "low")
+
+
+def unsettled(rows, known=frozenset()):
+    """The rows whose model answer leaves a record that has no trial yet waiting for good: an "unsure", a "same" below high
+    confidence (the second model didn't firm it up), a doubtful "different". More nightly reviews never settle these; the full read
+    (pair_judge_any.full_prompt) is for them. Records without a trial first, then the strongest evidence and the nearest title."""
+    out = [r for r in rows if r["verdict"] and r["decision"] != "group" and (r["a"] not in known or r["b"] not in known)
+           and (r["verdict"] == "unsure" or r["verdict"] == "same" and r["confidence"] != "high" or r["verdict"] == "different" and _doubtful_no(r))]
+    return sorted(out, key=lambda r: (STRENGTH[r["evidence"].split(";")[0]], -r["near"], r["a"], r["b"]))
+
+
 APART = {tg.HELD, tg.PRINTS, tg.DAMPED}   # why two groups may not join that also says they are two trials
 
 
@@ -447,11 +463,7 @@ def held_out(rows, settled=(), known=frozenset(), no_study=frozenset()):
     new, waiting, out = _unanchored(g), {id(r) for r in _open(rows, g)}, {}
     for r in rows:
         a, b = r["a"], r["b"]
-        # a doubtful no: the record waits, unless it prints another trial's number. A shared number, code or title outweighs only a low one.
-        strength = STRENGTH[r["evidence"].split(";")[0]]
-        doubtful = not _screened_out(r) and not r["elsewhere"] and (
-            r["near"] >= SAME_WORDS and r["confidence"] != "high" or strength < STRENGTH["similar title"] and r["confidence"] == "low")
-        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting and not doubtful:
+        if r["decision"] == "group" or g.group[a] == g.group[b] or r["verdict"] == "different" and id(r) not in waiting and not _doubtful_no(r):
             continue
         # a near title no one has judged counts only while it waits for a review: many trials have a like title
         if r["verdict"] is None and r["evidence"] == "similar title" and id(r) not in waiting:
