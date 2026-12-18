@@ -51,7 +51,7 @@ dbutils.widgets.text("model", "databricks-claude-opus-5-5", "serving endpoint (t
 dbutils.widgets.text("second_model", "databricks-gpt-6-astra", "serving endpoint that reads the judge's medium-confidence 'same' pairs again")
 dbutils.widgets.text("max_screen", "10000", "most near-title pairs the small model screens in one run")
 dbutils.widgets.text("screen_model", "databricks-claude-haiku-5-5", "serving endpoint of the screen (measured on this model)")
-dbutils.widgets.text("max_full", "300", "most doubtful pairs the judge reads again with both records whole (pair_judge_any.full_prompt) in one run")
+dbutils.widgets.text("max_full", "0", "most doubtful pairs the judge reads again with both records whole (pair_judge_any.full_prompt) in one run")
 dbutils.widgets.text("serve_also", "", "dev only: registries paired in this run beyond those sources.csv serves")
 SCHEMA = dbutils.widgets.get("schema")
 PREFIX = dbutils.widgets.get("table_prefix")
