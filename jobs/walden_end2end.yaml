@@ -262,6 +262,17 @@ resources:
             warehouse_id: 4d37bf76372a2901
         # oxjob #2242: curations of a work's own fields (is_retracted first) from users-api POST /curations, and the view
         # work_curated_fields that Works_Base lays over the computed values.
+        # oxjob #2198: work_authors as of the run's start (a shallow clone, seconds), for Language_Copies' CJK rule; nothing
+        # writes work_authors before Author_Affiliations, which waits for this so the copy is never late.
+        - task_key: Snapshot_Work_Authors
+          timeout_seconds: 600
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          notebook_task:
+            notebook_path: notebooks/end2end/SnapshotWorkAuthors
+            source: GIT
+            # jobs-xl (X-Large): the job tier's smaller SQL warehouse
+            warehouse_id: 3996dc0a9b183ce3
         - task_key: Sync_Work_Field_Curations
           timeout_seconds: 1200
           max_retries: 1
@@ -362,6 +373,9 @@ resources:
           max_retries: 1
           depends_on:
             - task_key: Works_Base
+            # oxjob #2198: its CJK rule reads work_authors as of the run's start from this copy, so the author steps no
+            # longer wait for it; only Authorships does (step 5b-F reads its table)
+            - task_key: Snapshot_Work_Authors
           notebook_task:
             notebook_path: notebooks/end2end/CreateLanguageCopyGroups
             source: GIT
@@ -509,8 +523,11 @@ resources:
           timeout_seconds: 14400
           max_retries: 1
           min_retry_interval_millis: 60000
+          # oxjob #2198 (Casey, 18 Dec 2026): reads no table of the run (the users DB through federation, 18-26 min), so it copies
+          # while Locations_Mapped, Works_Base_Inputs and Works_Base run (36-43 min) instead of after Works_Base, where the
+          # author lane waited for it. Curations made in the last ~45 min before Works_Base ends (~2-3%) reach the next night.
           depends_on:
-            - task_key: Works_Base
+            - task_key: Map_Work_Ids
           notebook_task:
             notebook_path: notebooks/end2end/SyncWorkAuthorCurations
             source: GIT
@@ -651,9 +668,9 @@ resources:
             # oxjob #608: guard's curated flag reads work_author_claim_curations —
             # must not race the sync's full MERGE
             - task_key: Sync_Work_Author_Curations
-            # oxjob #2198: Language_Copies' CJK cell reads work_authors' bound profiles as of last night; the author steps
-            # rewrite work_authors from here on, so they wait for it (it ran first by timing alone until Frontfill's wait went)
-            - task_key: Language_Copies
+            # oxjob #2198: the author steps rewrite work_authors from here on; Language_Copies reads the run-start copy, which
+            # must exist first (18 Dec 2026: was a wait for Language_Copies itself, 10-30 min after Works_Base)
+            - task_key: Snapshot_Work_Authors
           notebook_task:
             notebook_path: notebooks/end2end/UpdateWorkAuthors
             source: GIT
