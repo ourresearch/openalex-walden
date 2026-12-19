@@ -10,6 +10,7 @@ import pytest
 from test_award_relations import ROOT, FakeC, Frame
 import award_proposals
 import create_api
+import proposal_review
 import sync_awards
 
 CONFIG = json.loads((ROOT / "config.prod.json").read_text())
@@ -77,7 +78,23 @@ def test_on_it_resolves_each_key_against_tonights_awards():
     assert "LEFT JOIN dev.lab.ngr_s_awards_candidate a ON a.funder_id=CAST(p.funder_id AS BIGINT)" in q["award_proposals_resolved"]
     assert "WHERE awards=1 GROUP BY id" in q["award_proposals"]
     assert "AWARD_PROPOSALS_ONE_URL_EACH" in c.checks
-    assert set(c.counts) == {"award_proposals_rows", "award_proposals_unresolved", "award_proposals_ambiguous", "award_proposals_awards"}
+    assert set(c.counts) == {"award_proposals_rows", "award_proposals_unresolved", "award_proposals_ambiguous", "award_proposals_awards",
+                             "award_proposals_matcher_rows"}
+    assert "proposal_links_v" not in q["award_proposals_resolved"]      # without the input, the CSV alone
+
+
+def test_with_the_input_the_matchers_links_join_the_crosswalk():
+    c = FakeC(extra=("proposal_links",), config={"award_proposals": True})
+    award_proposals.relation(c)
+    q = dict(c.artifacts)["award_proposals_resolved"]
+    assert " UNION ALL SELECT funder_id,funder_award_id,url,'' work_id,source,source_id,'matcher' asserted_by FROM (" in q
+    assert "FROM proposal_links_v) m" in q and "'rebeiro_peter_2017'" in q            # decided records never come from the matcher
+
+
+def test_every_decided_open_grants_stem_can_be_written_into_the_matchers_sql():
+    """A stem STEM refuses stops the Nightly (PROPOSALS_DECIDED_STEM): it must fail here, in CI, first."""
+    stems = [s for src, s in proposal_review.decided(ROOT) if src == "ogrants"]
+    assert len(stems) >= 100 and [s for s in stems if not award_proposals.STEM.fullmatch(s)] == []
 
 
 # ---------- the SQL, in DuckDB ----------
@@ -117,6 +134,54 @@ def test_one_award_per_key_case_blind_sorted_and_ambiguous_keys_attach_to_none(t
     assert len(rows[1]) == 2 and rows[5] == []
     empty = sqlglot.transpile(award_proposals.attach("SELECT * FROM payload", award_proposals.EMPTY), read="spark", write="duckdb")[0]
     assert [r[1] for r in con.execute(empty).fetchall()] == [[], []]
+
+
+def test_the_matchers_latest_link_serves_unless_a_person_decided_the_record_or_serves_its_document(tmp_path):
+    duckdb = pytest.importorskip("duckdb")
+    sqlglot = pytest.importorskip("sqlglot")
+    root = crosswalk(tmp_path, [row(url="https://csv.org/1", source_id="csv_rec")])
+    with open(root / "proposals" / "decided.csv", "w") as fh:
+        fh.write("source,source_id,content_hash,note\nogrants,rejected_rec,,reviewed: reject\n")
+    con = duckdb.connect()
+    con.execute("CREATE TABLE awards_candidate AS SELECT * FROM (VALUES (1::BIGINT, 4320306076::BIGINT, '1546719'), "
+                "(5, 4320306076, '777')) t(id, funder_id, funder_award_id)")
+    links = [  # asked_at day, source_id, verdict, url, funder_award_id, content_hash
+        (1, "new_rec", "link", "https://f.org/new", " 777", "h"),            # served on award 5 (the number trimmed)
+        (1, "changed_rec", "link", "https://f.org/changed", "777", "h"), (2, "changed_rec", "none", None, None, "h"),   # latest: none
+        (1, "rejected_rec", "link", "https://f.org/rejected", "777", "h"),  # a person rejected it (decided.csv)
+        (1, "csv_rec", "link", "https://f.org/other", "777", "h"),           # a person linked it (the CSV)
+        (1, "same_doc", "link", "HTTPS://CSV.ORG/1", "777", "h"),            # the CSV serves its document
+        (1, "same_award", "link", "https://f.org/same-award", " 1546719", "h"),   # the CSV serves a document on its award: people win
+        (1, "twin_a", "link", "https://f.org/twin", "777", "h"), (2, "twin_b", "link", "https://f.org/twin", "777", "h"),   # one per document
+        (1, "held_rec", "held", "https://f.org/held", "777", "h"),
+        (3, "tie_none", "link", "https://f.org/tie-none", "777", "a"), (3, "tie_none", "none", None, None, "b"),   # a tie: the
+        (3, "tie_link", "none", None, None, "a"), (3, "tie_link", "link", "https://f.org/tie-link", "777", "b"),   # larger hash is latest
+        (1, "no_award", "link", "https://f.org/no-award", "999", "h")]       # a key naming no award tonight: not served, not counted
+    con.execute("CREATE TABLE proposal_links_v (asked_at TIMESTAMP, source VARCHAR, source_id VARCHAR, verdict VARCHAR, url VARCHAR, "
+                "funder_id BIGINT, funder_award_id VARCHAR, content_hash VARCHAR)")
+    con.executemany("INSERT INTO proposal_links_v VALUES (TIMESTAMP '2026-12-19 22:30:00' + to_days(?), 'ogrants', ?, ?, ?, "
+                    "CASE WHEN ? IS NULL THEN NULL ELSE 4320306076 END, ?, ?)", [(d, s, v, u, n, n, h) for d, s, v, u, n, h in links])
+
+    class C(FakeC):
+        def count(self, name, relation):
+            self.counts[name] = relation
+    c = C(extra=("proposal_links",), config={"award_proposals": True})
+    c.config["package_root"] = str(root)
+    award_proposals.relation(c)
+    for name, q in c.artifacts:
+        q = q.replace("dev.lab.ngr_s_awards_candidate", "awards_candidate").replace("dev.lab.ngr_s_", "")
+        con.execute(f"CREATE TABLE {name} AS " + sqlglot.transpile(q, read="spark", write="duckdb")[0])
+    got = {i: p for i, p in con.execute(f"SELECT id, {FIELD} FROM award_proposals").fetchall()}
+    assert got[1] == [{"url": "https://csv.org/1", "work_id": "https://openalex.org/W1", "source": "ogrants", "asserted_by": "reviewer"}]
+    assert got[5] == [{"url": "https://f.org/new", "work_id": None, "source": "ogrants", "asserted_by": "matcher"},
+                      {"url": "https://f.org/tie-link", "work_id": None, "source": "ogrants", "asserted_by": "matcher"},
+                      {"url": "https://f.org/twin", "work_id": None, "source": "ogrants", "asserted_by": "matcher"}]
+    assert dict(con.execute("SELECT url, source_id FROM award_proposals_resolved WHERE asserted_by='matcher'").fetchall()) == {
+        "https://f.org/new": "new_rec", "https://f.org/tie-link": "tie_link", "https://f.org/twin": "twin_a",
+        "https://f.org/no-award": "no_award"}
+    count = sqlglot.transpile("SELECT count(*) FROM " + c.counts["award_proposals_matcher_rows"].replace("dev.lab.ngr_s_", ""),
+                              read="spark", write="duckdb")[0]
+    assert con.execute(count).fetchone() == (3,)                          # served rows only: no-award attaches to none
 
 
 def test_the_shipped_crosswalk_runs_as_sql():

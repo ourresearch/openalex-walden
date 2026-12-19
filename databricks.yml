@@ -129,6 +129,7 @@ include:
   - jobs/funder_names.yaml  # oxjob #2373: the funder name matcher, before every reader
   - jobs/funder_curations.yaml  # oxjob #3033: grant curations and funder exports, before Funder Names
   - jobs/funder_claim_verdicts.yaml  # oxjob #2373: paper-text claims on shared names, judged on their sentence; after Funder Names
+  - jobs/award_proposal_links.yaml  # oxjob #2933: new Open Grants records linked to their award daily (Opus), before Nightly Grants
   - jobs/europepmc_work_funders.yaml  # oxjob #2373: Europe PMC's one-off rebuild on the matcher (no schedule)
   - jobs/funder_reported_work_funders.yaml
   - jobs/funder_reported_listed_match.yaml

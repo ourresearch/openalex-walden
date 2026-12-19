@@ -129,7 +129,8 @@
     "investigator_profiles": "openalex.authors.openalex_authors",
     "link_curations": "openalex.works.work_field_curations",
     "created_date_restore": "openalex.awards.award_created_date_restore",
-    "grant_doi_mentions": "openalex.pdf.grant_doi_mentions"
+    "grant_doi_mentions": "openalex.pdf.grant_doi_mentions",
+    "proposal_links": "openalex.awards.award_proposal_links"
   },
   "list_legs": {
     "add": [],

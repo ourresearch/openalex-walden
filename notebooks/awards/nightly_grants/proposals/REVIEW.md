@@ -8,6 +8,14 @@ and records every record in `decided.csv`. Both go in one data-only commit. The 
 proposal text only, skip GRFP and other personal fellowships, and key each link by the funder and its award number. A model
 alone links the wrong award too often (2 wrong of 11 Dec's sample), so each link is the reviewer's read of the document.
 
+**The daily job (Award Proposal Links, from Dec 2026).** Kyle asked that a new Open Grants proposal be linked to our output
+as part of daily ingestion (7 Dec). `lib/proposal_links.py` runs at 22:30 UTC, before the Nightly: Kyle's rules first (not
+funded, GRFP or personal fellowship, no proposal link, a dead or non-public link, a document or award already served), then Opus
+5.5 picks one award or NONE. Each answer goes in `openalex.awards.award_proposal_links`, and the Nightly serves a `link` as
+`asserted_by` `matcher`. It never writes `decided.csv` or `award_proposals.csv`, so this review still prints every record the
+job answered. You decide it as written here: a confirmed link goes in `award_proposals.csv` (asserted_by `reviewer`), every
+record goes in `decided.csv`, and from the next Nightly your row wins over the job's. DataCite stays with this review only.
+
 ## 1. Run the script (read only, serverless; never a SQL warehouse)
 It prints `{"ogrants_commit", "records"}`. Each record has `source`, `source_id`, `content_hash` and `state` (`new`, or
 `changed` since it was decided), plus `front_matter` and `file` (OGrants) or `title`, `refs` (funder | award number),
