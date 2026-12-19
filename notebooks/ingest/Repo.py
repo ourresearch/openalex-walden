@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.61-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -1228,6 +1228,8 @@ def repo_parsed():
   # inlined as a literal map (no join, so no stateful-plan change). Endpoints whose placeholder
   # records were already stored are excluded until Phase B moves them (oai_ids_excluded).
   # oxjob #3031: empty-host ids (oai::<local>, a blank repositoryIdentifier) re-key the same way on new endpoints.
+  # oxjob #2705: so do bare GUIDs from AVESIS hosts (avesis.<uni>.edu.tr), which give a shared publication one GUID in
+  # every university's feed: oai:avesis.<uni>.edu.tr:<GUID>, one row per university.
   id_hosts = read_endpoint_hosts(spark)
   return parse_repo_records(dlt.read_stream("repo_items"), id_hosts)
 

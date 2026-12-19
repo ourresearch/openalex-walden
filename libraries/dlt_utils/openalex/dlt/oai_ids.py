@@ -43,6 +43,21 @@ dozens of journals). They are re-keyed exactly like a placeholder host:
 on every endpoint except oai_ids_excluded.EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS (the 150 endpoints that
 had harvested or stored an `oai::` id on 2026-12-06; permanent, for the reason the placeholder list
 is) and any endpoint on the same key host as one of them (empty_host_endpoints).
+
+BARE GUID on AVESIS (oxjob #2705): AVESIS, the research system of ~55 Turkish universities (one vendor,
+one host per university, avesis.<uni>.edu.tr), sends a bare GUID as the OAI header identifier, and
+gives a publication shared by several universities ONE GUID in every university's feed. Keyed on the
+bare GUID, repo_works kept one university's copy and dropped the others (2026-12-14: 3,819,010
+copies over 55 feeds, 311,019 dropped). A bare GUID from an endpoint whose key host is an AVESIS host
+(AVESIS_HOST_RE) is keyed on that host:
+
+    001931f3-a948-4ab0-8937-b84d503dd085  --(endpoint avesis.ebyu.edu.tr/api/oai2)-->
+    oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085
+
+on every AVESIS endpoint, no exclusion list: the copies stored under the bare GUID keep their row
+(it is never written again), and the copies it dropped are replayed once (RepoReparse, a
+native_ids_table) with pins to the work holding the same publication (oxjob #2705 PLAN.md). A bare
+GUID on any other endpoint passes through unchanged.
 """
 
 import re
@@ -69,6 +84,10 @@ _HOST_RE = "(?i)^oai:([^:]+):"
 # same as with [^:]+ (the host holds no ':'), and it also reads oai::<local>.
 _LOCAL_RE = "(?i)^oai:[^:]*:(.*)$"
 _EMPTY_HOST_RE = "(?i)^oai::"
+# oxjob #2705: a bare GUID (8-4-4-4-12 hex digits, nothing else) and an AVESIS key host (avesis.<uni>.edu.tr). Both
+# are read by Spark (Java regex) and by Python's re alike: no backslashes, no flags.
+_BARE_GUID_RE = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+AVESIS_HOST_RE = "^avesis([.][a-z0-9-]+)+$"
 
 # What may appear inside the endpoint -> host map.
 _ENDPOINT_ID_PY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -96,16 +115,28 @@ def is_empty_host_id_sql(id_sql):
     return f"coalesce({id_sql} RLIKE '{_EMPTY_HOST_RE}', false)"
 
 
+def is_bare_guid_id_sql(id_sql):
+    """SQL predicate: the id is a bare GUID, as AVESIS sends it (oxjob #2705)."""
+    return f"coalesce({id_sql} RLIKE '{_BARE_GUID_RE}', false)"
+
+
+def is_guid_keyed_host_py(id_host):
+    """The endpoints whose bare GUIDs are keyed on their host (oxjob #2705): an AVESIS key host."""
+    return bool(id_host) and re.match(AVESIS_HOST_RE, id_host) is not None
+
+
 def rekey_native_id_sql(id_sql, id_host_sql, keep_placeholder_sql="false"):
-    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty AND id_host is
-    set. Which endpoints get an id_host for which kind is the caller's (with_rekeyed_native_id)."""
+    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty, or the id is a bare
+    GUID (oxjob #2705), AND id_host is set. Which endpoints get an id_host for which kind is the caller's
+    (with_rekeyed_native_id). A bare GUID has no host to keep and is the whole local part."""
     return (
         f"CASE WHEN {id_host_sql} IS NOT NULL AND {id_host_sql} <> '' "
-        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)}) "
+        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)} OR {is_bare_guid_id_sql(id_sql)}) "
         f"THEN concat('oai:', {id_host_sql}, "
         f"CASE WHEN coalesce({keep_placeholder_sql}, false) AND {oai_host_sql(id_sql)} <> '' "
         f"THEN concat('/', {oai_host_sql(id_sql)}) ELSE '' END, "
-        f"':', regexp_extract({id_sql}, '{_LOCAL_RE}', 1)) "
+        f"':', CASE WHEN {is_bare_guid_id_sql(id_sql)} THEN {id_sql} "
+        f"ELSE regexp_extract({id_sql}, '{_LOCAL_RE}', 1) END) "
         f"ELSE {id_sql} END"
     )
 
@@ -155,9 +186,10 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     """Set native_id from `raw_id_col`, re-keyed with `hosts` ({endpoint_id: host},
     read_endpoint_hosts). The raw id stays in `raw_id_col` for code that parses the OAI host.
 
-    The map is a literal, looked up only for placeholder ids: in a streaming query this is a plain
-    projection, so it never changes the query's stateful plan (checked against an existing
-    dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the next update.
+    The map is a literal, looked up only for placeholder, empty-host and (AVESIS) bare-GUID ids: in a
+    streaming query this is a plain projection, so it never changes the query's stateful plan (checked
+    against an existing dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the
+    next update.
     """
     raw = F.col(raw_id_col)
     if not hosts:
@@ -174,8 +206,12 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     empty_ok = F.expr(is_empty_host_id_sql(f"`{raw_id_col}`"))
     if held:
         empty_ok = empty_ok & ~F.coalesce(F.col(endpoint_col).isin(held), F.lit(False))
+    # oxjob #2705: a bare GUID takes the host when the endpoint's key host is an AVESIS host (AVESIS_HOST_RE, read from
+    # the same map, so a new AVESIS feed is keyed from its first harvest; no exclusion list).
+    guid_ok = F.expr(is_bare_guid_id_sql(f"`{raw_id_col}`")) & F.coalesce(host_of_endpoint.rlike(AVESIS_HOST_RE), F.lit(False))
     id_host = (F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")), host_of_endpoint)
-                .when(empty_ok, host_of_endpoint))
+                .when(empty_ok, host_of_endpoint)
+                .when(guid_ok, host_of_endpoint))
     return (
         df.withColumn("_id_host", id_host)
           .withColumn("native_id", F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host")))
@@ -192,6 +228,8 @@ _LOCAL_PY = re.compile(r"^oai:[^:]+:(.*)$", re.IGNORECASE | re.DOTALL)
 def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
     if native_id is None or not id_host:
         return native_id
+    if re.match(_BARE_GUID_RE, native_id):  # oxjob #2705: a bare GUID (the caller gives id_host only on AVESIS)
+        return f"oai:{id_host}:{native_id}"
     if native_id[:5].lower() == "oai::":  # oxjob #3031: oai::<local>
         return f"oai:{id_host}:{native_id[5:]}"
     m = _HOST_PY.match(native_id)

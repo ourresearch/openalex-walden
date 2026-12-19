@@ -1,4 +1,5 @@
-"""Tests for the placeholder-host OAI re-key (oxjob #1407) and its empty-host extension (oxjob #3031).
+"""Tests for the placeholder-host OAI re-key (oxjob #1407), its empty-host extension (oxjob #3031) and the AVESIS
+bare-GUID re-key (oxjob #2705).
 
 The SQL builders are checked against the pure-Python reference on a warehouse (see
 test_sql_matches_reference_cases' docstring); here we pin the reference's behaviour and the
@@ -6,8 +7,9 @@ properties a future edit could silently break.
 """
 
 from openalex.dlt.oai_ids import (
-    DEFAULT_OAI_HOSTS, empty_host_endpoints, is_empty_host_id_sql, is_placeholder_id_sql,
-    pmh_url_id_host_py, pmh_url_id_host_sql, rekey_native_id_py, rekey_native_id_sql)
+    AVESIS_HOST_RE, DEFAULT_OAI_HOSTS, empty_host_endpoints, is_bare_guid_id_sql, is_empty_host_id_sql,
+    is_guid_keyed_host_py, is_placeholder_id_sql, pmh_url_id_host_py, pmh_url_id_host_sql, rekey_native_id_py,
+    rekey_native_id_sql)
 
 # (native_id, id_host, expected[, keep_placeholder_host]) -- also run against the warehouse.
 CASES = [
@@ -42,6 +44,19 @@ CASES = [
     ("oai:https://x.org/:9", "y.org", "oai:https://x.org/:9"),  # a URL as repositoryIdentifier: host 'https'
     ("oai:1002", "x.org", "oai:1002"),  # one colon: not an OAI id shape
     ("xoai::1", "x.org", "xoai::1"),
+    # oxjob #2705: a bare GUID (AVESIS) takes the host it is given; with_rekeyed_native_id gives one only on AVESIS hosts
+    ("001931f3-a948-4ab0-8937-b84d503dd085", "avesis.ebyu.edu.tr", "oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085"),
+    ("001931F3-A948-4AB0-8937-B84D503DD085", "avesis.atauni.edu.tr", "oai:avesis.atauni.edu.tr:001931F3-A948-4AB0-8937-B84D503DD085"),
+    ("001931f3-a948-4ab0-8937-b84d503dd085", "avesis.ebyu.edu.tr", "oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085", True),
+    ("001931f3-a948-4ab0-8937-b84d503dd085", None, "001931f3-a948-4ab0-8937-b84d503dd085"),  # not an AVESIS endpoint
+    ("001931f3-a948-4ab0-8937-b84d503dd085", "", "001931f3-a948-4ab0-8937-b84d503dd085"),
+    ("001931f3-a948-4ab0-8937-b84d503dd08", "avesis.x.edu.tr", "001931f3-a948-4ab0-8937-b84d503dd08"),  # 11 digits
+    ("001931f3-a948-4ab0-8937-b84d503dd0855", "avesis.x.edu.tr", "001931f3-a948-4ab0-8937-b84d503dd0855"),  # 13
+    ("{001931f3-a948-4ab0-8937-b84d503dd085}", "avesis.x.edu.tr", "{001931f3-a948-4ab0-8937-b84d503dd085}"),
+    ("x001931f3-a948-4ab0-8937-b84d503dd085", "avesis.x.edu.tr", "x001931f3-a948-4ab0-8937-b84d503dd085"),
+    ("g01931f3-a948-4ab0-8937-b84d503dd085", "avesis.x.edu.tr", "g01931f3-a948-4ab0-8937-b84d503dd085"),  # not hex
+    ("oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085", "avesis.ebyu.edu.tr",
+     "oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085"),  # already keyed
 ]
 
 URL_CASES = [
@@ -57,6 +72,8 @@ URL_CASES = [
     ("  HTTP://Journals.KU.edu/index.php/index/oai ", "journals.ku.edu"),
     ("http://juser.fz-juelich.de/oai2d ", "juser.fz-juelich.de"),
     ("not a url", ""),
+    ("https://avesis.ebyu.edu.tr/api/oai2", "avesis.ebyu.edu.tr"),  # oxjob #2705: an AVESIS feed
+    ("https://www.avesis.istanbul.edu.tr/api/oai2", "avesis.istanbul.edu.tr"),
 ]
 
 
@@ -111,8 +128,8 @@ def test_sql_matches_reference_cases():
 
         python3 -c "from tests.test_oai_ids import warehouse_check_sql; print(warehouse_check_sql())"
 
-    and run the printed SELECT; every row must have ok = true. Last run: 2026-12-06 (oxjob #3031),
-    lanes' warehouse, all 30 rekey + 12 url cases ok.
+    and run the printed SELECT; every row must have ok = true. Last run: 2026-12-14 (oxjob #2705),
+    lanes' warehouse, all 41 rekey + 14 url cases ok.
     """
     assert "VALUES" in warehouse_check_sql()
 
@@ -171,3 +188,28 @@ def test_empty_host_excluded_endpoints():
     assert len(E) == 150 and all(re.match(r"^[A-Za-z0-9_-]+$", e) for e in E)
     # LA Referencia (UNICAMP's theses, 54K of its oai:: ids) and the Oct OJS wave stay on their stored keys
     assert {"xfaytpa8kuwx8d2xs2dz", "nmls9u4aymqppd5ygcux", "z0d2v3vki7satokjfzg1"} <= E
+
+
+def test_bare_guid_sql_predicate():
+    """oxjob #2705: the bare-GUID test is part of the re-key, has no backslash, and is anchored at both ends."""
+    sql = is_bare_guid_id_sql("x")
+    assert "\\" not in sql and "RLIKE '^" in sql and "$'" in sql
+    assert sql in rekey_native_id_sql("x", "h")
+
+
+def test_avesis_hosts_only():
+    """oxjob #2705: only an AVESIS key host keys bare GUIDs; the 55 harvested on 2026-12-14 all match."""
+    for h in ("avesis.ebyu.edu.tr", "avesis.istanbul.edu.tr", "avesis.ncc.metu.edu.tr", "avesis.yeniyuzyil.edu.tr"):
+        assert is_guid_keyed_host_py(h), h
+    for h in (None, "", "avesis", "avesis.", "xavesis.x.edu.tr", "repo.avesis.edu.tr", "avesis.x.edu.tr/ojs",
+              "avesis.x.edu.tr:8080", "AVESIS.x.edu.tr", "zenodo.org"):
+        assert not is_guid_keyed_host_py(h), h
+    assert "\\" not in AVESIS_HOST_RE
+
+
+def test_avesis_host_from_pmh_url():
+    """The key host read from an AVESIS pmh_url is an AVESIS host, so its bare GUIDs re-key."""
+    from openalex.dlt.oai_ids import endpoint_hosts
+    hosts = endpoint_hosts([("si69a28cza8z62fxdvua", "https://avesis.ebyu.edu.tr/api/oai2"),
+                            ("80e9bf4c68bc87a10ff", "https://repo.example.org/oai")], excluded=set())
+    assert {e for e, h in hosts.items() if is_guid_keyed_host_py(h)} == {"si69a28cza8z62fxdvua"}
