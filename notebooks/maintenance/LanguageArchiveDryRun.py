@@ -89,6 +89,8 @@ e AS (SELECT * FROM {OUT}_enriched WHERE endpoint_id = '{ENDPOINT}')
 SELECT
   (SELECT COUNT(*) FROM {OUT}_items) AS item_rows,
   (SELECT COUNT(*) FROM {OUT}_items WHERE `ns0:header`.`ns0:identifier` IS NULL) AS items_without_id,
+  -- every record of the harvest read by repo_items' reader (its rowTag and prefixes), deleted ones included
+  (SELECT COUNT(*) FROM {EXPECT} x LEFT ANTI JOIN {OUT}_items i ON i.`ns0:header`.`ns0:identifier` = x.id) AS records_not_read,
   (SELECT COUNT(*) FROM {OUT}_items WHERE `ns0:metadata` IS NOT NULL AND `ns0:metadata`.`ns1:dc`.`dc:title` IS NULL) AS items_metadata_without_title,
   (SELECT COUNT(*) FROM {OUT}_items WHERE repository_id <> '{ENDPOINT}') AS items_other_endpoint,
   (SELECT COUNT(*) FROM {OUT}_parsed) AS parsed_rows,
@@ -119,7 +121,7 @@ for q in (f"SELECT type, COUNT(*) AS n FROM {OUT}_enriched GROUP BY 1 ORDER BY 2
     for r in spark.sql(q).collect():
         print("  ", r.asDict())
 checks["no_items"] = int(checks["item_rows"] == 0)
-bad = {k: checks[k] for k in ("no_items", "items_without_id", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
+bad = {k: checks[k] for k in ("no_items", "items_without_id", "records_not_read", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
                               "enriched_ids_twice", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url") if checks[k]}
 if bad:
     raise Exception(f"dry run failed: {bad}")
