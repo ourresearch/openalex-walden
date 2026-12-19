@@ -62,7 +62,16 @@ items = (spark.read.format("xml").option("rowTag", "ns0:record").option("compres
          .withColumn("ingested_at", F.col("_metadata.file_modification_time"))
          .transform(repo["fold_dc_wrapper"]))
 items.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_items")
-parsed = repo["parse_repo_records"](spark.table(f"{OUT}_items"), repo["read_endpoint_hosts"](spark))
+try:
+    hosts = repo["read_endpoint_hosts"](spark)
+except Exception as e:  # the registry is a Postgres connection not every principal may use
+    # the re-key map only rewrites placeholder ids (oai:localhost:..., oai::...); the archive's ids carry their real
+    # host, so its own registry row is all that applies (checked below: no id re-keyed)
+    print("endpoint registry not readable here:", str(e)[:160])
+    from openalex.dlt.oai_ids import endpoint_hosts
+    hosts = endpoint_hosts([(ENDPOINT, "https://archive.mpi.nl/oai2")])
+print("hosts for the endpoint:", hosts.get(ENDPOINT))
+parsed = repo["parse_repo_records"](spark.table(f"{OUT}_items"), hosts)
 parsed.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_parsed")
 enriched = repo["finish_repo_enriched"](repo["apply_initial_processing"](
     spark.table(f"{OUT}_parsed"), "repo", repo["walden_works_schema_with_raw_type"]))
@@ -81,6 +90,8 @@ SELECT
   (SELECT COUNT(*) FROM {OUT}_items WHERE `ns0:metadata` IS NOT NULL AND `ns0:metadata`.`ns1:dc`.`dc:title` IS NULL) AS items_metadata_without_title,
   (SELECT COUNT(*) FROM {OUT}_items WHERE repository_id <> '{ENDPOINT}') AS items_other_endpoint,
   (SELECT COUNT(*) FROM {OUT}_parsed) AS parsed_rows,
+  (SELECT COUNT(*) FROM {OUT}_parsed p LEFT ANTI JOIN {OUT}_items i ON i.`ns0:header`.`ns0:identifier` = p.native_id)
+     AS parsed_rekeyed,
   (SELECT COUNT(*) FROM e) AS enriched_rows,
   (SELECT COUNT(*) FROM want) AS titled_expected,
   (SELECT COUNT(*) FROM want w LEFT ANTI JOIN e ON e.native_id = w.id) AS titled_not_enriched,
@@ -105,7 +116,7 @@ for q in (f"SELECT type, COUNT(*) AS n FROM {OUT}_enriched GROUP BY 1 ORDER BY 2
     print(q)
     for r in spark.sql(q).collect():
         print("  ", r.asDict())
-bad = {k: checks[k] for k in ("items_without_id", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
+bad = {k: checks[k] for k in ("items_without_id", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
                               "enriched_ids_twice", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url") if checks[k]}
 if bad:
     raise Exception(f"dry run failed: {bad}")
