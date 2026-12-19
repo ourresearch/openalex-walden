@@ -1,0 +1,100 @@
+"""oxjob #3361 wave 5: the issue year a journal's own OJS page states for a DOI whose Crossref record states only its online
+day (doi_page_issue_dates), the one scan of stored pages it shares with doi_page_ranges (doi_page_tags), and the swap.
+Run: python3 notebooks/end2end/tests/test_doi_page_issue_date_rule.py (offline; no Databricks)."""
+import datetime, json, re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+
+
+def cells(name):
+    return [''.join(c['source']) for c in json.loads((HERE / name).read_text(encoding='utf-8'))['cells']]
+
+
+INPUTS = cells('CreateWorksBaseInputs.ipynb')
+TABLE = 'CREATE OR REPLACE TABLE openalex.works.'
+DATES = next(s for s in INPUTS if TABLE + 'doi_page_issue_dates' in s)
+TAGS = next(s for s in INPUTS if TABLE + 'doi_page_tags' in s)
+MAIN = next(s for s in cells('CreateWorksBase.ipynb') if 'doi_page_issue_dates dpd ON' in s)
+PICK = 'TRY_CAST(get_highest_priority_value(published_dates, published_dates.published_date) AS DATE)'
+YEAR = re.search(r"REGEXP_EXTRACT\(GET\(citation_dates, 0\), '(\^\(19\|20\)\[0-9\]\{2\})', 0\)", DATES).group(1)
+D = datetime.date
+
+
+def issue_year(citation_dates, today=D(2026, 12, 19)):
+    """The page CTE: the bare issue year one page states, or None."""
+    if len(citation_dates) != 1:
+        return None
+    m = re.match(YEAR, citation_dates[0])
+    return int(m.group(0)) if m and m.group(0) == citation_dates[0] and int(m.group(0)) <= today.year else None
+
+
+def swap(online, citation_dates, issued, pick, doi='10.1/x', batch=True):
+    """The date the main statement serves for a back-catalogue candidate (one Crossref record, online-only)."""
+    y = issue_year(citation_dates)
+    if y is None or online.year - y < 2 or not batch or pick != online:
+        return pick
+    if re.search(r'(^|[^0-9])%d([^0-9]|$)' % online.year, doi) and not re.search(r'(^|[^0-9])%d([^0-9]|$)' % y, doi):
+        return pick
+    return issued if issued and issued.year == y else D(y, 1, 1)
+
+
+def test_years():
+    assert issue_year(['1962']) == 1962
+    assert issue_year(['1873']) is None                                   # pre-1900 waits for its own check
+    assert issue_year(['2021/10/19']) is None and issue_year(['1962', '2021']) is None and issue_year(['2031']) is None
+
+
+def test_swap():
+    on = D(2021, 10, 19)
+    assert swap(on, ['1962'], None, on) == D(1962, 1, 1)                  # Kazan medical journal 43(6), 10.17816/kazmj83355
+    assert swap(on, ['1962'], D(1962, 6, 1), on) == D(1962, 6, 1)         # DC.Date.issued in the issue year: the issue's day
+    assert swap(on, ['1962'], on, on) == D(1962, 1, 1)                    # issued says the upload day: not the issue's
+    assert swap(on, ['2020'], None, on) == on                             # one year: the issue may really be late
+    assert swap(on, ['1962'], None, D(1962, 3, 1)) == D(1962, 3, 1)       # the pick is no longer the online day
+    assert swap(on, ['1962'], None, on, batch=False) == on                # outside a back catalogue: waits
+    assert swap(D(2015, 1, 1), ['1978'], None, D(2015, 1, 1), doi='10.5586/aa.1978.012') == D(1978, 1, 1)
+    assert swap(on, ['2018'], None, on, doi='10.3324/haematol.2021.284417') == on  # the DOI names the online year
+
+
+def test_crossref_record_states_only_the_online_day():
+    for part in ["`published-online`.`date-parts` = issued.`date-parts`",
+                 "GET(GET(`published-print`.`date-parts`, 0), 0) IS NULL",
+                 "(GET(GET(published.`date-parts`, 0), 0) IS NULL OR published.`date-parts` = issued.`date-parts`)",
+                 "COALESCE(type, '') <> 'proceedings-article'",
+                 "HAVING COUNT(DISTINCT LOWER(native_id)) > 1"]:
+        assert part in DATES, part
+
+
+def test_page_and_journal_guards():
+    for part in ["(SIZE(date_page_dois) = 0 OR date_page_dois = ARRAY(doi))",      # the page is this DOI's
+                 "NOT COALESCE(j.cr_volume <> j.page_volume, FALSE)",                # volumes agree where both state one
+                 "j.online_year - j.issue_year >= 2",
+                 "HAVING COUNT(DISTINCT issue_year) >= 3",                           # back catalogues only
+                 "HAVING COUNT_IF(online_year - stated_year <= 1) > 0.1 * COUNT(*)",  # rolling issues left out
+                 "'10.37896', '10.52783', '10.57030', '10.53555', '10.68089',"]:     # stolen titles' prefixes
+        assert part in DATES, part
+
+
+def test_one_scan_keeps_the_range_columns():
+    assert TAGS.count('openalex.landing_page.meta_tags') == 2                       # the FROM and the COMMENT
+    assert 'landing_page.meta_tags' not in DATES.split('\nAS\n')[1]
+    assert ("QUALIFY ROW_NUMBER() OVER (PARTITION BY doi ORDER BY fetched_at DESC, ARRAY_JOIN(first_pages, '|'), "
+            "ARRAY_JOIN(last_pages, '|'),\n    ARRAY_JOIN(page_dois, '|')) = 1") in TAGS
+    assert "WHERE has_first_page" in TAGS and "WHERE journal_software AND SIZE(citation_dates) > 0" in TAGS
+    assert "COALESCE(r.first_pages, ARRAY()) AS first_pages" in TAGS
+    at = lambda name: next(i for i, s in enumerate(INPUTS) if TABLE + name in s)
+    assert at('doi_page_tags') < at('doi_page_issue_dates')
+
+
+def test_main_statement():
+    assert 'LEFT JOIN openalex.works.doi_page_issue_dates dpd ON dpd.work_id = collect_all_values.work_id' in MAIN
+    assert 'WHEN %s = dpd.online_date\n           THEN dpd.issue_date' % PICK in MAIN
+    assert MAIN.index('THEN pid.issue_date') < MAIN.index('THEN dpd.issue_date') < MAIN.index('END AS date_pick')
+
+
+if __name__ == '__main__':
+    for name, f in list(globals().items()):
+        if name.startswith('test_'):
+            f()
+    print('ok')
