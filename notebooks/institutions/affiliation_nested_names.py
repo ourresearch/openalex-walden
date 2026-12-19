@@ -114,6 +114,22 @@ NESTED_PAIRS = [
                 rf"(?:{_MN}|minn\b|mn\b)(?!s?\s?(?:state\s)?sys)|(?<![a-z]){_MN}\s(?:univ\w*|u(?![a-z]))"
                 r"|(?<![a-z])umn(?![a-z])(?!\ssys)|twin\scities\scampus|minnesota\s?大学|明尼苏达大学|университет\sминнесот"),
      (rf"{_MN}s?\s?(?:state\s)?sys|(?<![a-z])umn\ssys|(?<![a-z])u\sof\sm\ssys|regents")),
+    # Chemijos institutas I4405293329 < Vilnius University I173212132 (oxjob #3758, ZD 30011). The names don't nest;
+    # they coincide: the inner one is ROR 004p1c773 (added 11 Dec 2026, inactive), the Lithuanian Academy of Sciences'
+    # Institute of Chemistry (A. Goštauto 9), which became part of the Center for Physical Sciences and Technology (FTMC,
+    # its lineage parent here) in 2010. Its ROR label "Institute of Chemistry" is also the name of Vilnius University's
+    # own Institute of Chemistry (Faculty of Chemistry and Geosciences, Naugarduko 24), so the 17 Dec 2026 sweep kept it
+    # beside VU on 245 strings that name only VU's institute ("Institute of Chemistry, Vilnius University, Vilnius,
+    # Lithuania"), and those works rolled up to FTMC. The institute goes when, with VU's names cut out, nothing names
+    # the Academy's institute or FTMC: its street (Goštauto and its spellings), the Academy, the old postcodes 2600 and
+    # 01108, FTMC's names. The cut keeps every other id, FTMC's own included.
+    (4405293329, 173212132,
+     (r"\bvilni(?:us|aus)\s(?:state\s)?univ\w*|\buniv\w*\s(?:of\s)?vilni(?:us|aus)\b|\bnaugarduko\b"
+                r"|faculty\sof\schemistry\sand\sgeosci\w*|chemijos\sir\sgeomoksl\w*"),
+     (r"\bg\w{0,3}\s?\w{0,2}ta[un]t[ou]\b|\bgsauto\b|academy\sof\ssci\w*|\bacad\w*\ssci\w*|moksl\w*\sakademij\w*|\bakademijos\b"
+                r"|\b(?:lt\s)?2600\b|\b(?:lt\s)?01108\b|chemistry\sand\schemical\stechnology|chemijos\sir\schemines"
+                r"|\bcent(?:er|re)\s(?:for|of)\sphysical|physical\s(?:and\stechnolog\w*\s)?sci\w*\sand\stechnolog|\bftmc\b"
+                r"|fiziniu\sir\stechnologijos")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where

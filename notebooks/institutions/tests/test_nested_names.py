@@ -23,6 +23,7 @@ USI, SUPSI = 57201433, 15196421
 URMIA, UMSU = 38476204, 4391767979
 NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
 UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
+CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -138,6 +139,35 @@ UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
     ("Institute on Community Integration, University of Minnesota (System)", [UMN, UMN_SYS], [UMN, UMN_SYS]),
     ("University of Minnesota system", [UMN_SYS], [UMN_SYS]),                          # the System alone: untouched
     ("Department of Chemistry, University of Minnesota", [UMN_SYS], [UMN_SYS]),       # campus not chosen: untouched
+    # oxjob #3758: Chemijos institutas (the Academy of Sciences' Institute of Chemistry, ROR label "Institute of
+    # Chemistry", lineage to FTMC) beside Vilnius University on a string that names VU's own Institute of Chemistry:
+    # the institute dropped
+    ("Institute of Chemistry, Vilnius University, Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Institute of Chemistry, Vilnius University, Naugarduko 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Department of Physical Chemistry, Faculty of Chemistry and Geosciences, Institute of Chemistry, Vilnius University, "
+     "Naugarduko 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("NanoTechnas—Center of Nanotechnology and Materials Science, Institute of Chemistry, Faculty of Chemistry and "
+     "Geosciences, Vilnius University (VU), Naugarduko Str. 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Vilniaus universitetas, Chemijos institutas", [VU, CHEM_INST], [VU]),
+    ("CHEMIJOS INSTITUTAS, VILNIAUS UNIVERSITETAS", [VU, CHEM_INST], [VU]),
+    ("Institute of Chemistry, Vilnius University, Saulėtekio al. 3, LT-10257 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Department of Chemistry and Bioengineering, Vilnius Gediminas Technical University, Vilnius, Lithuania; Department "
+     "of Polymer Chemistry, Institute of Chemistry, Vilnius University", [VGTU, VU, CHEM_INST], [VGTU, VU]),
+    ("Faculty of Chemistry and Geosciences, Institute of Chemistry, Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    # ... but a string that also names the Academy's institute (its street, the Academy, its old postcodes) or FTMC
+    # keeps both
+    ("Faculty of Chemistry, Vilnius University, Naugarduko 24, LT-2006 Vilnius, Lithuania; Institute of Chemistry, "
+     "Department of Catalysis, A. Goštauto 9, LT-2600 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Department of Organic Chemistry, Vilnius University, Naugarduko 24, LT-03225 Vilnius, Lithuania, and Institute "
+     "of Chemistry, Goštauto 9, LT-01108 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Go’stauto 9, Vilnius", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Goshtauto str. 9, Vilnius", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Lithuanian Academy of Sciences, Vilnius", [VU, CHEM_INST],
+     [VU, CHEM_INST]),
+    ("Vilnius State University; Institute of Chemistry, 2600 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Center for Physical Sciences and Technology (FTMC), Sauletekio Av. 3, LT-10257 Vilnius, Lithuania; Institute of "
+     "Chemistry, Faculty of Chemistry and Geosciences, Vilnius University", [FTMC, VU, CHEM_INST], [FTMC, VU, CHEM_INST]),
+    ("Institute of Chemistry, Vilnius, Lithuania", [CHEM_INST, FTMC], [CHEM_INST, FTMC]),   # VU not chosen: untouched
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
