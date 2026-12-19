@@ -1,0 +1,104 @@
+# oxjob #3346: ORCID Sync. Daily, after the End 2 End has published and ORCID Records has fetched: a seat follows the ORCID iD its
+# evidence names (the iD printed beside the name, or a work on the researcher's ORCID record) onto the iD's one holder profile,
+# and a work a researcher takes off their ORCID record goes back where it came from. Writes openalex.works.work_authors by day,
+# like any seat move; the next End 2 End publishes it. Modes per bucket in openalex.authors.author_orcid_sync_control (no row =
+# shadow: the run plans and logs every decision in orcid_sync_candidates, and writes nothing to work_authors).
+# Tasks: gate (no End 2 End, Authors or ORCID Records run going) -> reconcile (finish any earlier run) -> plan -> gate again (and none
+# started since this job began) ->
+# write (one short MERGE, then its results) -> reconcile (owned seats, lost seats, pins).
+# Revert: pause this job (or set every bucket off); undo runs with oxjob #3346 work/orcid_sync/v2/revert.py.
+resources:
+  jobs:
+    ORCID_Sync:
+      name: ORCID Sync
+      schedule:
+        quartz_cron_expression: "0 0 11 * * ?"
+        timezone_id: America/Chicago
+        pause_status: PAUSED
+      email_notifications:
+        no_alert_for_skipped_runs: true
+      max_concurrent_runs: 1
+      timeout_seconds: 28800
+      tasks:
+        - task_key: gate
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/authors/OrcidSyncGate
+            source: GIT
+            base_parameters:
+              max_wait_min: "240"
+          timeout_seconds: 16200
+        - task_key: go
+          depends_on:
+            - task_key: gate
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.gate.values.go}}"
+            right: "true"
+        - task_key: reconcile
+          depends_on:
+            - task_key: go
+              outcome: "true"
+          sql_task:
+            file:
+              path: notebooks/authors/orcid_sync/reconcile.sql
+              source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+        - task_key: plan
+          depends_on:
+            - task_key: reconcile
+          sql_task:
+            file:
+              path: notebooks/authors/orcid_sync/plan.sql
+              source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 5400
+        - task_key: gate_write
+          depends_on:
+            - task_key: plan
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/authors/OrcidSyncGate
+            source: GIT
+            base_parameters:
+              max_wait_min: "0"
+              # a plan is stale if one of the gated jobs started a run since this job began
+              stale_since_ms: "{{job.start_time.timestamp_ms}}"
+          timeout_seconds: 1800
+        - task_key: go_write
+          depends_on:
+            - task_key: gate_write
+          condition_task:
+            op: EQUAL_TO
+            left: "{{tasks.gate_write.values.go}}"
+            right: "true"
+        - task_key: write
+          depends_on:
+            - task_key: go_write
+              outcome: "true"
+          sql_task:
+            file:
+              path: notebooks/authors/orcid_sync/write.sql
+              source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 1800
+        - task_key: reconcile_after
+          depends_on:
+            - task_key: write
+          sql_task:
+            file:
+              path: notebooks/authors/orcid_sync/reconcile.sql
+              source: GIT
+            warehouse_id: 3996dc0a9b183ce3
+          timeout_seconds: 3600
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      tags:
+        oxjob: "3346"

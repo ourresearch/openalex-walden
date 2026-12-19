@@ -18,6 +18,7 @@ include:
   - jobs/award_fetchers.yaml
   - jobs/create_or_update_funders.yaml
   - jobs/orcid_records.yaml
+  - jobs/orcid_sync.yaml  # oxjob #3346
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
   - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
