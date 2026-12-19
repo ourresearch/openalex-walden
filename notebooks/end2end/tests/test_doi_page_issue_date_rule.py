@@ -34,7 +34,8 @@ def swap(online, citation_dates, issued, pick, doi='10.1/x', batch=True):
     y = issue_year(citation_dates)
     if y is None or online.year - y < 2 or not batch or pick != online:
         return pick
-    if re.search(r'(^|[^0-9])%d([^0-9]|$)' % online.year, doi) and not re.search(r'(^|[^0-9])%d([^0-9]|$)' % y, doi):
+    suffix = doi.split('/', 1)[1]
+    if re.search(r'(^|[^0-9])%d([^0-9]|$)' % online.year, suffix) and not re.search(r'(^|[^0-9])%d([^0-9]|$)' % y, suffix):
         return pick
     return issued if issued and issued.year == y else D(y, 1, 1)
 
@@ -55,6 +56,7 @@ def test_swap():
     assert swap(on, ['1962'], None, on, batch=False) == on                # outside a back catalogue: waits
     assert swap(D(2015, 1, 1), ['1978'], None, D(2015, 1, 1), doi='10.5586/aa.1978.012') == D(1978, 1, 1)
     assert swap(on, ['2018'], None, on, doi='10.3324/haematol.2021.284417') == on  # the DOI names the online year
+    assert swap(on, ['1962'], None, on, doi='10.2021/abc.12') == D(1962, 1, 1)         # a year-like prefix names nothing
 
 
 def test_crossref_record_states_only_the_online_day():
@@ -71,7 +73,7 @@ def test_page_and_journal_guards():
                  "NOT COALESCE(j.cr_volume <> j.page_volume, FALSE)",                # volumes agree where both state one
                  "j.online_year - j.issue_year >= 2",
                  "HAVING COUNT(DISTINCT issue_year) >= 3",                           # back catalogues only
-                 "HAVING COUNT_IF(online_year - stated_year <= 1) > 0.1 * COUNT(*)",  # rolling issues left out
+                 "HAVING COUNT_IF(YEAR(l.published_date) - p.stated_year <= 1) > 0.1 * COUNT(*)",  # rolling issues, over every record
                  "'10.37896', '10.52783', '10.57030', '10.53555', '10.68089',",     # stolen titles' prefixes
                  "'10.82044', '10.48047', '10.18682')"]:
         assert part in DATES, part
@@ -80,12 +82,22 @@ def test_page_and_journal_guards():
 def test_one_scan_keeps_the_range_columns():
     assert TAGS.count('openalex.landing_page.meta_tags') == 2                       # the FROM and the COMMENT
     assert 'landing_page.meta_tags' not in DATES.split('\nAS\n')[1]
-    assert ("QUALIFY ROW_NUMBER() OVER (PARTITION BY doi ORDER BY fetched_at DESC, ARRAY_JOIN(first_pages, '|'), "
-            "ARRAY_JOIN(last_pages, '|'),\n    ARRAY_JOIN(page_dois, '|')) = 1") in TAGS
-    assert "WHERE has_first_page" in TAGS and "WHERE journal_software AND SIZE(citation_dates) > 0" in TAGS
-    assert "COALESCE(r.first_pages, ARRAY()) AS first_pages" in TAGS
+    body = TAGS.split('\nAS\n')[1]
+    assert 'GROUP BY doi' in body and 'ROW_NUMBER()' not in body and not re.search(r'\bJOIN\b', body)  # one pass, no self-join
+    assert ("NAMED_STRUCT('t', COALESCE(-UNIX_MICROS(fetched_at), 9223372036854775807), 'f', ARRAY_JOIN(first_pages, '|'),\n"
+            "        'l', ARRAY_JOIN(last_pages, '|'), 'd', ARRAY_JOIN(page_dois, '|'))) FILTER (WHERE has_first_page) AS r") in TAGS
+    assert "FILTER (WHERE journal_software AND SIZE(citation_dates) > 0) AS dp" in TAGS
+    assert "COALESCE(r.f, ARRAY()) AS first_pages" in TAGS
     at = lambda name: next(i for i, s in enumerate(INPUTS) if TABLE + name in s)
     assert at('doi_page_tags') < at('doi_page_issue_dates')
+
+
+def test_one_row_per_work_and_a_full_online_day():
+    assert 'GROUP BY c.work_id\nHAVING COUNT(DISTINCT c.online_date) = 1' in DATES
+    assert "SIZE(GET(`published-online`.`date-parts`, 0)) = 3 AND online_day IS NOT NULL" in DATES
+    assert "c.online_day = l.published_date" in DATES
+    assert "CONCAT('issn:', NULLIF(LOWER(TRIM(GET(ISSN, 0))), ''))" in DATES       # an empty ISSN never names a journal
+    assert "REGEXP_EXTRACT(j.doi, '^[^/]+/(.*)$', 1) RLIKE" in DATES               # the DOI's suffix, not its prefix
 
 
 def test_main_statement():
