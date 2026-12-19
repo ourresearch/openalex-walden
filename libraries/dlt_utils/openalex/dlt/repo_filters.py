@@ -328,6 +328,120 @@ def heritage_set_carve(endpoint_col="endpoint_id", set_spec_col="set_spec"):
         f"exists(coalesce({set_spec_col}, array()), s -> concat({endpoint_col}, '|', s) IN ({in_list}))")
 
 
+# oxjob #954 (ZD 29250, 19 Dec 2026): KUG Phaidra, the University of Music and Performing Arts Graz (phaidra.kug.ac.at,
+# source S7407052003). Its OAI sets are resource types, and its 'text' set (9,917 records, walked whole 19 Dec) mixes
+# 3,495 theses, student project reports and typed publications with ~6,400 scores, parts, music manuscripts, scanned
+# prints and letters (the 6 Nov 2026 heritage rule's material), so no setSpec carve separates them. These rules read
+# the record itself, scoped to the feed's OAI ids (native_id prefix), and are applied in Repo.py's parse_repo_records:
+#   - keep a record only when a dc:type or dc:description marks it as a thesis, a project report or a typed publication
+#     (kug_phaidra_class() below; the 9,917 records: thesis 3,010, publication 486, report 35, dropped 6,386);
+#   - a thesis or project report gets a canonical 'thesis' / 'report' first in its dc:type list, because Phaidra's own
+#     strings ("master's Dissertation", "Diploma Dissertation", "baccalaureate Dissertation") are in neither type map and
+#     770 theses carry only 'Text' (they would read as articles);
+#   - a record with no dc:date takes the year that closes a line of its dc:description ("Masterarbeit, Universität für
+#     Musik und darstellende Kunst Graz, 2026"): 3,003 of the 3,006 typed theses have no dc:date. Of the 3,531 kept,
+#     3,126 take a year this way, 335 have a dc:date, 70 have neither.
+# Dry run 19 Dec 2026 on the warehouse (the three expressions exactly as Repo.py builds them, over the 9,917 records and
+# off-feed controls): Spark and the Python mirrors agree on every record; repo_works and repo_items held 0 records of the
+# feed, so no existing work changes. Revert: drop the three calls in Repo.py (and these constants).
+# Patterns are applied to lower(value); plain Java/Python regexes, backslash-free, identical in both.
+KUG_PHAIDRA_NATIVE_ID_PREFIX = "oai:phaidra.kug.ac.at:"
+KUG_THESIS_TYPE_PATTERN = (
+    "(dissertation|thes[ie]s|masterarbeit|diplomarbeit|bachelorarbeit|bakkalaureat|magisterarbeit|hochschulschrift"
+    "|^tesi( |$))")
+KUG_PUBLICATION_TYPE_PATTERN = (
+    "^(book part|journal article|report|book|review|article|conference object|working paper|bericht|buch|libro"
+    "|konferenzveröffentlichung|zeitschriftenartikel|wissenschaftlicher artikel|articolo|lecture|magazine article"
+    "|arbeitspapier)")
+KUG_THESIS_DESCRIPTION_PATTERN = (
+    "(masterarb|magisterarb|mag[.]-arb|diplomarb|dipl[.]-arb|bakkalaureatsarb|bachelorarb|dissertation"
+    "|(^|[^a-z])diss[.]|masterstudium|doktorarb|habilitation|prüfungsarb)")
+KUG_PROJECT_DESCRIPTION_PATTERN = "toningenieur"
+# the year that closes a line ("..., Graz, 2026\nMasterstudium; Gesang"; "Toningenieurprojekt\n6.9.2018"), not a run of
+# digits (an ISBN's tail); group 2 is the year. (?m): $ ends each line, in Java and Python alike.
+KUG_YEAR_AT_END_PATTERN = "(?m)(^|[^0-9])((19|20)[0-9]{2})[^0-9a-z]*$"
+_KUG_PATTERNS = {
+    "thesis_type": KUG_THESIS_TYPE_PATTERN, "publication_type": KUG_PUBLICATION_TYPE_PATTERN,
+    "thesis_desc": KUG_THESIS_DESCRIPTION_PATTERN, "project_desc": KUG_PROJECT_DESCRIPTION_PATTERN,
+    "year": KUG_YEAR_AT_END_PATTERN}
+
+
+def _any_match(key, values):
+    return any(v is not None and re.search(_KUG_PATTERNS[key], v.strip().lower()) for v in (values or []))
+
+
+def kug_phaidra_class(native_id, dc_types, dc_descriptions):
+    """Pure-Python mirror of the Spark rules (oxjob #954): None off the feed; else 'publication', 'thesis', 'report'
+    (a project report) or 'drop'. A typed publication keeps its own type; a thesis wins over a project report."""
+    if native_id is None or not native_id.startswith(KUG_PHAIDRA_NATIVE_ID_PREFIX):
+        return None
+    if _any_match("publication_type", dc_types):
+        return "publication"
+    if _any_match("thesis_type", dc_types) or _any_match("thesis_desc", dc_descriptions):
+        return "thesis"
+    if _any_match("project_desc", dc_descriptions):
+        return "report"
+    return "drop"
+
+
+def kug_phaidra_fallback_years(native_id, dc_dates, dc_descriptions):
+    """Pure-Python mirror of kug_phaidra_year_sql: per dc:description value, the first year that closes a line, on a
+    feed record with no dc:date; [] otherwise. Repo.py takes the earliest parseable value, as for dc:date."""
+    if native_id is None or not native_id.startswith(KUG_PHAIDRA_NATIVE_ID_PREFIX) or dc_dates:
+        return []
+    out = []
+    for v in dc_descriptions or []:
+        m = re.search(_KUG_PATTERNS["year"], v.lower()) if v is not None else None
+        if m:
+            out.append(m.group(2))
+    return out
+
+
+def _kug_exists_sql(array_sql, pattern):
+    return (f"exists(coalesce({array_sql}, CAST(array() AS ARRAY<STRING>)), "
+            f"x -> coalesce(lower(trim(x)) RLIKE {sql_string_literal(pattern)}, false))")
+
+
+def _kug_on_feed_sql(native_id_sql):
+    return f"coalesce({native_id_sql} LIKE {sql_string_literal(KUG_PHAIDRA_NATIVE_ID_PREFIX + '%')}, false)"
+
+
+def kug_phaidra_drop_sql(native_id_sql, types_sql, descriptions_sql):
+    """SQL boolean: a KUG Phaidra record that is no thesis, project report or typed publication (never NULL)."""
+    keep = " OR ".join([
+        _kug_exists_sql(types_sql, KUG_PUBLICATION_TYPE_PATTERN),
+        _kug_exists_sql(types_sql, KUG_THESIS_TYPE_PATTERN),
+        _kug_exists_sql(descriptions_sql, KUG_THESIS_DESCRIPTION_PATTERN),
+        _kug_exists_sql(descriptions_sql, KUG_PROJECT_DESCRIPTION_PATTERN),
+    ])
+    return f"({_kug_on_feed_sql(native_id_sql)} AND NOT ({keep}))"
+
+
+def kug_phaidra_types_sql(native_id_sql, types_sql, descriptions_sql):
+    """SQL array<string>: the record's dc:type list, with 'thesis' or 'report' put first on a KUG thesis or project
+    report that is not a typed publication (kug_phaidra_class); every other record's list unchanged."""
+    on_feed = _kug_on_feed_sql(native_id_sql)
+    pub = _kug_exists_sql(types_sql, KUG_PUBLICATION_TYPE_PATTERN)
+    thesis = (f"({_kug_exists_sql(types_sql, KUG_THESIS_TYPE_PATTERN)} OR "
+              f"{_kug_exists_sql(descriptions_sql, KUG_THESIS_DESCRIPTION_PATTERN)})")
+    project = _kug_exists_sql(descriptions_sql, KUG_PROJECT_DESCRIPTION_PATTERN)
+    base = f"coalesce({types_sql}, CAST(array() AS ARRAY<STRING>))"
+    return (f"CASE WHEN {on_feed} AND NOT {pub} AND {thesis} THEN concat(array('thesis'), {base}) "
+            f"WHEN {on_feed} AND NOT {pub} AND {project} THEN concat(array('report'), {base}) "
+            f"ELSE {types_sql} END")
+
+
+def kug_phaidra_year_sql(native_id_sql, dates_sql, descriptions_sql):
+    """SQL array<string>: on a KUG record with no dc:date, the first year that closes a line of each dc:description
+    value; else empty. Joined to dc:date in Repo.py's published_date (the Padua rule's slot)."""
+    pat = sql_string_literal(KUG_YEAR_AT_END_PATTERN)
+    return (f"CASE WHEN {_kug_on_feed_sql(native_id_sql)} "
+            f"AND size(coalesce({dates_sql}, CAST(array() AS ARRAY<STRING>))) = 0 "
+            f"THEN transform(filter(coalesce({descriptions_sql}, CAST(array() AS ARRAY<STRING>)), "
+            f"x -> coalesce(lower(x) RLIKE {pat}, false)), x -> regexp_extract(lower(x), {pat}, 2)) "
+            f"ELSE CAST(array() AS ARRAY<STRING>) END")
+
+
 def apply_repo_policy_filters(df, title_col="title", type_col="raw_native_type",
                               native_id_col="native_id", keep_when=None):
     """Drop records that must never become works, for EVERY repo stream.

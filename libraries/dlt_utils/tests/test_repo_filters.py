@@ -294,3 +294,88 @@ def test_duquesne_carves_heritage_and_keeps_scholarship():
                  "publication:libermann-collection", "publication:spiritan-sm"):
         # publication:id (I/D bulletin, English) is carved through its parent id-animauna, never by its own name
         assert not any(kept.startswith(p) for p in duq), kept
+
+
+# --- oxjob #954 (ZD 29250): KUG Phaidra keep-rule, type hint and year fallback ---------------------------------------
+
+def _kug_sample():
+    import json
+    import os
+    path = os.path.join(os.path.dirname(__file__), "fixtures", "oxjob954_kug_phaidra_sample.json")
+    with open(path, encoding="utf-8") as f:
+        return {r["id"]: r for r in json.load(f)["records"]}
+
+
+KUG = "oai:phaidra.kug.ac.at:"
+
+
+def test_kug_rules_are_scoped_to_the_feed():
+    # another repository's thesis, score or untyped record is never classed, never given a year
+    assert rf.kug_phaidra_class("oai:phaidra.univie.ac.at:o:1", ["Text"], ["Masterarbeit, Wien, 2020"]) is None
+    assert rf.kug_phaidra_class("oai:thesis.unipd.it:1", ["Text"], []) is None
+    assert rf.kug_phaidra_class(None, ["Text"], []) is None
+    assert rf.kug_phaidra_fallback_years("oai:other.org:1", [], ["Masterarbeit, Graz, 2020"]) == []
+    for sql in (rf.kug_phaidra_drop_sql("native_id", "t", "d"), rf.kug_phaidra_types_sql("native_id", "t", "d"),
+                rf.kug_phaidra_year_sql("native_id", "dt", "d")):
+        assert "LIKE 'oai:phaidra.kug.ac.at:%'" in sql
+        assert "\\" not in sql  # backslash-free: no SQL-literal escape rule applies
+
+
+def test_kug_named_records_read_live_19_dec():
+    s = _kug_sample()
+
+    def cls(i):
+        r = s[KUG + i]
+        return rf.kug_phaidra_class(r["id"], r["type"], r["description"])
+
+    def years(i):
+        r = s[KUG + i]
+        return rf.kug_phaidra_fallback_years(r["id"], r["date"], r["description"])
+
+    # ZD 29250's thesis: typed master thesis, no dc:date, year in the degree note
+    assert cls("o:137146") == "thesis" and years("o:137146") == ["2026"]
+    # untyped ('Text') theses named only in the description
+    assert cls("o:104990") == "thesis" and years("o:104990") == ["2020"]          # Bakkalaureatsarbeit
+    assert cls("o:17529") == "thesis" and years("o:17529") == ["2009"]           # "master's Dissertation"
+    assert cls("o:3326") == "thesis" and years("o:3326") == ["2010"]             # Schriftl. Pruefungsarb.
+    assert cls("o:134260") == "thesis" and years("o:134260") == []               # Mag.-arb., has dc:date 2000
+    # a published dissertation typed Buch/book keeps its book type
+    assert cls("o:136998") == "publication"
+    # LIT Verlag 1995, 'Zugl.: Oldenburg, Univ., Diss., 1992': the first line that ends in a year is the print's
+    assert cls("o:126582") == "thesis" and years("o:126582") == ["1995"]
+    # sound-engineering project reports: typed 'report' keeps it; untyped get the report hint
+    assert cls("o:11190") == "publication"
+    assert cls("o:127763") == "report" and years("o:127763") == ["2022"]
+    assert years("o:92195") == ["2019"] and years("o:95610") == ["2019"]          # 'Juni 2019', '[2019]'
+    # typed staff publication (KUGscholar)
+    assert cls("o:127693") == "publication"
+    # dropped: an autograph score, a big-band chart, an untyped KUGscholar poster
+    assert cls("o:428") == "drop"
+    assert cls("o:5761") == "drop"
+    assert cls("o:134836") == "drop"
+
+
+def test_kug_sample_class_counts():
+    # stratified sample of the 'text' set walked whole on 19 Dec 2026 (9,917 records: thesis 3,010, publication 486,
+    # report 35, drop 6,386); a regex edit that moves these counts must be looked at against the whole feed again.
+    import collections
+    s = _kug_sample()
+    got = collections.Counter(rf.kug_phaidra_class(r["id"], r["type"], r["description"]) for r in s.values())
+    assert got == collections.Counter(KUG_SAMPLE_COUNTS)
+    # no kept record is a score, part or autograph by its dc:type
+    for r in s.values():
+        if rf.kug_phaidra_class(r["id"], r["type"], r["description"]) != "drop":
+            assert not any("notation" in t.lower() or "musiknotation" in t.lower() for t in r["type"]), r["id"]
+
+
+def test_kug_year_pattern_needs_a_line_end_and_a_non_digit_before():
+    y = lambda d: rf.kug_phaidra_fallback_years(KUG + "o:1", [], [d])
+    assert y("Masterarbeit, Universität für Musik und darstellende Kunst Graz, 2026\nMasterstudium; Gesang") == ["2026"]
+    assert y("Toningenieurprojekt\n6.9.2018") == ["2018"]
+    assert y("ISBN: 3825821999") == []            # the tail of a digit run is no year
+    assert y("Dokumentation der künstlerischen Präsentationen") == []
+    assert y("Partitur, 1847") == []              # 18xx is not taken (walden drops pre-1900 anyway)
+    assert rf.kug_phaidra_fallback_years(KUG + "o:1", ["2001"], ["Masterarbeit, Graz, 2020"]) == []
+
+
+KUG_SAMPLE_COUNTS = {"thesis": 136, "publication": 65, "report": 30, "drop": 33}

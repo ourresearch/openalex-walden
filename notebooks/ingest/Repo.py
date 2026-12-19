@@ -17,7 +17,8 @@ from functools import reduce
 from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, walden_works_schema, authors_row_udf
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
-from openalex.dlt.repo_filters import apply_repo_policy_filters, apply_endpoint_filters
+from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint_filters, kug_phaidra_drop_sql,
+                                        kug_phaidra_types_sql, kug_phaidra_year_sql)
 from openalex.dlt.repo_ids import extract_ids_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
@@ -776,7 +777,10 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
             F.col("native_id")
         )
     )
-        .withColumn("raw_native_types", F.col("`ns0:metadata`.`ns1:dc`.`dc:type`"))
+    # oxjob #954: a KUG Phaidra thesis or project report gets a canonical 'thesis' / 'report' first (repo_filters.py,
+    # kug_phaidra_types_sql); every other record's dc:type list is unchanged.
+    .withColumn("raw_native_types", F.expr(kug_phaidra_types_sql(
+        "native_id", "`ns0:metadata`.`ns1:dc`.`dc:type`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     # oxjob #881: the repository's OWN classification of the record ("photographs", "theses",
     # "datasets") and the MIME type. Both were already parsed into repo_items and thrown away
     # here. setSpec is populated on 84.14% of 1,136,117,802 repo_items rows, dc:format on 47.71%.
@@ -798,6 +802,10 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # repo_enriched() -- idempotent -- so backfill and irdb get the same rules. Kept here too so
     # repo_parsed stays lean rather than materialising rows the union would drop.
     .transform(apply_repo_policy_filters)
+    # oxjob #954 (ZD 29250): KUG Phaidra keeps its theses, project reports and typed publications only; its scores,
+    # parts, manuscripts and scanned prints share their OAI sets (repo_filters.py). Never NULL, so no row else is lost.
+    .filter(~F.expr(kug_phaidra_drop_sql(
+        "native_id", "`ns0:metadata`.`ns1:dc`.`dc:type`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     .withColumn("metadata_string", F.col("`ns0:metadata`").cast("string"))
     .withColumn("version", F.coalesce(
         F.expr(PMC_VERSION_FROM_SET_SPEC_EXPR),
@@ -890,6 +898,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # value that is a year or a date. Those values join dc:date for these records, so the earliest (the session) wins.
     # Checked 9 Dec on the warehouse: every Padua record gets a date; a 0.05% sample of repo_items (683,500 records of
     # other feeds) gets the same date as before. Revert: back to `ns0:metadata`.`ns1:dc`.`dc:date` alone below.
+    # oxjob #954 (19 Dec 2026): a KUG Phaidra record with no dc:date takes the year that closes a line of its dc:description
+    # (__KUG_YEARS__, repo_filters.kug_phaidra_year_sql): 3,003 of its 3,006 typed theses carry no dc:date.
     .withColumn(
         "published_date",
         F.expr("""
@@ -902,7 +912,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                                  THEN transform(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
                                                        x -> trim(x) RLIKE '^(19|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$'),
                                                 x -> trim(x))
-                                 ELSE CAST(array() AS ARRAY<STRING>) END),
+                                 ELSE CAST(array() AS ARRAY<STRING>) END,
+                            __KUG_YEARS__),
                         date_str -> coalesce(
                             -- ISO format with timezone
                             to_date(to_timestamp(date_str, "yyyy-MM-dd'T'HH:mm:ss'Z'")),
@@ -922,7 +933,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                     d -> d is not null and year(d) >= 1900
                 )
             )
-        """)
+        """.replace("__KUG_YEARS__", kug_phaidra_year_sql(
+            "native_id", "`ns0:metadata`.`ns1:dc`.`dc:date`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     )
     .withColumn("created_date", F.col("published_date"))
     .withColumn(
