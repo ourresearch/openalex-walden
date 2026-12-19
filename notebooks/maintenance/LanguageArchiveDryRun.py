@@ -57,10 +57,12 @@ print("loaded", path)
 
 # repo_items, in batch: the same reader, schema and columns
 items = (spark.read.format("xml").option("rowTag", "ns0:record").option("compression", "gzip")
+         .option("recursiveFileLookup", "true")  # the harvester's <endpoint>/<yyyy>/<mm>/<dd>/ folders (Auto Loader recurses)
          .schema(repo["repository_schema"]).load(FILES)
          .withColumn("repository_id", F.regexp_extract(F.col("_metadata.file_path"), r"repositories/([^/]+)/", 1))
          .withColumn("ingested_at", F.col("_metadata.file_modification_time"))
          .transform(repo["fold_dc_wrapper"]))
+print("files read:", len(items.inputFiles()))
 items.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_items")
 try:
     hosts = repo["read_endpoint_hosts"](spark)
@@ -116,7 +118,8 @@ for q in (f"SELECT type, COUNT(*) AS n FROM {OUT}_enriched GROUP BY 1 ORDER BY 2
     print(q)
     for r in spark.sql(q).collect():
         print("  ", r.asDict())
-bad = {k: checks[k] for k in ("items_without_id", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
+checks["no_items"] = int(checks["item_rows"] == 0)
+bad = {k: checks[k] for k in ("no_items", "items_without_id", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
                               "enriched_ids_twice", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url") if checks[k]}
 if bad:
     raise Exception(f"dry run failed: {bad}")
