@@ -1905,7 +1905,26 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # Apply enrichment (with fast Pandas UDFs)
     df_enriched = enrich_with_features_and_author_keys(combined_df, authors_udf=authors_row_udf)  # oxjob #2198: fits serverless
 
-    return apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE)
+    return key_language_archive_records(apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE))
+
+
+# oxjob #3749: every record of The Language Archive (archive.mpi.nl, Max Planck Institute for Psycholinguistics) is its own
+# work: a recording session or a collection node, made a component of its parent by CreateWorkParents. Its title key is its
+# own record id, never its title: session titles are short and generic ('Session 17', 'Setup': 3 in 4 of the archive's keys
+# are 20 characters or fewer, so a title key would park them for good, and same-titled sessions of one night would pool into
+# one work), and the archive's only other copies in OpenAlex came from portals that no longer harvest. With this key a new
+# record mints its own work in assign_work_ids (one work per title key), and the location matcher's frame leaves it out (no
+# copy exists for it to find). Records the archive held on 19 Dec 2026 were bound before their first harvest
+# (oxjob #3749 work/la_fold.py) and keep those pins. Same idea as the CORDIS deliverables' key (#2943). An untitled record
+# keeps its empty key and is still dropped above. Revert: return the inner call alone (rows already keyed keep their key
+# until re-emitted; bound records keep their works either way).
+LANGUAGE_ARCHIVE_ENDPOINT = "vhz35xysfiosw3jk2ihs"
+
+
+def key_language_archive_records(df):
+    own = (F.col("endpoint_id") == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.col("merge_key.title_author")) > 0)
+    return df.withColumn("merge_key", F.when(own, F.col("merge_key").withField(
+        "title_author", F.concat(F.lit("language-archive:"), F.col("native_id")))).otherwise(F.col("merge_key")))
 
 
 @dlt.table(name="repo_enriched",
