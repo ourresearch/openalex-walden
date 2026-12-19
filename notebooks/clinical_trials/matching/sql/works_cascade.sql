@@ -116,6 +116,14 @@ orcid_matches AS (
     WHERE a.orcid IS NOT NULL AND a.orcid <> '' AND NOT (a.orcid <=> oc.removed_orcid)
   ) a
     ON a.orcid = ap.usable_orcid
+  -- oxjob #2225 / #3346: a hold judged wrong (a namesake carrying someone else's iD) never binds by ORCID; the iD's other
+  -- holder takes the seat, and with none left the seat goes on to the name tiers like a seat with a new iD.
+  -- A veto counts only for a well-formed iD, and never against a profile a person curated to that iD (as in CreateAuthors)
+  LEFT ANTI JOIN (SELECT v.author_id, upper(right(trim(v.orcid), 19)) AS o FROM openalex.authors.author_orcid_holder_vetoes v
+                  LEFT ANTI JOIN openalex.authors.author_orcid_curations oc
+                    ON oc.author_id = v.author_id AND upper(right(trim(oc.curated_orcid), 19)) = upper(right(trim(v.orcid), 19))
+                  WHERE upper(right(trim(v.orcid), 19)) RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$') v
+    ON v.author_id = a.author_id AND v.o = upper(right(trim(a.orcid), 19))
   GROUP BY ap.work_id, ap.author_sequence
 ),
 
