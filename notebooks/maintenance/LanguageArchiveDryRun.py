@@ -26,7 +26,8 @@ import pyspark.sql.functions as F
 dbutils.widgets.text("files", "", "the batch files: a folder (s3:// or /Volumes) that holds repositories/<endpoint>/")
 dbutils.widgets.text("expect", "openalex_dev.default.ox3749_harvest", "what the fold planned from: id, deleted, title")
 dbutils.widgets.text("out_prefix", "openalex_dev.default.ox3749_dry", "scratch table prefix")
-FILES, EXPECT, OUT = (dbutils.widgets.get(k) for k in ("files", "expect", "out_prefix"))
+dbutils.widgets.text("manifest_sha256", "", "the held listing's hash (held_meta.json): the receipt names it")
+FILES, EXPECT, OUT, SHA = (dbutils.widgets.get(k) for k in ("files", "expect", "out_prefix", "manifest_sha256"))
 ENDPOINT = "vhz35xysfiosw3jk2ihs"
 assert FILES and f"repositories/{ENDPOINT}" in FILES, "files must name the endpoint's folder"
 
@@ -78,13 +79,14 @@ parsed.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{
 enriched = repo["finish_repo_enriched"](repo["apply_initial_processing"](
     spark.table(f"{OUT}_parsed"), "repo", repo["walden_works_schema_with_raw_type"]))
 (enriched.select("native_id", "endpoint_id", "title", "merge_key", "ids", "urls", "authors", "type", "published_date",
-                 "updated_date", "_change_type")
+                 "updated_date", "set_spec", "_change_type")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_enriched"))
 
 # COMMAND ----------
 
 checks = spark.sql(f"""
-WITH want AS (SELECT id, title FROM {EXPECT} WHERE NOT deleted AND LENGTH(TRIM(COALESCE(title, ''))) > 0),
+WITH want AS (SELECT id, title, datestamp, sets, creators FROM {EXPECT}
+              WHERE NOT deleted AND LENGTH(TRIM(COALESCE(title, ''))) > 0),
 e AS (SELECT * FROM {OUT}_enriched WHERE endpoint_id = '{ENDPOINT}')
 SELECT
   (SELECT COUNT(*) FROM {OUT}_items) AS item_rows,
@@ -104,25 +106,39 @@ SELECT
   (SELECT COUNT(*) FROM e WHERE NOT (merge_key.title_author <=> CONCAT('language-archive:', native_id))) AS key_not_own,
   (SELECT COUNT(*) FROM e WHERE NOT LENGTH(merge_key.title_author) > 20) AS key_20_or_shorter,
   (SELECT COUNT(*) FROM e WHERE merge_key.doi IS NOT NULL OR merge_key.pmid IS NOT NULL OR merge_key.arxiv IS NOT NULL) AS stronger_id,
-  (SELECT COUNT(*) FROM e WHERE NOT EXISTS(urls, u -> u.url IS NOT NULL)) AS no_url,
+  (SELECT COUNT(*) FROM e WHERE NOT COALESCE(EXISTS(urls, u -> u.url IS NOT NULL), FALSE)) AS no_url,
+  -- what the record says, as walden reads it: its parents in order, its day, and its Researchers (no one added or lost)
+  (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id WHERE NOT (COALESCE(e.set_spec, ARRAY()) <=> COALESCE(w.sets, ARRAY()))) AS sets_differ,
+  (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id WHERE NOT (e.updated_date <=> CAST(CAST(w.datestamp AS TIMESTAMP) AS DATE))) AS day_differs,
+  (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id WHERE SIZE(COALESCE(e.authors, ARRAY())) <> SIZE(COALESCE(w.creators, ARRAY()))) AS people_count_differs,
+  (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id
+     WHERE NOT (TRANSFORM(COALESCE(e.authors, ARRAY()), a -> a.name) <=> COALESCE(w.creators, ARRAY()))) AS names_differ,
   (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id WHERE NOT (TRIM(e.title) <=> TRIM(w.title))) AS title_differs,
   (SELECT COUNT(*) FROM e JOIN (SELECT DISTINCT TRIM(title) AS t FROM openalex.system.bad_titles) b ON b.t = TRIM(e.title)) AS bad_title,
   (SELECT COUNT(*) FROM e WHERE SIZE(authors) > 0) AS with_authors,
   (SELECT COUNT(*) FROM {OUT}_items WHERE SIZE(`ns0:metadata`.`ns1:dc`.`dc:creator`) > 0) AS items_with_creator
 """).first().asDict()
 print(checks)
-spark.createDataFrame([checks]).write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_checks")
 for q in (f"SELECT type, COUNT(*) AS n FROM {OUT}_enriched GROUP BY 1 ORDER BY 2 DESC",
           f"SELECT e.native_id, e.title, w.title AS expected FROM {OUT}_enriched e JOIN {EXPECT} w ON w.id = e.native_id "
           f"WHERE NOT (TRIM(e.title) <=> TRIM(w.title)) LIMIT 10",
           f"SELECT id FROM {EXPECT} w WHERE NOT deleted AND LENGTH(TRIM(COALESCE(title, ''))) > 0 "
-          f"AND id NOT IN (SELECT native_id FROM {OUT}_enriched) LIMIT 10"):
+          f"AND id NOT IN (SELECT native_id FROM {OUT}_enriched) LIMIT 10",
+          f"SELECT e.native_id, TRANSFORM(e.authors, a -> a.name) AS names, w.creators FROM {OUT}_enriched e "
+          f"JOIN {EXPECT} w ON w.id = e.native_id WHERE NOT (TRANSFORM(COALESCE(e.authors, ARRAY()), a -> a.name) "
+          f"<=> COALESCE(w.creators, ARRAY())) LIMIT 10"):
     print(q)
     for r in spark.sql(q).collect():
         print("  ", r.asDict())
 checks["no_items"] = int(checks["item_rows"] == 0)
-bad = {k: checks[k] for k in ("no_items", "items_without_id", "records_not_read", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
+bad = {k: checks[k] for k in ("no_items", "items_without_id", "records_not_read", "sets_differ", "day_differs",
+                              "people_count_differs", "parsed_rekeyed", "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
                               "enriched_ids_twice", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url") if checks[k]}
+# the receipt la_fold.py night-a reads: which held listing this ran on, and whether it passed
+import datetime
+receipt = {**checks, "manifest_sha256": SHA, "files": FILES, "passed": not bad,
+           "ran_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+spark.createDataFrame([receipt]).write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_checks")
 if bad:
     raise Exception(f"dry run failed: {bad}")
 print("dry run passed")
