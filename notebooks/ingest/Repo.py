@@ -40,6 +40,23 @@ TRUSTED_HOST_IS_OA_EXPR = f"""
       )
     )
 """
+# oxjob #1773 (card C66744747ce, decided 14 Dec 2026; ZD 21970): EPFL Infoscience copies are open on EPFL's own per-record
+# label, not on the source-wide open flag (S4306400487), which comes off the same night this reaches the records. Its oai_dc
+# never lists files or rights, but EPFL puts every record that holds a public full-text file in the OAI set
+# 'fulltext-public' (set 'fulltext' = holds a file, public or not). Checked against EPFL's own oai_openaire COAR access
+# right on 30 Nov 2026 (oxjob #1165 work/infoscience_oai_2026-11-30): metadata-only and restricted records serve no free
+# file 40/40; open ones serve a free file 40/40, but for a master thesis, a lecture or a book that file was a cover image,
+# a thumbnail or slides 6 times in 9 ("images or slides alone are not the paper"), so those types open only through a PDF
+# we fetched (composed in CreateSuperLocations) or a licence. Reads the RAW header id (oxjob #1407).
+# The regex uses [.] for a literal dot, so it reads the same whatever Spark's string-literal escaping setting.
+# Revert: drop this constant and its .when() in is_oa below (the flag must go back on the same night).
+INFOSCIENCE_PUBLIC_FILE_EXPR = """
+    lower(oai_identifier) RLIKE '^oai:infoscience[.](epfl[.]ch|tind[.]io):'
+    AND array_contains(coalesce(set_spec, CAST(array() AS ARRAY<STRING>)), 'fulltext-public')
+    AND NOT arrays_overlap(
+      filter(transform(coalesce(raw_native_types, CAST(array() AS ARRAY<STRING>)), x -> lower(trim(x))), x -> x IS NOT NULL),
+      array('master thesis', 'lecture', 'book'))
+"""
 # oxjob #1344: PubMed Central / Europe PMC version from the record's own OAI setSpec. PMC oai_dc
 # never states a version, so the regex in detect_version_* fell through to submittedVersion for
 # ~2.9M works. The set names the kind of deposit: funder author-manuscript sets (>=99.6% carry a
@@ -1149,6 +1166,11 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                 "`ns0:metadata`.`ns1:dc`.`dc:rights`",
                 lambda x: F.coalesce(F.lower(F.trim(x)).isin("embargoed", "restricted access"), F.lit(False))),
             F.lit(False)
+        ).when(
+            # oxjob #1773: an EPFL Infoscience record EPFL lists as holding a public file (INFOSCIENCE_PUBLIC_FILE_EXPR).
+            # Any other Infoscience record falls through: open only by a licence below or a PDF we fetched.
+            F.expr(INFOSCIENCE_PUBLIC_FILE_EXPR),
+            F.lit(True)
         ).when(
             # oxjob #2516: the licence the pick gave, before cc_licence_from_rights (see "_license_prior" above).
             F.lower(F.col("_license_prior")).startswith("cc") |
