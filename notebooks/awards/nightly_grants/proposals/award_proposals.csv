@@ -1,8 +1,10 @@
 funder_id,funder_award_id,url,work_id,source,source_id,asserted_by
 4320311904,323416/Z/24/Z,https://github.com/ourresearch/openalex-walden/blob/main/plans/awards/ApplicationForm-Demes-323416-Z-24-Z.pdf,,curated,ourresearch-wellcome-2025,curator
+4320320879,506475377,https://doi.org/10.48440/os.helmholtz.059,W6891730103,datacite_proposal,10.48440/os.helmholtz.059,reviewer
 4320320300,776242,https://doi.org/10.5281/zenodo.1065473,W6892615407,datacite_proposal,10.5281/zenodo.1065473,reviewer
 4320320879,528466070,https://doi.org/10.5281/zenodo.10794297,W6911559620,datacite_proposal,10.5281/zenodo.10794297,reviewer
 4320338453,101044244,https://doi.org/10.5281/zenodo.10912539,W6967286542,datacite_proposal,10.5281/zenodo.10912539,reviewer
+4320338453,101054580,https://doi.org/10.5281/zenodo.11652734,W7250717304,datacite_proposal,10.5281/zenodo.11652734,reviewer
 4320320879,518919950,https://doi.org/10.5281/zenodo.12635793,W6911753178,datacite_proposal,10.5281/zenodo.12635793,reviewer
 4320306076,2228170,https://doi.org/10.5281/zenodo.12953899,W6892814167,datacite_proposal,10.5281/zenodo.12953899,reviewer
 4320321800,ICT.TDCC.001.003,https://doi.org/10.5281/zenodo.13943707,W6893068137,datacite_proposal,10.5281/zenodo.13943707,reviewer
