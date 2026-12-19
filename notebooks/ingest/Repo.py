@@ -18,8 +18,7 @@ from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, w
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
 from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint_filters, kug_phaidra_drop_sql,
-                                        kug_phaidra_types_sql, kug_phaidra_year_sql)
-from openalex.dlt.repo_types import TYPES_TO_DELETE
+                                        kug_phaidra_types_sql, kug_phaidra_year_sql, MIN_TITLE_LENGTH)
 from openalex.dlt.repo_ids import extract_ids_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
@@ -802,7 +801,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # oxjob #881: one implementation, in openalex.dlt.repo_filters. Applied again on the union in
     # repo_enriched() -- idempotent -- so backfill and irdb get the same rules. Kept here too so
     # repo_parsed stays lean rather than materialising rows the union would drop.
-    .transform(lambda d: apply_repo_policy_filters(d, keep_when=language_archive_short_title("repository_id")))
+    .transform(lambda d: apply_repo_policy_filters(language_archive_policy_title(d, "repository_id"), title_col="_policy_title")
+               .drop("_policy_title"))
     # oxjob #954 (ZD 29250): KUG Phaidra keeps its theses, project reports and typed publications only; its scores,
     # parts, manuscripts and scanned prints share their OAI sets (repo_filters.py). Never NULL, so no row else is lost.
     .filter(~F.expr(kug_phaidra_drop_sql(
@@ -1845,7 +1845,8 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # carries the pre-image of a record we are removing *because* it is junk, so it fails these
     # very rules -- filter it and the deletion silently never happens.
     _IS_DELETE = F.col("_change_type") == "delete"
-    combined_df = apply_repo_policy_filters(combined_df, keep_when=_IS_DELETE | language_archive_short_title("endpoint_id"))
+    combined_df = (apply_repo_policy_filters(language_archive_policy_title(combined_df, "endpoint_id"),
+                                             title_col="_policy_title", keep_when=_IS_DELETE).drop("_policy_title"))
     # oxjob #881 round 2: endpoint denylist + setSpec carves. Union-only -- this is the one
     # place every stream carries endpoint_id and set_spec.
     combined_df = apply_endpoint_filters(combined_df, keep_when=_IS_DELETE)
@@ -1922,15 +1923,16 @@ def finish_repo_enriched(combined_df, source_rank=None):
 LANGUAGE_ARCHIVE_ENDPOINT = "vhz35xysfiosw3jk2ihs"
 
 
-def language_archive_short_title(endpoint_col):
+def language_archive_policy_title(df, endpoint_col):
     """oxjob #3749: a Language Archive record whose title is shorter than MIN_TITLE_LENGTH ("R101", "Gwi": session codes,
     corpus and language names; 3,739 of 137,317 records on 19 Dec, 1,377 of them collections) still names a work and its
     place in its study's tree: the record keys on its own id (key_language_archive_records), and the length rule exists
-    because a short title is nothing to key a work on. Every other policy rule still applies. Revert: drop the keep_when."""
-    type_ok = (F.col("raw_native_type").isNull()
-               | ~F.lower(F.col("raw_native_type")).isin(TYPES_TO_DELETE))
-    return F.coalesce((F.col(endpoint_col) == F.lit(LANGUAGE_ARCHIVE_ENDPOINT))
-                      & (F.length(F.trim(F.col("title"))) > 0) & type_ok, F.lit(False))
+    because a short title is nothing to key a work on. So the policy filters read a padded copy of its title, which
+    skips that one rule and no other (types, archive.org, an empty or missing title); the record keeps its own title.
+    Revert: pass title_col="title" again (and drop this helper)."""
+    padded = F.when((F.col(endpoint_col) == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.trim(F.col("title"))) > 0),
+                    F.concat(F.trim(F.col("title")), F.lit("_" * MIN_TITLE_LENGTH)))
+    return df.withColumn("_policy_title", F.coalesce(padded, F.col("title")))
 
 
 def key_language_archive_records(df):
