@@ -72,7 +72,8 @@ def test_page_and_journal_guards():
                  "j.online_year - j.issue_year >= 2",
                  "HAVING COUNT(DISTINCT issue_year) >= 3",                           # back catalogues only
                  "HAVING COUNT_IF(online_year - stated_year <= 1) > 0.1 * COUNT(*)",  # rolling issues left out
-                 "'10.37896', '10.52783', '10.57030', '10.53555', '10.68089',"]:     # stolen titles' prefixes
+                 "'10.37896', '10.52783', '10.57030', '10.53555', '10.68089',",     # stolen titles' prefixes
+                 "'10.82044', '10.48047', '10.18682')"]:
         assert part in DATES, part
 
 
