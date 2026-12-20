@@ -294,6 +294,59 @@ def test_lead_investigator_from_a_profile_is_linked():
     assert (104, "lead_investigator", 0, "https://openalex.org/A14") in n.links()
 
 
+def _multi_pi(n):
+    """ZD 30416's award as Awards serves NIH's multi-PI records: the first PI by name as lead, the others as investigators (no
+    ORCID, no institution); NIH's contact PI is Slaughter. Plus one with no lead, and one listing two people named Slaughter."""
+    bare = lambda g, f, o=None: {"given_name": g, "family_name": f, "orcid": o, "role_start": None, "affiliation": None}
+    f1 = {"id": "https://openalex.org/F1", "display_name": "Funder One", "ror_id": None, "doi": None}
+    rows = [
+        (110, "ECHO Ohio", None, 1, "uh3od035536", None, None, f1, None, None, "nih_exporter", None, None, None, None,
+         person("SARAH A", "KEIM"), None,
+         [bare("COURTNEY DENNING-JOHNSON", "LYNCH"), bare("JONATHAN LEE", "SLAUGHTER"), bare("KARTIK KAILAS", "VENKATESH")]),
+        (111, "No lead", None, 1, "n111", None, None, f1, None, None, "nih_exporter", None, None, None, None, None, None,
+         [bare("JONATHAN LEE", "SLAUGHTER"), bare("KARTIK", "VENKATESH")]),
+        (112, "Two Slaughters", None, 1, "n112", None, None, f1, None, None, "cfi", None, None, None, None, person("Ann", "Keim"), None,
+         [bare("John", "Slaughter"), bare("Jonathan", "Slaughter", "https://orcid.org/0000-0001-6831-7520")]),
+    ]
+    n.con.executemany("INSERT INTO awards_candidate VALUES (" + ",".join("?" * 18) + ", 'run')", rows)
+    n.con.executemany("INSERT INTO resolve_candidate VALUES (?, ?, 'ACTIVE')", [(a, a) for a in (110, 111, 112)])
+    n.con.execute("INSERT INTO investigator_profiles_v VALUES (15, 'Jonathan L. Slaughter', 'https://orcid.org/0000-0001-6831-7520')")
+
+
+def test_a_lead_curation_naming_an_investigator_swaps_their_roles():
+    n = Night()
+    _multi_pi(n)
+    n.field("contact", 110, "lead_investigator", "https://openalex.org/A15", 1)
+    n.field("other", 104, "lead_investigator", "https://openalex.org/A14", 1)      # Mona Lead: not on 104's list
+    n.run()
+    aw = n.awards()
+    lead = aw[110]["lead_investigator"]
+    assert (lead["given_name"], lead["family_name"], lead["orcid"]) == ("Jonathan L.", "Slaughter", "https://orcid.org/0000-0001-6831-7520")
+    assert lead["affiliation"]["name"] == "Uni"                                        # the lead slot keeps its institution
+    inv = aw[110]["investigators"]
+    assert [(p["given_name"], p["family_name"]) for p in inv] == [
+        ("COURTNEY DENNING-JOHNSON", "LYNCH"), ("SARAH A", "KEIM"), ("KARTIK KAILAS", "VENKATESH")]
+    assert inv[1]["affiliation"] is None                                               # Keim takes the slot as it was
+    assert [p["family_name"] for p in aw[104]["investigators"]] == ["Other"]           # nobody else moves
+    assert aw[104]["lead_investigator"]["family_name"] == "Lead"
+    assert n.counts["award_curation_lead_swaps"] == 1
+    assert (110, "lead_investigator", 0, "https://openalex.org/A15") in n.links()
+    assert n.audit()["contact"][2] == "APPLIED"
+
+
+def test_a_lead_curation_moves_a_listed_person_up_and_prefers_their_orcid():
+    n = Night()
+    _multi_pi(n)
+    n.field("up", 111, "lead_investigator", "https://openalex.org/A15", 1)
+    n.field("orcid", 112, "lead_investigator", "https://openalex.org/A15", 1)
+    n.run()
+    aw = n.awards()
+    assert aw[111]["lead_investigator"]["family_name"] == "Slaughter"
+    assert [p["family_name"] for p in aw[111]["investigators"]] == ["VENKATESH"]       # no lead before: he moved up
+    inv = aw[112]["investigators"]
+    assert [(p["given_name"], p["family_name"]) for p in inv] == [("John", "Slaughter"), ("Ann", "Keim")]   # the ORCID's slot
+
+
 def test_a_merge_is_admitted_only_when_it_passes_the_retirement_gates():
     n = Night()
     n.field("ok", 104, "merge_into", "https://openalex.org/G107", 1)

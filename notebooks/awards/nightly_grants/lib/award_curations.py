@@ -25,7 +25,8 @@ What is applied, and where (the last curation wins per slot; a curation beats ev
     funder: an F id claims the grant for that funder (followed through funder merges); '' or null releases it (no funder).
     amount, currency, title (display_name), description, start_date / end_date (and their years), funder_scheme,
     funding_type, lead_investigator (an A id: the profile's name and ORCID, linked to the profile; or JSON
-    {given_name, family_name, orcid}). '' or 'null' clears a field. A value that can't be read (amount not a number >= 0, currency not
+    {given_name, family_name, orcid}; someone already in investigators[] changes role: the replaced lead takes their slot,
+    _lead_swaps). '' or 'null' clears a field. A value that can't be read (amount not a number >= 0, currency not
     three letters, a date that isn't one, an unknown funder or author) is INVALID and never enters the slot.
     work_awards' award struct (display name, funder) is rebuilt for the grants whose funder or title moved, so works agree.
   - merge_into (award_field_curations): merge_retirements() adds the pair to tonight's retirements (registry REDIRECTED, as a
@@ -331,6 +332,11 @@ def _apply(c):
     if not lead_ok:
         fill.pop('lead_investigator')
         c.counts["award_curations_lead_unsupported"] = True
+    elif 'investigators' in columns:
+        swapped = _lead_swaps(c, r)
+        if swapped is not None:
+            joins += f" LEFT JOIN {r}lead_swaps sw ON sw.award_id=a.id"
+            fill['investigators'] = swapped
     c.artifact("awards_candidate_facts", "SELECT " + ",".join(f"{fill[k]} {k}" if k in fill else "a." + k for k in columns) + " " + joins)
     # 4. a person's add / remove on a grant, and the reporters of served reported grants
     _author_links(c, p)
@@ -370,6 +376,41 @@ def _probe(c, statement):
     except Exception as exc:
         c.counts.setdefault("award_curations_probe_errors", []).append(f"{type(exc).__name__}: {exc}"[:300])
         return False
+
+
+def _lead_swaps(c, r):
+    """A lead curation naming someone the award already lists in investigators[] is a change of role, not a second copy of them
+    (oxjob #2652, ZD 30416: NIH's contact PI listed among a multi-PI award's investigators). Matched as an authors.awards add
+    matches a slot: same ORCID, else the same family name and first initial; the first such slot, an ORCID match before a name
+    match. That slot takes the replaced lead's name and ORCID and keeps its own role_start and affiliation (as the new lead keeps
+    the lead slot's); with no lead before, the slot is dropped (the person moved up). A lead curation naming someone the award
+    doesn't list replaces the lead as before, and nobody else moves. Returns the investigators expression over lead_swaps (alias
+    sw), or None when Spark refuses it on tonight's types (the lead is then laid over as before)."""
+    norm = lambda v: f"coalesce(regexp_extract(upper(coalesce({v},'')),{ORCID},1),'')"
+    c.artifact("lead_swaps", f"""SELECT award_id,hit FROM (SELECT s.id award_id,s.pos hit,row_number() OVER (PARTITION BY s.id ORDER BY
+          CASE WHEN {norm('s.lead_orcid')}<>'' AND {norm('s.p.orcid')}={norm('s.lead_orcid')} THEN 0 ELSE 1 END,s.pos) k
+        FROM (SELECT j.id,j.lead_given,j.lead_family,j.lead_orcid,pos,p FROM
+          (SELECT a.id,a.investigators,o.lead_given,o.lead_family,o.lead_orcid FROM {r}awards_candidate a
+           JOIN {r}award_overlay o ON o.id=a.id AND o.has_lead_investigator AND NOT o.lead_clear) j
+          LATERAL VIEW posexplode(j.investigators) t AS pos,p) s
+        WHERE ({norm('s.lead_orcid')}<>'' AND {norm('s.p.orcid')}={norm('s.lead_orcid')})
+           OR (coalesce(s.lead_family,'')<>'' AND lower(trim(coalesce(s.p.family_name,'')))=lower(trim(s.lead_family))
+               AND (coalesce(trim(s.p.given_name),'')='' OR coalesce(trim(s.lead_given),'')=''
+                    OR lower(substr(trim(s.p.given_name),1,1))=lower(substr(trim(s.lead_given),1,1))))) m WHERE k=1""")
+    at = "element_at(a.investigators,i+1)"
+    moved = (f"named_struct('given_name',a.lead_investigator.given_name,'family_name',a.lead_investigator.family_name,"
+             f"'orcid',a.lead_investigator.orcid,'role_start',{at}.role_start,'affiliation',{at}.affiliation)")
+    expr = (f"CASE WHEN sw.hit IS NULL THEN a.investigators "
+            f"WHEN a.lead_investigator IS NULL AND size(a.investigators)=1 THEN NULL "
+            f"WHEN a.lead_investigator IS NULL THEN transform(filter(sequence(0,size(a.investigators)-1),i -> i<>sw.hit),i -> {at}) "
+            f"ELSE transform(sequence(0,size(a.investigators)-1),i -> IF(i=sw.hit,{moved},{at})) END")
+    probe = (f"SELECT {expr} investigators FROM {r}awards_candidate a LEFT JOIN {r}award_overlay o ON o.id=a.id "
+             f"LEFT JOIN {r}lead_swaps sw ON sw.award_id=a.id LIMIT 0")
+    if not _probe(c, probe):
+        c.counts["award_curations_lead_swap_unsupported"] = True
+        return None
+    c.count("award_curation_lead_swaps", r + "lead_swaps")
+    return expr
 
 
 def _author_links(c, p):
