@@ -20,6 +20,9 @@ f AS (
     -- the case the matcher's model was not measured on; its copies already in OpenAlex are left out at ingest
     -- (notebooks/ingest/CordisDeliverables.py), so it mints on its own CORDIS-id key in assign_work_ids.
     AND NOT (s.provenance = 'repo' AND s.native_id_namespace = 'cordis')
+    -- oxjob #3749: nor a record of The Language Archive (its title key is its own record id, notebooks/ingest/Repo.py
+    -- key_language_archive_records): no copy of it exists for the matcher to find, so it mints on that key.
+    AND NOT COALESCE(s.title_author LIKE 'language-archive:%', FALSE)
     AND (s.title_pick IS NOT NULL OR (
     NOT (s.doi IS NULL AND (s.pmid IS NOT NULL OR s.arxiv IS NOT NULL))
     AND NOT EXISTS (
