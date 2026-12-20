@@ -105,7 +105,6 @@ print(f"pages to read: {keys.count():,}")
 
 # COMMAND ----------
 
-run_start = spark.sql("SELECT current_timestamp() AS t").collect()[0].t
 (keys.repartition(max(8, sc.defaultParallelism * 2))
      .withColumn("r", read_years(F.col("file_key")))
      .select("file_key", "doi", F.col("r.first_published_year").alias("first_published_year"),
@@ -113,10 +112,3 @@ run_start = spark.sql("SELECT current_timestamp() AS t").collect()[0].t
              F.current_timestamp().alias("fetched_at"))
      .write.mode("append").saveAsTable(target_table))
 
-# COMMAND ----------
-
-display(spark.sql(f"""
-  SELECT status, count(*) AS pages, count(first_published_year) AS with_year, min(first_published_year) AS min_year,
-         first(error, true) AS an_error
-  FROM {target_table} WHERE fetched_at >= '{run_start}' GROUP BY status
-"""))
