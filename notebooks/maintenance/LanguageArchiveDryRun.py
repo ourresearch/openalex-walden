@@ -106,6 +106,7 @@ enriched = repo["finish_repo_enriched"](repo["apply_initial_processing"](
 # Latin-1 reading of UTF-8, or a final "*")
 from openalex.dlt.text_clean import clean_title
 spark.udf.register("la_clean_title", lambda t: clean_title(t), "string")
+MARK = "participants: anonymised"  # oxjob 3749: the harvester's mark on a record that hides someone (the tree cell reads it)
 checks = spark.sql(f"""
 WITH want AS (SELECT id, title, datestamp, sets, creators FROM {EXPECT}
               WHERE NOT deleted AND LENGTH(TRIM(COALESCE(title, ''))) > 0),
@@ -116,6 +117,12 @@ SELECT
   -- every record of the harvest read by repo_items' reader (its rowTag and prefixes), deleted ones included
   (SELECT COUNT(*) FROM {EXPECT} x LEFT ANTI JOIN {OUT}_items i ON i.`ns0:header`.`ns0:identifier` = x.id) AS records_not_read,
   (SELECT COUNT(*) FROM {OUT}_items WHERE `ns0:metadata` IS NOT NULL AND `ns0:metadata`.`ns1:dc`.`dc:title` IS NULL) AS items_metadata_without_title,
+  -- review v26: the mark the tree cell reads in dc:relation, record by record as planned (a record that hides
+  -- someone and reads unmarked would credit its study's people)
+  (SELECT COUNT(*) FROM {OUT}_items i JOIN {EXPECT} x ON x.id = i.`ns0:header`.`ns0:identifier`
+     WHERE ARRAY_CONTAINS(COALESCE(i.`ns0:metadata`.`ns1:dc`.`dc:relation`, ARRAY()), '{MARK}')
+       <> ARRAY_CONTAINS(COALESCE(x.relation, ARRAY()), '{MARK}')) AS mark_differs,
+  (SELECT COUNT(*) FROM {OUT}_items WHERE ARRAY_CONTAINS(COALESCE(`ns0:metadata`.`ns1:dc`.`dc:relation`, ARRAY()), '{MARK}')) AS items_marked,
   (SELECT COUNT(*) FROM {OUT}_items WHERE repository_id <> '{ENDPOINT}') AS items_other_endpoint,
   (SELECT COUNT(*) FROM {OUT}_parsed) AS parsed_rows,
   (SELECT COUNT(*) FROM {OUT}_parsed p LEFT ANTI JOIN {OUT}_items i ON i.`ns0:header`.`ns0:identifier` = p.native_id)
@@ -162,7 +169,7 @@ bad = {k: checks[k] for k in ("no_items", "items_without_id", "records_not_read"
                               "people_count_differs", "names_differ", "title_differs", "parsed_rekeyed",
                               "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
                               # review v17: the rewrite titles every record that has metadata (dc-18 on)
-                              "items_metadata_without_title",
+                              "items_metadata_without_title", "mark_differs",
                               "enriched_ids_differing", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url")
        if checks[k]}
 if len(items.inputFiles()) != len(_rel):
