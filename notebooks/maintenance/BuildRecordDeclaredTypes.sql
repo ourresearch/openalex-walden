@@ -13,9 +13,6 @@
 --   gallica:typedoc:monographies; Hispana records whose raw type is 'Impresos')
 --   platform 'uatezy' (oxjob #2824): Ukrainian and Belarusian repository records typed "Thesis" that are conference items
 --   platform 'duquesne-etd' (oxjob #3448): the Duquesne Scholarship Collection's set publication:etd, theses and dissertations
---   platforms 'thesis-page-tag', 'reference-work-entries', 'reference-work-chapters', 'osf-record-types' (oxjob #3425): repository
---   theses whose page says thesis; reference-work entries deposited as dataset or chapter; OSF projects, sub-projects and
---   registrations the osf.io host rule types preprint (rows written from desk, openalex.oxlane.oxjob3425_*; no cell here)
 -- Revert one platform: DELETE FROM openalex.works.record_declared_types WHERE platform = '<platform>' (the next night types
 -- its works back). Revert the mechanism: drop the rdt join and its WHEN in CreateWorksBase first (its LEFT JOIN fails on a
 -- missing table), then this table.
