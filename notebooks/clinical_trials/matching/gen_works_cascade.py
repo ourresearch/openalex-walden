@@ -12,6 +12,7 @@ cascade with its institution, source and topic signals, the variant keys), with 
   the work's sources      -> __P__works_sources  the journals of those papers
   the rematch worklist    -> none                a trial seat is never a rematch
   the vector decisions    -> none                the vector matcher embeds works only
+  the ORCID name gate     -> none                its edges are works' seats (oxjob #3491); no trial seat is refused
   the decision table      -> __P__works_pending
 
 Every other table it reads is a profile-side table (allowed below). A change to MatchAuthors' statement reaches trials by
@@ -33,6 +34,10 @@ START = "CREATE OR REPLACE TABLE openalex.authors.pending_author_assignments AS"
 
 NO_ROWS_VECTOR = ("(SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS "
                   "author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false)")
+NO_ROWS_GATE_EDGES = ("(SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) "
+                      "AS author_id WHERE false)")
+NO_ROWS_GATE_REFUSED = ("(SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, "
+                        "CAST(NULL AS ARRAY<BIGINT>) AS refused_ids WHERE false)")
 # (text in MatchAuthors, its stand-in here); each must occur exactly once
 SUBSTITUTIONS = [
     (START, "CREATE OR REPLACE TABLE __P__works_pending AS"),
@@ -41,7 +46,13 @@ SUBSTITUTIONS = [
      "LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id WHERE false) rw"),
     ("LEFT JOIN openalex.works.work_topics_v2 wtf", "LEFT JOIN __P__works_topics wtf"),
     ("LEFT JOIN openalex.works.openalex_works_base w", "LEFT JOIN __P__works_sources w"),
-    ("LEFT JOIN openalex.authors.vector_match_decisions vd", f"LEFT JOIN {NO_ROWS_VECTOR} vd"),
+    # the vector join reads the decisions less the ORCID name gate's refusals (oxjob #3491): no rows of either here
+    ("FROM openalex.authors.vector_match_decisions d", f"FROM {NO_ROWS_VECTOR} d"),
+    ("(SELECT work_id, author_sequence, author_id FROM openalex.authors.orcid_name_gate_edges\n"
+     "                           WHERE orcid_name_gate_mode = 'on') g", NO_ROWS_GATE_EDGES + " g"),
+    ("LEFT JOIN (SELECT work_id, author_sequence, array_sort(collect_set(author_id)) AS refused_ids\n"
+     "             FROM openalex.authors.orcid_name_gate_edges WHERE orcid_name_gate_mode = 'on'\n"
+     "             GROUP BY work_id, author_sequence) ge", f"LEFT JOIN {NO_ROWS_GATE_REFUSED} ge"),
 ]
 # profile-side tables the statement may read as it is (no seat or work key in them)
 ALLOWED = {"openalex.authors.author_names", "openalex.authors.authors_for_matching",

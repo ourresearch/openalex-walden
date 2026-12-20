@@ -27,7 +27,9 @@ enriched_batch AS (
     ARRAY_DISTINCT(FILTER(TRANSFORM(w.locations.source, (s, i) -> s.id), x -> x IS NOT NULL)) AS work_source_ids,
     b.authorship_struct.raw_orcid AS incoming_orcid,
     -- oxjob #1360: seat of a work the #649 worklist re-admitted tonight (log origin 'rematch')
-    (rw.work_id IS NOT NULL) AS is_rematch
+    (rw.work_id IS NOT NULL) AS is_rematch,
+    -- oxjob #3491: the profiles the ORCID name gate refuses for this seat (mode 'on' only; NULL otherwise)
+    ge.refused_ids AS orcid_name_refused_ids
     
   FROM __P__works_batch b
   LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id WHERE false) rw
@@ -40,6 +42,8 @@ enriched_batch AS (
   -- in end2end, so joining it misses every new work (work_source_ids empty).
   LEFT JOIN __P__works_sources w 
     ON b.work_id = w.id
+  LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS ARRAY<BIGINT>) AS refused_ids WHERE false) ge
+    ON ge.work_id = b.work_id AND ge.author_sequence = b.author_sequence
 ),
 
 -- 2. PREPARE MATCHING INPUTS
@@ -69,7 +73,11 @@ authors_prepared AS (
     -- per tuple goes through the block join (a 20K-seat org roster otherwise lands on one task).
     -- is_rematch splits rematch seats into their own tuples: they are held to a different variant bar.
     is_rematch,
-    xxhash64(raw_author_name, institution_ids, TRANSFORM(topics, t -> t.id), work_source_ids, usable_orcid, is_rematch) AS tuple_key
+    -- oxjob #3491: seats with different ORCID-name-gate refusals get different tuples (NULL, as in modes off and shadow,
+    -- leaves the hash unchanged)
+    orcid_name_refused_ids,
+    xxhash64(raw_author_name, institution_ids, TRANSFORM(topics, t -> t.id), work_source_ids, usable_orcid, is_rematch,
+             orcid_name_refused_ids) AS tuple_key
   FROM (
     SELECT *,
       -- publishers sometimes stamp one author's ORCID on every authorship of a work;
@@ -85,6 +93,12 @@ signal_reps AS (
     SELECT *, ROW_NUMBER() OVER (PARTITION BY tuple_key ORDER BY work_id, author_sequence) AS rn
     FROM authors_prepared
   ) WHERE rn = 1
+),
+
+-- oxjob #3491: ORCID name gate (cell above): the profiles refused for each tuple (its seats share one refused set)
+orcid_name_refused AS (
+  SELECT DISTINCT tuple_key, refused_author_id AS author_id
+  FROM signal_reps LATERAL VIEW explode(orcid_name_refused_ids) x AS refused_author_id
 ),
 
 -- 2b. ORCID MATCHING (global — no block constraint)
@@ -249,9 +263,13 @@ variant_candidates AS (
 ),
 
 all_candidates AS (
-  SELECT * FROM primary_candidates
-  UNION ALL
-  SELECT * FROM variant_candidates
+  SELECT c.* FROM (
+    SELECT * FROM primary_candidates
+    UNION ALL
+    SELECT * FROM variant_candidates
+  ) c
+  -- oxjob #3491: the ORCID name gate removes refused profiles before the cascade picks, so the next candidate can win
+  LEFT ANTI JOIN orcid_name_refused r ON r.tuple_key = c.tuple_key AND r.author_id = c.author_id
 ),
 
 blocked_candidates AS (
@@ -702,7 +720,11 @@ JOIN final_decision fd
 -- profile the name cascade picked, never fill a seat the cascade leaves unmatched. Rehearsal on night 12-02 (Opus 5.5): where the two
 -- disagree the vector's pick was the same person on 94% of 50 seats vs the cascade's 70%; binding seats the cascade would mint was
 -- 94.7% of 150, under the 98% bar. Revert: drop the last ON line.
-LEFT JOIN (SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false) vd
+-- oxjob #3491: nor a profile the ORCID name gate refuses for this seat (mode 'on' only; the name cascade's pick then stands)
+LEFT JOIN (SELECT d.* FROM (SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false) d
+           LEFT ANTI JOIN (SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS author_id WHERE false) g
+             ON g.work_id = d.work_id AND g.author_sequence = d.author_sequence AND g.author_id = d.vec_author_id
+           WHERE d.run_date = current_date()) vd
   ON vd.run_date = current_date() AND vd.work_id = ap.work_id AND vd.author_sequence = ap.author_sequence AND vd.vec_author_id IS NOT NULL
   -- oxjob #3318: a refused weak bind was still a pick, so the vector may still replace it
   AND NOT (ap.is_rematch AND fd.name_author_id IS NULL AND NOT fd.weak_bind_refused)
