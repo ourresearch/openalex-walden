@@ -204,8 +204,11 @@ held AS (
     ON cc.work_id = y.work_id AND cc.nm = lower(y.seat_name)
        AND NOT EXISTS (SELECT 1 FROM openalex.works.work_author_claim_curations c1
                        WHERE c1.work_id = y.work_id AND lower(trim(c1.raw_author_name)) = lower(y.seat_name) AND c1.author_id <=> y.to_author_id)
+  -- another run's pin holds the seat, except the sync's own and the registry passes' (#3372 Norway, #3442 zbMATH + DBLP, #3378):
+  -- the person's own ORCID record outranks a registry, so OpenAlex never falls behind ORCID on those seats (RULINGS section 3)
   LEFT JOIN (SELECT DISTINCT work_id, author_sequence, author_id FROM openalex.authors.author_rematch_pins
-             WHERE coalesce(reason, '') <> 'orcid-sync' AND coalesce(reason, '') NOT LIKE 'oxjob3346%') pin
+             WHERE coalesce(reason, '') <> 'orcid-sync' AND coalesce(reason, '') NOT LIKE 'oxjob3346%'
+               AND NOT coalesce(reason, '') RLIKE '^oxjob(3372|3442|3378)-') pin
     ON pin.work_id = y.work_id AND pin.author_sequence = y.author_sequence AND pin.author_id <=> y.from_author_id
   LEFT JOIN (SELECT DISTINCT author_id FROM openalex.authors.author_claims_approved) ca ON ca.author_id = y.from_author_id
   LEFT JOIN (SELECT DISTINCT y2.work_id, y2.author_sequence FROM y y2
