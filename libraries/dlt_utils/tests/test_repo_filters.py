@@ -379,3 +379,38 @@ def test_kug_year_pattern_needs_a_line_end_and_a_non_digit_before():
 
 
 KUG_SAMPLE_COUNTS = {"thesis": 136, "publication": 65, "report": 30, "drop": 33}
+
+
+# --- oxjob #954 (ZD 29250): ITM's non-work communities and first-title rule ------------------------------------------
+
+ITM = "pscnledn16po3sgcz5mc"
+
+
+def test_itm_carve_is_exact_and_scoped():
+    assert rf.itm_carved(ITM, ["col_20.500.12622_99", "com_20.500.12622_7"])            # Podcast
+    assert rf.itm_carved(ITM, ["com_20.500.12622_6161", "com_20.500.12622_5998"])        # a policy
+    assert rf.itm_carved(ITM, ["com_20.500.12622_6162", "com_20.500.12622_5998"])        # a law in Memoria Institucional
+    # com_20.500.12622_7 is a prefix of com_20.500.12622_7952 (a book): exact match only
+    assert not rf.itm_carved(ITM, ["com_20.500.12622_7952", "com_20.500.12622_5753"])
+    # the parent community also holds a bachelor's thesis and a congress's proceedings
+    assert not rf.itm_carved(ITM, ["com_20.500.12622_6890", "com_20.500.12622_5998"])
+    assert not rf.itm_carved(ITM, None)
+    assert not rf.itm_carved("another_endpoint_id0", ["com_20.500.12622_7"])
+    sql = rf.itm_carve_sql("endpoint_id", "set_spec")
+    assert "s IN ('com_20.500.12622_7', 'com_20.500.12622_6161', 'com_20.500.12622_6162')" in sql
+    assert "LIKE" not in sql and sql.startswith("coalesce(")
+
+
+def test_first_title_is_scoped_to_itm():
+    own = "Design and control of a buck-boost charger-discharger for DC-bus regulation in microgrids"
+    itm = "oai:repositorio.itm.edu.co:20.500.12622/3440"   # read 20 Dec 2026: [own title, 'Energies']
+    assert rf.first_title(itm, [own, "Energies"], "Energies") == own
+    assert rf.first_title(itm, None, "Neurofonía: sonificación de las ondas cerebrales") == \
+        "Neurofonía: sonificación de las ondas cerebrales"
+    assert rf.first_title(itm, ["Only one"], "Only one") == "Only one"
+    # every other repository keeps the stored (last) title until #1965
+    assert rf.first_title("oai:repositori.uib.cat:11201/1", ["A", "B"], "B") == "B"
+    assert rf.first_title(None, ["A", "B"], "B") == "B"
+    sql = rf.first_title_sql("native_id", "dc_titles", "t")
+    assert "native_id LIKE 'oai:repositorio.itm.edu.co:%'" in sql
+    assert "try_element_at(dc_titles, 1)" in sql and sql.endswith("ELSE t END")

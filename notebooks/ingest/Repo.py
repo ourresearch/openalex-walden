@@ -18,7 +18,7 @@ from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, w
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
 from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint_filters, kug_phaidra_drop_sql,
-                                        kug_phaidra_types_sql, kug_phaidra_year_sql)
+                                        kug_phaidra_types_sql, kug_phaidra_year_sql, first_title_sql)
 from openalex.dlt.repo_ids import extract_ids_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
@@ -753,6 +753,12 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   _sources = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"))
   if "dc_sources" in df.columns:
     _sources = F.coalesce(F.col("dc_sources"), _sources)
+  # oxjob #954 (ZD 29250): a feed that sends the item's own title first and its journal second takes the first
+  # (repo_filters.first_title_sql; ITM only, until #1965 makes it every repository's rule). Only streams read from the
+  # raw files since oxjob #3361 carry dc_titles.
+  _title = F.col("`ns0:metadata`.`ns1:dc`.`dc:title`")
+  if "dc_titles" in df.columns:
+    _title = F.expr(first_title_sql("native_id", "dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`"))
   return (df
     .filter(F.col("ns0:metadata").isNotNull())  # doaj deleted articles have no metadata
     # oxjob #1407: native_id is the OAI header id, except that a placeholder host is replaced by the
@@ -766,7 +772,7 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn("updated_date", F.col("`ns0:header`.`ns0:datestamp`"))
     .transform(lambda d: d.dropDuplicates(["native_id", "updated_date"]) if dedupe else d)
     .withColumn("native_id_namespace", F.lit("pmh"))
-    .withColumn("title", F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:title`"), 0, MAX_TITLE_LENGTH))
+    .withColumn("title", F.substring(_title, 0, MAX_TITLE_LENGTH))
     .withColumn("normalized_title", normalize_title_udf(F.col("title")))
     .withColumn(
         "authors",

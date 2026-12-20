@@ -442,6 +442,52 @@ def kug_phaidra_year_sql(native_id_sql, dates_sql, descriptions_sql):
             f"ELSE CAST(array() AS ARRAY<STRING>) END")
 
 
+
+# --- oxjob #954 (ZD 29250): Repositorio Institucional ITM (S7407162664, endpoint pscnledn16po3sgcz5mc) ----------------
+# Two rules for one feed, registered 19 Dec 2026 and paused before its first harvest: no table holds a record of it, so
+# neither rule changes a work today. Read 20 Dec 2026 (the whole feed, 5,945 records, and ListRecords per set).
+# 1. Communities that hold no scholarly work: Podcast (com_20.500.12622_7, 204 audio episodes), Políticas y lineamientos
+#    ITM (com_20.500.12622_6161, 19 institutional policies) and Memoria Institucional (com_20.500.12622_6162, 9 laws,
+#    manuals and an FAQ). EXACT setSpec match: '_' is a LIKE wildcard, and com_20.500.12622_7 is a prefix of
+#    com_20.500.12622_7952 (a book). Their parent Información Institucional (com_20.500.12622_5998) stays: it also
+#    holds a bachelor's thesis, a congress's proceedings and exhibition catalogues.
+# 2. ITM sends the item's own title first and, on 3,818 of its records, a second one after it: the journal or
+#    proceedings it appeared in ('Espacios', 'Lecture Notes in Computer Science', 'IFMBE Proceedings') or a
+#    translation. The stored dc:title is the last value (oxjob #3361), so 979 DOI-less records would mint titled with
+#    their journal's name. Repo.py gives this feed's records their first title (first_title_sql). #1965 is the same
+#    rule for every repository; when it ships, drop the prefix here.
+# Revert: drop ITM_ENDPOINT_ID's carve in apply_endpoint_filters and the first_title_sql call in Repo.py.
+ITM_ENDPOINT_ID = "pscnledn16po3sgcz5mc"
+ITM_SETSPEC_DELETE_EXACT = ("com_20.500.12622_7", "com_20.500.12622_6161", "com_20.500.12622_6162")
+FIRST_TITLE_NATIVE_ID_PREFIXES = ("oai:repositorio.itm.edu.co:",)
+
+
+def itm_carved(endpoint_id, set_specs):
+    """Pure-Python mirror of the ITM carve in apply_endpoint_filters (oxjob #954)."""
+    return endpoint_id == ITM_ENDPOINT_ID and any(s in ITM_SETSPEC_DELETE_EXACT for s in (set_specs or []))
+
+
+def itm_carve_sql(endpoint_sql, set_spec_sql):
+    """SQL boolean, never NULL: an ITM record in one of its non-work communities, exact setSpec match."""
+    listed = ", ".join(sql_string_literal(x) for x in ITM_SETSPEC_DELETE_EXACT)
+    return (f"coalesce({endpoint_sql} = {sql_string_literal(ITM_ENDPOINT_ID)} "
+            f"AND exists(coalesce({set_spec_sql}, CAST(array() AS ARRAY<STRING>)), s -> s IN ({listed})), false)")
+
+
+def first_title(native_id, dc_titles, title):
+    """Pure-Python mirror of first_title_sql: the first of a repeated dc:title on a FIRST_TITLE feed, else title."""
+    if native_id and native_id.startswith(FIRST_TITLE_NATIVE_ID_PREFIXES) and dc_titles and len(dc_titles) > 1:
+        return dc_titles[0]
+    return title
+
+
+def first_title_sql(native_id_sql, dc_titles_sql, title_sql):
+    """SQL string: dc_titles' first value for a record of a FIRST_TITLE_NATIVE_ID_PREFIXES feed that repeats dc:title
+    (dc_titles is NULL when there is one value or none); the stored dc:title (the last value) otherwise."""
+    on_feed = " OR ".join(f"{native_id_sql} LIKE {sql_string_literal(p + '%')}" for p in FIRST_TITLE_NATIVE_ID_PREFIXES)
+    return (f"CASE WHEN coalesce(({on_feed}) AND size({dc_titles_sql}) > 1, false) "
+            f"THEN try_element_at({dc_titles_sql}, 1) ELSE {title_sql} END")
+
 def apply_repo_policy_filters(df, title_col="title", type_col="raw_native_type",
                               native_id_col="native_id", keep_when=None):
     """Drop records that must never become works, for EVERY repo stream.
@@ -532,6 +578,9 @@ def apply_endpoint_filters(df, endpoint_col="endpoint_id", set_spec_col="set_spe
     # list). EXACT setSpec match, not the prefix LIKE above: the list holds thousands of DSpace / Digital Commons codes,
     # and a prefix would take siblings (col_10504_1 is a prefix of col_10504_10..19, and '_' is a LIKE wildcard).
     carved = carved | heritage_set_carve(endpoint_col, set_spec_col)
+
+    # oxjob #954: ITM's podcast, policy and institutional-memory communities, exact setSpec match
+    carved = carved | F.expr(itm_carve_sql(endpoint_col, set_spec_col))
 
     # oxjob #1000: figshare-hosted publisher components, keyed on the OAI identifier prefix and the
     # DOI suffix. Same SQL-side lambda idiom as the setSpec carves.
