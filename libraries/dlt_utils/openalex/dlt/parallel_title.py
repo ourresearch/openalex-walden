@@ -32,6 +32,8 @@ alternate titles (the works re-stamp back).
 SWITCH_ON = True
 BASE_TABLE = "openalex.works.openalex_works_base"
 CURATED_FIELDS_TABLE = "openalex.works.work_curated_fields"
+STATEMENT_DECISIONS_TABLE = "openalex.works.title_author_statement_decisions"   # #3359's stored answers (suffix NULL = whole)
+IUCN_DOI = "https://doi.org/10.2305/iucn.%.rlts.%"   # #3359's IUCN Red List accounts (assessors in the title)
 CANDIDATES_TABLE = "openalex.works.work_parallel_title_candidates"
 TABLE = "openalex.works.work_parallel_titles"
 ALTERNATES_TABLE = "openalex.works.work_alternate_titles"
@@ -54,6 +56,10 @@ ROM = ("de", "da", "do", "das", "dos", "em", "na", "nas", "nos", "para", "com", 
        "nella", "per", "di", "sobre", "entre", "sus", "se", "que", "en", "e", "o", "os")
 ROM_ONE = ("e", "o", "y")
 LABEL_WORDS = "記念|研究会|講演|支部|特集|大会|号"
+# a bracketed English name of an institution or a serial, not a translated title ("日本語のタイトル (University of Tokyo)"): desk's
+# outside review, 20 Dec 2026
+_ORG = (r"(?i)^(the\\s+)?(university|department|institute|journal|proceedings|ministry|faculty|society|association|center|"
+        r"centre|school|college|laboratory|hospital|academy|bulletin|annals|national|international)\\b")
 # In SQL text a semicolon is written \\x3b in a regex and chr(59) elsewhere: the notebook runner splits a cell at every ';'.
 _SEMI = r"(?<!&#?[a-zA-Z0-9]{1,8})\\x3b"
 _ANY_EN = r"(?i)(?<!\\p{L})(" + "|".join(EN_WEAK) + r")(?!\\p{L})"
@@ -173,6 +179,9 @@ def decisions_sql(source):
          WHEN kind IN ('paren', 'square') AND basis = 'scripts' AND l_script <> 'latin' AND (r_en = 0 OR r_words < 3) THEN 'hold: bracketed Latin is not a translated title (name, species, transliteration)'
          WHEN kind IN ('paren', 'square') AND rh RLIKE '(?i)\\\\b(vol|no|nr|pp|ed)\\\\.?\\\\s*\\\\d|\\\\b(1[5-9]|20)\\\\d\\\\d\\\\b' THEN 'hold: bracket holds a citation or year'
          WHEN {_open('lh', '[(]', '[)]')} OR {_open('lh', '\\\\[', '\\\\]')} OR {_open('rh', '[(]', '[)]')} OR {_open('rh', '\\\\[', '\\\\]')} THEN 'hold: a half leaves a bracket open'
+         WHEN {_open('lh', '（', '）')} OR {_open('rh', '（', '）')} OR {_open('lh', '【', '】')} OR {_open('rh', '【', '】')} THEN 'hold: a half leaves a full-width bracket open'
+         WHEN lh RLIKE '&#?[a-zA-Z0-9]{{1,8}}$' OR rh RLIKE '&#?[a-zA-Z0-9]{{1,8}}$' THEN 'hold: a half ends in a cut HTML entity'
+         WHEN kind IN ('paren', 'square') AND rh RLIKE '{_ORG}' THEN 'hold: bracket holds an institution or journal name'
          WHEN NOT startswith(t, lh) OR trim(lh) = '' OR trim(rh) = '' THEN 'hold: halves do not rebuild the title'
          ELSE 'split' END AS decision
   FROM q WHERE basis IS NOT NULL
@@ -181,7 +190,8 @@ SELECT id, decision, kind, basis, l_script || '>' || r_script AS scripts, lh AS 
 FROM d"""
 
 
-def candidates_cell_sql(switch_on=None, base_table=BASE_TABLE, curated_table=CURATED_FIELDS_TABLE, table=CANDIDATES_TABLE):
+def candidates_cell_sql(switch_on=None, base_table=BASE_TABLE, curated_table=CURATED_FIELDS_TABLE, table=CANDIDATES_TABLE,
+                        statements_table=STATEMENT_DECISIONS_TABLE):
     """The CreateWorkAlternateTitles cell that builds tonight's candidates (before the per-work alternate titles cell)."""
     on = SWITCH_ON if switch_on is None else switch_on
     comment = ("oxjob #3767: works whose title is two titles in two languages joined as one: the served first half, the suffix the "
@@ -202,7 +212,11 @@ def candidates_cell_sql(switch_on=None, base_table=BASE_TABLE, curated_table=CUR
 -- Switched off: no candidates, so every title is served whole and no second half is added.
 {empty}"""
     source = f"""(SELECT w.id, w.title, w.type FROM {base_table} w
-    LEFT ANTI JOIN (SELECT DISTINCT work_id FROM {curated_table} WHERE title IS NOT NULL) cur ON cur.work_id = w.id)"""
+    LEFT ANTI JOIN (SELECT DISTINCT work_id FROM {curated_table} WHERE title IS NOT NULL) cur ON cur.work_id = w.id
+    -- a title #3359 cuts as a catalogue author statement (its stored answer), or an IUCN account, is #3359's: its tail is
+    -- not a second title, so it never goes in alternate_titles (desk's outside review, 20 Dec 2026)
+    LEFT ANTI JOIN (SELECT work_id FROM {statements_table} WHERE suffix IS NOT NULL) st ON st.work_id = w.id
+    WHERE NOT coalesce(w.doi LIKE '{IUCN_DOI}', false))"""
     return header + f"""
 -- Any error: an empty table, so every title is served whole tonight and the night goes on.
 BEGIN
@@ -227,17 +241,29 @@ def keep_cell_sql(candidates=CANDIDATES_TABLE, alternates=ALTERNATES_TABLE, tabl
     """The cell after the per-work alternate titles cell: the splits whose second half is in the work's alternate_titles
     (the function cleans and may drop a value), compared on letters and digits. Only these are served split."""
     key = "lower(regexp_replace({}, '[^\\\\p{{L}}\\\\p{{N}}]', ''))"
+    comment = ("oxjob #3767: works served the first of their two joined titles (served) with the second (parallel) in "
+               "alternate_titles. suffix = what the served title drops. Rebuilt by CreateWorkAlternateTitles each run.")
     return f"""{KEEP_CELL}, so the served title drops only what
 -- alternate_titles shows (no word leaves what the API serves). CreateWorksEnriched's #3767 cell (after #3359's) stores their
 -- suffix in title_author_statement, which every publisher drops from the served title.
 {_GENERATED}
-CREATE OR REPLACE TABLE {table}
-COMMENT 'oxjob #3767: works served the first of their two joined titles (served) with the second (parallel) in alternate_titles; suffix = what the served title drops. Rebuilt by CreateWorkAlternateTitles each run.'
-AS
-SELECT p.work_id, p.served, p.suffix, p.parallel, p.kind, p.basis, p.scripts
-FROM {candidates} p
-JOIN {alternates} a ON a.work_id = p.work_id
-WHERE exists(a.alternate_titles, x -> {key.format('x')} = {key.format('p.parallel')})"""
+-- Any error: an empty table, so every title is served whole tonight and the night goes on.
+BEGIN
+  DECLARE EXIT HANDLER FOR SQLEXCEPTION
+  BEGIN
+    CREATE OR REPLACE TABLE {table} (
+      work_id BIGINT, served STRING, suffix STRING, parallel STRING, kind STRING, basis STRING, scripts STRING
+    ) COMMENT '{comment}';
+    SELECT 'parallel titles keep failed, every title served whole tonight' AS parallel_titles;
+  END;
+  CREATE OR REPLACE TABLE {table}
+  COMMENT '{comment}'
+  AS
+  SELECT p.work_id, p.served, p.suffix, p.parallel, p.kind, p.basis, p.scripts
+  FROM {candidates} p
+  JOIN {alternates} a ON a.work_id = p.work_id
+  WHERE exists(a.alternate_titles, x -> {key.format('x')} = {key.format('p.parallel')});
+END"""
 
 
 ALTERNATES_SELECT_OLD = """         openalex.common.crossref_alternate_titles(
@@ -347,7 +373,7 @@ BEGIN
   MERGE INTO {build_table} AS t
   USING {table} AS p
   ON t.id = p.work_id
-  WHEN MATCHED AND t.title_author_statement IS NULL AND t.title_abstract_number IS NULL AND endswith(t.title, p.suffix)
+  WHEN MATCHED AND t.title_author_statement IS NULL AND t.title_abstract_number IS NULL AND t.title = p.served || p.suffix
     THEN UPDATE SET t.title_author_statement = p.suffix;
 END"""
 

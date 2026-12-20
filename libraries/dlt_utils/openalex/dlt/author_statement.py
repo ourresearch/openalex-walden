@@ -637,7 +637,11 @@ BEGIN
         SELECT w.id, w.title, w.type, w.{col}
         FROM {published_table} w
         LEFT ANTI JOIN {curated} c ON c.work_id = w.id
-        WHERE w.{col} IS NOT NULL
+        -- only this cell's own answers come back (its stored decision, or an IUCN account): oxjob #3767's parallel-title
+        -- suffixes share the column and are rebuilt each night by their own cell, so a revert or an error there never
+        -- returns them here without their second title in alternate_titles (desk's outside review, 20 Dec 2026)
+        LEFT JOIN {decisions_table} d ON d.work_id = w.id AND d.suffix = w.{col}
+        WHERE w.{col} IS NOT NULL AND (d.work_id IS NOT NULL OR coalesce(w.doi LIKE '{IUCN_DOI}', false))
       ) AS p
       ON t.id = p.id
       WHEN MATCHED AND t.title = p.title AND t.type <=> p.type AND t.title_abstract_number IS NULL

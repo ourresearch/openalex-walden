@@ -89,7 +89,25 @@ def test_enriched_cell_after_the_statement_cell_and_before_the_hash():
     assert P.enriched_cell_in_notebook() == P.enriched_cell_sql(), "regenerate (parallel_title.write_enriched_cell)"
     assert first(P.AFTER_CELL) + 1 == first(P.ENRICHED_CELL) < first("-- Per-run scratch (recreated every run")
     cell = P.enriched_cell_sql()
-    assert "t.title_author_statement IS NULL AND t.title_abstract_number IS NULL AND endswith(t.title, p.suffix)" in cell
+    assert "t.title_author_statement IS NULL AND t.title_abstract_number IS NULL AND t.title = p.served || p.suffix" in cell
     assert "SET t.title =" not in cell and "DECLARE EXIT HANDLER" in cell and A.STATEMENT_COLUMN in cell
     for marker in (r"\bRLIKE\b|\bregexp_\w+\s*\(", r"\bCASE\b", r"->", r"\bOVER\s*\(", r"\bopenalex\.\w+\.\w+\s*\("):
         assert not re.search(marker, re.sub(r"--[^\n]*", "", cell), re.I), marker  # no logic in Works_Enriched (#2198)
+
+
+def test_review_fixes_20_dec():
+    """Desk's outside review (20 Dec 2026): #3359's cuts and IUCN accounts stay out of the candidates, the keep cell fails
+    safe, and three holds (an open full-width bracket, a cut HTML entity, a bracketed institution or journal name)."""
+    import re
+    cand = P.candidates_cell_sql(switch_on=True)
+    assert f"LEFT ANTI JOIN (SELECT work_id FROM {P.STATEMENT_DECISIONS_TABLE} WHERE suffix IS NOT NULL) st" in cand
+    assert f"NOT coalesce(w.doi LIKE '{P.IUCN_DOI}', false)" in cand
+    keep = P.keep_cell_sql()
+    assert "DECLARE EXIT HANDLER FOR SQLEXCEPTION" in keep and keep.count(f"CREATE OR REPLACE TABLE {P.TABLE}") == 2
+    sql = P.decisions_sql("x")
+    for why in ("a half leaves a full-width bracket open", "a half ends in a cut HTML entity",
+                "bracket holds an institution or journal name"):
+        assert "hold: " + why in sql
+    org = re.compile(P._ORG.replace("\\\\", "\\"))
+    assert org.search("University of Tokyo") and org.search("The Journal of Applied Physics")
+    assert not org.search("A study of nationality")
