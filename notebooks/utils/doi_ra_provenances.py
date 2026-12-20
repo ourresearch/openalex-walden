@@ -13,7 +13,11 @@ Adding an agency (mEDRA #2955, KISTI #2956, JaLC #2257, EU Publications Office #
      can swap romanized bylines for non-Latin ones (#2956: 236K held KISTI works); a value after the existing rows
      fills only what nothing else gives. Never renumber the existing rows: other code hard-codes them (e.g.
      CreateDoiSuperAuthorships' 8);
-  3. its ingest, parser and pilot, in the agency's own job.
+  3. its ingest, parser and pilot, in the agency's own job;
+  4. the API's location id (openalex-elastic-api works/schemas.py LocationSchema.get_id, prefix_map: provenance -> 'doi',
+     so a copy is served as doi:<doi>), and API_PREFIX_MAP in notebooks/snapshot/tests/test_location_ids.py, its copy.
+     The snapshot's location id (export_works location_id_sql) is a marked site and follows step 1 (#3765: it wasn't
+     marked, and the snapshot wrote a null id on ~1.74M mEDRA, KISTI, OP and Airiti copies while the API served one).
 
 How a site is marked (the SQL and Python stay literal, so nothing changes at run time):
   SQL     provenance IN (/*DOI_RA*/ 'crossref', 'datacite')            also NOT IN, and longer lists:
