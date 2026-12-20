@@ -53,6 +53,11 @@ for _name in ("create_streaming_table", "apply_changes", "create_auto_cdc_flow",
     setattr(_dlt, _name, lambda *a, **k: None)
 sys.modules["dlt"] = _dlt
 path = os.path.abspath(os.path.join(os.getcwd(), "../ingest/Repo.py"))
+# the library Repo.py's own %pip line installs, at this commit: a dry run on another one tests other code
+_pip = next((line for line in open(path) if "%pip install" in line), "")
+if f"/{WHEEL}-" not in _pip:
+    raise Exception(f"dry run not run: this notebook installs {WHEEL}, Repo.py at this commit installs "
+                    f"{_pip.split('/')[-1].strip() or 'nothing'}; make the %pip line above and WHEEL Repo.py's")
 repo = {"spark": spark, "dbutils": dbutils, "__name__": "language_archive_dry_run"}
 exec(compile(open(path).read(), path, "exec"), repo)
 print("loaded", path)
