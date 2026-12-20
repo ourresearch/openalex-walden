@@ -710,9 +710,9 @@ dlt.create_auto_cdc_flow(
 # its stated online date dated the work (MIT Press 10.1162/rest_a_01152: registered 2021-12-22, online 2024-03-19). No
 # month cutoff (Jason). The same strings run the backfill (oxjobs #1157 work/). Revert: git revert, then #1157's revert SQL.
 # oxjob #3644: De Gruyter, and the ~16 university presses whose books it hosts, deposits a year-only book date as
-# [YYYY, 12, 31] (their pages give only the year: 9 of 9 checked). A book-type record that states 31 December and no online
-# date is read as stating the year only, like a [YYYY] deposit: 1 January, precision year, the year unchanged. The cost:
-# books really published on 31 December with no online date show 1 January (a real day holds ~32K books).
+# [YYYY, 12, 31] (their pages give only the year: 9 of 9 checked). A 31 December in a book-type record is read as stating
+# the year only, like a [YYYY] deposit: 1 January, precision year, the year unchanged; a finer date in the same year still
+# wins (#2241). The cost: books really published on 31 December show 1 January (a real day holds ~32K books).
 PUB_DATE_PARTS_FIELDS = ["issued", "published", "published-online", "published-print", "approved", "posted"]
 BOOK_TYPES_SQL = ("('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', "
                   "'monograph', 'reference-book', 'reference-entry')")
@@ -720,8 +720,7 @@ BOOK_TYPES_SQL = ("('book', 'book-chapter', 'book-part', 'book-section', 'book-s
 
 def _padded_date_sql(field):
     parts = f"get(`{field}`.`date-parts`, 0)"
-    year_end = (f"(raw_type IN {BOOK_TYPES_SQL} AND get(get(`published-online`.`date-parts`, 0), 0) IS NULL "
-                f"AND get({parts}, 1) = 12 AND get({parts}, 2) = 31)")
+    year_end = f"(raw_type IN {BOOK_TYPES_SQL} AND get({parts}, 1) = 12 AND get({parts}, 2) = 31)"
     return (f"named_struct('d', CASE WHEN {year_end} THEN try_to_date(format_string('%04d-01-01', get({parts}, 0))) "
             f"ELSE try_to_date(format_string('%04d-%02d-%02d', get({parts}, 0), coalesce(get({parts}, 1), 1), "
             f"coalesce(get({parts}, 2), 1))) END, 'p', CASE WHEN {year_end} THEN 1 ELSE size({parts}) END)")
