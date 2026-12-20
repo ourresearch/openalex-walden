@@ -256,7 +256,11 @@ SIDE_OBJECTS = {'s3://openalex-ingest/awards/nstc_grb/nstc_grb_projects.parquet'
                 's3://openalex-ingest/awards/nhmrc/nhmrc_historical_1993_2016.parquet': 1,   # NHMRC's 1993-2016 file
                 's3://openalex-ingest/awards/dod/dod_fy_extension_2017_2019_2025.parquet': 1,   # DOD's FY extension
                 's3://openalex-ingest/awards/nih/nih_abstracts.parquet': 1,        # nih_exporter: ExPORTER's project abstracts (#2427)
-                's3://openalex-ingest/awards/aei/aei_grants.parquet': 1}   # aei_finder: bdns_aei's object, its BDNS hold (#3301)
+                's3://openalex-ingest/awards/aei/aei_grants.parquet': 1,   # aei_finder: bdns_aei's object, its BDNS hold (#3301)
+                # gateway_to_research: every earlier fetch, for the projects the monthly file leaves out (#3585)
+                's3://openalex-ingest/awards/gtr/gtr_projects.2026-05-15.bak.parquet': 1,
+                's3://openalex-ingest/awards/gtr/gtr_projects.parquet': 1,
+                's3://openalex-ingest/awards/gateway_to_research/*.parquet': 1}
 # a side object (read besides a row's own object) -> how many mappings read it
 
 
@@ -443,3 +447,12 @@ def test_reference_keying_is_a_known_value(tmp_path):
     (tmp_path / 'sources' / f"{r['source']}.sql").write_text('-- keying: referenced\n' + r['mapping'] + '\n')
     with pytest.raises(SystemExit, match='keying must be number'):
         gen.load(tmp_path)
+
+
+def test_gtr_held_references_can_match():
+    """The GtR mapping compares its held list with lower-cased references (oxjob #3585): a capital or a repeat would hold nothing."""
+    text = (AWARDS / 'sources/gateway_to_research.sql').read_text()
+    block = re.search(r"held AS \(\s+SELECT explode\(split\(trim\(regexp_replace\('(.*?)'", text, re.S).group(1)
+    refs = block.split()
+    assert len(refs) > 50 and len(refs) == len(set(refs)) and refs == [r.lower() for r in refs]
+    assert 'lower(p.grant_reference) NOT IN (SELECT reference FROM held)' in text

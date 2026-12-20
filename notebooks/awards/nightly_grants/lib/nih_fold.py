@@ -2,7 +2,8 @@
 
 Kyle 09-24: one grant per NIH project (activity + institute + serial, e.g. R01HL123456); the number shown is the form most papers
 cite. Funder ruling (a), 09-28: the project keeps its institute funder; retirements may cross funders inside the NIH family.
-The pairs come from the frozen, reviewed retirement list (extra input `migration_manifest`, one row per loser; 6f's merge step).
+The pairs come from the retirement list (extra input `migration_manifest`, one row per loser), including daily first listings
+and later years. Before listing, only the lowest eligible feed ID shows the core, with its year searchable as an alternate.
 Everything that is a judgement lives in that list's evidence_json and is re-checked, never re-decided, at night:
   {"core": "R01HL123456", "primary_award_id": "R01HL123456", "title_from": "5R01HL123456-07", "project_funder_id": <institute funder id, in NIH_FAMILY>}
 This module adds what the class needs on top of the generic merge step:
@@ -81,6 +82,12 @@ LOOSE_SQL = ("CASE WHEN regexp_replace({n},'[^A-Z0-9]','') RLIKE '^[1-9]?[A-Z][A
 AMOUNT_POLICIES = ("null", "sum", "elected")        # Q2; default null; prod picks via config nih_fold.amount (Rohan 11-16: sum;
                                                     # 11-19: a sum only when every bound year has a cost, option B)
 FY1985_START = "DATE'1984-10-01'"                  # NIH's first published fiscal year (ExPORTER and RePORTER) begins here
+
+
+def began_in_data(start, data_from):
+    """SQL: a grant that began before the source's data does has paid years no source shows, so it gets no total: a short total would
+    look complete (Rohan 19 Nov 2026, option B). No start date holds nothing back. NIH here; grant_keys' loaders by their data_from."""
+    return f"coalesce({start},{data_from})>={data_from}"
 TITLE_POLICIES = ("chosen_year", "elected")         # Q5; default chosen_year (latest non-subproject, non-supplement year)
 
 
@@ -128,9 +135,39 @@ def bare(expr):
 
 def year_record(expr):
     """True when the number is one fiscal year of the project and not a supplement: [type digit]+project number+'-'+2-digit budget
-    year, optionally amendments (A1...), never an S suffix (Rohan 10-07: the newest non-supplement year record survives)."""
+    year, optionally amendments (A1...), never an S suffix."""
     n = norm(expr)
     return f"(regexp_replace({n},'[^A-Z0-9-]','') RLIKE '^[1-9]?[A-Z][A-Z0-9]{{2}}[A-Z]{{2}}[0-9]{{6}}-[0-9]{{2}}(A[0-9]+)*$')"
+
+
+def _project_number(number, parsed):
+    """Same admission rule before listing a year and before showing an unlisted award under its core."""
+    return (f"{parsed}<>'' AND substr({parsed},1,3) NOT IN ('N01','N02','N43','N44')"
+            f" AND NOT {multi(number)} AND NOT coalesce({number} RLIKE ':',false)"
+            f" AND {one_number(f'trim({number})')}")  # an alternate must itself be a single searchable number
+
+
+def _project_members(manifest, awards, transitions, entities=None):
+    """Publication, append and its gate use the same unlisted members. Publication already has active rows
+    with their original numbers. The append reads yesterday's display, so recover a hidden year from the
+    active entity's key only if it parses to the same core."""
+    numbers = "SELECT * FROM served"
+    if entities:
+        numbers = f"""SELECT a.id,a.funder_id,e.entity_kind,a.core,
+          CASE WHEN a.funder_award_id=a.core AND {core('e.award_key')}=a.core THEN e.award_key
+               ELSE a.funder_award_id END funder_award_id
+        FROM served a JOIN {entities} e ON e.stable_id=a.id AND e.status='ACTIVE'"""
+    return f"""WITH live AS (SELECT target_id,evidence_json,get_json_object(evidence_json,'$.core') core
+        FROM {manifest} WHERE evidence_class={literal(NIH_CLASS)}),
+      used AS (SELECT loser_id id FROM {manifest} UNION SELECT target_id FROM {manifest}),
+      undone AS (SELECT DISTINCT stable_id id FROM {transitions} WHERE run_id LIKE 'undo:%'),
+      feed_awards AS (SELECT o.id,o.funder_id,o.funder_award_id,{core('o.funder_award_id')} core FROM {awards} o
+        WHERE o.funder_id IN {FAMILY_SQL} AND o.provenance='nih_exporter'),
+      served AS (SELECT a.* FROM feed_awards a LEFT ANTI JOIN used u ON u.id=a.id LEFT ANTI JOIN undone x ON x.id=a.id),
+      numbers AS ({numbers}),
+      eligible AS (SELECT a.*,upper(regexp_replace(a.funder_award_id,'\\\\s','')) form FROM numbers a
+        WHERE {_project_number('a.funder_award_id', 'a.core')}),
+      members AS (SELECT a.* FROM eligible a LEFT ANTI JOIN live l ON l.core=a.core)"""
 
 
 def settings(c):
@@ -151,10 +188,16 @@ EMPTY_BY_YEAR = f"(SELECT CAST(NULL AS BIGINT) id,CAST(NULL AS {BY_YEAR_TYPE}) a
 
 
 def by_year_relation(c):
-    """(id, amounts_by_year) for api_payload.sql: tonight's NIH project lists, else an empty relation (the field is [])."""
-    if getattr(c, "nih", False) and settings(c)["by_year"]:
-        return c.r + "nih_by_year"
-    return EMPTY_BY_YEAR
+    """(id, amounts_by_year) for api_payload.sql: tonight's NIH project lists and the yearly grants' (grant_keys.project), else an
+    empty relation (the field is []). An award on two lists would be served twice, so BY_YEAR_ONE_LIST stops the run instead."""
+    import grant_keys
+    lists = [c.r + "nih_by_year"] if getattr(c, "nih", False) and settings(c)["by_year"] else []
+    lists += grant_keys.by_year(c)
+    if len(lists) < 2:
+        return lists[0] if lists else EMPTY_BY_YEAR
+    union = " UNION ALL ".join(f"SELECT id,amounts_by_year FROM {x}" for x in lists)
+    c.zero("BY_YEAR_ONE_LIST", f"SELECT id FROM ({union}) l GROUP BY id HAVING count(*)>1")
+    return f"({union})"
 
 
 # The old numbers of an NIH project record (oxjob #2326, IAMHRF ask 3): every number bound to it, as it was served, other than
@@ -173,12 +216,15 @@ def alternate_ids_on(c):
 
 def alternate_ids_relation(c):
     """(id, alternate_funder_award_ids) for create_api: tonight's lists, else an empty relation (the field is []). The NIH projects'
-    (built in project()) and the records funder_twin copies retired into (built here: funder_twin.alternate_ids). An award on two
-    lists would be served twice, so ALTERNATE_IDS_ONE_LIST stops the run instead."""
+    (built in project()), the records funder_twin copies retired into (built here: funder_twin.alternate_ids) and the grants
+    grant_keys folded from two spellings. An award on two lists would be served twice, so ALTERNATE_IDS_ONE_LIST stops the run
+    instead."""
     import funder_twin
     import fwf_ids
+    import grant_keys
     lists = [c.r + "nih_alternate_ids"] if getattr(c, "nih", False) and alternate_ids_on(c) else []
     lists += funder_twin.alternate_ids(c)
+    lists += grant_keys.alternate_ids(c, others=tuple(lists))
     lists += fwf_ids.alternate_ids(c, others=tuple(lists))   # FWF's own records: their grant DOI (fwf_ids rule 4)
     if len(lists) < 2:
         return lists[0] if lists else EMPTY_ALTERNATE_IDS
@@ -348,8 +394,8 @@ def filter(c, mm):
 def _nih_filter(c, mm):
     """Each pending NIH pair is re-proved tonight: loser and target parse to the listed project number (or the loser names it by
     institute + serial / one embedded number, ic_serial_names_core, and that institute + serial is still one ExPORTER project's: oxjob
-    #1875 phase 2b, Rohan 11-02); the target is one of the
-    project's non-supplement fiscal-year records (the newest one, chosen by the list) or, when the project has none, its bare number; both ends in the NIH family; the target is not being retired by a rule; the loser is not
+    #1875 phase 2b, Rohan 11-02). The target shows a non-supplement fiscal year or the bare project number.
+    Both ends are in the NIH family. No rule retires the target. The loser is not
     tonight's target of a rule retirement (LOSER_RULE_TARGET, as the EU, registry-twin, funder-twin and title-lead classes hold it:
     a shell the rule retires into a year record the list retires the same night would be a RETIREMENT_CHAIN and stop the run; the
     pair waits a night instead, oxjob #2326). Inputs move between nights, so a pair
@@ -610,8 +656,18 @@ def _eu_published(c):
       UNION ALL (SELECT explode(array{programme}) EXCEPT {named})) x""")
 
 
+def _before_nih(awards):
+    """Only the lowest eligible ID can take an unlisted core. Any other grant under the same funder
+    already showing that core reserves it, regardless of source, case or spaces."""
+    return f"""{_project_members('migration_manifest_v', awards, 'state_transitions_v')},
+      earliest AS (SELECT id,funder_id,core FROM members QUALIFY id=min(id) OVER (PARTITION BY core)),
+      unlisted AS (SELECT e.id,e.core FROM earliest e LEFT ANTI JOIN {awards} o
+        ON o.funder_id=e.funder_id AND upper(replace(o.funder_award_id,' ',''))=e.core AND o.id<>e.id)
+      SELECT a.*,u.core nih_unlisted_primary FROM {awards} a LEFT JOIN unlisted u ON u.id=a.id"""
+
+
 def _nih_project(c):
-    """After awards_candidate is built. Rewrites the survivors' number, title/people, dates and amount; nothing else, no other row."""
+    """Project listed survivors. Other eligible feed records change only their shown number and alternates."""
     r = c.r; s = settings(c)
     c.artifact("nih_choice", f"""SELECT DISTINCT target_id stable_id,get_json_object(evidence_json,'$.primary_award_id') primary_award_id,
         upper(get_json_object(evidence_json,'$.title_from')) title_from
@@ -645,11 +701,13 @@ def _nih_project(c):
     c.count("nih_amount_before_fy1985", f"""(SELECT stable_id FROM {r}nih_span WHERE amount_sum>0 AND years_without_cost=0
       AND start_date<{FY1985_START}) x""")
     title = s["title"] == "chosen_year"
-    amount = {"null": "CAST(NULL AS DOUBLE)", "sum": f"CASE WHEN sp.currencies<=1 AND sp.amount_sum>0 AND sp.years_without_cost=0 AND coalesce(sp.start_date,{FY1985_START})>={FY1985_START} THEN sp.amount_sum END", "elected": "a.amount"}[s["amount"]]
+    amount = {"null": "CAST(NULL AS DOUBLE)", "sum": f"CASE WHEN sp.currencies<=1 AND sp.amount_sum>0 AND sp.years_without_cost=0 AND {began_in_data('sp.start_date', FY1985_START)} THEN sp.amount_sum END", "elected": "a.amount"}[s["amount"]]
     pick = lambda col: f"CASE WHEN n.stable_id IS NOT NULL AND t.stable_id IS NOT NULL THEN t.{col} ELSE a.{col} END" if title else f"a.{col}"
-    c.artifact("awards_candidate_before_nih", f"SELECT * FROM {r}awards_candidate")
+    alternates = alternate_ids_on(c)
+    c.artifact("awards_candidate_before_nih", _before_nih(r + "awards_candidate") if alternates else f"SELECT * FROM {r}awards_candidate")
+    own_number = "coalesce(a.nih_unlisted_primary,a.funder_award_id)" if alternates else "a.funder_award_id"
     over = {
-        "funder_award_id": "CASE WHEN n.stable_id IS NOT NULL THEN n.primary_award_id ELSE a.funder_award_id END",
+        "funder_award_id": f"CASE WHEN n.stable_id IS NOT NULL THEN n.primary_award_id ELSE {own_number} END",
         "display_name": pick("display_name"), "description": pick("description"),
         "lead_investigator": pick("lead_investigator"), "co_lead_investigator": pick("co_lead_investigator"), "investigators": pick("investigators"),
         "start_date": "CASE WHEN n.stable_id IS NOT NULL THEN coalesce(sp.start_date,a.start_date) ELSE a.start_date END",
@@ -658,7 +716,8 @@ def _nih_project(c):
         "end_year": "CASE WHEN n.stable_id IS NOT NULL AND sp.end_date IS NOT NULL THEN year(sp.end_date) ELSE a.end_year END",
         "amount": f"CASE WHEN n.stable_id IS NOT NULL THEN {amount} ELSE a.amount END",
     }
-    c.artifact("awards_candidate", f"""SELECT a.* EXCEPT({",".join(over)}),{",".join(f"{v} {k}" for k, v in over.items())}
+    exclude = ",".join(over) + (",nih_unlisted_primary" if alternates else "")
+    c.artifact("awards_candidate", f"""SELECT a.* EXCEPT({exclude}),{",".join(f"{v} {k}" for k, v in over.items())}
       FROM {r}awards_candidate_before_nih a LEFT JOIN {r}nih_choice n ON n.stable_id=a.id
       LEFT JOIN {r}nih_title_row t ON t.stable_id=a.id LEFT JOIN {r}nih_span sp ON sp.stable_id=a.id""")
     c.zero("NIH_PROJECTION_SAME_ROWS", f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_nih)
@@ -670,8 +729,19 @@ def _nih_project(c):
     c.count("nih_projects_published", f"(SELECT a.id FROM {r}awards_candidate a JOIN {r}nih_choice n ON n.stable_id=a.id) x")
     if s["by_year"]:
         _nih_by_year(c, s["by_year"])
-    if alternate_ids_on(c):
-        _nih_alternate_ids(c)
+    if alternates:
+        renamed = f"SELECT id FROM {r}awards_candidate_before_nih WHERE nih_unlisted_primary IS NOT NULL"
+        # Listed survivors can already share a shown core with paper-side awards. Stop on two feed
+        # records (even if neither is listed) or any collision involving an unlisted rename.
+        shared = f"""SELECT a.funder_id,upper(trim(a.funder_award_id)) core,
+            count_if(a.provenance='nih_exporter') feed,count_if(a.provenance<>'nih_exporter') other_sources,count(u.id) renamed
+          FROM {r}awards_candidate a LEFT JOIN ({renamed}) u ON u.id=a.id
+          WHERE a.funder_id IN {FAMILY_SQL} AND upper(trim(a.funder_award_id)) RLIKE '^[A-Z][A-Z0-9]{{2}}[A-Z]{{2}}[0-9]{{6}}$'
+          GROUP BY 1,2 HAVING count(*)>1"""
+        c.count("nih_core_shared_other_sources", f"(SELECT * FROM ({shared}) g WHERE feed=1 AND other_sources>0 AND renamed=0) x")
+        c.zero("NIH_CORE_UNIQUE", f"SELECT * FROM ({shared}) g WHERE feed>=2 OR renamed>0")
+        targets = f"(SELECT stable_id FROM {r}nih_choice UNION ALL {renamed})"
+        _nih_alternate_ids(c, targets)
     # ExPORTER records of a folded project still served as their own award (not on the reviewed list, held tonight, or arrived after
     # it): their money is on their own record, not in the project's sum
     c.count("nih_amount_years_outside", f"""(SELECT DISTINCT a.id FROM {r}awards_candidate a
@@ -735,14 +805,14 @@ def _nih_by_year(c, source):
     c.count("nih_fiscal_year_twice", f"(SELECT number FROM {r}nih_fiscal_year WHERE fiscal_years>1) x")
 
 
-def _nih_alternate_ids(c):
+def _nih_alternate_ids(c, targets):
     """alternate_funder_award_ids for each NIH project record (oxjob #2326, IAMHRF ask 3). Every observation bound to the project
     tonight (its own year records, the retired years', and the paper-side spellings bound to it) gives its number as it was served,
     trimmed; the list keeps one spelling per number up to case (the smallest), leaves out the number the project shows, and is
     sorted. No judgement: the bindings already decide which project a number belongs to. A spelling that is a list or a sentence
     (ONE_NUMBER) stays in the bindings and off the list: it names other awards' numbers too. A number bound to two projects is on
     both lists, and an old number that is another award's shown number finds both (nih_alternate_ids_shared counts them)."""
-    alternate_ids_list(c, "nih_alternate_ids", c.r + "nih_choice", "projects")
+    alternate_ids_list(c, "nih_alternate_ids", targets, "projects")
 
 
 # A spelling holds one number: after trailing punctuation, at most 40 characters, no semicolon, and no comma once thousands groups
@@ -836,52 +906,78 @@ def _link_conservation(c, cls, a, gate):
         c.counts[a + k] = int(row[k])
 
 
-# ---------- new year records of folded projects: the daily list batch (oxjob #2326; feeds-fix, 9 Dec 2026) ----------
-# The lists name the year records that existed when they were built, and the NIH feed adds each project's new year every week: on
-# 5 Dec 36,024 records sat outside their folded project (5r01dk133243-04 beside R01DK133243), attached by hand as batches nih-years-00
-# (6 Dec) and nih-years-01 (7 Dec). AppendNihYears (job Produce NIH PubMed Relinks, 22:30 UTC, before Nightly Grants binds the list)
-# builds the same batch every day and appends it as nih-years-<UTC date>: real list rows, re-proved and held by the night like any
-# batch, undone per batch by the one-batch undo. The night itself never writes the list (#1875: re-checked, never re-decided).
+# ---------- new year records and first listings: the daily list batch (oxjob #2326) ----------
+# AppendNihYears (job Produce NIH PubMed Relinks, 22:30 UTC) appends one nih-years-<UTC date> batch before
+# Nightly Grants binds the list. The night re-proves and holds it like any batch and never writes the list.
 YEARS_BATCH_PREFIX = "nih-years-"
 YEARS_MAX_ROWS = 50000                     # the append's fuse ceiling: a day with more stops, nothing written (5 Dec backlog 36,024)
 YEARS_SOURCE = "nih_fold.years_batch: an NIH feed record of a project the list folds, into that project (oxjob #2326)"
+FIRST_SOURCE = "nih_fold.years_batch: first listing of an NIH feed project, into its earliest served year (oxjob #2326)"
 YEARS_RELATIONS = {"manifest": "openalex.awards.award_migration_manifest", "awards": "openalex.awards.openalex_awards",
-                   "entities": "openalex.awards.award_entities", "transitions": "openalex.awards.award_state_transitions"}
+                   "entities": "openalex.awards.award_entities", "transitions": "openalex.awards.award_state_transitions",
+                   "feed": "read_files('s3://openalex-ingest/awards/nih_reporter/*.parquet',format=>'parquet')"}
+
+
+def _years_candidates(manifest, awards, entities, transitions, feed):
+    """Shared by the batch and its survivor check. Re-elect first targets from the inputs, never from batch evidence.
+
+    The feed supplies dates and ranking fields, never additional members. Use the newest object that gives the
+    number a fiscal year. Among direct dated years, min(id) keeps the earliest served ID. QUALIFY picks only
+    the title source, in #1875's NEWEST_FY order.
+    """
+    # Check #1875's support-year restart across the core's feed history, including years no longer served.
+    # Keep all applications in the latest object per number for this check. Only served IDs can win.
+    return f"""{_project_members(manifest, awards, transitions, entities)},
+      projects AS (SELECT core FROM members GROUP BY core HAVING count(DISTINCT id)>=2 AND count(DISTINCT funder_id)=1),
+      feed_years AS (SELECT coalesce(nullif(upper(trim(core_project_num)),''),{core('full_project_num')}) core,
+          upper(regexp_replace(full_project_num,'\\\\s','')) form,CAST(fy AS INT) fy,
+          CAST(application_id AS BIGINT) app,try_cast(support_year AS INT) support_year,
+          _metadata.file_modification_time modified,_metadata.file_path path
+        FROM {feed} WHERE nullif(trim(subproject_id),'') IS NULL AND fy IS NOT NULL),
+      fiscal AS (SELECT f.* FROM feed_years f JOIN projects p ON p.core=f.core
+        QUALIFY dense_rank() OVER (PARTITION BY f.form ORDER BY f.modified DESC,f.path DESC)=1),
+      dated AS (SELECT *,regexp_extract({norm('form')},'-([0-9]{{2}})',1) budget_yr,
+          lag(fy) OVER (PARTITION BY core ORDER BY fy,form) prev_fy,
+          lag(support_year) OVER (PARTITION BY core ORDER BY fy,form) prev_support FROM fiscal),
+      checked AS (SELECT *,count_if(coalesce(fy-prev_fy>=10 AND support_year<prev_support,false))
+          OVER (PARTITION BY core) resets FROM dated),
+      first_targets AS (SELECT a.core,min(a.id) OVER (PARTITION BY a.core) target_id,a.form title_from,a.funder_id
+        FROM checked f JOIN members a ON a.core=f.core AND a.form=f.form
+        WHERE f.resets=0 AND a.entity_kind='DIRECT' AND {year_record('a.form')}
+        QUALIFY row_number() OVER (PARTITION BY a.core ORDER BY f.fy DESC,f.budget_yr DESC,f.app DESC,a.id)=1)"""
 
 
 def years_batch_sql(batch_id, manifest=YEARS_RELATIONS["manifest"], awards=YEARS_RELATIONS["awards"],
-                    entities=YEARS_RELATIONS["entities"], transitions=YEARS_RELATIONS["transitions"]):
-    """The day's batch: each NIH feed record (provenance nih_exporter, NIH family, ACTIVE, served yesterday) whose number parses to a
-    project the list folds into exactly one survivor (one primary, one title year, one project funder, or one funder beside blanks),
-    as the reviewed batches nih-years-00 and -01 were built (#1875 work/build_skip_batch.py with the feed's own record as the loser).
-    Target, primary, title year and project funder are copied from the project's live rows, so the night's one-choice gate holds by
-    construction. Skipped: ids already on the list (either end), a record a one-batch undo reopened (an `undo:` journal row; it stays
-    its own record until someone lists it again), sub-project records (number:subproject) and texts naming several projects."""
-    return f"""WITH live AS (SELECT loser_id,target_id,evidence_json FROM {manifest} WHERE evidence_class={literal(NIH_CLASS)}),
-      t AS (SELECT get_json_object(evidence_json,'$.core') core,min(target_id) target_id,count(DISTINCT target_id) n_targets,
+                    entities=YEARS_RELATIONS["entities"], transitions=YEARS_RELATIONS["transitions"], feed=YEARS_RELATIONS["feed"]):
+    """Keep the listed project's choices (#2326), or list an unseen core under its earliest served direct year.
+    Even an ambiguous live core is listed, so it can never enter first_targets."""
+    return f"""{_years_candidates(manifest, awards, entities, transitions, feed)},
+      t AS (SELECT core,min(target_id) target_id,count(DISTINCT target_id) n_targets,
           min(get_json_object(evidence_json,'$.primary_award_id')) primary_award_id,count(DISTINCT get_json_object(evidence_json,'$.primary_award_id')) n_primary,
           min(get_json_object(evidence_json,'$.title_from')) title_from,count(DISTINCT coalesce(get_json_object(evidence_json,'$.title_from'),'')) n_title,
           min(get_json_object(evidence_json,'$.project_funder_id')) project_funder_id,count(DISTINCT coalesce(get_json_object(evidence_json,'$.project_funder_id'),'')) n_pf,
           count(DISTINCT get_json_object(evidence_json,'$.project_funder_id')) n_pf_real,
-          min(get_json_object(evidence_json,'$.target_funder_id')) target_funder_id
+          min(get_json_object(evidence_json,'$.target_funder_id')) target_funder_id,
+          CASE WHEN count_if(get_json_object(evidence_json,'$.survivor_rule')='earliest_served')>0
+               THEN 'earliest_served' ELSE 'newest' END survivor_rule
         FROM live GROUP BY 1),
-      used AS (SELECT loser_id id FROM {manifest} UNION SELECT target_id FROM {manifest}),
-      undone AS (SELECT DISTINCT stable_id id FROM {transitions} WHERE run_id LIKE 'undo:%'),
-      a AS (SELECT o.id,o.funder_id,o.funder_award_id,{core('o.funder_award_id')} core
-        FROM {awards} o JOIN {entities} e ON e.stable_id=o.id AND e.status='ACTIVE'
-        WHERE o.funder_id IN {FAMILY_SQL} AND o.provenance='nih_exporter')
+      targets AS (SELECT core,target_id,primary_award_id,title_from,CAST(target_funder_id AS BIGINT) target_funder_id,
+          CAST(project_funder_id AS BIGINT) project_funder_id,survivor_rule,false first_listing FROM t
+        WHERE t.n_targets=1 AND t.n_primary=1 AND t.n_title=1 AND (t.n_pf=1 OR (t.n_pf=2 AND t.n_pf_real=1))
+        UNION ALL SELECT core,target_id,core,title_from,funder_id,funder_id,'earliest_served',true FROM first_targets)
       SELECT a.id loser_id,t.target_id,{literal(NIH_CLASS)} evidence_class,{literal(batch_id)} batch_id,
         to_json(named_struct('core',t.core,'primary_award_id',t.primary_award_id,'title_from',t.title_from,
-          'loser_award_id',a.funder_award_id,'loser_class','year_record','loser_funder_id',a.funder_id,
-          'target_funder_id',CAST(t.target_funder_id AS BIGINT),'survivor_rule','newest','scope','all',
-          'project_funder_id',CAST(t.project_funder_id AS BIGINT),'source',{literal(YEARS_SOURCE)})) evidence_json
-      FROM a JOIN t ON t.core=a.core LEFT ANTI JOIN used u ON u.id=a.id LEFT ANTI JOIN undone x ON x.id=a.id
-      WHERE a.core<>'' AND t.n_targets=1 AND t.n_primary=1 AND t.n_title=1 AND (t.n_pf=1 OR (t.n_pf=2 AND t.n_pf_real=1))
-        AND NOT {multi('a.funder_award_id')} AND NOT coalesce(a.funder_award_id RLIKE ':',false)"""
+          'loser_award_id',a.funder_award_id,'loser_class',CASE WHEN NOT t.first_listing THEN 'year_record'
+            WHEN a.form=a.core THEN 'bare_core' WHEN a.form RLIKE '^[1-9]' AND substr(a.form,2)=a.core THEN 'type_no_suffix'
+            ELSE 'year_suffixed' END,
+          'loser_funder_id',a.funder_id,'target_funder_id',t.target_funder_id,'survivor_rule',t.survivor_rule,'scope','all',
+          'project_funder_id',t.project_funder_id,'admitted_by',CASE WHEN t.first_listing THEN 'exporter_record' END,
+          'source',CASE WHEN t.first_listing THEN {literal(FIRST_SOURCE)} ELSE {literal(YEARS_SOURCE)} END)) evidence_json
+      FROM eligible a JOIN targets t ON t.core=a.core AND t.target_id<>a.id"""
 
 
 def years_batch_gates(batch, manifest=YEARS_RELATIONS["manifest"], awards=YEARS_RELATIONS["awards"],
-                      entities=YEARS_RELATIONS["entities"]):
+                      entities=YEARS_RELATIONS["entities"], transitions=YEARS_RELATIONS["transitions"], feed=YEARS_RELATIONS["feed"]):
     """[(name, query)]: each query returns one row with n, and every n must be 0 before the batch is appended (the hand batches'
     gates G1-G9, nih-per-year-1130/attach/sql/gates.sql and nih-part-of-1207/years01). G5, the live list's own funder variants,
     was informational there and is not a gate; G9 compares only rows that carry a project funder (a blank one means the night pins
@@ -889,13 +985,26 @@ def years_batch_gates(batch, manifest=YEARS_RELATIONS["manifest"], awards=YEARS_
     cls = literal(NIH_CLASS)
     loser_no = "get_json_object(b.evidence_json,'$.loser_award_id')"
     pf = "CAST(get_json_object(b.evidence_json,'$.project_funder_id') AS BIGINT)"
+    # A first listing has no historical target. Extend the reference set only with independently re-elected
+    # targets for that core, and check each new pair against its served member and exact choice.
+    target_list = f"""{_years_candidates(manifest, awards, entities, transitions, feed)},
+      target_list AS (SELECT b.target_id,{cls} evidence_class FROM {batch} b
+        LEFT JOIN (SELECT DISTINCT target_id,core FROM live) m
+          ON m.target_id=b.target_id AND m.core=get_json_object(b.evidence_json,'$.core')
+        LEFT JOIN members a ON a.id=b.loser_id
+        LEFT JOIN first_targets t ON t.core=a.core AND t.target_id=b.target_id AND {loser_no}=a.funder_award_id
+          AND get_json_object(b.evidence_json,'$.core')=t.core AND get_json_object(b.evidence_json,'$.primary_award_id')=t.core
+          AND get_json_object(b.evidence_json,'$.title_from')=t.title_from AND {pf}=t.funder_id
+          AND get_json_object(b.evidence_json,'$.survivor_rule')='earliest_served'
+        GROUP BY b.target_id HAVING count(*)=count_if(b.evidence_class={cls} AND (m.target_id IS NOT NULL OR t.target_id IS NOT NULL)))"""
     return [
         ("ONE_ROW_PER_LOSER", f"SELECT count(*)-count(DISTINCT loser_id)+count_if(loser_id=target_id) n FROM {batch}"),
         ("ALREADY_A_LOSER", f"""SELECT count(*) n FROM (SELECT b.loser_id FROM {batch} b JOIN {manifest} m ON m.loser_id=b.loser_id
           UNION ALL SELECT b.loser_id FROM {batch} b JOIN {manifest} m ON m.loser_id=b.target_id) x"""),
         ("LOSER_ALREADY_A_TARGET", f"SELECT count(*) n FROM {batch} b JOIN (SELECT DISTINCT target_id FROM {manifest}) m ON m.target_id=b.loser_id"),
-        ("TARGET_NOT_A_LISTED_NIH_SURVIVOR", f"""SELECT count(*) n FROM (SELECT DISTINCT target_id FROM {batch}) b
-          LEFT ANTI JOIN (SELECT DISTINCT target_id FROM {manifest} WHERE evidence_class={cls}) m ON m.target_id=b.target_id"""),
+        ("TARGET_NOT_A_LISTED_NIH_SURVIVOR", f"""{target_list}
+          SELECT count(*) n FROM (SELECT DISTINCT target_id FROM {batch}) b
+          LEFT ANTI JOIN (SELECT DISTINCT target_id FROM target_list WHERE evidence_class={cls}) m ON m.target_id=b.target_id"""),
         ("NOT_ACTIVE", f"""SELECT count(*) n FROM {batch} b LEFT JOIN {entities} t ON t.stable_id=b.target_id
           LEFT JOIN {entities} l ON l.stable_id=b.loser_id WHERE NOT (t.status<=>'ACTIVE' AND l.status<=>'ACTIVE')"""),
         ("NUMBER_NOT_THE_CORE", f"SELECT count(*) n FROM {batch} b WHERE NOT ({core(loser_no)}<=>get_json_object(b.evidence_json,'$.core'))"),

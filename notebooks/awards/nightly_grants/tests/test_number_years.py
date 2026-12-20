@@ -259,9 +259,9 @@ def test_prod_config_reads_years_and_the_mark_is_one_line():
     assert not number_years.enabled(c) and not number_years.marked(c)
 
 
-def test_the_step_runs_right_after_the_nih_projection():
+def test_the_step_runs_right_after_the_projections():
     src = (ROOT / "lib/build_awards.py").read_text()
-    assert re.search(r"\n    nih_fold\.project\(c\)[^\n]*\n    number_years\.project\(c\)", src)
+    assert re.search(r"\n    nih_fold\.project\(c\)[^\n]*\n    grant_keys\.project\(c\)[^\n]*\n    number_years\.project\(c\)", src)
 
 
 def test_the_mapping_notebook_puts_only_the_basis():

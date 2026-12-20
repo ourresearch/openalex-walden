@@ -33,7 +33,7 @@ def night(tmp_path, declared=1):
     rows = c.sql
     c.sql = lambda q: type("Rows", (), {"collect": lambda self: [Row(vars(r)) for r in rows(q).collect()]})()
     path = tmp_path / "identity" / "grant_keys.csv"
-    path.write_text(path.read_text() + f"aei_finder,,,elect,,2026-12-10,0,{declared},test\nbdns_aei,,,elect,,2026-12-10,0,{declared},test\n")
+    path.write_text(path.read_text() + f"aei_finder,,,,,elect,,2026-12-10,0,{declared},test\nbdns_aei,,,,,elect,,2026-12-10,0,{declared},test\n")
     ins = ("INSERT INTO bindings VALUES (?, ?, ?, ?, ?, ?, ?, 'raw', {'provenance': ?, 'funder_award_id': ?, 'display_name': ?, 'doi': NULL, "
            "'funder_scheme': NULL, 'start_date': NULL, 'end_date': NULL, 'start_year': 2019, 'end_year': NULL, 'amount': NULL, "
            "'lead_investigator': NULL})")

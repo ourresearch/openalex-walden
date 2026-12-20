@@ -225,9 +225,17 @@ FUNDERS = {
     rkey=ex(r"^((SC|EE|FE|AR|NE|NA|EM|OE|IA|PI|BI|CF|ET|SF|HS|DP|EW)\\d{7}"
             r"|(FG|FC|AC|AI|GO|PS|EV|ER|AA)\\d{4}[A-Z]{1,2}\\d{4,6})$",
             src="regexp_replace(regexp_replace(norm,'[ -]',''),'^DE(?=[A-Z]{2}[0-9])','')"),
-    xkey=ex(r"((SC|EE|FE|AR|NE|NA|EM|OE|IA|PI|BI|CF|ET|SF|HS|DP|EW)\\d{7}"
-            r"|(FG|FC|AC|AI|GO|PS|EV|ER|AA)\\d{4}[A-Z]{1,2}\\d{4,6})",
-            src="regexp_replace(regexp_replace(norm,'[ -]',''),'^DE(?=[A-Z]{2}[0-9])','')"),
+    # 2026-12-16: never cut out of a longer number (DE-SC00012567 was read as SC0001256, a city's energy grant). Read with its
+    # spaces and hyphens first, so a suffix is no part of the number (DE-EE0007888-7.6); then without (DE-SC00 12567). Eight digits
+    # from 0004 up can only have one too many at the end (DE-EE00053210): no DOE number has reached 0040000. A five-digit serial may
+    # hold a space (DE-FG02-87ER4031 6). A Crossref funder DOI glued to the end is cut off first (DE-SC000128810.13039/100000015).
+    xkey="COALESCE(regexp_replace("
+         + ex(r"((SC|EE|FE|AR|NE|NA|EM|OE|IA|PI|BI|CF|ET|SF|HS|DP|EW)[ -]*(?:\\d{7}(?!\\d)|000[4-9]\\d{3}(?=\\d(?!\\d)))"
+              r"|(FG|FC|AC|AI|GO|PS|EV|ER|AA)[ -]*\\d{2}[ -]*\\d{2}[ -]*[A-Z]{1,2}[ -]*(?:\\d(?: ?\\d){4}(?! ?\\d)|\\d{4,6}(?!\\d)))",
+              src=r"regexp_replace(norm,'10[.]13039/\\d+$','')") + ",'[ -]',''), "
+         + ex(r"((SC|EE|FE|AR|NE|NA|EM|OE|IA|PI|BI|CF|ET|SF|HS|DP|EW)\\d{7}(?!\\d)"
+              r"|(FG|FC|AC|AI|GO|PS|EV|ER|AA)\\d{4}[A-Z]{1,2}\\d{4,6}(?!\\d))",
+              src=r"regexp_replace(regexp_replace(regexp_replace(norm,'10[.]13039/\\d+$',''),'[ -]',''),'^DE(?=[A-Z]{2}[0-9])','')") + ")",
     gram=r"regexp_replace(regexp_replace(norm,'[ -]',''),'^DE(?=[A-Z]{2}[0-9])','')"
          r" rlike '^((SC|EE|FE|AR|NE|NA|EM|OE|IA|PI|BI|CF|ET|SF|HS|DP|EW)\\d{7}"
          r"|(FG|FC|AC|AI|GO|PS|EV|ER|AA)\\d{4}[A-Z]{1,2}\\d{4,6})$'"),

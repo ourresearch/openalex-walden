@@ -18,11 +18,17 @@ ALT = nih_fold.ALTERNATE_IDS
 NOTEBOOK = ROOT.parents[1] / "elastic" / "PatchAwardAlternateNumbersMapping.py"
 
 
+class CountingC(RecordingC):
+    def count(self, name, relation):
+        self.counts[name] = " ".join(relation.split())
+        return 0
+
+
 def fold(alternate_ids=None, **settings):
     config = {"nih_fold": {"amount": "sum", **settings}}
     if alternate_ids is not None:
         config["alternate_ids"] = alternate_ids          # top-level: one switch for every list (funder_twin's too)
-    c = RecordingC(extra=("migration_manifest",), nih=True, config=config)
+    c = CountingC(extra=("migration_manifest",), nih=True, config=config)
     c.nih = True
     nih_fold.project(c)
     return c
@@ -44,6 +50,7 @@ def test_prod_config_switch():
 def test_off_by_default_and_a_switch_is_a_boolean():
     c = fold()
     assert "nih_alternate_ids" not in dict(c.statements) and "NIH_ALTERNATE_IDS_SHAPE" not in c.checks
+    assert "nih_core_shared_other_sources" not in c.counts
     assert nih_fold.alternate_ids_relation(c) == nih_fold.EMPTY_ALTERNATE_IDS
     for bad in ("yes", 1):
         with pytest.raises(RuntimeError, match="ALTERNATE_IDS_SETTING"):
@@ -63,16 +70,18 @@ def test_on_the_list_reads_the_bindings_after_the_projection():
     q = dict(c.statements)
     assert nih_fold.alternate_ids_relation(c) == "dev.lab.ngr_s_nih_alternate_ids"
     alt = q["nih_alternate_ids"]
-    assert "FROM dev.lab.ngr_s_bindings_final b JOIN dev.lab.ngr_s_nih_choice n USING(stable_id)" in alt
+    assert ("FROM dev.lab.ngr_s_bindings_final b JOIN (SELECT stable_id FROM dev.lab.ngr_s_nih_choice UNION ALL "
+            "SELECT id FROM dev.lab.ngr_s_awards_candidate_before_nih WHERE nih_unlisted_primary IS NOT NULL) n USING(stable_id)") in alt
     assert "FROM dev.lab.ngr_s_awards_candidate a JOIN" in alt      # the number the project shows tonight is left out
     assert "NIH_ALTERNATE_IDS_SHAPE" in c.checks
     assert {"nih_alternate_ids_projects", "nih_alternate_ids_numbers", "nih_alternate_ids_shared"} <= set(c.counts)
     names = [n for n, _ in c.statements]
     assert names.index("awards_candidate") < names.index("nih_alternate_ids") < names.index("NIH_ALTERNATE_IDS_SHAPE")
-    # nothing else the fold builds changes with the switch
+    # Only the number projection also changes: without searchable alternates keep the unlisted year on display.
     off = dict(fold().statements)
-    assert all(q[k] == v for k, v in off.items())
-    assert set(q) - set(off) == {"nih_alternate_ids", "NIH_ALTERNATE_IDS_SHAPE"}
+    assert {k for k, v in off.items() if q[k] != v} == {"awards_candidate_before_nih", "awards_candidate"}
+    assert "nih_unlisted_primary" not in off["awards_candidate"] and "nih_unlisted_primary" in q["awards_candidate"]
+    assert set(q) - set(off) == {"NIH_CORE_UNIQUE", "nih_alternate_ids", "NIH_ALTERNATE_IDS_SHAPE"}
 
 
 def test_both_lists_together():
@@ -88,6 +97,7 @@ def duck():
     sqlglot = pytest.importorskip("sqlglot")
     con = duckdb.connect()
     con.execute("CREATE TABLE nih_choice (stable_id BIGINT)")
+    con.execute("CREATE TABLE awards_candidate_before_nih (id BIGINT, nih_unlisted_primary VARCHAR)")
     con.execute("CREATE TABLE bindings_final (stable_id BIGINT, observation_key VARCHAR, payload STRUCT(funder_award_id VARCHAR))")
     con.execute("CREATE TABLE awards_candidate (id BIGINT, funder_award_id VARCHAR)")
     # project 1 shows R01DE022069 (IAMHRF's example): its years, a case twin, a paper-side legacy spelling, its own number in other
@@ -137,18 +147,11 @@ def test_a_list_or_a_sentence_stays_off_the_list_but_a_thousands_comma_does_not(
     assert not [x for x in listed if x.startswith("NIH Grant No.")]
 
 
-class CountingC(RecordingC):
-    def count(self, name, relation):
-        self.counts[name] = " ".join(relation.split()); return 0
-
-
 def test_counts_include_old_numbers_another_award_shows():
     import sqlglot
     con, run, sql = duck()
     con.execute("CREATE TABLE nih_alternate_ids AS " + sql("nih_alternate_ids"))
-    c = CountingC(extra=("migration_manifest",), nih=True, config={"nih_fold": {"amount": "sum"}, "alternate_ids": True})
-    c.nih = True
-    nih_fold.project(c)
+    c = fold(alternate_ids=True)
     n = lambda name: con.execute("SELECT count(*) FROM " + sqlglot.transpile(
         c.counts[name].replace("dev.lab.ngr_s_", ""), read="spark", write="duckdb")[0]).fetchone()[0]
     assert (n("nih_alternate_ids_projects"), n("nih_alternate_ids_numbers"), n("nih_alternate_ids_shared")) == (1, 6, 1)

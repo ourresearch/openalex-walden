@@ -24,7 +24,8 @@ SELECT
 
     g.call_title as display_name,
 
-    g.call_title as description,
+    -- BDNS gives no project summary: call_title is the call's legal name, and the title already says it.
+    CAST(NULL AS STRING) as description,
 
     f.funder_id,
     g.grant_code as funder_award_id,

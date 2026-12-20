@@ -45,7 +45,9 @@ def duck():
     con.execute("CREATE SCHEMA openalex.awards")
     con.execute(f"CREATE TABLE {M} (loser_id BIGINT, target_id BIGINT, evidence_class VARCHAR, batch_id VARCHAR, evidence_json VARCHAR, loaded_at TIMESTAMP)")
     con.execute("CREATE TABLE openalex.awards.openalex_awards (id BIGINT, funder_id BIGINT, funder_award_id VARCHAR, provenance VARCHAR, amount DOUBLE)")
-    con.execute("CREATE TABLE openalex.awards.award_entities (stable_id BIGINT, status VARCHAR, funder_id BIGINT)")
+    con.execute("CREATE TABLE openalex.awards.award_entities (stable_id BIGINT, status VARCHAR, funder_id BIGINT, award_key VARCHAR, entity_kind VARCHAR)")
+    con.execute("""CREATE TABLE feed (full_project_num VARCHAR, fy INT, application_id BIGINT, support_year INT, subproject_id VARCHAR,
+        _metadata STRUCT(file_modification_time TIMESTAMP, file_path VARCHAR), core_project_num VARCHAR)""")
     con.execute("CREATE TABLE openalex.awards.award_state_transitions (run_id VARCHAR, stable_id BIGINT, status VARCHAR)")
     con.execute("CREATE TABLE openalex.awards.award_nightly_runs (run_id VARCHAR, status VARCHAR, finished_at TIMESTAMP)")
     return con
@@ -53,6 +55,7 @@ def duck():
 
 def spark_sql(sql):
     import sqlglot
+    sql = sql.replace(nih_fold.YEARS_RELATIONS["feed"], "feed")
     return sqlglot.transpile(sql, read="spark", write="duckdb")[0]
 
 
@@ -88,9 +91,9 @@ def plant(con):
               (11, FAM, "5r01dk133243-03", "nih_exporter", "ACTIVE", 1.0)]             # already a loser on the list: no
     for i, f, num, prov, status, amount in served:
         con.execute("INSERT INTO openalex.awards.openalex_awards VALUES (?, ?, ?, ?, ?)", [i, f, num, prov, amount])
-        con.execute("INSERT INTO openalex.awards.award_entities VALUES (?, ?, ?)", [i, status, f])
+        con.execute("INSERT INTO openalex.awards.award_entities VALUES (?, ?, ?, ?, 'DIRECT')", [i, status, f, num])
     for target in (10, 20, 30, 33, 40, 50):
-        con.execute("INSERT INTO openalex.awards.award_entities VALUES (?, 'ACTIVE', ?)", [target, FAM])
+        con.execute("INSERT INTO openalex.awards.award_entities VALUES (?, 'ACTIVE', ?, NULL, 'DIRECT')", [target, FAM])
     con.execute("INSERT INTO openalex.awards.award_state_transitions VALUES ('undo:nih-years-00', 105, 'ACTIVE')")
     con.execute("INSERT INTO openalex.awards.award_state_transitions VALUES ('run-1', 101, 'ACTIVE')")   # an ordinary journal row
 
@@ -247,11 +250,11 @@ def test_a_dev_copy_runs_outside_the_window_on_its_own_relations():
     con.execute("ATTACH ':memory:' AS openalex_dev")
     con.execute("CREATE SCHEMA openalex_dev.rohan_lab")
     for t, src in (("m", M), ("a", "openalex.awards.openalex_awards"), ("e", "openalex.awards.award_entities"),
-                   ("x", "openalex.awards.award_state_transitions"), ("r", "openalex.awards.award_nightly_runs")):
+                   ("x", "openalex.awards.award_state_transitions"), ("r", "openalex.awards.award_nightly_runs"), ("feed", "feed")):
         con.execute(f"CREATE TABLE openalex_dev.rohan_lab.{t} AS SELECT * FROM {src}")
     con.execute("UPDATE openalex.awards.award_entities SET status='GONE'")            # prod says otherwise: never read
     rel = {"awards": "openalex_dev.rohan_lab.a", "entities": "openalex_dev.rohan_lab.e", "transitions": "openalex_dev.rohan_lab.x",
-           "runs": "openalex_dev.rohan_lab.r"}
+           "runs": "openalex_dev.rohan_lab.r", "feed": "openalex_dev.rohan_lab.feed"}
     out = nih_years_append.run(DuckSpark(con), manifest="openalex_dev.rohan_lab.m", relations=rel, clock=at(9, 0))
     assert (out["rows"], out["written"]) == (4, 4)
     assert con.execute("SELECT count(*) FROM openalex_dev.rohan_lab.m WHERE batch_id='nih-years-20261215'").fetchone()[0] == 4

@@ -14,14 +14,20 @@ WHEN MATCHED AND (NOT (t.list_hash <=> s.list_hash) OR NOT (t.decision <=> s.dec
   THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 ;
--- A seeded pick (no list_hash yet) on a slot that still prints the judged name takes tonight's list, so a later change to that list is
--- asked about; its decision stays. A seed whose name changed is asked again instead (judge.sql).
+-- A seeded pick (no list_hash yet) on a slot that still prints the judged name, and a link routes.sql kept under another print of it
+-- (a source that mends its name order), take tonight's name and list, so a later change to that list is asked about; the decision
+-- stays. Any other changed name is asked again instead (judge.sql).
 MERGE INTO __P__jev t
-USING (SELECT l.award_id, s.slot, s.position, s.given_name, s.family_name, l.entry_id, l.list_hash
-       FROM __P__jev_lists l LATERAL VIEW explode(l.slots) x AS s) s
-ON t.award_id = s.award_id AND t.slot = s.slot AND t.position = s.position AND t.list_hash IS NULL
-  AND lower(trim(coalesce(t.given_name, ''))) = lower(trim(coalesce(s.given_name, ''))) AND lower(trim(t.family_name)) = lower(trim(s.family_name))
-WHEN MATCHED THEN UPDATE SET list_hash = s.list_hash, entry_id = s.entry_id
+USING (SELECT e.*, k.author_id AS kept FROM (
+         SELECT l.award_id, s.slot, s.position, s.given_name, s.family_name, l.entry_id, l.list_hash
+         FROM __P__jev_lists l LATERAL VIEW explode(l.slots) x AS s) e
+       LEFT JOIN __P__routes k ON k.method = 'jev_link' AND k.award_id = e.award_id AND k.slot = e.slot AND k.position = e.position) s
+ON t.award_id = s.award_id AND t.slot = s.slot AND t.position = s.position
+  AND CASE WHEN lower(trim(coalesce(t.given_name, ''))) = lower(trim(coalesce(s.given_name, '')))
+      AND lower(trim(t.family_name)) = lower(trim(s.family_name))
+    THEN t.list_hash IS NULL
+    ELSE t.decision = 'link' AND t.author_id = s.kept END
+WHEN MATCHED THEN UPDATE SET list_hash = s.list_hash, entry_id = s.entry_id, given_name = s.given_name, family_name = s.family_name
 ;
 -- A kept link whose profile another person on the award now holds (__P__jev_owned) is retired, so that person's own layer can serve
 -- (decide.sql would otherwise hold both); its list_hash 'retired' matches no list, so the slot is asked again when it has one

@@ -32,10 +32,7 @@ SELECT
         f.ror_id,
         f.doi
     ) AS funder,
-    CASE
-        WHEN UPPER(n.snii_level) = 'C' THEN 'fellowship'
-        ELSE 'research'
-    END AS funding_type,
+    'fellowship' AS funding_type,  -- every SNII level is a personal appointment, not a project (Kyle, 17 Nov 2026, oxjob #715)
     n.snii_level_label AS funder_scheme,
     'conahcyt_snii_ckan' AS provenance,
     TRY_TO_DATE(n.start_date, 'yyyy-MM-dd') AS start_date,

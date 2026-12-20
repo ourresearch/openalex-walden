@@ -135,8 +135,8 @@ r_cr AS (
     to_json(min(named_struct('crossref_doi', cdoi, 'matched_by', how, 'orcid', orcid))) AS evidence
   FROM cs WHERE slot IS NOT NULL AND n_fit = 1 GROUP BY award_id, slot, position, author_id
 ),
--- jev_link reads Jev's picks (judged on an earlier run): the slot must still print the judged name (through award_id_redirects) and
--- the profile must still be live and agree
+-- jev_link reads Jev's picks (judged on an earlier run): the slot must still print the judged name (through award_id_redirects), or its
+-- words in another order when both have a given name (not an organisation's whole name), and the profile must still be live and agree
 jv AS (SELECT coalesce(rd.canonical_id, j.award_id) AS award_id, j.slot, j.position, j.given_name, j.family_name, j.author_id, j.p
        FROM __P__jev j
        LEFT JOIN (SELECT old_id, max(canonical_id) AS canonical_id FROM openalex.awards.award_id_redirects GROUP BY 1) rd
@@ -145,7 +145,10 @@ jv AS (SELECT coalesce(rd.canonical_id, j.award_id) AS award_id, j.slot, j.posit
 r_jev AS (
   SELECT p.award_id, p.slot, p.position, min(j.author_id) AS author_id, 'jev_link' AS method, to_json(named_struct('p', max(j.p))) AS evidence
   FROM jv j JOIN pe p ON p.award_id = j.award_id AND p.slot = j.slot AND p.position = j.position
-    AND lower(trim(coalesce(p.given_name, ''))) = lower(trim(coalesce(j.given_name, ''))) AND lower(trim(p.family_name)) = lower(trim(j.family_name))
+    AND (lower(trim(coalesce(p.given_name, ''))) = lower(trim(coalesce(j.given_name, '')))
+        AND lower(trim(p.family_name)) = lower(trim(j.family_name))
+      OR (p.given_key IS NOT NULL AND j.given_name IS NOT NULL
+        AND __P__name_words(p.given_name, p.family_name) = __P__name_words(j.given_name, j.family_name)))
   JOIN pn ON pn.author_id = j.author_id AND array_contains(p.fam_keys, pn.last_key)
   WHERE __P__names_agree(p.fam_keys, p.given_key, array(pn.last_key), pn.first_key)
   GROUP BY 1, 2, 3 HAVING count(DISTINCT j.author_id) = 1),

@@ -137,7 +137,18 @@ def test_the_lead_gets_the_institution_and_the_list_of_people_too():
     p = shown({"lead_investigator": lead, "investigators": [lead, two]}, {**SITE, "lead_investigator": person("Rossi", "Milano")})
     assert p["lead_investigator"]["affiliation"]["name"] == "Milano"
     assert [(x["family_name"], x["affiliation"]["name"]) for x in p["investigators"]] == [("Rossi", "Milano"), ("Bianchi", None)]
-    assert shown({}, {**SITE, "lead_investigator": person("Rossi", "Milano")})["lead_investigator"] is None, "no lead: none is made up"
+
+
+def test_no_lead_takes_the_next_records_lead_and_institution():
+    # oxjob #3585: Gateway to Research's record of BB/D526745/2 names no PI (rank 1 for BBSRC); BBSRC's Europe PMC list names Hume
+    hume, co = person("Hume", "Roslin Institute"), person("Bianchi", None)
+    gtr = lambda own, lead: shown(own, {"provenance": "europepmc_grants", "rank": 3, "lead_investigator": lead}, source="gateway_to_research", on=["gateway_to_research"])
+    p = gtr({"investigators": [co]}, hume)
+    assert (p["lead_investigator"], [x["family_name"] for x in p["investigators"]]) == (hume, ["Hume", "Bianchi"]), "first, before the co-investigators"
+    assert gtr({}, hume)["investigators"] == [hume]
+    assert [x["family_name"] for x in gtr({"investigators": [co, person("Hume", None)]}, hume)["investigators"]] == ["Bianchi", "Hume"], "listed already: as listed"
+    assert gtr({}, person(None, "Roslin Institute"))["lead_investigator"] is None, "an institution without a lead: none"
+    assert gtr({"lead_investigator": person(None, None, "United Kingdom")}, hume)["lead_investigator"]["family_name"] is None, "a country shown needs one brought"
 
 
 def test_an_institution_brings_its_country_or_stays_away():

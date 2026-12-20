@@ -615,7 +615,9 @@ def project(c):
       LEFT JOIN funders_v f ON f.funder_id=e.funder_id
       LEFT JOIN topics_v t ON t.award_id=m.stable_id LEFT JOIN keywords_v k ON k.award_id=m.stable_id
       LEFT JOIN sdgs_v s ON s.award_id=m.stable_id{f' LEFT JOIN {schemes} fs ON fs.award_id=m.stable_id' if schemes else ''} WHERE e.status='ACTIVE'""")
+    grant_keys.fill_blanks(c)                     # a folded grant's shown record takes what it leaves blank from the grant's other records
     nih_fold.project(c)                           # NIH project record: number, title/people, dates, amount (no-op without NIH pairs)
+    grant_keys.project(c)                         # a grant loaded as several records (USAspending spellings, HRSA years): sum, span, main record
     number_years.project(c)                       # start year from the number (years/number_years.csv) where no source gave a year or date
     c.artifact('aliases_candidate',f"""SELECT k.staging_id old_id,k.funder_id,k.award_key old_funder_award_id,
       k.stable_id old_stable_id,x.stable_id canonical_stable_id,x.stable_id canonical_id,
@@ -627,7 +629,7 @@ def project(c):
     uk_lineage.winner_metadata(c)
     unpublished_merges.find(c)                    # merges a failed run left in the registry: checked with tonight's own
     keep_created_date(c)
-    registry_twin.conserve_fields(c,nih_fold.no_total(c))   # a grant that took another record in tonight keeps the title, DOI, dates and amount either one showed
+    registry_twin.conserve_fields(c,nih_fold.no_total(c)+grant_keys.no_total(c))   # a grant that took another record in tonight keeps the title, DOI, dates and amount either one showed
     c.zero('CANDIDATE_UNIQUE',f'SELECT id FROM {r}awards_candidate GROUP BY id HAVING count(*)<>1 OR id IS NULL')
     c.zero('CANDIDATE_NONEMPTY',f'SELECT count(*) n FROM {r}awards_candidate HAVING n=0')
     c.zero('PROJECTED_SET_EQUAL',f'(SELECT id FROM {r}awards_candidate EXCEPT SELECT stable_id FROM {r}projected_ids) UNION ALL (SELECT stable_id FROM {r}projected_ids EXCEPT SELECT id FROM {r}awards_candidate)')

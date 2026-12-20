@@ -20,9 +20,13 @@ the one check at record creation all read these rows):
 - identity/grant_keys.csv, one row per loader (the provenance it writes):
     unit         the field that names one grant: blank = funder_award_id; before:<sep> = the number up to the first sep;
     scope        what the funder keeps the unit unique within: blank = the family; field:<payload field>;
+    year         where a yearly record's number states its year: part:<n>, the n-th piece of the number split at the unit's
+                 separator (HRSA: grant:year:hash). Blank: the records are not yearly;
+    data_from    the day the loader's money starts (instalments rows): a grant that began earlier shows no total, as NIH's
+                 (nih_fold.began_in_data); its yearly list stays. Blank: not declared, and a total may miss earlier money;
     projection   how the survivor shows a grant of several records: elect (the default: the best record, as today);
-                 instalments (amounts summed, dates spanned) and parts are declared, not yet built: a fold=1 row on an
-                 unbuilt projection waits (folding() leaves it out) until its projection is in PROJECTIONS_BUILT;
+                 instalments (project() below: amounts summed, dates spanned, one amounts_by_year entry per yearly record);
+                 parts is declared, not yet built: a fold=1 row on it waits (folding() leaves it out);
     unique_query, unique_date, held_keys   the measurement that the unit is unique within the scope (blank query =
                  unique_sql() below); held_keys = keys whose records the proof below can't fold, at that date (titles differ,
                  or the one title they share is carried by other keys too and their dates and amount differ);
@@ -35,17 +39,24 @@ keeps every link: the loser's id becomes a redirect (retirement_sources GRANT_KE
 rows and aliases (keyed by STAGING triple), resolve to the survivor. On the fold night the survivor shows its own record; from
 the next night the loser's observations bind to it too and the election picks among them as for any grant of several records
 (rank, then the newest updated_date): both have one rank, so from the second night on the survivor may show the loser's record.
+What that record leaves blank comes from the grant's other records (fill_blanks()): on K1's second night, 15 Dec 2026, 7 NAFOSTED
+grants showed the record without dates, and 2 FWO grants the one without its lead.
   Survivor, one tie-break for every fold: best rank (award_source_rank), most served links, earliest start, smallest id.
   Proof, always (also for loaders measured unique): at least one of the same DOI; the same distinctive title (letters and
   digits of any script, 12+, carried by no other grant key of the family: a programme title such as USDA's "Rural Housing
   Preservation Grants", on 312 keys, proves nothing); the same start, end and amount (>0), unless the two carry different
   titles; the same recipient institution with overlapping dates, when one of the two has no title at all (two titles that
   differ name two grants, short ones too: on 10 Dec NAFOSTED listed two crop projects at one institute as NVQG.2023/ĐT.13 and
-  NVQG-2023/ĐT.13). Two different DOIs name two grants, whatever else agrees. Partners, held whatever else agrees: two
+  NVQG-2023/ĐT.13). Two different DOIs name two grants, whatever else agrees, on one record or between them, and a record that
+  also holds another grant key is never moved, added to, summed or filled. A survivor whose copies contradict each other (two
+  DOIs, two investigators) takes none of them, and an instalments loader's records fold only among themselves (LOADERS): two
+  loaders' money never adds up. Partners, held whatever else agrees: two
   different lead investigators (letters and digits of the full name), or two recipient institutions with none in common when
   the two don't name one investigator. One joint project lists each partner as its own award under one number and title
   (blind k1c, 11 Dec: FWO, NCBR, VLAIO, NAFOSTED); they wait for the parts projection. An investigator never proves a fold.
-  Where neither record names anyone, the proof above decides alone. A key needs 4+ characters with a digit, so placeholder
+  Where neither record names anyone, the proof above decides alone. A declared unit is its own proof: the loader itself files
+  both rows under one grant number, letter for letter, so titles and investigators that change over the years hold nothing (two
+  DOIs still do). A key needs 4+ characters with a digit, so placeholder
   numbers never pair, and is never a slug of its own record's title (Mitacs: 'project-coordinator-2').
   A pair that fails is HELD: not retired tonight, counted by reason, proved again the next night (HELD_REASONS).
   GRANT_KEY_HELD_FUSE stops the run above max(100, 1% of the candidates) plus the folding loaders' measured baseline (the
@@ -53,6 +64,14 @@ the next night the loser's observations bind to it too and the election picks am
   GRANT_KEY_FOLD_FUSE stops it above config grant_keys.fold_fuse pairs (a bug, not a size).
   Recipient rows need no step here: they resolve by STAGING triple through the redirect to the survivor and are
   de-duplicated per award (award_recipients, award_recipient_orgs; RECIPIENT_NO_LOSS counts every raw row).
+Instalments (project(), K2), every night from the fold on, for each award whose shown record comes from an instalments loader
+and that holds two or more of its records (or any, when the loader declares a unit): the amount is the sum, negative records
+(money taken back) included; a record with no amount, two currencies or an unknown one beside a known one, or a sum of zero or
+less gives no amount, and neither does a grant that began before its loader's data_from (as NIH's years: complete totals only,
+Rohan 19 Nov). USAspending declares none: its money starts in fiscal 2008 and 2,626 of the 2,627 DOE grants began earlier, so
+their sums are fuller than either record's amount, not whole. The dates span the records. Number, title and people come from one main record: the newest
+year, else the largest amount. With a declared unit the number shown is the unit; without one, the other spellings stay findable
+in alternate_funder_award_ids. Records of one award that don't share a grant key are left as elected.
 No lock, no exception list, no per-record rows, no new fold class: a new case is a row in grant_keys.csv. Never across
 families by number, and a pair needs one funder tonight (RETIREMENT_SAME_FUNDER).
 """
@@ -68,15 +87,16 @@ FAMILIES_CSV = "identity/funder_families.csv"
 SOURCES_CSV = "identity/grant_keys.csv"
 SHARP_JSON = "identity/sharp_funders.json"
 FAMILY_COLUMNS = ["family", "funder_id", "role", "normalizer", "cite_form", "grammar", "on_mismatch", "source"]
-SOURCE_COLUMNS = ["source", "unit", "scope", "projection", "unique_query", "unique_date", "held_keys", "fold", "source_note"]
+SOURCE_COLUMNS = ["source", "unit", "year", "data_from", "scope", "projection", "unique_query", "unique_date", "held_keys", "fold", "source_note"]
 HEAD_ONLY = ("normalizer", "cite_form", "grammar", "on_mismatch")
 ON_MISMATCH = ("keep", "drop", "hold")
 PROJECTIONS = ("elect", "instalments", "parts")
-PROJECTIONS_BUILT = ("", "elect")                      # instalment sources wait for the summing projection (K2)
+PROJECTIONS_BUILT = ("", "elect", "instalments")       # parts sources wait for theirs
 FOLD_SOURCE = "GRANT_KEY_FOLD"                         # retirement_sources.source
 FOLD_FUSE = 10_000                                     # K1 ~4K pairs; config grant_keys.fold_fuse overrides (a bug, not a size)
 HELD_REASONS = ("NO_AGREEMENT", "PARTNERS", "MANY_KEYS", "FUNDER", "TARGET_RETIRING", "LOSER_RETIRING", "LOSER_IS_TARGET",
-                "MANIFEST_TARGET")
+                "MANIFEST_TARGET", "TWO_DOIS", "LOADERS")
+SAME_YEAR_FUSE = 100                                   # yearly loaders: grants with two payments in one year (HRSA 25, 16 Dec 2026)
 MIN_TITLE = 12                                         # letters and digits of any script
 MIN_ORG = 6
 MIN_LEAD = 3                                           # a lead investigator's name, letters and digits
@@ -175,9 +195,7 @@ def family_of(funder_id, package_root=None):
 
 
 def folding(package_root=None):
-    """The loaders that fold tonight: fold=1 and a built projection. A record of an instalment source (USAspending files each
-    spelling of a FAIN as its own award) holds only the amounts and dates filed under it, so electing one record would serve
-    part of the grant; those sources wait for the summing projection."""
+    """The loaders that fold tonight: fold=1 and a built projection."""
     return [s for s in sources(package_root) if s["fold"] == "1" and s["projection"] in PROJECTIONS_BUILT]
 
 
@@ -193,6 +211,10 @@ def sources(package_root=None):
         seen.add(row["source"])
         if row["unit"] and not re.fullmatch(r"before:[^A-Za-z0-9\s',\\]+", row["unit"]):
             raise ValueError(f"{where}: unit {row['unit']!r}: blank or before:<separator>")
+        if row["year"] and not (row["unit"] and row["projection"] == "instalments" and re.fullmatch(r"part:[2-9]", row["year"])):
+            raise ValueError(f"{where}: year {row['year']!r}: blank, or part:<2-9> on an instalments row with a unit")
+        if row["data_from"] and not (row["projection"] == "instalments" and re.fullmatch(r"(19|20)[0-9]{2}-[01][0-9]-[0-3][0-9]", row["data_from"])):
+            raise ValueError(f"{where}: data_from {row['data_from']!r}: blank, or a date on an instalments row")
         if row["scope"] and not re.fullmatch(r"field:[a-z][a-z0-9_]*", row["scope"]):
             raise ValueError(f"{where}: scope {row['scope']!r}: blank or field:<payload field>")
         if row["projection"] not in ("",) + PROJECTIONS:
@@ -228,6 +250,14 @@ def key_sql(normalizer, expr):
 
 def unit_sql(unit, expr):
     return expr if not unit else f"substring_index({expr},{literal(unit[len('before:'):])},1)"
+
+
+def year_sql(row, expr):
+    """The year a yearly record's number states (grant_keys.csv year, part:<n>), or NULL."""
+    if not row["year"]:
+        return "CAST(NULL AS INT)"
+    part = f"try_cast(split_part({expr},{literal(row['unit'][len('before:'):])},{int(row['year'][len('part:'):])}) AS INT)"
+    return f"CASE WHEN {part} BETWEEN 1900 AND 2100 THEN {part} END"
 
 
 def scope_sql(scope, payload):
@@ -318,7 +348,7 @@ def fold(c, manifest, twins, curated=None):
     c.artifact("gk_groups", f"""SELECT family,scope,gk,count(DISTINCT stable_id) records FROM {r}gk_keys
       GROUP BY family,scope,gk HAVING count(DISTINCT stable_id)>1""")
     c.artifact("gk_members", f"SELECT DISTINCT k.stable_id,k.funder_id,k.family,k.scope,k.gk FROM {r}gk_keys k JOIN {r}gk_groups g USING(family,scope,gk)")
-    c.artifact("gk_many", f"""SELECT stable_id FROM {r}gk_members GROUP BY stable_id
+    c.artifact("gk_many", f"""SELECT stable_id FROM {r}gk_keys WHERE stable_id IN (SELECT stable_id FROM {r}gk_members) GROUP BY stable_id
       HAVING count(DISTINCT to_json(named_struct('f',family,'s',scope,'k',gk)))>1""")
     # what a record shows for the tie-break and the proof: every direct observation of the record, not only the loader's
     ndoi = norm_doi_sql("b.payload.doi")
@@ -342,6 +372,16 @@ def fold(c, manifest, twins, curated=None):
     c.artifact("gk_distinct_titles", f"""SELECT m.stable_id,collect_set(e.title) titles
       FROM (SELECT DISTINCT stable_id,family FROM {r}gk_members) m JOIN (SELECT stable_id,explode(titles) title FROM {r}gk_evidence) e
         USING(stable_id) JOIN {r}gk_title_keys t ON t.family=m.family AND t.title=e.title AND t.keys=1 GROUP BY m.stable_id""")
+    units = ",".join(literal(s["source"]) for s in folding_now if s["unit"])
+    same_unit, unit_agrees, unit_exempt, partners_exempt = "", "", "", ""
+    if units:   # a declared unit: the loader files both rows under one grant number, letter for letter
+        c.artifact("gk_units", f"SELECT DISTINCT stable_id,source,lower(trim(unit)) unit FROM {r}gk_obs WHERE source IN ({units}) AND trim(coalesce(unit,''))<>''")
+        same_unit = f""",
+        EXISTS (SELECT 1 FROM {r}gk_units ua JOIN {r}gk_units ub ON ub.source=ua.source AND ub.unit=ua.unit
+          WHERE ua.stable_id=x.loser_id AND ub.stable_id=x.target_id) same_unit"""
+        unit_agrees, unit_exempt = " OR coalesce(g.same_unit,false)", " AND NOT coalesce(g.same_unit,false)"
+        partners_exempt = f""" AND NOT EXISTS (SELECT 1 FROM {r}gk_units ua JOIN {r}gk_units ub ON ub.source=ua.source AND ub.unit=ua.unit
+          WHERE ua.stable_id=x.loser_id AND ub.stable_id=y.loser_id)"""
     orgs = f"SELECT stable_id,explode(orgs) org FROM {r}gk_evidence"
     if c.has_extra("award_recipients_raw"):   # recipient rows are keyed by STAGING triple: tonight's bindings name their record
         xorg = f"coalesce(lower(x.ror),{text_key_sql('x.name')})"
@@ -360,7 +400,7 @@ def fold(c, manifest, twins, curated=None):
     c.artifact("gk_candidates", f"""SELECT l.stable_id loser_id,t.stable_id target_id,l.family,l.scope,l.gk FROM {r}gk_ranked l
       JOIN {r}gk_ranked t ON t.family=l.family AND t.scope=l.scope AND t.gk=l.gk AND t.pos=1 WHERE l.pos>1""")
     c.artifact("gk_agree", f"""SELECT x.loser_id,x.target_id,
-        arrays_overlap(a.dois,b.dois) same_doi,(size(a.dois)>0 AND size(b.dois)>0 AND NOT arrays_overlap(a.dois,b.dois)) two_dois,
+        arrays_overlap(a.dois,b.dois) same_doi,size(array_distinct(concat(a.dois,b.dois)))>1 two_dois,
         arrays_overlap(da.titles,db.titles) same_title,
         (a.start_date=b.start_date AND a.end_date=b.end_date AND arrays_overlap(a.amounts,b.amounts)
           AND NOT (size(a.any_titles)>0 AND size(b.any_titles)>0 AND NOT arrays_overlap(a.any_titles,b.any_titles))) same_facts,
@@ -369,7 +409,7 @@ def fold(c, manifest, twins, curated=None):
           AND NOT (a.has_title AND b.has_title)) same_org_dates,
         (size(a.leads)>0 AND size(b.leads)>0 AND NOT arrays_overlap(a.leads,b.leads)) two_leads,
         (EXISTS (SELECT 1 FROM {r}gk_orgs oa WHERE oa.stable_id=x.loser_id) AND EXISTS (SELECT 1 FROM {r}gk_orgs ob WHERE ob.stable_id=x.target_id)
-          AND NOT arrays_overlap(a.leads,b.leads) AND NOT EXISTS (SELECT 1 FROM {r}gk_orgs oa JOIN {r}gk_orgs ob ON ob.org=oa.org WHERE oa.stable_id=x.loser_id AND ob.stable_id=x.target_id)) two_orgs
+          AND NOT arrays_overlap(a.leads,b.leads) AND NOT EXISTS (SELECT 1 FROM {r}gk_orgs oa JOIN {r}gk_orgs ob ON ob.org=oa.org WHERE oa.stable_id=x.loser_id AND ob.stable_id=x.target_id)) two_orgs{same_unit}
       FROM {r}gk_candidates x JOIN {r}gk_evidence a ON a.stable_id=x.loser_id JOIN {r}gk_evidence b ON b.stable_id=x.target_id
       LEFT JOIN {r}gk_distinct_titles da ON da.stable_id=x.loser_id LEFT JOIN {r}gk_distinct_titles db ON db.stable_id=x.target_id""")
     retiring = [f"SELECT old_id,canonical_id FROM {r}retirements_rule", f"SELECT old_id,canonical_id FROM {twins}"]
@@ -377,12 +417,28 @@ def fold(c, manifest, twins, curated=None):
         retiring.append(f"SELECT old_id,canonical_id FROM {r}retirements_manifest")
     if curated:
         retiring.append(f"SELECT old_id,canonical_id FROM {curated}")
+    # a survivor whose copies contradict each other takes none of them
+    c.artifact("gk_conflicts", f"""SELECT DISTINCT x.target_id,CASE WHEN size(array_distinct(concat(a.dois,b.dois)))>1 THEN 'TWO_DOIS' ELSE 'PARTNERS' END reason
+      FROM {r}gk_candidates x JOIN {r}gk_candidates y ON y.target_id=x.target_id AND y.loser_id<>x.loser_id
+      JOIN {r}gk_evidence a ON a.stable_id=x.loser_id JOIN {r}gk_evidence b ON b.stable_id=y.loser_id
+      WHERE size(array_distinct(concat(a.dois,b.dois)))>1 OR (size(a.leads)>0 AND size(b.leads)>0 AND NOT arrays_overlap(a.leads,b.leads){partners_exempt})""")
+    # nor does a survivor that one copy contradicts take another that names no DOI (no lead): it could be either grant's
+    c.artifact("gk_unclear", f"""SELECT DISTINCT g.loser_id,CASE WHEN coalesce(o.two_dois,false) AND NOT coalesce(size(e.dois)>0,false) THEN 'TWO_DOIS' ELSE 'PARTNERS' END reason
+      FROM {r}gk_agree g JOIN {r}gk_agree o ON o.target_id=g.target_id AND o.loser_id<>g.loser_id JOIN {r}gk_evidence e ON e.stable_id=g.loser_id
+      WHERE (coalesce(o.two_dois,false) AND NOT coalesce(size(e.dois)>0,false)) OR (coalesce(o.two_leads,false) AND NOT coalesce(size(e.leads)>0,false){unit_exempt.replace("g.", "o.")})""")
+    parts = ",".join(literal(s["source"]) for s in folding_now if s["projection"] == "instalments")
+    loaders = f"""UNION ALL SELECT loser_id,'LOADERS' FROM (SELECT loser_id,target_id,loser_id id FROM x UNION ALL SELECT loser_id,target_id,target_id FROM x) s
+          JOIN (SELECT DISTINCT stable_id,source FROM {r}gk_obs WHERE source IN ({parts})) o ON o.stable_id=s.id
+          GROUP BY loser_id,target_id,o.source HAVING count(*)<2""" if parts else ""   # two loaders' money never adds up
     c.artifact("gk_held", f"""WITH x AS (SELECT loser_id,target_id FROM {r}gk_candidates), t AS ({' UNION ALL '.join(retiring)})
       SELECT DISTINCT loser_id,reason FROM (
         SELECT g.loser_id,'NO_AGREEMENT' reason FROM {r}gk_agree g
           WHERE NOT (coalesce(g.same_doi,false) OR coalesce(g.same_title,false) OR coalesce(g.same_facts,false)
-            OR coalesce(g.same_org_dates,false)) OR coalesce(g.two_dois,false)
-        UNION ALL SELECT g.loser_id,'PARTNERS' FROM {r}gk_agree g WHERE coalesce(g.two_leads,false) OR coalesce(g.two_orgs,false)
+            OR coalesce(g.same_org_dates,false){unit_agrees}) OR coalesce(g.two_dois,false)
+        UNION ALL SELECT g.loser_id,'PARTNERS' FROM {r}gk_agree g WHERE (coalesce(g.two_leads,false) OR coalesce(g.two_orgs,false)){unit_exempt}
+        UNION ALL SELECT x.loser_id,k.reason FROM x JOIN {r}gk_conflicts k ON k.target_id=x.target_id
+        UNION ALL SELECT loser_id,reason FROM {r}gk_unclear
+        {loaders}
         UNION ALL SELECT x.loser_id,'MANY_KEYS' FROM x JOIN {r}gk_many m ON m.stable_id IN (x.loser_id,x.target_id)
         UNION ALL SELECT x.loser_id,'FUNDER' FROM x JOIN {r}ownership_plan a ON a.stable_id=x.loser_id
           JOIN {r}ownership_plan b ON b.stable_id=x.target_id WHERE NOT (a.funder_id<=>b.funder_id)
@@ -403,6 +459,151 @@ def fold(c, manifest, twins, curated=None):
     c.zero("GRANT_KEY_HELD_FUSE", f"SELECT count(DISTINCT loser_id) n FROM {r}gk_held HAVING n>greatest(100,0.01*{int(n or 0)})+{baseline}")
     c.zero("GRANT_KEY_FOLD_FUSE", f"SELECT count(*) n FROM {pairs} HAVING n>{int(cfg(c).get('fold_fuse', FOLD_FUSE))}")
     return pairs
+
+
+# --- the instalments projection (K2) -------------------------------------------------------------------------------------------
+
+MAIN_FIELDS = ("display_name", "description", "lead_investigator", "co_lead_investigator", "investigators", "currency",
+               "funding_type", "funder_scheme", "landing_page_url")   # shown from one record: the grant's main record
+
+
+def instalment_sources(c):
+    """The loaders whose records are parts of a grant and fold tonight, or []."""
+    if not on(c):
+        return []
+    return [s for s in folding(c.config.get("package_root")) if s["projection"] == "instalments"]
+
+
+DATES = ("start_date", "end_date", "start_year", "end_year")
+BLANKS = {"dates": DATES, "lead_investigator": ("lead_investigator",), "amount": ("amount", "currency"),
+          "display_name": ("display_name",), "description": ("description",)}   # filled together, from one record
+
+
+def mixed(c):
+    """SQL: the records that hold two grant keys once tonight's retirements (every rule's) are in, as tomorrow's bindings will show them:
+    never summed or filled, so the fold night and the next show the same."""
+    r = c.r
+    return f"""(SELECT stable_id FROM (SELECT coalesce(t.canonical_id,k.stable_id) stable_id,k.scope,k.gk FROM {r}gk_keys k
+        LEFT JOIN {r}retirements t ON t.old_id=k.stable_id) m GROUP BY stable_id HAVING count(DISTINCT to_json(named_struct('s',scope,'k',gk)))>1)"""
+
+
+def fill_blanks(c):
+    """After awards_candidate is built: an award whose shown record comes from a loader that folds and elects, and that holds two
+    or more of its records under one grant key, takes what the shown record leaves blank from the best of the others: both dates
+    when it has no date or year at all, the lead, the amount, the title, the description. Nothing shown is ever replaced. Reads
+    tonight's bindings, so it holds every night. No statement without such a loader."""
+    rows = [s for s in folding(c.config.get("package_root")) if s["projection"] == "elect"] if on(c) else []
+    if not rows:
+        return
+    r = c.r
+    src = "coalesce(b.payload.provenance,b.family)"
+    names = ",".join(literal(s["source"]) for s in rows)
+    unit = f"CASE {src} " + " ".join(f"WHEN {literal(s['source'])} THEN {unit_sql(s['unit'], 'b.award_key')}" for s in rows) + " END"
+    cols = [f for group in BLANKS.values() for f in group]
+    c.artifact("gk_blank_rows", f"""SELECT b.stable_id,{unit} unit,{",".join(f"b.payload.{f}" for f in cols)},
+        row_number() OVER (PARTITION BY b.stable_id ORDER BY b.priority DESC,b.payload.updated_date DESC NULLS LAST,b.observation_key) pos
+      FROM {r}bindings_final b JOIN (SELECT id,provenance FROM {r}awards_candidate WHERE provenance IN ({names})) a
+        ON a.id=b.stable_id AND a.provenance={src} WHERE b.is_direct""")
+    has = {k: "start_date" if k == "dates" else k for k in BLANKS}   # a record gives a group when it has this field
+    c.artifact("gk_blanks", f"""SELECT stable_id,{",".join(f"min_by({f},CASE WHEN {has[k]} IS NOT NULL THEN pos END) {f}" for k, g in BLANKS.items() for f in g)}
+      FROM {r}gk_blank_rows WHERE stable_id NOT IN {mixed(c)} GROUP BY stable_id HAVING count(*)>1 AND count(DISTINCT {key_sql('', 'unit')})=1""")
+    blank = {k: " AND ".join(f"a.{f} IS NULL" for f in (g if k == "dates" else (k,))) for k, g in BLANKS.items()}
+    filled = c.artifact("gk_filled", f"""SELECT a.id,{",".join(f"CASE WHEN {blank[k]} AND x.{has[k]} IS NOT NULL THEN x.{f} ELSE a.{f} END {f}" for k, g in BLANKS.items() for f in g)}
+      FROM {r}awards_candidate a JOIN {r}gk_blanks x ON x.stable_id=a.id WHERE {" OR ".join(f"({blank[k]} AND x.{has[k]} IS NOT NULL)" for k in BLANKS)}""")
+    if not c.count("grant_key_blanks_filled", filled):
+        return
+    c.artifact("awards_candidate_before_blanks", f"SELECT * FROM {r}awards_candidate")
+    c.artifact("awards_candidate", f"""SELECT a.* EXCEPT({",".join(cols)}),{",".join(f"CASE WHEN x.id IS NOT NULL THEN x.{f} ELSE a.{f} END {f}" for f in cols)}
+      FROM {r}awards_candidate_before_blanks a LEFT JOIN {filled} x ON x.id=a.id""")
+
+
+def project(c):
+    """After awards_candidate is built: an award whose shown record comes from an instalments loader shows its records as one grant (the
+    module docstring: summed amount, spanned dates, one main record). Reads tonight's bindings, not tonight's folds, so it holds on
+    the fold night and every night after. Nothing rendered without such a loader; no other row changes."""
+    rows = instalment_sources(c)
+    if not rows:
+        return
+    import nih_fold
+    r = c.r
+    src = "coalesce(b.payload.provenance,b.family)"
+    names = ",".join(literal(s["source"]) for s in rows)
+    units = ",".join(literal(s["source"]) for s in rows if s["unit"])
+    pick = lambda f: f"CASE {src} " + " ".join(f"WHEN {literal(s['source'])} THEN {f(s)}" for s in rows) + " END"
+    # one row per number: a re-ingested record keeps its number, so a second observation of it is the same money
+    c.artifact("gk_instalment_rows", f"""SELECT * FROM (SELECT b.stable_id,b.observation_key,{src} source,
+          {pick(lambda s: unit_sql(s['unit'], 'b.award_key'))} unit,{pick(lambda s: year_sql(s, 'b.award_key'))} year,
+          b.payload.amount,b.payload.currency,b.payload.start_date,b.payload.end_date,b.payload.start_year,
+          row_number() OVER (PARTITION BY b.stable_id,{src},b.award_key
+            ORDER BY b.priority DESC,b.payload.updated_date DESC NULLS LAST,b.observation_key) copy
+        FROM {r}bindings_final b JOIN (SELECT id,provenance FROM {r}awards_candidate WHERE provenance IN ({names})) a
+          ON a.id=b.stable_id AND a.provenance={src} WHERE b.is_direct) x WHERE copy=1""")
+    money = "try_cast(amount AS DECIMAL(28,2))"   # whole cents: a fully reversed grant sums to 0, not to a rounding remainder
+    first_day = "min(coalesce(start_date,CASE WHEN start_year BETWEEN 1900 AND 2100 THEN make_date(CAST(start_year AS INT),1,1) END))"
+    began = "".join(f" AND (min(source)<>{literal(s['source'])} OR {nih_fold.began_in_data(first_day, 'DATE' + literal(s['data_from']))})"
+                    for s in rows if s["data_from"])
+    c.artifact("gk_instalments", f"""SELECT stable_id,min(source) source,min(unit) unit,count(*) records,min(start_date) start_date,
+        max(end_date) end_date,CASE WHEN count_if({money} IS NULL)=0 AND count_if(trim(coalesce(currency,''))='')=0 AND count(DISTINCT currency)=1 AND sum({money})>0{began}
+          THEN CAST(sum({money}) AS DOUBLE) END amount
+      FROM {r}gk_instalment_rows WHERE stable_id NOT IN {mixed(c)} GROUP BY stable_id
+      HAVING count(DISTINCT {key_sql('', 'unit')})=1 AND (count(*)>1{f" OR min(source) IN ({units})" if units else ""})""")
+    c.artifact("gk_instalment_main", f"""SELECT m.stable_id,min_by(b.payload.funder_award_id,m.pos) main_number,
+        {",".join(f"min_by(b.payload.{k},CASE WHEN b.payload.{k} IS NOT NULL THEN m.pos END) {k}" for k in MAIN_FIELDS)}
+      FROM (SELECT x.stable_id,x.observation_key,row_number() OVER (PARTITION BY x.stable_id ORDER BY x.year DESC NULLS LAST,x.amount DESC NULLS LAST,
+          x.start_date NULLS LAST,x.observation_key) pos FROM {r}gk_instalment_rows x JOIN {r}gk_instalments g USING(stable_id)) m
+      JOIN {r}bindings_final b ON b.observation_key=m.observation_key AND b.stable_id=m.stable_id GROUP BY m.stable_id""")
+    number = f"CASE WHEN g.source IN ({units}) THEN upper(trim(g.unit)) ELSE m.main_number END" if units else "m.main_number"
+    shown = lambda col, value: f"CASE WHEN g.stable_id IS NOT NULL THEN {value} ELSE a.{col} END"
+    over = {"funder_award_id": shown("funder_award_id", number), "amount": shown("amount", "g.amount"),
+            **{k: shown(k, f"coalesce(m.{k},a.{k})") for k in MAIN_FIELDS},
+            "start_date": "coalesce(g.start_date,a.start_date)", "end_date": "coalesce(g.end_date,a.end_date)",
+            "start_year": "coalesce(year(g.start_date),a.start_year)", "end_year": "coalesce(year(g.end_date),a.end_year)"}
+    c.artifact("awards_candidate_before_gk", f"SELECT * FROM {r}awards_candidate")
+    c.artifact("awards_candidate", f"""SELECT a.* EXCEPT({",".join(over)}),{",".join(f"{v} {k}" for k, v in over.items())}
+      FROM {r}awards_candidate_before_gk a LEFT JOIN {r}gk_instalments g ON g.stable_id=a.id
+      LEFT JOIN {r}gk_instalment_main m ON m.stable_id=a.id""")
+    c.zero("GRANT_KEY_PROJECTION_SAME_ROWS", f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_gk)
+      UNION ALL (SELECT id FROM {r}awards_candidate_before_gk EXCEPT ALL SELECT id FROM {r}awards_candidate)""")
+    c.count("grant_key_instalment_awards", r + "gk_instalments")
+    c.count("grant_key_instalment_no_amount", f"(SELECT stable_id FROM {r}gk_instalments WHERE amount IS NULL) x")
+    c.count("grant_key_instalment_unshared", f"""(SELECT stable_id FROM {r}gk_instalment_rows GROUP BY stable_id
+      HAVING count(DISTINCT {key_sql('', 'unit')})>1) x""")   # left as elected
+    yearly = ",".join(literal(s["source"]) for s in rows if s["year"])
+    if yearly:
+        c.artifact("gk_by_year", f"""SELECT x.stable_id id,transform(sort_array(collect_list(struct(coalesce(x.year,9999) AS k,lower(trim(x.unit)) AS n,
+            x.year,x.amount,x.currency))),e -> named_struct('year',e.year,'amount',e.amount,'currency',e.currency,'funder_award_id',e.n)) amounts_by_year
+          FROM {r}gk_instalment_rows x JOIN {r}gk_instalments g USING(stable_id) WHERE x.source IN ({yearly}) GROUP BY x.stable_id""")
+        c.zero("GRANT_KEY_BY_YEAR_ADDS_UP", f"""SELECT a.id,a.amount FROM {r}awards_candidate a JOIN {r}gk_by_year b ON b.id=a.id
+          WHERE a.amount IS NOT NULL AND NOT coalesce(abs(aggregate(b.amounts_by_year,0D,(t,x) -> t+round(x.amount,2))-a.amount)<0.005,false)""")
+        c.count("grant_key_by_year_awards", r + "gk_by_year")
+        # a corrected payment loaded beside the one it replaces would count twice: HRSA's file has 25 grants with two rows in a year
+        twice = c.artifact("gk_same_year", f"""SELECT DISTINCT stable_id FROM {r}gk_instalment_rows WHERE source IN ({yearly}) GROUP BY stable_id,year HAVING count(*)>1""")
+        c.count("grant_key_same_year_awards", twice)
+        c.zero("GRANT_KEY_SAME_YEAR_FUSE", f"SELECT count(*) n FROM {twice} HAVING n>{SAME_YEAR_FUSE}")
+
+
+def no_total(c):
+    """Relations (stable_id) of tonight's summed grants that show no amount on purpose: a part without one, two currencies, a start
+    before the loader's data, or a total of zero or less (43 DOE grants on 15 Dec, -$196.0M between them). For registry_twin.conserve_fields."""
+    return [f"(SELECT stable_id FROM {c.r}gk_instalments WHERE amount IS NULL) g"] if instalment_sources(c) else []
+
+
+def by_year(c):
+    """[the yearly lists] project() built, for nih_fold.by_year_relation."""
+    return [c.r + "gk_by_year"] if any(s["year"] for s in instalment_sources(c)) else []
+
+
+def alternate_ids(c, others=()):
+    """[the folded grants' other spellings], for nih_fold.alternate_ids_relation. An award on one of `others` is left to that list: each
+    names every spelling bound to the award, so nothing is lost, and two lists would stop the run. Not for a loader with a declared unit: its
+    numbers are its own row keys, which no one cites."""
+    import nih_fold
+    names = ",".join(literal(s["source"]) for s in instalment_sources(c) if not s["unit"])
+    if not (names and nih_fold.alternate_ids_on(c)):
+        return []
+    listed = "".join(f" AND stable_id NOT IN (SELECT id FROM {x})" for x in others)
+    nih_fold.alternate_ids_list(c, "gk_alternate_ids", f"(SELECT stable_id FROM {c.r}gk_instalments WHERE source IN ({names}){listed})", "grants")
+    return [c.r + "gk_alternate_ids"]
 
 
 def link_conservation(c):

@@ -2,10 +2,10 @@
 # MAGIC %md
 # MAGIC # Append new NIH year records to the fold list
 # MAGIC Daily task of the job Produce NIH PubMed Relinks (22:30 UTC), before Nightly Grants binds the list at 00:00 UTC (oxjob #2326).
-# MAGIC Each NIH feed record whose number parses to a project the list already folds into one survivor is appended to
-# MAGIC `openalex.awards.award_migration_manifest` as batch `nih-years-<UTC date>`, built and gated exactly as the hand batches
-# MAGIC nih-years-00 and -01 were; that night re-proves and retires it like any batch. Most days there is nothing to add. Code and
-# MAGIC every guard: `lib/nih_years_append.py`; the builder and gates: `lib/nih_fold.py` (years_batch_sql, years_batch_gates).
+# MAGIC A first listing keeps the lowest stable ID among direct dated years and takes its title from the newest such year.
+# MAGIC Later years join the listed survivor. Both go through the same checks and append to
+# MAGIC `openalex.awards.award_migration_manifest` in one `nih-years-<UTC date>` batch. Nightly Grants re-proves each pair.
+# MAGIC See `lib/nih_years_append.py` and `lib/nih_fold.py` (years_batch_sql, years_batch_gates).
 # MAGIC Parameters: `manifest` (the production list, or an openalex_dev.rohan_lab copy for a dry run), `max_rows` (fuse, at most
 # MAGIC 50,000), `dry_run` (true: build and gate, write nothing).
 

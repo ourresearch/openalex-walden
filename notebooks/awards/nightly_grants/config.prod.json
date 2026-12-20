@@ -74,7 +74,7 @@
   "legacy_lock": "openalex.awards.award_registry_lock",
   "require_databricks_run_id": true,
   "gone_fuse": 5000,
-  "work_links_drop_fuse": 0.03,
+  "work_links_drop_fuse": 0.02,
   "number_twins": {
     "prefixes": "openalex.funders.funder_grant_doi_prefixes"
   },
@@ -102,7 +102,8 @@
   "number_endings": true,
   "next_record": ["europepmc_grants", "gateway_to_research"],
   "grant_keys": {
-    "fold": true
+    "fold": true,
+    "fold_fuse": 60000
   },
   "alternate_ids": true,
   "award_proposals": true,
