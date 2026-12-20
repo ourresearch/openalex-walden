@@ -41571,7 +41571,18 @@ parsed_all AS (
             -- chr(59) is the semicolon between PIs (the generator allows none in mapping code)
             THEN TRIM(split(r.pi_names, chr(59))[0])
             ELSE NULL
-        END as first_pi_name
+        END as first_pi_name,
+        -- Every other PI of a multi-PI award (oxjob #2652, ZD 30416: 52,203 of 585,564 projects list more than one). pi_names
+        -- lists them by name with the contact PI marked, and the first is the lead above. The marker is dropped, each name is
+        -- kept once, in NIH's order, and the lead's own name is never repeated. Empty when NIH lists one PI.
+        CASE
+            WHEN r.pi_names IS NOT NULL AND r.pi_names != ''
+            THEN array_distinct(filter(
+                transform(slice(split(r.pi_names, chr(59)), 2, greatest(size(split(r.pi_names, chr(59))) - 1, 0)),
+                          x -> TRIM(REGEXP_REPLACE(x, '\\s*\\(contact\\)\\s*', ''))),
+                x -> x != '' AND x != TRIM(REGEXP_REPLACE(TRIM(split(r.pi_names, chr(59))[0]), '\\s*\\(contact\\)\\s*', ''))))
+            ELSE array()
+        END as other_pis
     FROM nih_exporter_input r
     LEFT JOIN ic_funder_map m
         ON UPPER(TRIM(r.administering_ic)) = m.ic
@@ -41660,7 +41671,7 @@ sub_one AS (
 parsed_grants AS (
     SELECT project_title, phr, total_cost, total_cost_sub_project, subproject_id, activity, project_start, project_end, first_pi_name,
         org_name, org_country, application_id, full_project_num, award_key, resolved_funder_id, true AS key_ok, pi_names, reporter_cost,
-        nih_abstract
+        nih_abstract, other_pis
     FROM parsed_all
     WHERE subproject_id IS NULL OR TRIM(subproject_id) = ''
     UNION ALL
@@ -41668,7 +41679,7 @@ parsed_grants AS (
         date_format(sp_min_start, 'yyyy-MM-dd') AS project_start, date_format(sp_max_end, 'yyyy-MM-dd') AS project_end, first_pi_name,
         org_name, org_country, application_id, full_project_num,
         CONCAT(LOWER(sp_core), sp_grp, ':', sp_id) AS award_key,
-        resolved_funder_id, sp_ok AND sp_ok2 AS key_ok, pi_names, CAST(NULL AS DOUBLE) AS reporter_cost, nih_abstract
+        resolved_funder_id, sp_ok AND sp_ok2 AS key_ok, pi_names, CAST(NULL AS DOUBLE) AS reporter_cost, nih_abstract, other_pis
     FROM sub_one
     WHERE sp_rn = 1 AND NOT sp_hold
 ),
@@ -41770,7 +41781,7 @@ awards_transformed AS (
             ELSE NULL
         END as lead_investigator,
 
-        -- Co-lead and other investigators (NULL for now, could be enriched from pi_names)
+        -- No co-lead: NIH's multi-PI awards have no second role, so the other PIs are investigators (below)
         CAST(NULL AS STRUCT<
             given_name:STRING,
             family_name:STRING,
@@ -41779,13 +41790,24 @@ awards_transformed AS (
             affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
         >) as co_lead_investigator,
 
-        CAST(NULL AS ARRAY<STRUCT<
-            given_name:STRING,
-            family_name:STRING,
-            orcid:STRING,
-            role_start:DATE,
-            affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
-        >>) as investigators,
+        -- The other PIs (other_pis above), split as the lead is: 'FAMILY, GIVEN MIDDLE'. A nickname in the given name is dropped
+        -- without joining its neighbours ('EVGENY (EUGENE) G' is 'EVGENY G'). No ORCID, and no institution: NIH gives one
+        -- organization per award, the contact PI's, and another PI may be elsewhere. NULL when NIH lists one PI, as before.
+        CASE WHEN size(g.other_pis) > 0 THEN transform(g.other_pis, p -> struct(
+            CASE
+                WHEN CONTAINS(p, ',')
+                THEN nullif(TRIM(REGEXP_REPLACE(REGEXP_REPLACE(split(p, ',')[1], '\\([^)]*\\)', ' '), '\\s+', ' ')), '')
+                ELSE NULL
+            END as given_name,
+            CASE
+                WHEN CONTAINS(p, ',')
+                THEN nullif(TRIM(split(p, ',')[0]), '')
+                ELSE TRIM(p)
+            END as family_name,
+            CAST(NULL AS STRING) as orcid,
+            CAST(NULL AS DATE) as role_start,
+            CAST(NULL AS STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>) as affiliation
+        )) END as investigators,
 
         -- Landing page URL (NIH RePORTER project details page; covers all ExPORTER agencies)
         CONCAT('https://reporter.nih.gov/project-details/', g.application_id) as landing_page_url,
