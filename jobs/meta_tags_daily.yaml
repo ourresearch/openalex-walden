@@ -23,6 +23,18 @@ resources:
               target_table: openalex.landing_page.meta_tags
           max_retries: 2
           min_retry_interval_millis: 300000
+        # oxjob #3776: the first-published year on each new Taylor & Francis page (10.4324, 10.1201), which
+        # CreateLocationsMapped reads; minutes a day (only pages not read yet)
+        - task_key: Harvest_Tandf_First_Published_Years
+          depends_on:
+            - task_key: Harvest_Meta_Tags
+          job_cluster_key: harvest_cluster
+          notebook_task:
+            notebook_path: notebooks/meta_tags/harvest_tandf_first_published_years
+            source: GIT
+          timeout_seconds: 3600
+          max_retries: 2
+          min_retry_interval_millis: 300000
         - task_key: Refresh_For_Work_Type
           depends_on:
             - task_key: Harvest_Meta_Tags
