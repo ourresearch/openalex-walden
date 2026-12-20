@@ -30,15 +30,15 @@ FUNDERS = {
   # stripping can't conjure an id out of shorter fragments).
   "NSFC": dict(fid=4320321001,
     rkey=ex(r"^(U?\\d{7,8})$"),
-    xkey=f"COALESCE({ex(r'(?<![A-Z0-9])(U\\d{7})(?!\\d)')}, "
-         f"{ex(r'(?<!\\d)(\\d{8})(?!\\d)')}, "
-         f"""{ex(r'(?<!\\d)(\\d{8})(?!\\d)', src="regexp_replace(norm,' ','')")})""",
+    xkey="COALESCE(" + ex(r'(?<![A-Z0-9])(U\\d{7})(?!\\d)') + ", "
+         + ex(r'(?<!\\d)(\\d{8})(?!\\d)') + ", "
+         + ex(r'(?<!\\d)(\\d{8})(?!\\d)', src="regexp_replace(norm,' ','')") + ")",
     gram=r"norm rlike '(?<!\\d)\\d{8}(?!\\d)' or norm rlike '(?<![A-Z0-9])U\\d{7}(?!\\d)'"
          r" or regexp_replace(norm,' ','') rlike '(?<!\\d)\\d{8}(?!\\d)'"
          r" or norm rlike '^8\\d{10}$'"),
   "NIH": dict(fid=4320332161,
     rkey=ex(r"([A-Z]{2}\\d{6})"),
-    xkey=f"CASE WHEN {ex(r'([A-Z]{2}) ?-?(\\d{5,6})(?!\\d)')} IS NOT NULL THEN "
+    xkey="CASE WHEN " + ex(r'([A-Z]{2}) ?-?(\\d{5,6})(?!\\d)') + " IS NOT NULL THEN "
          f"CONCAT(regexp_extract(norm,'([A-Z]{{2}}) ?-?(\\\\d{{5,6}})(?!\\\\d)',1),"
          f" LPAD(regexp_extract(norm,'([A-Z]{{2}}) ?-?(\\\\d{{5,6}})(?!\\\\d)',2),6,'0')) END",
     gram=r"norm rlike '[A-Z]\\d{2} ?-?[A-Z]{2} ?-?\\d{5,6}' or norm rlike '^[A-Z]{2} ?-?\\d{5,6}'"),
@@ -46,15 +46,15 @@ FUNDERS = {
   # -> extra xkey arm rejoining the split groups; gram accepts the split form
   "NSF": dict(fid=4320306076,
     rkey=ex(r"^(\\d{7})$"),
-    xkey=f"COALESCE({ex(r'(?<!\\d)(\\d{7})(?!\\d)')}, "
+    xkey="COALESCE(" + ex(r'(?<!\\d)(\\d{7})(?!\\d)') + ", "
          r"CASE WHEN norm rlike '^[A-Z]{2,5}[ -]?\\d{2}[ -]\\d{5}$' THEN "
          r"CONCAT(regexp_extract(norm,'(\\d{2})[ -]\\d{5}$',1), regexp_extract(norm,'(\\d{5})$',1)) END)",
     gram=r"norm rlike '^([A-Z]{2,5}[ -]?)?\\d{7}$' or norm rlike '^[A-Z]{2,5}[ -]?\\d{2}[ -]\\d{5}$'"),
   # review pass-4 F5: spaced cores ("23 K22132") get a strip-space fallback arm
   "KAKEN": dict(fid=4320334764,
     rkey=ex(r"^(\\d{2}[A-Z]\\d{5}|\\d{8})$"),
-    xkey=f"COALESCE({ex(r'^(?:KAKENHI|JP|NO\\.?|GRANT)?[ -]*(\\d{2}[A-Z]\\d{5}|\\d{8})$')}, "
-         f"""{ex(r'^(?:KAKENHI|JP|NO\\.?|GRANT)?(\\d{2}[A-Z]\\d{5}|\\d{8})$', src="regexp_replace(norm,' ','')")})""",
+    xkey="COALESCE(" + ex(r'^(?:KAKENHI|JP|NO\\.?|GRANT)?[ -]*(\\d{2}[A-Z]\\d{5}|\\d{8})$') + ", "
+         + ex(r'^(?:KAKENHI|JP|NO\\.?|GRANT)?(\\d{2}[A-Z]\\d{5}|\\d{8})$', src="regexp_replace(norm,' ','')") + ")",
     gram=r"norm rlike '^(KAKENHI|JP|NO\\.?|GRANT)?[ -]*(\\d{2}[A-Z]\\d{5}|\\d{8})$'"
          r" or regexp_replace(norm,' ','') rlike '^(KAKENHI|JP|NO\\.?|GRANT)?(\\d{2}[A-Z]\\d{5}|\\d{8})$'"),
   "DFG": dict(fid=4320320879,
@@ -72,11 +72,11 @@ FUNDERS = {
          # 182A, 002) and optional -MYn / letter suffix / trailing hyphen
          r" or norm rlike '^(MOST|NSC|NSTC)?[ -]*\\d{2,3}[ -]+\\d{4}[ -]+[A-Z0-9][ -]+[A-Z0-9]{3,4}[ -]+\\d{3}([ -]+MY\\d)?([ -]+[A-Z0-9]{1,3})?[ -]*$'"),
   "FAPESP": dict(fid=4320320997,
-    rkey=f"CASE WHEN {ex(r'^(\\d{2})/(\\d{5})-(\\d)$')} IS NOT NULL THEN "
+    rkey="CASE WHEN " + ex(r'^(\\d{2})/(\\d{5})-(\\d)$') + " IS NOT NULL THEN "
          f"CONCAT(regexp_extract(norm,'^(\\\\d{{2}})/(\\\\d{{5}})-(\\\\d)$',1),'/',"
          f"regexp_extract(norm,'^(\\\\d{{2}})/(\\\\d{{5}})-(\\\\d)$',2),'-',"
          f"regexp_extract(norm,'^(\\\\d{{2}})/(\\\\d{{5}})-(\\\\d)$',3)) END",
-    xkey=f"CASE WHEN {ex(r'(?<!\\d)(\\d{2,4})/(\\d{4,5})-(\\d)(?!\\d)')} IS NOT NULL THEN "
+    xkey="CASE WHEN " + ex(r'(?<!\\d)(\\d{2,4})/(\\d{4,5})-(\\d)(?!\\d)') + " IS NOT NULL THEN "
          f"CONCAT(RIGHT(regexp_extract(norm,'(?<!\\\\d)(\\\\d{{2,4}})/(\\\\d{{4,5}})-(\\\\d)(?!\\\\d)',1),2),'/',"
          f"LPAD(regexp_extract(norm,'(?<!\\\\d)(\\\\d{{2,4}})/(\\\\d{{4,5}})-(\\\\d)(?!\\\\d)',2),5,'0'),'-',"
          f"regexp_extract(norm,'(?<!\\\\d)(\\\\d{{2,4}})/(\\\\d{{4,5}})-(\\\\d)(?!\\\\d)',3)) END",
@@ -87,7 +87,7 @@ FUNDERS = {
     gram=r"norm rlike '^[A-Z0-9 ./-]+$' and (norm rlike '/' or norm rlike '^\\d{4}\\.\\d{5}\\.')"),
   "EC": dict(fid=4320320300,
     rkey=ex(r"^(\\d{6}|\\d{9})$"),
-    xkey=f"COALESCE({ex(r'(?<!\\d)(101\\d{6})(?!\\d)')}, {ex(r'(?<!\\d)(\\d{6})(?!\\d)')})",
+    xkey="COALESCE(" + ex(r'(?<!\\d)(101\\d{6})(?!\\d)') + ", " + ex(r'(?<!\\d)(\\d{6})(?!\\d)') + ")",
     gram=r"norm rlike '^(GA ?N?°? ?)?\\d{6}$' or norm rlike '^101\\d{6}$' "
          r"or norm rlike '-CT-\\d{4}-' or norm rlike '(FP[567]|H2020|HORIZON|MSCA|ERC|GA) ?N?°? ?-?\\d{6}'"),
   "NSERC": dict(fid=4320334593,
@@ -104,7 +104,7 @@ FUNDERS = {
     gram=r"norm rlike '^[A-Z]{3,7}[ /-]?\\d{4}[ -]?\\d{4,6}$' or "
          r"norm rlike '^[A-Z]{3,7}[ -]?\\d{4,6}([ -]{1,3}\\d{2,4})?$' or norm rlike '^\\d{5,6}([ -]?\\d{2,4})?$'"),
   "ANR": dict(fid=4320320883,
-    rkey=f"CASE WHEN {ex(r'^ANR-(\\d{2})-([A-Z0-9]{2,6})-(\\d{4})')} IS NOT NULL THEN "
+    rkey="CASE WHEN " + ex(r'^ANR-(\\d{2})-([A-Z0-9]{2,6})-(\\d{4})') + " IS NOT NULL THEN "
          f"CONCAT(regexp_extract(norm,'^ANR-(\\\\d{{2}})-([A-Z0-9]{{2,6}})-(\\\\d{{4}})',1),'-',"
          f"regexp_extract(norm,'^ANR-(\\\\d{{2}})-([A-Z0-9]{{2,6}})-(\\\\d{{4}})',2),'-',"
          f"regexp_extract(norm,'^ANR-(\\\\d{{2}})-([A-Z0-9]{{2,6}})-(\\\\d{{4}})',3)) END",
@@ -116,16 +116,16 @@ FUNDERS = {
     # INBS-04) and underscore variants; widen gram to 1-4-digit serials + [-_]
     gram=r"regexp_replace(norm,' ','') rlike '(ANR[-_]?)?\\d{2}[-_]?[A-Z0-9]{2,6}[-_]\\d{1,4}'"),
   "SNSF": dict(fid=4320320924,
-    rkey=f"CAST(CAST({ex(r'^(\\d{1,6})$')} AS BIGINT) AS STRING)",
+    rkey="CAST(CAST(" + ex(r'^(\\d{1,6})$') + " AS BIGINT) AS STRING)",
     xkey=f"CAST(CAST(CASE WHEN norm rlike '^\\\\d{{12}}$' THEN SUBSTR(norm,7) "
-         f"ELSE {ex(r'(\\d{5,6})$')} END AS BIGINT) AS STRING)",
+         "ELSE " + ex(r'(\\d{5,6})$') + " END AS BIGINT) AS STRING)",
     gram=r"norm rlike '^[0-9A-Z]{0,8}[_-]?\\d{4,6}$' or norm rlike '^\\d{12}$'"),
   "WELLCOME": dict(fid=4320311904,
     # registry re-derived 2026-08-03: source ships citable refs since the
     # 07-31 award-id-audit backfill (323416/Z/24/Z); 360G kept for residuals
-    rkey=f"LPAD(COALESCE({ex(r'360G-WELLCOME-(\\d{5,6})')}, "
-         f"{ex(r'^(\\d{5,6})(?:[/_ ][A-Z](?:[/_ ]\\d{2})?([/_ ][A-Z])?)?$')}),6,'0')",
-    xkey=f"LPAD({ex(r'^(\\d{5,6})(?:[/_ ][A-Z](?:[/_ ]\\d{2})?([/_ ][A-Z])?)?$')},6,'0')",
+    rkey="LPAD(COALESCE(" + ex(r'360G-WELLCOME-(\\d{5,6})') + ", "
+         + ex(r'^(\\d{5,6})(?:[/_ ][A-Z](?:[/_ ]\\d{2})?([/_ ][A-Z])?)?$') + "),6,'0')",
+    xkey="LPAD(" + ex(r'^(\\d{5,6})(?:[/_ ][A-Z](?:[/_ ]\\d{2})?([/_ ][A-Z])?)?$') + ",6,'0')",
     gram=r"norm rlike '^\\d{5,6}([/_ ][A-Z][/_ ]\\d{2}[/_ ][A-Z])?$'"),
   # review pass-4 F4: truncated council refs missing the /check-digit
   # ("EP/J016918") are registry-attested prefixes — KEPT as plausible via the
