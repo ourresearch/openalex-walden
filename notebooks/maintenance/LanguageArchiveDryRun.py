@@ -161,6 +161,8 @@ checks["no_items"] = int(checks["item_rows"] == 0)
 bad = {k: checks[k] for k in ("no_items", "items_without_id", "records_not_read", "sets_differ", "day_differs",
                               "people_count_differs", "names_differ", "title_differs", "parsed_rekeyed",
                               "items_other_endpoint", "titled_not_enriched", "enriched_not_expected",
+                              # review v17: the rewrite titles every record that has metadata (dc-18 on)
+                              "items_metadata_without_title",
                               "enriched_ids_differing", "key_not_own", "key_20_or_shorter", "stronger_id", "no_url")
        if checks[k]}
 if len(items.inputFiles()) != len(_rel):

@@ -1917,8 +1917,8 @@ def finish_repo_enriched(combined_df, source_rank=None):
 # one work), and the archive's only other copies in OpenAlex came from portals that no longer harvest. With this key a new
 # record mints its own work in assign_work_ids (one work per title key), and the location matcher's frame leaves it out (no
 # copy exists for it to find). Records the archive held on 19 Dec 2026 were bound before their first harvest
-# (oxjob #3749 work/la_fold.py) and keep those pins. Same idea as the CORDIS deliverables' key (#2943). An untitled record
-# keeps its empty key and is still dropped above. Revert: return the inner call alone (rows already keyed keep their key
+# (oxjob #3749 work/la_fold.py) and keep those pins. Same idea as the CORDIS deliverables' key (#2943). The rewrite titles
+# every record with metadata (language_archive.py dc-18 on); one untitled would keep its empty key and be dropped above. Revert: return the inner call alone (rows already keyed keep their key
 # until re-emitted; bound records keep their works either way).
 LANGUAGE_ARCHIVE_ENDPOINT = "vhz35xysfiosw3jk2ihs"
 
