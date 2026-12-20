@@ -191,6 +191,11 @@ record_st AS (
     UNION ALL SELECT 'datacite', * FROM datacite_st
     UNION ALL SELECT 'repo', * FROM repo_st
     UNION ALL SELECT * FROM ra_st
+    -- oxjob #3776: CreateLocationsMapped dates a Taylor & Francis Crossref record by the year its stored page says the
+    -- book was first published, when earlier than the record's own; that date states the year
+    UNION ALL SELECT 'crossref', doi, make_date(first_published_year, 1, 1), 1
+      FROM (SELECT doi, max_by(first_published_year, page_listed_at) AS first_published_year
+            FROM openalex.landing_page.tandf_first_published_years WHERE status = 'ok' GROUP BY doi)
   )
   WHERE d IS NOT NULL AND day(d) = 1
   GROUP BY ALL
