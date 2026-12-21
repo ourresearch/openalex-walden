@@ -1822,6 +1822,25 @@ def repo_parsed_osti():
     )
 
 
+@dlt.table(
+    name="repo_parsed_eric",
+    temporary=True,
+    comment="Streaming read of ERIC records (US Department of Education) using CDF (oxjob #2571)"
+)
+def repo_parsed_eric():
+    # oxjob #2571: ERIC's own records for MAG-only works whose MAG record is an ERIC page, written by notebooks/ingest/Eric.py.
+    # Raw CDF passthrough like repo_parsed_cinii_books; deletes forwarded (#881).
+    schema = spark.table("openalex.repo.eric_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.eric_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -2085,6 +2104,12 @@ def repo_enriched_hexagon():
 def repo_enriched_osti():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_osti"))
 
+# oxjob #2571: ERIC records, rank 2 like HAL TEI (one _sequence type for every flow); their own stream and flow (#1786).
+@dlt.table(name="repo_enriched_eric",
+           comment="ERIC records (oxjob #2571) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_eric():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_eric"))
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -2138,3 +2163,6 @@ dlt.create_auto_cdc_flow(source="repo_enriched_hexagon", name="repo_works_hexago
 
 # oxjob #2651: OSTI.GOV records from OSTI itself (repo_enriched_osti above).
 dlt.create_auto_cdc_flow(source="repo_enriched_osti", name="repo_works_osti", **REPO_WORKS_CDC)
+
+# oxjob #2571: ERIC records for MAG-only works (repo_enriched_eric above).
+dlt.create_auto_cdc_flow(source="repo_enriched_eric", name="repo_works_eric", **REPO_WORKS_CDC)

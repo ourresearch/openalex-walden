@@ -189,7 +189,9 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
        COALESCE(cp.is_pre, FALSE) AS preprint_link_is_pre,
        CAST(NULL AS STRING) AS doi_withheld,
        -- oxjob #2631: a NACSIS-CAT (CiNii Books) catalogue record's NCID (native_id 'ncid:<NCID>', notebooks/ingest/CiniiBooks.py)
-       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'ncid' THEN upper(substr(t.native_id, 6)) END AS ncid
+       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'ncid' THEN upper(substr(t.native_id, 6)) END AS ncid,
+       -- oxjob #2571: an ERIC record's id (native_id 'eric:<EJ/ED id>', notebooks/ingest/Eric.py)
+       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'eric' THEN upper(substr(t.native_id, 6)) END AS eric_id
 FROM t
 LEFT JOIN (SELECT DISTINCT TRIM(title) AS title FROM openalex.system.bad_titles) bt ON bt.title = TRIM(t.title)
 LEFT JOIN cr_partners cp ON t.provenance = 'crossref' AND cp.d = regexp_replace(t.merge_key.doi, '[^a-zA-Z0-9\./-]', '')
@@ -455,6 +457,17 @@ map_ncid_lookup AS (
   GROUP BY c.ncid
   HAVING COUNT(DISTINCT r.work_id) = 1
 ),
+-- oxjob #2571 (Casey 21 Dec 2026): an ERIC record joins the work that holds the MAG record whose ERIC URL carries the same
+-- ERIC id (openalex.works.eric_id_mag), only when exactly one registered work holds such a MAG record. It never mints (see
+-- `mintable` below): an id that resolves nothing here stays unbound.
+map_eric_lookup AS (
+  SELECT c.eric_id AS k, MIN(r.work_id) AS v
+  FROM openalex.works.eric_id_mag c
+  JOIN __REG__ r ON r.provenance = 'mag' AND r.native_id = c.mag_native_id
+  WHERE r.work_id IS NOT NULL AND c.eric_id IN (SELECT eric_id FROM __PENDING__ WHERE eric_id IS NOT NULL)
+  GROUP BY c.eric_id
+  HAVING COUNT(DISTINCT r.work_id) = 1
+),
 pmh_mapping AS (
   SELECT LOWER(pmh_id) AS pmh_id, MIN(work_id) AS legacy_work_id
   FROM openalex.works_poc.work_id_to_pmh_id_final
@@ -478,6 +491,7 @@ rs AS (
               THEN hv.v END AS hvv,
          pl.v AS plv,
          nl.v AS nv, -- oxjob #2631
+         el.v AS ev, -- oxjob #2571
          -- oxjob #880 § 8: the title tier must not bind a record whose PRIMARY-registered id conflicts with one of the same
          -- class already on the work (crossref onto a crossref work, datacite onto a datacite work)
          CASE WHEN LENGTH(pd.title_author) > 20 AND NOT pd.bad_title AND ta.n_ids <= 3
@@ -502,10 +516,11 @@ rs AS (
   LEFT JOIN map_preprint_lookup pl ON pd.preprint_link_dois = pl.k
   LEFT JOIN merged_winner mw ON pd.old_work_id = mw.k
   LEFT JOIN map_ncid_lookup nl ON pd.ncid = nl.k -- oxjob #2631
+  LEFT JOIN map_eric_lookup el ON pd.eric_id = el.k -- oxjob #2571
 ),
 scored AS (
   SELECT rs.*,
-         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv, rs.nv) AS resolved_id,
+         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv, rs.nv, rs.ev) AS resolved_id,
          CASE WHEN rs.dv IS NOT NULL THEN 'doi'
               WHEN rs.pv IS NOT NULL THEN 'pmid'
               WHEN rs.av IS NOT NULL THEN 'arxiv'
@@ -513,9 +528,11 @@ scored AS (
               WHEN rs.hvv IS NOT NULL THEN 'has_version'
               WHEN rs.plv IS NOT NULL THEN 'crossref_preprint'
               WHEN rs.mwv IS NOT NULL THEN 'merged_winner'
-              WHEN rs.nv IS NOT NULL THEN 'ncid' END AS resolved_source,
+              WHEN rs.nv IS NOT NULL THEN 'ncid'
+              WHEN rs.ev IS NOT NULL THEN 'eric' END AS resolved_source,
          (rs.doi IS NOT NULL OR rs.pmid IS NOT NULL OR rs.arxiv IS NOT NULL
           OR (LENGTH(rs.title_author) > 20 AND NOT rs.bad_title AND NOT COALESCE(rs.ta_blocked, FALSE)))
+           AND NOT (rs.provenance = 'repo' AND rs.native_id_namespace = 'eric') -- oxjob #2571: ERIC records bind, never mint
            AS mintable,
          CASE WHEN rs.doi IS NOT NULL THEN rs.dv IS NULL
               WHEN rs.pmid IS NOT NULL THEN rs.pv IS NULL
