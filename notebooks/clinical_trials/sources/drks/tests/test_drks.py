@@ -267,17 +267,32 @@ def test_prose_stays_only_where_the_licence_covers_it():
 
 def test_an_older_record_keeps_its_basic_facts_and_nobodys_name():
     raw, f, full = h.row(OLD)["raw"], facts(OLD), facts(BASE)
-    for x in ("Mustermann", "Erika", "PRINCIPAL", "SCIENTIFIC", "Research Council", "plannedParticipants", "gender", "institutes",
+    for x in ("Mustermann", "Erika", "PRINCIPAL", "SCIENTIFIC", "Research Council", "plannedParticipants", "gender",
               "publications", "minimumAge", "allocation", "ethicVotes"):
         assert x not in raw, x
     assert set(f) == p.BASIC and f["license"] is None
     dates = {"registration_date", "first_posted_date", "last_updated_date", "license"}
     assert {k for k in p.BASIC if f[k] != full[k]} == dates   # what is kept reads exactly as in a covered record
-    assert f["title"] and f["conditions"] and f["countries"] and f["secondary"] and f["sponsors"] and f["phases"] and f["status"]
+    assert f["study_type"] and f["sites"] and f["title"] and f["conditions"] and f["countries"] and f["secondary"] and f["sponsors"] and f["phases"] and f["status"]
     study, record, slots = p.parse(h.row(OLD)["raw"])
-    assert record["investigators"] == record["sites"] == record["funders"] == [] and record["enrollment"] is None
-    assert record["eligibility"] is None and record["is_masked"] is None and record["study_designs"] == []
+    assert record["investigators"] == record["funders"] == [] and record["enrollment"] is None
+    assert record["sites"] and record["masking"] is None
+    assert record["eligibility"] is None and record["is_masked"] is None
+    assert [x["display_name"] for x in record["study_designs"]] == ["Clinical Trial"]   # randomized or not isn't kept
     assert record["primary_registration"]["license"] is None and slots["officials"] == slots["references"] == []
+
+
+@pytest.mark.parametrize("name,want", [
+    ("University Hospital X, Direktor: Univ.-Prof. Dr. med. A. Muster, MBA", "University Hospital X, MBA"),
+    ("Klinikum X / Tagesklinik (Dr. Erika Muster-Beispiel)", "Klinikum X, Tagesklinik"), ("Praxis Dr. Muster", ""),
+    ("Klinik für Innere Medizin Prof. Dr. Muster", ""), ("Dr. Muster Pharma GmbH", "Dr. Muster Pharma GmbH"),
+    ("Kliniken Dr. Muster gGmbH", "Kliniken Dr. Muster gGmbH"), ("Uni X, Dr. Muster-Institut", "Uni X, Dr. Muster-Institut"),
+    ("Dresden (Mitte), Klinik", "Dresden (Mitte), Klinik")])
+def test_an_older_record_names_no_person_beside_an_organization(name, want):
+    assert h.nobody(name) == want
+    institutes = [{"type": "OTHER", "name": name, "city": "Musterstadt"}]
+    old, new = (facts(dict(r, recruitment=dict(BASE["recruitment"], institutes=institutes)))["sites"][0]["name"] for r in (OLD, BASE))
+    assert (old or "") == want and new == name   # a record under the licence reads as printed
 
 
 def test_an_older_record_sponsored_by_a_person_names_no_sponsor():

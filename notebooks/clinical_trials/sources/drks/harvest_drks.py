@@ -16,7 +16,7 @@ and its answer to us, both 21 Dec 2026, oxjob #3243):
 - Older content "may be subject to the copyright of the respective rights holders", but "insofar as you reproduce only purely
   factual information from the database, no copyright concerns appear to arise ... the DRKS identifier, title, status,
   conditions, study type, recruitment status, recruitment sites, start date, etc.": 'drks-facts'. Of those records `clean()`
-  keeps the basic facts alone (BASIC): no person's name, no prose, nothing else.
+  keeps the basic facts alone (BASIC): no person's name (`nobody()`), no prose, nothing else.
 DRKS also asks whoever passes its data on to name BfArM and the date the data was obtained (ingest/credits.csv), and to
 download everything at most once a week.
 
@@ -110,12 +110,13 @@ PROSE = frozenset((
 ))
 ALLOWED = KEEP | PROSE | CONTAINERS
 # All that is kept of a record DRKS's licence doesn't cover: the contract's basic facts (SCHEMA.md section 7): numbers,
-# title, dates, status, phase, conditions, sponsors and countries.
+# title, dates, status, phase, conditions, sponsors and countries; and the study type and sites, which DRKS's answer names.
 _BASIC = (
     "/drksId", "/trialStatus", "/registrationDrks", "/lastUpdate", "/url",
     "/trialDescriptions/idLocale/locale", "/trialDescriptions/acronym", "/trialDescriptions/title",
     "/trialContacts/idContactIdType/type", "/trialContacts/otherType", "/trialContacts/contact/affiliation",
-    "/trialContacts/contact/country", "/studyCharacteristic/phase",
+    "/trialContacts/contact/country", "/studyCharacteristic/phase", "/studyCharacteristic/type",
+    "/recruitment/institutes/type", "/recruitment/institutes/name", "/recruitment/institutes/city",
     *(k for k in KEEP if k.startswith(("/secondaryIds/", "/otherSecondaryIds/", "/studiedHealthConditions/"))),
     "/ethicsCommittee/number",
     *("/recruitment/" + k for k in ("status", "scheduledStartDate", "scheduledCompletionDate", "actualStartDate",
@@ -172,6 +173,18 @@ def scrub(s, place=False):
     return re.sub(r"[ \t]{2,}", " ", t).strip(" ,;:-")
 
 
+TITLED = re.compile(r"\b(?:dr|prof|professor(?:in)?|pd)\b(?P<after>.*)", re.I | re.S)
+ORGANIZATION = re.compile(r"gmbh|\bkg\b|\bag\b|institut|klinik|spital|stiftung|pharma", re.I)
+
+
+def nobody(s):
+    """An organization's name without the person typed beside it ("Clinic X, Direktor: Prof. Dr. A. Muster" -> "Clinic
+    X"); one that bears a person's name ("Dr. Muster Pharma GmbH", "Dr. Muster-Klinik") stays."""
+    named = lambda part: (m := TITLED.search(part)) and not ORGANIZATION.search(m["after"])  # noqa: E731
+    parts = re.split(r"\s*[,;/()]\s*", s)
+    return ", ".join(p for p in parts if p and not named(p)) if any(map(named, parts)) else s
+
+
 def contact_type(c):
     """A contact's type: DRKS puts further contacts under COLLABORATOR_OTHER_ADDRESS with the type beside it."""
     return c.get("otherType") or (c.get("idContactIdType") or {}).get("type")
@@ -201,7 +214,8 @@ def _allow(v, path, keep):
     if isinstance(v, list):
         return [_allow(x, path, keep) for x in v]
     if isinstance(v, str):
-        return scrub(v, path in PLACES)
+        v = scrub(v, path in PLACES)
+        return nobody(v) if keep is BASIC and path in PLACES else v
     if not isinstance(v, dict):
         return v
     out = {}

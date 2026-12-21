@@ -91,10 +91,11 @@ NOT_A_CITY = re.compile(r"(?i)\bonline|https?://|www\.|\btelefon|\bvirtu[ae]l|(?
                         r"mecklenburg-vorpommern|niedersachsen|nordrhein-westfalen|nrw|rheinland-pfalz|saarland|"
                         r"sachsen(?:-anhalt)?|schleswig-holstein|thüringen)$")
 
-# The contract's basic facts (SCHEMA.md section 7): all that is served of a record the licence doesn't cover.
+# All that is served of a record the licence doesn't cover: the contract's basic facts (SCHEMA.md section 7), and the study
+# type and sites, which DRKS's answer of 21 Dec 2026 names as facts too (#3255).
 BASIC = {"registry", "number", "landing_page_url", "source_id", "source_name", "license", "title", "acronym", "secondary",
          "status", "raw_status", "phases", "registration_date", "first_posted_date", "last_updated_date", "start",
-         "completion", "conditions", "sponsors", "countries"}
+         "completion", "conditions", "sponsors", "countries", "study_type", "sites"}
 COUNTRY_NAME = {code: name for name, code in reversed(rt.COUNTRY.items())}   # DRKS gives ISO codes; the first name wins
 
 
