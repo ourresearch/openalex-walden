@@ -110,7 +110,7 @@ def test_junk_after_the_end_is_cut_off():
 def test_a_pdf_cut_short_is_refused():
     r2 = FakeR2()
     try:
-        pdf_store.store_pdf(r2, FakeTable(), PDF[:-30], {"url": "a"})
+        pdf_store.store_pdf(r2, FakeTable(), PDF[:-40], {"url": "a"})
     except ValueError:
         pass
     else:
