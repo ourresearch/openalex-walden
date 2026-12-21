@@ -1,0 +1,50 @@
+# oxjob #3491: the daily scorer of MatchAuthors' ORCID name gate. Scores the (printed name, ORCID record) pairs the gate let
+# through for want of a verdict (openalex.authors.orcid_name_queue), a few hundred on a normal night, ~24K on 21 Dec 2026's
+# Chinese-language batch; a few minutes and about $0.10 a day. Late or missed runs lose nothing: it reads the last 14 days.
+resources:
+  jobs:
+    ORCID_Name_Gate_Scorer:
+      name: ORCID Name Gate Scorer (oxjob 3491)
+      schedule:
+        quartz_cron_expression: 0 30 12 * * ?   # daily 12:30 UTC, after End 2 End and ORCID Sync
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: Score_Queue
+          timeout_seconds: 5400
+          max_retries: 1
+          spark_python_task:
+            python_file: notebooks/authors/orcid_name_gate/score_queue.py
+            source: GIT
+          job_cluster_key: scorer
+          libraries:
+            - whl: /Volumes/openalex/oxjobs/data/same-name-master-function/wheels/samename-0.2.5-py3-none-any.whl
+            - pypi:
+                package: pykakasi==2.3.0
+            - pypi:
+                package: Unidecode==1.3.8
+      job_clusters:
+        - job_cluster_key: scorer
+          new_cluster:
+            cluster_name: ""
+            spark_version: 16.4.x-scala2.13
+            node_type_id: m5d.xlarge
+            num_workers: 0
+            aws_attributes:
+              zone_id: auto
+              availability: ON_DEMAND
+            spark_conf:
+              spark.databricks.cluster.profile: singleNode
+              spark.master: "local[*, 4]"
+            custom_tags:
+              ResourceClass: SingleNode
+              oxjob: "3491"
+            data_security_mode: SINGLE_USER
+            runtime_engine: STANDARD
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true
