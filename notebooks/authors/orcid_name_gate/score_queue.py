@@ -11,7 +11,7 @@ initials of the printed name ('MYL Chew' for 'Michael Yit Lin Chew') is no confl
 ~860 MB a process, and the SQL function ran out of memory (20 Dec 2026).
 Revert: pause the job; DELETE FROM openalex.authors.orcid_name_verdicts WHERE scored_at >= '<day>' (those pairs become misses
 again); DELETE FROM openalex.authors.orcid_name_unbind WHERE source LIKE 'daily-%' AND state = 'queued'.
-    argv: [--days 14 --max-pairs 400000 --workers 4]
+    argv: [--days 14 --max-pairs 500000 --workers 4]
 """
 import ast
 import json
@@ -114,13 +114,24 @@ def score(rows):
     return out
 
 
+# the queue's pairs, then the shown name of every profile that shows an iD: a refused shown name means the iD is wrong, and the
+# gate and the clean-up leave that profile alone (the first run scores ~320,000 of these, then the day's changes)
 TODO = """
+WITH test1 AS (
+  SELECT o.display_name AS raw_author_name, n.orcid
+  FROM openalex.authors.openalex_authors o
+  JOIN openalex.authors.orcid_record_names n ON n.orcid = upper(right(trim(o.orcid), 19))
+  WHERE size(n.given_tokens) > 0
+    AND NOT array_contains(filter(split(regexp_replace(lower(o.display_name), '[^\\\\p{{L}}]+', ' '), ' '), t -> t <> ''), n.given_tokens[0])
+    AND exists(array_except(filter(split(regexp_replace(lower(o.display_name), '[^\\\\p{{L}}]+', ' '), ' '), t -> t <> ''), n.family_tokens),
+               t -> length(t) >= 3)
+)
 SELECT DISTINCT q.raw_author_name, q.orcid, n.names_key, n.given_names AS given, n.family_name AS family,
        n.credit_name AS credit, n.other_names, n.given_tokens
-FROM openalex.authors.orcid_name_queue q
+FROM (SELECT raw_author_name, orcid FROM openalex.authors.orcid_name_queue WHERE run_date >= date_sub(current_date(), {days})
+      UNION ALL SELECT raw_author_name, orcid FROM test1) q
 JOIN openalex.authors.orcid_record_names n ON n.orcid = q.orcid
-WHERE q.run_date >= date_sub(current_date(), {days})
-  AND NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_verdicts v
+WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_verdicts v
                   WHERE v.raw_author_name = q.raw_author_name AND v.orcid = q.orcid
                     AND v.names_key = n.names_key AND v.rule_version = '{rule}')
 LIMIT {limit}"""
@@ -142,7 +153,10 @@ JOIN openalex.authors.orcid_name_verdicts v
   ON v.raw_author_name = q.printed AND v.orcid = q.orcid AND v.verdict = 'REFUSE' AND v.rule_version = '{rule}'
 JOIN openalex.authors.orcid_record_names n ON n.orcid = v.orcid AND n.names_key = v.names_key
 JOIN openalex.works.work_authors wa ON wa.work_id = q.work_id AND wa.author_sequence = q.author_sequence AND wa.author_id = q.author_id
+JOIN openalex.authors.openalex_authors o ON o.id = q.author_id
 WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_majority m WHERE m.author_id = q.author_id AND m.orcid = q.orcid)
+  AND NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_verdicts d
+                  WHERE d.raw_author_name = o.display_name AND d.orcid = q.orcid AND d.verdict = 'REFUSE' AND d.rule_version = '{rule}')
   AND NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_unbind u
                   WHERE u.work_id = q.work_id AND u.author_sequence = q.author_sequence
                     AND (u.author_id = q.author_id OR u.state IN ('queued', 'nulling', 'nulled')))"""
@@ -151,7 +165,7 @@ WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_majority m WHERE m.a
 def main():
     from pyspark.sql import SparkSession
     arg = lambda k, d: next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == k), d)
-    days, limit, workers = int(arg("--days", 14)), int(arg("--max-pairs", 400000)), int(arg("--workers", 4))
+    days, limit, workers = int(arg("--days", 14)), int(arg("--max-pairs", 500000)), int(arg("--workers", 4))
     spark = SparkSession.builder.getOrCreate()
     t = time.time()
     rows = [r.asDict() for r in spark.sql(TODO.format(days=days, rule=RULE, limit=limit)).collect()]
