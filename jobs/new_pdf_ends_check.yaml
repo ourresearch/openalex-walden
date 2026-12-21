@@ -1,12 +1,12 @@
 # Weekly check that the PDFs stored this week are whole (oxjob #981): 20,000 random new files read from openalex-pdfs, the
-# writers' own end-of-file rule (utils/pdf_end.py). Fails (-> Sentry databricks-jobs) when more than 10 are cut short,
-# carry web junk or were decoded as text. Read-only, about $1 a run. Mondays 20:30 UTC.
+# writers' own end-of-file rule (utils/pdf_end.py). Fails (-> Sentry databricks-jobs) when more than 3 are cut short,
+# carry web junk or were decoded as text. Read-only, about $1 a run. Mondays 16:15 UTC.
 resources:
   jobs:
     New_PDF_Ends_Check:
       name: New PDF ends check
       schedule:
-        quartz_cron_expression: "0 30 20 ? * MON"
+        quartz_cron_expression: "0 15 16 ? * MON"
         timezone_id: UTC
         pause_status: UNPAUSED
       max_concurrent_runs: 1

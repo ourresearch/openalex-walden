@@ -26,7 +26,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.getcwd(), "..", "..")))
 from utils.pdf_end import pdf_end  # noqa: E402
 
 SAMPLE = 20_000
-MAX_BAD = 10
+MAX_BAD = 3  # 12 of 16,932 the week before the writers had this rule
 SINCE = datetime.now(timezone.utc) - timedelta(days=7)
 
 r2 = boto3.client("s3", region_name="auto", endpoint_url=dbutils.secrets.get("cloudflare", "r2-endpoint"),
