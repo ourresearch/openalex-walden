@@ -10,7 +10,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
 from utils import pdf_store  # noqa: E402
 
 DDB = boto3.client("dynamodb", region_name="us-east-1", aws_access_key_id="x", aws_secret_access_key="x")
-PDF = b"%PDF-1.7 " + b"x" * 200
+BODY = b"%PDF-1.7\n1 0 obj\n<<>>\nendobj\n" + b"x" * 200 + b"\n"
+PDF = BODY + b"xref\n0 1\ntrailer<<>>\nstartxref\n%d\n%%%%EOF" % len(BODY)
 
 
 class FakeR2:
@@ -69,7 +70,7 @@ def test_same_bytes_reuse_the_file_and_store_nothing():
 def test_new_bytes_from_the_same_link_are_a_new_file():
     r2, t = FakeR2(), FakeTable()
     first, _ = pdf_store.store_pdf(r2, t, PDF, {"url": "a"})
-    second, reused = pdf_store.store_pdf(r2, t, PDF + b"v2", {"url": "a"})
+    second, reused = pdf_store.store_pdf(r2, t, PDF.replace(b"x" * 200, b"y" * 200), {"url": "a"})
     assert not reused and second != first and len(r2.objects) == 2
 
 
@@ -98,3 +99,20 @@ def test_no_table_or_table_down_stores_as_before():
         r2 = FakeR2()
         pdf_id, reused = pdf_store.store_pdf(r2, t, PDF, {"url": "a"})
         assert not reused and f"{pdf_id}.pdf" in r2.objects
+
+
+def test_junk_after_the_end_is_cut_off():
+    r2 = FakeR2()
+    pdf_id, _ = pdf_store.store_pdf(r2, FakeTable(), PDF + b"\n<!DOCTYPE html><html>%%EOF</html>", {"url": "a"})
+    assert r2.objects[f"{pdf_id}.pdf"][0] == PDF + b"\n"
+
+
+def test_a_pdf_cut_short_is_refused():
+    r2 = FakeR2()
+    try:
+        pdf_store.store_pdf(r2, FakeTable(), PDF[:-30], {"url": "a"})
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("stored a PDF without its end")
+    assert not r2.objects
