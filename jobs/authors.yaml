@@ -107,7 +107,7 @@ resources:
               - korean-romanizer
               - transliterate
               - unidecode
-              - pypinyin
+              - pypinyin==0.55.0   # pinned 20 Dec 2026 (#1642): 0.56.0 came out 20 Dec 13:35 UTC, after the last nightly
       git_source:
         git_url: https://github.com/ourresearch/openalex-walden.git
         git_provider: gitHub
