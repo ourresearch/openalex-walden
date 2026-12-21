@@ -16,7 +16,7 @@
 #
 # What changes on a replaced copy: the byline (OSTI's people; for a record that lists no person, its research org(s) as
 # name-only authors, typed organization downstream; sponsors never), published_date (OSTI's publication date; the OAI copy
-# carried its datestamp) and the abstract (OSTI's description; the OAI abstract is kept where OSTI has none, 164 records).
+# carried its datestamp) and the abstract (OSTI's description; the OAI abstract is kept where OSTI has none or a stand-in, 164 records).
 # Every other column (ids, urls, version, licence, is_oa, type, language, venue) is the OAI copy's, so locations, types and
 # merges don't move. A record with no OAI copy enters only when its DOI is 10.2172 (OSTI's own report: it binds to the
 # Crossref work by DOI); everything else in the export waits for its own decision (CLAUDE.md 'New coverage sources').
@@ -92,6 +92,19 @@ new_ids = F.array(
     F.struct(F.col("doi").alias("id"), F.lit("doi").alias("namespace"), F.lit(None).cast("string").alias("relationship")),
     F.struct(F.col("native_id").alias("id"), F.lit("pmh").alias("namespace"), F.lit("self").alias("relationship")))
 
+# oxjob #2651 (21 Dec 2026): OSTI writes a stand-in where a report has no abstract ("Abstract not provided." 60,885 records of
+# the 30 Nov export, "Not available" 56,697, "No abstract prepared." 6,208, "None", "N/A", "."; 138,245 in all). Stored as
+# the abstract, it kept a PDF's or landing page's abstract from filling the work, and walden then dropped it as junk: 8
+# OSTI-only works lost the abstract they had before night 2026-12-17. A stand-in is no abstract, so it falls through to the
+# OAI copy's and then to the work's other sources. Revert: back to F.coalesce("description", "o_abstract").
+ABSTRACT_STAND_IN = r"^(abstract not (provided|available)|no abstract( (prepared|provided|available))?|not (available|applicable|provided)|none|n/?a|[^\p{L}\p{N}]*)$"
+
+
+def real_abstract(col):
+    key = F.regexp_replace(F.lower(F.trim(F.col(col))), r"[.\s]+$", "")
+    return F.when(key.rlike(ABSTRACT_STAND_IN), F.lit(None).cast("string")).otherwise(F.col(col))
+
+
 pub_date = F.to_date("publication_date")
 parsed = j.select(
     F.col("native_id"),
@@ -112,7 +125,7 @@ parsed = j.select(
     F.col("o_issue").alias("issue"), F.col("o_volume").alias("volume"),
     F.col("o_first_page").alias("first_page"), F.col("o_last_page").alias("last_page"),
     F.col("o_is_retracted").alias("is_retracted"),
-    F.coalesce("description", "o_abstract").alias("abstract"),
+    F.coalesce(real_abstract("description"), real_abstract("o_abstract")).alias("abstract"),
     F.col("o_source_name").alias("source_name"),
     F.col("o_publisher").alias("publisher"),
     F.col("o_funders").alias("funders"),
