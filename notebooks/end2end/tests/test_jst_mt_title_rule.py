@@ -45,6 +45,17 @@ def test_three_identical_copies():
     assert '-- oxjob #3750' in CWB and '998' not in CWB[CWB.index('THEN title END AS title,') - 600:CWB.index('THEN title END AS title,') + 200]
 
 
+def test_legacy_abstract_withheld_wherever_the_record_sits():
+    # the legacy fallback is anti-joined on the marked record (a MAG J-GLOBAL record with no title), so it follows merges
+    cte = CWB[CWB.index('  abstracts_backfill AS ('):CWB.index('FROM openalex.abstracts.repo_description_fill rdf')]
+    assert 'LEFT ANTI JOIN openalex.abstracts.abstracts_backfill_withheld wh ON bf.work_id = wh.work_id' in cte
+    assert re.search(r"LEFT ANTI JOIN \(\s*SELECT work_id FROM openalex\.works\.locations_mapped_curated\s+"
+                     r"WHERE provenance = 'mag' AND title IS NULL AND landing_page_url LIKE '%jglobal\.jst\.go\.jp%'\s*"
+                     r"\) jmt ON bf\.work_id = jmt\.work_id", cte)
+    # before the union, so a repository record's own description still shows
+    assert cte.index(') jmt ON') < cte.index('UNION ALL')
+
+
 def sql_literal_to_python(rx):
     # the SQL string literal escapes a backslash as two; the regex engine sees one
     return rx.replace('\\\\', '\\')
@@ -88,6 +99,7 @@ def test_real_titles_are_kept():
 
 if __name__ == '__main__':
     test_three_identical_copies()
+    test_legacy_abstract_withheld_wherever_the_record_sits()
     test_marked_titles_are_caught()
     test_real_titles_are_kept()
     print(f'ok: 3 identical copies; {len(MARKED)} marked titles caught, {len(KEPT)} real titles kept')
