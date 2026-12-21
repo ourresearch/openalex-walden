@@ -100,7 +100,8 @@ parsed = repo["parse_repo_records"](spark.table(f"{OUT}_items"), hosts)
 parsed.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_parsed")
 enriched = repo["finish_repo_enriched"](repo["apply_initial_processing"](
     spark.table(f"{OUT}_parsed"), "repo", repo["walden_works_schema_with_raw_type"]))
-(enriched.select("native_id", "endpoint_id", "title", "merge_key", "ids", "urls", "authors", "type", "published_date",
+# review v29: the abstract too, as this code cleans it (work/held_audit.py reads both texts against the hidden names)
+(enriched.select("native_id", "endpoint_id", "title", "abstract", "merge_key", "ids", "urls", "authors", "type", "published_date",
                  "updated_date", "set_spec", "_change_type")
  .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_enriched"))
 
@@ -111,6 +112,7 @@ enriched = repo["finish_repo_enriched"](repo["apply_initial_processing"](
 # Latin-1 reading of UTF-8, or a final "*")
 from openalex.dlt.text_clean import clean_title
 spark.udf.register("la_clean_title", lambda t: clean_title(t), "string")
+MAX_ABSTRACT = int(repo["MAX_ABSTRACT_LENGTH"])
 MARK = "participants: anonymised"  # oxjob 3749: the harvester's mark on a record that hides someone (the tree cell reads it)
 checks = spark.sql(f"""
 WITH want AS (SELECT id, title, datestamp, sets, creators FROM {EXPECT}
@@ -154,6 +156,10 @@ SELECT
   (SELECT COUNT(*) FROM e JOIN want w ON w.id = e.native_id WHERE NOT (TRIM(e.title) <=> TRIM(la_clean_title(w.title)))) AS title_differs,
   (SELECT COUNT(*) FROM e JOIN (SELECT DISTINCT TRIM(title) AS t FROM openalex.system.bad_titles) b ON b.t = TRIM(e.title)) AS bad_title,
   (SELECT COUNT(*) FROM e WHERE SIZE(authors) > 0) AS with_authors,
+  (SELECT COUNT(*) FROM e WHERE LENGTH(abstract) > 0) AS with_abstract,
+  -- how many read otherwise than the record's first description, cut as Repo.py cuts it (informative)
+  (SELECT COUNT(*) FROM e JOIN {OUT}_items i ON i.`ns0:header`.`ns0:identifier` = e.native_id WHERE LENGTH(e.abstract) > 0
+     AND NOT (e.abstract <=> SUBSTRING(i.`ns0:metadata`.`ns1:dc`.`dc:description`[0], 1, {MAX_ABSTRACT}))) AS abstract_cleaned,
   (SELECT COUNT(*) FROM {OUT}_items WHERE SIZE(`ns0:metadata`.`ns1:dc`.`dc:creator`) > 0) AS items_with_creator
 """).first().asDict()
 print(checks)
