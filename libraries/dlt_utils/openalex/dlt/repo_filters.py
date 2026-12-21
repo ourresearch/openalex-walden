@@ -454,12 +454,11 @@ def kug_phaidra_year_sql(native_id_sql, dates_sql, descriptions_sql):
 # 2. ITM sends the item's own title first and, on 3,818 of its records, a second one after it: the journal or
 #    proceedings it appeared in ('Espacios', 'Lecture Notes in Computer Science', 'IFMBE Proceedings') or a
 #    translation. The stored dc:title is the last value (oxjob #3361), so 979 DOI-less records would mint titled with
-#    their journal's name. Repo.py gives this feed's records their first title (first_title_sql). #1965 is the same
-#    rule for every repository; when it ships, drop the prefix here.
-# Revert: drop ITM_ENDPOINT_ID's carve in apply_endpoint_filters and the first_title_sql call in Repo.py.
+#    their journal's name. Repo.py gives this feed's records their first title (first_title_sql); since oxjob #1965
+#    that is every repository's rule, so ITM needs no prefix of its own.
+# Revert: drop ITM_ENDPOINT_ID's carve in apply_endpoint_filters (the first-title rule's revert is under first_title).
 ITM_ENDPOINT_ID = "pscnledn16po3sgcz5mc"
 ITM_SETSPEC_DELETE_EXACT = ("com_20.500.12622_7", "com_20.500.12622_6161", "com_20.500.12622_6162")
-FIRST_TITLE_NATIVE_ID_PREFIXES = ("oai:repositorio.itm.edu.co:",)
 
 
 def itm_carved(endpoint_id, set_specs):
@@ -474,19 +473,59 @@ def itm_carve_sql(endpoint_sql, set_spec_sql):
             f"AND exists(coalesce({set_spec_sql}, CAST(array() AS ARRAY<STRING>)), s -> s IN ({listed})), false)")
 
 
-def first_title(native_id, dc_titles, title):
-    """Pure-Python mirror of first_title_sql: the first of a repeated dc:title on a FIRST_TITLE feed, else title."""
-    if native_id and native_id.startswith(FIRST_TITLE_NATIVE_ID_PREFIXES) and dc_titles and len(dc_titles) > 1:
-        return dc_titles[0]
+# --- oxjob #1965: a repository record that repeats dc:title takes its FIRST usable title ---------------------------------
+# Dublin Core sends the item's own title first; a later dc:title is the journal or series it appeared in ('Creighton
+# Law Review', 'Espacios', 'The Texas Health Journal'), a translation (JKU's 'Freie Titelübersetzung', the English or
+# Thai half of a bilingual OJS record) or a reading (a Japanese title's katakana). The XML reader keeps the LAST one in
+# the stored dc:title, so ~6% of repository records served a journal name or a translation as their title. Records
+# read since oxjob #3361 (14 Dec 2026) keep every title, in order, in dc_titles (NULL when there is one); older records
+# get them from a RepoReparse of their raw files. Started per feed for ITM (oxjob #954); now every repository's rule.
+# Measured before the push (#1965, 21 Dec 2026): of repo_items rows read 14-20 Dec with 2+ titles (625k), 93% have a
+# first title other than the stored one: ~30k-120k records a day on 520-1,070 endpoints. The last title was one series or
+# journal name shared by 5+ records on 12,068 of them; the first title is shared so on 2,728, nearly all real titles (CTU
+# Prague's 'Rodinný dům' theses). A record keeps the work it is pinned to.
+# Revert: git revert the #1965 commit, which puts the ITM-only rule back. Records parsed meanwhile keep their first title, and
+# new ones the work it bound them to, until a RepoReparse sends them again (Delta history of repo_items finds them:
+# ingested_at since the push, size(dc_titles) > 1).
+# Usable: MIN_TITLE_LENGTH characters or more, since apply_repo_policy_filters drops a record with a shorter title whole
+# (infocom.co.jp's '渤海小考' before 'Bohai and Japan, friendship'; ~300 rows that week), and holds a letter or a digit
+# (8 records send '-', '.', ';' or a row of question marks first).
+TITLE_HAS_TEXT_PATTERN = r"[\p{L}\p{N}]"
+# A title in Cyrillic UTF-8 read as cp1251 ('РЎРєСЂРёРЅРёРЅРі', 'РљР°РєРѕР№'): three such pairs in a row never occur in real
+# text. Belarusian State University's feed (elib.bsu.by, endpoint 7b72e2ee20e0f8b50e7) sends its Russian title so, first,
+# and a clean English title last: 741 of the 743 changed records of 14-21 Dec whose first title is garbled and last is not.
+# text_clean.repair_mojibake doesn't repair this kind, so such a title is skipped and the next one is taken.
+# UTF-8 writes А-я as bytes D0 80-BF and D1 80-9F, which cp1251 shows as Р or С and one more character: the classes come
+# from the codec itself (cp1251 has no byte 98, which arrives as U+0098, U+FFFD or nothing).
+_CP1251_SECOND = {lead: "".join(bytes([b]).decode("cp1251", "ignore") for b in range(0x80, end)) + "\u0098\ufffd"
+                  for lead, end in (("Р", 0xC0), ("С", 0xA0))}
+CP1251_MOJIBAKE_PATTERN = "(" + "|".join(f"{lead}[{second}]" for lead, second in _CP1251_SECOND.items()) + "){3,}"
+
+
+def _usable_title(t):
+    # str.isalnum is Unicode categories L* and N*, as TITLE_HAS_TEXT_PATTERN is in Java
+    return (t is not None and len(t.strip(" ")) >= MIN_TITLE_LENGTH and any(c.isalnum() for c in t)
+            and re.search(CP1251_MOJIBAKE_PATTERN, t) is None)
+
+
+def first_title(dc_titles, title):
+    """Pure-Python mirror of first_title_sql: the first usable (_usable_title) of a repeated dc:title,
+    else title (the stored one)."""
+    if dc_titles and len(dc_titles) > 1:
+        for t in dc_titles:
+            if _usable_title(t):
+                return t
     return title
 
 
-def first_title_sql(native_id_sql, dc_titles_sql, title_sql):
-    """SQL string: dc_titles' first value for a record of a FIRST_TITLE_NATIVE_ID_PREFIXES feed that repeats dc:title
-    (dc_titles is NULL when there is one value or none); the stored dc:title (the last value) otherwise."""
-    on_feed = " OR ".join(f"{native_id_sql} LIKE {sql_string_literal(p + '%')}" for p in FIRST_TITLE_NATIVE_ID_PREFIXES)
-    return (f"CASE WHEN coalesce(({on_feed}) AND size({dc_titles_sql}) > 1, false) "
-            f"THEN try_element_at({dc_titles_sql}, 1) ELSE {title_sql} END")
+def first_title_sql(dc_titles_sql, title_sql):
+    """SQL string: the first usable (_usable_title) value of dc_titles when the record repeats dc:title
+    (dc_titles is NULL when there is one value or none), else title_sql (the stored dc:title, the last value)."""
+    has_text = sql_string_literal(TITLE_HAS_TEXT_PATTERN)
+    mojibake = sql_string_literal(CP1251_MOJIBAKE_PATTERN)
+    return (f"CASE WHEN coalesce(size({dc_titles_sql}) > 1, false) "
+            f"THEN coalesce(try_element_at(filter({dc_titles_sql}, x -> length(trim(x)) >= {MIN_TITLE_LENGTH} "
+            f"AND x RLIKE {has_text} AND NOT (x RLIKE {mojibake})), 1), {title_sql}) ELSE {title_sql} END")
 
 def apply_repo_policy_filters(df, title_col="title", type_col="raw_native_type",
                               native_id_col="native_id", keep_when=None):

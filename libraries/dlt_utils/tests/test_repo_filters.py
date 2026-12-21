@@ -401,16 +401,46 @@ def test_itm_carve_is_exact_and_scoped():
     assert "LIKE" not in sql and sql.startswith("coalesce(")
 
 
-def test_first_title_is_scoped_to_itm():
+def test_first_title_is_every_repositorys_rule():
+    """oxjob #1965 (from #954's ITM rule): a record that repeats dc:title takes its first usable title."""
     own = "Design and control of a buck-boost charger-discharger for DC-bus regulation in microgrids"
-    itm = "oai:repositorio.itm.edu.co:20.500.12622/3440"   # read 20 Dec 2026: [own title, 'Energies']
-    assert rf.first_title(itm, [own, "Energies"], "Energies") == own
-    assert rf.first_title(itm, None, "Neurofonía: sonificación de las ondas cerebrales") == \
+    # ITM, read 20 Dec 2026: [own title, 'Energies']
+    assert rf.first_title([own, "Energies"], "Energies") == own
+    # TCI ThaiJO, oai:so04.tci-thaijo.org:article/181958 (ZD 30634), read 21 Dec 2026: en-US first, th-TH second
+    thai = "การคำนวณขนาดตัวอย่างด้วยโปรแกรมสำเร็จรูป G*Power"
+    assert rf.first_title(["SAMPLE SIZE CALCULATION USING G*POWER PROGRAM", thai], thai) == \
+        "SAMPLE SIZE CALCULATION USING G*POWER PROGRAM"
+    # Creighton, oai:cdr.creighton.edu:10504/40325: the journal's name comes second
+    assert rf.first_title(["Table of Contents 3 (Volume 33)", "Creighton Law Review"], "Creighton Law Review") == \
+        "Table of Contents 3 (Volume 33)"
+    # blank first values are skipped; all blank keeps the stored title
+    assert rf.first_title(["", "  \n", "Real title", "Journal"], "Journal") == "Real title"
+    assert rf.first_title([None, "Real title", "Journal"], "Journal") == "Real title"
+    assert rf.first_title(["", " "], "Stored") == "Stored"
+    # so are titles with no letter or digit (8 records read 14-20 Dec 2026)
+    for junk in ("-", ".", ";", "??????? ???", "\u00a0"):
+        assert rf.first_title([junk, "Urbi et orbi"], "Urbi et orbi") == "Urbi et orbi"
+    # and titles under MIN_TITLE_LENGTH, for which apply_repo_policy_filters would drop the record whole
+    assert rf.first_title(["渤海小考", "Bohai and Japan"], "Bohai and Japan") == "Bohai and Japan"
+    assert rf.first_title(["MRSA ", "Methicillin-resistant S. aureus"], "Methicillin-resistant S. aureus") == \
+        "Methicillin-resistant S. aureus"
+    assert rf.first_title(["ZNIO", "1984"], "1984") == "1984"
+    assert rf.first_title(["柔道競技者における後跳び", "A Study of Judo"], "A Study of Judo") == "柔道競技者における後跳び"
+    # elib.bsu.by 123456789/354417 (read 21 Dec 2026): a cp1251-garbled Russian title first, a clean English one last
+    garbled = "РЎРєСЂРёРЅРёРЅРі С€С‚Р°РјРјРѕРІ Aspergillus awamori"
+    assert rf.first_title([garbled, "Screening of Aspergillus awamori strains"], "Screening of Aspergillus awamori strains") == \
+        "Screening of Aspergillus awamori strains"
+    # the pattern covers all of А-я (outside review, 21 Dec 2026: a hand-typed class missed these)
+    for ru in ("Анализ данных", "Введение в анализ данных", "БИОЛОГИЯ И МЕДИЦИНА", "ИССЛЕДОВАНИЕ", "Історія України"):
+        assert rf.first_title([ru.encode().decode("cp1251", "replace"), "Data analysis"], "Data analysis") == "Data analysis"
+        assert rf.first_title([ru, "Data analysis"], "Data analysis") == ru
+    # real Russian text is not mistaken for it
+    assert rf.first_title(["Скрининг штаммов Aspergillus awamori", "Screening"], "Screening") == "Скрининг штаммов Aspergillus awamori"
+    # one title (dc_titles NULL or one value) keeps the stored title
+    assert rf.first_title(None, "Neurofonía: sonificación de las ondas cerebrales") == \
         "Neurofonía: sonificación de las ondas cerebrales"
-    assert rf.first_title(itm, ["Only one"], "Only one") == "Only one"
-    # every other repository keeps the stored (last) title until #1965
-    assert rf.first_title("oai:repositori.uib.cat:11201/1", ["A", "B"], "B") == "B"
-    assert rf.first_title(None, ["A", "B"], "B") == "B"
-    sql = rf.first_title_sql("native_id", "dc_titles", "t")
-    assert "native_id LIKE 'oai:repositorio.itm.edu.co:%'" in sql
-    assert "try_element_at(dc_titles, 1)" in sql and sql.endswith("ELSE t END")
+    assert rf.first_title(["Only one"], "Only one") == "Only one"
+    sql = rf.first_title_sql("dc_titles", "t")
+    assert sql.startswith("CASE WHEN coalesce(size(dc_titles) > 1, false) ")
+    assert "try_element_at(filter(dc_titles, x -> length(trim(x)) >= 5 AND x RLIKE '[\\\\p{L}\\\\p{N}]' AND NOT (x RLIKE '(Р[" in sql and sql.endswith("ELSE t END")
+    assert "LIKE 'oai:" not in sql   # no feed prefix any more

@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.61-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.62-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -318,7 +318,7 @@ def fold_dc_wrapper(df):
   oxjob #3361: dc:source and dc:title, read as lists (_dc_read_struct), go back to the one string the tables store: the
   last value, as the string read kept it (journal matching and titles read it). A record that repeats the element keeps
   every value, in order, in the top-level dc_sources / dc_titles; NULL when there is one value or none. The citation
-  parse reads dc_sources. Nothing reads dc_titles yet (oxjob #1965: the first title is the record's own)."""
+  parse reads dc_sources; the title is dc_titles' first usable value (oxjob #1965: the first title is the record's own)."""
   dc = F.coalesce(*[F.col(f"`ns0:metadata`.`{name}`") for name in ("ns1:dc", *DC_WRAPPER_ALIASES)])
   for name, column in DC_REPEATED.items():
     values = dc.getField(name)
@@ -765,12 +765,12 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   _sources = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"))
   if "dc_sources" in df.columns:
     _sources = F.coalesce(F.col("dc_sources"), _sources)
-  # oxjob #954 (ZD 29250): a feed that sends the item's own title first and its journal second takes the first
-  # (repo_filters.first_title_sql; ITM only, until #1965 makes it every repository's rule). Only streams read from the
-  # raw files since oxjob #3361 carry dc_titles.
+  # oxjob #1965 (from #954's ITM rule): a record that repeats dc:title takes its first usable one, the item's own
+  # title; the later ones are its journal, series or a translation (repo_filters.first_title_sql). Only streams read
+  # from the raw files since oxjob #3361 carry dc_titles; the others keep the stored (last) dc:title.
   _title = F.col("`ns0:metadata`.`ns1:dc`.`dc:title`")
   if "dc_titles" in df.columns:
-    _title = F.expr(first_title_sql("native_id", "dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`"))
+    _title = F.expr(first_title_sql("dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`"))
   return (df
     .filter(F.col("ns0:metadata").isNotNull())  # doaj deleted articles have no metadata
     # oxjob #1407: native_id is the OAI header id, except that a placeholder host is replaced by the
