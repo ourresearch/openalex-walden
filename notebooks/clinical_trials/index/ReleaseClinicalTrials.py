@@ -16,7 +16,7 @@
 import json, os, sys
 
 dbutils.widgets.text("databricks_run_id", "")
-dbutils.widgets.text("job_start", "")          # {{job.start_time.iso_datetime}}: tonight's inputs must be newer
+dbutils.widgets.text("job_start", "")          # {{job.start_time.iso_datetime}}: tonight's inputs are newer, or by this run
 dbutils.widgets.text("overrides_json", "")
 HERE = os.getcwd()
 sys.path.insert(0, HERE)
@@ -45,10 +45,22 @@ def require(ok, code):
 require(run_id != "manual" or job_start, "A manual release needs job_start (the start of the run whose sync it releases)")
 since = f"CAST('{job_start}' AS TIMESTAMP)" if job_start else "current_timestamp() - INTERVAL 20 HOURS"
 since_ts = one(f"SELECT {since} t").t
+from delta.tables import DeltaTable
+
+
+def history(t):
+    """Its commits, with the job run Databricks recorded for each. In a repair of this run, job_start is the repair's
+    start, but what the run built before it still carries this run's id, so a repair can release it."""
+    return DeltaTable.forName(spark, t).history(100) \
+        .selectExpr("version", "timestamp", "operation", "job.jobRunId AS job_run_id").collect()
+
+
 gold = one(f"""SELECT * FROM {cfg['build_runs_table']}
-               WHERE status = 'SUCCEEDED' AND started_at >= {since} ORDER BY finished_at DESC LIMIT 1""")
-require(gold is not None, "NO_GOLD_BUILD_TONIGHT: build_gold did not succeed in this run; yesterday's release stands")
-gold = gold.asDict()
+               WHERE status = 'SUCCEEDED' AND api_table_version IS NOT NULL ORDER BY finished_at DESC LIMIT 1""")
+gold = gold.asDict() if gold is not None else None
+require(gold is not None and (gold["started_at"] >= since_ts or any(
+            h.version == gold["api_table_version"] and h.job_run_id == run_id for h in history(cfg["api_table"]))),
+        "NO_GOLD_BUILD_TONIGHT: build_gold did not succeed in this run; yesterday's release stands")
 require(gold["contract_sha256"] == repo_sha, f"CONTRACT_MISMATCH: gold {gold['contract_sha256'][:12]} repo {repo_sha[:12]}")
 sync = one(f"""SELECT * FROM {cfg['runs_table']} WHERE run_id = '{run_id}' AND status = 'SUCCEEDED' AND mode = 'elasticsearch'
                ORDER BY started_at DESC LIMIT 1""")
@@ -60,17 +72,11 @@ require(sync.api_table_version == gold["api_table_version"] and sync.contract_sh
 # the links: the works' side written with the trials' side gold read (tm.links_gold_read), by a real write tonight.
 # gold's links_table_version is a version of trial_link_counts, never of work_clinical_trials: the two tables' numbers
 # were equal until Databricks vacuumed one of them on 20 Dec 2026 and that night's release was refused.
-from delta.tables import DeltaTable
-
-
-def history(t):
-    return DeltaTable.forName(spark, t).history(100).select("version", "timestamp", "operation").collect()
-
-
 counts_version = gold.get("links_table_version")
 links = tm.links_gold_read(history(LINKS), history(S + "trial_link_counts") if counts_version is not None else (), counts_version)
 require(links is not None, f"LINKS_VERSION_NOT_FOUND: no write of {LINKS} goes with trial_link_counts v{counts_version}")
-require(links.timestamp >= since_ts, f"LINKS_NOT_REBUILT_TONIGHT: work_clinical_trials' last write {links.timestamp}")
+require(links.timestamp >= since_ts or links.job_run_id == run_id,
+        f"LINKS_NOT_REBUILT_TONIGHT: work_clinical_trials' last write {links.timestamp}")
 n_links = one(f"SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}").n
 dups = one(f"SELECT count(*) n FROM (SELECT work_id FROM {LINKS} VERSION AS OF {links.version} GROUP BY work_id HAVING count(*) > 1)").n
 require(dups == 0, f"LINKS_NOT_UNIQUE: {dups} duplicate work_ids")
