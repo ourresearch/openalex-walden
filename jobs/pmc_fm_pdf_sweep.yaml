@@ -6,12 +6,12 @@ resources:
       # record names the article's PDF. This asks PMC's OAI-PMH service (GetRecord, one client, <= 2.9 requests/s) for
       # those records, writes openalex.pubmed_central.pmc_fm_pdf_harvest any time, and publishes to
       # openalex.works.pmc_fm_pdf_files (read by CreateSuperLocations) only 12:00-02:30 UTC, outside the End 2 End,
-      # and only once 100K+ files are named. Four runs a day of 350 min (~60K records each) work through the class in
-      # ~9 days; then one daily run at 12:00 UTC is enough for new PMC articles. Whole-run cap in the notebook (cap_usd,
-      # kept in openalex.pubmed_central.pmc_fm_pdf_sweep_runs). Revert: pause or delete this job.
+      # and only once 100K+ files are named. Class done 21 Dec 2026 (four 350-min runs a day, 10-20 Dec); one daily run
+      # at 12:00 UTC for new PMC articles. Whole-run cap in the notebook (cap_usd, kept in
+      # openalex.pubmed_central.pmc_fm_pdf_sweep_runs). Revert: pause or delete this job.
       max_concurrent_runs: 1
       schedule:
-        quartz_cron_expression: "0 0 0,6,12,18 * * ?"
+        quartz_cron_expression: "0 0 12 * * ?"
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
