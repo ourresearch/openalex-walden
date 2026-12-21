@@ -739,6 +739,18 @@ def repo_items():
 
 # COMMAND ----------
 
+# The abstract of an oai_dc record: its first dc:description, except on Project MUSE's own feed (oxjob #3788, 20 Dec 2026).
+# MUSE (oai:muse.jhu.edu:/article/<n>, /book/<n>) describes every article by the issue it is in ("The Hopkins Review -
+# Volume 10, Number 4, Fall 2017"; 784,557 of 784,557 on 20 Dec, the longest 179 characters) and every book by "-". A
+# repository text outranks the landing page's and the backfill's in CreateSuperLocations, so 488K works served the line.
+# Only a description of 300+ characters counts there, so a real abstract still gets in if MUSE ever sends one. Records
+# parsed before this rule are caught by text in openalex.abstracts.not_abstract_texts (filter_commit '3788-...').
+# Revert: back to try_element_at(..., 1) alone; records parsed meanwhile need a re-parse (RepoReparse.py) to get the line back.
+DC_DESCRIPTION_ABSTRACT = """
+CASE WHEN lower(native_id) LIKE 'oai:muse.jhu.edu:%'
+          AND length(coalesce(try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1), '')) < 300 THEN NULL
+     ELSE try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1) END"""
+
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
   """repo_parsed's column rules for any stream of oai_dc-shaped records (`ns0:header`, `ns0:metadata`.`ns1:dc`,
@@ -1005,8 +1017,7 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn("is_retracted", F.lit(None).cast("boolean"))
     .withColumn(
         "abstract",
-        F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:description`").getItem(0) if abstract is None else abstract,
-                    0, MAX_ABSTRACT_LENGTH)
+        F.substring(F.expr(DC_DESCRIPTION_ABSTRACT) if abstract is None else abstract, 0, MAX_ABSTRACT_LENGTH)
     )
     # oxjob #2850: IRIS never sends dc:source; its journal or book name fills an empty one
     .withColumn("source_name", F.when(
