@@ -18,7 +18,8 @@ from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, w
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
 from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint_filters, kug_phaidra_drop_sql,
-                                        kug_phaidra_types_sql, kug_phaidra_year_sql, first_title_sql)
+                                        kug_phaidra_types_sql, kug_phaidra_year_sql, first_title_sql,
+                                        MIN_TITLE_LENGTH)
 from openalex.dlt.repo_ids import extract_ids_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
@@ -836,7 +837,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # oxjob #881: one implementation, in openalex.dlt.repo_filters. Applied again on the union in
     # repo_enriched() -- idempotent -- so backfill and irdb get the same rules. Kept here too so
     # repo_parsed stays lean rather than materialising rows the union would drop.
-    .transform(apply_repo_policy_filters)
+    .transform(lambda d: apply_repo_policy_filters(language_archive_policy_title(d, "repository_id"), title_col="_policy_title")
+               .drop("_policy_title"))
     # oxjob #954 (ZD 29250): KUG Phaidra keeps its theses, project reports and typed publications only; its scores,
     # parts, manuscripts and scanned prints share their OAI sets (repo_filters.py). Never NULL, so no row else is lost.
     .filter(~F.expr(kug_phaidra_drop_sql(
@@ -1885,7 +1887,8 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # carries the pre-image of a record we are removing *because* it is junk, so it fails these
     # very rules -- filter it and the deletion silently never happens.
     _IS_DELETE = F.col("_change_type") == "delete"
-    combined_df = apply_repo_policy_filters(combined_df, keep_when=_IS_DELETE)
+    combined_df = (apply_repo_policy_filters(language_archive_policy_title(combined_df, "endpoint_id"),
+                                             title_col="_policy_title", keep_when=_IS_DELETE).drop("_policy_title"))
     # oxjob #881 round 2: endpoint denylist + setSpec carves. Union-only -- this is the one
     # place every stream carries endpoint_id and set_spec.
     combined_df = apply_endpoint_filters(combined_df, keep_when=_IS_DELETE)
@@ -1946,7 +1949,38 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # Apply enrichment (with fast Pandas UDFs)
     df_enriched = enrich_with_features_and_author_keys(combined_df, authors_udf=authors_row_udf)  # oxjob #2198: fits serverless
 
-    return apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE)
+    return key_language_archive_records(apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE))
+
+
+# oxjob #3749: every record of The Language Archive (archive.mpi.nl, Max Planck Institute for Psycholinguistics) is its own
+# work: a recording session or a collection node, made a component of its parent by CreateWorkParents. Its title key is its
+# own record id, never its title: session titles are short and generic ('Session 17', 'Setup': 3 in 4 of the archive's keys
+# are 20 characters or fewer, so a title key would park them for good, and same-titled sessions of one night would pool into
+# one work), and the archive's only other copies in OpenAlex came from portals that no longer harvest. With this key a new
+# record mints its own work in assign_work_ids (one work per title key), and the location matcher's frame leaves it out (no
+# copy exists for it to find). Records the archive held on 19 Dec 2026 were bound before their first harvest
+# (oxjob #3749 work/la_fold.py) and keep those pins. Same idea as the CORDIS deliverables' key (#2943). The rewrite titles
+# every record with metadata (language_archive.py dc-18 on); one untitled would keep its empty key and be dropped above. Revert: return the inner call alone (rows already keyed keep their key
+# until re-emitted; bound records keep their works either way).
+LANGUAGE_ARCHIVE_ENDPOINT = "vhz35xysfiosw3jk2ihs"
+
+
+def language_archive_policy_title(df, endpoint_col):
+    """oxjob #3749: a Language Archive record whose title is shorter than MIN_TITLE_LENGTH ("R101", "Gwi": session codes,
+    corpus and language names; 3,739 of 137,317 records on 19 Dec, 1,377 of them collections) still names a work and its
+    place in its study's tree: the record keys on its own id (key_language_archive_records), and the length rule exists
+    because a short title is nothing to key a work on. So the policy filters read a padded copy of its title, which
+    skips that one rule and no other (types, archive.org, an empty or missing title); the record keeps its own title.
+    Revert: pass title_col="title" again (and drop this helper)."""
+    padded = F.when((F.col(endpoint_col) == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.trim(F.col("title"))) > 0),
+                    F.concat(F.trim(F.col("title")), F.lit("_" * MIN_TITLE_LENGTH)))
+    return df.withColumn("_policy_title", F.coalesce(padded, F.col("title")))
+
+
+def key_language_archive_records(df):
+    own = (F.col("endpoint_id") == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.col("merge_key.title_author")) > 0)
+    return df.withColumn("merge_key", F.when(own, F.col("merge_key").withField(
+        "title_author", F.concat(F.lit("language-archive:"), F.col("native_id")))).otherwise(F.col("merge_key")))
 
 
 @dlt.table(name="repo_enriched",
