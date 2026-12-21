@@ -4,7 +4,9 @@
 -- Evidence per seat: its own printed iD (on one seat of the work; data deposits left out), else an ORCID claim (an active record lists
 -- the work's DOI and exactly one seat of the work fits the record's surname + first initial; only on a seat printing no iD). No
 -- other test on the claim (#3346, 19 Dec 2026). The receiving profile must be the iD's only holder (#2225's vetoes removed) and pass
--- the receiving-profile check (orcid_sync_holders.ok; rule v2 until #2225 fixes holders). Each decision is one row of
+-- the receiving-profile check (orcid_sync_holders.ok; rule v2 until #2225 fixes holders). A printed iD moves a seat only once the
+-- move guard has read that move and found the seat to be the receiving profile's person (orcid_sync_guard, filled by the job's guard
+-- task: a seat first planned today, held 'unguarded', is read after the plan and moves tomorrow). Each decision is one row of
 -- orcid_sync_candidates (replaced each run); the operations of buckets that are 'on' go to orcid_sync_ops before any write.
 -- Withdrawals: a seat the sync placed on a claim goes back where it came from when a newer version of that ORCID record no longer
 -- lists the DOI, on two days running, with every forward guard re-run.
@@ -171,11 +173,15 @@ y AS (
   SELECT x.*, wc.author_id AS wc_id,
          CASE WHEN x.orphan THEN concat('mint_', ev)
               ELSE concat(ev, '_', CASE WHEN x.from_author_id IS NULL THEN 'blank'
-                                        WHEN fa.orcid IS NOT NULL OR size(coalesce(fa.observed_orcids, array())) > 0 THEN 'otherid' ELSE 'idless' END)
+                                        -- a profile vetoed for this very iD is not its owner: the seat leaves a namesake, whether
+                                        -- or not the nightly has dropped the iD from the profile yet
+                                        WHEN fv.author_id IS NOT NULL OR fa.orcid IS NOT NULL OR size(coalesce(fa.observed_orcids, array())) > 0
+                                        THEN 'otherid' ELSE 'idless' END)
          END AS bucket
   FROM x
   LEFT JOIN openalex.works.work_authors_curated wc ON wc.work_id = x.work_id AND wc.author_sequence = x.author_sequence
-  LEFT JOIN openalex.authors.openalex_authors fa ON fa.id = x.from_author_id),
+  LEFT JOIN openalex.authors.openalex_authors fa ON fa.id = x.from_author_id
+  LEFT JOIN openalex.authors.orcid_sync_vetoes fv ON fv.author_id = x.from_author_id AND fv.orcid = x.orcid),
 held AS (
   SELECT y.*, CASE
       WHEN NOT y.orphan AND g.ok IS NOT TRUE THEN 'holder_unchecked_or_fails'
@@ -189,6 +195,8 @@ held AS (
       WHEN pin.work_id IS NOT NULL THEN 'pinned'
       WHEN ca.author_id IS NOT NULL THEN 'from_claimed_profile'
       WHEN os.work_id IS NOT NULL THEN 'holder_on_work'
+      WHEN y.bucket IN ('printed_blank', 'printed_otherid') AND gd.whose IS NULL THEN 'unguarded'
+      WHEN y.bucket IN ('printed_blank', 'printed_otherid') AND gd.whose <> 'went_to' THEN 'guard_held'
       ELSE NULL END AS hold_reason
   FROM y
   -- every check of the pair must pass; an unknown (NULL) judgment fails
@@ -213,7 +221,14 @@ held AS (
   LEFT JOIN (SELECT DISTINCT author_id FROM openalex.authors.author_claims_approved) ca ON ca.author_id = y.from_author_id
   LEFT JOIN (SELECT DISTINCT y2.work_id, y2.author_sequence FROM y y2
              JOIN openalex.works.work_authors_curated o ON o.work_id = y2.work_id AND o.author_id = y2.to_author_id AND o.author_sequence <> y2.author_sequence) os
-    ON os.work_id = y.work_id AND os.author_sequence = y.author_sequence)
+    ON os.work_id = y.work_id AND os.author_sequence = y.author_sequence
+  -- the move guard's latest answer for exactly this move and printed name: journals print an iD beside the wrong coauthor often enough that a
+  -- printed iD alone moves no seat (ACCEPTANCE "ORCID Sync printed buckets", 20 Dec 2026)
+  LEFT JOIN (SELECT work_id, author_sequence, orcid, from_author_id, to_author_id, seat_name, whose FROM openalex.authors.orcid_sync_guard
+             QUALIFY row_number() OVER (PARTITION BY work_id, author_sequence, orcid, from_author_id, to_author_id, seat_name
+                                        ORDER BY read_at DESC, whose) = 1) gd
+    ON gd.work_id = y.work_id AND gd.author_sequence = y.author_sequence AND gd.orcid = y.orcid AND gd.to_author_id = y.to_author_id
+       AND gd.from_author_id <=> y.from_author_id AND gd.seat_name <=> y.seat_name)
 -- one row per seat; a seat whose evidence names two different iDs is held
 SELECT 'move' AS kind, bucket, ev, work_id, author_sequence, orcid, doi, srcs, record_modified, seat_name, from_author_id, to_author_id,
        pre_updated_at, origin_author_id,

@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_holders (author_id BIGINT
   COMMENT 'oxjob #3346: (profile, ORCID iD) pairs the ORCID sync may move seats onto (every row for the pair ok = true). orcid = bare 19 characters, upper case. Filled by the receiving-profile check (rule v2) until #2225 fixes holders.';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_exclusions (work_id BIGINT, author_sequence BIGINT, author_id BIGINT, reason STRING)
   COMMENT 'oxjob #3346: seats the ORCID sync never moves onto author_id (Unmix took them off that profile on purpose, #1868).';
+CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_guard (work_id BIGINT, author_sequence BIGINT, orcid STRING, from_author_id BIGINT,
+  to_author_id BIGINT, seat_name STRING, whose STRING, to_is_owner STRING, reason STRING, model STRING, source STRING, read_at TIMESTAMP) CLUSTER BY (work_id)
+  COMMENT 'oxjob #3346: the move guard''s answers, one row per move read (this seat with this printed name, this iD, from this profile to that one). whose = went_to (the seat is the receiving profile''s person: the move may go) | left | neither | unsure (held). Written by the ORCID Sync job''s guard task (guard.py), or loaded from a job''s own guard run (source).';
 CREATE TABLE IF NOT EXISTS openalex.authors.author_orcid_holder_vetoes (author_id BIGINT, orcid STRING, rule STRING, run_id STRING, created_at TIMESTAMP)
   COMMENT 'oxjob #2225: (profile, ORCID iD) holds judged wrong (a namesake holding someone else''s iD). Written by #2225; the ORCID sync (#3346), MatchAuthors and CreateAuthors read it.';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_runs (run_id STRING, started_at TIMESTAMP, records_fetched_recent BIGINT,

@@ -6,6 +6,8 @@
 # Tasks: gate (no End 2 End, Authors or ORCID Records run going) -> reconcile (finish any earlier run) -> plan -> gate again (and none
 # started since this job began) ->
 # write (one short MERGE, then its results) -> reconcile (owned seats, lost seats, pins).
+# Beside the write, guard reads the printed-iD moves the plan held as 'unguarded' (one cheap model call each); those it passes move
+# the next day.
 # Revert: pause this job (or set every bucket off); undo runs with oxjob #3346 work/orcid_sync/v2/revert.py.
 resources:
   jobs:
@@ -54,6 +56,14 @@ resources:
               source: GIT
             warehouse_id: 3996dc0a9b183ce3
           timeout_seconds: 5400
+        - task_key: guard
+          depends_on:
+            - task_key: plan
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/authors/orcid_sync/guard
+            source: GIT
+          timeout_seconds: 7200
         - task_key: gate_write
           depends_on:
             - task_key: plan
