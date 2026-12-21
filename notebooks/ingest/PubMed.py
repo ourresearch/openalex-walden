@@ -374,6 +374,50 @@ def nlm_title_sql(article_title, vernacular_title):
 
 PUBMED_TITLE_SQL = nlm_title_sql("MedlineCitation.Article.ArticleTitle", "MedlineCitation.Article.VernacularTitle")
 
+# oxjob #3797: NLM keeps an author's generation mark in its own Suffix element (ForeName "Charles F", LastName "Reynolds",
+# Suffix "3rd"; PMID 26332217), and the name was built from ForeName + LastName alone, so a father and son on one paper
+# both read "T Cervia" (W2946230649) and ~80K works with no DOI lost every mark. Same line as Crossref's suffix (oxjob
+# #2800, Crossref.py GENERATIONAL_SUFFIX_RE): a generation mark is part of the printed name; degrees, titles, initials and
+# junk are not. The mark ends the name when (a) after NLM's ordinals become roman (2nd -> II, 3rd -> III, 4th -> IV: the
+# name parser behind author_key reads "Reynolds 3rd" as the surname "3rd", and "Reynolds III" as Reynolds) it is one of
+# Crossref.py's marks, (b) the author has a ForeName and a LastName, (c) a roman mark is not the author's own Initials
+# (NLM filed initials as Suffix: 'Kessissoglou' Initials II Suffix II, and nearly every V and VI, which are left out) and
+# (d) the name doesn't already end with it. Otherwise name stays NULL, as before, and downstream reads
+# ForeName + LastName (dlt_utils _enrich_author); the base below is built the same way, so the name without its mark is
+# exactly the name served before (the claims fallback in ApplyWorkAuthorCurations relies on it). author_key is unchanged
+# for every such name whose base the parser reads with a first and a last name (556,774 of 556,818 marked seats on
+# 21 Dec 2026; the 44 others are names the parser misreads already, such as 'Fru Angwafo', left out of the backfill).
+# Size (21 Dec 2026): 556,818 seats on 528,888 PMIDs. Existing rows change by the backfill in oxjob #3797
+# (pubmed_works MERGE). Checked: this SQL on every Suffix seat of 21 Dec 2026 gives exactly the job's reference rule
+# (oxjob #3797 work/08_builder_vs_reference.sql: 578,840 seats, 0 differ).
+# Revert: name back to F.lit(None) in pubmed_parsed's authors, then the job's revert MERGE.
+PUBMED_GENERATIONAL_SUFFIX_RE = r"(?iu)^(jr|jnr|junior|júnior|sr|snr|ii|iii|iv)[.]?$"  # = Crossref.py GENERATIONAL_SUFFIX_RE
+
+
+def pubmed_mark_key_sql(x):
+    """SQL: a generation mark's spelling-free form, so "Junior" and "Jr", "3rd" and "III" read as one mark."""
+    k = f"regexp_replace(lower({x}), '\\\\.$', '')"
+    for pat, rep in (("^(jnr|junior|júnior)$", "jr"), ("^snr$", "sr"), ("^2nd$", "ii"), ("^3rd$", "iii"), ("^4th$", "iv")):
+        k = f"regexp_replace({k}, '{pat}', '{rep}')"
+    return k
+
+
+def pubmed_author_name_sql(a):
+    """SQL: the printed name of PubMed author struct `a` (MedlineCitation.Article.AuthorList.Author) when its Suffix is a
+    generation mark (ForeName, LastName, mark: "Charles F Reynolds III"), else NULL as before."""
+    sfx = rf"regexp_replace({a}.Suffix, '^[\\s,]+|[\\s,]+$', '')"
+    mark = f"(CASE lower({sfx}) WHEN '2nd' THEN 'II' WHEN '3rd' THEN 'III' WHEN '4th' THEN 'IV' ELSE {sfx} END)"
+    base = f"trim(concat_ws(' ', {a}.ForeName, {a}.LastName))"
+    last_word = rf"element_at(split(regexp_replace({base}, '[\\s,]+$', ''), '[\\s,]+'), -1)"
+    return (f"CASE WHEN coalesce(trim({a}.LastName), '') <> '' AND coalesce(trim({a}.ForeName), '') <> '' "
+            f"AND coalesce({mark} RLIKE '{PUBMED_GENERATIONAL_SUFFIX_RE}', false) "
+            f"AND NOT (lower({mark}) IN ('ii', 'iii', 'iv') AND upper(trim(coalesce({a}.Initials, ''))) = upper({mark})) "
+            f"AND coalesce({pubmed_mark_key_sql(last_word)} <> {pubmed_mark_key_sql(mark)}, true) "
+            f"THEN substr(concat_ws(' ', {base}, {mark}), 1, {MAX_AUTHOR_NAME_LENGTH}) END")
+
+
+PUBMED_AUTHOR_NAMES_SQL = f"transform(MedlineCitation.Article.AuthorList.Author, au -> {pubmed_author_name_sql('au')})"
+
 # COMMAND ----------
 
 # Parsed Table
@@ -416,7 +460,8 @@ def pubmed_parsed():
   exploded = (exploded.withColumn("abstract_markup", F.coalesce("_abstract_markup_0", "_abstract_markup_1"))
               .drop("_markup_pmid", "_abstract_markup_0", "_abstract_markup_1"))
 
-  return (exploded.withColumns(
+  # oxjob #3797: each author's printed name with its generation mark, or NULL (PUBMED_AUTHOR_NAMES_SQL above)
+  return (exploded.withColumn("_author_names", F.expr(PUBMED_AUTHOR_NAMES_SQL)).withColumns(
       {
             "native_id": extract_id_by_type("pubmed"),
             "native_id_namespace": F.lit("pmid"),
@@ -425,10 +470,10 @@ def pubmed_parsed():
             "normalized_title": normalize_title_udf(F.substring(F.col("MedlineCitation.Article.ArticleTitle"), 0, MAX_TITLE_LENGTH)),
             "authors": F.transform(
                 F.col("MedlineCitation.Article.AuthorList.Author"),
-                lambda auth: F.struct(
+                lambda auth, i: F.struct(
                     F.substring(auth["ForeName"], 0, MAX_AUTHOR_NAME_LENGTH).alias("given"),
                     F.substring(auth["LastName"], 0, MAX_AUTHOR_NAME_LENGTH).alias("family"),
-                    F.lit(None).cast("string").alias("name"),
+                    F.get(F.col("_author_names"), i).cast("string").alias("name"),  # oxjob #3797
                     F.lit(None).cast("string").alias("orcid"),
                     F.transform(
                         auth["AffiliationInfo"]["Affiliation"],
