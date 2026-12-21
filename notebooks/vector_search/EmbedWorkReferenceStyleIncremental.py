@@ -24,7 +24,8 @@ dbutils.widgets.text("lookback_days", "3")
 dbutils.widgets.text("parallel", "4")
 dbutils.widgets.text("chunk_rows", "250000")
 dbutils.widgets.text("max_works", "50000000")  # guardrail: fail before spending if the candidate set is absurd
-dbutils.widgets.text("max_gone", "2000000")    # guardrail: refuse to delete more rows than this for works no longer present
+dbutils.widgets.text("max_gone", "2000000")    # guardrail: refuse to delete more rows than this for works that are gone with
+                                               # no record of their removal in openalex.works.deleted_works
 
 LOOKBACK_DAYS = int(dbutils.widgets.get("lookback_days"))
 PARALLEL = int(dbutils.widgets.get("parallel"))
@@ -34,9 +35,11 @@ MAX_GONE = int(dbutils.widgets.get("max_gone"))
 
 ENDPOINT = "databricks-qwen3-embedding-0-6b"
 W = "openalex.works.openalex_works"
+LEDGER = "openalex.works.deleted_works"   # every work the End 2 End removed (merged or deleted), written by TrackDeletedWorks
 DST = "openalex.vector_search.work_reference_style_embeddings_qwen3"
 CHG = "openalex.vector_search.reference_style_incremental_changed"
 STG = "openalex.vector_search.reference_style_incremental_staged"
+GONE = "openalex.vector_search.reference_style_incremental_gone"
 VOL = "/Volumes/openalex/vector_search/work_reference_style_index"
 D, LISTS_PER_GROUP = 1024, 16
 
@@ -207,16 +210,25 @@ print(f"merged: {m.asDict() if m else '?'}")
 # COMMAND ----------
 
 # 4. Works no longer in openalex_works lose their row (guarded: a half-written works table must not empty this one).
-gone = spark.sql(f"SELECT count(*) FROM {DST} d LEFT ANTI JOIN {W} w ON w.id = d.work_id").first()[0]
-print(f"rows for works no longer present: {gone:,}")
-if gone > MAX_GONE:
-    raise RuntimeError(f"{gone:,} rows for works no longer in {W} > max_gone={MAX_GONE:,}: not deleting. "
-                       f"Check {W}; if intended, re-run with a larger max_gone.")
+#    The guard counts only rows with no record in the ledger of removed works, which the End 2 End writes under its own
+#    deletion limits. Until 21 Dec 2026 it counted every row, so planned merges stopped it from 11 Dec on (4.29M works merged
+#    by #2120, then 1.3M deleted; all 5,741,382 were in the ledger) and dead works kept their vectors (oxjob #2937).
+#    The gone ids are stored once, so the rows deleted are exactly the rows checked.
+spark.sql(f"""
+CREATE OR REPLACE TABLE {GONE} AS
+SELECT x.work_id, l.work_id IS NOT NULL AS recorded
+FROM (SELECT d.work_id FROM {DST} d LEFT ANTI JOIN {W} w ON w.id = d.work_id) x
+LEFT JOIN (SELECT DISTINCT work_id FROM {LEDGER}) l ON l.work_id = x.work_id
+""")
+g = spark.sql(f"SELECT count(*) AS gone, count_if(NOT recorded) AS unrecorded FROM {GONE}").first()
+gone, unrecorded, deleted = g.gone, g.unrecorded, 0
+print(f"rows for works no longer present: {gone:,} ({unrecorded:,} not in {LEDGER})")
+if unrecorded > MAX_GONE:
+    raise RuntimeError(f"{unrecorded:,} rows for works no longer in {W} and not in {LEDGER} > max_gone={MAX_GONE:,}: not "
+                       f"deleting. Check {W}; if intended, re-run with a larger max_gone.")
 if gone:
-    spark.sql(f"""
-    MERGE INTO {DST} t USING (SELECT d.work_id FROM {DST} d LEFT ANTI JOIN {W} w ON w.id = d.work_id) g ON t.work_id = g.work_id
-    WHEN MATCHED THEN DELETE
-    """)
+    deleted = spark.sql(f"MERGE INTO {DST} t USING {GONE} g ON t.work_id = g.work_id WHEN MATCHED THEN DELETE").first().num_deleted_rows
+    print(f"deleted: {deleted:,}")
 
 # COMMAND ----------
 
@@ -231,5 +243,5 @@ print(f"table rows {rows:,}; titled works without a vector {titled_gap:,}; ≈${
 if failed:
     raise RuntimeError(f"{len(failed)} chunks failed: {failed}. Re-run the task; it only redoes what is missing or changed.")
 dbutils.notebook.exit(json.dumps({"candidates": n_cand, "by_reason": {r.reason: r.n for r in stats}, "embedded": st.n - st.bad,
-                                  "no_vector": st.bad, "gone_deleted": gone, "rows": rows, "titled_gap": titled_gap,
+                                  "no_vector": st.bad, "gone_deleted": deleted, "gone_unrecorded": unrecorded, "rows": rows, "titled_gap": titled_gap,
                                   "minutes": round((time.time() - t0) / 60, 1)}))
