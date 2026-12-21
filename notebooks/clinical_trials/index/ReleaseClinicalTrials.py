@@ -57,18 +57,20 @@ require(sync.read_alias == cfg["read_alias"], f"SYNC_NOT_THE_SERVING_INDEX: sync
 require(sync.api_table_version == gold["api_table_version"] and sync.contract_sha256 == repo_sha,
         f"SYNC_NOT_THIS_GOLD: sync read api v{sync.api_table_version}, tonight's gold is v{gold['api_table_version']}")
 
-# the links: the version gold read when the build records it, else tonight's last real write
+# the links: the works' side written with the trials' side gold read (tm.links_gold_read), by a real write tonight.
+# gold's links_table_version is a version of trial_link_counts, never of work_clinical_trials: the two tables' numbers
+# were equal until Databricks vacuumed one of them on 20 Dec 2026 and that night's release was refused.
 from delta.tables import DeltaTable
-WRITES = ("WRITE", "CREATE TABLE AS SELECT", "CREATE OR REPLACE TABLE AS SELECT", "REPLACE TABLE AS SELECT", "MERGE",
-          "UPDATE", "DELETE", "STREAMING UPDATE")
-hist = DeltaTable.forName(spark, LINKS).history(50).select("version", "timestamp", "operation").collect()
-if gold.get("links_table_version") is not None:
-    links = next((h for h in hist if h.version == int(gold["links_table_version"])), None)
-    require(links is not None, f"LINKS_VERSION_NOT_FOUND: {gold['links_table_version']}")
-else:
-    links = next((h for h in hist if h.operation in WRITES), None)
-require(links is not None and links.operation in WRITES and links.timestamp >= since_ts,
-        f"LINKS_NOT_REBUILT_TONIGHT: work_clinical_trials' last write {links.timestamp if links else None}")
+
+
+def history(t):
+    return DeltaTable.forName(spark, t).history(100).select("version", "timestamp", "operation").collect()
+
+
+counts_version = gold.get("links_table_version")
+links = tm.links_gold_read(history(LINKS), history(S + "trial_link_counts") if counts_version is not None else (), counts_version)
+require(links is not None, f"LINKS_VERSION_NOT_FOUND: no write of {LINKS} goes with trial_link_counts v{counts_version}")
+require(links.timestamp >= since_ts, f"LINKS_NOT_REBUILT_TONIGHT: work_clinical_trials' last write {links.timestamp}")
 n_links = one(f"SELECT count(*) n FROM {LINKS} VERSION AS OF {links.version}").n
 dups = one(f"SELECT count(*) n FROM (SELECT work_id FROM {LINKS} VERSION AS OF {links.version} GROUP BY work_id HAVING count(*) > 1)").n
 require(dups == 0, f"LINKS_NOT_UNIQUE: {dups} duplicate work_ids")

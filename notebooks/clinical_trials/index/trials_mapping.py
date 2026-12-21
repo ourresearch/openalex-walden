@@ -89,6 +89,25 @@ def works_side_types(fields):
     return {c: t or f"array<struct<{','.join(leaves[c])}>>" for c, t in out.items()}
 
 
+# Delta operations that change a table's rows. Databricks' own upkeep (VACUUM START, VACUUM END, OPTIMIZE) also takes
+# version numbers, so two tables written by the same build do not keep equal numbers.
+REAL_WRITES = ("WRITE", "CREATE TABLE AS SELECT", "CREATE OR REPLACE TABLE AS SELECT", "REPLACE TABLE AS SELECT", "MERGE",
+               "UPDATE", "DELETE", "STREAMING UPDATE")
+
+
+def links_gold_read(links_history, counts_history=(), counts_version=None):
+    """The work_clinical_trials commit that belongs to the trial_link_counts version gold read (trial_build_runs records
+    that one as links_table_version). BuildTrialWorkLinks writes the works' side, then the trials' side, so it is the
+    last real write of the works' side at or before that write of the trials' side; without a recorded version, the last
+    real write. Histories: rows with version, timestamp and operation, any order. None when there is no such commit."""
+    def last(rows):
+        return max((h for h in rows if h.operation in REAL_WRITES), key=lambda h: h.version, default=None)
+    if counts_version is None:
+        return last(links_history)
+    counts = last(h for h in counts_history if h.version <= int(counts_version))
+    return counts and last(h for h in links_history if h.timestamp <= counts.timestamp)
+
+
 def work_links_check_sql(fields, table):
     """SQL, one row over `work_clinical_trials`: its entries, those that report results, and two counts that must be 0.
     works_with_a_bad_entry: a column or a field the contract says is never null is empty (`reports_results` above all: every
