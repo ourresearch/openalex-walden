@@ -26,6 +26,8 @@ How DRKS says each thing, and what the facts get (DRKS's JSON holds codes; its p
 - Sites: name and city apart. A site's country is set only when the trial recruits in exactly one country.
 - The record describes the whole trial, not its German part: `national` is never set.
 - Ages in weeks of pregnancy are not ages after birth: the years and age groups stay null.
+- A record the CC BY licence doesn't cover (registered and last updated before 2025) gives its basic facts only (BASIC);
+  everything else is absent, which means "not stated here", never "no".
 - Secondary IDs: every number in DRKS's ID fields and the ethics committee's number, each typed with DRKS's word for
   who issued it. A registry number is recognised wherever it stands in an ID field ("clinicaltrials.gov - NCT...",
   "18452029 - ISRCTN Register"). Related DRKS studies are other studies, so their numbers are left out.
@@ -36,7 +38,7 @@ import urllib.parse
 
 import registry_trial as rt
 
-PARSER_VERSION = "drks-2"   # bump when a change moves any parsed value
+PARSER_VERSION = "drks-3"   # bump when a change moves any parsed value
 SOURCE_ID = "https://openalex.org/S7407161257"
 SOURCE_NAME = "German Clinical Trials Register (DRKS)"
 PAGE = "https://drks.de/search/en/trial/"
@@ -89,12 +91,16 @@ NOT_A_CITY = re.compile(r"(?i)\bonline|https?://|www\.|\btelefon|\bvirtu[ae]l|(?
                         r"mecklenburg-vorpommern|niedersachsen|nordrhein-westfalen|nrw|rheinland-pfalz|saarland|"
                         r"sachsen(?:-anhalt)?|schleswig-holstein|thüringen)$")
 
+# The contract's basic facts (SCHEMA.md section 7): all that is served of a record the licence doesn't cover.
+BASIC = {"registry", "number", "landing_page_url", "source_id", "source_name", "license", "title", "acronym", "secondary",
+         "status", "raw_status", "phases", "registration_date", "first_posted_date", "last_updated_date", "start",
+         "completion", "conditions", "sponsors", "countries"}
 COUNTRY_NAME = {code: name for name, code in reversed(rt.COUNTRY.items())}   # DRKS gives ISO codes; the first name wins
 
 
 def covered(rec):
-    """Whether DRKS's CC BY licence certainly covers the record: registered and last updated from 2025 on."""
-    return all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec.get(k) or "") and rec[k] >= CC_BY_FROM
+    """Whether DRKS's CC BY licence covers the record: registered or last updated from 2025 on."""
+    return any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec.get(k) or "") and rec[k] >= CC_BY_FROM
                for k in ("registrationDrks", "lastUpdate"))
 
 
@@ -268,7 +274,7 @@ def _facts(raw):
                         "min_years": lo, "max_years": hi, "parsed": ok_lo and ok_hi,
                         "healthy": rct.get("healthyVolunteers")} if rct else None,
     }
-    return f, missing
+    return f if covered(rec) else {k: v for k, v in f.items() if k in BASIC}, missing
 
 
 def facts(raw):

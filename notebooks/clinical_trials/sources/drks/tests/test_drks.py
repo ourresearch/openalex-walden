@@ -94,6 +94,9 @@ BASE = {
 EMPTY = {"drksId": "DRKS00099998", "trialDescriptions": [{"idLocale": DE, "title": "Nur ein Titel"}]}
 
 
+OLD = dict(BASE, registrationDrks="2019-01-01", lastUpdate="2024-12-31")   # not covered by DRKS's licence
+
+
 def rec(**kw):
     """BASE with changes: 'a/b' keys reach into it."""
     r = copy.deepcopy(BASE)
@@ -198,7 +201,7 @@ class Reply:
 def test_harvest_retries_a_broken_dump_and_yields_each_trial_once(monkeypatch):
     many = [dict(BASE, drksId=f"DRKS{i:08d}", url=os.urandom(300).hex(), registrationDrks="2025-06-01", lastUpdate="2025-06-01")
             for i in range(300)]
-    many[7]["registrationDrks"] = "2024-06-01"   # not covered by the licence: counted, never yielded
+    many[7].update(registrationDrks="2024-06-01", lastUpdate="2024-06-01")   # not covered by the licence: its facts only
     monkeypatch.setattr(h, "registry_count", lambda log: 300)
     z = zipped(json.dumps(many).encode())
     replies = [Reply(status=503), Reply(z[:len(z) // 2]), Reply(z)]
@@ -206,7 +209,8 @@ def test_harvest_retries_a_broken_dump_and_yields_each_trial_once(monkeypatch):
     slept = []
     monkeypatch.setattr(h.time, "sleep", slept.append)
     rows = list(h.harvest(log=lambda s: None))
-    assert [r["registration_number"] for r in rows] == [r["drksId"] for i, r in enumerate(many) if i != 7]
+    assert [r["registration_number"] for r in rows] == [r["drksId"] for r in many]
+    assert [i for i, r in enumerate(rows) if r["rights"] != "cc-by"] == [7] and rows[7]["rights"] == "drks-facts"
     assert not replies and min(slept) >= 10
 
 
@@ -242,10 +246,11 @@ def test_expected_reads_the_total_of_an_empty_search():
 
 @pytest.mark.parametrize("registered,updated,want", [
     ("2025-01-01", "2025-01-01", "cc-by"), ("2025-03-04", "2026-01-02", "cc-by"),
-    ("2024-12-31", "2025-06-01", "drks-pre-2025"), ("2015-01-01", "2026-06-01", "drks-pre-2025"),   # both sentences apply
-    ("2015-01-01", "2016-01-01", "drks-pre-2025"), ("2025-01-01", "2024-12-31", "drks-pre-2025"),
-    (None, "2025-06-01", "drks-pre-2025"), ("2025-06-01", None, "drks-pre-2025"), ("2025", "2025-06-01", "drks-pre-2025")])
-def test_rights_need_registration_and_update_from_2025(registered, updated, want):
+    ("2024-12-31", "2025-06-01", "cc-by"), ("2015-01-01", "2026-06-01", "cc-by"),   # updated since 2025 is enough
+    ("2025-01-01", "2024-12-31", "cc-by"), (None, "2025-06-01", "cc-by"), ("2025-06-01", None, "cc-by"),
+    ("2015-01-01", "2016-01-01", "drks-facts"), ("2024-12-31", "2024-12-31", "drks-facts"), (None, None, "drks-facts"),
+    ("2025", "2024-06-01", "drks-facts")])   # a year alone is no date
+def test_rights_need_registration_or_update_from_2025(registered, updated, want):
     r = rec(registrationDrks=registered, lastUpdate=updated)
     assert h.rights(r) == want
     assert p.covered(r) == (want == "cc-by")   # the parser's copy of the rule
@@ -256,10 +261,28 @@ def test_prose_stays_only_where_the_licence_covers_it():
     prose = ("Text", "More text", "Drug A, 5 mg", "Pain", "It worked", "Pilot study")
     ours = h.row(BASE)["raw"]
     assert all(x in ours for x in prose)
-    older = h.row(rec(registrationDrks="2019-01-01"))["raw"]
+    older = h.row(OLD)["raw"]
     assert not any(x in older for x in prose)
-    a, b = facts(BASE), facts(rec(registrationDrks="2019-01-01"))
-    assert {k for k in a if a[k] != b[k]} == {"license", "registration_date", "first_posted_date"}   # no fact needs prose
+
+
+def test_an_older_record_keeps_its_basic_facts_and_nobodys_name():
+    raw, f, full = h.row(OLD)["raw"], facts(OLD), facts(BASE)
+    for x in ("Mustermann", "Erika", "PRINCIPAL", "SCIENTIFIC", "Research Council", "plannedParticipants", "gender", "institutes",
+              "publications", "minimumAge", "allocation", "ethicVotes"):
+        assert x not in raw, x
+    assert set(f) == p.BASIC and f["license"] is None
+    dates = {"registration_date", "first_posted_date", "last_updated_date", "license"}
+    assert {k for k in p.BASIC if f[k] != full[k]} == dates   # what is kept reads exactly as in a covered record
+    assert f["title"] and f["conditions"] and f["countries"] and f["secondary"] and f["sponsors"] and f["phases"] and f["status"]
+    study, record, slots = p.parse(h.row(OLD)["raw"])
+    assert record["investigators"] == record["sites"] == record["funders"] == [] and record["enrollment"] is None
+    assert record["eligibility"] is None and record["is_masked"] is None and record["study_designs"] == []
+    assert record["primary_registration"]["license"] is None and slots["officials"] == slots["references"] == []
+
+
+def test_an_older_record_sponsored_by_a_person_names_no_sponsor():
+    r = dict(OLD, trialContacts=[card("PRIMARY_SPONSOR", org=None)])
+    assert "Mustermann" not in h.row(r)["raw"] and facts(r)["sponsors"] == []
 
 
 # --- cleaning ------------------------------------------------------------------------------------------------------
@@ -448,7 +471,7 @@ def test_rendered_record():
 
 def test_a_record_with_nothing_but_a_title_renders():
     row = h.row(EMPTY)
-    assert row["registry_last_updated"] is None and row["rights"] == "drks-pre-2025"
+    assert row["registry_last_updated"] is None and row["rights"] == "drks-facts"
     f, r, s = p.parse(row["raw"])
     assert r["display_name"] == "Nur ein Titel" and r["status"] is None and r["eligibility"] is None and r["is_masked"] is None
     assert r["sponsors"] == r["sites"] == r["countries"] == r["secondary_ids"] == [] and r["enrollment"] is None

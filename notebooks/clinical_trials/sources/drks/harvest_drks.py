@@ -9,21 +9,23 @@ and the number of records read against the total DRKS's own search prints.
 
 Robots: https://drks.de/robots.txt bars /download at the root, not /search/en/download, and asks 10 s between requests.
 
-Rights (https://www.bfarm.de/EN/BfArM/Tasks/German-Clinical-Trials-Register/Search-studies/_node.html#terms-of-use):
-  "The data entered for studies registered by 2024 or last updated before 2025 may be subject to copyright."
-  "Data entered for studies registered from 2025 or last updated in 2025 are subject to the conditions of the Open Data
-  Licence CC BY 4.0."
-A trial registered before 2025 and updated since falls under both sentences, so only a trial registered in DRKS from
-2025 on (and so last updated from 2025 on) is certain to be CC BY: `rights()` gives it 'cc-by'. Every other record
-('drks-pre-2025') is skipped in memory and never stored; it is only counted. DRKS also asks whoever passes its data on to
-name DRKS and the date the data was obtained.
+Rights (DRKS's terms, https://www.bfarm.de/EN/BfArM/Tasks/German-Clinical-Trials-Register/Search-studies/_node.html#terms-of-use,
+and its answer to us, both 21 Dec 2026, oxjob #3243):
+- Studies "registered on or after 1 January 2025 or last updated on or after 1 January 2025 are subject to the terms of the
+  CC BY 4.0 Open Data licence": `rights()` gives them 'cc-by'.
+- Older content "may be subject to the copyright of the respective rights holders", but "insofar as you reproduce only purely
+  factual information from the database, no copyright concerns appear to arise ... the DRKS identifier, title, status,
+  conditions, study type, recruitment status, recruitment sites, start date, etc.": 'drks-facts'. Of those records `clean()`
+  keeps the basic facts alone (BASIC): no person's name, no prose, nothing else.
+DRKS also asks whoever passes its data on to name BfArM and the date the data was obtained (ingest/credits.csv), and to
+download everything at most once a week.
 
 What is kept is an allowlist (`clean()`), applied to each record in memory before it is yielded:
 - contacts for public queries are cut whole, and every other contact keeps only its organization, city and country, plus
   the name for investigators and scientific contacts (a sponsor's or a funder's contact person is cut);
 - email addresses, phone numbers and, in names of places, street addresses are cut from the text that stays;
 - uploaded files and the data-sharing statement (it is mostly "write to ...") are cut;
-- the registrant's prose (PROSE) is kept only where DRKS's licence covers the record;
+- the registrant's prose (PROSE), and everything beyond the basic facts (BASIC), is kept only in a 'cc-by' record;
 - a field DRKS adds later is dropped and counted in DROPPED_UNKNOWN until someone reads it and adds it here.
 """
 import codecs
@@ -106,7 +108,21 @@ PROSE = frozenset((
     "/trialResults/plannedPublication", "/trialResults/relatedDrksTrials/description",
     "/trialResults/trialResultsDescriptions/briefSummaryOfResultsDescription",
 ))
-ALLOWED = KEEP | PROSE
+ALLOWED = KEEP | PROSE | CONTAINERS
+# All that is kept of a record DRKS's licence doesn't cover: the contract's basic facts (SCHEMA.md section 7): numbers,
+# title, dates, status, phase, conditions, sponsors and countries.
+_BASIC = (
+    "/drksId", "/trialStatus", "/registrationDrks", "/lastUpdate", "/url",
+    "/trialDescriptions/idLocale/locale", "/trialDescriptions/acronym", "/trialDescriptions/title",
+    "/trialContacts/idContactIdType/type", "/trialContacts/otherType", "/trialContacts/contact/affiliation",
+    "/trialContacts/contact/country", "/studyCharacteristic/phase",
+    *(k for k in KEEP if k.startswith(("/secondaryIds/", "/otherSecondaryIds/", "/studiedHealthConditions/"))),
+    "/ethicsCommittee/number",
+    *("/recruitment/" + k for k in ("status", "scheduledStartDate", "scheduledCompletionDate", "actualStartDate",
+                                    "actualCompletionDate")),
+    "/recruitment/countries/idCountry/code",
+)
+BASIC = frozenset(_BASIC) | {c for c in CONTAINERS if any(k.startswith(c + "/") for k in _BASIC)}
 # Read and cut on purpose, so not counted as unknown.
 CUT = frozenset((
     *(c + k for c in ("/trialContacts/contact/", "/materialSupports/contact/", "/ethicsCommittee/ethicVotes/contact/")
@@ -137,11 +153,11 @@ class DumpError(Exception):
 
 
 def rights(rec):
-    """'cc-by' when DRKS's licence certainly covers the record (see the module docstring), else 'drks-pre-2025'.
+    """'cc-by' when DRKS's licence covers the record, else 'drks-facts' (see the module docstring).
     parse_drks.covered() applies the same rule to choose the served licence; a test holds the two together."""
-    ok = all(re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec.get(k) or "") and rec[k] >= CC_BY_FROM
+    ok = any(re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec.get(k) or "") and rec[k] >= CC_BY_FROM
              for k in ("registrationDrks", "lastUpdate"))
-    return "cc-by" if ok else "drks-pre-2025"
+    return "cc-by" if ok else "drks-facts"
 
 
 def scrub(s, place=False):
@@ -163,25 +179,27 @@ def contact_type(c):
 
 def clean(rec):
     """The record as stored: only the fields listed above, contact details cut. Returns a new dict."""
+    facts_only = rights(rec) != "cc-by"
     contacts = []
     for c in rec.get("trialContacts") or []:
         kind, who = contact_type(c), c.get("contact") or {}
         if kind in PUBLIC_CONTACTS:
             continue
         if kind in SPONSOR_CONTACTS:
-            if (who.get("affiliation") or "").strip():   # else the person is the sponsor
+            if facts_only or (who.get("affiliation") or "").strip():   # else the person is the sponsor
                 who = {k: v for k, v in who.items() if k not in ("title", "firstName", "lastName")}
         elif kind not in PERSON_CONTACTS:
             DROPPED_UNKNOWN[f"/trialContacts[{kind}]"] += 1
             continue
+        elif facts_only:   # an investigator
+            continue
         contacts.append(dict(c, contact=who))
-    prose = rights(rec) == "cc-by"
-    return _allow(dict(rec, trialContacts=contacts), "", prose)
+    return _allow(dict(rec, trialContacts=contacts), "", BASIC if facts_only else ALLOWED)
 
 
-def _allow(v, path, prose):
+def _allow(v, path, keep):
     if isinstance(v, list):
-        return [_allow(x, path, prose) for x in v]
+        return [_allow(x, path, keep) for x in v]
     if isinstance(v, str):
         return scrub(v, path in PLACES)
     if not isinstance(v, dict):
@@ -189,13 +207,13 @@ def _allow(v, path, prose):
     out = {}
     for k, x in v.items():
         p = f"{path}/{k}"
-        if p in CUT or (p in PROSE and not prose):
+        if p in CUT or (p in ALLOWED and p not in keep):
             continue
         nested = isinstance(x, (dict, list))
-        if not (p in CONTAINERS and (nested or x is None) or p in ALLOWED and not nested):
+        if p not in ALLOWED or nested != (p in CONTAINERS) and x is not None:
             DROPPED_UNKNOWN[p] += 1
             continue
-        out[k] = _allow(x, p, prose)
+        out[k] = _allow(x, p, keep)
     return out
 
 
@@ -300,8 +318,8 @@ def records(chunks):
 
 
 def harvest(log=print):
-    """Yield one cleaned row per trial DRKS's licence covers. A dump that breaks off is read again; trials already read
-    are skipped. Raises when the dump holds over 1% fewer trials than DRKS says it has."""
+    """Yield one cleaned row per trial. A dump that breaks off is read again; trials already read are skipped. Raises
+    when the dump holds over 1% fewer trials than DRKS says it has."""
     total = registry_count(log)
     time.sleep(PAUSE)
     seen, n_cc, t0 = set(), 0, time.time()
@@ -316,9 +334,8 @@ def harvest(log=print):
                         continue
                     out = row(rec)
                     seen.add(out["registration_number"])
-                    if out["rights"] == "cc-by":
-                        n_cc += 1
-                        yield out
+                    n_cc += out["rights"] == "cc-by"
+                    yield out
                     if len(seen) % 2000 == 0:
                         log(f"DRKS: {len(seen)} records, {n_cc} under CC BY, {len(seen) / (time.time() - t0):.0f}/s")
             log(f"DRKS: {len(seen)} records in all, {n_cc} under CC BY; unknown fields dropped: {dict(DROPPED_UNKNOWN)}")

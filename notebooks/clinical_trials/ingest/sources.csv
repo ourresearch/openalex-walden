@@ -3,7 +3,7 @@ nct,ctgov,notebooks/clinical_trials/ingest/FetchCtgov,ctgov_parse,daily,98,true,
 isrctn,isrctn,notebooks/clinical_trials/sources/isrctn/FetchIsrctn,parse_isrctn,daily,98,true,true,cc0|isrctn-permission
 humres,humres,notebooks/clinical_trials/sources/common/FetchRegistry,parse_humres,weekly,98,true,true,humres-open-terms
 healthcanada,healthcanada,notebooks/clinical_trials/sources/common/FetchRegistry,parse_healthcanada,weekly,98,true,true,ogl-canada
-drks,drks,notebooks/clinical_trials/sources/common/FetchRegistry,parse_drks,weekly,98,true,true,cc-by
+drks,drks,notebooks/clinical_trials/sources/common/FetchRegistry,parse_drks,weekly,98,true,true,cc-by|drks-facts
 tfda,tfda,notebooks/clinical_trials/sources/common/FetchRegistry,parse_tfda,weekly,98,true,true,ogdl-tw-1.0
 eclaire,eclaire,notebooks/clinical_trials/sources/common/FetchRegistry,parse_eclaire,weekly,98,true,true,fr-open-data
 renis,renis,notebooks/clinical_trials/sources/common/FetchRegistry,parse_renis,weekly,98,true,true,cc-by
