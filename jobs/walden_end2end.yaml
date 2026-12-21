@@ -343,8 +343,6 @@ resources:
             - task_key: Work_Volumes
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksBaseBylines
-            base_parameters:  # oxjob #3749: the run's own id, which a repair keeps
-              job_run_id: "{{job.run_id}}"
             source: GIT
             warehouse_id: 4d37bf76372a2901
         - task_key: Works_Base_Inputs
