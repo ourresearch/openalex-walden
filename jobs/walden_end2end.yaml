@@ -423,6 +423,23 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkAlternateTitles
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2198: related_works (#2194, #1648, #2264) as its own step, off the critical path: it reads tonight's
+        # openalex_works_base, work_type_decisions, merged_work_ids_map and work_related_works (the Vectors task adds tonight's
+        # new works' lists) and writes openalex.works.work_related_works_served, which Works_Enriched joins in its one MERGE
+        # (until 21 Dec 2026 a second MERGE in Works_Enriched, ~2.5 min on the path). ~1-2 min on a 4X-Large, ~1 h before
+        # Works_Enriched starts. Revert: git revert the commit (the MERGE goes back into CreateWorksEnriched).
+        - task_key: Work_Related_Works
+          timeout_seconds: 1200
+          max_retries: 1
+          depends_on:
+            - task_key: Works_Base
+            - task_key: Decide_Work_Types_Gate
+            - task_key: Merged_Work_Ids_Map
+            - task_key: Vectors_Gate
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkRelatedWorks
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         # oxjob #2198: referenced_works, cited_by_count / counts_by_year and fwci / citation percentiles (#2314, #1642, #3066,
         # #3168, #1271, #2716) as their own step right after Citations, beside the author steps: it reads tonight's
         # work_citations, openalex_works_base, work_type_decisions, work_topics_v2 and work_parents, and writes
@@ -991,10 +1008,12 @@ resources:
             - task_key: Concepts
             # the keywords merge reads work_keywords_v2, which task Keywords fills for tonight's new works (oxjob #2937)
             - task_key: Keywords_Gate
-            # the SDG and related_works merges read works_sdg_jev and work_related_works, which task Vectors fills for
-            # tonight's new works (oxjob #2937)
+            # the SDG merge reads works_sdg_jev, which task Vectors fills for tonight's new works (oxjob #2937)
             - task_key: Vectors_Gate
+            # the has_fulltext / fulltext_hash join reads work_fulltext_hashes (oxjob #2198)
             - task_key: Works_Fulltext
+            # the related_works join reads work_related_works_served (oxjob #2198)
+            - task_key: Work_Related_Works
             # referenced_works merge (cell 5) reads its output; Works_Base does not
             - task_key: parse_referenced_works
             # the reference matcher's links are in work_references once it is done (oxjob #2296)
