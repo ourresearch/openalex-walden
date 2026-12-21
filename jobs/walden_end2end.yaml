@@ -21,6 +21,20 @@ resources:
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
+        # oxjob #3749: when this run began, under its own id (a repair keeps the id, and this start). Nothing waits on it.
+        # Works_Base_Bylines and Publish_Works stop a run begun before a change of the Language Archive's work ids ended.
+        # Revert: remove this task, the two job_run_id parameters below and the checks that read them, together.
+        - task_key: Mark_Run_Began
+          timeout_seconds: 900
+          max_retries: 10  # half an hour of tries: the checks come hours later, and a repair cannot write the row
+          min_retry_interval_millis: 180000
+          notebook_task:
+            notebook_path: notebooks/end2end/MarkRunBegan
+            base_parameters:
+              job_run_id: "{{job.run_id}}"
+              run_start_ms: "{{job.start_time.timestamp_ms}}"
+              repair_count: "{{job.repair_count}}"
+            source: GIT
         - task_key: Crossref_Ingest_DLT
           pipeline_task:
             pipeline_id: 7def27a3-968c-4b1a-864b-0fc308756721
@@ -329,6 +343,8 @@ resources:
             - task_key: Work_Volumes
           notebook_task:
             notebook_path: notebooks/end2end/CreateWorksBaseBylines
+            base_parameters:  # oxjob #3749: the run's own id, which a repair keeps
+              job_run_id: "{{job.run_id}}"
             source: GIT
             warehouse_id: 4d37bf76372a2901
         - task_key: Works_Base_Inputs
@@ -1027,6 +1043,8 @@ resources:
             - task_key: Guardrails
           notebook_task:
             notebook_path: notebooks/end2end/PublishWorks
+            base_parameters:  # oxjob #3749: the run's own id, which a repair keeps
+              job_run_id: "{{job.run_id}}"
             source: GIT
             warehouse_id: 4d37bf76372a2901
         - task_key: Optimize_Works_Enriched
