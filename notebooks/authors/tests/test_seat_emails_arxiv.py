@@ -1,4 +1,4 @@
-"""SeatEmails.sql source 7, arXiv LaTeX author emails (oxjob #3620).
+"""SeatEmails.sql source 7, arXiv LaTeX author emails (oxjob #3620), and the page queue's Frontiers and MDPI prefixes.
 
 Offline checks read the notebook (always run). test_rules_on_made_up_papers runs the source 7 cell's own SQL, unchanged
 but for its four input tables, on made-up papers and bylines (reserved .test addresses) on a SQL warehouse; it runs only
@@ -42,6 +42,13 @@ def test_source_7_obeys_the_delete_list_and_drops_role_mailboxes_as_s1b():
     s1b = cell('CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s1\n')
     assert ROLE.findall(s7) and ROLE.findall(s7) == ROLE.findall(s1b)
     assert "RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'" in s7
+
+
+def test_page_reader_knows_frontiers_and_mdpi():
+    queue = cell('CREATE OR REPLACE TABLE openalex_restricted.author_emails.oxjob3157_page_queue')
+    assert "'10.3389'" in queue and "'10.3390'" in queue
+    union = cell('CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_next')
+    assert "'page_frontiers', 'page_mdpi'" in union
 
 
 # ---------- the cell's SQL on made-up papers ----------
