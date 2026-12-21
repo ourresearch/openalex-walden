@@ -224,7 +224,8 @@ def test_step_5p_removes_only_new_pairs_it_holds_after_the_fuse():
 def test_step_5p_fuse_stops_an_abnormal_night():
     c = _cell('step_5p_fuse')
     assert "count_if(verdict = 'judge' AND is_new) > greatest(5000, 0.7 * count_if(is_new))" in c
-    assert "count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END) > 25000" in c
+    # above any backlog (the name matcher missing nights, the backfills' queue), which the ask's 25,000 takes in turn (oxjob #2952, one door)
+    assert "count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END) > 100000" in c
     assert 'LEFT ANTI JOIN openalex.pdf.award_pairing_held h' in c
     assert SQL.index('CREATE TABLE IF NOT EXISTS openalex.pdf.award_pairing_held') < SQL.index('step_5p_fuse')
 

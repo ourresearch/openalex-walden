@@ -16,7 +16,7 @@
     "openalex.awards.award_registry_lock",
     "openalex.awards.award_relations",
     "openalex.awards.work_award_list_audit",
-    "openalex.pdf.grobid_award_matches",
+    "openalex.pdf.retag_queue",
     "openalex.awards.work_funding_links",
     "openalex.awards.award_curation_audit"
   ],
@@ -276,6 +276,7 @@
     ],
     "tables": {
       "grobid": "openalex.pdf.grobid_award_matches",
+      "retag_queue": "openalex.pdf.retag_queue",
       "awards": "openalex.awards.openalex_awards",
       "fulltext_work_funders": "openalex.works.fulltext_work_funders",
       "locations_mapped": "openalex.works.locations_mapped",

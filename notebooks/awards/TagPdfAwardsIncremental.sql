@@ -73,6 +73,27 @@ CREATE TABLE IF NOT EXISTS openalex.pdf.model_asks (step STRING, key STRING, end
 
 -- COMMAND ----------
 
+-- One door (oxjob #2952): the grant backfills (NightlyGrants' pdf_backfill, the manual BackfillPdfAwardMatches) file nothing
+-- themselves. They queue the PDF texts in which they found a funder's new grant numbers; step 1r takes them into this run.
+CREATE TABLE IF NOT EXISTS openalex.pdf.retag_queue (work_id BIGINT, all_sections STRING, queued_at TIMESTAMP, reason STRING)
+  COMMENT 'PDF texts the grant backfills queue for the next Tag Pdf Awards run, which tags them through every step (oxjob #2952)';
+
+-- COMMAND ----------
+
+-- Step 3a's queue, made here in step 0 because step 1r (oxjob #2952) counts its claims still waiting for the matcher.
+-- Step 3a (oxjob #2373): the funder of each string found is the shared funder name matcher's answer for that string and
+-- the paper's authors' countries, not the keep list row's fixed id. Each (work, string) joins a queue; the pairs the matcher
+-- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
+-- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
+-- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
+-- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 5 days), so it holds about a day's finds.
+CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
+  mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
+  all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
+);
+
+-- COMMAND ----------
+
 -- Seed with initial values if empty
 INSERT INTO openalex.pdf.funder_award_parse_checkpoint
 SELECT
@@ -86,6 +107,43 @@ WHERE NOT EXISTS (SELECT 1 FROM openalex.pdf.funder_award_parse_checkpoint);
 -- before any queries run, so no rows are lost between query start and commit
 UPDATE openalex.pdf.funder_award_parse_checkpoint
 SET run_cutoff = now();
+
+-- COMMAND ----------
+
+-- Step 1r (oxjob #2952, one door): the texts the backfills queued before run_cutoff, oldest first, at most 2,000 works a run,
+-- and none while the name matcher is behind (100,000 or more claims waiting for its answer); the rest wait for the next run.
+-- A queued text's names become claims like a new PDF's (step 3a), answered by the name matcher (Funder Names) and, for names
+-- several funders share, Funder Claim Verdicts (at most 200,000 a run, oldest first). A backfill's texts are longer than a
+-- new PDF's and ~2.2 a work: the 17 Dec backfill (5,116 works) gave 46 claims a work, 237,680 in all, against 5.6 a work for
+-- that night's new PDFs. 2,000 works give about 92,000 claims and, at roughly a quarter of the texts asked, ~1,100 step 5p
+-- questions. Waiting on the matcher keeps a backfill from putting days of claims ahead of the night's new PDFs. "Waiting" is
+-- step 3a's rule for a claim that stays queued, read before step 3a applies the matcher's latest answers: no final answer
+-- row, or one with no matcher status and no funder, or the matcher's own 'awaiting_matcher' hold (18 Dec: a few dozen claims
+-- older than a day). Step 2 adds the taken texts as PDF texts; step 5q takes them off the queue.
+CREATE OR REPLACE TABLE openalex.pdf.retag_queue_run AS
+WITH matcher AS (
+  SELECT count(*) < 100000 AS has_room
+  FROM openalex.pdf.funder_claims c
+  LEFT JOIN openalex.funders.funder_mention_resolution fr ON fr.mention_id = c.mention_id
+  WHERE c.decision IS NULL
+    AND (fr.mention_id IS NULL
+      OR (fr.matcher_status IS NULL AND ((fr.hold_reason IS NULL AND fr.funder_id IS NULL) OR fr.hold_reason = 'awaiting_matcher')))
+),
+taken AS (
+  SELECT q.work_id
+  FROM openalex.pdf.retag_queue q
+  CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  CROSS JOIN matcher m
+  WHERE q.queued_at < cp.run_cutoff AND m.has_room
+  GROUP BY q.work_id
+  ORDER BY min(q.queued_at), q.work_id
+  LIMIT 2000
+)
+SELECT DISTINCT q.work_id, q.all_sections, q.queued_at
+FROM openalex.pdf.retag_queue q
+JOIN taken t ON t.work_id = q.work_id
+CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+WHERE q.queued_at < cp.run_cutoff;
 
 -- COMMAND ----------
 
@@ -327,7 +385,8 @@ page_sections AS (
 -- sentences outside those ('pdf_sentence'). raw_sections is read once (an explode, not a second UNION branch): each
 -- read of it scans the GROBID table again (~40 TB a run).
 SELECT
-  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags, pdf_title, pdf_surnames
+  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags, pdf_title, pdf_surnames,
+  false AS retag
 FROM raw_sections
 LATERAL VIEW explode(array(
   named_struct('funders', funders, 'acknowledgement', acknowledgement, 'funding', funding,
@@ -340,9 +399,18 @@ UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
   concat_ws(' ', funders, acknowledgement, funding) AS all_sections,
-  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames
+  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames,
+  false AS retag
 FROM page_sections
-WHERE acknowledgement != '' OR funding != '';
+WHERE acknowledgement != '' OR funding != ''
+UNION ALL
+-- oxjob #2952 (one door): the backfills' queued texts (step 1r), as PDF texts: built from the same XML by the same formula
+-- (tag list, acknowledgement, funding), with no tag array and no sentences, so steps 3a, 3c and the sentence checks pass them;
+-- no title or surnames either, so step 5e leaves them out (retag). A text queued twice is read once
+SELECT work_id, '' AS funders, '' AS acknowledgement, '' AS funding, all_sections, 'pdf' AS source,
+  CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames,
+  true AS retag
+FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.retag_queue_run);
 
 -- COMMAND ----------
 
@@ -528,19 +596,6 @@ FROM matched_aliases m
 LEFT ANTI JOIN suppressed_funder_windows x
   ON m.work_id = x.work_id AND m.all_sections = x.all_sections
   AND m.funder_id_numeric = x.funder_id_numeric;
-
--- COMMAND ----------
-
--- Step 3a (oxjob #2373): the funder of each string found is the shared funder name matcher's answer for that string and
--- the paper's authors' countries, not the keep list row's fixed id. Each (work, string) joins a queue; the pairs the matcher
--- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
--- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
--- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
--- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 5 days), so it holds about a day's finds.
-CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
-  mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
-  all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
-);
 
 -- COMMAND ----------
 
@@ -1392,16 +1447,18 @@ CREATE TABLE IF NOT EXISTS openalex.pdf.award_pairing_held (
 
 -- COMMAND ----------
 
--- Step 5p fuse: a run that would hold most of its new pairs, or ask about more than 25,000 texts (about 9,200 a night on
+-- Step 5p fuse: a run that would hold most of its new pairs, or hold pairs in more than 100,000 texts (about 9,200 a night on
 -- 12 Dec), is not a normal night (a changed name table, a broken text join): stop before anything leaves staging. The text
--- cap also bounds the night's model bill. Pairs already waiting don't count: a run stopped after step 5b and started again has filed
--- its keeps and would find only those.
+-- count is set well above a backlog: the name matcher missing a night or two releases those nights' works together, the
+-- backfills' queued texts with them (step 1r), and that run must pass, or each retry stops the same way; the ask below takes
+-- the 25,000 longest-held texts and the rest wait, which bounds the bill. Pairs already waiting don't count: a run stopped
+-- after step 5b and started again has filed its keeps and would find only those.
 SELECT CASE
   WHEN count_if(verdict = 'judge' AND is_new) > greatest(5000, 0.7 * count_if(is_new))
     THEN raise_error(concat('oxjob #2952: step 5p would hold ', count_if(verdict = 'judge' AND is_new), ' of ', count_if(is_new), ' new pairs'))
-  WHEN count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END) > 25000
-    THEN raise_error(concat('oxjob #2952: step 5p would ask about ',
-      count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END), ' texts (cap 25,000)'))
+  WHEN count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END) > 100000
+    THEN raise_error(concat('oxjob #2952: step 5p would hold pairs in ',
+      count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END), ' texts (fuse 100,000)'))
   ELSE 'ok' END AS step_5p_fuse
 FROM openalex.pdf.award_pairing_run r
 LEFT ANTI JOIN openalex.pdf.award_pairing_held h
@@ -1442,8 +1499,8 @@ WHEN NOT MATCHED THEN INSERT (work_id, funder_id, funder_award_id, all_sections,
 -- Step 5p ask: one question per held text. It lists the organisations step 3 named in the text (O1, O2, ...) and the text's
 -- held numbers (1, 2, ...); the answer gives each number's issuer, several when the text says it was awarded jointly, or
 -- "other" or "unclear". The issuer rules are step 5a's. award_pairing_asks_run maps each (question, line) back to its pairs.
--- At most the 25,000 longest-held texts are asked (the fuse's cap, about 2.5 nights): a backlog after a failed night waits,
--- and never raises one night's bill past the cap.
+-- At most the 25,000 longest-held texts are asked (about 2.5 nights): a backlog after a failed night, or after the name
+-- matcher missed one, waits, and never raises one night's bill past the cap.
 CREATE OR REPLACE TABLE openalex.pdf.award_pairing_asks_run AS
 WITH t AS (
   SELECT work_id, all_sections, concat(work_id, ':', sha2(all_sections, 256)) AS key, first(orgs) AS orgs,
@@ -1838,8 +1895,11 @@ texts AS (
     split(regexp_replace(regexp_replace(regexp_replace(lower(all_sections), '[‐‑‒–—−]', '-'), '\\s+', ' '),
       '(^|[^0-9])(1 ?0 ?[.] ?([0-9] ?){4,9}/( ?1 ?0 ?[.] ?([0-9] ?){4,9}/)?)', concat(chr(36), '1¦', chr(36), '2')), '¦') AS parts
   FROM openalex.pdf.funder_sections_run
-  -- a funding sentence from a PDF's body counts only once step 3c has checked it, which answers for a funder, not a grant: left out
-  WHERE source <> 'pdf_sentence' AND all_sections RLIKE '1\\s*0\\s*[.]\\s*([0-9]\\s*){4,9}/'
+  -- a funding sentence from a PDF's body counts only once step 3c has checked it, which answers for a funder, not a grant: left out.
+  -- oxjob #2952 (one door): so is a text the backfills queued (retag). It was read here when its PDF was parsed, with the PDF's
+  -- title and authors; the queue carries neither, and a PDF that names nobody passes the own-text check below. A fresh PDF
+  -- with the same text is its own row and is read
+  WHERE NOT retag AND source <> 'pdf_sentence' AND all_sections RLIKE '1\\s*0\\s*[.]\\s*([0-9]\\s*){4,9}/'
 ),
 places AS (
   SELECT work_id, source, all_sections, pdf_title, pdf_surnames, substring(part, 1, 160) AS place, substring(replace(part, ' ', ''), 1, 80) AS packed
@@ -1934,6 +1994,15 @@ USING (
   GROUP BY q.work_id
 ) d
 ON w.work_id = d.work_id AND (d.released OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS))
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
+-- Step 5q (oxjob #2952, one door): the queued texts this run tagged leave the queue (a run that stops earlier leaves them
+-- for the next run, as it leaves its window)
+MERGE INTO openalex.pdf.retag_queue q
+USING openalex.pdf.retag_queue_run r
+ON q.work_id = r.work_id AND q.all_sections = r.all_sections AND q.queued_at = r.queued_at
 WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------

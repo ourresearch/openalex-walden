@@ -53,20 +53,30 @@ def rule_select():
     return sqlglot.transpile(stmt.replace(mark, "'MARK'"), read='databricks', write='duckdb')[0].replace("'MARK'", "'\\1¦\\2'")
 
 
-def run(texts, awards=AWARDS, works=None, pdf=(TITLE, SURNAMES)):
+def run(texts, awards=AWARDS, works=None, pdf=(TITLE, SURNAMES), queued=()):
     """texts: (work_id, text) or (work_id, text, source). works: {work_id: (title, type, authors)}; pdf: the title and surnames each
-    PDF shows. Returns sorted (work_id, doi, source)."""
+    PDF shows; queued: (work_id, text) the backfills queued (oxjob #2952), as step 2 adds them. Returns sorted (work_id, doi, source)."""
     con = duckdb.connect()
-    con.execute('CREATE TABLE sections (work_id BIGINT, all_sections VARCHAR, source VARCHAR, pdf_title VARCHAR, pdf_surnames VARCHAR[])')
+    con.execute('CREATE TABLE sections (work_id BIGINT, all_sections VARCHAR, source VARCHAR, pdf_title VARCHAR, pdf_surnames VARCHAR[], retag BOOLEAN)')
+    for work_id, text in queued:
+        con.execute("INSERT INTO sections VALUES (?, ?, 'pdf', '', [], true)", [work_id, text])
     con.execute('CREATE TABLE works (id BIGINT, title VARCHAR, type VARCHAR, authorships STRUCT(author STRUCT(display_name VARCHAR), raw_author_name VARCHAR)[])')
     for work_id, (title, kind, authors) in ({1: PAPER, 2: PAPER} if works is None else works).items():
         con.execute('INSERT INTO works VALUES (?, ?, ?, ?)', [work_id, title, kind, [{'author': {'display_name': a}, 'raw_author_name': a} for a in authors]])
     con.execute('CREATE TABLE awards (funder_id BIGINT, funder_award_id VARCHAR, provenance VARCHAR, doi VARCHAR)')
     for t in texts:
         t = (t + ('pdf',))[:3]
-        con.execute('INSERT INTO sections VALUES (?, ?, ?, ?, ?)', [*t, *(('', []) if t[2] == 'landing_page' else pdf)])
+        con.execute('INSERT INTO sections VALUES (?, ?, ?, ?, ?, false)', [*t, *(('', []) if t[2] == 'landing_page' else pdf)])
     con.executemany('INSERT INTO awards VALUES (?, ?, ?, ?)', list(awards))
     return sorted(con.execute(f'SELECT work_id, doi, source FROM ({rule_select()})').fetchall())
+
+
+def test_a_text_the_backfills_queued_is_not_read_here():
+    # oxjob #2952 (one door): read here when first parsed; the queue carries no title or authors, and a text naming nobody passes
+    text = 'Funded by https://doi.org/10.55776/P36413.'
+    assert run([], queued=[(1, text)]) == []
+    # a fresh PDF of the same paper with the same text, in this run's window beside the queued copy, is still read (Codex, 18 Dec)
+    assert run([(1, text, 'pdf')], queued=[(1, text)]) == [(1, '10.55776/p36413', 'pdf')]
 
 
 def dois(text, **kw):
@@ -185,8 +195,8 @@ def test_step_2_reads_the_pdfs_own_title_and_surnames():
            '<text><listBibl><title>Cited</title><surname>Nobody</surname></listBibl></text></TEI>')
     head = tei.split('</teiHeader>')[0]
     assert re.search(title, head).group(1) == 'Magnetic order' and re.findall(names, head) == ['Okafor']
-    assert view.count('pdf_title, pdf_surnames FROM raw_sections') == 1
-    assert "'' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames FROM page_sections" in view
+    assert view.count('pdf_title, pdf_surnames, false AS retag FROM raw_sections') == 1   # retag: oxjob #2952's one door
+    assert "'' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames, false AS retag FROM page_sections" in view
 
 
 def at(needle):

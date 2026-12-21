@@ -94,7 +94,7 @@ def test_staging_keeps_every_column_the_later_steps_read():
 def test_order_find_queue_decide_rebuild_then_the_old_steps():
     order = [statement_index(n) for n in (
         f'CREATE OR REPLACE TABLE {STAGING} AS\nWITH funder_regexes AS',   # step 3: find the strings
-        f'CREATE TABLE IF NOT EXISTS {QUEUE}',
+        # the queue's table is made in step 0 (oxjob #2952: step 1r counts its claims; test_tag_pdf_one_door pins it)
         'AS found_strings_check',                                             # a re-parse campaign stops before the queue
         f'MERGE INTO {QUEUE} w\nUSING (\n  WITH s AS',                # queue this run's finds
         f'LEFT JOIN {RESOLUTION} r',                                        # decide from the matcher's answers
@@ -187,7 +187,8 @@ def test_writes_only_its_tables():
                       'openalex.pdf.award_short_codes_run', 'openalex.pdf.award_short_code_drops',
                       'openalex.pdf.grant_doi_mentions_run', 'openalex.pdf.grant_doi_mentions',
                       'openalex.pdf.award_pairing_run', 'openalex.pdf.award_pairing_held',
-                      'openalex.pdf.award_pairing_asks_run', 'openalex.pdf.model_asks', 'openalex.pdf.funder_claims_release_run'}, writes
+                      'openalex.pdf.award_pairing_asks_run', 'openalex.pdf.model_asks', 'openalex.pdf.funder_claims_release_run',
+                      'openalex.pdf.retag_queue', 'openalex.pdf.retag_queue_run'}, writes
     assert 'openalex.funders.' not in ' '.join(writes)   # it reads the matcher's answers, never writes them
 
 
