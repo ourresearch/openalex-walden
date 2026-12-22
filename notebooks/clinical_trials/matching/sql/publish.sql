@@ -53,7 +53,7 @@ COMMENT 'oxjob #3260: one row per match key (contract/match_keys.md): printed sp
 CREATE TABLE IF NOT EXISTS __OUT__funders (registry STRING, registration_number STRING, funders ARRAY<__FUNDER_T__>,
   row_hash BIGINT, run_date DATE)
 CLUSTER BY (registration_number)
-COMMENT 'oxjob #3260: funders a trial registration states (matched awards, NIH numbers); one row per processed registration'
+COMMENT 'oxjob #3260: funders a trial registration states (matched awards, NIH numbers, its funding field, sponsors that are public or charity funders); one row per processed registration'
 ;
 -- What this run serves
 CREATE OR REPLACE TABLE __P__serve_institutions CLUSTER BY (registration_number) AS

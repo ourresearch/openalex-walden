@@ -8,7 +8,7 @@ resources:
         the clinical trials gold build reads (one row per processed slot, with the match_key gold joins on;
         contract/match_keys.md): <out>institutions (lead sponsor, collaborators, sites -> institutions, through the affiliation matcher's
         stored answers), <out>authorships (officials -> authors, and their affiliations -> institutions), <out>awards
-        (grant numbers -> awards), <out>funders (each matched award's funder, and the NIH institute an NIH number names)
+        (grant numbers -> awards), <out>funders (who paid: matched awards, NIH numbers, the funding field, sponsors that are funders)
         and <out>matches (one row per match key).
         Steps (notebooks/clinical_trials/matching/): inputs (this run's registrations and printed slots from silver) ->
         institutions -> awards (and funders) -> authors -> publish (the served rows, shaped by contract_fields.json) ->

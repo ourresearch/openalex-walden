@@ -62,13 +62,48 @@ def test_bad_params_fail(bad):
 
 
 def test_exclusions_empty_and_checked(tmp_path):
-    assert "WHERE false" in ctm.exclusions_sql()
     f = tmp_path / "x.csv"
+    f.write_text("name,institution_id,reason,evidence\n")
+    assert "WHERE false" in ctm.exclusions_sql(f)
     f.write_text("name,institution_id,reason,evidence\nAcme Site,123,wrong country,NCT000\n")
     assert ctm.exclusions_sql(f) == "SELECT * FROM VALUES ('acme site', 123) AS ex(name, institution_id)"
     f.write_text("name,institution_id,reason,evidence\nAcme,123,,\n")
     with pytest.raises(AssertionError):
         ctm.exclusions_sql(f)
+
+
+def test_reviewed_names(tmp_path):
+    f = tmp_path / "x.csv"
+    f.write_text("name,institution_id\nO'Hara -- Labs,12\n\"Acme, Inc.\",\n", encoding="utf-8")
+    sql = ctm.reviewed_institutions_sql(f)
+    assert sql.startswith("SELECT inline(from_json('") and "O\\'Hara" in sql and "--" not in sql and '"institution_id":null' in sql
+    assert sql.endswith("'ARRAY<STRUCT<name: STRING, institution_id: BIGINT>>', map('mode', 'FAILFAST')))")
+    for bad in ("Acme Inc,1\nACME, INC.,2\n".replace("ACME, INC.", '"ACME, INC."'), "...,1\n", "Acme,I1\n", "Acme,0\n", "Acme,1,x\n", "Acme\n", ""):
+        f.write_text("name,institution_id\n" + bad, encoding="utf-8")
+        with pytest.raises(AssertionError):
+            ctm.reviewed_institutions_sql(f)
+
+
+def test_reviewed_names_reach_sponsors_only():
+    sql = (HERE / "sql" / "institutions.sql").read_text()
+    assert sql.count("__P__reviewed_institutions") == 2 and "ON f.form = 'name' AND rv.name_key" in sql   # the slot's name; the printed ROR id
+    assert "reviewed" not in sql.split("CREATE OR REPLACE TABLE __P__string_answers")[1].split("\n;")[0]
+
+
+def test_reviewed_lists_hold_the_known_cases():
+    import csv
+    with open(HERE / "sponsor_institutions.csv", newline="", encoding="utf-8") as fh:
+        inst = {r["name"]: r["institution_id"] for r in csv.DictReader(fh)}
+    assert inst["Merck Sharp & Dohme LLC"] == "1285764155"             # not Merck KGaA, not a country branch
+    assert inst["Millennium Pharmaceuticals, Inc."] == "4405270001"    # Takeda Oncology, not Millennium Engineering
+    assert inst["Xiamen Amoytop Biotech Co., Ltd."] == ""              # no record of ours: the printed name stays
+    with open(HERE / "trial_funders.csv", newline="", encoding="utf-8") as fh:
+        rows = list(csv.DictReader(fh))
+    assert {r["printed_as"] for r in rows} == {"funder", "sponsor"}
+    with open(HERE / "institution_exclusions.csv", newline="", encoding="utf-8") as fh:
+        wrong = {(r["name"], r["institution_id"]) for r in csv.DictReader(fh)}
+    assert wrong and not wrong & set(inst.items())   # a pair is never both reviewed right and reviewed wrong
+    assert not [r for r in rows if r["printed_as"] == "sponsor" and r["name"].startswith(("Pfizer", "Merck"))]
 
 
 def py_re(sql_re):   # the pin is a SQL string literal body: one level of backslash escaping
