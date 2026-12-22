@@ -6,8 +6,9 @@
 # MAGIC A later night can link one again (a record points back at an old URL, a parse lands). This task runs before
 # MAGIC every D1 sync: each archived file that a `locations_mapped` row names is copied back to `openalex-pdfs`
 # MAGIC (Standard), checked against the archived ETag or size, and stamped `restored_at`, so content.openalex.org and
-# MAGIC the next manifest find it. The archive copy stays. More than `max_files` at once fails the task before any copy
-# MAGIC (the job emails); the D1 sync still runs.
+# MAGIC the next manifest find it. The archive copy stays. Files the manifest leaves out (`manifest_excluded_pdfs`:
+# MAGIC damaged files, takedowns under legal hold) stay in the archive. More than `max_files` at once fails the task
+# MAGIC before any copy (the job emails); the D1 sync still runs.
 
 # COMMAND ----------
 
@@ -36,6 +37,7 @@ SELECT a.key, max(a.etag) AS etag, max(a.size) AS size
 FROM openalex.pdf.archived_files a
 JOIN (SELECT DISTINCT pdf_s3_id FROM openalex.works.locations_mapped WHERE pdf_s3_id IS NOT NULL) l ON l.pdf_s3_id = a.key
 WHERE a.restored_at IS NULL AND a.deleted_at IS NULL
+  AND NOT EXISTS (SELECT 1 FROM openalex.pdf.manifest_excluded_pdfs x WHERE x.pdf_uuid = REPLACE(a.key, '.pdf', ''))
 GROUP BY a.key
 """).collect()]
 print(f"archived files a location links: {len(linked):,}")
