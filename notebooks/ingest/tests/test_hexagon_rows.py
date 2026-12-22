@@ -77,6 +77,9 @@ def test_columns_match_rows():
 @pytest.mark.parametrize("label,expected", [
     ("CC BY 4.0", "cc-by"), ("CC BY-SA 4.0", "cc-by-sa"), ("CC0 1.0", "public-domain"), ("CC BY-NC-ND 4.0", "cc-by-nc-nd"),
     ("cc by-nc 4.0", "cc-by-nc"), ("CC BY-ND-NC 4.0", "cc-by-nc-nd"), ("All rights reserved", None), (None, None), ("", None),
+    ("CC BY", "cc-by"), ("CC0", "public-domain"),
+    # a part we can't read may be a restriction: no licence, never a wider one
+    ("CC BY–NC 4.0", None), ("CC BY 4.0 + no AI", None), ("CC BY-NC-XX 4.0", None), ("CC0-like", None),
     ("HEX 1.0", None), ("HEX NOAI 1.0", None),  # they let Hexagon distribute the paper, not readers reuse it (#3837)
 ])
 def test_licence(label, expected):
@@ -94,13 +97,19 @@ def test_a_new_licence_label_is_counted_not_fatal():
     NS["check_licences_kept"](rows, {"hexagon:2612.00011": "cc-by"})  # the paper with a licence keeps it
 
 
-def test_a_changed_label_format_stops_the_run():
-    stored = {f"hexagon:2612.{i:05d}": "cc-by" for i in range(100)}
-    with pytest.raises(NS["ShapeError"]):
-        NS["check_licences_kept"](_rows(*["Attribution (v4)"] * 100), stored)
-    # a few authors moving to a label we don't know, or to Hexagon's own licence, is not a format change
-    NS["check_licences_kept"](_rows(*["CC BY 4.0"] * 95, *["HEX 2.0"] * 5), stored)
-    NS["check_licences_kept"](_rows(*["HEX 1.0"] * 100), stored)
+def test_changed_licences_stop_the_run():
+    stored = {f"hexagon:2612.{i:05d}": "cc-by" for i in range(400)}
+    stored.update({f"hexagon:2612.{i:05d}": "public-domain" for i in range(400, 420)})
+    same = ["CC BY 4.0"] * 400 + ["CC0 1.0"] * 20
+    check = NS["check_licences_kept"]
+    check(_rows(*same), stored)
+    check(_rows(*["HEX 1.0"] * 20, *same[20:]), stored)  # 20 of 400 authors changed their mind
+    for labels in (["Attribution (v4)"] * 400 + same[400:],    # a new label format
+                   ["HEX 1.0"] * 400 + same[400:],             # a bad default
+                   ["CC BY-NC 4.0"] * 400 + same[400:],        # another licence, not a lost one
+                   same[:400] + ["Public Domain"] * 20):       # a rare label renamed: under 5% of all papers
+        with pytest.raises(NS["ShapeError"]):
+            check(_rows(*labels), stored)
 
 
 def test_withdrawn_keeps_record_without_pdf():

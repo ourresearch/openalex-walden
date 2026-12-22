@@ -27,12 +27,12 @@
 # until we know a depositor cannot set it: a DOI binds on its own, with no title check.
 #
 # Fails before writing anything when the API's shape changes (a required field missing, an unknown status, an identifier
-# of another form, a date that does not parse, a licence lost on more than 5% of the stored papers that have one), when the walk
+# of another form, a date that does not parse, a licence changed on more than 5% of the stored papers that carry it), when the walk
 # reads fewer papers than the catalogue's total, when the landing page or PDF of a paper does not answer, when more than
 # max_new papers are new, or when more than delete_cap stored papers are missing from the list. A paper missing from the
 # list is deleted only when Hexagon's own per-paper endpoint (GET /api/v1/works/<id>) answers 404; CDC carries the delete.
-# A new licence label never stops the run (oxjob #3837: 'HEX 1.0' stopped four nights): its papers are stored with no
-# licence and the run's result line names it ('FLAG').
+# New papers with a licence label we don't know never stop the run (oxjob #3837: 'HEX 1.0' stopped four nights): they are
+# stored with no licence and the run's result line names the label ('FLAG').
 #
 # Revert, in this order: pause jobs/hexagon.yaml and let a running harvest finish; DELETE FROM openalex.repo.hexagon_parsed;
 # let a Repo pipeline update carry the deletes into repo_works (repo_works_hexagon must still be deployed); let the next
@@ -85,13 +85,14 @@ class ShapeError(Exception):
 
 def licence(value):
     """Hexagon's licence label ('CC BY 4.0', 'CC BY-SA 4.0', 'CC0 1.0') -> the repository vocabulary
-    (cc-by, cc-by-sa, public-domain: Repo.py's cc_licence_from_text maps CC0 to public-domain), else None."""
+    (cc-by, cc-by-sa, public-domain: Repo.py's cc_licence_from_text maps CC0 to public-domain), else None. The whole label
+    must read as a Creative Commons one: a part we can't read could be a restriction ('CC BY–NC 4.0' is not cc-by)."""
     t = _re.sub(r"\s+", " ", (value or "").strip().upper())
     if not t:
         return None
-    if t.startswith("CC0") or t.startswith("CC ZERO"):
+    if _re.match(r"^CC(?:0|[ -]ZERO)(?: \d\.\d)?$", t):
         return "public-domain"
-    m = _re.match(r"^CC[ -]BY((?:[ -](?:NC|ND|SA))*)\b", t)
+    m = _re.match(r"^CC[ -]BY((?:[ -](?:NC|ND|SA))*)(?: \d\.\d)?$", t)
     if not m:
         return None
     parts = set(_re.findall(r"NC|ND|SA", m.group(1)))
@@ -102,19 +103,27 @@ def unknown_licences(rows):
     """{label: papers} for the licence labels we have no rule for."""
     out = {}
     for row in rows:
-        if row["hx_license"] and not row["license"] and row["hx_license"] not in NO_OPEN_LICENCE:
-            out[row["hx_license"]] = out.get(row["hx_license"], 0) + 1
+        label = " ".join((row["hx_license"] or "").upper().split())
+        if label and not row["license"] and label not in NO_OPEN_LICENCE:
+            out[label] = out.get(label, 0) + 1
     return out
 
 
 def check_licences_kept(rows, stored):
-    """stored: {native_id: licence} for the stored papers that have one. Raises ShapeError when more than 5% of them would
-    lose it to a label we cannot read: Hexagon changed how it writes its licences."""
-    lost = [r["native_id"] for r in rows
-            if r["native_id"] in stored and not r["license"] and r["hx_license"] not in NO_OPEN_LICENCE]
-    if len(lost) > 0.05 * len(stored):
-        raise ShapeError(f"{len(lost):,} of {len(stored):,} papers would lose their licence, e.g. {lost[:5]}: did Hexagon "
-                         "change its licence labels? Nothing written")
+    """stored: {native_id: licence} for the stored papers that have one. Raises ShapeError when a licence would change on
+    more than 5% of the papers that carry it (and more than 10): Hexagon changed how it writes its licences, or lost them.
+    Counted per licence, so a new form of a rare label shows too."""
+    papers, changed = {}, {}
+    for old in stored.values():
+        papers[old] = papers.get(old, 0) + 1
+    for r in rows:
+        old = stored.get(r["native_id"])
+        if old and r["license"] != old:
+            changed.setdefault(old, []).append((r["native_id"], r["hx_license"]))
+    for old, ids in changed.items():
+        if len(ids) > max(10, 0.05 * papers[old]):
+            raise ShapeError(f"the licence of {len(ids):,} of {papers[old]:,} {old} papers would change, e.g. {ids[:5]}: did "
+                             "Hexagon change its licence labels? Nothing written")
 
 
 def day(value):
