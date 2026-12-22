@@ -495,6 +495,13 @@ DATACITE_LAST_PAGE_SQL = (
     "'(?i)^[ivxlcdm]+$') THEN trim(_dc_biblio.lastPage) END END")
 
 
+def past_takedowns(table):
+    """Stream one of this pipeline's own tables, passing over commits that delete rows: a promised deletion removes records
+    here by hand, and dlt.read_stream would fail on that commit (oxjob #3834; tested: the checkpoint holds, nothing is re-read).
+    Never UPDATE or MERGE into these tables: a commit that changes rows is passed over whole, its new rows too."""
+    return spark.readStream.option("skipChangeCommits", "true").table(f"LIVE.{table}")
+
+
 @dlt.table(
     name="datacite_parsed",
     comment="Datacite works table in the Walden schema",
@@ -502,7 +509,7 @@ DATACITE_LAST_PAGE_SQL = (
 )
 def datacite_parsed():
     return (
-        dlt.read_stream("datacite_items")
+        past_takedowns("datacite_items")
         # oxjob #1647 (Jason + Kyle, 6 Nov 2026): DataCite clients (repositories) that hold cultural-heritage collections
         # are not ingested; the list is heritage_feeds.HERITAGE_DATACITE_CLIENTS, generated from the checked unit list.
         # This pipeline has no delete events (datacite_works takes upserts only), so nothing has to bypass the filter; if
@@ -871,7 +878,7 @@ def datacite_enriched():
         StructField("updated_ts", TimestampType(), True)
     ])
 
-    df_parsed_input = dlt.read_stream("datacite_parsed")
+    df_parsed_input = past_takedowns("datacite_parsed")
     df_walden_works_schema = apply_initial_processing(df_parsed_input, "datacite", walden_works_with_raw_type_schema)
 
     # enrich_with_features_and_author_keys is imported from your openalex.dlt.transform
@@ -895,9 +902,14 @@ dlt.create_streaming_table(
     }
 )
 
+@dlt.view(name="datacite_enriched_kept")
+def datacite_enriched_kept():
+    return past_takedowns("datacite_enriched")
+
+
 dlt.apply_changes(
     target="datacite_works",
-    source="datacite_enriched",
+    source="datacite_enriched_kept",
     keys=["native_id"],
     sequence_by="_sequence",
     except_column_list=["_sequence", "updated_ts"]

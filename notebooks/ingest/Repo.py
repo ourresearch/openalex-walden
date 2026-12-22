@@ -1238,6 +1238,13 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   )
 
 
+def past_takedowns(table):
+  """Stream one of this pipeline's own tables, passing over commits that delete rows: a promised deletion removes records
+  here by hand, and dlt.read_stream would fail on that commit (oxjob #3834; tested: the checkpoint holds, nothing is re-read).
+  Never UPDATE or MERGE into these tables: a commit that changes rows is passed over whole, its new rows too."""
+  return spark.readStream.option("skipChangeCommits", "true").table(f"LIVE.{table}")
+
+
 @dlt.table(
   name="repo_parsed"
 )
@@ -1250,7 +1257,7 @@ def repo_parsed():
   # oxjob #2705: so do bare GUIDs from AVESIS hosts (avesis.<uni>.edu.tr), which give a shared publication one GUID in
   # every university's feed: oai:avesis.<uni>.edu.tr:<GUID>, one row per university.
   id_hosts = read_endpoint_hosts(spark)
-  return parse_repo_records(dlt.read_stream("repo_items"), id_hosts)
+  return parse_repo_records(past_takedowns("repo_items"), id_hosts)
 
 
 # oxjob #1786: HAL from its TEI. openalex.repo.hal_tei_parsed (HAL TEI pipeline, HalTei.py) holds, per harvested
@@ -2006,7 +2013,7 @@ def key_language_archive_records(df):
            comment="repo data after full parsing and author/feature enrichment.")
 def repo_enriched():
     df_parsed_backfill = dlt.read_stream("repo_parsed_backfill")
-    df_parsed_input = dlt.read_stream("repo_parsed")
+    df_parsed_input = past_takedowns("repo_parsed")
     df_parsed_irdb = dlt.read_stream("repo_parsed_irdb")
 
     # Apply consistent schema and transformations
@@ -2138,7 +2145,14 @@ REPO_WORKS_CDC = dict(
     apply_as_deletes=F.expr("_change_type = 'delete'"),
     except_column_list=["_sequence", "set_spec", "dc_format", "_change_type", "_commit_version"],
 )
-dlt.apply_changes(source="repo_enriched", **REPO_WORKS_CDC)
+
+
+@dlt.view(name="repo_enriched_kept")
+def repo_enriched_kept():
+    return past_takedowns("repo_enriched")
+
+
+dlt.apply_changes(source="repo_enriched_kept", **REPO_WORKS_CDC)
 
 # oxjob #1786: the second flow, HAL from TEI (named; the flow above keeps its default name, "repo_works").
 dlt.create_auto_cdc_flow(source="repo_enriched_hal_tei", name="repo_works_hal_tei", **REPO_WORKS_CDC)
