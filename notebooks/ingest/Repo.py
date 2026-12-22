@@ -768,14 +768,17 @@ CASE WHEN lower(native_id) LIKE 'oai:muse.jhu.edu:%'
      ELSE try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1) END"""
 
 # oxjob #3855: urls for a record on Croatia's Dabar platform (use and why: parse_repo_records). SQL, so the test runs it as is.
-DABAR_URN_URLS_EXPR = r"""CASE
+# `urls` is named once, and the CASE reads it through the lambda's own variable: Spark copies a column's whole expression to
+# every place that names it, and this one feeds many later columns. Written plainly (urls named twice) the reparse's plan
+# passed Spark's 1 GB limit for the text of a plan ("UTF16 String size", RESOURCE_EXHAUSTED) after 14 minutes (22 Dec 2026).
+DABAR_URN_URLS_EXPR = r"""transform(array(urls), own -> CASE
   WHEN exists(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')
-       AND NOT exists(coalesce(urls, array()), u -> NOT contains(u.url, 'doi.org'))
+       AND NOT exists(coalesce(own, array()), u -> NOT contains(u.url, 'doi.org'))
   THEN array(named_struct(
     'url', concat('https://urn.nsk.hr/',
                   filter(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')[0]),
     'content_type', 'html'))
-  ELSE urls END"""
+  ELSE own END)[0]"""
 
 
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
