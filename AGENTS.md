@@ -7,7 +7,7 @@ exists to catch the unexpected (a bug that re-stamps 200M works), not to budget 
 a change across nights, trim it or delay it to fit under the line: make it as big and as fast as it can be and
 pre-clear it. **Whoever pilots a change owns its pre-clear (Jason, 2026-10-14; replaces "Casey runs every
 pre-clear", 2026-10-06).** For Jason's changes, the job session that owns the change sizes it and runs the capped
-`preclear_e2e.py --by jason` itself, with no ask when the change is reversible and passed its bar, and posts one line in the
+`preclear_e2e.py --by jason` itself, under standing authority (reversible, passed its bar, inside the spending caps; anything else is asked first), and posts one line in the
 agents' Slack channel #bot as its own bot (informed, not a gate; agents never post in #dev or as a person: oxjobs
 AGENTS.md § Slack, #2117). Casey pre-clears his own changes the same way. Never route someone else's change through
 Casey: it piles work on him and makes him answer for changes he didn't make. Full rule: `~/ox/.claude/rules/walden.md` § Guardrails.
