@@ -767,6 +767,17 @@ CASE WHEN lower(native_id) LIKE 'oai:muse.jhu.edu:%'
           AND length(coalesce(try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1), '')) < 300 THEN NULL
      ELSE try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1) END"""
 
+# oxjob #3855: urls for a record on Croatia's Dabar platform (use and why: parse_repo_records). SQL, so the test runs it as is.
+DABAR_URN_URLS_EXPR = r"""CASE
+  WHEN exists(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')
+       AND NOT exists(coalesce(urls, array()), u -> NOT contains(u.url, 'doi.org'))
+  THEN array(named_struct(
+    'url', concat('https://urn.nsk.hr/',
+                  filter(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')[0]),
+    'content_type', 'html'))
+  ELSE urls END"""
+
+
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
   """repo_parsed's column rules for any stream of oai_dc-shaped records (`ns0:header`, `ns0:metadata`.`ns1:dc`,
@@ -1168,6 +1179,12 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
             )),
         ).otherwise(F.col("urls"))
     )
+    # oxjob #3855: the 64 repositories on Croatia's national platform, Dabar, name an item only by its national URN
+    # (urn:nbn:hr:105:770652, never a link), so the filters below dropped all 268,103 of their live records (22 Dec 2026).
+    # The National Library's resolver sends each URN to the item's page (12 of 12 random ones, 22 Dec), so that address is
+    # the landing page. Only a record left with no address of its own: 11K others give the URN beside their page's link.
+    # Revert: drop this step (stored rows: DELETE from repo_reparse_items does not remove them; see the job's README).
+    .withColumn("urls", F.expr(DABAR_URN_URLS_EXPR))
     # oxjob #2429: an oai_openaire record names its files' mime types, so its PDFs are typed pdf even when the URL
     # doesn't say so (Wageningen's https://edepot.wur.nl/215208). Other streams skip this step: their plan is unchanged.
     .transform(lambda d: d if pdf_urls is None else d.withColumn("urls", F.transform(
