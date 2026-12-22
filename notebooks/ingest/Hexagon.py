@@ -27,10 +27,12 @@
 # until we know a depositor cannot set it: a DOI binds on its own, with no title check.
 #
 # Fails before writing anything when the API's shape changes (a required field missing, an unknown status, an identifier
-# of another form, a date that does not parse, a licence label we do not know on more than 5% of papers), when the walk
+# of another form, a date that does not parse, a licence lost on more than 5% of the stored papers that have one), when the walk
 # reads fewer papers than the catalogue's total, when the landing page or PDF of a paper does not answer, when more than
 # max_new papers are new, or when more than delete_cap stored papers are missing from the list. A paper missing from the
 # list is deleted only when Hexagon's own per-paper endpoint (GET /api/v1/works/<id>) answers 404; CDC carries the delete.
+# A new licence label never stops the run (oxjob #3837: 'HEX 1.0' stopped four nights): its papers are stored with no
+# licence and the run's result line names it ('FLAG').
 #
 # Revert, in this order: pause jobs/hexagon.yaml and let a running harvest finish; DELETE FROM openalex.repo.hexagon_parsed;
 # let a Repo pipeline update carry the deletes into repo_works (repo_works_hexagon must still be deployed); let the next
@@ -70,6 +72,13 @@ ORCID = _re.compile(r"^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$")
 ARXIV = _re.compile(r"^(?:arxiv:)?((?:\d{4}\.\d{4,5})|(?:[a-z][a-z.-]*/\d{7}))(?:v\d+)?$", _re.I)
 
 
+# Hexagon's own licences: the author lets Hexagon distribute the paper, and readers get no right to reuse it. As for arXiv's
+# default licence (oxjob #2066), no licence is served; hx_license keeps the label. Read 21 Dec 2026 at
+# https://hexagonmath.org/licenses/nonexclusive-distrib/1.0/ and .../nonexclusive-distrib-no-ai-training/1.0/ (the second
+# also refuses anyone the use of the paper to train AI models).
+NO_OPEN_LICENCE = ("HEX 1.0", "HEX NOAI 1.0")
+
+
 class ShapeError(Exception):
     """Hexagon's API answered in a shape this notebook does not know: stop before writing anything."""
 
@@ -87,6 +96,25 @@ def licence(value):
         return None
     parts = set(_re.findall(r"NC|ND|SA", m.group(1)))
     return "-".join(["cc", "by"] + [p.lower() for p in ("NC", "ND", "SA") if p in parts])
+
+
+def unknown_licences(rows):
+    """{label: papers} for the licence labels we have no rule for."""
+    out = {}
+    for row in rows:
+        if row["hx_license"] and not row["license"] and row["hx_license"] not in NO_OPEN_LICENCE:
+            out[row["hx_license"]] = out.get(row["hx_license"], 0) + 1
+    return out
+
+
+def check_licences_kept(rows, stored):
+    """stored: {native_id: licence} for the stored papers that have one. Raises ShapeError when more than 5% of them would
+    lose it to a label we cannot read: Hexagon changed how it writes its licences."""
+    lost = [r["native_id"] for r in rows
+            if r["native_id"] in stored and not r["license"] and r["hx_license"] not in NO_OPEN_LICENCE]
+    if len(lost) > 0.05 * len(stored):
+        raise ShapeError(f"{len(lost):,} of {len(stored):,} papers would lose their licence, e.g. {lost[:5]}: did Hexagon "
+                         "change its licence labels? Nothing written")
 
 
 def day(value):
@@ -343,10 +371,11 @@ def get(url, params):
 records, total = fetch_all(get)
 rows = {row["native_id"]: row for row in map(hexagon_row, latest(records))}
 print(f"read {len(records):,} records, {len(rows):,} papers; Hexagon says {total:,}")
-unknown = [(nid, row["hx_license"]) for nid, row in rows.items() if row["hx_license"] and not row["license"]]
-if len(unknown) > 0.05 * len(rows):
-    raise ShapeError(f"{len(unknown):,} papers carry a licence label we do not map, e.g. {unknown[:5]}")
-print(f"licence labels we do not map (stored without a licence): {unknown[:20]}")
+unknown = unknown_licences(rows.values())
+print(f"licence labels we have no rule for (stored without a licence): {unknown}")
+if spark.catalog.tableExists(TARGET):
+    check_licences_kept(rows.values(), {r.native_id: r.license for r in spark.sql(
+        f"SELECT native_id, license FROM {TARGET} WHERE license IS NOT NULL").collect()})
 
 # The landing page and PDF are built from the identifier, not read from the record: check one paper's pair answers.
 _probe = next(row["hx_identifier"] for row in rows.values() if row["hx_status"] == "published")
@@ -442,3 +471,9 @@ WHEN NOT MATCHED BY SOURCE AND t.native_id IN ({_removed_sql}) THEN DELETE
 display(spark.sql(f"""SELECT hx_status, count(*) n, max(updated_date) last_change, count(abstract) with_abstract,
   count_if(exists(ids, x -> x.namespace = 'arxiv')) with_arxiv FROM {TARGET} GROUP BY 1"""))
 display(spark.sql(f"DESCRIBE HISTORY {TARGET} LIMIT 1").select("version", "timestamp", "operationMetrics"))
+
+# COMMAND ----------
+
+# The run's result, one line: `databricks jobs get-run-output` shows it, prints are not kept there.
+dbutils.notebook.exit(f"{len(rows):,} papers read, {new:,} new, {len(removed):,} removed" + (
+    f"; FLAG: licence labels we have no rule for, stored without a licence: {unknown}" if unknown else ""))

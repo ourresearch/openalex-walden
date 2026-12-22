@@ -77,9 +77,30 @@ def test_columns_match_rows():
 @pytest.mark.parametrize("label,expected", [
     ("CC BY 4.0", "cc-by"), ("CC BY-SA 4.0", "cc-by-sa"), ("CC0 1.0", "public-domain"), ("CC BY-NC-ND 4.0", "cc-by-nc-nd"),
     ("cc by-nc 4.0", "cc-by-nc"), ("CC BY-ND-NC 4.0", "cc-by-nc-nd"), ("All rights reserved", None), (None, None), ("", None),
+    ("HEX 1.0", None), ("HEX NOAI 1.0", None),  # they let Hexagon distribute the paper, not readers reuse it (#3837)
 ])
 def test_licence(label, expected):
     assert NS["licence"](label) == expected
+
+
+def _rows(*labels):
+    return [NS["hexagon_row"](rec(identifier=f"2612.{i:05d}", license=x)) for i, x in enumerate(labels)]
+
+
+def test_a_new_licence_label_is_counted_not_fatal():
+    rows = _rows(*["HEX 2.0"] * 9, "HEX 1.0", "HEX NOAI 1.0", "CC BY 4.0")
+    assert NS["unknown_licences"](rows) == {"HEX 2.0": 9}
+    assert [r["license"] for r in rows if r["hx_license"] == "HEX 2.0"] == [None] * 9
+    NS["check_licences_kept"](rows, {"hexagon:2612.00011": "cc-by"})  # the paper with a licence keeps it
+
+
+def test_a_changed_label_format_stops_the_run():
+    stored = {f"hexagon:2612.{i:05d}": "cc-by" for i in range(100)}
+    with pytest.raises(NS["ShapeError"]):
+        NS["check_licences_kept"](_rows(*["Attribution (v4)"] * 100), stored)
+    # a few authors moving to a label we don't know, or to Hexagon's own licence, is not a format change
+    NS["check_licences_kept"](_rows(*["CC BY 4.0"] * 95, *["HEX 2.0"] * 5), stored)
+    NS["check_licences_kept"](_rows(*["HEX 1.0"] * 100), stored)
 
 
 def test_withdrawn_keeps_record_without_pdf():
