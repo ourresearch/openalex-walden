@@ -11,8 +11,10 @@
 -- Withdrawals: a seat the sync placed on a claim goes back where it came from when a newer version of that ORCID record no longer
 -- lists the DOI, on two days running, with every forward guard re-run.
 -- Modes per bucket in author_orcid_sync_control (off | shadow | on; no row = shadow; duplicate or unknown rows = off).
--- An iD whose every holder #2225 vetoed is planned (buckets mint_printed, mint_claim) but never written yet: the new profile it
--- needs is to be minted by the nightly, which owns author ids (#3346 next step).
+-- An iD whose every holder #2225 vetoed has no profile to go to: its printed seats (bucket mint_printed, off unless the control says
+-- 'on') go to orcid_sync_mint_queue, never to orcid_sync_ops. That night PrepareAuthorRematch blanks them and MatchAuthors, which owns
+-- author ids, mints one profile per iD (class 'orcid_mint'). The next run finds the new profile (orcid_sync_minted) and treats it as a
+-- checked holder. Claims alone never mint (mint_claim stays shadow): they follow once the profile exists.
 -- Revert: work/orcid_sync/v2/revert.py in oxjob #3346 (ops pre-images, newest run first).
 -- CELL setup
 SET TIME ZONE 'UTC';
@@ -21,14 +23,16 @@ DECLARE OR REPLACE VARIABLE sync_run_id STRING DEFAULT concat(date_format(curren
 DECLARE OR REPLACE VARIABLE sync_started TIMESTAMP DEFAULT current_timestamp();
 INSERT INTO openalex.authors.orcid_sync_runs (run_id, started_at, status) VALUES (sync_run_id, sync_started, 'planning');
 
--- the run's modes, read once: duplicate rows for a bucket or an unknown mode turn that bucket off; mint buckets stay shadow
+-- the run's modes, read once: duplicate rows for a bucket or an unknown mode turn that bucket off; mint_claim stays shadow, and
+-- mint_printed takes its mode from its own control row only (never from '*'), 10,000 seats a night unless the row says otherwise
 CREATE OR REPLACE TABLE openalex.authors.orcid_sync_modes AS
 WITH c AS (SELECT bucket, count(*) AS n, first(mode) AS mode, first(max_seats) AS max_seats FROM openalex.authors.author_orcid_sync_control GROUP BY bucket),
 v AS (SELECT bucket, CASE WHEN n = 1 AND mode IN ('off', 'shadow', 'on') THEN mode ELSE 'off' END AS mode, CASE WHEN n = 1 THEN max_seats END AS max_seats FROM c),
 b AS (SELECT explode(array('printed_blank', 'printed_idless', 'printed_otherid', 'claim_blank', 'claim_idless', 'claim_otherid', 'mint_printed', 'mint_claim', 'withdrawn')) AS bucket)
 SELECT b.bucket,
-       CASE WHEN b.bucket LIKE 'mint%' THEN 'shadow' ELSE coalesce(v.mode, d.mode, 'shadow') END AS mode,
-       coalesce(v.max_seats, CASE WHEN b.bucket = 'withdrawn' THEN 10000 END) AS max_seats,
+       CASE WHEN b.bucket = 'mint_claim' THEN 'shadow' WHEN b.bucket = 'mint_printed' THEN coalesce(v.mode, 'shadow')
+            ELSE coalesce(v.mode, d.mode, 'shadow') END AS mode,
+       coalesce(v.max_seats, CASE WHEN b.bucket IN ('withdrawn', 'mint_printed') THEN 10000 END) AS max_seats,
        coalesce(d.max_seats, 300000) AS anomaly_cap, sync_run_id AS run_id
 FROM b LEFT JOIN v ON v.bucket = b.bucket LEFT JOIN v d ON d.bucket = '*';
 
@@ -195,12 +199,15 @@ held AS (
       WHEN pin.work_id IS NOT NULL THEN 'pinned'
       WHEN ca.author_id IS NOT NULL THEN 'from_claimed_profile'
       WHEN os.work_id IS NOT NULL THEN 'holder_on_work'
-      WHEN y.bucket IN ('printed_blank', 'printed_otherid') AND gd.whose IS NULL THEN 'unguarded'
-      WHEN y.bucket IN ('printed_blank', 'printed_otherid') AND gd.whose <> 'went_to' THEN 'guard_held'
+      WHEN y.bucket IN ('printed_blank', 'printed_otherid', 'mint_printed') AND gd.whose IS NULL THEN 'unguarded'
+      WHEN y.bucket IN ('printed_blank', 'printed_otherid', 'mint_printed') AND gd.whose <> 'went_to' THEN 'guard_held'
       ELSE NULL END AS hold_reason
   FROM y
-  -- every check of the pair must pass; an unknown (NULL) judgment fails
-  LEFT JOIN (SELECT upper(right(trim(orcid), 19)) AS orcid, author_id, bool_and(coalesce(ok, false)) AS ok FROM openalex.authors.orcid_sync_holders GROUP BY 1, 2) g
+  -- every check of the pair must pass; an unknown (NULL) judgment fails. A profile the nightly minted on this very iD from seats the
+  -- guard read as the owner's passes, unless a holders row says no
+  LEFT JOIN (SELECT upper(right(trim(orcid), 19)) AS orcid, author_id, bool_and(coalesce(ok, false)) AS ok
+             FROM (SELECT orcid, author_id, ok FROM openalex.authors.orcid_sync_holders
+                   UNION ALL SELECT orcid, author_id, true FROM openalex.authors.orcid_sync_minted) GROUP BY 1, 2) g
     ON g.author_id = y.to_author_id AND g.orcid = y.orcid
   LEFT JOIN openalex.authors.orcid_sync_lost_seats ls ON ls.work_id = y.work_id AND ls.author_sequence = y.author_sequence
   LEFT JOIN (SELECT DISTINCT work_id, author_sequence, author_id FROM openalex.authors.orcid_sync_exclusions) ex
@@ -227,7 +234,7 @@ held AS (
   LEFT JOIN (SELECT work_id, author_sequence, orcid, from_author_id, to_author_id, seat_name, whose FROM openalex.authors.orcid_sync_guard
              QUALIFY row_number() OVER (PARTITION BY work_id, author_sequence, orcid, from_author_id, to_author_id, seat_name
                                         ORDER BY read_at DESC, whose) = 1) gd
-    ON gd.work_id = y.work_id AND gd.author_sequence = y.author_sequence AND gd.orcid = y.orcid AND gd.to_author_id = y.to_author_id
+    ON gd.work_id = y.work_id AND gd.author_sequence = y.author_sequence AND gd.orcid = y.orcid AND gd.to_author_id <=> y.to_author_id
        AND gd.from_author_id <=> y.from_author_id AND gd.seat_name <=> y.seat_name)
 -- one row per seat; a seat whose evidence names two different iDs is held
 SELECT 'move' AS kind, bucket, ev, work_id, author_sequence, orcid, doi, srcs, record_modified, seat_name, from_author_id, to_author_id,
@@ -361,6 +368,13 @@ SELECT sync_run_id, kind, bucket, ev, work_id, author_sequence, orcid, doi, reco
 FROM (SELECT c.*, row_number() OVER (PARTITION BY bucket ORDER BY xxhash64(work_id, author_sequence)) AS k
       FROM openalex.authors.orcid_sync_candidates c WHERE hold IS NULL AND mode = 'on' AND (kind = 'undo' OR to_author_id IS NOT NULL));
 
+-- tonight's mints: printed seats of iDs left without a profile, an iD's seats kept together (the cap cuts between iDs, but for one)
+INSERT INTO openalex.authors.orcid_sync_mint_queue
+SELECT sync_run_id, work_id, author_sequence, orcid, seat_name, from_author_id, pre_updated_at, current_timestamp()
+FROM (SELECT c.*, row_number() OVER (ORDER BY xxhash64(orcid), orcid, work_id, author_sequence) AS k
+      FROM openalex.authors.orcid_sync_candidates c WHERE bucket = 'mint_printed' AND hold IS NULL AND mode = 'on')
+WHERE k <= max_seats;
+
 -- CELL finish
 DELETE FROM openalex.monitoring.metrics WHERE snapshot_date = current_date() AND component = 'orcid_sync' AND source = 'OrcidSync';
 INSERT INTO openalex.monitoring.metrics (snapshot_date, component, metric, dimension, value, source, computed_at)
@@ -370,6 +384,8 @@ FROM (
   FROM openalex.authors.orcid_sync_candidates GROUP BY 2
   UNION ALL
   SELECT 'ops', concat(bucket, '|', status), count(*) FROM openalex.authors.orcid_sync_ops WHERE run_id = sync_run_id GROUP BY 2
+  UNION ALL
+  SELECT 'mint_queue', 'seats', count(*) FROM openalex.authors.orcid_sync_mint_queue WHERE run_id = sync_run_id
   UNION ALL
   SELECT 'records_active', CAST(sync_withdrawals_ok AS STRING), sync_active)
 WHERE value IS NOT NULL;
