@@ -268,20 +268,25 @@ END"""
 
 ALTERNATES_SELECT_OLD = """         openalex.common.crossref_alternate_titles(
            array(w.title), concat(coalesce(a.alternate_titles, array()), array(p.vernacular_title),
-                                coalesce(d.alternate_titles, array()))
+                                coalesce(d.alternate_titles, array()), coalesce(r.alternate_titles, array()))
          ) AS alternate_titles"""
 ALTERNATES_SELECT_NEW = """         openalex.common.crossref_alternate_titles(
            array(coalesce(pt.served, w.title)),
            concat(array(pt.parallel), coalesce(a.alternate_titles, array()), array(p.vernacular_title),
-                  coalesce(d.alternate_titles, array()))
+                  coalesce(d.alternate_titles, array()), coalesce(r.alternate_titles, array()))
          ) AS alternate_titles"""
 ALTERNATES_JOIN_OLD = """  LEFT JOIN openalex.works.datacite_alternate_titles d
     ON w.doi LIKE 'https://doi.org/%' AND d.doi = substring(w.doi, 17)
-  WHERE trim(w.title) <> '' AND (a.native_id IS NOT NULL OR p.pmid IS NOT NULL OR d.doi IS NOT NULL)"""
+  LEFT JOIN openalex.works.repo_alternate_titles r
+    ON r.work_id = w.id AND r.native_id = w.primary_location.native_id AND r.served_title = w.title
+  WHERE trim(w.title) <> '' AND (a.native_id IS NOT NULL OR p.pmid IS NOT NULL OR d.doi IS NOT NULL OR r.work_id IS NOT NULL)"""
 ALTERNATES_JOIN_NEW = f"""  LEFT JOIN openalex.works.datacite_alternate_titles d
     ON w.doi LIKE 'https://doi.org/%' AND d.doi = substring(w.doi, 17)
+  LEFT JOIN openalex.works.repo_alternate_titles r
+    ON r.work_id = w.id AND r.native_id = w.primary_location.native_id AND r.served_title = w.title
   LEFT JOIN {CANDIDATES_TABLE} pt ON pt.work_id = w.id
-  WHERE trim(w.title) <> '' AND (a.native_id IS NOT NULL OR p.pmid IS NOT NULL OR d.doi IS NOT NULL OR pt.work_id IS NOT NULL)"""
+  WHERE trim(w.title) <> '' AND (a.native_id IS NOT NULL OR p.pmid IS NOT NULL OR d.doi IS NOT NULL OR r.work_id IS NOT NULL
+                              OR pt.work_id IS NOT NULL)"""
 ALTERNATES_NOTE = """-- oxjob #3767: a title that is two titles in two languages joined as one (work_parallel_title_candidates, the cell above) is
 -- compared as its first half, and its second half comes first among the candidates (so the cap of 5 never drops it)."""
 

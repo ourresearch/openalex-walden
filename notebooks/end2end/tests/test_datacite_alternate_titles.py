@@ -158,7 +158,7 @@ def test_datacite_after_crossref_and_pubmed():
     work = [s for s in _code_cells() if 'CREATE OR REPLACE TABLE openalex.works.work_alternate_titles' in s][0]
     # oxjob #3767: the second of two joined titles (pt.parallel) may come first; DataCite still follows Crossref and PubMed
     m = re.search(r'concat\((?:array\(pt\.parallel\),\s*)?coalesce\(a\.alternate_titles, array\(\)\), array\(p\.vernacular_title\),\s*'
-                  r'coalesce\(d\.alternate_titles, array\(\)\)\)', work)
+                  r'coalesce\(d\.alternate_titles, array\(\)\)(?:, coalesce\(r\.alternate_titles, array\(\)\))?\)', work)
     assert m, 'DataCite alternates must come after the Crossref and PubMed ones'
     assert re.search(r'LEFT JOIN ' + re.escape(TABLE) + r' d\s+ON w\.doi LIKE \'https://doi\.org/%\' AND '
                      r'd\.doi = substring\(w\.doi, 17\)', work)
