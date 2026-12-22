@@ -30,8 +30,13 @@ def test_only_a_whole_croatian_urn_builds_the_address():
 
 def test_a_record_with_its_own_page_keeps_it():
     e = _expr()
-    assert "AND NOT exists(coalesce(urls, array()), u -> NOT contains(u.url, 'doi.org'))" in e
-    assert e.rstrip().endswith("ELSE urls END")
+    assert "AND NOT exists(coalesce(own, array()), u -> NOT contains(u.url, 'doi.org'))" in e
+    assert e.rstrip().endswith("ELSE own END)[0]")
+
+
+def test_urls_is_named_once():
+    # Each mention of `urls` copies its whole expression into the plan; twice took the reparse past Spark's 1 GB plan text.
+    assert re.findall(r"\burls\b", _expr()) == ["urls"]
 
 
 def test_applied_once_before_the_filters_that_drop_a_record_with_no_page():
