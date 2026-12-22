@@ -50,13 +50,28 @@ TRUSTED_HOST_IS_OA_EXPR = f"""
 # a thumbnail or slides 6 times in 9 ("images or slides alone are not the paper"), so those types open only through a PDF
 # we fetched (composed in CreateSuperLocations) or a licence. Reads the RAW header id (oxjob #1407).
 # The regex uses [.] for a literal dot, so it reads the same whatever Spark's string-literal escaping setting.
-# Revert: drop this constant and its .when() in is_oa below (the flag must go back on the same night).
+# Images only (22 Dec 2026, oxjob #1773 flag-off step f): EPFL's oai_dc lists a record's files in dc:relation as
+# https://infoscience.epfl.ch/record/N/files/<name>. Of the 56,285 records the rule opened on 21 Dec, 260 list only image
+# files (a book cover, a title page, a screenshot, a table-of-contents graphic: W3023279060's chapter lists only Cover.JPG):
+# "images alone are not the paper", so such a record does not open here. A poster or a still image is the work itself and
+# still opens (16 posters). A record that lists no file is not touched (it opens on the set, as before).
+# Revert: drop this constant and its .when() in is_oa below (the flag must go back on the same night); for the images
+# hold alone, drop the last AND NOT (...) block.
 INFOSCIENCE_PUBLIC_FILE_EXPR = """
     lower(oai_identifier) RLIKE '^oai:infoscience[.](epfl[.]ch|tind[.]io):'
     AND array_contains(coalesce(set_spec, CAST(array() AS ARRAY<STRING>)), 'fulltext-public')
     AND NOT arrays_overlap(
       filter(transform(coalesce(raw_native_types, CAST(array() AS ARRAY<STRING>)), x -> lower(trim(x))), x -> x IS NOT NULL),
       array('master thesis', 'lecture', 'book'))
+    AND NOT (
+      size(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                  x -> lower(x) RLIKE '/record/[^/]+/files/')) > 0
+      AND forall(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                        x -> lower(x) RLIKE '/record/[^/]+/files/'),
+                 x -> lower(x) RLIKE '[.](jpe?g|png|gif|tiff?|bmp|webp|svg)([?#].*)?$')
+      AND NOT arrays_overlap(
+        filter(transform(coalesce(raw_native_types, CAST(array() AS ARRAY<STRING>)), x -> lower(trim(x))), x -> x IS NOT NULL),
+        array('conference poster', 'still image')))
 """
 # oxjob #1344: PubMed Central / Europe PMC version from the record's own OAI setSpec. PMC oai_dc
 # never states a version, so the regex in detect_version_* fell through to submittedVersion for

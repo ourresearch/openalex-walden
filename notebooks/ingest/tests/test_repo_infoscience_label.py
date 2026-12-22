@@ -45,3 +45,45 @@ def test_applied_once_after_the_closed_branches_and_before_the_licence_rule():
     assert SRC.index('F.col("oai_identifier").startswith("oai:zenodo.org:")') < at
     assert SRC.index('isin("embargoed", "restricted access")') < at
     assert at < SRC.index('F.lower(F.col("_license_prior")).startswith("cc")')
+
+
+# 22 Dec 2026 (oxjob #1773 flag-off step f): a record whose listed files (dc:relation .../record/N/files/<name>) are all
+# images does not open on the set, unless it is a poster or a still image. On the warehouse, the expression as written here
+# (read with ast, run over the 154,477 EPFL records of 21 Dec in repo_items): 56,285 open without this block, 56,041 with it,
+# 244 held, 0 newly open; e.g. record 190086 (W3023279060, a chapter) lists only Cover.JPG.
+IMAGE_RE = r"[.](jpe?g|png|gif|tiff?|bmp|webp|svg)([?#].*)?$"
+FILES_RE = r"/record/[^/]+/files/"
+
+
+def _images_only_block():
+    e = _expr()
+    return e[e.index("AND NOT (\n      size("):]
+
+
+def test_images_only_block_reads_dc_relation_files_and_spares_posters():
+    b = _images_only_block()
+    assert "`ns0:metadata`.`ns1:dc`.`dc:relation`" in b
+    assert f"RLIKE '{FILES_RE}'" in b and f"RLIKE '{IMAGE_RE}'" in b
+    assert "size(filter(" in b and ") > 0" in b  # a record that lists no file is not held (forall of nothing is true)
+    assert "array('conference poster', 'still image')" in b
+    assert b.rstrip().endswith("array('conference poster', 'still image')))")
+
+
+def _held(files, types):
+    """The block's logic in Python, on the same regexes (Spark RLIKE = Java find; these patterns read the same in re)."""
+    listed = [f for f in files if re.search(FILES_RE, f.lower())]
+    return (len(listed) > 0 and all(re.search(IMAGE_RE, f.lower()) for f in listed)
+            and not {t.strip().lower() for t in types} & {"conference poster", "still image"})
+
+
+def test_images_only_cases():
+    rec = "https://infoscience.epfl.ch/record/190086/files/"
+    assert _held([rec + "Cover.JPG"], ["book part or chapter"])
+    assert _held([rec + "a.png", rec + "b.gif", "https://doi.org/10.1/x"], ["research article"])
+    assert not _held([rec + "Cover.jpg", rec + "chapter.pdf"], ["book part or chapter"])
+    assert not _held([rec + "poster.jpg"], ["Conference Poster"])
+    assert not _held([rec + "photo.tif"], ["still image"])
+    assert not _held([], ["research article"])
+    assert not _held(["https://doi.org/10.1/x.png"], ["research article"])  # not one of the record's files
+    assert not _held([rec + "paper.ps"], ["research article"])
+    assert not _held([rec + "jpg_notes.pdf"], ["other"])
