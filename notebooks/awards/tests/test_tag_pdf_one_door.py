@@ -93,7 +93,7 @@ def test_step_5e_leaves_the_queued_texts_out():
     # read by 5e when first parsed, with the PDF's title and authors; the queue carries neither, and a text naming nobody passes.
     # By the row's flag, not by its text: a fresh PDF with the same text is read (test_tag_pdf_grant_dois runs both cases)
     mentions = cell_with("CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS")
-    assert "FROM openalex.pdf.funder_sections_run WHERE NOT retag AND source <> 'pdf_sentence'" in mentions
+    assert "FROM openalex.pdf.funder_sections_run WHERE NOT retag AND source NOT IN ('pdf_sentence', 'pdf_sentence_open')" in mentions
     assert "retag_queue" not in mentions
 
 

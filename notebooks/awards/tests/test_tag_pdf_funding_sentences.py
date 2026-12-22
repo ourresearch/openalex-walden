@@ -382,7 +382,7 @@ def test_step_3c_gives_open_sentences_their_own_prompt_and_leaves_the_others_as_
 
 def test_step_5e_reads_no_body_sentence():
     rule = code(cell('CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS'))
-    assert "WHERE source NOT IN ('pdf_sentence', 'pdf_sentence_open') AND" in rule
+    assert "WHERE NOT retag AND source NOT IN ('pdf_sentence', 'pdf_sentence_open') AND" in rule
 
 
 def test_an_open_sentence_is_never_a_disclosure():
