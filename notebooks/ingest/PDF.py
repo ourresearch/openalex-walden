@@ -410,6 +410,29 @@ def _front_matter_url(column):
     )
 
 
+def _prelims_of_another_work():
+    # Emerald's old Insight link to a book's prelims (www.emerald.com/insight/content/doi/<prelims DOI>/full/pdf
+    # ?title=prelims) is the book's front matter: half title, series page, contents, list of contributors. Crossref
+    # registers it as its own item (type `other`, title "Prelims", roman-numbered pages, part of the book). Filed under
+    # the book's DOI, or under a library catalogue record of the book, the file opened the whole book (bronze) though
+    # every chapter is paywalled (ZD 30158: W2591246646, 9 chapters closed). RULINGS § 3: one open part does not make
+    # the book open. Such a row no longer attests OA (and so supplies no pdf_url); its parse is kept. A row filed under
+    # the prelims DOI itself (the Prelims work, 880 rows on 22 Dec 2026) is the whole of that work and stays open, and
+    # so does a row whose file states a licence (13: the copyright page of an open access book, cc-by or other-oa).
+    # Bar, 22 Dec 2026: 30 of 30 random rows are Crossref "Prelims" (pp. i-ix to i-xxxvii), each part of the book it is
+    # filed under (28) or on a catalogue record (2). 1,155 rows (1,063 under another DOI, 92 under a catalogue record
+    # only, none of them open by itself); about 1,000 works read closed, the rest stay open on another copy. The rows
+    # held on 22 Dec 2026 were set is_oa false by a one-off UPDATE of openalex.pdf.pdf_works (snapshot and revert:
+    # openalex.oxlane.oxjob1152_emerald_prelims_pdf_rows_20261222). Oxjob #1152.
+    # Revert: drop this function and its term in pdf_combined.
+    return expr(
+        "coalesce(lower(native_id) LIKE '%emerald.com/insight/content/doi/%/full/pdf?title=prelims%'"
+        " AND nullif(trim(license), '') IS NULL"
+        " AND NOT coalesce(exists(ids, x -> x.namespace = 'doi'"
+        " AND contains(lower(native_id), concat('/content/doi/', lower(x.id), '/full/pdf'))), false), false)"
+    )
+
+
 @dlt.view
 def grobid_raw():
     invalid_grobids = _invalid_grobids_filter().withColumnRenamed("grobid_uuid", "_invalid_grobid_uuid")
@@ -700,7 +723,8 @@ def pdf_combined():
         .withColumn("license", when(col("_corrected"), col("_corrected_license")).otherwise(col("license")))
         .withColumn(
             "is_oa",
-            col("is_oa") & ~_front_matter_url("native_id") & ~coalesce(col("_pdf_removed"), lit(False)),
+            col("is_oa") & ~_front_matter_url("native_id") & ~_prelims_of_another_work()
+            & ~coalesce(col("_pdf_removed"), lit(False)),
         )
         .withColumn("references", expr(CLEAN_REFERENCES))
         .drop("_pdf_removed", "_grobid_uuid", "_corrected_license", "_corrected")
