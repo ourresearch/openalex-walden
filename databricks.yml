@@ -19,6 +19,7 @@ include:
   - jobs/create_or_update_funders.yaml
   - jobs/orcid_records.yaml
   - jobs/orcid_sync.yaml  # oxjob #3346
+  - jobs/seat_reasons.yaml  # oxjob #2790 (temporary, revisit 2027-03-31)
   - jobs/orcid_name_gate_scorer.yaml  # oxjob #3491
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
