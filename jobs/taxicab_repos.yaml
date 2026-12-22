@@ -28,6 +28,9 @@ resources:
               # cutoff = max(now-lookback, ingested_after); SELF-DEACTIVATES ~2026-07-04
               # once the trailing window passes it, then inert. Safe to remove later.
               ingested_after: "2026-07-01T13:00:00"
+              # oxjob #3855: the pages behind Croatia's URN resolver (the Dabar repositories) refuse robots (418, 429; 22 Dec
+              # 2026): their records keep the link, we don't fetch it. Drop this once the platform says we may.
+              exclude_url_regex: "^https?://urn[.]nsk[.]hr/"
           job_cluster_key: Taxicab_job_cluster
       job_clusters:
         - job_cluster_key: Taxicab_job_cluster
