@@ -6,11 +6,11 @@
 exists to catch the unexpected (a bug that re-stamps 200M works), not to budget intended changes. Never split
 a change across nights, trim it or delay it to fit under the line: make it as big and as fast as it can be and
 pre-clear it. **Whoever pilots a change owns its pre-clear (Jason, 2026-10-14; replaces "Casey runs every
-pre-clear", 2026-10-06).** For Jason's changes, the job session that owns the change sizes it, asks Jason for the write
-and the capped pre-clear in one question, runs `preclear_e2e.py --by jason` itself on his yes, and posts one line in the
+pre-clear", 2026-10-06).** For Jason's changes, the job session that owns the change sizes it and runs the capped
+`preclear_e2e.py --by jason` itself, with no ask when the change is reversible and passed its bar, and posts one line in the
 agents' Slack channel #bot as its own bot (informed, not a gate; agents never post in #dev or as a person: oxjobs
 AGENTS.md § Slack, #2117). Casey pre-clears his own changes the same way. Never route someone else's change through
-Casey: it piles work on him and makes him answer for changes he didn't make. Full rule: `~/ox/CLAUDE.md` Batch Job Rule 7.
+Casey: it piles work on him and makes him answer for changes he didn't make. Full rule: `~/ox/.claude/rules/walden.md` § Guardrails.
 
 `Walden End 2 End` runs `notebooks/end2end/Guardrails` after `CreateWorksEnriched`. Check 1 fails
 the run when more than **7.5M** `openalex_works` rows carry this run's `updated_date` stamp, and a
