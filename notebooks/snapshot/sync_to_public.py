@@ -126,10 +126,13 @@ ENTITIES = [
 #   public_release = force  Publish this snapshot regardless of the schedule.
 #   public_release = skip   Never publish (staging only).
 #
-# Release notes are generated, not written: every release prepends a
-# `RELEASE <date>` entry with a generic line to the public RELEASE_NOTES.txt
-# (see the final cell). The bucket copy is the authoritative history; the copy in
-# git is only the seed used if the bucket has none.
+# Release notes: every release prepends a `RELEASE <date>` entry to the public
+# RELEASE_NOTES.txt (see the final cell). Its text is the `NEXT RELEASE` block of
+# notebooks/snapshot/RELEASE_NOTES.txt on main, written for snapshot users: one
+# plain line per change, what to reload on top (oxjob #1040). After a release,
+# rename that block to `RELEASE <date>` in git and start a new one dated for the
+# next release: a block that isn't newer than the last release is not published.
+# The bucket copy is the authoritative history.
 # ---------------------------------------------------------------------------
 
 from datetime import date as _date, timedelta as _timedelta
@@ -201,9 +204,30 @@ RELEASE_NOTES_SCHEDULE_LINE = (
     "Schedule and sync guidance: https://help.openalex.org/access/sync/"
 )
 RELEASE_ENTRY_LINE = "- quarterly snapshot with bug fixes and improvements"
+NEXT_RELEASE_BLOCK = re.compile(
+    r"^NEXT RELEASE (\d{4}-\d{2}-\d{2})[^\n]*\n(.*?)(?=^RELEASE \d{4}-\d{2}-\d{2}|\Z)", re.M | re.S
+)
 
 
-def with_release_entry(notes_text, release_date):
+def next_release_entry(git_notes, public_notes):
+    """Text of this release's entry: the `NEXT RELEASE <date>` block of git's RELEASE_NOTES.txt.
+
+    Leaves out our job numbers and the `DAILY SNAPSHOTS ONLY` section that ends the block.
+    With no block, or one the last release already used, the generic line: a missing note
+    never holds a release back.
+    """
+    block = NEXT_RELEASE_BLOCK.search(git_notes)
+    last_release = max(re.findall(r"^RELEASE (\d{4}-\d{2}-\d{2})", public_notes, re.M), default="")
+    if block and block.group(1) > last_release:
+        text = re.split(r"^DAILY SNAPSHOTS ONLY", block.group(2), flags=re.M)[0]
+        text = re.sub(r"[ \t]*\(oxjob[^)]*\)", "", text).strip()
+        if text:
+            return text
+    print(f"WARNING: git has no NEXT RELEASE block newer than {last_release}; using the generic line")
+    return RELEASE_ENTRY_LINE
+
+
+def with_release_entry(notes_text, release_date, entry=RELEASE_ENTRY_LINE):
     """Return RELEASE_NOTES.txt text carrying a `RELEASE <date>` entry for this release.
 
     Idempotent: an existing entry for the date is left alone (a rerun on the same
@@ -219,7 +243,7 @@ def with_release_entry(notes_text, release_date):
     if body.startswith(sched_first):
         body = body.split("\n\n", 1)[1] if "\n\n" in body else ""
     if re.search(rf"^{re.escape(header)}\s*$", body, re.M) is None:
-        body = f"{header}\n{RELEASE_ENTRY_LINE}\n\n{body}"
+        body = f"{header}\n{entry}\n\n{body}"
     return f"{RELEASE_NOTES_TITLE}\n\n{RELEASE_NOTES_SCHEDULE_LINE}\n\n{body}\n"
 
 
@@ -252,14 +276,17 @@ if _mode == "auto":
         aws_access_key_id=dbutils.secrets.get("openalex-open-data", "aws_access_key_id"),
         aws_secret_access_key=dbutils.secrets.get("openalex-open-data", "aws_secret_access_key"),
     )
+    # The last format's manifest is uploaded last, so its date means both formats are complete:
+    # a run that failed halfway is retried, not taken for a finished release.
+    GATE_MANIFEST = f"{PUBLIC_PREFIX}/{FORMATS[-1]}/manifest.json"
     # Unreadable manifest fails loudly rather than guessing: guessing "unpublished"
     # would re-copy the whole snapshot on a transient S3 error inside the grace window.
     try:
-        _body = _gate_client.get_object(Bucket=PUBLIC_BUCKET, Key=f"{PUBLIC_PREFIX}/jsonl/manifest.json")["Body"]
+        _body = _gate_client.get_object(Bucket=PUBLIC_BUCKET, Key=GATE_MANIFEST)["Body"]
         published_date = _date.fromisoformat(json.load(_body)["date"])
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(
-            f"public-release gate cannot read s3://{PUBLIC_BUCKET}/{PUBLIC_PREFIX}/jsonl/manifest.json "
+            f"public-release gate cannot read s3://{PUBLIC_BUCKET}/{GATE_MANIFEST} "
             f"({type(e).__name__}: {e}); rerun, or run with public_release=force/skip"
         )
     del _gate_client
@@ -274,6 +301,14 @@ if _mode == "auto":
     print("  proceeding with public sync.")
 else:
     print(f"public_release=force — publishing snapshot {date_str} regardless of schedule.")
+
+# Read this release's notes before the copy starts: a failure here stops the run while the
+# old release is still whole, and the next run retries it.
+import requests as _requests
+
+_resp = _requests.get(RELEASE_NOTES_URL, timeout=30)
+_resp.raise_for_status()
+git_notes = _resp.text
 
 print(f"Snapshot date: {date_str}")
 print(f"Staging base:  {staging_base}")
@@ -731,24 +766,20 @@ print(f"\nPublic snapshot ready at: s3://{PUBLIC_BUCKET}/{PUBLIC_PREFIX}/")
 # ---------------------------------------------------------------------------
 # RELEASE_NOTES.txt: prepend this release's entry and upload to the bucket root
 #
-# The bucket copy is the source of truth (entries are generated per release, so
-# nothing in git tracks them). notebooks/snapshot/RELEASE_NOTES.txt on main is
-# only the seed used when the bucket has no copy yet.
+# The entry is the NEXT RELEASE block of git's RELEASE_NOTES.txt (read before the
+# copy, above). The older entries come from the bucket copy, the source of truth;
+# git's are only the seed used when the bucket has no copy yet.
 # ---------------------------------------------------------------------------
-
-import requests as _requests
 
 client = _get_public_client()
 try:
     current_notes = client.get_object(Bucket=PUBLIC_BUCKET, Key="RELEASE_NOTES.txt")["Body"].read().decode("utf-8")
     print("Read current RELEASE_NOTES.txt from the public bucket")
 except client.exceptions.NoSuchKey:
-    resp = _requests.get(RELEASE_NOTES_URL, timeout=30)
-    resp.raise_for_status()
-    current_notes = resp.text
+    current_notes = NEXT_RELEASE_BLOCK.sub("", git_notes)
     print("No RELEASE_NOTES.txt in the public bucket — seeding from git")
 
-new_notes = with_release_entry(current_notes, snapshot_date_obj)
+new_notes = with_release_entry(current_notes, snapshot_date_obj, next_release_entry(git_notes, current_notes))
 
 os.makedirs(local_scratch, exist_ok=True)
 local_rn = os.path.join(local_scratch, "RELEASE_NOTES.txt")
