@@ -7,11 +7,14 @@ Seats already bound tonight whose pair is now REFUSE go to openalex.authors.orci
 PrepareAuthorRematch clears when orcid_name_cleanup_control is 'on'.
 Every step can run again: scored pairs leave the to-do list, and a seat enters the ledger once per profile.
 The rule is the one the corpus was scored with (oxjobs #3491 work/modal_score.py), plus: a record given name that is only the
-initials of the printed name ('MYL Chew' for 'Michael Yit Lin Chew') is no conflict. Not in SQL: samename's name tables need
-~860 MB a process, and the SQL function ran out of memory (20 Dec 2026).
+initials of the printed name ('MYL Chew' for 'Michael Yit Lin Chew') is no conflict, nor is a conflict that rests on a
+transliteration ('boubares' / 'Vouvaris', 'cergii' / 'Sergey'; 22 Dec 2026). Not in SQL: samename's name tables need up to
+1.1 GB a process, and the SQL function ran out of memory (20 Dec 2026). On 21 Dec four workers beside Spark filled the 16 GB
+machine, one was lost and multiprocessing.Pool waited for it until the time limit: so two workers, a pool that fails when a
+worker dies, and verdicts saved every 20,000 pairs. Backlog too big for a day: oxjobs #3491 work/modal_score_queue.py.
 Revert: pause the job; DELETE FROM openalex.authors.orcid_name_verdicts WHERE scored_at >= '<day>' (those pairs become misses
 again); DELETE FROM openalex.authors.orcid_name_unbind WHERE source LIKE 'daily-%' AND state = 'queued'.
-    argv: [--days 14 --max-pairs 500000 --workers 4]
+    argv: [--days 14 --max-pairs 100000 --workers 2]
 """
 import ast
 import json
@@ -19,10 +22,12 @@ import re
 import signal
 import sys
 import time
+from concurrent.futures import ProcessPoolExecutor
 from difflib import SequenceMatcher
 from multiprocessing import get_context
 
 RULE, VERSION = "v1", "samename-0.2.5"
+SLICE = 20000
 RANK = {l: i for i, l in enumerate(["EXACT", "FOLD_EQUAL", "VARIANT", "TYPO", "COMPATIBLE", "SURNAME_ONLY", "CONFLICT", "DIFFERENT"])}
 PAREN = re.compile(r"\([^)]*\)")
 GP = re.compile(r"given parts that do not pair: (\[.*?\]) / (\[.*?\])")
@@ -108,14 +113,22 @@ def score(rows):
                 best = got
         level, ref, why = best or ("NOREF" if sane(name) else "SKIPPED", None, [])
         refuse = level == "CONFLICT" and narrow(why)
+        if refuse and "transliterated" in why:
+            refuse, why = False, why + ["transliterated: spelling is no evidence (#3491, 22 Dec)"]
         if refuse and initials(name, r["given_tokens"]):
             refuse, why = False, why + ["initials of the printed name (#3491, 21 Dec)"]
         out.append((name, r["orcid"], r["names_key"], "REFUSE" if refuse else "ALLOW", level, ref, why))
     return out
 
 
+def pooled(rows, workers, size=250):
+    """score() over the rows; raises BrokenProcessPool if a worker dies (multiprocessing.Pool would wait for ever)."""
+    with ProcessPoolExecutor(workers, mp_context=get_context("fork")) as pool:
+        return [x for c in pool.map(score, [rows[i:i + size] for i in range(0, len(rows), size)]) for x in c]
+
+
 # the queue's pairs, then the shown name of every profile that shows an iD: a refused shown name means the iD is wrong, and the
-# gate and the clean-up leave that profile alone (the first run scores ~320,000 of these, then the day's changes)
+# gate and the clean-up leave that profile alone (the first ~320,000 were scored on Modal, 22 Dec 2026; here the day's changes)
 TODO = """
 WITH test1 AS (
   SELECT o.display_name AS raw_author_name, n.orcid
@@ -165,27 +178,31 @@ WHERE NOT EXISTS (SELECT 1 FROM openalex.authors.orcid_name_majority m WHERE m.a
 def main():
     from pyspark.sql import SparkSession
     arg = lambda k, d: next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == k), d)
-    days, limit, workers = int(arg("--days", 14)), int(arg("--max-pairs", 500000)), int(arg("--workers", 4))
+    days, limit, workers = int(arg("--days", 14)), int(arg("--max-pairs", 100000)), int(arg("--workers", 2))
     spark = SparkSession.builder.getOrCreate()
     t = time.time()
     rows = [r.asDict() for r in spark.sql(TODO.format(days=days, rule=RULE, limit=limit)).collect()]
     print(f"{len(rows)} pairs to score ({time.time() - t:.0f}s)", flush=True)
-    if rows:
-        chunks = [rows[i:i + 250] for i in range(0, len(rows), 250)]
-        with get_context("fork").Pool(workers) as pool:
-            scored = [x for c in pool.imap_unordered(score, chunks) for x in c]
-        assert len(scored) == len(rows)
+    cols = ("raw_author_name string, orcid string, names_key string, verdict string, level string, best_ref string, "
+            "reasons array<string>")
+    # score() reads a samename error as "says nothing" (ALLOW), so a broken install must stop here
+    known = dict(raw_author_name="Huiling Liu", orcid="", names_key="", given="Yucan", family="Liu", credit=None, other_names=[],
+                 given_tokens=["yucan"])
+    assert pooled([known], 1)[0][3] == "REFUSE", "samename doesn't refuse Huiling Liu / Yucan Liu: broken install?"
+    for i in range(0, len(rows), SLICE):  # each slice is saved, so a run that dies goes on from there
+        part = rows[i:i + SLICE]
+        scored = pooled(part, workers)
+        assert len(scored) == len(part)
         n = {}
         for x in scored:
             n[(x[3], x[4])] = n.get((x[3], x[4]), 0) + 1
-        print(f"scored in {time.time() - t:.0f}s:", json.dumps({f"{a} {b}": c for (a, b), c in sorted(n.items())}), flush=True)
-        # a rule or library change that starts refusing widely stops here, before anything is written: the corpus refused 7.5% of
-        # pairs, the first night 0.3%
+        print(f"{i + len(part)} scored in {time.time() - t:.0f}s:", json.dumps({f"{a} {b}": c for (a, b), c in sorted(n.items())}),
+              flush=True)
+        # a rule or library change that starts refusing widely stops here, before the slice is written: the corpus refused 7.5%
+        # of pairs, the first night 0.3%, the shown names 4.8%
         refused = sum(c for (a, _), c in n.items() if a == "REFUSE")
-        if len(rows) >= 1000 and refused > 0.3 * len(rows):
-            raise SystemExit(f"{refused} of {len(rows)} pairs refused: over 30%, nothing written; look why")
-        cols = ("raw_author_name string, orcid string, names_key string, verdict string, level string, best_ref string, "
-                "reasons array<string>")
+        if len(part) >= 1000 and refused > 0.3 * len(part):
+            raise SystemExit(f"{refused} of {len(part)} pairs refused: over 30%, slice not written; look why")
         (spark.createDataFrame(scored, cols)
          .selectExpr("*", f"'{RULE}' AS rule_version", f"'{VERSION}' AS samename_version", "current_timestamp() AS scored_at")
          .createOrReplaceTempView("oxjob3491_scored"))
