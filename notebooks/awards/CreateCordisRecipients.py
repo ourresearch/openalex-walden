@@ -28,13 +28,25 @@
 #   NULL (the Nightly splits equally).
 # - an award is a cordis or erc row of the awards raw table whose funder_award_id is the CORDIS project id.
 # institution_awarded and lead_investigator stay the coordinator's (cordis.sql / erc.sql); recipients never feed them.
+# - ror, on organisation rows only: the ROR id of the organisation's PIC (CORDIS's organisation id) in cordis_pic_rors.csv beside
+#   this notebook, else NULL. The Nightly (award_recipient_orgs.py) takes a ROR before the name, country-guarded, so a legal name
+#   the matcher has no answer for (ACADEMISCH ZIEKENHUIS LEIDEN) still reaches its institution (oxjob #2118, ZD 27257, 29720).
+#   (EC contributions are summed as decimals: float sums depend on row order, and flipped ~60 shares' 6th decimal from run to run.)
+#   Two CORDIS entries in one row (same name, role, country) carry a ROR only when their PICs all give the same one.
+#   The file: 1,005 PICs from scanR's public pic_ror.json (French research ministry; 25 Nov 2026 copy), only those whose ROR
+#   record also carries the CORDIS legal or short name, in the same country; blind-judged 21 Dec 2026, 58 of 60 pairs right for
+#   each of three judges. The map alone is right about 81-84% of the time (#123.5): never add PICs from it without that second check.
+#   A change to the file swaps the rows it touches (ror is in the key), so past max_removed run this once by hand, mode=dry first.
 #
 # Guards, all before the write: a malformed or duplicate row, an unknown role, an empty result, or more removed rows than
 # `max_removed` (blank: 1% of the slice, at least 100) stop the run and change nothing. mode=dry reports and writes nothing.
 # Undo: put back this task's rows from the version before this run's MERGE, and remove this task from
 # jobs/create_or_update_awards.yaml. Not RESTORE TABLE: CreateInnovateUKRecipients.py writes the same table.
 
+import csv
 import json
+import os
+import re
 
 dbutils.widgets.text("target", "openalex.awards.award_recipients_raw")
 dbutils.widgets.text("awards_raw", "openalex.awards.openalex_awards_raw")
@@ -69,9 +81,19 @@ NAME_SQL = (f"CASE WHEN {_N} LIKE '\"%\"' AND {_N} LIKE '%\"\"%' "
 ROLE_CASE = " ".join(f"WHEN '{k}' THEN '{v}'" for k, v in ROLES.items())
 
 
-def rows_sql(source, awards_raw):
+def pic_rors_sql(path):
+    """cordis_pic_rors.csv as a relation (pic, ror). A malformed or repeated PIC stops the run: a repeat would double its shares."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        rows = [(r["pic"], r["ror"]) for r in csv.DictReader(fh)]
+    bad = [r for r in rows if not re.fullmatch(r"[0-9]{9}", r[0]) or not re.fullmatch(r"https://ror\.org/0[0-9a-z]{6}[0-9]{2}", r[1])]
+    if bad or not rows or len({r[0] for r in rows}) != len(rows):
+        raise ValueError(f"CORDIS_PIC_RORS_INVALID: {len(rows)} rows, {len({r[0] for r in rows})} PICs, malformed {bad[:5]}")
+    return "SELECT * FROM VALUES " + ",".join(f"('{p}','{r}')" for p, r in rows) + " AS pic_rors(pic, ror)"
+
+
+def rows_sql(source, awards_raw, pic_rors):
     """The rows, as the Nightly reads them (award_recipients.py): one source assertion per row. `source` is the object's rows
-    (read_files of OBJECT here; a fixture table in the tests)."""
+    (read_files of OBJECT here; a fixture table in the tests), `pic_rors` the relation pic_rors_sql gives."""
     return f"""
 WITH src AS (
   SELECT cordis_project_id, from_json(organisations_json, '{ORGANISATIONS}') orgs
@@ -80,30 +102,34 @@ WITH src AS (
 ex AS (SELECT src.cordis_project_id, x FROM src LATERAL VIEW explode(src.orgs) e AS x),
 a AS (SELECT DISTINCT provenance, funder_id, funder_award_id FROM {awards_raw} WHERE {SLICE}),
 iso AS (SELECT DISTINCT upper(id) a2 FROM openalex.common.countries),
+p AS ({pic_rors}),
 o AS (
   SELECT a.provenance, a.funder_id, a.funder_award_id, {NAME_SQL} name,
          ex.x.role cordis_role, CASE ex.x.role {ROLE_CASE} END role, iso.a2 country_code,
-         try_cast(ex.x.ec_contribution AS DOUBLE) ec
+         try_cast(ex.x.ec_contribution AS DECIMAL(20,4)) ec, p.ror
   FROM ex JOIN a ON a.funder_award_id = ex.cordis_project_id
+  LEFT JOIN p ON p.pic = trim(ex.x.organisation_id)
   LEFT JOIN iso ON iso.a2 = CASE upper(trim(ex.x.country)) WHEN 'UK' THEN 'GB' WHEN 'EL' THEN 'GR' ELSE upper(trim(ex.x.country)) END
   WHERE nullif(trim(ex.x.name), '') IS NOT NULL
 ),
 b AS (SELECT * FROM o WHERE role IN {BENEFICIARIES}),
 t AS (
-  SELECT provenance, funder_award_id, sum(ec) total, count_if(ec IS NULL OR ec < 0 OR country_code IS NULL) = 0 complete,
+  SELECT provenance, funder_award_id, CAST(sum(ec) AS DOUBLE) total, count_if(ec IS NULL OR ec < 0 OR country_code IS NULL) = 0 complete,
          count_if(ec IS NULL OR ec < 0) = 0 paid
   FROM b GROUP BY provenance, funder_award_id
 ),
 r AS (
   SELECT o.provenance, o.funder_id, o.funder_award_id, 'organisation' kind, o.country_code, o.name, o.role,
          'organisations_json.name' source_field,
-         CASE WHEN any_value(t.paid) AND any_value(t.total) > 0 THEN round(sum(o.ec) / any_value(t.total), 6) END share
+         CASE WHEN any_value(t.paid) AND any_value(t.total) > 0 THEN round(CAST(sum(o.ec) AS DOUBLE) / any_value(t.total), 6) END share,
+         CASE WHEN count(o.ror) = count(*) AND count(DISTINCT o.ror) = 1 THEN max(o.ror) END ror
   FROM o LEFT JOIN t ON t.provenance = o.provenance AND t.funder_award_id = o.funder_award_id AND o.role IN {BENEFICIARIES}
   GROUP BY o.provenance, o.funder_id, o.funder_award_id, o.country_code, o.name, o.role
   UNION ALL
   SELECT b.provenance, b.funder_id, b.funder_award_id, 'country', b.country_code, CAST(NULL AS STRING), CAST(NULL AS STRING),
          'organisations_json.country',
-         CASE WHEN any_value(t.complete) AND any_value(t.total) > 0 THEN round(sum(b.ec) / any_value(t.total), 6) END
+         CASE WHEN any_value(t.complete) AND any_value(t.total) > 0 THEN round(CAST(sum(b.ec) AS DOUBLE) / any_value(t.total), 6) END,
+         CAST(NULL AS STRING)
   FROM b JOIN t ON t.provenance = b.provenance AND t.funder_award_id = b.funder_award_id
   WHERE b.country_code IS NOT NULL
   GROUP BY b.provenance, b.funder_id, b.funder_award_id, b.country_code
@@ -112,14 +138,14 @@ SELECT abs(xxhash64(concat(funder_id, ':', lower(funder_award_id)))) % 900000000
   lower(funder_award_id) award_key, provenance, funder_award_id, kind, country_code, CAST(NULL AS STRING) region_code,
   CAST(NULL AS STRING) region_vocabulary, CASE kind WHEN 'country' THEN 'organisation_location' ELSE 'funder_reported' END basis,
   share, CASE WHEN share IS NOT NULL THEN 'ec_contribution' END share_basis, source_field, 'funder' asserted_by,
-  '{ADAPTER}' adapter_version, current_timestamp() asserted_at, name, role, CAST(NULL AS STRING) ror
+  '{ADAPTER}' adapter_version, current_timestamp() asserted_at, name, role, ror
 FROM r
 """
 
 
-def unknown_roles_sql(source, awards_raw):
+def unknown_roles_sql(source, awards_raw, pic_rors):
     """The CORDIS roles ROLES doesn't map: the rows query up to its organisations, then those with no role."""
-    return rows_sql(source, awards_raw).split("\nb AS (", 1)[0].rstrip().rstrip(",") + \
+    return rows_sql(source, awards_raw, pic_rors).split("\nb AS (", 1)[0].rstrip().rstrip(",") + \
         "\nSELECT DISTINCT cordis_role FROM o WHERE role IS NULL"
 
 
@@ -146,11 +172,12 @@ if "organisations_json" not in cols:
 # COMMAND ----------
 
 SOURCE = f"read_files('{OBJECT}', format => 'parquet')"
-unknown = [r.cordis_role for r in spark.sql(unknown_roles_sql(SOURCE, AWARDS_RAW)).collect()]
+PIC_RORS = pic_rors_sql(os.path.join(os.getcwd(), "cordis_pic_rors.csv"))      # beside this notebook (notebooks/awards)
+unknown = [r.cordis_role for r in spark.sql(unknown_roles_sql(SOURCE, AWARDS_RAW, PIC_RORS)).collect()]
 if unknown:
     raise ValueError(f"CORDIS_ROLE_UNKNOWN: {unknown}: map each in ROLES (and award_recipients.py's ORG_ROLES) first")
 # A temp view, not a cache (serverless has none): every check below and the MERGE read the same object and awards raw.
-spark.sql(rows_sql(SOURCE, AWARDS_RAW)).createOrReplaceTempView("cordis_recipients_new")
+spark.sql(rows_sql(SOURCE, AWARDS_RAW, PIC_RORS)).createOrReplaceTempView("cordis_recipients_new")
 
 # COMMAND ----------
 
@@ -178,10 +205,11 @@ FROM j GROUP BY ALL ORDER BY ALL""").collect()
 for r in report:
     print(r.asDict())
 old_n = spark.sql(f"SELECT count(*) n FROM {TARGET} WHERE {SLICE}").collect()[0].n
-new_n = spark.sql("SELECT count(*) n FROM cordis_recipients_new").collect()[0].n
+new = spark.sql("SELECT count(*) n, count(ror) with_ror FROM cordis_recipients_new").collect()[0]
+new_n = new.n
 removed = sum(r.removed for r in report)
 cap = int(MAX_REMOVED) if MAX_REMOVED else max(100, old_n // 100)
-summary = {"object": OBJECT, "rows_before": old_n, "rows_after": new_n, "added": sum(r.added for r in report),
+summary = {"object": OBJECT, "rows_before": old_n, "rows_after": new_n, "with_ror": new.with_ror, "added": sum(r.added for r in report),
            "removed": removed, "share_changed": sum(r.share_changed for r in report), "max_removed": cap, "mode": MODE}
 print(json.dumps(summary))
 if not new_n:

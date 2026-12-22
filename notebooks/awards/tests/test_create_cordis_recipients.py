@@ -29,6 +29,9 @@ def cell0(**widgets):
 
 
 NS = cell0()
+PIC_FILE = ROOT / 'notebooks/awards/cordis_pic_rors.csv'
+ETH, TWIN = 'https://ror.org/05a28rw58', 'https://ror.org/027bh9e22'
+PICS = f"SELECT * FROM VALUES ('9ETH','{ETH}'),('9Twi','{TWIN}'),('9Hal','{TWIN}') AS pic_rors(pic, ror)"
 
 
 def duck_struct(ddl):
@@ -52,8 +55,8 @@ def run(sql):
     db.execute("CREATE TABLE awards_raw AS SELECT * FROM (VALUES ('cordis', 1, '101346268'), ('cordis', 1, '777541'), "
                "('erc', 2, '101000001'), ('cordis', 1, '200'), ('nih', 3, '101346268'), ('cordis', 1, '300'), ('cordis', 1, '400')) "
                "v(provenance, funder_id, funder_award_id)")
-    org = lambda role, name, country, ec=None: {'role': role, 'name': name, 'country': country, 'ec_contribution': ec,
-                                                'organisation_id': '9' + name[:3], 'order': '1', 'terminated': False}
+    org = lambda role, name, country, ec=None, pic=None: {'role': role, 'name': name, 'country': country, 'ec_contribution': ec,
+                                                'organisation_id': pic or '9' + name[:3], 'order': '1', 'terminated': False}
     projects = {
         '101346268': [org('coordinator', 'MUON  SOLUTIONS OY ', 'FI', '600'), org('participant', 'Rudnik', 'BA', '100'),
                       org('participant', 'SVEUCILISTE U ZAGREBU', 'HR', '300'),
@@ -64,7 +67,9 @@ def run(sql):
         '200': [],
         # two CORDIS entries with one name, role and country (ASM EUROPE BV on 662338, two PICs): one row, their sum
         '300': [org('coordinator', 'Lead DE', 'DE', '50'), org('participant', 'Twin BV', 'DE', '30'),
-                org('participant', 'Twin BV', 'DE', '20'), org('participant', 'Unpaid GmbH', 'DE', '0')],
+                org('participant', 'Twin BV', 'DE', '20'), org('participant', 'Unpaid GmbH', 'DE', '0'),
+                # one name, two PICs, only one of them in cordis_pic_rors.csv: no ROR
+                org('associatedPartner', 'Half Known', 'DE'), org('associatedPartner', 'Half Known', 'DE', pic='900000000')],
         # a beneficiary without a country: organisation shares still, country shares not
         '400': [org('coordinator', 'Nowhere', None, '70'), org('participant', 'Somewhere', 'DE', '30')],
         '999': [org('coordinator', 'Not an award here', 'DE', '1')],
@@ -75,7 +80,7 @@ def run(sql):
 
 
 def rows():
-    db, cur = run(NS['rows_sql']('src', 'awards_raw'))
+    db, cur = run(NS['rows_sql']('src', 'awards_raw', PICS))
     cols = [d[0] for d in cur.description]
     return cols, [dict(zip(cols, r)) for r in cur.fetchall()]
 
@@ -93,6 +98,7 @@ def test_every_cordis_role_kept_with_its_label():
         ('101346268', 'partner', 'SVEUCILISTE U ZAGREBU', 'HR'),
         ('101346268', 'partner_organisation', 'Host DE', 'DE'),     # CORDIS's own MSCA `partner`
         ('101346268', 'third_party', 'Linked Lab', 'GR'),           # EL -> GR
+        ('300', 'associated_partner', 'Half Known', 'DE'),
         ('300', 'lead', 'Lead DE', 'DE'),
         ('300', 'partner', 'Twin BV', 'DE'),                        # two entries, one row
         ('300', 'partner', 'Unpaid GmbH', 'DE'),
@@ -105,7 +111,7 @@ def test_every_cordis_role_kept_with_its_label():
     assert not [r for r in out if r['funder_award_id'] in ('200', '999')]   # no organisations / not an award: nothing
     for r in out:
         assert r['staging_id'] is not None and r['award_key'] == r['funder_award_id'].lower() and r['asserted_by'] == 'funder'
-        assert r['adapter_version'] == 'cordis-recipients-v2' and r['region_code'] is None and r['ror'] is None
+        assert r['adapter_version'] == 'cordis-recipients-v2' and r['region_code'] is None
         assert (r['kind'], r['basis'], r['source_field']) in {('organisation', 'funder_reported', 'organisations_json.name'),
                                                              ('country', 'organisation_location', 'organisations_json.country')}
         assert (r['share'] is None) == (r['share_basis'] is None)
@@ -123,10 +129,10 @@ def test_country_rows_and_shares_come_from_beneficiaries_only():
 
 
 def test_an_unmapped_cordis_role_is_found_before_any_write():
-    db, cur = run(NS['unknown_roles_sql']('src', 'awards_raw'))
+    db, cur = run(NS['unknown_roles_sql']('src', 'awards_raw', PICS))
     assert cur.fetchall() == []
     db.execute("""UPDATE src SET organisations_json = '[{"role": "observer", "name": "New", "country": "DE"}]' WHERE cordis_project_id = '200'""")
-    q = pytest.importorskip('sqlglot').transpile(NS['unknown_roles_sql']('src', 'awards_raw'), read='spark', write='duckdb')[0]
+    q = pytest.importorskip('sqlglot').transpile(NS['unknown_roles_sql']('src', 'awards_raw', PICS), read='spark', write='duckdb')[0]
     q = q.replace(f"FROM_JSON(organisations_json, '{NS['ORGANISATIONS']}')",
                   f"from_json(organisations_json, '{duck_struct(NS['ORGANISATIONS'])}')")
     assert db.execute(q).fetchall() == [('observer',)]
@@ -145,7 +151,7 @@ def test_roles_and_key_are_the_nightlys():
     assert all(f"'{r}'" in shape for r in org_roles)                     # the producer's shape cell allows the same roles
     assert 'dbutils.notebook.run("./CreateCordisRecipients"' in ''.join(raw['cells'][-1]['source'])   # a rebuild keeps CORDIS
     # same staging id as every other recipients producer and the awards themselves
-    assert "abs(xxhash64(concat(funder_id, ':', lower(funder_award_id)))) % 9000000000 staging_id" in NS['rows_sql']('s', 'a')
+    assert "abs(xxhash64(concat(funder_id, ':', lower(funder_award_id)))) % 9000000000 staging_id" in NS['rows_sql']('s', 'a', PICS)
     assert "abs(xxhash64(concat(b.funder_id, ':', lower(b.funder_award_id)))) % 9000000000" in ''.join(raw['cells'][1]['source'])
 
 
@@ -207,3 +213,26 @@ def test_beneficiaries_carry_their_share_of_the_ec_contribution():
         if share is not None:
             assert abs(sum(r['share'] or 0 for r in out if r['kind'] == 'organisation' and r['funder_award_id'] == award
                            and r['country_code'] == cc) - share) < 1e-6, (award, cc)
+
+
+def test_an_organisation_takes_its_pics_ror():
+    """oxjob #2118 (ZD 27257, 29720): ror comes from cordis_pic_rors.csv by PIC, and never splits or repeats a row."""
+    _, out = rows()
+    assert {(r['funder_award_id'], r['name']): r['ror'] for r in out if r['ror']} == {
+        ('101346268', 'ETH'): ETH, ('300', 'Twin BV'): TWIN}               # 'Half Known': its two PICs don't both give one
+    keys = [tuple(r[k] for k in NS['KEY']) for r in out]
+    assert len(keys) == len(set(keys))
+
+
+def test_the_pic_file_is_valid_and_a_bad_one_stops_the_run(tmp_path):
+    sql = NS['pic_rors_sql'](PIC_FILE)
+    assert sql.count("('9") + sql.count("('8") == len(PIC_FILE.read_text(encoding='utf-8').splitlines()) - 1 == 1005
+    assert "('999990849','https://ror.org/05xvt9f17')" in sql              # Academisch Ziekenhuis Leiden -> LUMC
+    assert not any(pic in sql for pic in ('953542496', '964802353', '997874988',   # their ROR record is the owner, not them
+                                              '997692046', '998111862'))              # an older name or a faculty has its own record
+    bad = tmp_path / 'p.csv'
+    for body in ('', '999990849,https://ror.org/05xvt9f17,A,B\n' * 2, '99999084,https://ror.org/05xvt9f17,A,B\n', '999990849,05xvt9f17,A,B\n'):
+        bad.write_text('pic,ror,cordis_name,institution\n' + body)
+        with pytest.raises(ValueError, match='CORDIS_PIC_RORS_INVALID'):
+            NS['pic_rors_sql'](bad)
+    assert 'pic_rors_sql(os.path.join(os.getcwd(), "cordis_pic_rors.csv"))' in TEXT and PIC_FILE.parent == NB.parent
