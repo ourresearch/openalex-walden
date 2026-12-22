@@ -404,9 +404,15 @@ def _front_matter_url(column):
     # Taylor & Francis's type=googlepdf book link redirects to the book's Google
     # preview (preview.pdf: blurb, front matter and a first chapter, 15-74 pages):
     # 30 of 30 sampled were previews, CC-licensed books included. Oxjob #1152.
+    # Bristol University Press's /previewpdf/ link (its "Preview PDF" button) serves the first two pages of an
+    # article or chapter, not the work: on 22 Dec 2026 each of the 368 files we held (one per work) gave at most
+    # 6,485 characters of text, and none of the 347 on works of 4 pages or more more than 1,500 a page (median 19
+    # pages). ZD 30796: W7169771169, pages 1-2 of a 24-page article on sale on its page. Only this host: Elgar's
+    # /previewpdf/ link sometimes serves a whole free chapter. Oxjob #3883. Revert: drop this term.
     return expr(
         f"(lower({column}) LIKE '%link.springer.com/content/pdf/bfm%'"
-        f" OR lower({column}) LIKE '%api.taylorfrancis.com/content/books/%type=googlepdf%')"
+        f" OR lower({column}) LIKE '%api.taylorfrancis.com/content/books/%type=googlepdf%'"
+        f" OR lower({column}) LIKE '%bristoluniversitypressdigital.com/previewpdf/%')"
     )
 
 
