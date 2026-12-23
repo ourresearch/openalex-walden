@@ -30,3 +30,10 @@ def test_every_list_the_harvest_keeps_goes_through_a_reparse():
     kept = [part.split('"')[1] for part in repeated.split(": ")[1:]]
     assert kept == ["dc_sources", "dc_titles", "dc_languages"] and all(f'"{c}"' in lists for c in kept)
     assert REPARSE.count("LIST_COLUMNS") >= 6  # read back, kept, selected, added to the table, compared by the MERGE
+
+
+def test_a_reparse_takes_every_list_from_its_ids_table():
+    """Rows stored before 23 Dec 2026 hold only the last dc:language: without the others 1,373 of 43,513 titles come out wrong."""
+    only = REPARSE[REPARSE.index("def _only_native_ids(df):"):REPARSE.index("def _keep_supplied_lists(df):")]
+    assert "for c in LIST_COLUMNS if c in ids.columns" in only and "ignorenulls=True" in only
+    assert 'F.coalesce(c, f"_supplied_{c}")' in only  # a list the stored row has wins
