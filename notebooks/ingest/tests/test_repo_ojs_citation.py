@@ -79,7 +79,7 @@ def test_citation(ojs_citation, sources, expected):
 def test_the_stored_shape_keeps_the_last_value_and_the_list():
     fold = REPO[REPO.index("def fold_dc_wrapper"):REPO.index("MAX_TITLE_LENGTH = ")]
     assert 'F.try_element_at(values, F.lit(-1))' in fold  # what a string read of a repeated element kept
-    assert 'DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles"}' in REPO
+    assert 'DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles", "dc:language": "dc_languages"}' in REPO
     reparse = (INGEST / "RepoReparse.py").read_text()
     assert 'repo["_dc_record_struct"]' in reparse  # rebuilds stored rows with the stored shape, not the read one
 

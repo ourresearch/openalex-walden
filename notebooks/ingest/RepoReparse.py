@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.62-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.63-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -131,6 +131,9 @@ STORED_SCHEMA = StructType([
     StructField(f.name, StructType([StructField("ns1:dc", repo["_dc_record_struct"])]), f.nullable) if f.name == "ns0:metadata" else f
     for f in repo["repository_schema"].fields])
 
+# The lists fold_dc_wrapper keeps beside the struct (oxjob #3361, #1965): every value of a repeated element.
+LIST_COLUMNS = ("dc_sources", "dc_titles", "dc_languages")
+
 if SOURCE == "s3":
     source_df = (
         spark.read
@@ -156,7 +159,7 @@ else:
         .select(*[_by_name(F.col(f"`{f.name}`"), f.dataType).alias(f.name) for f in STORED_SCHEMA.fields],
                 "repository_id", "ingested_at", F.lit(None).cast("string").alias("file_path"),
                 *[c if c in spark.table("openalex.repo.repo_items").columns else F.lit(None).cast("array<string>").alias(c)
-                  for c in ("dc_sources", "dc_titles")])
+                  for c in LIST_COLUMNS])
     )
 
 
@@ -171,17 +174,20 @@ def _only_native_ids(df):
 
 
 def _keep_supplied_lists(df):
-    """oxjob #3361: the side table may hold dc_sources / dc_titles an earlier run supplied for a record whose stored struct
+    """oxjob #3361: the side table may hold lists (LIST_COLUMNS) an earlier run supplied for a record whose stored struct
     has none; a re-send read back from repo_items keeps them (the MERGE would blank them)."""
-    if SOURCE != "repo_items" or not spark.catalog.tableExists(TARGET) or "dc_sources" not in spark.table(TARGET).columns:
+    if SOURCE != "repo_items" or not spark.catalog.tableExists(TARGET):
+        return df
+    kept = [c for c in LIST_COLUMNS if c in spark.table(TARGET).columns]
+    if not kept:
         return df
     key = [F.col("repository_id"), F.col("`ns0:header`.`ns0:identifier`"), F.col("`ns0:header`.`ns0:datestamp`")]
-    held = (spark.table(TARGET).filter("dc_sources IS NOT NULL OR dc_titles IS NOT NULL")
-            .select(F.struct(*key).alias("_key"), F.col("dc_sources").alias("_held_sources"), F.col("dc_titles").alias("_held_titles")))
-    return (df.withColumn("_key", F.struct(*key)).join(held, "_key", "left")
-            .withColumn("dc_sources", F.coalesce("dc_sources", "_held_sources"))
-            .withColumn("dc_titles", F.coalesce("dc_titles", "_held_titles"))
-            .drop("_key", "_held_sources", "_held_titles"))
+    held = (spark.table(TARGET).filter(" OR ".join(f"{c} IS NOT NULL" for c in kept))
+            .select(F.struct(*key).alias("_key"), *[F.col(c).alias(f"_held_{c}") for c in kept]))
+    df = df.withColumn("_key", F.struct(*key)).join(held, "_key", "left")
+    for c in kept:
+        df = df.withColumn(c, F.coalesce(c, f"_held_{c}"))
+    return df.drop("_key", *[f"_held_{c}" for c in kept])
 
 
 (
@@ -211,7 +217,7 @@ _pick = Window.partitionBy("native_id", F.col("`ns0:header`.`ns0:datestamp`")).o
     .withColumn("_copy", F.row_number().over(_pick))
     .filter("_copy = 1")
     .transform(_keep_supplied_lists)
-    .select("`ns0:header`", "`ns0:metadata`", "repository_id", "ingested_at", "file_path", "dc_sources", "dc_titles")
+    .select("`ns0:header`", "`ns0:metadata`", "repository_id", "ingested_at", "file_path", *LIST_COLUMNS)
     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_items")
 )
 items = spark.table(f"{OUT}_items")
@@ -303,8 +309,9 @@ if MODE == "write":
          .tableProperty("delta.autoOptimize.optimizeWrite", "true")
          .create())
         print(f"created {TARGET}")
-    if "dc_sources" not in spark.table(TARGET).columns:  # oxjob #3361: an added column keeps the change feed readable
-        spark.sql(f"ALTER TABLE {TARGET} ADD COLUMNS (dc_sources ARRAY<STRING>, dc_titles ARRAY<STRING>)")
+    _missing = [c for c in LIST_COLUMNS if c not in spark.table(TARGET).columns]
+    if _missing:  # oxjob #3361: an added column keeps the change feed readable
+        spark.sql(f"ALTER TABLE {TARGET} ADD COLUMNS ({', '.join(f'{c} ARRAY<STRING>' for c in _missing)})")
     endpoint_list = ", ".join(f"'{e}'" for e in ENDPOINTS)  # validated above
     # A native_ids_table run stages only part of each endpoint, so it must not delete the endpoint's other rows.
     delete_clause = ("" if NATIVE_IDS
@@ -319,7 +326,7 @@ if MODE == "write":
            AND t.`ns0:header`.`ns0:identifier` = s.`ns0:header`.`ns0:identifier`
            AND t.`ns0:header`.`ns0:datestamp` <=> s.`ns0:header`.`ns0:datestamp`
         WHEN MATCHED AND NOT (t.`ns0:header` <=> s.`ns0:header` AND t.`ns0:metadata` <=> s.`ns0:metadata`
-                              AND t.dc_sources <=> s.dc_sources AND t.dc_titles <=> s.dc_titles)
+                              {''.join(f"AND t.{c} <=> s.{c} " for c in LIST_COLUMNS)})
           THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
         {delete_clause}
