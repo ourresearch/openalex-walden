@@ -33,9 +33,12 @@
 #   the matcher has no answer for (ACADEMISCH ZIEKENHUIS LEIDEN) still reaches its institution (oxjob #2118, ZD 27257, 29720).
 #   (EC contributions are summed as decimals: float sums depend on row order, and flipped ~60 shares' 6th decimal from run to run.)
 #   Two CORDIS entries in one row (same name, role, country) carry a ROR only when their PICs all give the same one.
-#   The file: 1,005 PICs from scanR's public pic_ror.json (French research ministry; 25 Nov 2026 copy), only those whose ROR
-#   record also carries the CORDIS legal or short name, in the same country; blind-judged 21 Dec 2026, 58 of 60 pairs right for
-#   each of three judges. The map alone is right about 81-84% of the time (#123.5): never add PICs from it without that second check.
+#   The file: 2,146 PICs from scanR's public pic_ror.json (French research ministry; 25 Nov 2026 copy), each with a second check,
+#   in the same country. 1,005: the ROR record also carries the CORDIS legal or short name (blind-judged 21 Dec 2026, 58 of 60
+#   pairs right for each of three judges). 1,141: the CORDIS homepage host is the ROR record's, no other record carries a CORDIS
+#   name of the PIC, the record has no ROR children, and no served row of the PIC shows another institution (blind-judged
+#   22 Dec 2026, 60 of 60 for each of two judges; 57 subsidiary-to-group or sister pairs then dropped by hand). The map alone is
+#   right about 81-84% of the time (#123.5): never add PICs from it without a second check.
 #   A change to the file swaps the rows it touches (ror is in the key), so past max_removed run this once by hand, mode=dry first.
 #
 # Guards, all before the write: a malformed or duplicate row, an unknown role, an empty result, or more removed rows than

@@ -226,10 +226,13 @@ def test_an_organisation_takes_its_pics_ror():
 
 def test_the_pic_file_is_valid_and_a_bad_one_stops_the_run(tmp_path):
     sql = NS['pic_rors_sql'](PIC_FILE)
-    assert sql.count("('9") + sql.count("('8") == len(PIC_FILE.read_text(encoding='utf-8').splitlines()) - 1 == 1005
+    assert sql.count("('9") + sql.count("('8") == len(PIC_FILE.read_text(encoding='utf-8').splitlines()) - 1 == 2146
     assert "('999990849','https://ror.org/05xvt9f17')" in sql              # Academisch Ziekenhuis Leiden -> LUMC
+    assert "('999951467','https://ror.org/050y0ba80')" in sql              # same homepage: RINA Consulting -> D'Appolonia, renamed
     assert not any(pic in sql for pic in ('953542496', '964802353', '997874988',   # their ROR record is the owner, not them
                                               '997692046', '998111862'))              # an older name or a faculty has its own record
+    assert not any(pic in sql for pic in ('996823508', '999988715', '986525794',   # same homepage, sister body: Fundacion Deusto
+                                              '936556147', '997904185', '996623494', '953796151'))   # subsidiary to its group: OeBB
     bad = tmp_path / 'p.csv'
     for body in ('', '999990849,https://ror.org/05xvt9f17,A,B\n' * 2, '99999084,https://ror.org/05xvt9f17,A,B\n', '999990849,05xvt9f17,A,B\n'):
         bad.write_text('pic,ror,cordis_name,institution\n' + body)
