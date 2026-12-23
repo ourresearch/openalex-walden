@@ -379,6 +379,10 @@ WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean =
 -- park and come back with it the next night. Copies of one item from one endpoint share a first author and form no group;
 -- a DOI 4b can judge is 4b's. The works these records land on still show the DOI from their own record when no registry
 -- record places it elsewhere (CreateWorksBase).
+-- oxjob #3896 (ZD 30851): a repository record's DOI on the DOI Foundation's own prefix (10.1000/: the DOI Handbook and the
+-- Foundation's other documents, or a placeholder such as 10.1000/xyz123) is withheld as a Funder Registry DOI is, and
+-- CreateLocationsMapped keeps it off display too. Night 2026-12-23 bound a Warsaw University record carrying 10.1000/187 to
+-- W4294899016, a DOAJ spreadsheet article with the same DOI. W4393024357 holds 7 different items pooled on 10.1000/182.
 -- Dry run of this cell, night 2026-12-06 (oxjob 1161 work/guardo_dryrun_2026-12-06.md): 619 records, 101 DOIs; 239 on 29 DOIs
 -- in neither registry (145 had pooled on 24 works), 380 on 72 DOIs whose Crossref record 4b can't judge (abstract supplements
 -- and books, all 380 bound to the supplement's or book's work); hand reads 25/25 groups and 20/20 abstracts different items.
@@ -399,7 +403,7 @@ USING (
   ),
   batch AS (
     SELECT endpoint_id, d FROM rec
-    WHERE endpoint_id IS NOT NULL AND d NOT LIKE '10.13039/%'
+    WHERE endpoint_id IS NOT NULL AND d NOT LIKE '10.13039/%' AND d NOT LIKE '10.1000/%'
     GROUP BY endpoint_id, d
     HAVING count(DISTINCT nt) >= 3 AND count(DISTINCT surname) >= 3
   ),
@@ -420,7 +424,7 @@ USING (
   LEFT ANTI JOIN reg ON reg.d = rec.d
   WHERE rec.can_mint
   UNION
-  SELECT provenance, native_id_namespace, native_id FROM pr WHERE d LIKE '10.13039/%' AND can_mint
+  SELECT provenance, native_id_namespace, native_id FROM pr WHERE (d LIKE '10.13039/%' OR d LIKE '10.1000/%') AND can_mint
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
 WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
