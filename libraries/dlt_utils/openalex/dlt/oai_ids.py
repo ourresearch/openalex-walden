@@ -58,6 +58,26 @@ on every AVESIS endpoint, no exclusion list: the copies stored under the bare GU
 (it is never written again), and the copies it dropped are replayed once (RepoReparse, a
 native_ids_table) with pins to the work holding the same publication (oxjob #2705 PLAN.md). A bare
 GUID on any other endpoint passes through unchanged.
+
+BARE LOCAL ID on a moved Greenstone feed (oxjob #1287, ZD 29250): Greenstone 3's OAI server sends the bare
+<collection>:<document> as the header identifier, where the same library's Greenstone 2 server sent
+oai:<repositoryIdentifier>:<collection>:<document>. IB Digital (endpoint 09f01b83e11a72aac7b, S4306400044) moved
+from one to the other: its stored records are oai:ibdigital.uib.cat:medicinaBalear:Medicina_Balear_2020_v35_n1p016,
+the new server sends medicinaBalear:Medicina_Balear_2020_v35_n1p016, and its Identify still names
+repositoryIdentifier ibdigital.uib.cat. Keyed as sent, every record would come back as a first sight under a new
+key: the location matcher would have to find each one's work again (bellpuig's 733 issues changed their first
+creator, so their title keys changed too), the old copy with its dead link would stay beside it, and a bare
+collection:document id could collide with another Greenstone 3 library's (repo_works is keyed on native_id alone).
+On the endpoints in BARE_LOCAL_ID_ENDPOINTS an id without the oai: scheme takes the prefix the old server gave:
+
+    medicinaBalear:Medicina_Balear_2020_v35_n1p016  --(endpoint 09f01b83e11a72aac7b)-->
+    oai:ibdigital.uib.cat:medicinaBalear:Medicina_Balear_2020_v35_n1p016
+
+so a record the old server sent updates its stored row in place, keeps its work (location_work_ids) and gains the
+new server's working links. Measured on the new feed's whole ListRecords walk (20 Dec 2026, 46,485 live records):
+29,054 re-keyed ids are stored records, 17,431 are new. An id that already has the oai: scheme, and every id on any
+other endpoint, passes through unchanged. Revert: empty BARE_LOCAL_ID_ENDPOINTS (records harvested meanwhile keep
+the prefixed key; the bare key would be a new record).
 """
 
 import re
@@ -88,6 +108,11 @@ _EMPTY_HOST_RE = "(?i)^oai::"
 # are read by Spark (Java regex) and by Python's re alike: no backslashes, no flags.
 _BARE_GUID_RE = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
 AVESIS_HOST_RE = "^avesis([.][a-z0-9-]+)+$"
+# oxjob #1287: {endpoint_id: the repositoryIdentifier its old server put in front of each id}; see the module docstring.
+BARE_LOCAL_ID_ENDPOINTS = {
+    "09f01b83e11a72aac7b": "ibdigital.uib.cat",  # IB Digital (S4306400044): Greenstone 2 CGI -> Greenstone 3 oaiserver
+}
+_OAI_SCHEME_RE = "(?i)^oai:"
 
 # What may appear inside the endpoint -> host map.
 _ENDPOINT_ID_PY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -141,6 +166,25 @@ def rekey_native_id_sql(id_sql, id_host_sql, keep_placeholder_sql="false"):
     )
 
 
+def bare_local_id_prefixed_sql(id_sql, endpoint_sql, prefixes=None):
+    """SQL: id_sql with its old server's prefix when the endpoint is in `prefixes` (default BARE_LOCAL_ID_ENDPOINTS,
+    oxjob #1287) and the id lacks the oai: scheme; NULL otherwise (so the caller coalesces it with its own key)."""
+    prefixes = BARE_LOCAL_ID_ENDPOINTS if prefixes is None else prefixes
+    if not prefixes:
+        return "CAST(NULL AS STRING)"
+    assert all(_ENDPOINT_ID_PY.match(e) and _ID_HOST_PY.match(p) for e, p in prefixes.items()), prefixes
+    prefix = "CASE " + " ".join(f"WHEN {endpoint_sql} = '{e}' THEN '{p}'" for e, p in sorted(prefixes.items())) + " END"
+    # concat() is NULL when the endpoint has no prefix; each prefix is named once
+    return (f"CASE WHEN {id_sql} <> '' AND NOT ({id_sql} RLIKE '{_OAI_SCHEME_RE}') "
+            f"THEN concat('oai:', {prefix}, ':', {id_sql}) END")
+
+
+def prefix_bare_local_id_sql(id_sql, endpoint_sql, prefixes=None):
+    """SQL: id_sql, prefixed as bare_local_id_prefixed_sql says, else unchanged (NULL and '' too). The SQL twin of
+    prefix_bare_local_id_py (warehouse check: tests/test_oai_ids.py warehouse_check_sql)."""
+    return f"coalesce({bare_local_id_prefixed_sql(id_sql, endpoint_sql, prefixes)}, {id_sql})"
+
+
 def pmh_url_id_host_sql(pmh_url_sql):
     """SQL: the id_host for an endpoint's pmh_url. See pmh_url_id_host_py; the two must agree."""
     u = f"trim({pmh_url_sql})"
@@ -190,10 +234,15 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     streaming query this is a plain projection, so it never changes the query's stateful plan (checked
     against an existing dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the
     next update.
+
+    oxjob #1287: an id without the oai: scheme on a BARE_LOCAL_ID_ENDPOINTS endpoint takes its old server's prefix
+    (bare_local_id_prefixed_sql, read from the raw id; none of the re-keys here touches an id without the scheme, so
+    the two never both apply).
     """
     raw = F.col(raw_id_col)
+    bare = F.expr(bare_local_id_prefixed_sql(f"`{raw_id_col}`", f"`{endpoint_col}`"))
     if not hosts:
-        return df.withColumn("native_id", raw)
+        return df.withColumn("native_id", F.coalesce(bare, raw))
     # One string literal that Spark folds into one map, not two arrays of ~28K literal terms: the driver spent ~4 min building
     # and analysing those in each of three Repo flows, one flow at a time (oxjob #2198). endpoint_hosts() admits no ',' or ':'.
     pairs = [f"{k}:{hosts[k]}" for k in sorted(hosts)]
@@ -214,7 +263,7 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
                 .when(guid_ok, host_of_endpoint))
     return (
         df.withColumn("_id_host", id_host)
-          .withColumn("native_id", F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host")))
+          .withColumn("native_id", F.coalesce(bare, F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host"))))
           .drop("_id_host")
     )
 
@@ -237,6 +286,16 @@ def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
         return native_id
     host = f"{id_host}/{m.group(1).lower()}" if keep_placeholder_host else id_host
     return f"oai:{host}:{_LOCAL_PY.match(native_id).group(1)}"
+
+
+def prefix_bare_local_id_py(native_id, endpoint_id, prefixes=None):
+    """oxjob #1287: native_id with its old server's prefix (oai:<repositoryIdentifier>:) when the endpoint is in
+    `prefixes` (default BARE_LOCAL_ID_ENDPOINTS) and the id lacks the oai: scheme; otherwise unchanged."""
+    prefixes = BARE_LOCAL_ID_ENDPOINTS if prefixes is None else prefixes
+    prefix = prefixes.get(endpoint_id) if endpoint_id is not None else None
+    if not native_id or not prefix or re.match(r"(?i)^oai:", native_id):
+        return native_id
+    return f"oai:{prefix}:{native_id}"
 
 
 def pmh_url_id_host_py(pmh_url):
