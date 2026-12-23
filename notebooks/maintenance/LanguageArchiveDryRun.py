@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.63-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.64-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -30,7 +30,7 @@ dbutils.widgets.text("manifest_sha256", "", "the held listing's hash (held_meta.
 dbutils.widgets.text("git_commit", "", "the walden commit this run's notebook and Repo.py come from (the receipt names it)")
 FILES, EXPECT, OUT, SHA, COMMIT = (dbutils.widgets.get(k) for k in ("files", "expect", "out_prefix", "manifest_sha256",
                                                                      "git_commit"))
-WHEEL = "openalex_dlt_utils-0.3.63"  # the %pip line above: the Repo pipeline's own (notebooks/ingest/Repo.py)
+WHEEL = "openalex_dlt_utils-0.3.64"  # the %pip line above: the Repo pipeline's own (notebooks/ingest/Repo.py)
 ENDPOINT = "vhz35xysfiosw3jk2ihs"
 assert FILES and f"repositories/{ENDPOINT}" in FILES, "files must name the endpoint's folder"
 
