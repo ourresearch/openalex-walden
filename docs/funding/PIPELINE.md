@@ -126,12 +126,12 @@ gets three tries, then only the rules can answer; nothing alarms.
 ## How each funder's grant list is refreshed
 
 The Awards job reads every row of `notebooks/awards/sources.csv` each night, but a list is only as new as its file on S3. Of 401
-rows, 381 are `frozen`: one saved file, never refreshed. The other 20 read the newest file that has been fetched:
+rows, 380 are `frozen`: one saved file, never refreshed. The other 21 read the newest file that has been fetched:
 
 | Fetched | Lists |
 |---|---|
 | weekly, Monday | NSF, NWO, FWF, NIH. FCT too, but its row is frozen at the 6 Nov file |
-| monthly, day 1 | Wellcome, CORDIS, Gates, ARC, Taiwan's NSTC (`grb_nstc_projects`), TÜBİTAK |
+| monthly, day 1 | Wellcome, CORDIS (one file, read by two rows: `erc` takes its ERC projects, `cordis` the rest), Gates, ARC, Taiwan's NSTC (`grb_nstc_projects`), TÜBİTAK |
 | by a person, until its monthly fetch job ships (oxjob #3524) | `europepmc_grants`: the grant lists that funders register with Europe PMC |
 | only when a person runs the fetch | KAKEN, Research Council of Norway, Gateway to Research, Illinois Campus Research Board, AEI, IATI (FCDO, Sida, Norad) |
 

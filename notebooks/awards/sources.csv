@@ -113,7 +113,7 @@ embo,241,F4320307844,s3://openalex-ingest/awards/embo/embo_awards.parquet,frozen
 energimyndigheten,435,F4320322711,s3://openalex-ingest/awards/energimyndigheten/energimyndigheten_projects.parquet,frozen,98
 usaspending_epa,53,F4320306107,s3://openalex-ingest/awards/epa/epa_awards.parquet,frozen,98
 erasmus_plus,427,F4320335551,s3://openalex-ingest/awards/erasmus_plus/erasmus_plus_projects.parquet,frozen,98
-erc,21,F4320338335|F4320338352|F4320338453,s3://openalex-ingest/awards/erc/erc_projects.parquet,frozen,98
+erc,21,F4320338335|F4320338352|F4320338453,s3://openalex-ingest/awards/european_commission/,monthly,98
 eruk,335,F4320320012,s3://openalex-ingest/awards/eruk/eruk_projects.parquet,frozen,98
 etis_etag,363,F4320321090,s3://openalex-ingest/awards/etis_etag/etis_etag_grants.parquet,frozen,98
 etis_etf,365,F4320321018,s3://openalex-ingest/awards/etis_etf/etis_etf_grants.parquet,frozen,98
