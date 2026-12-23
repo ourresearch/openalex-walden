@@ -262,6 +262,22 @@ detect_version_udf = F.udf(detect_version_from_metadata, StringType())
 
 url_pattern = r"(https?://\S+|www\.\S+)"
 
+# oxjob #2965 (ZD 26648): Higher Education Press's journal platform names an article's page by its DOI, and prints some
+# DOIs with spaces in the page's address too ('https://cjournal.hep.com.cn/2095-1566/CN/10.3868 / j.issn.2095-1566.2022.01.009').
+# url_pattern stops at the first space, so all 235 such records of 伤害医学 got one cut address (.../CN/10.3868, a 404) and,
+# keyed on it, one work between them: 262 records of 3 HEP journals, 259 of them with no work (23 Dec 2026). The page opens
+# when each space is sent as %20 (9 of 9 sampled, each the record's own title); with the spaces dropped it is a 404. Scoped
+# to HEP's DOI-path pages: over all repo_items, 651,728 records carry an identifier URL with whitespace inside, often
+# 'URL (PDF)', where the cut is right; this rule changes those 262 and no other. Java's \s and \S (ASCII), as url_pattern.
+# Revert: drop this step and its use in _identifier_urls.
+HEP_DOI_PATH_URL = r"^https?://c?journal\.hep\.com\.cn/\S+/10\.[0-9]{4,}"
+HEP_URL_SPACES = r"\s+(?=\S)"
+
+
+def hep_spaced_url(x):
+  """A dc:identifier that is a DOI-path page on HEP's platform, with each whitespace run inside sent as %20; else x."""
+  return F.when(x.rlike(HEP_DOI_PATH_URL), F.regexp_replace(x, HEP_URL_SPACES, "%20")).otherwise(x)
+
 
 # COMMAND ----------
 
@@ -1113,7 +1129,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         "_identifier_urls",
         F.filter(
             F.transform(
-                F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()),
+                # oxjob #2965: a spaced HEP page address is kept whole (why: hep_spaced_url)
+                F.transform(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()), hep_spaced_url),
                 lambda x: F.struct(
                     F.when(
                         F.regexp_extract(x, url_pattern, 0).startswith("www."),
