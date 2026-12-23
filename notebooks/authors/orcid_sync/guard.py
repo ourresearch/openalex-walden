@@ -8,7 +8,10 @@
 # read once. A normal day has a few dozen moves (under a cent); MAX_SEATS and MAX_USD bound a wave, the rest wait for the next run.
 # An outage loses nothing: unread seats stay held. The task fails when most reads fail, so a retired model or route is seen.
 # The question and the card are #2225's move card (oxjobs work/movecard.py, work/move_guard.sql), word for word: a change needs a new score.
-# Revert: DELETE FROM openalex.authors.author_orcid_sync_control WHERE bucket LIKE 'printed%' stops the moves this task allows.
+# A seat whose iD has no profile left (bucket mint_printed) is asked with PROMPT_NEW: the same question, but TO is a new, empty profile
+# for the owner. Its own score: oxjob #3346 ACCEPTANCE.md "Nightly mint" (work/orcid_sync/v2/score_mint_guard.py). Those seats are read only
+# while that bucket is on, after every other move, and an iD's seats together, in the order plan.sql takes them.
+# Revert: DELETE FROM openalex.authors.author_orcid_sync_control WHERE bucket LIKE '%printed%' stops the moves this task allows.
 import collections
 import concurrent.futures as cf
 import json
@@ -34,12 +37,13 @@ CARDS = """
 CREATE OR REPLACE TABLE {T}seats AS
 SELECT DISTINCT p.work_id, p.author_sequence AS seq, p.orcid AS o, p.from_author_id, p.to_author_id, p.bucket, p.seat_name FROM {PLAN} p
 LEFT ANTI JOIN {GUARD} g ON g.work_id = p.work_id AND g.author_sequence = p.author_sequence AND g.orcid = p.orcid
-  AND g.to_author_id = p.to_author_id AND g.from_author_id <=> p.from_author_id AND g.seat_name <=> p.seat_name
-WHERE p.hold = 'unguarded' ORDER BY xxhash64(work_id, seq) LIMIT {MAX_SEATS};
+  AND g.to_author_id <=> p.to_author_id AND g.from_author_id <=> p.from_author_id AND g.seat_name <=> p.seat_name
+WHERE p.hold = 'unguarded' AND (p.bucket <> 'mint_printed' OR p.mode = 'on')
+ORDER BY bucket = 'mint_printed', CASE WHEN bucket = 'mint_printed' THEN xxhash64(o) END, xxhash64(work_id, seq) LIMIT {MAX_SEATS};
 
 CREATE OR REPLACE TABLE {T}smp AS
 WITH g AS (SELECT * FROM {T}seats),
-prof AS (SELECT DISTINCT from_author_id AS author_id, o FROM g WHERE from_author_id IS NOT NULL UNION SELECT DISTINCT to_author_id, o FROM g),
+prof AS (SELECT DISTINCT from_author_id AS author_id, o FROM g WHERE from_author_id IS NOT NULL UNION SELECT DISTINCT to_author_id, o FROM g WHERE to_author_id IS NOT NULL),
 pw AS (SELECT p.author_id, p.o, wc.work_id, wc.author_sequence AS seq, w.publication_year AS y
        FROM prof p JOIN openalex.works.work_authors_curated wc ON wc.author_id = p.author_id
        JOIN openalex.works.openalex_works w ON w.id = wc.work_id AND NOT coalesce(w.is_xpac, false))
@@ -84,7 +88,7 @@ WITH rec AS (
   FROM openalex.orcid.records WHERE status = 'active' AND upper(orcid) IN (SELECT DISTINCT o FROM {T}seats)
   QUALIFY row_number() OVER (PARTITION BY upper(orcid) ORDER BY last_modified_date DESC) = 1)
 SELECT g.*, to_json(si.s) AS seat, pf.p AS from_p, pt.p AS to_p, rec.r AS record,
-       CAST(floor((row_number() OVER (ORDER BY xxhash64(g.work_id, g.seq)) - 1) / {CHUNK}) AS INT) AS chunk
+       CAST(floor((row_number() OVER (ORDER BY g.bucket = 'mint_printed', CASE WHEN g.bucket = 'mint_printed' THEN xxhash64(g.o) END, xxhash64(g.work_id, g.seq)) - 1) / {CHUNK}) AS INT) AS chunk
 FROM {T}seats g JOIN {T}seatinfo si ON si.work_id = g.work_id AND si.seq = g.seq
 LEFT JOIN {T}profiles pf ON pf.author_id = g.from_author_id AND pf.o = g.o
 LEFT JOIN {T}profiles pt ON pt.author_id = g.to_author_id AND pt.o = g.o
@@ -117,6 +121,22 @@ Answer:
 1. whose: "went_to" if the person on this seat is the person of profile TO (TO carries the OWNER's iD: when TO is the OWNER's, this means the seat is the OWNER's; choose this also when profile FROM is the same person as TO: the move is then right); "left" if the seat belongs to the person (or one of the people) of profile FROM who is not TO's person, so the seat is right where it is and the move would be wrong; "neither" if the seat is someone else's, neither TO's person nor FROM's; "unsure" only if the evidence cannot decide.
 2. to_is_owner: is profile TO mainly the OWNER's? yes, no, or unsure.
 3. reason: one or two sentences."""
+# the same question for an iD no profile holds: TO is a new, empty profile, so the owner's ORCID record is all there is to compare with
+PROMPT_NEW = """You are auditing a scholarly database (OpenAlex). A SEAT is one byline on one paper: the name as printed there, standing for one real person. OpenAlex groups seats into author PROFILES, one per person. An automatic process is about to move the SEAT below {from_clause} to a NEW, empty profile for the OWNER (the person whose ORCID record is shown), who has no OpenAlex profile yet. Decide whose seat it is, with ordinary bibliometric judgment: name forms and how common they are, affiliations, field, coauthors, years, career path. Common names collide; one person's work can span topics, places and decades; an ORCID record can be thin, or list works its owner never wrote (automatic importers); journals occasionally print an iD beside the wrong coauthor.
+
+OWNER, from their own ORCID record:
+{record}
+
+THE SEAT:
+{seat}
+Why the process moves it: {why}.
+
+{from_block}
+
+Answer:
+1. whose: "went_to" if the person on this seat is the OWNER; "left" if the seat belongs to the person (or one of the people) of profile FROM who is not the OWNER, so the seat is right where it is and the move would be wrong; "neither" if the seat is someone else's, neither the OWNER's nor FROM's; "unsure" only if the evidence cannot decide.
+2. to_is_owner: always "yes" (the new profile is the OWNER's).
+3. reason: one or two sentences."""
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["whose", "to_is_owner", "reason"], "properties": {
     "whose": {"type": "string", "enum": ["went_to", "left", "neither", "unsure"]}, "to_is_owner": {"type": "string", "enum": ["yes", "no", "unsure"]},
     "reason": {"type": "string"}}}
@@ -137,7 +157,6 @@ def profile(p, skip_work):
 def prompt(c):
     def lines(xs):
         return "\n".join(dj(x) for x in xs) or "none"
-    t = profile(c["to_p"], c["work_id"])
     if c["from_author_id"] is not None:
         f = profile(c["from_p"], c["work_id"])
         from_clause = "from profile FROM"
@@ -146,6 +165,10 @@ def prompt(c):
     else:
         from_clause = "(which sits on no profile now)"
         from_block = 'The seat sits on no profile now (there is no FROM profile), so "left" does not apply.'
+    if c["bucket"] == "mint_printed":
+        return PROMPT_NEW.format(from_clause=from_clause, record=dj(json.loads(c["record"])), seat=dj(json.loads(c["seat"])), why=WHY["printed"],
+                                 from_block=from_block)
+    t = profile(c["to_p"], c["work_id"])
     return PROMPT.format(from_clause=from_clause, record=dj(json.loads(c["record"])), seat=dj(json.loads(c["seat"])),
                          why=WHY["printed" if c["bucket"].startswith("printed") else "claim"], to_name=t["name"], to_papers=t["papers"],
                          to_years=t["years"], to_ns=len(t["sample"]), to_sample=lines(t["sample"]), from_block=from_block)
@@ -160,7 +183,7 @@ http.mount("https://", requests.adapters.HTTPAdapter(pool_connections=CONC, pool
 
 def ask(c):
     """One move -> (answer, or why there is none, dollars). No answer: the seat stays held and is tried again on the next run."""
-    if not c["record"] or not c["to_p"] or (c["from_author_id"] is not None and not c["from_p"]):
+    if not c["record"] or (not c["to_p"] and c["bucket"] != "mint_printed") or (c["from_author_id"] is not None and not c["from_p"]):
         return "no card", 0.0  # a record or profile with nothing to show: never passed off to the model as a seat on no profile
     if time.time() - start > MAX_MIN * 60:
         return "out of time", 0.0
@@ -194,8 +217,8 @@ for k in range(n_chunks):
     with cf.ThreadPoolExecutor(CONC) as ex:
         got = list(ex.map(ask, cards))
     usd += sum(c for _, c in got)
-    rows = [(int(c["work_id"]), int(c["seq"]), c["o"], c["from_author_id"], int(c["to_author_id"]), v["whose"], v.get("to_is_owner"), v.get("reason"), MODEL,
-             "orcid-sync-guard", c["seat_name"]) for c, (v, _) in zip(cards, got) if isinstance(v, dict)]
+    rows = [(int(c["work_id"]), int(c["seq"]), c["o"], c["from_author_id"], c["to_author_id"], v["whose"], v.get("to_is_owner"), v.get("reason"), MODEL,
+             "orcid-sync-guard-mint" if c["bucket"] == "mint_printed" else "orcid-sync-guard", c["seat_name"]) for c, (v, _) in zip(cards, got) if isinstance(v, dict)]
     st.update(v["whose"] if isinstance(v, dict) else v for v, _ in got)
     if rows:
         spark.createDataFrame(rows, "work_id BIGINT, author_sequence BIGINT, orcid STRING, from_author_id BIGINT, to_author_id BIGINT, whose STRING, "
