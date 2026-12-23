@@ -36,8 +36,8 @@
 #   The file: 2,146 PICs from scanR's public pic_ror.json (French research ministry; 25 Nov 2026 copy), each with a second check,
 #   in the same country. 1,005: the ROR record also carries the CORDIS legal or short name (blind-judged 21 Dec 2026, 58 of 60
 #   pairs right for each of three judges). 1,141: the CORDIS homepage host is the ROR record's, no other record carries a CORDIS
-#   name of the PIC, the record has no ROR children, and no served row of the PIC shows another institution (blind-judged
-#   22 Dec 2026, 60 of 60 for each of two judges; 57 subsidiary-to-group or sister pairs then dropped by hand). The map alone is
+#   name of the PIC, the record has no ROR children, and no served row of the PIC shows another institution (but MIRTEC, 7
+#   rows our matcher gave to CERTH under a spelling only the S3 object has; blind-judged 22 Dec 2026, 60 of 60 for each of two judges; 57 subsidiary-to-group or sister pairs then dropped by hand). The map alone is
 #   right about 81-84% of the time (#123.5): never add PICs from it without a second check.
 #   A change to the file swaps the rows it touches (ror is in the key), so past max_removed run this once by hand, mode=dry first.
 #
