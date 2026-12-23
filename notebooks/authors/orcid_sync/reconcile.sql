@@ -17,11 +17,8 @@ CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_exclusions (work_id BIGIN
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_guard (work_id BIGINT, author_sequence BIGINT, orcid STRING, from_author_id BIGINT,
   to_author_id BIGINT, seat_name STRING, whose STRING, to_is_owner STRING, reason STRING, model STRING, source STRING, read_at TIMESTAMP) CLUSTER BY (work_id)
   COMMENT 'oxjob #3346: the move guard''s answers, one row per move read (this seat with this printed name, this iD, from this profile to that one). whose = went_to (the seat is the receiving profile''s person: the move may go) | left | neither | unsure (held). Written by the ORCID Sync job''s guard task (guard.py), or loaded from a job''s own guard run (source).';
-CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_mint_queue (run_id STRING, work_id BIGINT, author_sequence BIGINT, orcid STRING,
-  seat_name STRING, from_author_id BIGINT, pre_updated_at TIMESTAMP, queued_at TIMESTAMP)
-  COMMENT 'oxjob #3346: printed seats of iDs with no profile left (every holder vetoed, #2225), queued each day for the nightly to blank and mint; from_author_id = where the seat sat, for the revert';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_minted (run_id STRING, author_id BIGINT, orcid STRING, display_name STRING, minted_at TIMESTAMP)
-  COMMENT 'oxjob #3346: profiles MatchAuthors minted from orcid_sync_mint_queue, one per iD (orcid = bare 19 characters)';
+  COMMENT 'oxjob #3346: profiles the ORCID Sync created, one per iD, for iDs whose every holder was vetoed (#2225); orcid = the bare 19 characters. Their seats are the run''s mint_printed operations.';
 CREATE TABLE IF NOT EXISTS openalex.authors.author_orcid_holder_vetoes (author_id BIGINT, orcid STRING, rule STRING, run_id STRING, created_at TIMESTAMP)
   COMMENT 'oxjob #2225: (profile, ORCID iD) holds judged wrong (a namesake holding someone else''s iD). Written by #2225; the ORCID sync (#3346), MatchAuthors and CreateAuthors read it.';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_runs (run_id STRING, started_at TIMESTAMP, records_fetched_recent BIGINT,
@@ -31,7 +28,7 @@ CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_runs (run_id STRING, star
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_ops (run_id STRING, kind STRING, bucket STRING, ev STRING, work_id BIGINT,
   author_sequence BIGINT, orcid STRING, doi STRING, record_modified TIMESTAMP, seat_name STRING, from_author_id BIGINT, to_author_id BIGINT,
   pre_updated_at TIMESTAMP, origin_author_id BIGINT, status STRING, created_at TIMESTAMP) CLUSTER BY (work_id)
-  COMMENT 'oxjob #3346: the operations of buckets that are on (kind move | undo; status act | held_cap | held_batch), written before the work_authors write. from_author_id and pre_updated_at are the seat as it stood (its pre-image); the write lands only where both still hold. origin_author_id = where the seat sat before the sync first moved it (from_author_id unless the sync placed it already).';
+  COMMENT 'oxjob #3346: the operations of buckets that are on (kind move | undo; status act | held_cap | held_batch | held_mint), written before the work_authors write. from_author_id and pre_updated_at are the seat as it stood (its pre-image); the write lands only where both still hold. origin_author_id = where the seat sat before the sync first moved it (from_author_id unless the sync placed it already).';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_results (run_id STRING, work_id BIGINT, author_sequence BIGINT, result STRING, checked_at TIMESTAMP)
   CLUSTER BY (work_id)
   COMMENT 'oxjob #3346: what each act operation did, read back from work_authors: applied (seat at to_author_id carrying the run''s write_ts) or missed; unknown = a run stopped before its read-back and the seat was no longer at its target; lost = a seat the sync placed (run_id = the placing run) that another writer moved; unknown and lost seats are never moved again; reverted (revert.py).';

@@ -9,8 +9,9 @@
 # An outage loses nothing: unread seats stay held. The task fails when most reads fail, so a retired model or route is seen.
 # The question and the card are #2225's move card (oxjobs work/movecard.py, work/move_guard.sql), word for word: a change needs a new score.
 # A seat whose iD has no profile left (bucket mint_printed) is asked with PROMPT_NEW: the same question, but TO is a new, empty profile
-# for the owner. Its own score: oxjob #3346 ACCEPTANCE.md "Nightly mint" (work/orcid_sync/v2/score_mint_guard.py).
-# Revert: DELETE FROM openalex.authors.author_orcid_sync_control WHERE bucket LIKE 'printed%' stops the moves this task allows.
+# for the owner. Its own score: oxjob #3346 ACCEPTANCE.md "Nightly mint" (work/orcid_sync/v2/score_mint_guard.py). Those seats are read only
+# while that bucket is on, after every other move, and an iD's seats together, in the order plan.sql takes them.
+# Revert: DELETE FROM openalex.authors.author_orcid_sync_control WHERE bucket LIKE '%printed%' stops the moves this task allows.
 import collections
 import concurrent.futures as cf
 import json
@@ -37,7 +38,8 @@ CREATE OR REPLACE TABLE {T}seats AS
 SELECT DISTINCT p.work_id, p.author_sequence AS seq, p.orcid AS o, p.from_author_id, p.to_author_id, p.bucket, p.seat_name FROM {PLAN} p
 LEFT ANTI JOIN {GUARD} g ON g.work_id = p.work_id AND g.author_sequence = p.author_sequence AND g.orcid = p.orcid
   AND g.to_author_id <=> p.to_author_id AND g.from_author_id <=> p.from_author_id AND g.seat_name <=> p.seat_name
-WHERE p.hold = 'unguarded' ORDER BY xxhash64(work_id, seq) LIMIT {MAX_SEATS};
+WHERE p.hold = 'unguarded' AND (p.bucket <> 'mint_printed' OR p.mode = 'on')
+ORDER BY bucket = 'mint_printed', CASE WHEN bucket = 'mint_printed' THEN xxhash64(o) END, xxhash64(work_id, seq) LIMIT {MAX_SEATS};
 
 CREATE OR REPLACE TABLE {T}smp AS
 WITH g AS (SELECT * FROM {T}seats),
@@ -86,7 +88,7 @@ WITH rec AS (
   FROM openalex.orcid.records WHERE status = 'active' AND upper(orcid) IN (SELECT DISTINCT o FROM {T}seats)
   QUALIFY row_number() OVER (PARTITION BY upper(orcid) ORDER BY last_modified_date DESC) = 1)
 SELECT g.*, to_json(si.s) AS seat, pf.p AS from_p, pt.p AS to_p, rec.r AS record,
-       CAST(floor((row_number() OVER (ORDER BY xxhash64(g.work_id, g.seq)) - 1) / {CHUNK}) AS INT) AS chunk
+       CAST(floor((row_number() OVER (ORDER BY g.bucket = 'mint_printed', CASE WHEN g.bucket = 'mint_printed' THEN xxhash64(g.o) END, xxhash64(g.work_id, g.seq)) - 1) / {CHUNK}) AS INT) AS chunk
 FROM {T}seats g JOIN {T}seatinfo si ON si.work_id = g.work_id AND si.seq = g.seq
 LEFT JOIN {T}profiles pf ON pf.author_id = g.from_author_id AND pf.o = g.o
 LEFT JOIN {T}profiles pt ON pt.author_id = g.to_author_id AND pt.o = g.o
@@ -216,7 +218,7 @@ for k in range(n_chunks):
         got = list(ex.map(ask, cards))
     usd += sum(c for _, c in got)
     rows = [(int(c["work_id"]), int(c["seq"]), c["o"], c["from_author_id"], c["to_author_id"], v["whose"], v.get("to_is_owner"), v.get("reason"), MODEL,
-             "orcid-sync-guard", c["seat_name"]) for c, (v, _) in zip(cards, got) if isinstance(v, dict)]
+             "orcid-sync-guard-mint" if c["bucket"] == "mint_printed" else "orcid-sync-guard", c["seat_name"]) for c, (v, _) in zip(cards, got) if isinstance(v, dict)]
     st.update(v["whose"] if isinstance(v, dict) else v for v, _ in got)
     if rows:
         spark.createDataFrame(rows, "work_id BIGINT, author_sequence BIGINT, orcid STRING, from_author_id BIGINT, to_author_id BIGINT, whose STRING, "

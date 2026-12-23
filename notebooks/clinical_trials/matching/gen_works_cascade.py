@@ -11,7 +11,6 @@ cascade with its institution, source and topic signals, the variant keys), with 
   the work's topics       -> __P__works_topics   the topics of the trial's own papers (results and derived)
   the work's sources      -> __P__works_sources  the journals of those papers
   the rematch worklist    -> none                a trial seat is never a rematch
-  the ORCID mint seats    -> none                the ORCID Sync queues works' seats only (oxjob #3346)
   the vector decisions    -> none                the vector matcher embeds works only
   the ORCID name gate     -> none                its edges are works' seats (oxjob #3491); no trial seat is refused
   the decision table      -> __P__works_pending
@@ -39,16 +38,12 @@ NO_ROWS_GATE_EDGES = ("(SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT
                       "AS author_id WHERE false)")
 NO_ROWS_GATE_REFUSED = ("(SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, "
                         "CAST(NULL AS ARRAY<BIGINT>) AS refused_ids WHERE false)")
-NO_ROWS_SEATS = "(SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence WHERE false)"
 # (text in MatchAuthors, its stand-in here); each must occur exactly once
 SUBSTITUTIONS = [
     (START, "CREATE OR REPLACE TABLE __P__works_pending AS"),
     ("FROM openalex.authors.author_matching_batch b", "FROM __P__works_batch b"),
     ("LEFT JOIN (SELECT DISTINCT work_id FROM openalex.authors.author_rematch_worklist) rw",
      "LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id WHERE false) rw"),
-    ("(SELECT DISTINCT l.work_id, l.author_sequence FROM openalex.authors.author_rematch_log l\n"
-     "           JOIN openalex.authors.author_rematch_worklist wl ON wl.work_id = l.work_id AND ARRAY_CONTAINS(wl.change_classes, 'orcid_mint')\n"
-     "           WHERE l.change_class = 'orcid_mint' AND l.hold_reason IS NULL) mt", f"{NO_ROWS_SEATS} mt"),
     ("LEFT JOIN openalex.works.work_topics_v2 wtf", "LEFT JOIN __P__works_topics wtf"),
     ("LEFT JOIN openalex.works.openalex_works_base w", "LEFT JOIN __P__works_sources w"),
     # the vector join reads the decisions less the ORCID name gate's refusals (oxjob #3491): no rows of either here
