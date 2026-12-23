@@ -167,15 +167,23 @@ else:
 def _only_native_ids(df):
     """The records whose native_id is in NATIVE_IDS. A row stored before a list column existed has none of that list, so a
     native_ids_table may carry dc_sources, dc_titles or dc_languages (the values, read from the raw files some other way)
-    for them (oxjob #3361; dc_titles and dc_languages #1965). A list the row already has is kept."""
+    for them (oxjob #3361; dc_titles and dc_languages #1965). A list the row already has is kept. With a repository_id or
+    datestamp column too, only that feed's copy, or that version, of the record is re-sent (#1965: lists read from one
+    version must not land on another)."""
     ids = spark.table(NATIVE_IDS)
+    key = ["native_id"] + [c for c in ("repository_id", "datestamp") if c in ids.columns]
     supplied = [c for c in LIST_COLUMNS if c in ids.columns]
-    ids = ids.groupBy("native_id").agg(F.count("*").alias("_n"), *[
-        F.first(F.col(c).cast("array<string>"), ignorenulls=True).alias(f"_supplied_{c}") for c in supplied]).drop("_n")
-    df = df.join(F.broadcast(ids), "native_id")
+    if "datestamp" in key:
+        ids = ids.withColumn("datestamp", F.col("datestamp").cast("timestamp"))
+        df = df.withColumn("datestamp", F.col("`ns0:header`.`ns0:datestamp`"))
+    if not supplied:
+        return df.join(F.broadcast(ids.select(*key).distinct()), key).drop("datestamp")
+    ids = ids.groupBy(*key).agg(*[
+        F.first(F.col(c).cast("array<string>"), ignorenulls=True).alias(f"_supplied_{c}") for c in supplied])
+    df = df.join(F.broadcast(ids), key)
     for c in supplied:
         df = df.withColumn(c, F.coalesce(c, f"_supplied_{c}"))
-    return df.drop(*[f"_supplied_{c}" for c in supplied])
+    return df.drop("datestamp", *[f"_supplied_{c}" for c in supplied])
 
 
 def _keep_supplied_lists(df):

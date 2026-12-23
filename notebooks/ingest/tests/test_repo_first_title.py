@@ -37,3 +37,4 @@ def test_a_reparse_takes_every_list_from_its_ids_table():
     only = REPARSE[REPARSE.index("def _only_native_ids(df):"):REPARSE.index("def _keep_supplied_lists(df):")]
     assert "for c in LIST_COLUMNS if c in ids.columns" in only and "ignorenulls=True" in only
     assert 'F.coalesce(c, f"_supplied_{c}")' in only  # a list the stored row has wins
+    assert '("repository_id", "datestamp") if c in ids.columns' in only  # lists read from one version stay on it
