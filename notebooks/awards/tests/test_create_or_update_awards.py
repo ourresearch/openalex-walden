@@ -456,3 +456,14 @@ def test_gtr_held_references_can_match():
     refs = block.split()
     assert len(refs) > 50 and len(refs) == len(set(refs)) and refs == [r.lower() for r in refs]
     assert 'lower(p.grant_reference) NOT IN (SELECT reference FROM held)' in text
+
+
+def test_erc_and_cordis_split_one_file():
+    """Both read the newest monthly CORDIS file. Their filters are opposites, so each project lands in exactly one of them: in both, a
+    grant is served twice; in neither, it has no funder's own record (oxjob #3910: ERC read a file saved once, in January)."""
+    rows = {r['source']: r for r in gen.load()}
+    erc, cordis = rows['erc'], rows['cordis']
+    assert erc['s3_path'] == cordis['s3_path'] and erc['fetch_cadence'] == cordis['fetch_cadence'] == 'monthly'
+    assert "(UPPER(g.funding_scheme) LIKE 'ERC-%' OR UPPER(g.funding_scheme) LIKE 'HORIZON-ERC%')" in erc['mapping']
+    for scheme in ('ERC-%', 'HORIZON-ERC%'):
+        assert f"COALESCE(UPPER(g.funding_scheme), '') NOT LIKE '{scheme}'" in cordis['mapping']

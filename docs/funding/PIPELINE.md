@@ -13,7 +13,7 @@ its inputs hold when it starts, or stops if it finds them unfinished, and its la
 | 04:53 | Crossref Awards | `awards/InsertCrossrefAwardsToRaw` | Crossref's grant records | `openalex_awards_raw` ("raw" below) |
 | 08:33 | DataCite Awards | `awards/InsertDataCiteAwardsToRaw` | DataCite's award records | raw |
 | 13:00 | Tag Pdf Awards Incremental | `awards/TagPdfAwardsIncremental` | new PDF and landing-page text; Funder Names' answers | the queue `funder_claims`; `fulltext_work_funders`, `grobid_award_matches` |
-| 13:30 | AwardTopics | `awards/enrich/` | new grants, and grants whose text changed | `award_topics_v2`, `award_keywords`, `award_sdgs` |
+| 13:30 | AwardTopics | `awards/enrich/` | new grants, and grants whose text changed; last, re-stamps topic names and subfields that changed in `common.topics` | `award_topics_v2`, `award_keywords`, `award_sdgs` |
 | 18:35 | ROR | `institutions/LoadRor` | the newest ROR dump on S3 | `openalex.institutions.ror`; then starts Funders and Institutions |
 | ~18:40 | Funders | `funders/CreateOrUpdateFunders` | `ror` | `openalex.funders.funder`, the registry |
 | 19:30 | Funder Names | `awards/Stage*FunderMentions`, `funders/FunderResolver`, `FunderMatcherNightly` | names from Crossref, DataCite, PubMed, grant records and paper text | `funder_mention_resolution`: one answer per name on a record |
@@ -126,12 +126,12 @@ gets three tries, then only the rules can answer; nothing alarms.
 ## How each funder's grant list is refreshed
 
 The Awards job reads every row of `notebooks/awards/sources.csv` each night, but a list is only as new as its file on S3. Of 401
-rows, 381 are `frozen`: one saved file, never refreshed. The other 20 read the newest file that has been fetched:
+rows, 380 are `frozen`: one saved file, never refreshed. The other 21 read the newest file that has been fetched:
 
 | Fetched | Lists |
 |---|---|
 | weekly, Monday | NSF, NWO, FWF, NIH. FCT too, but its row is frozen at the 6 Nov file |
-| monthly, day 1 | Wellcome, CORDIS, Gates, ARC, Taiwan's NSTC (`grb_nstc_projects`), TÜBİTAK |
+| monthly, day 1 | Wellcome, CORDIS (one file, read by two rows: `erc` takes its ERC projects, `cordis` the rest), Gates, ARC, Taiwan's NSTC (`grb_nstc_projects`), TÜBİTAK |
 | by a person, until its monthly fetch job ships (oxjob #3524) | `europepmc_grants`: the grant lists that funders register with Europe PMC |
 | only when a person runs the fetch | KAKEN, Research Council of Norway, Gateway to Research, Illinois Campus Research Board, AEI, IATI (FCDO, Sida, Norad) |
 

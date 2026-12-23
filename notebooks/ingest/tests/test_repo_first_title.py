@@ -1,13 +1,32 @@
-"""oxjob #954 (ZD 29250), #1965: Repo.py's title comes from repo_filters.first_title_sql when the stream carries dc_titles,
-so every repository's records keep their own (first) title rather than their journal's or a translation (the last
-dc:title, oxjob #3361)."""
+"""oxjob #954 (ZD 29250), #1965: which of a repository record's titles Repo.py keeps. An OJS record's title in its declared
+language (title_language.declared_title), else the first usable one (repo_filters.first_title_sql), never the last (its
+journal or a translation, oxjob #3361). The rules' own tests are in libraries/dlt_utils/tests."""
 from pathlib import Path
 
-REPO = (Path(__file__).resolve().parents[1] / "Repo.py").read_text()
+INGEST = Path(__file__).resolve().parents[1]
+REPO = (INGEST / "Repo.py").read_text()
+REPARSE = (INGEST / "RepoReparse.py").read_text()
 
 
-def test_title_column_reads_the_first_title_rule():
-    assert 'first_title_sql("dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`")' in REPO
-    assert '.withColumn("title", F.substring(_title, 0, MAX_TITLE_LENGTH))' in REPO
-    # no other title column bypasses it
+def test_title_column_reads_both_rules_in_order():
+    first = REPO.index('first_title_sql("dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`")')
+    declared = REPO.index('_title = F.coalesce(declared_title_udf(F.when(_is_ojs, F.col("dc_titles")), F.when(_is_ojs, _language)), _title)')
+    assert first < declared < REPO.index('.withColumn("title", F.substring(_title, 0, MAX_TITLE_LENGTH))')
+    # no other title column bypasses them
     assert '.withColumn("title", F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:title`")' not in REPO
+
+
+def test_harvest_reads_every_repeated_element_as_text():
+    """Read as a struct (for its xml:lang), a title with an inline tag loses the text around it (Project MUSE, 460,793 titles)."""
+    read = REPO[REPO.index("_dc_read_struct = StructType(["):REPO.index("repository_schema = StructType([")]
+    assert "ArrayType(StringType())" in read and "_VALUE" not in REPO[:REPO.index("def fold_dc_wrapper")]
+
+
+def test_every_list_the_harvest_keeps_goes_through_a_reparse():
+    repeated = REPO[REPO.index("DC_REPEATED = {"):]
+    repeated = repeated[:repeated.index("}")]
+    lists = REPARSE[REPARSE.index("LIST_COLUMNS = ("):]
+    lists = lists[:lists.index(")")]
+    kept = [part.split('"')[1] for part in repeated.split(": ")[1:]]
+    assert kept == ["dc_sources", "dc_titles", "dc_languages"] and all(f'"{c}"' in lists for c in kept)
+    assert REPARSE.count("LIST_COLUMNS") >= 6  # read back, kept, selected, added to the table, compared by the MERGE

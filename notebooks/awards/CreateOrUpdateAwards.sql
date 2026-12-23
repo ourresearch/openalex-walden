@@ -155,7 +155,7 @@ CREATE OR REPLACE TEMP VIEW awards_sources AS SELECT * FROM VALUES
  (112, 'energimyndigheten', 435, 98, array(4320322711L), 'frozen', 2, 'energimyndigheten', false),
  (113, 'usaspending_epa', 53, 98, array(4320306107L), 'frozen', 2, 'usaspending_epa', false),
  (114, 'erasmus_plus', 427, 98, array(4320335551L), 'frozen', 2, 'erasmus_plus', false),
- (115, 'erc', 21, 98, array(4320338335L, 4320338352L, 4320338453L), 'frozen', 2, 'erc', false),
+ (115, 'erc', 21, 98, array(4320338335L, 4320338352L, 4320338453L), 'monthly', 2, 'erc', false),
  (116, 'eruk', 335, 98, array(4320320012L), 'frozen', 2, 'eruk', false),
  (117, 'etis_etag', 363, 98, array(4320321090L), 'frozen', 2, 'etis_etag', false),
  (118, 'etis_etf', 365, 98, array(4320321018L), 'frozen', 2, 'etis_etf', false),
@@ -558,7 +558,6 @@ SELECT * FROM VALUES
  ('energimyndigheten', 's3://openalex-ingest/awards/energimyndigheten/energimyndigheten_projects.parquet'),
  ('usaspending_epa', 's3://openalex-ingest/awards/epa/epa_awards.parquet'),
  ('erasmus_plus', 's3://openalex-ingest/awards/erasmus_plus/erasmus_plus_projects.parquet'),
- ('erc', 's3://openalex-ingest/awards/erc/erc_projects.parquet'),
  ('eruk', 's3://openalex-ingest/awards/eruk/eruk_projects.parquet'),
  ('etis_etag', 's3://openalex-ingest/awards/etis_etag/etis_etag_grants.parquet'),
  ('etis_etf', 's3://openalex-ingest/awards/etis_etf/etis_etf_grants.parquet'),
@@ -850,6 +849,9 @@ SELECT 'kaken' AS source, max_by(_metadata.file_path, struct(_metadata.file_modi
 UNION ALL
 SELECT 'arc' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/arc_rgs/*.parquet', format => 'parquet')
+UNION ALL
+SELECT 'erc' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
+ FROM read_files('s3://openalex-ingest/awards/european_commission/*.parquet', format => 'parquet')
 UNION ALL
 SELECT 'nwopen' AS source, max_by(_metadata.file_path, struct(_metadata.file_modification_time, _metadata.file_path)) AS object
  FROM read_files('s3://openalex-ingest/awards/nwopen/*.parquet', format => 'parquet')
@@ -1337,11 +1339,10 @@ funders AS (
 ),
 
 -- Scope each CORDIS project and route it to its target funder.
---   * ERC projects are EXCLUDED: the ERC ingest (priority 21, funder
---     4320334678) is authoritative for them. The filter below mirrors the
---     ERC scraper's exact inclusion rule
---     (fundingScheme.upper().startswith(("ERC-","HORIZON-ERC"))), so there is
---     no gap or overlap. Without it the same CORDIS project landed under BOTH
+--   * ERC projects are EXCLUDED: the erc source (priority 21) takes them, from
+--     this same file, under ERC's own funders. erc.sql's filter is the exact
+--     opposite of the one below, so there is no gap or overlap. Without it
+--     the same CORDIS project landed under BOTH
 --     funders -- different funder_id => different award id => it survived the
 --     PARTITION BY id dedup in CreateAwards.ipynb -- double-counting ~17.5k
 --     ERC grants (~EUR 30.8B).
@@ -13861,12 +13862,14 @@ incoming AS (
 )
 SELECT * FROM incoming)
 UNION ALL
--- Mapping from CreateERCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over erc_input (was the
--- staging table read from s3://openalex-ingest/awards/erc/erc_projects.parquet); created_date and updated_date are the run timestamp.
--- erc: priority 21, frozen fetch cadence (descriptive).
+-- Mapping from CreateERCAwards.ipynb (origin e22fdf7f); created_date and updated_date are the run timestamp.
+-- It reads the newest monthly CORDIS file, the one the cordis source reads, and takes its ERC projects; cordis.sql takes every other
+-- project. Until 23 Dec 2026 it read a CORDIS download of ERC's projects saved in January, so an ERC grant signed later had no funder's
+-- own record, and papers' copies of it had none to join (oxjob #3910).
+-- erc: priority 21, monthly fetch cadence (descriptive).
 SELECT 'erc' AS _source, 'erc' AS _prov, false AS _ak, * FROM (
 WITH erc_input AS (
-    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/erc/erc_projects.parquet', format => 'parquet'))
+    SELECT * EXCEPT (_file_path) FROM (SELECT *, _metadata.file_path AS _file_path FROM read_files('s3://openalex-ingest/awards/european_commission/*.parquet', format => 'parquet'))
     WHERE _file_path = try_element_at(session.awards_objects, 'erc')
 ),
 erc_funders AS (
@@ -13880,16 +13883,16 @@ erc_funders AS (
 
 awards_transformed AS (
     SELECT
-        abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.project_id)))) % 9000000000 as id,
+        abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.cordis_project_id)))) % 9000000000 as id,
 
-        g.title as display_name,
+        regexp_replace(g.title, '\\s*[\\r\\n]+\\s*', ' ') as display_name,   -- CORDIS breaks lines inside some titles
 
-        g.abstract as description,
+        g.objective as description,
 
         COALESCE(f.funder_id, 4320334678) as funder_id,
-        g.project_id as funder_award_id,
+        g.cordis_project_id as funder_award_id,
 
-        TRY_CAST(REPLACE(g.ec_contribution, ',', '.') AS DOUBLE) as amount,
+        TRY_CAST(g.ec_max_contribution AS DOUBLE) as amount,
         'EUR' as currency,
 
         struct(
@@ -13919,15 +13922,15 @@ awards_transformed AS (
         YEAR(TRY_TO_DATE(g.end_date, 'yyyy-MM-dd')) as end_year,
 
         CASE
-            WHEN g.host_institution IS NOT NULL THEN
+            WHEN g.coordinator_name IS NOT NULL THEN
                 struct(
                     CAST(NULL AS STRING) as given_name,
                     CAST(NULL AS STRING) as family_name,
                     CAST(NULL AS STRING) as orcid,
                     CAST(NULL AS DATE) as role_start,
                     struct(
-                        g.host_institution as name,
-                        g.host_country as country,
+                        g.coordinator_name as name,
+                        g.coordinator_country as country,
                         CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
                     ) as affiliation
                 )
@@ -13950,7 +13953,7 @@ awards_transformed AS (
             affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
         >>) as investigators,
 
-        CONCAT('https://cordis.europa.eu/project/id/', g.project_id) as landing_page_url,
+        CONCAT('https://cordis.europa.eu/project/id/', g.cordis_project_id) as landing_page_url,
 
         CASE
             WHEN g.grant_doi IS NOT NULL AND TRIM(g.grant_doi) != '' 
@@ -13958,15 +13961,17 @@ awards_transformed AS (
             ELSE NULL
         END as doi,
 
-        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.project_id)))) % 9000000000) as works_api_url,
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.cordis_project_id)))) % 9000000000) as works_api_url,
 
         session.awards_timestamp as created_date,
         session.awards_timestamp as updated_date
 
     FROM erc_input g
     LEFT JOIN erc_funders f ON g.framework_programme = f.framework_programme
-    WHERE g.project_id IS NOT NULL
-      AND TRIM(g.project_id) != ''
+    WHERE g.cordis_project_id IS NOT NULL
+      AND TRIM(g.cordis_project_id) != ''
+      -- the exact opposite of cordis.sql's filter: each CORDIS project is in one of the two sources
+      AND (UPPER(g.funding_scheme) LIKE 'ERC-%' OR UPPER(g.funding_scheme) LIKE 'HORIZON-ERC%')
 ),
 incoming AS (
     SELECT CAST(id AS bigint) AS id,

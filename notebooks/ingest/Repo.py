@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.62-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.63-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -21,6 +21,7 @@ from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint
                                         kug_phaidra_types_sql, kug_phaidra_year_sql, first_title_sql,
                                         MIN_TITLE_LENGTH)
 from openalex.dlt.repo_ids import extract_ids_udf
+from openalex.dlt.title_language import OJS_ID_PATTERN, declared_title_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
 # oxjob #933: repositories that host only open content attest OA on their own. OSTI is
@@ -300,7 +301,9 @@ _dc_record_struct = StructType([
 # are single strings in the stored shape, and Spark's XML reader keeps the LAST of a repeated element in a string field:
 # OJS sends its citation first and its ISSNs after it, so every OJS record kept an ISSN and lost "Journal; Vol. 4 No. 8
 # (2025); 80-83". Read as lists here; fold_dc_wrapper stores the last value in the old field and the whole list beside it.
-DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles"}  # element: the column that holds its list
+# oxjob #1965: dc:language too (an OJS record names one per file). Never read an element here as a struct to get its
+# attributes (xml:lang): Spark then drops the text around an inline tag ('Growth of <i>E. coli</i> in milk' -> 'in milk').
+DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles", "dc:language": "dc_languages"}  # element: its list's column
 _dc_read_struct = StructType([
     StructField(f.name, ArrayType(StringType()), True) if f.name in DC_REPEATED else f for f in _dc_record_struct.fields])
 
@@ -334,7 +337,8 @@ def fold_dc_wrapper(df):
   oxjob #3361: dc:source and dc:title, read as lists (_dc_read_struct), go back to the one string the tables store: the
   last value, as the string read kept it (journal matching and titles read it). A record that repeats the element keeps
   every value, in order, in the top-level dc_sources / dc_titles; NULL when there is one value or none. The citation
-  parse reads dc_sources; the title is dc_titles' first usable value (oxjob #1965: the first title is the record's own)."""
+  parse reads dc_sources; the title comes from dc_titles (oxjob #1965, parse_repo_records).
+  oxjob #1965: dc:language the same way (dc_languages)."""
   dc = F.coalesce(*[F.col(f"`ns0:metadata`.`{name}`") for name in ("ns1:dc", *DC_WRAPPER_ALIASES)])
   for name, column in DC_REPEATED.items():
     values = dc.getField(name)
@@ -801,6 +805,17 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   _title = F.col("`ns0:metadata`.`ns1:dc`.`dc:title`")
   if "dc_titles" in df.columns:
     _title = F.expr(first_title_sql("dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`"))
+    # oxjob #1965 (23 Dec 2026): but an OJS record lists its titles by language code, so the first one is the English
+    # translation of a Spanish article. Its own title is the one that reads as the language it declares
+    # (title_language.declared_title: why, and how it was checked); NULL, so the rule above, for every other record.
+    # Revert: drop this block; records parsed meanwhile keep their title until a RepoReparse of them (native_ids_table:
+    # repo_items by OJS_ID_PATTERN and dc_titles IS NOT NULL). It skips a record whose raw fields its side table already
+    # holds, so delete those rows there first; the re-insert is what re-emits them.
+    _language = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:language`"))  # the last value: all a row read before dc_languages has
+    if "dc_languages" in df.columns:
+      _language = F.coalesce(F.col("dc_languages"), _language)
+    _is_ojs = F.col("`ns0:header`.`ns0:identifier`").rlike(OJS_ID_PATTERN)
+    _title = F.coalesce(declared_title_udf(F.when(_is_ojs, F.col("dc_titles")), F.when(_is_ojs, _language)), _title)
   return (df
     .filter(F.col("ns0:metadata").isNotNull())  # doaj deleted articles have no metadata
     # oxjob #1407: native_id is the OAI header id, except that a placeholder host is replaced by the

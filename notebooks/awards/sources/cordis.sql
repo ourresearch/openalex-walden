@@ -9,11 +9,10 @@ funders AS (
 ),
 
 -- Scope each CORDIS project and route it to its target funder.
---   * ERC projects are EXCLUDED: the ERC ingest (priority 21, funder
---     4320334678) is authoritative for them. The filter below mirrors the
---     ERC scraper's exact inclusion rule
---     (fundingScheme.upper().startswith(("ERC-","HORIZON-ERC"))), so there is
---     no gap or overlap. Without it the same CORDIS project landed under BOTH
+--   * ERC projects are EXCLUDED: the erc source (priority 21) takes them, from
+--     this same file, under ERC's own funders. erc.sql's filter is the exact
+--     opposite of the one below, so there is no gap or overlap. Without it
+--     the same CORDIS project landed under BOTH
 --     funders -- different funder_id => different award id => it survived the
 --     PARTITION BY id dedup in CreateAwards.ipynb -- double-counting ~17.5k
 --     ERC grants (~EUR 30.8B).

@@ -18,9 +18,18 @@
 -- 2,354 unrelated hosts (123456789 is DSpace's default), never binds. A record the page rule binds is not looked at again,
 -- so a record has at most one row here. Dry run on night 12-20's inputs: the page rows unchanged (408), 4 handle rows, 3 of
 -- them the model's own binds. Revert: drop the sh / shh / kh / oneh / heldh CTEs and the UNION ALL.
+-- Same handle, related title (oxjob #954, ZD 29250, 2026-12-22): the handle names the object; the title only guards
+-- against a reused handle. So the handle arm also binds when the work's title is one half of the record's bilingual
+-- 'English title [Título en español]' (Scopus records re-deposited by ITM: 31 of its 41 held copies whose title
+-- differs), or when one title is the other plus more words, the shorter at least 25 characters ('Approach to M-learning
+-- acceptance among university students' + ': An integrated model of TPB and TAM'). Replay of the live nights
+-- 11-15..12-22 (records the model minted whose page handle sits on exactly one older work through its repo / MAG page):
+-- 21,276 equal titles (the rule above), 404 more with this one (200 work title a prefix, 174 record title a prefix,
+-- 30 bracket halves; ~40 hosts), 15,813 other titles left to the model. Revert: drop nta / ntb and the four ORs below.
 CREATE OR REPLACE TABLE openalex.works.location_work_match_pages AS
 WITH s AS (
-  SELECT s.seed_id, f.nt, regexp_replace(regexp_replace(lower(r.landing_page_url), '^https?://(www\\.)?', ''), '/+$', '') AS page
+  SELECT s.seed_id, f.nt, regexp_replace(regexp_replace(lower(r.landing_page_url), '^https?://(www\\.)?', ''), '/+$', '') AS page,
+    r.title
   FROM openalex.works.location_work_match_seeds s
   JOIN openalex.works.location_work_match_records r
     ON r.provenance = s.provenance AND r.native_id_namespace = s.native_id_namespace AND r.native_id = s.native_id
@@ -50,7 +59,14 @@ pg AS (
 ),
 -- oxjob #954: the handle a folded page names (none: ''); the same expression reads records, keys and the works' copies
 sh AS (
-  SELECT seed_id, nt, regexp_extract(page, '(?:^hdl\\.handle\\.net|/handle)/([0-9]+(?:\\.[0-9]+)*/[0-9]+)(?:[/?#]|$)', 1) AS hdl
+  SELECT seed_id, nt, regexp_extract(page, '(?:^hdl\\.handle\\.net|/handle)/([0-9]+(?:\\.[0-9]+)*/[0-9]+)(?:[/?#]|$)', 1) AS hdl,
+    -- the two halves of a bilingual 'title [title]', folded as keys.sql folds nt (none: NULL)
+    nullif(trim(regexp_replace(lower(translate(regexp_replace(coalesce(regexp_extract(title, '^(.+?)\\s*\\[(.+)\\]\\s*$', 1), ''), '<[^>]+>', ' '),
+      'ÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕØÚÙÛÜÝáàâäãåçéèêëíìîïñóòôöõøúùûüýÿ',
+      'AAAAAACEEEEIIIINOOOOOOUUUUYaaaaaaceeeeiiiinoooooouuuuyy')), '[^\\p{L}\\p{N}]+', ' ')), '') AS nta,
+    nullif(trim(regexp_replace(lower(translate(regexp_replace(coalesce(regexp_extract(title, '^(.+?)\\s*\\[(.+)\\]\\s*$', 2), ''), '<[^>]+>', ' '),
+      'ÁÀÂÄÃÅÇÉÈÊËÍÌÎÏÑÓÒÔÖÕØÚÙÛÜÝáàâäãåçéèêëíìîïñóòôöõøúùûüýÿ',
+      'AAAAAACEEEEIIIINOOOOOOUUUUYaaaaaaceeeeiiiinoooooouuuuyy')), '[^\\p{L}\\p{N}]+', ' ')), '') AS ntb
   FROM s
   WHERE seed_id NOT IN (SELECT seed_id FROM pg)
 ),
@@ -81,7 +97,10 @@ UNION ALL
 SELECT shh.seed_id, h.work_id, concat('hdl:', shh.hdl) AS page
 FROM shh
 JOIN heldh h ON h.hdl = shh.hdl
-JOIN openalex.works.location_work_match_keys f ON f.id = h.work_id AND f.nt = shh.nt
+JOIN openalex.works.location_work_match_keys f ON f.id = h.work_id
+  AND (f.nt = shh.nt OR f.nt = shh.nta OR f.nt = shh.ntb
+       OR (length(f.nt) >= 25 AND startswith(shh.nt, concat(f.nt, ' ')))
+       OR (length(shh.nt) >= 25 AND startswith(f.nt, concat(shh.nt, ' '))))
 ;
 SELECT count_if(page NOT LIKE 'hdl:%') AS same_page_seeds, count_if(page LIKE 'hdl:%') AS same_handle_seeds, count(DISTINCT work_id) AS works
 FROM openalex.works.location_work_match_pages
