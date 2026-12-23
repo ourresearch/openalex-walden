@@ -97,6 +97,18 @@ NESTED_PAIRS = [
      (r"\b(?:u|uni|univ\w*|unvi\w*)\s(?:of\s|de\s)?malaya\b|\bmalaya\suniv\w*|马来亚大学"),
      (r"singapore|singapura|\bnus\b|kent\sridge|bukit\stimah|yong\sloo\slin|lee\skuan\syew|king\sedward\svii"
                 r"|raffles|\bedu\ssg\b|新加坡")),
+    # St. Thomas University I4210167006 (Amagasaki, Japan; closed, ROR 022mc7478 inactive) < Sapientia Hungarian
+    # University of Transylvania I43886 (Cluj-Napoca, Targu Mures, Miercurea Ciuc) (oxjob #3936, ZD 30932). The names
+    # don't nest; they coincide: ROR lists "Sapientia University" (with "Eichi University", its old name) as an alias of
+    # St. Thomas, so the chooser keeps St. Thomas beside the Romanian university on strings that name only it ("Faculty
+    # of Technical and Human Science, Sapientia University, Tirgu-Mures"). St. Thomas goes when, with "Sapientia" cut
+    # out, nothing names Japan or one of St. Thomas's own names or places ("Laboratory of Health Science, Sapientia
+    # University, Amagasaki, Hyogo" and "Sapientia University, Osaka" keep both). No ROR relationship between the two.
+    # Strings the chooser gives St. Thomas alone are not this rule's (it only drops); RAS curations fixed those.
+    (4210167006, 43886,
+     (r"\bsapientia\b"),
+     (r"japan|nippon|\bjpn\b|amagasaki|hyogo|osaka|nakoji|\beichi\b|\bst\s?thomas\b|\bsaint\sthomas\b"
+                r"|日本|尼崎|兵庫|大阪|英知|トマス|トーマス|토마스|일본")),
     # University of Minnesota System I2800403580 < University of Minnesota I130238516 (Twin Cities) (oxjob #3083, ZD
     # 29264). The one pair here that ROR relates: the System is the Twin Cities campus's ROR parent. But it is on
     # SUPER_SYSTEM_INSTITUTIONS, so no campus rolls up to it, and a string names it only when it says so (Kyle's rule,
