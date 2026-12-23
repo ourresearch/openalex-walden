@@ -401,6 +401,21 @@ def test_itm_carve_is_exact_and_scoped():
     assert "LIKE" not in sql and sql.startswith("coalesce(")
 
 
+def test_itm_front_matter_is_carved_on_its_title_only():
+    # read 22 Dec 2026 from ITM's whole feed: 103 records whose first title is the issue's credits or colophon
+    for t in ("Créditos", "CRÉDITOS", "Colofón", "Colophon", "COLOPHON. Interpretation of the cover",
+              "Colofón. Interpretación de la portada", "  Créditos  "):
+        assert rf.itm_paratext(ITM, t), t
+    # an essay titled 'Colofón: ...' (70 characters), credit policies and microcredit studies are works
+    for t in ("Colofón: del mondadientes prehistórico a las refinadas maneras de mesa",
+              "Política de créditos académicos y flexibilización curricular",
+              "Aspectos del microcrédito en su concepción original", "Créditosx", "Editorial", None, ""):
+        assert not rf.itm_paratext(ITM, t), t
+    # scoped to ITM's endpoint
+    assert not rf.itm_paratext("another_endpoint_id0", "Créditos")
+    assert rf.ITM_PARATEXT_TITLE_PATTERN.startswith("^(") and rf.ITM_PARATEXT_TITLE_PATTERN.endswith("$")
+
+
 def test_first_title_is_every_repositorys_rule():
     """oxjob #1965 (from #954's ITM rule): a record that repeats dc:title takes its first usable title."""
     own = "Design and control of a buck-boost charger-discharger for DC-bus regulation in microgrids"

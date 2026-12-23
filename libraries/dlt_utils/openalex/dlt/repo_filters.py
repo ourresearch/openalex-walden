@@ -473,6 +473,22 @@ def itm_carve_sql(endpoint_sql, set_spec_sql):
             f"AND exists(coalesce({set_spec_sql}, CAST(array() AS ARRAY<STRING>)), s -> s IN ({listed})), false)")
 
 
+# 3. (22 Dec 2026) The front matter of ITM's journals (TecnoLógicas, Trilogía), deposited issue by issue as articles:
+#    'Créditos' (79), 'Colofón' / 'Colophon' (20), 'Colofón. Interpretación de la portada' (4): 103 of 5,554 records.
+#    Folded title (_folded_title_col) starts with one of these words, then nothing or punctuation, at most
+#    PARATEXT_PATTERN_MAX_LEN characters: 'Colofón: del mondadientes prehistórico a las refinadas maneras de mesa' (an
+#    essay, 70) stays, as do 'Política de créditos académicos...' and every 'microcrédito' title.
+#    Revert: drop the itm_paratext_sql term in apply_endpoint_filters.
+ITM_PARATEXT_TITLE_PATTERN = r"^(creditos|colofon|colophon)([ .:,;-].*)?$"
+
+
+def itm_paratext(endpoint_id, title):
+    """Pure-Python mirror of the ITM front-matter carve in apply_endpoint_filters (oxjob #954)."""
+    folded = fold_title(title)
+    return (endpoint_id == ITM_ENDPOINT_ID and bool(folded) and len(folded) <= PARATEXT_PATTERN_MAX_LEN
+            and re.search(ITM_PARATEXT_TITLE_PATTERN, folded) is not None)
+
+
 # --- oxjob #1965: a repository record that repeats dc:title takes its FIRST usable title ---------------------------------
 # Dublin Core sends the item's own title first; a later dc:title is the journal or series it appeared in ('Creighton
 # Law Review', 'Espacios', 'The Texas Health Journal'), a translation (JKU's 'Freie Titelübersetzung', the English or
@@ -620,6 +636,12 @@ def apply_endpoint_filters(df, endpoint_col="endpoint_id", set_spec_col="set_spe
 
     # oxjob #954: ITM's podcast, policy and institutional-memory communities, exact setSpec match
     carved = carved | F.expr(itm_carve_sql(endpoint_col, set_spec_col))
+    # oxjob #954: ITM's journal front matter (Créditos, Colofón), on the folded title
+    itm_folded = _folded_title_col(title_col)
+    carved = carved | (
+        (F.col(endpoint_col) == ITM_ENDPOINT_ID)
+        & F.coalesce((F.length(itm_folded) <= PARATEXT_PATTERN_MAX_LEN) & itm_folded.rlike(ITM_PARATEXT_TITLE_PATTERN),
+                     F.lit(False)))
 
     # oxjob #1000: figshare-hosted publisher components, keyed on the OAI identifier prefix and the
     # DOI suffix. Same SQL-side lambda idiom as the setSpec carves.
