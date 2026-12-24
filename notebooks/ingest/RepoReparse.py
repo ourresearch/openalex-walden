@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.63-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.64-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -30,7 +30,8 @@
 # MAGIC
 # MAGIC A citation an OJS record states (volume, issue, pages; oxjob #3361) needs every `dc:source` value, which `repo_items`
 # MAGIC keeps (`dc_sources`) only for records read since December 2026. For older ones use source=s3, or a native_ids_table
-# MAGIC with a `dc_sources` ARRAY<STRING> column holding the values. To take such citations back, with the code as it is:
+# MAGIC with a `dc_sources` ARRAY<STRING> column holding the values (`dc_titles` and `dc_languages` work the same way: an OJS
+# MAGIC record's title needs every `dc:language`, oxjob #1965). To take such citations back, with the code as it is:
 # MAGIC `UPDATE openalex.repo.repo_reparse_items SET dc_sources = NULL WHERE ...`: the change feed re-sends the rows, they parse
 # MAGIC without the citation and win at the new commit version. (Reverting the parser and re-running this notebook sends
 # MAGIC nothing: the MERGE compares what was read, not what is parsed from it.)
@@ -164,13 +165,25 @@ else:
 
 
 def _only_native_ids(df):
-    """The records whose native_id is in NATIVE_IDS. oxjob #3361: rows stored before dc_sources existed have none, so a
-    native_ids_table may carry a dc_sources column (the values, read from the raw files some other way) for them."""
+    """The records whose native_id is in NATIVE_IDS. A row stored before a list column existed has none of that list, so a
+    native_ids_table may carry dc_sources, dc_titles or dc_languages (the values, read from the raw files some other way)
+    for them (oxjob #3361; dc_titles and dc_languages #1965). A list the row already has is kept. With a repository_id or
+    datestamp column too, only that feed's copy, or that version, of the record is re-sent (#1965: lists read from one
+    version must not land on another)."""
     ids = spark.table(NATIVE_IDS)
-    supplied = F.col("dc_sources") if "dc_sources" in ids.columns else F.lit(None).cast("array<string>")
-    ids = ids.groupBy("native_id").agg(F.first(supplied, ignorenulls=True).alias("_supplied"))
-    return (df.join(F.broadcast(ids), "native_id")
-            .withColumn("dc_sources", F.coalesce("dc_sources", "_supplied")).drop("_supplied"))
+    key = ["native_id"] + [c for c in ("repository_id", "datestamp") if c in ids.columns]
+    supplied = [c for c in LIST_COLUMNS if c in ids.columns]
+    if "datestamp" in key:
+        ids = ids.withColumn("datestamp", F.col("datestamp").cast("timestamp"))
+        df = df.withColumn("datestamp", F.col("`ns0:header`.`ns0:datestamp`"))
+    if not supplied:
+        return df.join(F.broadcast(ids.select(*key).distinct()), key).drop("datestamp")
+    ids = ids.groupBy(*key).agg(*[
+        F.first(F.col(c).cast("array<string>"), ignorenulls=True).alias(f"_supplied_{c}") for c in supplied])
+    df = df.join(F.broadcast(ids), key)
+    for c in supplied:
+        df = df.withColumn(c, F.coalesce(c, f"_supplied_{c}"))
+    return df.drop("datestamp", *[f"_supplied_{c}" for c in supplied])
 
 
 def _keep_supplied_lists(df):

@@ -24,6 +24,7 @@ URMIA, UMSU = 38476204, 4391767979
 NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
 UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
 CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
+ST_THOMAS_JP, SAPIENTIA, SAPIENZA = 4210167006, 43886, 861853513
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -168,6 +169,31 @@ CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
     ("Center for Physical Sciences and Technology (FTMC), Sauletekio Av. 3, LT-10257 Vilnius, Lithuania; Institute of "
      "Chemistry, Faculty of Chemistry and Geosciences, Vilnius University", [FTMC, VU, CHEM_INST], [FTMC, VU, CHEM_INST]),
     ("Institute of Chemistry, Vilnius, Lithuania", [CHEM_INST, FTMC], [CHEM_INST, FTMC]),   # VU not chosen: untouched
+    # oxjob #3936: St. Thomas University (Japan)'s ROR alias "Sapientia University" is the Romanian Sapientia's name;
+    # St. Thomas dropped unless the string names Japan or one of its own names or places
+    ("Faculty of Technical and Human Science, Sapientia University, Tirgu-Mures", [ST_THOMAS_JP, SAPIENTIA], [SAPIENTIA]),
+    ("Department of Electrical Engineering, Faculty of Technical and Human Sciences, Sapientia University, Tg. Mureş",
+     [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Lehrstuhl für Angewandte Sprachwissenschaft Sapientia Universität, Fakultät für Technische- und "
+     "Geisteswissenschaften", [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Domokos BÍRÓ, PhD. Phys. Associate Professor, Sapientia University, Department of Electrical Engineering,",
+     [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Department of Environmental Sciences , Sapientia University ,", [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Sapientia University, Department of Horticulture, 2 Sighișoarei Road, RO-540485, Târgu Mureș",
+     [SAPIENZA, SAPIENTIA, ST_THOMAS_JP], [SAPIENZA, SAPIENTIA]),
+    ("SAPIENTIA University, The Faculty of Technical Science and Humanities - Târgu Mureş", [ST_THOMAS_JP, SAPIENTIA],
+     [SAPIENTIA]),
+    # ... but a string that names Japan or St. Thomas's own names or places keeps both
+    ("Laboratory of Health Science, Sapientia University, Amagasaki, Hyogo 661-8530, Japan", [ST_THOMAS_JP, SAPIENTIA],
+     [ST_THOMAS_JP, SAPIENTIA]),
+    ("Sapientia University, Osaka", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Sapientia University (St. Thomas University), Amagasaki", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Eichi University (Sapientia University)", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("聖トマス大学 (Sapientia University)", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Hizuru Miki is an Associate Professor at Sapientia University, JPN", [ST_THOMAS_JP, SAPIENTIA],
+     [ST_THOMAS_JP, SAPIENTIA]),
+    ("Faculty of Technical and Human Sciences, Sapientia University", [ST_THOMAS_JP], [ST_THOMAS_JP]),  # alone: untouched
+    ("Eichi University, Amagasaki, Japan", [ST_THOMAS_JP], [ST_THOMAS_JP]),
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
