@@ -86,11 +86,17 @@ def test_merges():
     owned, owned_sql = merge('openalex.authors.orcid_sync_owned')
     assert rows < pins < owned
     for sql in (rows_sql, pins_sql, owned_sql):
-        assert 'USING openalex.authors.work_authors_reorder_plan AS s' in sql
+        source = 'openalex.authors.work_authors_reorder_plan' if sql is rows_sql else 'work_authors_reorder_done'
+        assert f'USING {source} AS s' in sql
         assert 't.work_id = s.work_id AND t.author_sequence = s.old_seq AND ' in sql
         assert sql.strip().endswith('WHEN MATCHED THEN UPDATE SET t.author_sequence = s.new_seq')
     assert 'LOWER(TRIM(t.raw_author_name)) = s.name_key' in rows_sql
     assert 't.author_id = s.author_id' in pins_sql and 't.to_author_id = s.author_id' in owned_sql
+    # a retry after a run that died between the MERGEs: the pins' moves come from the night's log, checked against work_authors, one per seat and profile
+    cell = CELLS[at('work_authors_reorder_plan')]
+    view = cell.split('TEMPORARY VIEW work_authors_reorder_done AS')[1].split(';')[0]
+    assert rows < cell.index('TEMPORARY VIEW work_authors_reorder_done') < pins
+    assert 'work_authors_reorder_log' in view and 'wa.author_sequence = l.new_seq' in view and 'GROUP BY l.work_id, l.old_seq, l.author_id' in view
 
 
 def test_log():
