@@ -47,8 +47,11 @@ def test_same_seats():
 def night(rows, pins, printed, dies=False):
     """The cell in Python. rows: seat -> (name, profile); pins: [(seat, profile)]. Pins move first, by profile; then the rows."""
     ids = [a for _, a in rows.values() if a]
-    clear = len(ids) == len(set(ids)) and all(a in ids for _, a in pins) and len({a for _, a in pins}) == len(pins)
-    seats = plan([rows[s][0] for s in sorted(rows)], printed) if clear else {}
+    seats = plan([rows[s][0] for s in sorted(rows)], printed)
+    old = {a: s for s, (_, a) in rows.items() if a}
+    clear = len(ids) == len(set(ids)) and (all(old.get(a) == s for s, a in pins)
+                                           or all(a in old and seats.get(old[a], old[a]) == s for s, a in pins))
+    seats = seats if clear else {}
     goes = {rows[old][1]: new for old, new in seats.items() if rows[old][1]}
     pins = sorted((goes.get(a, s), a) for s, a in pins)
     return (rows if dies else {seats.get(s, s): r for s, r in rows.items()}), pins
@@ -71,6 +74,9 @@ def test_unclear_works_stay():
     assert night(*stray, ['bob', 'alice']) == stray
     both = {0: ('alice', 1), 1: ('bob', 2)}, [(0, 1), (1, 1)]             # one profile pinned on two seats
     assert night(*both, ['bob', 'alice']) == both
+    # carol stays, but her pin was already on bob's seat: alice's pin must not join it there
+    old = {0: ('alice', 1), 1: ('bob', 2), 2: ('carol', 3)}, [(0, 1), (1, 3)]
+    assert night(*old, ['bob', 'alice', 'carol']) == old
 
 
 def merge(table):
@@ -101,9 +107,9 @@ def test_merges():
     for sql, key in ((pins_sql, 't.author_id'), (owned_sql, 't.to_author_id')):   # by profile, never by seat
         assert f'ON t.work_id = s.work_id AND {key} = s.author_id' in sql and 'old_seq' not in sql and 'author_id IS NOT NULL' in sql
     cell = CELLS[at('work_authors_reorder_plan')]
-    unclear = cell.split('unclear AS (')[1].split('SELECT w.work_id')[0]
-    assert unclear.count('HAVING COUNT(DISTINCT author_sequence) > 1') == 2   # each table on its own: they don't move in one step
-    assert 'HAVING COUNT(*) > 1' in unclear and 'author_rematch_pins' in unclear and 'orcid_sync_owned' in unclear
+    unclear = cell.split('unclear AS (')[1].split('SELECT m.*')[0]
+    assert 'HAVING COUNT(*) > 1' in unclear and 'author_rematch_pins p' in unclear and 'orcid_sync_owned p' in unclear
+    assert unclear.count('p.author_sequence = m.old_seq, FALSE)) OR BOOL_AND(COALESCE(p.author_sequence = m.new_seq, FALSE))') == 2   # each table on its own
     assert 'LEFT ANTI JOIN unclear' in cell and 'SIZE(bl.seats) = SIZE(bl.l) AND SIZE(wl.seats) = SIZE(wl.l)' in cell
 
 
