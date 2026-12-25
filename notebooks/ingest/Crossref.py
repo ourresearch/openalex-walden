@@ -713,6 +713,11 @@ dlt.create_auto_cdc_flow(
 # [YYYY, 12, 31] (their pages give only the year: 9 of 9 checked). A 31 December in a book-type record is read as stating
 # the year only, like a [YYYY] deposit: 1 January, precision year, the year unchanged; a finer date in the same year still
 # wins (#2241). The cost: books really published on 31 December show 1 January (a real day holds ~32K books).
+# oxjob #3953: the same one level down. A date stated only to the month (print [2017, 7], as Wiley, Springer and OUP deposit
+# it) was padded to the 1st and beat the day the record says it went online that month (online [2017, 7, 12]). It is now
+# dropped, as a bare year is, so the work shows 12 July, precision day. Only an online or posted day counts: where the
+# online date itself states just the month, a print day later that month would claim a precision nobody stated. Never
+# another month or year. CreateWorkDatePrecision mirrors the rule. Revert: git revert, then #3953 work/39_revert.sql.
 PUB_DATE_PARTS_FIELDS = ["issued", "published", "published-online", "published-print", "approved", "posted"]
 BOOK_TYPES_SQL = ("('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', "
                   "'monograph', 'reference-book', 'reference-entry')")
@@ -727,8 +732,10 @@ def _padded_date_sql(field):
 
 
 PUB_DATES_SQL = "array(" + ", ".join(_padded_date_sql(f) for f in PUB_DATE_PARTS_FIELDS) + ")"
-PUBLISHED_DATE_SQL = ("least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce(c.p = 1 AND "
-                      "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d)), false)), c -> c.d)), "
+PUBLISHED_DATE_SQL = ("least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND "
+                      "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d))) OR (c.p = 2 AND "
+                      "exists(array(_pub_dates[2], _pub_dates[5]), f -> f.d IS NOT NULL AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), "
+                      "false)), c -> c.d)), "
                       "CASE WHEN _pub_dates[2].d IS NULL AND _pub_dates[5].d IS NULL THEN least(created_date, deposited) END)")
 
 # Transformed Table

@@ -103,8 +103,9 @@ crossref_st AS (
     WHERE native_id IN (SELECT native_id FROM needed WHERE provenance = 'crossref')
   )
   LATERAL VIEW explode(concat(
-      transform(filter(pd, c -> c.d IS NOT NULL AND NOT coalesce(c.p = 1 AND exists(pd, f -> f.d IS NOT NULL AND f.p >= 2
-                AND year(f.d) = year(c.d)), false)), c -> named_struct('d', c.d, 'p', c.q)),
+      transform(filter(pd, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND exists(pd, f -> f.d IS NOT NULL AND f.p >= 2
+                AND year(f.d) = year(c.d))) OR (c.p = 2 AND exists(array(pd[2], pd[5]), f -> f.d IS NOT NULL
+                AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), false)), c -> named_struct('d', c.d, 'p', c.q)),
       filter(array(named_struct('d', try_to_date(cdt), 'p', 3), named_struct('d', try_to_date(ddt), 'p', 3)),
              x -> pd[2].d IS NULL AND pd[5].d IS NULL))) e AS s
 ),
