@@ -19,7 +19,7 @@ resources:
             source: GIT
           job_cluster_key: scorer
           libraries:
-            - whl: /Volumes/openalex/oxjobs/data/same-name-master-function/wheels/samename-0.2.5-py3-none-any.whl
+            - whl: /Volumes/openalex/oxjobs/data/same-name-master-function/wheels/samename-0.2.7-py3-none-any.whl
             - pypi:
                 package: pykakasi==2.3.0
             - pypi:
