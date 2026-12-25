@@ -28,11 +28,6 @@ def plan(stored, printed, stored_seats=None, printed_seats=None):
     return {s: bs[b.index(k)] for s, k in zip(ws, w) if bs[b.index(k)] != s}
 
 
-def move(rows, moves):
-    """A MERGE of the cell in Python: rows and moves are keyed by (seat, what must match there)."""
-    return sorted((moves.get((seat, key), seat), key) for seat, key in rows)
-
-
 def test_rule():
     assert plan(['Eskin, Ümit', 'Argun, Selim'], ['Argun, Selim', 'Eskin, Ümit']) == {0: 1, 1: 0}  # W7241840907
     assert plan(['A', 'B', 'C'], ['C', 'B', 'A']) == {0: 2, 2: 0}      # the middle author stays
@@ -49,18 +44,33 @@ def test_same_seats():
     assert plan(['A', 'B'], ['B', 'A'], [0, 0], [0, 0]) == {}            # and on both sides
 
 
-def test_moves_and_second_run():
-    printed, authors = ['b', 'c', 'a'], {'a': 11, 'b': 22, 'c': None}
-    rows = [(0, 'a'), (1, 'b'), (2, 'c')]
-    seats = plan([n for _, n in rows], printed)
-    by_name = {(old, rows[old][1]): new for old, new in seats.items()}
-    by_id = {(old, authors[rows[old][1]]): new for old, new in seats.items() if authors[rows[old][1]]}
-    moved = move(rows, by_name)
-    assert moved == [(0, 'b'), (1, 'c'), (2, 'a')]
-    assert move(moved, by_name) == moved                                  # a stale plan moves no wrong row
-    assert plan([n for _, n in moved], printed) == {}                     # a second run: an empty plan, so no table moves
-    # pins: a's and b's follow; one on another profile, or on a seat whose row has no profile, stays
-    assert move([(0, 11), (1, 22), (1, 99), (2, 33)], by_id) == [(0, 22), (1, 99), (2, 11), (2, 33)]
+def night(rows, pins, printed, dies=False):
+    """The cell in Python. rows: seat -> (name, profile); pins: [(seat, profile)]. Pins move first, by profile; then the rows."""
+    ids = [a for _, a in rows.values() if a]
+    clear = len(ids) == len(set(ids)) and all(a in ids for _, a in pins) and len({a for _, a in pins}) == len(pins)
+    seats = plan([rows[s][0] for s in sorted(rows)], printed) if clear else {}
+    goes = {rows[old][1]: new for old, new in seats.items() if rows[old][1]}
+    pins = sorted((goes.get(a, s), a) for s, a in pins)
+    return (rows if dies else {seats.get(s, s): r for s, r in rows.items()}), pins
+
+
+def test_pins_follow_and_retry():
+    rows, printed = {0: ('a', 11), 1: ('b', 22), 2: ('c', None)}, ['b', 'c', 'a']
+    pins, done = [(0, 11), (1, 22)], ({0: ('b', 22), 1: ('c', None), 2: ('a', 11)}, [(0, 22), (2, 11)])
+    assert night(rows, pins, printed) == done
+    assert night(*done, printed) == done                                  # a second run moves nothing
+    died = night(rows, pins, printed, dies=True)
+    assert died == (rows, done[1])                                        # pins moved, rows not
+    assert night(*died, printed) == done and night(*night(*died, printed), printed) == done   # the retry finishes, then rests
+
+
+def test_unclear_works_stay():
+    twice = {0: ('alice', 42), 1: ('bob', 42)}, [(0, 42)]                 # one profile on two rows
+    assert night(*twice, ['bob', 'alice']) == twice
+    stray = {0: ('alice', 1), 1: ('bob', None)}, [(1, 9)]                 # a pin whose profile is on no row
+    assert night(*stray, ['bob', 'alice']) == stray
+    both = {0: ('alice', 1), 1: ('bob', 2)}, [(0, 1), (1, 1)]             # one profile pinned on two seats
+    assert night(*both, ['bob', 'alice']) == both
 
 
 def merge(table):
@@ -84,30 +94,28 @@ def test_merges():
     rows, rows_sql = merge('openalex.works.work_authors')
     pins, pins_sql = merge('openalex.authors.author_rematch_pins')
     owned, owned_sql = merge('openalex.authors.orcid_sync_owned')
-    assert rows < pins < owned
+    assert pins < owned < rows                                            # pins first: a retry can still see where they go
     for sql in (rows_sql, pins_sql, owned_sql):
-        source = 'openalex.authors.work_authors_reorder_plan' if sql is rows_sql else 'work_authors_reorder_done'
-        assert f'USING {source} AS s' in sql
-        assert 't.work_id = s.work_id AND t.author_sequence = s.old_seq AND ' in sql
-        assert sql.strip().endswith('WHEN MATCHED THEN UPDATE SET t.author_sequence = s.new_seq')
-    assert 'LOWER(TRIM(t.raw_author_name)) = s.name_key' in rows_sql
-    assert 't.author_id = s.author_id' in pins_sql and 't.to_author_id = s.author_id' in owned_sql
-    # a retry after a run that died between the MERGEs: the pins' moves come from the night's log, checked against work_authors, one per seat and profile
+        assert 'openalex.authors.work_authors_reorder_plan' in sql and sql.strip().endswith('THEN UPDATE SET t.author_sequence = s.new_seq')
+    assert 't.author_sequence = s.old_seq AND LOWER(TRIM(t.raw_author_name)) = s.name_key' in rows_sql
+    for sql, key in ((pins_sql, 't.author_id'), (owned_sql, 't.to_author_id')):   # by profile, never by seat
+        assert f'ON t.work_id = s.work_id AND {key} = s.author_id' in sql and 'old_seq' not in sql and 'author_id IS NOT NULL' in sql
     cell = CELLS[at('work_authors_reorder_plan')]
-    view = cell.split('TEMPORARY VIEW work_authors_reorder_done AS')[1].split(';')[0]
-    assert rows < cell.index('TEMPORARY VIEW work_authors_reorder_done') < pins
-    assert 'work_authors_reorder_log' in view and 'wa.author_sequence = l.new_seq' in view and 'GROUP BY l.work_id, l.old_seq, l.author_id' in view
+    unclear = cell.split('unclear AS (')[1].split('SELECT w.work_id')[0]
+    assert unclear.count('HAVING COUNT(DISTINCT author_sequence) > 1') == 2   # each table on its own: they don't move in one step
+    assert 'HAVING COUNT(*) > 1' in unclear and 'author_rematch_pins' in unclear and 'orcid_sync_owned' in unclear
+    assert 'LEFT ANTI JOIN unclear' in cell and 'SIZE(bl.seats) = SIZE(bl.l) AND SIZE(wl.seats) = SIZE(wl.l)' in cell
 
 
 def test_log():
     cell, log = CELLS[at('work_authors_reorder_plan')], 'openalex.authors.work_authors_reorder_log'
     assert f'CREATE TABLE IF NOT EXISTS {log}' in cell and f'REPLACE TABLE {log}' not in cell
-    assert cell.index(f'INSERT INTO {log}') < merge('openalex.works.work_authors')[0]   # kept before anything moves
+    assert cell.index(f'INSERT INTO {log}') < merge('openalex.authors.author_rematch_pins')[0]   # kept before anything moves
     undo = [''.join(c['source']) for c in json.loads(NB.read_text())['cells']
             if c['cell_type'] == 'markdown' and 'Step 1a2:' in ''.join(c['source'])]
     assert len(undo) == 1
     text = undo[0].split('Undo one run')[1]
-    assert all(t in text for t in ('work_authors_reorder_log', 'INTO work_authors t', 'author_rematch_pins', 'orcid_sync_owned'))
+    assert all(t in text for t in ('work_authors_reorder_log', 'INTO work_authors t', 'INTO author_rematch_pins t', 'orcid_sync_owned'))
 
 
 if __name__ == '__main__':
