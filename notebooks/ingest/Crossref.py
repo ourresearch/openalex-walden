@@ -732,11 +732,54 @@ def _padded_date_sql(field):
 
 
 PUB_DATES_SQL = "array(" + ", ".join(_padded_date_sql(f) for f in PUB_DATE_PARTS_FIELDS) + ")"
-PUBLISHED_DATE_SQL = ("least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND "
-                      "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d))) OR (c.p = 2 AND "
-                      "exists(array(_pub_dates[2], _pub_dates[5]), f -> f.d IS NOT NULL AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), "
-                      "false)), c -> c.d)), "
-                      "CASE WHEN _pub_dates[2].d IS NULL AND _pub_dates[5].d IS NULL THEN least(created_date, deposited) END)")
+STATED_OR_REGISTRATION_DATE_SQL = (
+    "least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND "
+    "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d))) OR (c.p = 2 AND "
+    "exists(array(_pub_dates[2], _pub_dates[5]), f -> f.d IS NOT NULL AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), "
+    "false)), c -> c.d)), "
+    "CASE WHEN _pub_dates[2].d IS NULL AND _pub_dates[5].d IS NULL THEN least(created_date, deposited) END)")
+
+# oxjob #2419 (25 Dec 2026, RULINGS § 3 "work dates"): a conference paper whose Crossref record
+# states no publication date at all took the day its DOI was registered (D6's stand-in), and IEEE registered its
+# older proceedings (1953-2005) in 2002-2006: 10.1109/icip.1996.559498, a 1996 paper, served 2002-12-23. The same record names
+# its conference's date, so a proceedings-article that states no date takes, in this order: the event's start date,
+# the year in an IEEE DOI (10.1109/<acronym>.<year>.<n>), the year in the proceedings title, the year in the event name;
+# only when that year is before the year its DOI was registered (else the registration day stays, the last resort).
+# Two guards, from the dry run of 25 Dec: an event start whose year the record's own title or event name contradicts is
+# skipped (Global NEST deposits CEST2019's start as 2021-09-04: 515 papers); a title or event name that names a range
+# of years, or more than one year, gives no year ("80 years since ... (1941-1945)", a 2021 conference: 127 papers).
+# A year-only date is 1 January, precision year (#1709's CreateWorkDatePrecision reads CONFERENCE_DATES_SQL's p).
+# Book chapters, components and every record that states any date are untouched. The same strings run the backfill
+# (oxjobs #2419 work/). Revert: git revert, then #2419's revert MERGE.
+_EVENT_START = "get(`event`.`start`.`date-parts`, 0)"
+_YEAR_IN = "(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])"
+_YEAR_RANGE = "(19|20)[0-9]{2} *[-–/] *((19|20)?[0-9]{2})(?![0-9])"
+
+
+def _year_date_sql(text_sql, pattern=_YEAR_IN, no_range=True):
+    year = f"make_date(try_cast(nullif(regexp_extract({text_sql}, '{pattern}', 1), '') AS INT), 1, 1)"
+    if no_range:
+        year = (f"CASE WHEN size(array_distinct(regexp_extract_all({text_sql}, '{pattern}', 1))) = 1 "
+                f"AND NOT {text_sql} RLIKE '{_YEAR_RANGE}' THEN {year} END")
+    return f"named_struct('d', {year}, 'p', 1)"
+
+
+# the candidates, in order: event start, IEEE DOI year, proceedings title year, event name year
+CONFERENCE_DATES_SQL = (
+    "array("
+    f"named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get({_EVENT_START}, 0), "
+    f"coalesce(get({_EVENT_START}, 1), 1), coalesce(get({_EVENT_START}, 2), 1))), "
+    f"'p', CASE WHEN get({_EVENT_START}, 1) IS NULL THEN 1 WHEN get({_EVENT_START}, 2) IS NULL THEN 2 ELSE 3 END), "
+    + _year_date_sql("lower(native_id)", "^10\\\\.1109/[a-z0-9_-]+\\\\.((?:19|20)[0-9]{2})\\\\.", no_range=False) + ", "
+    + _year_date_sql("get(`container-title`, 0)") + ", "
+    + _year_date_sql("`event`.`name`") + ")")
+# the first that parses, 1900 or later; the event start only when the title and event name name no other year
+CONFERENCE_DATE_SQL = ("get(filter(_conference_dates, (c, i) -> c.d >= DATE'1900-01-01' AND NOT (i = 0 AND "
+                       "exists(slice(_conference_dates, 3, 2), o -> o.d IS NOT NULL AND year(o.d) <> year(c.d)))), 0)")
+CONFERENCE_RULE_SQL = ("(raw_type = 'proceedings-article' AND NOT exists(_pub_dates, c -> c.d IS NOT NULL) "
+                       "AND year(_conference_date.d) < year(least(created_date, deposited)))")
+PUBLISHED_DATE_SQL = (f"CASE WHEN {CONFERENCE_RULE_SQL} THEN _conference_date.d "
+                      f"ELSE {STATED_OR_REGISTRATION_DATE_SQL} END")
 
 # Transformed Table
 @dlt.view(
@@ -910,6 +953,8 @@ def crossref_parsed():
         .withColumn("deposited", F.to_date(F.col("deposited.`date-time`")))
         # oxjob #2241: publication dates with their precision; a year-only date never beats a finer date in its own year
         .withColumn("_pub_dates", F.expr(PUB_DATES_SQL))
+        .withColumn("_conference_dates", F.expr(CONFERENCE_DATES_SQL))  # oxjob #2419: a dateless conference paper
+        .withColumn("_conference_date", F.expr(CONFERENCE_DATE_SQL))
         .withColumn("published_date", F.expr(PUBLISHED_DATE_SQL))
         .withColumn("issue", F.col("issue"))
         .withColumn("volume", F.col("volume"))
