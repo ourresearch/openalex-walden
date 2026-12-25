@@ -30,6 +30,7 @@ include:
   - jobs/pmc_open_data.yaml
   - jobs/arxiv_latex.yaml  # oxjob #3581
   - jobs/new_pdf_ends_check.yaml
+  - jobs/link_scanned_pdfs.yaml  # oxjob #3867
   - jobs/pmc_harvest_gap_check.yaml
   - jobs/pubmed_markup_abstract_check.yaml
   - jobs/paywall_candidate_html.yaml
