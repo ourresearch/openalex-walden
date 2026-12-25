@@ -24,6 +24,7 @@
 
 # COMMAND ----------
 
+import io
 import json
 import os
 import sys
@@ -33,6 +34,7 @@ from datetime import datetime, timezone
 
 import boto3
 from botocore.config import Config
+from PIL import Image
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.getcwd(), "..", "..")))
 from utils.scanned_pdf import check  # noqa: E402
@@ -54,10 +56,11 @@ spark.sql(f"""CREATE TABLE IF NOT EXISTS {CHECKS} (source_pdf_id STRING, verdict
   COMMENT 'oxjob #3867: stored PDFs GROBID calls image-only, read from R2. verdict scan = whole and readable. Written by notebooks/parsing/link_scanned_pdfs'""")
 
 # A run that stopped between listing and writing leaves rows listed that never reached grobid_processing_results: unlist
-# them, so they are taken again. A reverted row did reach pdf_works, so it stays listed.
+# them, so they are taken again. A reverted row did reach pdf_works, so it stays listed; the 3 days keep it so if a full
+# refresh of PDFWork later drops it there.
 if not DRY_RUN:
-    spark.sql(f"""DELETE FROM {MANIFEST} m WHERE run_tag LIKE 'daily-%'
-      AND NOT EXISTS (SELECT 1 FROM openalex.pdf.grobid_processing_results g WHERE g.id = m.id)
+    spark.sql(f"""DELETE FROM {MANIFEST} m WHERE run_tag LIKE 'daily-%' AND listed_at > current_timestamp() - INTERVAL 3 DAYS
+      AND NOT EXISTS (SELECT 1 FROM openalex.pdf.grobid_processing_results g WHERE g.error_message = '{NOTE}' AND g.id = m.id)
       AND NOT EXISTS (SELECT 1 FROM openalex.pdf.pdf_works p WHERE p.native_id = m.url)""")
 
 # COMMAND ----------
@@ -76,7 +79,7 @@ WITH scan AS (
   FROM openalex.pdf.grobid_processing_results GROUP BY 1
   HAVING NOT bool_or(status LIKE 'success%') AND max_by(error_message, created_date) LIKE '%NO_BLOCKS%'),
 s AS (
-  SELECT source_pdf_id, url, ns, parsed_at, regexp_extract(url, '^https?://([^/:]+)', 1) host,
+  SELECT source_pdf_id, trim(url) url, ns, parsed_at, regexp_extract(url, '^https?://([^/:]+)', 1) host,
     CASE WHEN ns = 'doi' THEN lower(regexp_replace(native_id, '^https?://(dx\\.)?doi\\.org/', '')) ELSE native_id END nid
   FROM scan WHERE ns IN ('doi', 'pmh') AND url IS NOT NULL),
 fresh AS (  -- one anti-join each: an OR over the three would compare every pair
@@ -128,10 +131,10 @@ SELECT free.source_pdf_id, free.url, free.nid native_id, free.ns native_id_names
 FROM free LEFT ANTI JOIN hold ON free.ns = 'pmh' AND hold.nid = free.nid
 """)
 
-# A file is read once; one that wasn't in the bucket or couldn't be read then is tried again.
+# A file is read once; one that wasn't in the bucket, or that the renderer couldn't open, is tried again after 30 days.
 to_read = [r[0] for r in spark.sql(f"""
   SELECT source_pdf_id FROM today LEFT ANTI JOIN (SELECT source_pdf_id FROM {CHECKS}
-    WHERE verdict <> 'error' AND NOT (verdict = 'missing' AND checked_at < current_timestamp() - INTERVAL 30 DAYS)) k USING (source_pdf_id)
+    WHERE verdict <> 'error' AND NOT (verdict IN ('missing', 'unreadable') AND checked_at < current_timestamp() - INTERVAL 30 DAYS)) k USING (source_pdf_id)
   GROUP BY 1 ORDER BY max(parsed_at) DESC""").collect()]
 counts = {v: spark.table(v).count() for v in ("open_copies", "free", "today")}
 print(f"image-only files on open copies without a PDF: {counts}; {len(to_read):,} not read yet")
@@ -164,6 +167,11 @@ def read(pdf_id):
     return {"source_pdf_id": pdf_id, "verdict": verdict, **row}
 
 
+# A renderer that can't start would call every file unreadable
+probe = io.BytesIO()
+Image.new("L", (600, 800), 0).save(probe, "PDF")
+assert check(probe.getvalue())[0] == "scan", "the renderer fails on a plain page"
+
 verdicts = Counter()
 to_read = to_read[:MAX_FILES]
 with ThreadPoolExecutor(THREADS) as pool:
@@ -173,9 +181,9 @@ with ThreadPoolExecutor(THREADS) as pool:
         (spark.createDataFrame(rows, "source_pdf_id string, verdict string, size long, pages int, text_chars int, ink_first double, ink_last double")
             .selectExpr("*", "current_timestamp() AS checked_at").write.mode("append").saveAsTable(CHECKS))
         print(f"{min(i + 2000, len(to_read)):,} of {len(to_read):,} read: {dict(verdicts)}")
-errors = verdicts["error"]
+errors = verdicts["error"] + verdicts["unreadable"]
 if errors > 20 and errors > len(to_read) // 10:
-    raise Exception(f"{errors:,} of {len(to_read):,} files could not be read from R2: nothing is linked today")
+    raise Exception(f"{errors:,} of {len(to_read):,} files could not be read: nothing is linked today")
 
 # COMMAND ----------
 
