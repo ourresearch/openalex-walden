@@ -45,6 +45,8 @@ print("Hash snapshot complete")
 # MAGIC -- Rebuild countries_api table
 # MAGIC CREATE OR REPLACE TABLE openalex.common.countries_api AS
 # MAGIC WITH country_counts AS (
+# MAGIC     -- authorships.countries, as works_api_url below counts: an author's country can come from the address when no
+# MAGIC     -- institution matched, and authorship.institutions left those works out (oxjob #4001)
 # MAGIC     SELECT
 # MAGIC         country_code,
 # MAGIC         count(*) as works_count,
@@ -53,11 +55,11 @@ print("Hash snapshot complete")
 # MAGIC         SELECT DISTINCT
 # MAGIC             id,
 # MAGIC             cited_by_count,
-# MAGIC             institution.country_code as country_code
+# MAGIC             country_code
 # MAGIC         FROM openalex.works.openalex_works
 # MAGIC         LATERAL VIEW explode(authorships) AS authorship
-# MAGIC         LATERAL VIEW explode(authorship.institutions) as institution
-# MAGIC         WHERE institution.country_code IS NOT NULL
+# MAGIC         LATERAL VIEW explode(authorship.countries) AS country_code
+# MAGIC         WHERE country_code IS NOT NULL
 # MAGIC           AND NOT openalex.common.is_hidden_work(TO_JSON(parent_works))  -- oxjob #2724: hidden pieces count toward no entity
 # MAGIC     ) distinct_records
 # MAGIC     GROUP BY country_code
