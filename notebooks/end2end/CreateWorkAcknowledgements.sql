@@ -7,20 +7,22 @@
 --                                            the section's cleaned text. Incremental: only files parsed since the last run.
 --   openalex.works.work_acknowledgements     one row per work. all_texts: every distinct text, for the search index only.
 --                                            acknowledgements, {text, license}: the best copy whose own licence is in
---                                            openalex.works.acknowledgement_licenses, else NULL.
+--                                            shown_licenses() below, else NULL.
 --
 -- all_texts holds text we may not distribute. It is read by StageWorksForSync (for the index field acknowledgements_full,
 -- which the API never returns) and by nothing else: never add it to openalex_works, the snapshot or Lakebase.
 --
 -- To take one work's text down, search included: INSERT INTO openalex.works.work_acknowledgements_suppressed. Its hash
--- changes, so the next night re-sends the work without it.
+-- changes, so the next night re-sends the work without it. A takedown follows its work through merges; if one record is
+-- moved to another work without a merge, list that work too.
 --
 -- Why not TagPdfAwardsIncremental's funder_sections: its pattern stops at a section's first inner <div>, which cut 6% of
 -- sections short (4,086 of 66,522 files parsed 26 Dec 2026), fine for finding funder names but not for text people read.
 --
 -- First run: acknowledgement_sections is empty, so the watermark is NULL and every stored file is read once (215M GROBID
 -- rows, 7 TB). Run it by hand on a large warehouse before the End 2 End picks it up.
--- Revert: drop the Work_Acknowledgements task and what reads it, then the four tables.
+-- Revert: drop the Work_Acknowledgements task and what reads it, then the tables, work_acknowledgements_suppressed last: it
+-- is the only record of what was taken down.
 
 -- COMMAND ----------
 
@@ -46,15 +48,9 @@ COMMENT 'oxjob #2090: works whose acknowledgement text is neither served nor sea
 -- COMMAND ----------
 
 -- The licences whose text is served: cc-by, cc0 and public-domain only (decided 27 Dec 2026, RULINGS section 3). NC, ND, SA,
--- other and missing licences are searched, never served. While this table is empty nothing is served.
-CREATE TABLE IF NOT EXISTS openalex.works.acknowledgement_licenses (license STRING NOT NULL)
-COMMENT 'oxjob #2090: locations[].license values that allow showing a copy''s acknowledgement text';
-
--- COMMAND ----------
-
-INSERT INTO openalex.works.acknowledgement_licenses
-SELECT license FROM VALUES ('cc-by'), ('cc0'), ('public-domain') AS v(license)
-WHERE license NOT IN (SELECT license FROM openalex.works.acknowledgement_licenses);
+-- other and missing licences are searched, never served. The list is only here: to serve nothing, return an empty array.
+CREATE OR REPLACE TEMPORARY FUNCTION shown_licenses() RETURNS ARRAY<STRING>
+RETURN array('cc-by', 'cc0', 'public-domain');
 
 -- COMMAND ----------
 
@@ -116,7 +112,7 @@ MERGE INTO openalex.works.acknowledgement_sections t
 USING openalex.works.acknowledgement_sections_delta s
 ON t.source = s.source AND t.file_id = s.file_id
 WHEN MATCHED AND s.text IS NULL THEN DELETE
-WHEN MATCHED AND NOT (t.text <=> s.text AND t.native_id <=> s.native_id) THEN UPDATE SET
+WHEN MATCHED AND NOT (t.text <=> s.text AND t.native_id <=> s.native_id AND t.native_id_namespace <=> s.native_id_namespace) THEN UPDATE SET
   t.text = s.text, t.native_id = s.native_id, t.native_id_namespace = s.native_id_namespace, t.parsed_at = s.parsed_at
 WHEN NOT MATCHED AND s.text IS NOT NULL THEN INSERT (source, file_id, native_id, native_id_namespace, text, parsed_at)
   VALUES (s.source, s.file_id, s.native_id, s.native_id_namespace, s.text, s.parsed_at);
@@ -124,7 +120,8 @@ WHEN NOT MATCHED AND s.text IS NOT NULL THEN INSERT (source, file_id, native_id,
 -- COMMAND ----------
 
 MERGE INTO openalex.works.acknowledgement_checkpoint t
-USING (SELECT source, max(parsed_at) AS done_through FROM openalex.works.acknowledgement_sections_delta GROUP BY source) s
+-- a row dated in the future must not make later runs skip everything before it
+USING (SELECT source, least(max(parsed_at), current_timestamp()) AS done_through FROM openalex.works.acknowledgement_sections_delta GROUP BY source) s
 ON t.source = s.source
 WHEN MATCHED THEN UPDATE SET t.done_through = greatest(t.done_through, s.done_through)
 WHEN NOT MATCHED THEN INSERT (source, done_through) VALUES (s.source, s.done_through);
@@ -139,25 +136,38 @@ CREATE OR REPLACE TABLE openalex.works.work_acknowledgements
 CLUSTER BY (work_id)
 COMMENT 'oxjob #2090: a work''s acknowledgement and funding text. all_texts is for the search index only and may hold text we cannot distribute; acknowledgements comes from an openly licensed copy'
 AS
-WITH copies AS (
+-- a takedown holds for the work it names and for the work that one was merged into. The map follows chains of merges but is
+-- built later in the night, so tonight's merges are read from the ledger itself
+WITH taken_down AS (
+  SELECT work_id FROM openalex.works.work_acknowledgements_suppressed
+  UNION
+  SELECT m.merge_into_id FROM openalex.works.merged_work_ids_map m
+  JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = m.id
+  UNION
+  SELECT m.winner_work_id FROM openalex.works.merged_work_ids m
+  JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = m.loser_work_id
+),
+copies AS (
   SELECT b.id AS work_id, lower(l.native_id) AS native_id, l.provenance, l.is_oa, l.license,
     CASE l.version WHEN 'publishedVersion' THEN 0 WHEN 'acceptedVersion' THEN 1 ELSE 2 END AS version_rank,
     transform(filter(b.locations, p -> p.version = 'publishedVersion' AND p.license IS NOT NULL), p -> p.license) AS published_licenses
   FROM (SELECT id, locations FROM openalex.works.openalex_works_base w
-        LEFT ANTI JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = w.id) b
+        LEFT ANTI JOIN taken_down x ON x.work_id = w.id) b
   LATERAL VIEW explode(b.locations) e AS l
   WHERE l.native_id IS NOT NULL
 ),
 texts AS (
-  SELECT c.work_id, s.text, c.license, (c.is_oa AND ol.license IS NOT NULL
-      AND size(array_except(c.published_licenses, (SELECT collect_set(license) FROM openalex.works.acknowledgement_licenses))) = 0) AS may_serve,
-    struct(c.version_rank, IF(s.source = 'landing_page', 0, 1), -length(s.text), s.file_id) AS pref
+  -- anything unknown (is_oa, the licence) means not served
+  SELECT c.work_id, s.source, s.text, c.license, coalesce(c.is_oa AND array_contains(shown_licenses(), c.license)
+      AND size(array_except(c.published_licenses, shown_licenses())) = 0, false) AS may_serve,
+    struct(c.version_rank, IF(s.source = 'landing_page', 0, 1), -length(s.text), s.file_id, c.license) AS pref
   FROM copies c
   JOIN openalex.works.acknowledgement_sections s
     ON s.native_id = c.native_id
-   -- MAG and PubMed ids are bare numbers: a number matches only the kind of record it came from
+   -- MAG and PubMed ids are bare numbers: a number matches only the kind of record it came from. A few repositories' ids are
+   -- bare numbers too ('8697', about 4,500 files) and don't say which repository, so they match nothing
    AND (coalesce(s.native_id_namespace, '') LIKE 'mag-%') = (c.provenance = 'mag') AND c.provenance <> 'pubmed'
-  LEFT JOIN openalex.works.acknowledgement_licenses ol ON ol.license = c.license
+   AND (c.provenance = 'mag' OR NOT c.native_id RLIKE '^[0-9]+$')
 ),
 -- the same section read from two copies differs in spacing and punctuation: compare letters and digits only
 one_each AS (
@@ -172,7 +182,7 @@ searched AS (
 served AS (
   -- a record listed twice with different licences is served only when every listing allows it
   SELECT work_id, min_by(struct(text, license), pref) AS acknowledgements
-  FROM (SELECT *, bool_and(may_serve) OVER (PARTITION BY work_id, pref.file_id) AS all_allow FROM texts)
+  FROM (SELECT *, bool_and(may_serve) OVER (PARTITION BY work_id, source, pref.file_id) AS all_allow FROM texts)
   WHERE all_allow GROUP BY work_id
 )
 SELECT work_id, a.all_texts, s.acknowledgements, xxhash64(a.all_texts, s.acknowledgements) AS acknowledgements_hash
