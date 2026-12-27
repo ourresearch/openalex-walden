@@ -400,3 +400,9 @@ anid_github,35,F4320331146,s3://openalex-ingest/awards/anid/anid_projects.parque
 cpsf,98,F4320321543,s3://openalex-ingest/awards/cpsf/,monthly,98
 most_key_rd,94,F4320335777,s3://openalex-ingest/awards/most_key_rd/most_key_rd_2026-12-15.parquet,frozen,98
 europepmc_grants,575,F4320334626|F4320334629|F4320319990|F4320319985|F4320319992|F4320321179|F4320327444|F4320321007|F4320320241|F4320320176|F4320315977|F4320312952|F4320307856|F4320311542|F4320320333|F4320320065|F4320329013|F4320325580|F4320338126|F4320320250|F4320320080|F4320320021|F4320320084|F4320317015|F4320312942|F4320320108|F4320320217|F4320313245|F4320311543|F4320324911,s3://openalex-ingest/awards/europepmc_grants/,monthly,98
+azrieli_fellows_science,618,F4320323139,s3://openalex-ingest/awards/azrieli/azrieli_fellows_science.jsonl,frozen,98
+brinson_grant_lists,619,F4320306261,s3://openalex-ingest/awards/brinson/brinson_grant_lists.jsonl,frozen,98
+dana_grants_database,620,F4320306305,s3://openalex-ingest/awards/dana/dana_grants_database.jsonl,frozen,98
+curci_research_grants,621,F4320311953,s3://openalex-ingest/awards/curci/curci_research_grants.jsonl,frozen,98
+moody_foundation_grants,622,F4320306435,s3://openalex-ingest/awards/moody_foundation/moody_foundation_grants.jsonl,frozen,98
+manton_grant_database,623,F4320317671,s3://openalex-ingest/awards/manton/manton_grant_database.jsonl,frozen,98

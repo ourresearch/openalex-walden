@@ -1,0 +1,2 @@
+-- same mapping as: azrieli_fellows_science
+-- The Shurl and Kay Curci Foundation's research grants, 2020-2026 (priority 621). It publishes no amounts.
