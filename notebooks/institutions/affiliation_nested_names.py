@@ -142,6 +142,22 @@ NESTED_PAIRS = [
                 r"|\b(?:lt\s)?2600\b|\b(?:lt\s)?01108\b|chemistry\sand\schemical\stechnology|chemijos\sir\schemines"
                 r"|\bcent(?:er|re)\s(?:for|of)\sphysical|physical\s(?:and\stechnolog\w*\s)?sci\w*\sand\stechnolog|\bftmc\b"
                 r"|fiziniu\sir\stechnologijos")),
+    # Union University I4210105304 (Univerzitet Union, Belgrade, union.edu.rs, ROR 01p8d4t94) < Univerzitet Union Nikola
+    # Tesla I4210120853 (UUNT, Belgrade, unt.edu.rs, ROR 02kgjn162) (oxjob #4094, ZD 31216). The names don't nest;
+    # they coincide: UUNT's name holds "Union" and its strings say "Union University -Nikola Tesla" or "University
+    # Union, Nikola Tesla", so the chooser keeps Union University beside UUNT on strings that name only UUNT ("University
+    # Union Nikola Tesla, Faculty of Informatics and Computer Science, Cara Dušana 62-64, 11158 Belgrade"; 78 such
+    # strings on 27 Dec 2026, all beside UUNT). Union University goes when, with UUNT's names cut out, nothing names it
+    # or its own faculties: "Union" beside a university word, union.edu, Računarski fakultet (RAF), its banking academy,
+    # "dr Lazar Vrkatić". Strings that say only "Univerzitet Union" keep whatever the chooser gave (some are UUNT's
+    # faculties by a short name). The fold drops apostrophes, so "University''Union-Nikola Tesla" reads
+    # "universityunion nikola tesla": the UUNT pattern has no word boundary before "union". No ROR relationship.
+    (4210105304, 4210120853,
+     (r"union\s(?:univ\w*\s)?(?:nikola|n)\stesla\b|\bnikola\stesla\s(?:univ\w*\s)?union\b|\buunt\b|\bunt\sedu\b"
+                r"|унион\s(?:никола|н)\sтесла|никола\sтесла\s(?:универзитет\w*\s)?унион"),
+     (r"\bunion\s(?:univ\w*|sveucilist\w*)|\b(?:univ\w*|sveucilist\w*)\s(?:of\s)?union\b|\bunion\sedu\b"
+                r"|racunarski\sfakultet|\braf\b|bankarsk\w*\sakademij|banking\sacademy|\bvrkatic\b"
+                r"|унион\sуниверзитет|универзитет\w*\sунион|рачунарски\sфакултет")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where
