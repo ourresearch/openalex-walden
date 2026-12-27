@@ -238,7 +238,8 @@ def test_prod_job():
     assert 'new_cluster' not in job['tasks'][0] and 'existing_cluster_id' not in job['tasks'][0]
     # then CORDIS/ERC recipients from the object that run loaded (CreateCordisRecipients.py), its defaults the prod pair
     cordis = job['tasks'][1]
-    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients', 'create_innovate_uk_recipients']
+    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients', 'create_innovate_uk_recipients',
+                                                  'create_wellcome_recipients']
     assert cordis['depends_on'] == [{'task_key': 'create_or_update_awards'}] and cordis['max_retries'] == 0
     assert cordis['notebook_task'] == {'notebook_path': 'notebooks/awards/CreateCordisRecipients', 'source': 'GIT'}
     assert cordis['environment_key'] == 'Default' and 'new_cluster' not in cordis
@@ -246,6 +247,8 @@ def test_prod_job():
     iuk = job['tasks'][2]   # the same shape, after CORDIS's: both MERGE into one table
     assert iuk == {**cordis, 'task_key': 'create_innovate_uk_recipients', 'depends_on': [{'task_key': 'create_cordis_recipients'}],
                    'notebook_task': {'notebook_path': 'notebooks/awards/CreateInnovateUKRecipients', 'source': 'GIT'}}
+    assert job['tasks'][3] == {**cordis, 'task_key': 'create_wellcome_recipients', 'depends_on': [{'task_key': 'create_innovate_uk_recipients'}],
+                               'notebook_task': {'notebook_path': 'notebooks/awards/CreateWellcomeRecipients', 'source': 'GIT'}}
 
 
 # A mapping may read one saved object of its own besides its input (declared here): grb_nstc_projects keeps the abstracts
