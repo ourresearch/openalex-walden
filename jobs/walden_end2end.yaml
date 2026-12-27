@@ -513,6 +513,15 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkFulltext
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #2090: the acknowledgement text of each work, from tonight's locations and the files parsed since the last run
+        - task_key: Work_Acknowledgements
+          timeout_seconds: 1200
+          depends_on:
+            - task_key: Works_Base
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkAcknowledgements
+            source: GIT
+            warehouse_id: 4d37bf76372a2901
         - task_key: Parsed_Author_Names
           timeout_seconds: 1200
           depends_on:
@@ -1012,6 +1021,8 @@ resources:
             - task_key: Vectors_Gate
             # the has_fulltext / fulltext_hash join reads work_fulltext_hashes (oxjob #2198)
             - task_key: Works_Fulltext
+            # the acknowledgements join reads work_acknowledgements (oxjob #2090)
+            - task_key: Work_Acknowledgements
             # the related_works join reads work_related_works_served (oxjob #2198)
             - task_key: Work_Related_Works
             # referenced_works merge (cell 5) reads its output; Works_Base does not

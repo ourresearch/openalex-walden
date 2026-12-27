@@ -6,8 +6,8 @@
 --   openalex.works.acknowledgement_sections  one row per parsed file (a GROBID file or a landing page) with such a section:
 --                                            the section's cleaned text. Incremental: only files parsed since the last run.
 --   openalex.works.work_acknowledgements     one row per work. all_texts: every distinct text, for the search index only.
---                                            served_text and served_license: the text of the best copy whose own licence is
---                                            in openalex.works.acknowledgement_licenses, else NULL.
+--                                            acknowledgements, {text, license}: the best copy whose own licence is in
+--                                            openalex.works.acknowledgement_licenses, else NULL.
 --
 -- all_texts holds text we may not distribute. It is read by StageWorksForSync (for the index field acknowledgements_full,
 -- which the API never returns) and by nothing else: never add it to openalex_works, the snapshot or Lakebase.
@@ -125,7 +125,7 @@ WHEN NOT MATCHED THEN INSERT (source, done_through) VALUES (s.source, s.done_thr
 -- published version. Best copy first: published, then accepted, then the rest; a landing page's text (verbatim) before a PDF's.
 CREATE OR REPLACE TABLE openalex.works.work_acknowledgements
 CLUSTER BY (work_id)
-COMMENT 'oxjob #2090: a work''s acknowledgement and funding text. all_texts is for the search index only and may hold text we cannot distribute; served_text and served_license come from an openly licensed copy'
+COMMENT 'oxjob #2090: a work''s acknowledgement and funding text. all_texts is for the search index only and may hold text we cannot distribute; acknowledgements comes from an openly licensed copy'
 AS
 WITH copies AS (
   SELECT b.id AS work_id, lower(l.native_id) AS native_id, l.provenance, l.is_oa, l.license,
@@ -156,9 +156,8 @@ searched AS (
   FROM one_each GROUP BY work_id
 ),
 served AS (
-  SELECT work_id, min_by(struct(text, license), pref) AS best FROM texts WHERE may_serve GROUP BY work_id
+  SELECT work_id, min_by(struct(text, license), pref) AS acknowledgements FROM texts WHERE may_serve GROUP BY work_id
 )
-SELECT work_id, a.all_texts, s.best.text AS served_text, s.best.license AS served_license,
-  xxhash64(a.all_texts, s.best.text, s.best.license) AS acknowledgements_hash
+SELECT work_id, a.all_texts, s.acknowledgements, xxhash64(a.all_texts, s.acknowledgements) AS acknowledgements_hash
 FROM searched a
 LEFT JOIN served s USING (work_id);

@@ -321,6 +321,10 @@ is_pulled_col = F.coalesce(F.col("is_pulled"), F.lit(False)) if "is_pulled" in d
 has_ai_disclosure_col = (F.coalesce(F.col("has_ai_disclosure"), F.lit(False)) if "has_ai_disclosure" in df.columns
                          else F.lit(False))
 ai_disclosure_col = F.col("ai_disclosure") if "ai_disclosure" in df.columns else F.lit(None).cast("string")
+# oxjob #2090: an openly licensed copy's acknowledgement text and licence, as sync_works sends them; the text we may not
+# serve is in no column of openalex_works.
+acknowledgements_col = (F.col("acknowledgements") if "acknowledgements" in df.columns
+                        else F.lit(None).cast("struct<text:string,license:string>"))
 # oxjob #2481: reviewed_by_count reaches openalex_works on the first End 2 End run after it ships; a sync run before
 # that (the manual full sync) must not fail on the missing column. NULL on a work nothing reviews (the API serves 0).
 reviewed_by_count_col = F.col("reviewed_by_count") if "reviewed_by_count" in df.columns else F.lit(None).cast("int")
@@ -471,6 +475,7 @@ df_transformed = (
         reviewed_by_count_col.alias("reviewed_by_count"),  # oxjob #2481
         has_ai_disclosure_col.alias("has_ai_disclosure"),  # oxjob #2788
         ai_disclosure_col.alias("ai_disclosure"),
+        acknowledgements_col.alias("acknowledgements"),  # oxjob #2090
         pull_notice_works_col.alias("pull_notice_works"),  # oxjob #2264
         F.col("referenced_works"),
         F.col("referenced_works_count"),
