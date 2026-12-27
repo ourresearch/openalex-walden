@@ -45,9 +45,16 @@ COMMENT 'oxjob #2090: works whose acknowledgement text is neither served nor sea
 
 -- COMMAND ----------
 
--- The licences whose text is served. Filled only with the list Jason approves; while it is empty nothing is served.
+-- The licences whose text is served: cc-by, cc0 and public-domain only (decided 27 Dec 2026, RULINGS section 3). NC, ND, SA,
+-- other and missing licences are searched, never served. While this table is empty nothing is served.
 CREATE TABLE IF NOT EXISTS openalex.works.acknowledgement_licenses (license STRING NOT NULL)
 COMMENT 'oxjob #2090: locations[].license values that allow showing a copy''s acknowledgement text';
+
+-- COMMAND ----------
+
+INSERT INTO openalex.works.acknowledgement_licenses
+SELECT license FROM VALUES ('cc-by'), ('cc0'), ('public-domain') AS v(license)
+WHERE license NOT IN (SELECT license FROM openalex.works.acknowledgement_licenses);
 
 -- COMMAND ----------
 
@@ -126,21 +133,24 @@ WHEN NOT MATCHED THEN INSERT (source, done_through) VALUES (s.source, s.done_thr
 
 -- One row per work, from tonight's locations. A text belongs to the copy its file was fetched for (its DOI or repository
 -- id), and that copy's own licence decides whether it may be served: a CC BY preprint never opens the text of the closed
--- published version. Best copy first: published, then accepted, then the rest; a landing page's text (verbatim) before a PDF's.
+-- published version. When a published copy states a licence off the list, no copy's text is served, whatever a repository
+-- says (W2862341302: CC BY-NC-SA at the journal, CC BY in a repository). Best copy first: published, then accepted, then the rest; a landing page's text (verbatim) before a PDF's.
 CREATE OR REPLACE TABLE openalex.works.work_acknowledgements
 CLUSTER BY (work_id)
 COMMENT 'oxjob #2090: a work''s acknowledgement and funding text. all_texts is for the search index only and may hold text we cannot distribute; acknowledgements comes from an openly licensed copy'
 AS
 WITH copies AS (
   SELECT b.id AS work_id, lower(l.native_id) AS native_id, l.provenance, l.is_oa, l.license,
-    CASE l.version WHEN 'publishedVersion' THEN 0 WHEN 'acceptedVersion' THEN 1 ELSE 2 END AS version_rank
+    CASE l.version WHEN 'publishedVersion' THEN 0 WHEN 'acceptedVersion' THEN 1 ELSE 2 END AS version_rank,
+    transform(filter(b.locations, p -> p.version = 'publishedVersion' AND p.license IS NOT NULL), p -> p.license) AS published_licenses
   FROM (SELECT id, locations FROM openalex.works.openalex_works_base w
         LEFT ANTI JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = w.id) b
   LATERAL VIEW explode(b.locations) e AS l
   WHERE l.native_id IS NOT NULL
 ),
 texts AS (
-  SELECT c.work_id, s.text, c.license, (c.is_oa AND ol.license IS NOT NULL) AS may_serve,
+  SELECT c.work_id, s.text, c.license, (c.is_oa AND ol.license IS NOT NULL
+      AND size(array_except(c.published_licenses, (SELECT collect_set(license) FROM openalex.works.acknowledgement_licenses))) = 0) AS may_serve,
     struct(c.version_rank, IF(s.source = 'landing_page', 0, 1), -length(s.text), s.file_id) AS pref
   FROM copies c
   JOIN openalex.works.acknowledgement_sections s
@@ -160,7 +170,10 @@ searched AS (
   FROM one_each GROUP BY work_id
 ),
 served AS (
-  SELECT work_id, min_by(struct(text, license), pref) AS acknowledgements FROM texts WHERE may_serve GROUP BY work_id
+  -- a record listed twice with different licences is served only when every listing allows it
+  SELECT work_id, min_by(struct(text, license), pref) AS acknowledgements
+  FROM (SELECT *, bool_and(may_serve) OVER (PARTITION BY work_id, pref.file_id) AS all_allow FROM texts)
+  WHERE all_allow GROUP BY work_id
 )
 SELECT work_id, a.all_texts, s.acknowledgements, xxhash64(a.all_texts, s.acknowledgements) AS acknowledgements_hash
 FROM searched a
