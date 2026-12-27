@@ -74,31 +74,34 @@ RETURN length(t) >= 20
 -- Each source's files parsed since its checkpoint, minus three days: rows can be saved long after their timestamp (on 27 Dec
 -- 2026 3,365 GROBID rows were saved 16 hours late, behind newer ones). Reading a file again changes nothing in the merge.
 CREATE OR REPLACE TABLE openalex.works.acknowledgement_sections_delta AS
-WITH pdfs AS (
+WITH files AS (
   SELECT 'pdf' AS source, source_pdf_id AS file_id, native_id, native_id_namespace, created_date AS parsed_at,
-    filter(transform(
-      regexp_extract_all(xml_content, '(?s)<div type="(?:acknowledgement|funding)">\\s*((?:<div\\b[^>]*/>\\s*|<div\\b[^>]*>.*?</div>\\s*)+)</div>', 1),
-      b -> block_text(b)), t -> is_acknowledgement(t)) AS texts
+    regexp_extract_all(xml_content, '(?s)<div type="(?:acknowledgement|funding)">\\s*((?:<div\\b[^>]*/>\\s*|<div\\b[^>]*>.*?</div>\\s*)+)</div>', 1) AS blocks
   FROM openalex.pdf.grobid_processing_results
   WHERE created_date > coalesce((SELECT max(done_through) - INTERVAL 3 DAYS FROM openalex.works.acknowledgement_checkpoint WHERE source = 'pdf'), TIMESTAMP'1900-01-01')
     AND xml_content IS NOT NULL AND source_pdf_id IS NOT NULL
-),
-pages AS (
-  SELECT 'landing_page' AS source, taxicab_id AS file_id, native_id, native_id_namespace, ingested_at AS parsed_at,
-    filter(array(trim(acknowledgments), trim(funding_statement)), t -> is_acknowledgement(t)) AS texts
+  UNION ALL
+  SELECT 'landing_page', taxicab_id, native_id, native_id_namespace, ingested_at,
+    filter(array(acknowledgments, funding_statement), b -> b IS NOT NULL)
   FROM openalex.landing_page.landing_page_parsed
   WHERE ingested_at > coalesce((SELECT max(done_through) - INTERVAL 3 DAYS FROM openalex.works.acknowledgement_checkpoint WHERE source = 'landing_page'), TIMESTAMP'1900-01-01')
     AND had_error = false AND taxicab_id IS NOT NULL
 ),
 -- the newest parse of a file speaks for it, also when it no longer finds a section (text NULL: the merge deletes the row)
 newest AS (
-  SELECT source, file_id, max_by(struct(native_id, native_id_namespace, texts), parsed_at) AS f, max(parsed_at) AS parsed_at
-  FROM (SELECT * FROM pdfs UNION ALL SELECT * FROM pages)
-  GROUP BY source, file_id
+  SELECT source, file_id, max_by(struct(native_id, native_id_namespace, blocks), parsed_at) AS f, max(parsed_at) AS parsed_at
+  FROM files GROUP BY source, file_id
+),
+-- one row per block (a SQL function can't be called inside transform or filter)
+cleaned AS (
+  SELECT source, file_id, f.native_id, f.native_id_namespace, parsed_at, pos, IF(source = 'pdf', block_text(b), trim(b)) AS t
+  FROM newest LATERAL VIEW OUTER posexplode(f.blocks) e AS pos, b
 )
-SELECT source, file_id, lower(f.native_id) AS native_id, f.native_id_namespace,
-  nullif(left(array_join(array_distinct(f.texts), ' '), 30000), '') AS text, parsed_at
-FROM newest;
+SELECT source, file_id, lower(native_id) AS native_id, native_id_namespace,
+  nullif(left(array_join(array_distinct(transform(array_sort(collect_list(IF(is_acknowledgement(t), struct(pos, t), NULL))), p -> p.t)), ' '), 30000), '') AS text,
+  parsed_at
+FROM cleaned
+GROUP BY source, file_id, native_id, native_id_namespace, parsed_at;
 
 -- COMMAND ----------
 
