@@ -146,7 +146,7 @@ texts AS (
   JOIN openalex.works.acknowledgement_sections s
     ON s.native_id = c.native_id
    -- MAG and PubMed ids are bare numbers: a number matches only the kind of record it came from
-   AND (s.native_id_namespace = 'mag-pdf') = (c.provenance = 'mag') AND c.provenance <> 'pubmed'
+   AND (coalesce(s.native_id_namespace, '') LIKE 'mag-%') = (c.provenance = 'mag') AND c.provenance <> 'pubmed'
   LEFT JOIN openalex.works.acknowledgement_licenses ol ON ol.license = c.license
 ),
 -- the same section read from two copies differs in spacing and punctuation: compare letters and digits only
