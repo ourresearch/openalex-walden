@@ -134,9 +134,9 @@ AS
 WITH copies AS (
   SELECT b.id AS work_id, lower(l.native_id) AS native_id, l.provenance, l.is_oa, l.license,
     CASE l.version WHEN 'publishedVersion' THEN 0 WHEN 'acceptedVersion' THEN 1 ELSE 2 END AS version_rank
-  FROM openalex.works.openalex_works_base b
+  FROM (SELECT id, locations FROM openalex.works.openalex_works_base w
+        LEFT ANTI JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = w.id) b
   LATERAL VIEW explode(b.locations) e AS l
-  LEFT ANTI JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = b.id
   WHERE l.native_id IS NOT NULL
 ),
 texts AS (
