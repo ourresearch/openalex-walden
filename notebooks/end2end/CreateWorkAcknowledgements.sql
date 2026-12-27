@@ -136,16 +136,18 @@ CREATE OR REPLACE TABLE openalex.works.work_acknowledgements
 CLUSTER BY (work_id)
 COMMENT 'oxjob #2090: a work''s acknowledgement and funding text. all_texts is for the search index only and may hold text we cannot distribute; acknowledgements comes from an openly licensed copy'
 AS
--- a takedown holds for the work it names and for the work that one was merged into. The map follows chains of merges but is
--- built later in the night, so tonight's merges are read from the ledger itself
-WITH taken_down AS (
+-- a takedown holds for the work it names and for the work that one was merged into: the map follows chains of merges up to
+-- last night, the ledger adds tonight's
+WITH named AS (
   SELECT work_id FROM openalex.works.work_acknowledgements_suppressed
   UNION
   SELECT m.merge_into_id FROM openalex.works.merged_work_ids_map m
   JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = m.id
+),
+taken_down AS (
+  SELECT work_id FROM named
   UNION
-  SELECT m.winner_work_id FROM openalex.works.merged_work_ids m
-  JOIN openalex.works.work_acknowledgements_suppressed x ON x.work_id = m.loser_work_id
+  SELECT m.winner_work_id FROM openalex.works.merged_work_ids m JOIN named x ON x.work_id = m.loser_work_id
 ),
 copies AS (
   SELECT b.id AS work_id, lower(l.native_id) AS native_id, l.provenance, l.is_oa, l.license,
