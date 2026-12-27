@@ -29,7 +29,8 @@
 # MAGIC 07:00-19:00 CT the run uses at most `day_writers` streams (7 Nov at 26 nodes: 8 streams ~2-4K docs/s; 12 took the
 # MAGIC API probe p50 to 0.9 s). Every stream but the first pauses while data-node p95 CPU is over 85% in 3 of the last 4
 # MAGIC minutes; all but 8 pause while over 500 searches are queued in 2 of the last 4 (13 Dec); `stop_at` (CT, HH:MM) ends the run cleanly at the next chunk boundary. A partial update costs a get plus a
-# MAGIC full re-index of the ~16 KB doc.
+# MAGIC full re-index of the ~16 KB doc. The run first waits (at most 30 min) for the Authors sync to end, and each chunk's
+# MAGIC streams start gradually, 10 s apart past the number already warm; a small chunk gets fewer streams (27 Dec).
 # MAGIC
 # MAGIC **After an index rebuild** from `openalex_works` version V, run once with `reseed_version=V` (the state becomes V,
 # MAGIC then step 1 catches the works re-stamped since). `docs/ES_INDEX_REBUILD.md` step 10 says so too.
@@ -89,6 +90,12 @@ HOT_P95 = 85
 # searches queued and the API's ES calls timed out ~500 times in 5 minutes (oxjob #1642)
 HOT_QUEUE = 500
 QUEUE_STREAMS = 8  # streams that go on writing while searches queue, so a long queue can't run the task into its timeout
+# 24 streams starting at once took the search queue to 1,500-2,400 within a minute, four nights running (oxjob #1642,
+# 27 Dec 2026), before the pauses below could see it: so streams start gradually (ramp_wait)
+RAMP_S = 10                # seconds between the starts of two streams past the warm ones
+FIRST_WARM = 4             # streams the first chunk starts at once
+ROWS_PER_STREAM = 100_000  # a chunk gets 1 + rows // this: a waiting stream with one row would hold a small chunk
+AUTHORS_JOB_ID, AUTHORS_WAIT_MAX_S = 806939870101723, 30 * 60  # Sync Authors to Elasticsearch
 CT = ZoneInfo("America/Chicago")
 started_at = datetime.utcnow()
 t_start = time.time()
@@ -206,7 +213,7 @@ n_push = sum(b.n for b in bands)
 chunks = []
 for b in bands:
     k = -(-b.n // CHUNK_ROWS)
-    chunks += [(b.band, h, k) for h in range(k)]
+    chunks += [(b.band, h, k, b.n // k) for h in range(k)]  # last: about how many rows the chunk holds
 print(f"Past the lines: {past:,}; push {n_push:,} in {len(chunks)} chunks; by band {[(b.band, b.n) for b in bands]}")
 
 # COMMAND ----------
@@ -240,7 +247,18 @@ def must_wait(idx, recent):
 MAX_FAILED_ROWS = 100_000  # rejected ids returned per stream; a chunk past the rejection line is never checkpointed
 
 
-def send(idx, rows):
+def ramp_wait(idx, warm):
+    """Seconds stream idx waits before it starts: none for the `warm` first ones, then RAMP_S more for each."""
+    return max(0, idx - warm + 1) * RAMP_S
+
+
+def chunk_streams(cap, rows):
+    """Streams for a chunk of about `rows` rows, at most `cap`."""
+    return min(cap, 1 + rows // ROWS_PER_STREAM)
+
+
+def send(idx, rows, warm):
+    time.sleep(ramp_wait(idx, warm))
     client = es_client()
     ok = missing = paused_s = 0
     failed, recent, last_check = [], [], 0.0
@@ -323,6 +341,27 @@ def set_refresh(interval):
         client.close()
 
 
+def authors_sync_running():
+    from databricks.sdk import WorkspaceClient
+    return any(True for _ in WorkspaceClient().jobs.list_runs(job_id=AUTHORS_JOB_ID, active_only=True))
+
+
+def wait_for_authors_sync():
+    """Don't start beside the Authors sync (oxjob #1642: on 27 Dec 2026 the two together took search p95 to 6 s). No
+    deadlock: sync_authors waits only for the End 2 End's Sync_to_Elasticsearch, which ended before this task starts.
+    Any error in the check proceeds, so the wait can never stop this sync."""
+    t0 = time.time()
+    try:
+        while time.time() - t0 < AUTHORS_WAIT_MAX_S and authors_sync_running():
+            print(f"Authors sync is running: waiting ({(time.time() - t0) / 60:.0f} min so far)", flush=True)
+            time.sleep(60)
+    except Exception as e:
+        print(f"Authors-sync wait skipped: {e}")
+    print(f"Authors-sync wait: {(time.time() - t0) / 60:.0f} min")
+
+
+if chunks and not DRY_RUN:
+    wait_for_authors_sync()
 tot = {"ok": 0, "missing": 0, "failed": 0}
 stopped, too_many_rejected, t_send = None, False, time.time()
 if DRY_RUN and chunks:
@@ -334,15 +373,18 @@ if DRY_RUN and chunks:
 # last refresh until the next sync_works ends, or: PUT works/_settings {"index": {"refresh_interval": "1h"}}.
 if chunks:
     set_refresh("-1")
+warm = FIRST_WARM
 try:
-    for i, (band, h, k) in enumerate(chunks):
+    for i, (band, h, k, rows) in enumerate(chunks):
         if STOP_AT and now_ct().strftime("%H:%M") >= STOP_AT:
             stopped = f"stop_at {STOP_AT} CT reached before chunk {i + 1}/{len(chunks)}"
             break
-        writers = min(WRITERS, DAY_WRITERS) if 7 <= now_ct().hour < 19 else WRITERS
+        writers = chunk_streams(min(WRITERS, DAY_WRITERS) if 7 <= now_ct().hour < 19 else WRITERS, rows)
         t0 = time.time()
         chunk_sql = f"SELECT * FROM {PUSH_TABLE} WHERE band = {band} AND pmod(xxhash64(id), {k}) = {h}"
-        out = spark.sql(chunk_sql).repartition(writers).rdd.mapPartitionsWithIndex(send).collect()  # counts + rejected ids
+        out = spark.sql(chunk_sql).repartition(writers).rdd \
+            .mapPartitionsWithIndex(lambda idx, part: send(idx, part, warm)).collect()  # counts + rejected ids
+        warm = writers
         c = [o for o in out if o[0] == "counts"]
         ok, missing, nfail, paused = (sum(o[j] for o in c) for j in (1, 2, 3, 4))
         sent = ok + missing + nfail
