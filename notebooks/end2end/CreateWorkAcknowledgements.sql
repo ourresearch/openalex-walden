@@ -71,7 +71,8 @@ RETURN length(t) >= 20
 
 -- COMMAND ----------
 
--- Each source's files parsed since its checkpoint, minus an hour for rows committed late.
+-- Each source's files parsed since its checkpoint, minus three days: rows can be saved long after their timestamp (on 27 Dec
+-- 2026 3,365 GROBID rows were saved 16 hours late, behind newer ones). Reading a file again changes nothing in the merge.
 CREATE OR REPLACE TABLE openalex.works.acknowledgement_sections_delta AS
 WITH pdfs AS (
   SELECT 'pdf' AS source, source_pdf_id AS file_id, native_id, native_id_namespace, created_date AS parsed_at,
@@ -79,14 +80,14 @@ WITH pdfs AS (
       regexp_extract_all(xml_content, '(?s)<div type="(?:acknowledgement|funding)">\\s*((?:<div\\b[^>]*/>\\s*|<div\\b[^>]*>.*?</div>\\s*)+)</div>', 1),
       b -> block_text(b)), t -> is_acknowledgement(t)) AS texts
   FROM openalex.pdf.grobid_processing_results
-  WHERE created_date > coalesce((SELECT max(done_through) - INTERVAL 1 HOUR FROM openalex.works.acknowledgement_checkpoint WHERE source = 'pdf'), TIMESTAMP'1900-01-01')
+  WHERE created_date > coalesce((SELECT max(done_through) - INTERVAL 3 DAYS FROM openalex.works.acknowledgement_checkpoint WHERE source = 'pdf'), TIMESTAMP'1900-01-01')
     AND xml_content IS NOT NULL AND source_pdf_id IS NOT NULL
 ),
 pages AS (
   SELECT 'landing_page' AS source, taxicab_id AS file_id, native_id, native_id_namespace, ingested_at AS parsed_at,
     filter(array(trim(acknowledgments), trim(funding_statement)), t -> is_acknowledgement(t)) AS texts
   FROM openalex.landing_page.landing_page_parsed
-  WHERE ingested_at > coalesce((SELECT max(done_through) - INTERVAL 1 HOUR FROM openalex.works.acknowledgement_checkpoint WHERE source = 'landing_page'), TIMESTAMP'1900-01-01')
+  WHERE ingested_at > coalesce((SELECT max(done_through) - INTERVAL 3 DAYS FROM openalex.works.acknowledgement_checkpoint WHERE source = 'landing_page'), TIMESTAMP'1900-01-01')
     AND had_error = false AND taxicab_id IS NOT NULL
 ),
 -- the newest parse of a file speaks for it, also when it no longer finds a section (text NULL: the merge deletes the row)
