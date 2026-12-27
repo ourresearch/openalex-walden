@@ -90,9 +90,11 @@ WITH files AS (
   WHERE ingested_at > coalesce((SELECT max(done_through) - INTERVAL 3 DAYS FROM openalex.works.acknowledgement_checkpoint WHERE source = 'landing_page'), TIMESTAMP'1900-01-01')
     AND had_error = false AND taxicab_id IS NOT NULL
 ),
--- the newest parse of a file speaks for it, also when it no longer finds a section (text NULL: the merge deletes the row)
+-- the newest parse of a file speaks for it, also when it no longer finds a section (text NULL: the merge deletes the row).
+-- Some parses are saved once for each of two records (about 1 file in 400): the id breaks the tie, the same way every night
 newest AS (
-  SELECT source, file_id, max_by(struct(native_id, native_id_namespace, blocks), parsed_at) AS f, max(parsed_at) AS parsed_at
+  SELECT source, file_id, max_by(struct(native_id, native_id_namespace, blocks), struct(parsed_at, native_id, native_id_namespace, blocks)) AS f,
+    max(parsed_at) AS parsed_at
   FROM files GROUP BY source, file_id
 ),
 -- one row per block (a SQL function can't be called inside transform or filter)
