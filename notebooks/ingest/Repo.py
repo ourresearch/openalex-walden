@@ -800,6 +800,19 @@ DABAR_URN_URLS_EXPR = r"""transform(array(urls), own -> CASE
     'content_type', 'html'))
   ELSE own END)[0]"""
 
+# oxjob #954 (ZD 31214): Dnipro State University of Internal Affairs' repository (oai:er.dduvs.edu.ua:...) moved from
+# er.dduvs.in.ua to er.dduvs.edu.ua. 11,117 of its 14,930 live records (27 Dec 2026) still give their page on the old host
+# (http(s)://er.dduvs.in.ua[/jspui|/xmlui]/handle/123456789/<n>), which now sends every path to an unrelated news site
+# (dduvs.com). The same handle on the new host is the item's page (8 of 8 read 27 Dec, the record's title on each). Only
+# this repository's records change (by OAI host), and only the old host's prefix. `urls` is named once, as in
+# DABAR_URN_URLS_EXPR (why: its note above). Revert: drop the step; records parsed meanwhile keep the new address until re-parsed.
+DDUVS_OLD_HOST_URLS_EXPR = r"""transform(array(urls), own -> CASE
+  WHEN _oai_host = 'er.dduvs.edu.ua'
+  THEN transform(own, u -> named_struct(
+    'url', regexp_replace(u.url, '^https?://er[.]dduvs[.]in[.]ua(/jspui|/xmlui)?/', 'https://er.dduvs.edu.ua/'),
+    'content_type', u.content_type))
+  ELSE own END)[0]"""
+
 
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
@@ -1220,6 +1233,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # the landing page. Only a record left with no address of its own: 11K others give the URN beside their page's link.
     # Revert: drop this step (stored rows: DELETE from repo_reparse_items does not remove them; see the job's README).
     .withColumn("urls", F.expr(DABAR_URN_URLS_EXPR))
+    # oxjob #954 (ZD 31214): DDUVS's records named on its old host get the new host's page (why: DDUVS_OLD_HOST_URLS_EXPR)
+    .withColumn("urls", F.expr(DDUVS_OLD_HOST_URLS_EXPR))
     # oxjob #2429: an oai_openaire record names its files' mime types, so its PDFs are typed pdf even when the URL
     # doesn't say so (Wageningen's https://edepot.wur.nl/215208). Other streams skip this step: their plan is unchanged.
     .transform(lambda d: d if pdf_urls is None else d.withColumn("urls", F.transform(

@@ -25,6 +25,7 @@ NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
 UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
 CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
 ST_THOMAS_JP, SAPIENTIA, SAPIENZA = 4210167006, 43886, 861853513
+UNION_U, UUNT, U_PRISTINA, U_PRISTINA_KM = 4210105304, 4210120853, 78768387, 4387155013
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -194,6 +195,38 @@ ST_THOMAS_JP, SAPIENTIA, SAPIENZA = 4210167006, 43886, 861853513
      [ST_THOMAS_JP, SAPIENTIA]),
     ("Faculty of Technical and Human Sciences, Sapientia University", [ST_THOMAS_JP], [ST_THOMAS_JP]),  # alone: untouched
     ("Eichi University, Amagasaki, Japan", [ST_THOMAS_JP], [ST_THOMAS_JP]),
+    # oxjob #4094: Univerzitet Union Nikola Tesla's strings say "Union University"; Union University (union.edu.rs)
+    # dropped unless the string names it or its own faculties outside UUNT's name
+    ("University Union Nikola Tesla, Faculty of Informatics and Computer Science, Cara Dušana 62-64, 11158 Belgrade",
+     [UNION_U, UUNT], [UUNT]),
+    ("Univerzitet 'Union - Nikola Tesla', Fakultet za graditeljski menadžment - FGM, Beograd, Srbija", [UNION_U, UUNT],
+     [UUNT]),
+    ("Union University -Nikola Tesla Faculty of Sports Belgrade (Serbia", [UUNT, UNION_U], [UUNT]),
+    ("Faculty of Civil Construction Management, Nikola Tesla – Union University, Belgrade, Republic of Serbia",
+     [UNION_U, UUNT], [UUNT]),
+    ("Faculty of Sport Nikola Tesla, Union University Belgrade, Belgrade, Serbia", [UNION_U, UUNT], [UUNT]),
+    ("School of Engineering Management , Vojvoda Mišić boulevard 43, Belgrade, University Union , Nikola Tesla , Serbia",
+     [UNION_U, UUNT], [UUNT]),
+    ("Union University »Nikola Tesla«, Faculty for Ecology and Environmental Protection,   Belgrade", [UNION_U, UUNT],
+     [UUNT]),
+    ("Faculty of Law, Security and Management \"Constantine the Great\" Nis; University Union – „Nikola Tesla\" Belgrade",
+     [UNION_U, UUNT], [UUNT]),
+    ("Faculty of Sport and Physical Education, University of Priština in Kosovska Mitrovica, Leposavić, Serbia; Faculty "
+     "of Sport, University''Union-Nikola Tesla'', Belgrade, Serbia", [U_PRISTINA, UNION_U, UUNT, U_PRISTINA_KM],
+     [U_PRISTINA, UUNT, U_PRISTINA_KM]),
+    ("Faculty of Applied Sciences, Union University \"N. Tesla\", Niš", [UNION_U, UUNT], [UUNT]),
+    ("Универзитет Унион Никола Тесла, Београд", [UNION_U, UUNT], [UUNT]),
+    # ... but a string that names Union University or its own faculties outside UUNT's name keeps both
+    ("Faculty of Law, Union University, Belgrade; Faculty of Management, Union University Nikola Tesla", [UNION_U, UUNT],
+     [UNION_U, UUNT]),
+    ("Računarski fakultet, Beograd; Univerzitet Union - Nikola Tesla", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Univerzitet Union, Pravni fakultet; Univerzitet Union Nikola Tesla, Beograd", [UNION_U, UUNT], [UNION_U, UUNT]),
+    # strings that name no Nikola Tesla form: the chooser's answer stands (some are UUNT's faculties by a short name)
+    ("Univerzitet Union, Računarski fakultet - RAF, Beograd, Srbija", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Faculty of Civil Construction Management, University UNION, Cara Dusana 62-64, 11000 Belgrade, Serbia",
+     [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Nikola Tesla Institute of Electrical Engineering, Belgrade; Union University", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("University Union Nikola Tesla, Belgrade", [UNION_U], [UNION_U]),                       # alone: untouched
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),

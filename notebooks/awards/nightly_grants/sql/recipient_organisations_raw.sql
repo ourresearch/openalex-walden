@@ -32,10 +32,6 @@ WITH country_aliases AS (
   UNION ALL
   SELECT 'gates_foundation',4320306137L,grant_id,grantee_name,grantee_country,'lead',NULL,NULL,'grantee_name' FROM openalex.awards.gates_raw
   UNION ALL
-  SELECT 'wellcome_trust',4320311904L,grant_ref,recipient_org_name,recipient_orgcountry,'lead',NULL,
-    CASE WHEN recipient_org_id RLIKE '^https://ror.org/[0-9a-z]{9}$' THEN recipient_org_id END,'recipient_org_name'
-    FROM openalex.awards.wellcome_raw WHERE grant_ref NOT LIKE '360G-%'
-  UNION ALL
   SELECT provenance,funder_id,funder_award_id,coalesce(o.name,o.name_en,o.name_fr,o.name_es),
     CASE WHEN o.ref RLIKE '^[A-Z]{2}-' THEN substring(o.ref,1,2) END,
     CASE o.role WHEN '2' THEN 'partner' WHEN '4' THEN 'implementing' END,
