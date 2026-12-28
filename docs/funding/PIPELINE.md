@@ -18,7 +18,7 @@ its inputs hold when it starts, or stops if it finds them unfinished, and its la
 | ~18:40 | Funders | `funders/CreateOrUpdateFunders` | `ror` | `openalex.funders.funder`, the registry |
 | 19:30 | Funder Names | `awards/Stage*FunderMentions`, `funders/FunderResolver`, `FunderMatcherNightly` | names from Crossref, DataCite, PubMed, grant records and paper text | `funder_mention_resolution`: one answer per name on a record |
 | 21:30 | Funder Claim Verdicts | `funders/FunderClaimVerdicts` | paper-text claims a name alone can't settle | verdicts, for the next Funder Names |
-| 21:30 | Awards | `awards/CreateOrUpdateAwards`, `CreateCordisRecipients` | the S3 files in `sources.csv` | raw; `award_recipients_raw` (CORDIS's organisations) |
+| 21:30 | Awards | `awards/CreateOrUpdateAwards`, `CreateCordisRecipients`, `CreateInnovateUKRecipients`, `CreateWellcomeRecipients` | the S3 files in `sources.csv` | raw; `award_recipients_raw` (CORDIS's, Innovate UK's and Wellcome's organisations) |
 | 22:00 | Award Investigator Authors | `awards/investigator_authors/` | served grants, their papers, authors | `award_investigator_authors` |
 | 22:30 | Produce NIH PubMed Relinks | `awards/ProduceNihPubmedRelinks`, `awards/nightly_grants/AppendNihYears` | PubMed's NIH numbers, served grants | `award_relink_map`, `award_migration_manifest` |
 | 23:00 | Crossref, DataCite, PubMed Work Funders (three jobs) | `awards/Create<Source>WorkFunders` | Funder Names' answers | `<source>_work_funders`; Crossref's and PubMed's bare grant records in raw |

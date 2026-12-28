@@ -268,6 +268,16 @@ WHEN MATCHED THEN UPDATE SET t.doi = g.doi, t.doi_clean = regexp_replace(g.doi, 
 -- withheld too, whatever the two languages (the registry record of a book often has none). Corpus (17 Dec): 23,710 such
 -- records sit on their book's work (16,076 works), 2,117 pinned since 28 Nov; random 40 of those, 40 chapters of the book
 -- (oxjob 3667 work/guard_sample40_2026-12-17.tsv). Pinned records are never re-resolved: the corpus needs a split of its own.
+-- oxjob #4137 (ZD 31312): the same for a paper on its proceedings volume's DOI. University of Birmingham's Pure sends the
+-- CHI 2026 paper 'GazeZoom' (10.1145/3772318.3790749) with dc:identifier doi 10.1145/3772318, the whole volume's DOI (Crossref
+-- proceedings, 0 authors, 0 editors); typed article, it bound to the volume, which then served the paper's 5 authors and its
+-- PDF as the volume's open copy (W7153847913). A record typed article or conference-paper that lists authors, whose DOI's
+-- registry record is a book (proceedings, book, edited-book, monograph) with no author and a different title by the same
+-- title test, is withheld too. Dry run on night 2026-12-27's pending records: 2 (1 first-sight), both papers on their
+-- volume's DOI. Authors required: a record of the volume itself typed conference-paper usually lists none (the one same-item
+-- record in a random 40 of the corpus had 0 authors). Corpus (27 Dec): about 13,300 such records on about 10,000 works
+-- (article 8,037, conference-paper 5,275); random 40 since 1 Nov: 36 papers or chapters of the volume, 2 prefaces, 1 with
+-- a series name for its title, 1 the volume itself (0 authors). Pinned records are never re-resolved: left for oxjob #1161.
 MERGE INTO __PENDING__ AS t
 USING (
   WITH pr AS (
@@ -311,6 +321,9 @@ USING (
        AND NOT exists(rec.names, x -> exists(reg.names, y -> x = y OR (length(x) >= 4 AND length(y) >= 4 AND (instr(x, y) > 0 OR instr(y, x) > 0)))))
       -- oxjob #3667: a chapter on the DOI of a book whose registry record names no author (an edited volume)
       OR (rec.typ = 'book-chapter' AND reg.typ = 'book' AND reg.n_auth = 0)
+      -- oxjob #4137: a paper with a byline of its own on the DOI of a proceedings volume or book that names no author
+      OR (rec.typ IN ('article', 'conference-paper') AND coalesce(size(rec.names), 0) > 0
+          AND reg.typ = 'book' AND reg.n_auth = 0)
     )
     AND NOT exists(concat(coalesce(rec.names, array()), coalesce(reg.names, array())), x -> x RLIKE '^(collaborat|consorti)')
     AND coalesce(lower(rec.title), '') NOT LIKE 'do not reclaim%'

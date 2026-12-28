@@ -1,17 +1,17 @@
 """oxjob #3491: the daily scorer of the ORCID name gate (job ORCID Name Gate Scorer, after End 2 End).
 
 MatchAuthors lets a seat through when its (printed name, ORCID record) pair passes test 1 and has no verdict for the record's
-current names, and writes the seat to openalex.authors.orcid_name_queue. This job scores those pairs with samename 0.2.5 and
+current names, and writes the seat to openalex.authors.orcid_name_queue. This job scores those pairs with samename 0.2.7 and
 MERGEs the verdicts (rule_version v1) into openalex.authors.orcid_name_verdicts, so the gate knows them from the next night.
 Seats already bound tonight whose pair is now REFUSE go to openalex.authors.orcid_name_unbind (state 'queued'), which
 PrepareAuthorRematch clears when orcid_name_cleanup_control is 'on'.
 Every step can run again: scored pairs leave the to-do list, and a seat enters the ledger once per profile.
 The rule is the one the corpus was scored with (oxjobs #3491 work/modal_score.py), plus: a record given name that is only the
 initials of the printed name ('MYL Chew' for 'Michael Yit Lin Chew') is no conflict, nor is a conflict that rests on a
-transliteration ('boubares' / 'Vouvaris', 'cergii' / 'Sergey'; 22 Dec 2026). Not in SQL: samename's name tables need up to
-1.1 GB a process, and the SQL function ran out of memory (20 Dec 2026). On 21 Dec four workers beside Spark filled the 16 GB
-machine, one was lost and multiprocessing.Pool waited for it until the time limit: so two workers, a pool that fails when a
-worker dies, and verdicts saved every 20,000 pairs. Backlog too big for a day: oxjobs #3491 work/modal_score_queue.py.
+transliteration ('boubares' / 'Vouvaris', 'cergii' / 'Sergey'; 22 Dec 2026). Not in SQL: samename 0.2.5's name tables
+took up to 1.1 GB a process, and the SQL function ran out of memory (20 Dec 2026; 0.2.7 needs about 0.3 GB and runs in SQL).
+On 21 Dec four workers beside Spark filled the 16 GB machine, one was lost and multiprocessing.Pool waited for it until the
+time limit: so two workers, a pool that fails when a worker dies, and verdicts saved every 20,000 pairs. Backlog too big for a day: oxjobs #3491 work/modal_score_queue.py.
 Revert: pause the job; DELETE FROM openalex.authors.orcid_name_verdicts WHERE scored_at >= '<day>' (those pairs become misses
 again); DELETE FROM openalex.authors.orcid_name_unbind WHERE source LIKE 'daily-%' AND state = 'queued'.
     argv: [--days 14 --max-pairs 100000 --workers 2]
@@ -26,7 +26,7 @@ from concurrent.futures import ProcessPoolExecutor
 from difflib import SequenceMatcher
 from multiprocessing import get_context
 
-RULE, VERSION = "v1", "samename-0.2.5"
+RULE, VERSION = "v1", "samename-0.2.7"
 SLICE = 20000
 RANK = {l: i for i, l in enumerate(["EXACT", "FOLD_EQUAL", "VARIANT", "TYPO", "COMPATIBLE", "SURNAME_ONLY", "CONFLICT", "DIFFERENT"])}
 PAREN = re.compile(r"\([^)]*\)")
@@ -80,6 +80,13 @@ def narrow(reasons):
     return not any((x in MUH_ABBR and MUH.match(y)) or (y in MUH_ABBR and MUH.match(x)) for x, y in pairs)
 
 
+def unread_conflict(got, best):
+    """The best answer so far is a CONFLICT only because samename 0.2.6+ reads the record's Han name given name first
+    ('Jiaming Li' / '晋良 黎'; DIFFERENT before), which narrow() can't read: another CONFLICT ('Jinliang Li') replaces it.
+    Without this, 24 of 84,499 stored pairs lost a right refusal (25 Dec 2026). No other tie changes."""
+    return got[0] == best[0] == "CONFLICT" and any(x.startswith("name printed given name first") for x in best[2])
+
+
 def initials(printed, given_tokens):
     """The record's given name is only the initials of the printed name ('MYL' / 'Michael Yit Lin Chew')."""
     t = [x for x in re.split(r"[\W\d_]+", (printed or "").lower()) if x]
@@ -109,7 +116,7 @@ def score(rows):
                 got = None
             finally:
                 signal.alarm(0)
-            if got and (best is None or RANK[got[0]] < RANK[best[0]]):
+            if got and (best is None or RANK[got[0]] < RANK[best[0]] or unread_conflict(got, best)):
                 best = got
         level, ref, why = best or ("NOREF" if sane(name) else "SKIPPED", None, [])
         refuse = level == "CONFLICT" and narrow(why)

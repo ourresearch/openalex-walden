@@ -1,5 +1,5 @@
 """Tests for the placeholder-host OAI re-key (oxjob #1407), its empty-host extension (oxjob #3031) and the AVESIS
-bare-GUID re-key (oxjob #2705).
+bare-GUID re-key (oxjob #2705), and the bare local ids of a moved Greenstone feed (oxjob #1287).
 
 The SQL builders are checked against the pure-Python reference on a warehouse (see
 test_sql_matches_reference_cases' docstring); here we pin the reference's behaviour and the
@@ -9,7 +9,8 @@ properties a future edit could silently break.
 from openalex.dlt.oai_ids import (
     AVESIS_HOST_RE, DEFAULT_OAI_HOSTS, empty_host_endpoints, is_bare_guid_id_sql, is_empty_host_id_sql,
     is_guid_keyed_host_py, is_placeholder_id_sql, pmh_url_id_host_py, pmh_url_id_host_sql, rekey_native_id_py,
-    rekey_native_id_sql)
+    rekey_native_id_sql, BARE_LOCAL_ID_ENDPOINTS, bare_local_id_prefixed_sql, prefix_bare_local_id_py,
+    prefix_bare_local_id_sql)
 
 # (native_id, id_host, expected[, keep_placeholder_host]) -- also run against the warehouse.
 CASES = [
@@ -77,6 +78,67 @@ URL_CASES = [
 ]
 
 
+IBD = "09f01b83e11a72aac7b"  # oxjob #1287: IB Digital, Greenstone 2 -> Greenstone 3
+# (native_id, endpoint_id, expected) for the bare-local-id prefix -- also run against the warehouse.
+BARE_CASES = [
+    ("medicinaBalear:Medicina_Balear_2020_v35_n1p016", IBD,
+     "oai:ibdigital.uib.cat:medicinaBalear:Medicina_Balear_2020_v35_n1p016"),  # stored under this key since 2020
+    ("bellpuig:Bellpuig_2006_mes10_n00756", IBD, "oai:ibdigital.uib.cat:bellpuig:Bellpuig_2006_mes10_n00756"),
+    ("affar:Affar_1981v1pdf", IBD, "oai:ibdigital.uib.cat:affar:Affar_1981v1pdf"),
+    ("oai:ibdigital.uib.cat:affar:Affar_1981v1pdf", IBD, "oai:ibdigital.uib.cat:affar:Affar_1981v1pdf"),  # old form kept
+    ("OAI:ibdigital.uib.cat:affar:X", IBD, "OAI:ibdigital.uib.cat:affar:X"),  # the scheme is case-insensitive
+    ("oai::7", IBD, "oai::7"),  # an oai: id is the other re-keys' business
+    ("medicinaBalear:Medicina_Balear_2020_v35_n1p016", "dc6dd39505cdbee5d8e",
+     "medicinaBalear:Medicina_Balear_2020_v35_n1p016"),  # another endpoint: unchanged
+    ("affar:Affar_1981v1pdf", None, "affar:Affar_1981v1pdf"),
+    ("", IBD, ""),
+    (None, IBD, None),
+    ("oaiaffar:x", IBD, "oai:ibdigital.uib.cat:oaiaffar:x"),  # 'oai' without the colon is not the scheme
+]
+
+
+def test_bare_local_id_cases():
+    for nid, ep, expected in BARE_CASES:
+        assert prefix_bare_local_id_py(nid, ep) == expected, (nid, ep)
+
+
+def test_bare_local_id_is_idempotent_and_leaves_other_rekeys_alone():
+    for nid, ep, _ in BARE_CASES:
+        once = prefix_bare_local_id_py(nid, ep)
+        assert prefix_bare_local_id_py(once, ep) == once
+    # a prefixed id is never a placeholder, empty-host or bare-GUID id, so the other re-keys never touch it again
+    for nid, ep, _ in BARE_CASES:
+        once = prefix_bare_local_id_py(nid, ep)
+        if once != nid:
+            assert rekey_native_id_py(once, "x.org") == once, once
+
+
+def test_bare_local_id_sql():
+    sql = prefix_bare_local_id_sql("nid", "ep")
+    assert "\\" not in sql
+    for e, p in BARE_LOCAL_ID_ENDPOINTS.items():
+        assert sql.count("'" + e + "'") == 1 and sql.count("'" + p + "'") == 1
+    assert sql.startswith("coalesce(CASE WHEN nid <> ''") and sql.endswith(", nid)")
+    assert prefix_bare_local_id_sql("nid", "ep", prefixes={}) == "coalesce(CAST(NULL AS STRING), nid)"
+    # the bare arm reads only the raw id, never the re-keyed native_id (Spark would copy that expression in)
+    assert "native_id" not in bare_local_id_prefixed_sql("`oai_identifier`", "`repository_id`")
+
+
+def test_with_rekeyed_native_id_applies_the_bare_arm():
+    """The Spark wiring (stubbed pyspark here): native_id is coalesce(bare arm on the raw id, the re-key)."""
+    import inspect
+    from openalex.dlt import oai_ids
+    src = inspect.getsource(oai_ids.with_rekeyed_native_id)
+    assert 'bare_local_id_prefixed_sql(f"`{raw_id_col}`", f"`{endpoint_col}`")' in src
+    assert src.count("F.coalesce(bare, ") == 2  # with and without a host map
+
+
+def test_bare_local_id_endpoints_are_plain():
+    import re
+    assert BARE_LOCAL_ID_ENDPOINTS == {IBD: "ibdigital.uib.cat"}
+    assert all(re.match(r"^[A-Za-z0-9_-]+$", e) and re.match(r"^[a-z0-9.-]+$", p) for e, p in BARE_LOCAL_ID_ENDPOINTS.items())
+
+
 def _case(c):
     return (c + (False,))[:4]
 
@@ -139,12 +201,16 @@ def warehouse_check_sql():
         return "CAST(NULL AS STRING)" if v is None else "'" + v.replace("'", "''") + "'"
     rows = ",\n  ".join(f"({lit(n)}, {lit(h)}, {lit(e)}, {str(k).lower()})" for n, h, e, k in map(_case, CASES))
     urls = ",\n  ".join(f"({lit(u)}, {lit(e)})" for u, e in URL_CASES)
+    bare = ",\n  ".join(f"({lit(n)}, {lit(e)}, {lit(w)})" for n, e, w in BARE_CASES)
     return (
         f"SELECT 'rekey' k, nid, got, want, got <=> want ok FROM (SELECT nid, "
         f"{rekey_native_id_sql('nid', 'h', 'k')} got, want FROM VALUES\n  {rows}\n  AS t(nid, h, want, k))\n"
         f"UNION ALL\n"
         f"SELECT 'url', u, got, want, got <=> want FROM (SELECT u, {pmh_url_id_host_sql('u')} got, "
-        f"want FROM VALUES\n  {urls}\n  AS t(u, want))"
+        f"want FROM VALUES\n  {urls}\n  AS t(u, want))\n"
+        f"UNION ALL\n"
+        f"SELECT 'bare', nid, got, want, got <=> want FROM (SELECT nid, {prefix_bare_local_id_sql('nid', 'ep')} got, "
+        f"want FROM VALUES\n  {bare}\n  AS t(nid, ep, want))"
     )
 
 

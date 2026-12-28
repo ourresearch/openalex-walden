@@ -75,6 +75,35 @@ def read_watermark():
     ).collect()
     return rows[0].last_sync_started_at if rows else None
 
+# oxjob #1642 (27 Dec 2026): this sync wrote at full speed whatever the load on search. Now each partition reads the data
+# nodes once before its first doc and, while they are busy, sleeps 20 s and reads again, at most 3 times, then sends
+# anyway. 1024 partitions on 32 slots: a slot checks every ~20 s, and a run that is busy throughout takes ~32 min longer.
+HOT_P95, HOT_QUEUE = 85, 500   # the lines of sync_work_metrics
+PAUSE_S, MAX_PAUSES = 20, 3
+
+
+def data_load(client):
+    """(p95 CPU %, searches queued) of the data nodes, as in sync_work_metrics."""
+    n = client.nodes.stats(metric="os,thread_pool", filter_path="nodes.*.os.cpu.percent,nodes.*.roles,"
+                                                                "nodes.*.thread_pool.search.queue")["nodes"].values()
+    n = [x for x in n if any(r.startswith("data") for r in x.get("roles", []))]
+    cpu = sorted(x["os"]["cpu"]["percent"] for x in n)
+    return (cpu[max(0, int(len(cpu) * .95) - 1)] if cpu else 0,
+            sum(x.get("thread_pool", {}).get("search", {}).get("queue", 0) for x in n))
+
+
+def pause_while_busy(client):
+    try:
+        client = client.options(request_timeout=20, max_retries=0)  # one short try: a failed reading means send
+        for _ in range(MAX_PAUSES):
+            cpu, queued = data_load(client)
+            if cpu <= HOT_P95 and queued <= HOT_QUEUE:
+                return
+            time.sleep(PAUSE_S)
+    except Exception:
+        pass
+
+
 def send_partition_to_elastic(partition, index_name):
     client = Elasticsearch(
         hosts=[ELASTIC_URL],
@@ -96,11 +125,12 @@ def send_partition_to_elastic(partition, index_name):
     # dropped the rest of a partition at its first failure, silently). Past 1000 failures ES is in trouble: stop here.
     count, n_errors, reasons = 0, 0, []
     try:
+        pause_while_busy(client)
         for success, info in helpers.parallel_bulk(
             client,
             generate_actions(),
             chunk_size=500,
-            thread_count=4,
+            thread_count=2,  # was 4 (oxjob #1642)
             raise_on_error=False,
             raise_on_exception=False
         ):

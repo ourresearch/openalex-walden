@@ -38,6 +38,9 @@ The migration-manifest retirement path stays, driven by an optional approved inp
   2 Dec 2026 Nightly walked raw merged_work_ids itself, which disagreed with the map on about 779K losers (oxjob #2652).
 - Never-public ACTIVE ids (minted by a run that failed before its swap) that nothing binds today become GONE (never served, nothing to renumber).
 - Write fence: every write target must start with a configured prefix (dev: openalex_dev.rohan_lab.ngr_).
+- Dates no grant can have are not served (`lib/award_dates.py`, config `date_guard`, oxjob #4162): a year below 1000 or above 2100,
+  an end more than a year before the start (both go, unless the end is the 1900-01-01 / 1970-01-01 placeholder), an end more than 60
+  years after the start. Runs after work_awards and before curations (a curated date wins); counts date_guard_range/order/span.
 
 ## Link curations (optional input, oxjob #2144)
 `extra_inputs.link_curations` names End 2 End's Delta mirror of users-api work field curations
@@ -120,7 +123,7 @@ New source with a country field: add its `*` row to the CSV (see `country/build_
 
 ### Organisation recipients in the funding-flows release (#1570)
 
-`CreateAwardRecipientsRaw` supplies `kind=organisation` from USAspending (four feeds), IDRC, generic IATI, Gates and Wellcome.
+`CreateAwardRecipientsRaw` supplies `kind=organisation` from USAspending (four feeds), IDRC, generic IATI and Gates.
 The generic IATI adapter keeps role 2 (`partner`) and role 4 (`implementing`), including partners on rolled-up child activities.
 A publisher/extending agency's own role-2 row is not a recipient; an implementer that also co-funds remains a recipient.
 The other feeds use `lead`. USAspending rows explicitly typed Individual (business type P) do not become organisations. The original organisation country is normalised independently of landing countries.
@@ -137,6 +140,10 @@ Innovate UK's partners come from `CreateInnovateUKRecipients`, the task after th
 `sources.csv` names: UKRI's lead participant `lead`, every other `partner`, each with its share of the project's award (#2014). The
 award's amount is the project's total, so partner amounts are share x amount. A partner UKRI gives no figure for has no share.
 Where that list names a project's lead, Gateway to Research's row for it gives way: it names the lead only, with no share.
+
+Wellcome's organisations and countries come from `CreateWellcomeRecipients`, the task after that one, built from the newest Wellcome
+object: the grant's organisation `lead`, and each place in the workbook's "Additional Location Data" sheet that Wellcome marks as
+receiving funding `partner` (#4091). Wellcome gives no shares, so a grant's countries split equally.
 
 `recipients[]` contains `{id, display_name, ror, country_code, role, share, basis, asserted_by}`.
 It is sorted deterministically, capped at 100 for display, and uncapped in `recipients_full` for filters and hashing.

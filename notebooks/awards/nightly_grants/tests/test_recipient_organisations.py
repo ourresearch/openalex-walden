@@ -123,8 +123,10 @@ def test_producer_contains_all_feeds_children_roles_and_no_landing_country_guess
     sql=(ROOT/'sql/recipient_organisations_raw.sql').read_text()
     nb=json.loads((ROOT.parent/'CreateAwardRecipientsRaw.ipynb').read_text())
     assert sql in ''.join(nb['cells'][1]['source'])
-    for table in ['usaid_awards_raw','cdc_awards_raw','dod_awards_raw','usda_awards_raw','idrc_raw','iati_raw','gates_raw','wellcome_raw']:
+    for table in ['usaid_awards_raw','cdc_awards_raw','dod_awards_raw','usda_awards_raw','idrc_raw','iati_raw','gates_raw']:
         assert 'openalex.awards.'+table in sql
+    # Wellcome comes from its newest object (CreateWellcomeRecipients), never the 2025 hand load (#4091)
+    assert not any('wellcome_raw' in ''.join(cell['source']) for cell in nb['cells'])
     assert 'children_participating_orgs_json' in sql
     assert "WHEN '2' THEN 'partner' WHEN '4' THEN 'implementing'" in sql
     assert "WHERE o.role IN ('2','4')" in sql and "f.role='3'" in sql

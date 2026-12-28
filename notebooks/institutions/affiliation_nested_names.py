@@ -97,6 +97,18 @@ NESTED_PAIRS = [
      (r"\b(?:u|uni|univ\w*|unvi\w*)\s(?:of\s|de\s)?malaya\b|\bmalaya\suniv\w*|马来亚大学"),
      (r"singapore|singapura|\bnus\b|kent\sridge|bukit\stimah|yong\sloo\slin|lee\skuan\syew|king\sedward\svii"
                 r"|raffles|\bedu\ssg\b|新加坡")),
+    # St. Thomas University I4210167006 (Amagasaki, Japan; closed, ROR 022mc7478 inactive) < Sapientia Hungarian
+    # University of Transylvania I43886 (Cluj-Napoca, Targu Mures, Miercurea Ciuc) (oxjob #3936, ZD 30932). The names
+    # don't nest; they coincide: ROR lists "Sapientia University" (with "Eichi University", its old name) as an alias of
+    # St. Thomas, so the chooser keeps St. Thomas beside the Romanian university on strings that name only it ("Faculty
+    # of Technical and Human Science, Sapientia University, Tirgu-Mures"). St. Thomas goes when, with "Sapientia" cut
+    # out, nothing names Japan or one of St. Thomas's own names or places ("Laboratory of Health Science, Sapientia
+    # University, Amagasaki, Hyogo" and "Sapientia University, Osaka" keep both). No ROR relationship between the two.
+    # Strings the chooser gives St. Thomas alone are not this rule's (it only drops); RAS curations fixed those.
+    (4210167006, 43886,
+     (r"\bsapientia\b"),
+     (r"japan|nippon|\bjpn\b|amagasaki|hyogo|osaka|nakoji|\beichi\b|\bst\s?thomas\b|\bsaint\sthomas\b"
+                r"|日本|尼崎|兵庫|大阪|英知|トマス|トーマス|토마스|일본")),
     # University of Minnesota System I2800403580 < University of Minnesota I130238516 (Twin Cities) (oxjob #3083, ZD
     # 29264). The one pair here that ROR relates: the System is the Twin Cities campus's ROR parent. But it is on
     # SUPER_SYSTEM_INSTITUTIONS, so no campus rolls up to it, and a string names it only when it says so (Kyle's rule,
@@ -130,6 +142,22 @@ NESTED_PAIRS = [
                 r"|\b(?:lt\s)?2600\b|\b(?:lt\s)?01108\b|chemistry\sand\schemical\stechnology|chemijos\sir\schemines"
                 r"|\bcent(?:er|re)\s(?:for|of)\sphysical|physical\s(?:and\stechnolog\w*\s)?sci\w*\sand\stechnolog|\bftmc\b"
                 r"|fiziniu\sir\stechnologijos")),
+    # Union University I4210105304 (Univerzitet Union, Belgrade, union.edu.rs, ROR 01p8d4t94) < Univerzitet Union Nikola
+    # Tesla I4210120853 (UUNT, Belgrade, unt.edu.rs, ROR 02kgjn162) (oxjob #4094, ZD 31216). The names don't nest;
+    # they coincide: UUNT's name holds "Union" and its strings say "Union University -Nikola Tesla" or "University
+    # Union, Nikola Tesla", so the chooser keeps Union University beside UUNT on strings that name only UUNT ("University
+    # Union Nikola Tesla, Faculty of Informatics and Computer Science, Cara Dušana 62-64, 11158 Belgrade"; 78 such
+    # strings on 27 Dec 2026, all beside UUNT). Union University goes when, with UUNT's names cut out, nothing names it
+    # or its own faculties: "Union" beside a university word, union.edu, Računarski fakultet (RAF), its banking academy,
+    # "dr Lazar Vrkatić". Strings that say only "Univerzitet Union" keep whatever the chooser gave (some are UUNT's
+    # faculties by a short name). The fold drops apostrophes, so "University''Union-Nikola Tesla" reads
+    # "universityunion nikola tesla": the UUNT pattern has no word boundary before "union". No ROR relationship.
+    (4210105304, 4210120853,
+     (r"union\s(?:univ\w*\s)?(?:nikola|n)\stesla\b|\bnikola\stesla\s(?:univ\w*\s)?union\b|\buunt\b|\bunt\sedu\b"
+                r"|унион\s(?:никола|н)\sтесла|никола\sтесла\s(?:универзитет\w*\s)?унион"),
+     (r"\bunion\s(?:univ\w*|sveucilist\w*)|\b(?:univ\w*|sveucilist\w*)\s(?:of\s)?union\b|\bunion\sedu\b"
+                r"|racunarski\sfakultet|\braf\b|bankarsk\w*\sakademij|banking\sacademy|\bvrkatic\b"
+                r"|унион\sуниверзитет|универзитет\w*\sунион|рачунарски\sфакултет")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where

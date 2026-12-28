@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.join(PACKAGE_ROOT, "lib"))
 
 from nightly_runtime import Nightly
 import build_awards, work_awards, award_relations, award_usd, award_recipients, create_api, sync_awards, pdf_backfill, funding_links
-import award_curations
+import award_curations, award_dates
 
 spark.conf.set("spark.sql.ansi.enabled", "false")   # the deployed chain ran with ANSI off
 c = Nightly(spark, config, dbutils.widgets.get("databricks_run_id") or None)
@@ -44,6 +44,7 @@ try:
     build_awards.run(c)
     award_relations.resolve(c)                    # award->award links resolved and gated; parts' paper links roll up in work_awards
     work_awards.run(c)
+    award_dates.guard(c)                          # oxjob #4162: a date no grant can have (year 224, an end years before the start) is not served
     award_curations.apply(c)                      # oxjob #3033: curated facts, funder, people on the served grants (never stops the night)
     links = funding_links.run(c) if config.get("funding_links") else None   # one row per funding claim; End 2 End's funders read it
     award_relations.run(c)                        # sub-award links onto awards_candidate (a part takes its top-level award's funder)

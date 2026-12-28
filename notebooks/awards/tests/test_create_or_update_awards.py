@@ -181,8 +181,10 @@ def test_keying_rule_a():
     """Rohan, 30 Nov (keying card A), as opt-in per source after the independent review: only a mapping that says
     '-- keying: award' gets rule A; every other source keeps the number key and its guards exactly as before."""
     award = [r['source'] for r in ROWS if r['keying'] == 'award']
-    assert len(award) == 12 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
+    assert len(award) == 18 and 'nih_exporter' not in award and 'osti_facility' in award and 'argentina_mincyt' in award
     assert {'nssfc', 'liaoning_nsf', 'jiangxi_nsf'} <= set(award)   # unserved funders, Dec 2026: rosters that print no number (oxjob #2014)
+    assert {'azrieli_fellows_science', 'brinson_grant_lists', 'dana_grants_database', 'curci_research_grants', 'moody_foundation_grants',
+            'manton_grant_database'} <= set(award)   # foundations' own lists, no grant numbers (27 Dec 2026)
     # a number-keyed source: a row with no number is still invalid; its repeated numbers are still duplicate keys
     assert "OR (NOT _ak AND (funder_award_id IS NULL OR trim(funder_award_id) = ''))\n OR (_ak AND (id IS NULL OR id = 42 OR (funder_award_id IS NOT NULL AND trim(funder_award_id) = '')))" in GUARD
     assert 'SELECT i.* FROM awards_incoming i WHERE NOT i._ak\n    UNION ALL' in CANDIDATE   # no dedupe for them
@@ -238,7 +240,8 @@ def test_prod_job():
     assert 'new_cluster' not in job['tasks'][0] and 'existing_cluster_id' not in job['tasks'][0]
     # then CORDIS/ERC recipients from the object that run loaded (CreateCordisRecipients.py), its defaults the prod pair
     cordis = job['tasks'][1]
-    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients', 'create_innovate_uk_recipients']
+    assert [t['task_key'] for t in job['tasks']] == ['create_or_update_awards', 'create_cordis_recipients', 'create_innovate_uk_recipients',
+                                                  'create_wellcome_recipients']
     assert cordis['depends_on'] == [{'task_key': 'create_or_update_awards'}] and cordis['max_retries'] == 0
     assert cordis['notebook_task'] == {'notebook_path': 'notebooks/awards/CreateCordisRecipients', 'source': 'GIT'}
     assert cordis['environment_key'] == 'Default' and 'new_cluster' not in cordis
@@ -246,6 +249,8 @@ def test_prod_job():
     iuk = job['tasks'][2]   # the same shape, after CORDIS's: both MERGE into one table
     assert iuk == {**cordis, 'task_key': 'create_innovate_uk_recipients', 'depends_on': [{'task_key': 'create_cordis_recipients'}],
                    'notebook_task': {'notebook_path': 'notebooks/awards/CreateInnovateUKRecipients', 'source': 'GIT'}}
+    assert job['tasks'][3] == {**cordis, 'task_key': 'create_wellcome_recipients', 'depends_on': [{'task_key': 'create_innovate_uk_recipients'}],
+                               'notebook_task': {'notebook_path': 'notebooks/awards/CreateWellcomeRecipients', 'source': 'GIT'}}
 
 
 # A mapping may read one saved object of its own besides its input (declared here): grb_nstc_projects keeps the abstracts

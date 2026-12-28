@@ -1,0 +1,2 @@
+-- same mapping as: azrieli_fellows_science
+-- The Manton Foundation's grant database, 2001-2025 (priority 623). The foundation calls it a sample of its grants.

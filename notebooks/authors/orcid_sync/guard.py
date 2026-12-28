@@ -6,7 +6,9 @@
 # (20 Dec 2026): it held 104 of 107 wrong moves and 4 of 262 right ones; what it let through was 95% to 99% right.
 # Runs after the plan, so a move first planned today goes tomorrow. Answers are kept (openalex.authors.orcid_sync_guard): a move is
 # read once. A normal day has a few dozen moves (under a cent); MAX_SEATS and MAX_USD bound a wave, the rest wait for the next run.
-# An outage loses nothing: unread seats stay held. The task fails when most reads fail, so a retired model or route is seen.
+# An outage loses nothing: unread seats stay held. The task fails when most reads fail, and, after its reads, once fewer than two of the
+# scored providers still serve the model: one provider leaving never stops the check, and the task is red before the last one goes (both
+# left at once on 26 Dec 2026, and new moves waited two days).
 # The question and the card are #2225's move card (oxjobs work/movecard.py, work/move_guard.sql), word for word: a change needs a new score.
 # A seat whose iD has no profile left (bucket mint_printed) is asked with PROMPT_NEW: the same question, but TO is a new, empty profile
 # for the owner. Its own score: oxjob #3346 ACCEPTANCE.md "Nightly mint" (work/orcid_sync/v2/score_mint_guard.py). Those seats are read only
@@ -28,8 +30,26 @@ PLAN, GUARD, T = (dbutils.widgets.get(k) for k in ("plan_table", "guard_table", 
 MAX_SEATS, MAX_USD = int(dbutils.widgets.get("max_seats")), float(dbutils.widgets.get("max_usd"))
 MAX_MIN, CONC, CHUNK = 60, 100, 1000
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
-ROUTE = {"order": ["relace/prime", "ornn/fp8"], "allow_fallbacks": False}
+# Each provider here gave the guard's answers on the judged seats: oxjob #3346 ACCEPTANCE.md "Guard route repair". Score a new one there
+# (work/orcid_sync/v2/score_providers.py) before adding it.
+ROUTE = {"order": ["relace/fp8", "deepinfra/fp8", "parasail/fp8"], "allow_fallbacks": False}
 KEY = dbutils.secrets.get("openrouter", "api_key")
+
+
+def finish(reads, usd):
+    """End the task: red when OpenRouter's public list has fewer than two of ROUTE's providers left for the model, else the day's counts."""
+    try:
+        d = requests.get(f"https://openrouter.ai/api/v1/models/{MODEL}/endpoints", timeout=60).json()
+        tags = {e["tag"] for e in d["data"]["endpoints"]}
+    except Exception as e:  # the list is only a warning: the reads themselves show whether a route works
+        print("provider list not read:", type(e).__name__, str(e)[:200])
+        tags = set(ROUTE["order"])
+    left = [p for p in ROUTE["order"] if p in tags]
+    print("scored providers still serving:", left, "gone:", [p for p in ROUTE["order"] if p not in tags], flush=True)
+    if len(left) < 2:
+        raise RuntimeError(f"the reads are done ({reads}), but only {left} of {ROUTE['order']} still serve {MODEL}: score another provider (oxjob #3346)")
+    dbutils.notebook.exit(json.dumps({"reads": reads, "usd": usd, "providers": left}))
+
 
 # COMMAND ----------
 # The cards: each seat, 12 sampled papers of each profile (13 drawn, the moving paper dropped) and the ORCID record.
@@ -99,7 +119,7 @@ for q in CARDS.format(T=T, PLAN=PLAN, GUARD=GUARD, MAX_SEATS=MAX_SEATS, CHUNK=CH
     spark.sql(q)
     print(f"{time.time() - t0:6.0f}s {q.strip().splitlines()[0]}", flush=True)
     if "{T}seats AS".format(T=T) in q and not spark.table(f"{T}seats").limit(1).count():
-        dbutils.notebook.exit(json.dumps({"reads": {}, "usd": 0}))
+        finish({}, 0)
 
 # COMMAND ----------
 # The question, word for word #2225's movecard.py.
@@ -230,4 +250,4 @@ for k in range(n_chunks):
 asked = sum(st.values()) - st["no card"] - st["out of time"]
 if asked >= 5 and st["failed"] > asked / 2:
     raise RuntimeError(f"{st['failed']} of {asked} reads failed: is {MODEL} still served by {ROUTE['order']}?")
-dbutils.notebook.exit(json.dumps({"reads": dict(st), "usd": round(usd, 4)}))
+finish(dict(st), round(usd, 4))

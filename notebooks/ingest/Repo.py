@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.63-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.64-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -261,6 +261,22 @@ detect_version_udf = F.udf(detect_version_from_metadata, StringType())
 # IDs UDF
 
 url_pattern = r"(https?://\S+|www\.\S+)"
+
+# oxjob #2965 (ZD 26648): Higher Education Press's journal platform names an article's page by its DOI, and prints some
+# DOIs with spaces in the page's address too ('https://cjournal.hep.com.cn/2095-1566/CN/10.3868 / j.issn.2095-1566.2022.01.009').
+# url_pattern stops at the first space, so all 235 such records of 伤害医学 got one cut address (.../CN/10.3868, a 404) and,
+# keyed on it, one work between them: 262 records of 3 HEP journals, 259 of them with no work (23 Dec 2026). The page opens
+# when each space is sent as %20 (9 of 9 sampled, each the record's own title); with the spaces dropped it is a 404. Scoped
+# to HEP's DOI-path pages: over all repo_items, 651,728 records carry an identifier URL with whitespace inside, often
+# 'URL (PDF)', where the cut is right; this rule changes those 262 and no other. Java's \s and \S (ASCII), as url_pattern.
+# Revert: drop this step and its use in _identifier_urls.
+HEP_DOI_PATH_URL = r"^https?://c?journal\.hep\.com\.cn/\S+/10\.[0-9]{4,}"
+HEP_URL_SPACES = r"\s+(?=\S)"
+
+
+def hep_spaced_url(x):
+  """A dc:identifier that is a DOI-path page on HEP's platform, with each whitespace run inside sent as %20; else x."""
+  return F.when(x.rlike(HEP_DOI_PATH_URL), F.regexp_replace(x, HEP_URL_SPACES, "%20")).otherwise(x)
 
 
 # COMMAND ----------
@@ -784,6 +800,19 @@ DABAR_URN_URLS_EXPR = r"""transform(array(urls), own -> CASE
     'content_type', 'html'))
   ELSE own END)[0]"""
 
+# oxjob #954 (ZD 31214): Dnipro State University of Internal Affairs' repository (oai:er.dduvs.edu.ua:...) moved from
+# er.dduvs.in.ua to er.dduvs.edu.ua. 11,117 of its 14,930 live records (27 Dec 2026) still give their page on the old host
+# (http(s)://er.dduvs.in.ua[/jspui|/xmlui]/handle/123456789/<n>), which now sends every path to an unrelated news site
+# (dduvs.com). The same handle on the new host is the item's page (8 of 8 read 27 Dec, the record's title on each). Only
+# this repository's records change (by OAI host), and only the old host's prefix. `urls` is named once, as in
+# DABAR_URN_URLS_EXPR (why: its note above). Revert: drop the step; records parsed meanwhile keep the new address until re-parsed.
+DDUVS_OLD_HOST_URLS_EXPR = r"""transform(array(urls), own -> CASE
+  WHEN _oai_host = 'er.dduvs.edu.ua'
+  THEN transform(own, u -> named_struct(
+    'url', regexp_replace(u.url, '^https?://er[.]dduvs[.]in[.]ua(/jspui|/xmlui)?/', 'https://er.dduvs.edu.ua/'),
+    'content_type', u.content_type))
+  ELSE own END)[0]"""
+
 
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
@@ -1113,7 +1142,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         "_identifier_urls",
         F.filter(
             F.transform(
-                F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()),
+                # oxjob #2965: a spaced HEP page address is kept whole (why: hep_spaced_url)
+                F.transform(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()), hep_spaced_url),
                 lambda x: F.struct(
                     F.when(
                         F.regexp_extract(x, url_pattern, 0).startswith("www."),
@@ -1203,6 +1233,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # the landing page. Only a record left with no address of its own: 11K others give the URN beside their page's link.
     # Revert: drop this step (stored rows: DELETE from repo_reparse_items does not remove them; see the job's README).
     .withColumn("urls", F.expr(DABAR_URN_URLS_EXPR))
+    # oxjob #954 (ZD 31214): DDUVS's records named on its old host get the new host's page (why: DDUVS_OLD_HOST_URLS_EXPR)
+    .withColumn("urls", F.expr(DDUVS_OLD_HOST_URLS_EXPR))
     # oxjob #2429: an oai_openaire record names its files' mime types, so its PDFs are typed pdf even when the URL
     # doesn't say so (Wageningen's https://edepot.wur.nl/215208). Other streams skip this step: their plan is unchanged.
     .transform(lambda d: d if pdf_urls is None else d.withColumn("urls", F.transform(

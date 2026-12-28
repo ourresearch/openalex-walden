@@ -105,6 +105,7 @@ def test_recipients_best_basis_wins_and_shares_split_equally_when_missing():
     q = dict(c.artifacts)["recipients_selected"]
     assert "WHEN 'funder_reported' THEN 0 WHEN 'place_of_performance' THEN 1 WHEN 'organisation_location' THEN 2" in q
     assert "min(basis_rank) best_rank" in q and "CASE WHEN any_missing THEN 1.0/n_rows ELSE share END" in q
+    assert "CAST(CASE WHEN any_missing THEN 1.0/n_rows ELSE share END AS DOUBLE) share_exact" in q   # unrounded, for amount_usd
 
 
 def test_recipients_projection_adds_four_columns_only_and_uses_amount_usd():
@@ -115,7 +116,9 @@ def test_recipients_projection_adds_four_columns_only_and_uses_amount_usd():
         assert f"coalesce(p.{col.replace('_full', '')},array()) {col}" in q
     assert "FROM dev.lab.ngr_s_awards_candidate_before_recipients a" in q
     arrays = dict(c.artifacts)["recipient_arrays"]
-    assert "round(a.amount_usd*s.share,2)" in arrays and "'oecd_dac_region'" in arrays
+    assert "sum(s.share_exact) OVER (PARTITION BY s.award_id ORDER BY s.share DESC,s.country_code" in arrays and "'oecd_dac_region'" in arrays
+    assert "abs(all_share-1)<0.0001 THEN cum_share/all_share" in arrays  # a full split rounded upstream adds up exactly
+    assert "a.amount_usd*s.share" not in arrays                       # never the 4-decimal share (oxjob #4139)
     assert not any("work_awards" in n or "institution_awarded" in q for n, q in c.artifacts)
 
 

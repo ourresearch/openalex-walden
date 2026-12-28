@@ -11,8 +11,9 @@ Served (extra columns on awards_candidate, nothing else changes):
   recipients[] {id, display_name, ror, country_code, roles, share, basis, asserted_by} (first 100)
   plus *_full siblings for search filters. Geography rules: when an award has rows on several bases the best one wins (funder_reported,
   then place_of_performance, then organisation_location: a US organisation working in Kenya lands in Kenya). Shares are the
-  funder's; when any kept row has none, the kept rows split equally. amount_usd here is the award's amount_usd times the share
-  (award_usd.py runs first). institution_awarded reads only a matched lead organisation
+  funder's; when any kept row has none, the kept rows split equally. amount_usd here is the award's amount_usd times the
+  unrounded share, in cents allotted so the parts add up to the award's amount_usd when the shares add up to 1 (within
+  FULL_SPLIT_TOLERANCE; oxjob #4139; award_usd.py runs first). institution_awarded reads only a matched lead organisation
   (sql/api_payload.sql lead_organisations).
 Failure policy: malformed or duplicate rows, an EMPTY side table, an ambiguous key, or more rows dropped than the fuse allows stop
 the run; rows whose award is not served tonight are dropped and counted. Against last night: the rows per (provenance, kind) the
@@ -35,6 +36,7 @@ ASSERTED_BY = ("funder", "openalex", "curated")
 ORG_ROLES = ("lead", "partner", "implementing", "beneficiary", "host",
              "third_party", "associated_partner", "international_partner", "partner_organisation")
 VOCABULARIES = {"1": "oecd_dac_region", "2": "un_m49"}        # anything else: the publisher's own list
+FULL_SPLIT_TOLERANCE = 0.0001   # country shares adding up to within this of 1 are a full split, rounded upstream (oxjob #4139)
 EMPTY_RAW = """SELECT CAST(NULL AS STRING) provenance,CAST(NULL AS STRING) funder_award_id,CAST(NULL AS BIGINT) staging_id,
   CAST(NULL AS BIGINT) funder_id,CAST(NULL AS STRING) award_key,CAST(NULL AS STRING) kind,CAST(NULL AS STRING) country_code,
   CAST(NULL AS STRING) region_code,CAST(NULL AS STRING) region_vocabulary,CAST(NULL AS STRING) basis,CAST(NULL AS DOUBLE) share,
@@ -132,7 +134,8 @@ def run(c):
         GROUP BY x.award_id,x.kind,x.country_code,x.region_code,x.region_vocabulary,x.basis),
       shares AS (SELECT *,count(*) OVER (PARTITION BY award_id) n_rows,bool_or(share IS NULL) OVER (PARTITION BY award_id) any_missing FROM kept)
       SELECT award_id,kind,country_code,region_code,region_vocabulary,basis,
-        round(CASE WHEN any_missing THEN 1.0/n_rows ELSE share END,4) share,any_missing equal_split FROM shares""")
+        round(CASE WHEN any_missing THEN 1.0/n_rows ELSE share END,4) share,
+        CAST(CASE WHEN any_missing THEN 1.0/n_rows ELSE share END AS DOUBLE) share_exact,any_missing equal_split FROM shares""")
     c.zero("RECIPIENT_SELECTED_UNIQUE", f"SELECT award_id,kind,country_code,region_code,region_vocabulary FROM {r}recipients_selected GROUP BY ALL HAVING count(*)<>1")
     c.count("recipients_awards_equal_split", f"(SELECT DISTINCT award_id FROM {r}recipients_selected WHERE equal_split) x")
     c.count("recipients_awards_shares_off", f"""(SELECT award_id FROM {r}recipients_selected GROUP BY 1
@@ -142,10 +145,28 @@ def run(c):
     # so no tie is left to the shuffle; the old comparator (share, code) tied on a region code reported under two vocabularies.
     # Sorting a struct whose first field is -share gives the same order as before wherever the old one was total.
     c.artifact("awards_candidate_before_recipients", f"SELECT * FROM {r}awards_candidate")
-    c.artifact("recipient_arrays", f"""WITH countries AS (SELECT s.award_id,
-          sort_array(collect_list(named_struct('neg_share',-s.share,'country_code',s.country_code,
-            'amount_usd',round(a.amount_usd*s.share,2),'basis',s.basis,'share',s.share))) items
-        FROM {r}recipients_selected s JOIN {r}awards_candidate_before_recipients a ON a.id=s.award_id WHERE s.kind='country' GROUP BY s.award_id),
+    # A country's amount_usd comes from its unrounded share (share_exact; the served share keeps 4 decimals), in whole cents
+    # taken cumulatively in served order: entry i gets round(total*100*S_i) - round(total*100*S_(i-1)) cents, S_i the running
+    # sum of exact shares. Each entry is within a cent of total*share, and the parts add up to total*sum(shares). Shares that
+    # add up to within FULL_SPLIT_TOLERANCE of 1 are a full split rounded upstream (CreateCordisRecipients gives 6 decimals:
+    # 11,298 CORDIS/ERC awards summed to 0.999995..1.000008, none between 1e-5 and 1e-3) and are scaled to add up to exactly 1,
+    # so an equal split or a funder's full split adds up to the award's amount_usd to the cent; a partial split (IATI
+    # countries beside regions) keeps total*share. Before (oxjob #4139, ZD 31213) amounts used the 4-decimal share:
+    # 3 x 0.3333 of 111,130,310.74 left 11,113.03 unallocated on G5554630264.
+    c.artifact("recipient_arrays", f"""WITH country_shares AS (SELECT s.award_id,s.country_code,s.basis,s.share,a.amount_usd,
+          sum(s.share_exact) OVER (PARTITION BY s.award_id ORDER BY s.share DESC,s.country_code
+            ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) cum_share,
+          sum(s.share_exact) OVER (PARTITION BY s.award_id) all_share
+        FROM {r}recipients_selected s JOIN {r}awards_candidate_before_recipients a ON a.id=s.award_id WHERE s.kind='country'),
+      country_cents AS (SELECT award_id,country_code,basis,share,
+          round(amount_usd*100*CASE WHEN abs(all_share-1)<{FULL_SPLIT_TOLERANCE} THEN cum_share/all_share ELSE cum_share END) cum_cents
+        FROM country_shares),
+      country_amounts AS (SELECT *,round((cum_cents-coalesce(lag(cum_cents) OVER (PARTITION BY award_id ORDER BY share DESC,country_code),0))/100,2) amount_usd
+        FROM country_cents),
+      countries AS (SELECT award_id,
+          sort_array(collect_list(named_struct('neg_share',-share,'country_code',country_code,
+            'amount_usd',amount_usd,'basis',basis,'share',share))) items
+        FROM country_amounts GROUP BY award_id),
       regions AS (SELECT s.award_id,
           sort_array(collect_list(named_struct('neg_share',-s.share,'code',s.region_code,
             'vocabulary',CASE s.region_vocabulary {vocab} ELSE 'publisher' END,

@@ -85,6 +85,16 @@
 # MAGIC   texts as no abstract), plus reason `fallback_judged` for a work whose next backfill text, once the line was gone,
 # MAGIC   Opus read as no abstract either; this notebook copies them so a rebuild keeps them. Revert that part: drop the
 # MAGIC   branch below.
+# MAGIC - **Article bodies** (oxjob #3498, Dec 2026): works that showed the article's whole body (editorials, letters, case
+# MAGIC   reports; 6K-65K characters) as the abstract. Reason `body_text`. The rows are #3498's list `BODY_TEXT_TABLE`, one per
+# MAGIC   (work, text), never a length rule: PubMed holds the work's record with no abstract, the work is in English and from
+# MAGIC   1990 or later, and Haiku 5.5 read this very text's opening as body only (gate g1); PubMed Journal Articles also needed
+# MAGIC   Sonnet 5.6's (g3). Texts that open with a summary are not listed, nor are works whose PMC XML sets an opening apart,
+# MAGIC   nor seven journals that print leads. The list also has the shorter body openings behind those bodies, read the same
+# MAGIC   way. Bars 4 to 8: #3498 README § Bars. This is the one branch over MAX_LEN on purpose. A rebuild flags a work only
+# MAGIC   while its text (repair overlay applied) still has the listed hash and length, so a repaired text shows again; a job that
+# MAGIC   adds a repair row between rebuilds deletes the work's row here. The same bodies on landing-page and PDF records are in
+# MAGIC   `not_abstract_judged_keys` (reason `body_text`, filter_commit `oxjob3498-...`). Revert that part: drop the branch below.
 # MAGIC - **Revert:** remove the anti-join from CreateWorksBase (one line), or `TRUNCATE` this table. Never
 # MAGIC   DROP it while CreateWorksBase reads it: a missing table fails the nightly.
 # MAGIC
@@ -117,6 +127,7 @@ DIFFERENT_ITEM_TABLE = "openalex.abstracts.different_item_backfill"  # oxjob #17
 PAGE_OPENING_TABLE = "openalex.abstracts.page_marked_opening_backfill"  # oxjob #2162 (+ #2575 MUSE / Annals): openings the page marks
 PAGE_TEXT_TABLE = "openalex.abstracts.page_text_backfill"  # oxjob #2575: Literatum landing-page text with no abstract
 CITATION_LINE_TABLE = "openalex.abstracts.citation_line_backfill"  # oxjob #2604: platform citation lines (Cambridge, De Gruyter, Érudit)
+BODY_TEXT_TABLE = "openalex.abstracts.body_text_backfill"  # oxjob #3498: article bodies stored as the abstract, one row per (work, text)
 # oxjob #1800 (6 Nov 2026): rule dspace-v1, a SQL predicate on a text column. Keep byte-identical with
 # FlagLocationNotAbstracts.
 DEPOSIT_NOTICE_COMMIT = "dspace-v1: DSpace deposit notice (#1800, 6 Nov 2026)"
@@ -335,10 +346,31 @@ LEFT ANTI JOIN (SELECT e.work_id FROM (SELECT bf.work_id, CASE WHEN r.work_id IS
                 FROM SOURCE_TABLE bf LEFT JOIN REPAIR_TABLE r ON bf.work_id = r.work_id) e
                 WHERE e.abstract IS NOT NULL AND DEPOSIT_NOTICE_SQL) dn ON dn.work_id = cl.work_id
 LEFT ANTI JOIN PAGE_TEXT_TABLE pt ON pt.work_id = cl.work_id
+UNION ALL
+-- Article bodies (see the header), on the uncapped backfill text, only while it is still the text that was read. One row per
+-- work: skip works another branch flags.
+SELECT bt.work_id, 'body_text' AS reason, bt.text_len, bt.label_version AS filter_commit, current_timestamp() AS built_at
+FROM BODY_TEXT_TABLE bt
+JOIN (SELECT bf.work_id, CASE WHEN r.work_id IS NOT NULL THEN r.abstract ELSE bf.abstract END AS abstract
+      FROM SOURCE_TABLE bf LEFT JOIN REPAIR_TABLE r ON bf.work_id = r.work_id) cur
+  ON cur.work_id = bt.work_id AND xxhash64(cur.abstract) = bt.text_hash AND length(cur.abstract) = bt.text_len
+LEFT ANTI JOIN flagged_backfill f ON f.work_id = bt.work_id
+LEFT ANTI JOIN (SELECT e.work_id FROM eff_backfill e JOIN SHORT_TABLE st ON st.text = trim(e.abstract)) s ON s.work_id = bt.work_id
+LEFT ANTI JOIN PEER_REVIEW_TABLE p ON p.work_id = bt.work_id
+LEFT ANTI JOIN PDF_BACKFILL_TABLE d ON d.work_id = bt.work_id
+LEFT ANTI JOIN DIFFERENT_ITEM_TABLE di ON di.work_id = bt.work_id
+LEFT ANTI JOIN PAGE_OPENING_TABLE po ON po.work_id = bt.work_id
+LEFT ANTI JOIN (SELECT e.work_id FROM eff_backfill e WHERE ACS_CHROME_SQL) acs ON acs.work_id = bt.work_id
+LEFT ANTI JOIN (SELECT e.work_id FROM (SELECT bf.work_id, CASE WHEN r.work_id IS NOT NULL THEN r.abstract ELSE bf.abstract END AS abstract
+                FROM SOURCE_TABLE bf LEFT JOIN REPAIR_TABLE r ON bf.work_id = r.work_id) e
+                WHERE e.abstract IS NOT NULL AND DEPOSIT_NOTICE_SQL) dn ON dn.work_id = bt.work_id
+LEFT ANTI JOIN PAGE_TEXT_TABLE pt ON pt.work_id = bt.work_id
+LEFT ANTI JOIN CITATION_LINE_TABLE cl ON cl.work_id = bt.work_id
 """.replace("TARGET_TABLE", TARGET_TABLE).replace("FILTER_COMMIT", FILTER_COMMIT).replace("SHORT_TABLE", SHORT_TABLE)
    .replace("PEER_REVIEW_TABLE", PEER_REVIEW_TABLE).replace("PDF_BACKFILL_TABLE", PDF_BACKFILL_TABLE)
    .replace("DIFFERENT_ITEM_TABLE", DIFFERENT_ITEM_TABLE).replace("PAGE_OPENING_TABLE", PAGE_OPENING_TABLE)
    .replace("PAGE_TEXT_TABLE", PAGE_TEXT_TABLE).replace("CITATION_LINE_TABLE", CITATION_LINE_TABLE)
+   .replace("BODY_TEXT_TABLE", BODY_TEXT_TABLE)
    .replace("SOURCE_TABLE", SOURCE_TABLE)
    .replace("REPAIR_TABLE", REPAIR_TABLE).replace("DEPOSIT_NOTICE_COMMIT", DEPOSIT_NOTICE_COMMIT)
    .replace("DEPOSIT_NOTICE_SQL", DEPOSIT_NOTICE.replace("COL", "e.abstract"))
