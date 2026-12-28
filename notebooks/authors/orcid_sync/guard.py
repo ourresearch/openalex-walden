@@ -29,7 +29,7 @@ MAX_MIN, CONC, CHUNK = 60, 100, 1000
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 # Each provider here gave the guard's answers on the judged seats: oxjob #3346 ACCEPTANCE.md "Guard route repair". Score a new one there
 # (work/orcid_sync/v2/score_providers.py) before adding it.
-ROUTE = {"order": ["relace/fp8", "deepinfra/fp8", "parasail/fp8", "cloudflare/fp8"], "allow_fallbacks": False}
+ROUTE = {"order": ["relace/fp8", "deepinfra/fp8", "parasail/fp8"], "allow_fallbacks": False}
 KEY = dbutils.secrets.get("openrouter", "api_key")
 
 
