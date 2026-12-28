@@ -1645,8 +1645,10 @@ awards_transformed AS (
             affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
         >>) as investigators,
 
-        -- Landing page URL - Gates committed grants page
-        CONCAT('https://www.gatesfoundation.org/about/committed-grants?q=', g.grant_id) as landing_page_url,
+        -- Landing page URL: the grant's own page, filed under the month it was committed (the start date). The search link we
+        -- built before, committed-grants?q=<id>, answers 404 (oxjob #3899)
+        CONCAT('https://www.gatesfoundation.org/about/committed-grants/',
+               date_format(TRY_TO_DATE(g.start_date, 'yyyy-MM-dd'), 'yyyy/MM'), '/', LOWER(g.grant_id)) as landing_page_url,
 
         -- No DOI for Gates grants
         CAST(NULL AS STRING) as doi,
@@ -29655,7 +29657,13 @@ awards_transformed AS (
             ELSE NULL
         END as investigators,
 
-        CONCAT('https://www.nwo.nl/projecten/', REPLACE(g.project_id, '.', '-')) as landing_page_url,
+        -- NWO's project page. A grant with an NWO DOI: the page the DOI opens, /projecten/<suffix>. An older one: the English
+        -- page under its number, dots and slashes dropped and spaces as hyphens (036.001.497 -> 036001497, B 63-239 ->
+        -- B-63-239). The Dutch page under an older number can be another grant's (/projecten/480-11-005 shows 474-03-340),
+        -- and NWO has no English page for some grants with a DOI (oxjob #3899)
+        CASE WHEN g.grant_doi LIKE '10.61686/%' THEN CONCAT('https://www.nwo.nl/projecten/', LOWER(SUBSTRING(g.grant_doi, 10)))
+             ELSE CONCAT('https://www.nwo.nl/en/projects/',
+                         REPLACE(REPLACE(REPLACE(TRIM(g.project_id), '.', ''), '/', ''), ' ', '-')) END as landing_page_url,
 
         CASE WHEN g.grant_doi LIKE '10.%' THEN lower(g.grant_doi) END as doi,
 
