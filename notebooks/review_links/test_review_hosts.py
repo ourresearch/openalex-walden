@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import review_hosts as h
 
 
-def fake(monkeypatch, findable=(), listed=None, ra=None, search=(), single=None, registered=()):
+def fake(monkeypatch, findable=(), listed=None, ra=None, search=(), single=None, registered=(), pages=None):
     listed, ra, single = findable if listed is None else listed, ra or {}, single or {}
 
     def get(url, tries=4):
@@ -24,11 +24,12 @@ def fake(monkeypatch, findable=(), listed=None, ra=None, search=(), single=None,
             return single.get(url.rsplit("/", 1)[1], (0, b""))
         raise AssertionError(url)
     monkeypatch.setattr(h, "get", get)
+    monkeypatch.setattr(h, "page", lambda doi: (pages or {}).get(doi, (404, "", "")))
     monkeypatch.setattr(h.time, "sleep", lambda s: None)
 
 
-def status(dois):
-    return {d: s for d, (s, _) in h.check(dois).items()}
+def status(dois, titles=None):
+    return {d: s for d, (s, _) in h.check(dois, titles).items()}
 
 
 def test_datacite(monkeypatch):
@@ -40,6 +41,27 @@ def test_datacite(monkeypatch):
 def test_datacite_lists_a_withdrawn_record_as_registered(monkeypatch):
     fake(monkeypatch, findable=["10.1/a"], registered=["10.1/b", "10.1/c"], ra={"10.1/b": {"RA": "DataCite"}, "10.1/c": {"RA": "Crossref"}})
     assert status(["10.1/a", "10.1/b", "10.1/c"]) == {"10.1/a": "live", "10.1/b": "gone", "10.1/c": "moved"}
+
+
+def test_a_hidden_doi_is_followed_to_its_page(monkeypatch):
+    t = "Recensione di: Simone Giusti, <i>Insegnare</i> con la letteratura"
+    up = "<title>x</title><h1>Recensione di: Simone Giusti,\n Insegnare con la letteratura</h1><p>The paper it cites was retracted.</p>"
+    u = "https://repository.org/1"
+    pages = {"up": (200, u, up + "<script>'this item has been withdrawn'</script>"), "404": (404, u, ""), "down": (504, u, ""), "silent": (0, "", ""),
+             "moved": (200, u, "<h1>We moved</h1>"), "notice": (200, u, up + "<p>This item has been <b>withdrawn</b>.</p>"), "wall": (403, u, ""),
+             "short": (200, u, "<h1>Review</h1>"), "meta": (200, u, '<meta name="citation_title" content="Recensione di: Simone Giusti, Insegnare con la letteratura">'),
+             "fig": (202, "https://figshare.com/articles/journal_contribution/A_2020_/28120355/1", ""), "figup": (202, "https://figshare.com/articles/x/A/11", ""),
+             "osf": (200, "https://osf.io/kdwqn/", ""), "osfup": (200, "https://osf.io/xmtqc", "")}
+    pages = {"10.1/" + k: v for k, v in pages.items()}
+    api = {"https://api.figshare.com/v2/articles/28120355": 404, "https://api.figshare.com/v2/articles/11": 200,
+           "https://api.osf.io/v2/guids/kdwqn/": 401, "https://api.osf.io/v2/guids/xmtqc/": 200}
+    fake(monkeypatch, ra={d: {"RA": "DataCite"} for d in pages}, pages=pages)
+    hosts = h.get
+    monkeypatch.setattr(h, "get", lambda url, tries=4: (api[url], b"") if url in api else hosts(url, tries))
+    got = status(list(pages), {**{d: t for d in pages}, "10.1/short": "Review"})
+    assert {d[5:]: s for d, s in got.items()} == {
+        "up": "live", "404": "gone", "down": "unknown", "silent": "unknown", "moved": "unknown", "notice": "gone", "wall": "unknown",
+        "short": "unknown", "meta": "live", "fig": "gone", "figup": "live", "osf": "gone", "osfup": "live"}
 
 
 def test_zenodo(monkeypatch):
@@ -62,7 +84,18 @@ def test_a_failed_batch_is_not_asked_one_by_one(monkeypatch):
     monkeypatch.setattr(h, "get", lambda url, tries=4: asked.append(url) or (200, b"<html>down for maintenance"))
     monkeypatch.setattr(h.time, "sleep", lambda s: None)
     assert set(status([f"10.1/{i}" for i in range(100)] + ["10.5281/zenodo.1"]).values()) == {"unknown"}
-    assert len(asked) == 3  # two DataCite lists, one Zenodo search
+    assert len(asked) == 5  # two DataCite lists, each asked twice, and one Zenodo search
+
+
+def test_a_passing_outage_is_asked_again(monkeypatch):
+    fake(monkeypatch, findable=["10.1/a", "10.1/b"], listed=["10.1/a"])  # b is left out of the second list, but answers alone
+    up, calls = h.get, []
+
+    def flaky(url, tries=4):
+        calls.append(url)
+        return (0, b"") if len(calls) == 1 else up(url)
+    monkeypatch.setattr(h, "get", flaky)
+    assert status(["10.1/a", "10.1/b"]) == {"10.1/a": "live", "10.1/b": "live"}
 
 
 def test_retry_after_can_be_a_date(monkeypatch):

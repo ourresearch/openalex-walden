@@ -6,11 +6,14 @@ which only the monthly re-check (#1251) saw.
 
 Twice a day (jobs/review_recheck.yaml, 00:30 and 12:30 UTC):
   1. Who is asked: every DataCite DOI on every peer review and book review, on the other works that are the review in a served
-     review link (an audit typed preprint), and on every review this job already found withdrawn. Not a work that also has a
-     Crossref DOI: that one cannot be withdrawn (its retraction arrives as an edit), so the review is still published there.
+     review link (an audit typed preprint), and on every review this job already found withdrawn. Not a work that another
+     host publishes too (ELSEWHERE: a Crossref DOI, which can't be withdrawn, or a PubMed, mEDRA or repository record): a
+     lapsed DataCite DOI, such as ResearchGate's copy of a journal's review, doesn't withdraw it there. Copies of the
+     same deposit don't count (Zenodo's and figshare's own feeds, the SHARE aggregator), nor does MAG (a frozen snapshot) or a
+     page we read ourselves.
      Reviews with no DOI (Agents4Science 2025 on OpenReview) can't be asked: OpenReview answers machines only with an account.
-  2. review_hosts.check asks DataCite, doi.org and Zenodo. A work is withdrawn when all its DataCite DOIs are gone; one live
-     version keeps it. No clear answer changes nothing (review_state.py has the rules, test_review_state.py their cases).
+  2. review_hosts.check asks DataCite, doi.org and Zenodo, and the host itself about a DOI that DataCite hides. A work is
+     withdrawn when all its DataCite DOIs are gone; one live version keeps it. No clear answer changes nothing (review_state.py has the rules, test_review_state.py their cases).
   3. openalex.works.review_recheck keeps one row per DOI. CreateWorkReviewLinks reads it: a withdrawn review's links leave with
      the next Work Links run (18:00 UTC), after one answer.
   4. Gone again on every DOI in a run at least 11 h after the first gone answer: its records go on openalex.works.location_denylist (endpoint
@@ -46,8 +49,9 @@ def arg(k, d):
 DRY, MAX_NEW = arg("--dry-run", 0), arg("--max-new-gone", 40)
 STATE, RUNS = "openalex.works.review_recheck", "openalex.works.review_recheck_runs"
 DENY, ENDPOINT = "openalex.works.location_denylist", "oxjob2481_review_withdrawn"
+ELSEWHERE = ("crossref", "pubmed", "medra", "repo", "repo_backfill")  # a record from one of these: another host publishes it too
 SCHEMA = """doi STRING, work_id BIGINT, is_ai BOOLEAN, status STRING, detail STRING, checked_at TIMESTAMP, gone_since TIMESTAMP,
-  last_live_at TIMESTAMP, work_withdrawn BOOLEAN, work_confirmed BOOLEAN"""
+  last_live_at TIMESTAMP, work_withdrawn BOOLEAN, work_confirmed BOOLEAN, title STRING"""
 T0 = time.time()
 
 
@@ -65,27 +69,26 @@ sql(f"""CREATE TABLE IF NOT EXISTS {RUNS} (run_at TIMESTAMP, dois INT, reviews I
 prev = {r["doi"]: r.asDict() for r in sql(f"SELECT * FROM {STATE}").collect()}
 pop = sql(f"""
 WITH rv AS (
-  SELECT id, coalesce(exists(authorships, a -> a.author.type = 'software-agent'), false) AS is_ai
-  FROM openalex.works.openalex_works WHERE type IN ('peer-review', 'book-review')
+  SELECT id, type, title, coalesce(exists(authorships, a -> a.author.type = 'software-agent'), false) AS is_ai FROM openalex.works.openalex_works
 ),
 w AS (
   SELECT origin_work_id AS id FROM openalex.works.work_review_links WHERE served
-  UNION SELECT id FROM rv
+  UNION SELECT id FROM rv WHERE type IN ('peer-review', 'book-review')
   UNION SELECT coalesce(m.merge_into_id, s.work_id) FROM {STATE} s LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = s.work_id WHERE s.work_withdrawn
 ),
 l AS (  -- a withdrawn record keeps its row here, so a review published again is found again
-  SELECT coalesce(m.merge_into_id, l.work_id) AS work_id, lower(l.native_id) AS doi, l.provenance
+  SELECT coalesce(m.merge_into_id, l.work_id) AS work_id, lower(l.native_id) AS doi, l.native_id_namespace AS ns, l.provenance
   FROM openalex.works.location_work_ids l
   LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = l.work_id
-  WHERE l.provenance IN ('datacite', 'crossref') AND l.native_id_namespace = 'doi'
+  WHERE l.provenance IN {('datacite', *ELSEWHERE)}
 ),
 j AS (
-  SELECT DISTINCT l.doi, l.work_id, l.provenance, max(l.provenance = 'crossref') OVER (PARTITION BY l.work_id) AS has_crossref
+  SELECT DISTINCT l.doi, l.ns, l.work_id, l.provenance, max(l.provenance IN {ELSEWHERE} AND l.doi NOT RLIKE 'zenodo|figshare|^oai:share.osf.io') OVER (PARTITION BY l.work_id) AS elsewhere
   FROM l JOIN w ON w.id = l.work_id
 )
-SELECT j.doi, j.work_id, coalesce(rv.is_ai, false) AS is_ai
+SELECT j.doi, j.work_id, rv.title, coalesce(rv.is_ai, false) AS is_ai
 FROM j LEFT JOIN rv ON rv.id = j.work_id
-WHERE j.provenance = 'datacite' AND NOT j.has_crossref""").collect()
+WHERE j.provenance = 'datacite' AND j.ns = 'doi' AND NOT j.elsewhere""").collect()
 work = {r["doi"]: r["work_id"] for r in pop}
 ai = {r["doi"] for r in pop if r["is_ai"]}
 if len(work) != len(pop):
@@ -93,7 +96,8 @@ if len(work) != len(pop):
 print(f"{len(work):,} DOIs of {len(set(work.values())):,} reviews to ask about, {len(set(work[d] for d in ai)):,} of the reviews by AI")
 
 # ---- 2. ask ----
-answers = review_hosts.check(list(work))
+title = {r["doi"]: r["title"] or (prev.get(r["doi"]) or {}).get("title") for r in pop}  # a review that left OpenAlex keeps the title it had
+answers = review_hosts.check(list(work), title)
 n = Counter(s for s, _ in answers.values())
 rows, withdrawn, confirmed = next_state(prev, work, ai, answers, sql("SELECT current_timestamp() AS t").collect()[0]["t"])
 new = withdrawn - {r["work_id"] for r in prev.values() if r["work_withdrawn"]}
@@ -105,24 +109,21 @@ if n["unknown"] > 0.2 * max(1, len(answers)):
     raise RuntimeError(f"{n['unknown']:,} of {len(answers):,} DOIs got no clear answer: a host is down; nothing written")
 if len(new) > MAX_NEW:
     raise RuntimeError(f"{len(new)} reviews newly withdrawn > --max-new-gone {MAX_NEW}: nothing written; look before raising it")
-spark.createDataFrame([tuple(r[f] for f in FIELDS) for r in rows], SCHEMA).createOrReplaceTempView("next_rows")
+COLS = (*FIELDS, "title")
+spark.createDataFrame([tuple({**r, "title": title[r["doi"]]}[c] for c in COLS) for r in rows], SCHEMA).createOrReplaceTempView("next_rows")
 
 
 def write():
     # ---- 3. the table, replaced whole ----
-    sql(f"INSERT OVERWRITE TABLE {STATE} ({', '.join(FIELDS)}) SELECT {', '.join(FIELDS)} FROM next_rows")
+    sql(f"INSERT OVERWRITE TABLE {STATE} ({', '.join(COLS)}) SELECT {', '.join(COLS)} FROM next_rows")
 
     # ---- 4. the denylist: this endpoint's rows made equal to the confirmed reviews' records (a run cut short here is finished by the next) ----
     sql(f"""
     CREATE OR REPLACE TEMP VIEW want AS
-    WITH k AS (  -- the withdrawn DOIs, and Zenodo's own feed copy of the same records
-      SELECT 'datacite' AS provenance, 'doi' AS ns, doi AS id, work_id FROM {STATE} WHERE work_confirmed
-      UNION ALL
-      SELECT 'repo', 'pmh', concat('oai:zenodo.org:', substr(doi, 16)), work_id
-      FROM {STATE} WHERE work_confirmed AND doi RLIKE '^10[.]5281/zenodo[.][0-9]+$'
-    )
+    -- every record of a confirmed review: one that another host also publishes is never asked about, so what is left are copies of the same deposit
     SELECT DISTINCT l.provenance, l.native_id_namespace, l.native_id, k.work_id
-    FROM openalex.works.location_work_ids l JOIN k ON l.provenance = k.provenance AND l.native_id_namespace = k.ns AND lower(l.native_id) = k.id""")
+    FROM openalex.works.location_work_ids l LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = l.work_id
+    JOIN (SELECT DISTINCT work_id FROM {STATE} WHERE work_confirmed) k ON k.work_id = coalesce(m.merge_into_id, l.work_id)""")
     same = "w.provenance = d.provenance AND w.native_id_namespace = d.native_id_namespace AND w.native_id = d.native_id"
     want = sql("SELECT * FROM want").collect()
     have = sql(f"SELECT provenance, native_id_namespace, native_id FROM {DENY} WHERE endpoint = '{ENDPOINT}'").collect()
