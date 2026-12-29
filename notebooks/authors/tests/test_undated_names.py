@@ -1,55 +1,202 @@
 #!/usr/bin/env python3
-"""Offline check for oxjob #4247: a profile's other names carry no birth or death years, and matching still reads the names as
-printed. Runs the function body as it stands in CreateAuthors. No warehouse, no network.
+"""Offline check for oxjob #4247: no name we show (raw_author_name on works, a profile's display name, other names and full_name)
+carries a birth or death year, and matching still reads the names as printed. Runs the function body as it stands in
+CreateWorkAuthorshipsPrep. No warehouse, no network. Every name here is made up.
 
 Run from any directory: python3 notebooks/authors/tests/test_undated_names.py   (also collected by pytest)
 """
 import json
+import unicodedata
 from pathlib import Path
 
-NB = Path(__file__).resolve().parents[1] / 'CreateAuthors.ipynb'
-CELLS = [''.join(c['source']) for c in json.loads(NB.read_text())['cells']]
+NOTEBOOKS = Path(__file__).resolve().parents[2]
+
+
+def cells(path):
+    return [''.join(c['source']) for c in json.loads((NOTEBOOKS / path).read_text())['cells']]
+
+
+PREP, WORKS, AUTHORS = cells('end2end/CreateWorkAuthorshipsPrep.ipynb'), cells('end2end/CreateWorkAuthorships.ipynb'), cells('authors/CreateAuthors.ipynb')
 
 
 def load():
-    cell = next(c for c in CELLS if 'CREATE OR REPLACE FUNCTION openalex.authors.undated_names' in c)
+    cell = next(c for c in PREP if 'CREATE OR REPLACE FUNCTION openalex.authors.undated_names' in c)
     body = cell.split('AS $$\n')[1].split('\n$$')[0]
     ns = {}
     exec('def undated_names(names, cleaned):\n' + '\n'.join('    ' + line for line in body.split('\n')), ns)
     return ns['undated_names']
 
 
-def test_names():
-    f = load()
-    for names, cleaned, want in [
-        (['Doe, Jane 1989-'], ['Jane Doe'], ['Jane Doe']),                                    # the catalogue form (ZD 31520)
-        (['Doe, J. A.\n    (Jane Anne),\n    1909-'], ['J. A. Doe'], ['J. A. Doe (Jane Anne)']),   # forenames in full stay
-        (['Jane 05/01/2000- Doe'], ['Jane 05/01/2000- Doe'], ['Jane Doe']),
-        (['Jane Doe, 197811022005012003'], ['Jane Doe, 197811022005012003'], ['Jane Doe']),   # a NIP opens with the birth date
-        (['Doe, Jane,    1983-    15176    thesis advisor'], ['Doe, Jane, 1983- 15176 thesis advisor'], ['Doe, Jane']),   # + a record number
-        (['Doe, Jane <1978>'], ['Doe, Jane <1978>'], ['Doe, Jane']),
-        (['Doe, Jane, 1958 Jan. 10-'], ['Doe, Jane, 1958 Jan. 10-'], ['Doe, Jane']),
-        (['Doe, Gary B. 1944–2002'], ['Doe, Gary B. 1944–2002'], ['Doe, Gary B.']),
-        (['Jane Doe 1993', 'Jane Doe'], ['Jane Doe 1993', 'Jane Doe'], ['Jane Doe', 'Jane Doe']),
-        (['EMERALD 2023'], ['EMERALD 2023'], ['EMERALD 2023']),                               # no other name says it is a person
-        (['Summer School on Zeolites 1989'], ['Summer School on Zeolites 1989'], ['Summer School on Zeolites 1989']),
-        (['Great Britain. Sovereign (1685-1688 : James II)'] * 2, ['Great Britain. Sovereign (1685-1688 : James II)'] * 2,
-         ['Great Britain. Sovereign (1685-1688 : James II)'] * 2),
-    ]:
-        assert f(names, cleaned) == want, (names, f(names, cleaned))
+undated = load()
 
 
-def test_order_and_matching():
-    at = {k: next(i for i, c in enumerate(CELLS) if k in c) for k in (
-        'FUNCTION openalex.authors.undated_names', 'TABLE openalex.authors.author_undated_names AS',
-        'CREATE OR REPLACE TABLE openalex.authors.openalex_authors\nCLUSTER', 'TABLE openalex.authors.authors_for_matching\n')}
+def one(n, c=None, others=()):
+    return undated([n, *others], [c if c is not None else n, *others])[0]
+
+
+def test_catalogue_string_takes_the_cleaners_reading():
+    assert one('Doe, Jane 1989-', 'Jane Doe') == 'Jane Doe'
+    assert one('Doe, Jane,\n    1732-1799.', 'Jane Doe') == 'Jane Doe'
+
+def test_birth_dates_the_cleaner_leaves():
+    for raw, want in [('Doe, Jane 1989–', 'Doe, Jane'), ('Doe Ada (1920– )', 'Doe Ada'), ('Jane 1979- Doe', 'Jane Doe'),
+                      ('Doe, Jane N. 11/10/1998-', 'Doe, Jane N.'), ('Jane 05/01/2000- Doe', 'Jane Doe'),
+                      ('Doe, Jane, n. 1931', 'Doe, Jane'), ('Doe, Jane, b. 1985', 'Doe, Jane'), ('Doe, Jane, born 1824', 'Doe, Jane'),
+                      ('Jane Doe, 197811022005012003', 'Jane Doe'), ('NIP. 197809262008011003 Jane Doe', 'Jane Doe'),
+                      ('Jane Doe, M.Ag, 19781102 200501 2 003', 'Jane Doe, M.Ag'), ('Иванова И. И. 1985 г.р.', 'Иванова И. И.'),
+                      ('Иосифовна [1925 - ] Иванова', 'Иосифовна Иванова')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_open_year_with_a_record_number_a_day_or_in_angle_brackets():
+    for raw in ['Doe, Jane,    1983-    15176    thesis advisor', 'Doe, Jane,    1983-    143201', 'Doe, Jane <1978>', 'Doe, Jane &lt;1978&gt;',
+                'Doe, Jane, 1958 Jan. 10-', 'Doe, Jane,    1881 July 9-1963']:
+        assert one(raw) == 'Doe, Jane', (raw, one(raw))
+    for raw in ['Tagung 1998- 1999 Berlin', 'Symposium on Zeolites <1978>', 'Pugwash (1980 April 2-5 : Reno, Nev.)', 'White House (1961 Jan 9-12 : Reno)']:
+        assert one(raw) == raw, (raw, one(raw))
+
+def test_bare_year_or_range_goes_only_when_the_rest_is_another_name():
+    assert one('Jón Jónsson 1993', others=['Jón Jónsson']) == 'Jón Jónsson'
+    assert one('Doe, Jane, 1984', others=['Jane Doe']) == 'Doe, Jane'
+    assert one('EMERALD 2023') == 'EMERALD 2023'
+    assert one('Jane (1726–1791) Doe', others=['Jane Doe']) == 'Jane Doe'
+
+def test_lives_and_places():
+    for raw, want in [('Doe, Jane (1882\u20131958)', 'Doe, Jane'), ('Jane (1727-post 1773) Doe', 'Jane Doe'), ('Doe, Jane (ok. 1720-ok. 1780)', 'Doe, Jane'),
+                      ('Jane (30.10.1830-30.04.1903) Doe', 'Jane Doe'), ('Doe, Jane (Lugar de nacimiento: Sevilla, 02/09/1993)', 'Doe, Jane'),
+                      ('Doe, Jane (Lugar de nacimiento: Roma, 1815 - Lugar de defunci\u00f3n: Madrid (m), 1894)', 'Doe, Jane'),
+                      ('Doe, Jane, 1937-, committee member', 'Doe, Jane, committee member'), ('Doe, Jane, 1941- (author)', 'Doe, Jane (author)'),
+                      ('Doe, Jane, 1818-1869. [from old catalog]', 'Doe, Jane.'), ('Doe, Jane de n. 1805?', 'Doe, Jane de'), ('Doe, Jane 1964- ..', 'Doe, Jane'),
+                      ('Doe, Jane (1960-...)', 'Doe, Jane'), ('Doe, Jane, d. 1585.', 'Doe, Jane.'), ('Doe, Jane (10/9/1933)', 'Doe, Jane')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_forenames_spelled_out_in_brackets_stay():
+    assert one('Doe, J. A.\n    (Jane Anne),\n    1909-', 'J. A. Doe') == 'J. A. Doe (Jane Anne)'
+    assert one('Doe, Jane (painter), 1909-', 'Jane Doe') == 'Jane Doe'
+    assert one('Doe, Jane (Jane), 1909-', 'Jane Doe') == 'Jane Doe'
+
+def test_initials_are_not_birth_words():
+    assert one('Doe, Gary B. 1944\u20132002') == 'Doe, Gary B.'
+    assert one('Doe, Jane M. 1985', others=['Jane M. Doe']) == 'Doe, Jane M.'
+    assert one('Doe, Jane D. 1950-') == 'Doe, Jane D.'
+
+def test_half_a_date_is_never_served():
+    assert one('Jane (b. 3/14/1896 - 05/?/1987) Doe', others=['Jane Doe']) is None
+    assert one('Jane (b. 3/14/1896 - 05/?/1987) Doe') == 'Jane (b. 3/14/1896 - 05/?/1987) Doe'
+
+def test_events_bodies_and_plain_names_keep_their_text():
+    for n in ['Summer School on Zeolites 1989', 'Montana. Constitutional Convention (1971-1972). Legislative Committee', 'Jane Doe', 'Doe, J.',
+              'Congrès international des containers (1951-04-14)', 'Group 1989-', 'Great Britain. Sovereign (1685-1688 : James II)', 'Schiedsspruch v. 2.6.2025', 'Republican Party (U.S. : 1854- ) National committee', 'Jane Doe 12345', 'orcid 0000-0002-1985-1234 Doe', '王光强', '']:
+        assert one(n) == n, (n, one(n))
+
+def test_nothing_left_is_dropped():
+    assert one('b. 1964', others=['Jane Doe']) is None
+    assert one('b. 1964') == 'b. 1964'
+
+def test_parallel_output():
+    assert undated(['A Doe', 'Doe, A 1950-', None], ['A Doe', 'A Doe', None]) == ['A Doe', 'A Doe', None]
+
+def test_no_stray_punctuation():
+    for raw, want in [('Doe, Jane, 1943-;', 'Doe, Jane'), ('Doe, A, 1948-; Roe, B, 1931-', 'Doe, A; Roe, B'), ('Jane ([1930-]) Doe', 'Jane Doe'), ('Doe, Jane (French, b. 1949)', 'Doe, Jane (French)'),
+                      ('Doe, Jane, d. 1756 or 7.', 'Doe, Jane.'), ('Doe, Jane 1770-1836??', 'Doe, Jane'), ('Jane fl. 1680-1706 Doe', 'Jane Doe'), ('Doe, Jane, ca. 1634-ca. 1707.', 'Doe, Jane.')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_rulings_user_names_and_events_keep_their_dates():
+    for n in ['Beschl. v. 12.8.2025 \u2013 8 Ob 65/25d OGH', 'Urt. v. 12.8.1999 \u2013 S 49 KA', 'janedoe2009-stack', 'ALP 2002-radna grupa', 'Doe operosa 24.07.2021-25.07.2021 Doe']:
+        assert one(n, others=['Jane Doe']) == n, (n, one(n, others=['Jane Doe']))
+    assert one('Michigan. Constitutional Convention (1907-1908)', 'Michigan. Constitutional Convention') == 'Michigan. Constitutional Convention (1907-1908)'
+
+def test_a_heading_needs_no_other_name():
+    for raw, want in [('Doe, Jane, 1968', 'Doe, Jane'), ('Doe, Jane, , 1967', 'Doe, Jane'), ('Doe, Jane,    fl. 1600.', 'Doe, Jane.'),
+                      ('Doe, Jane,    b. ca. 1750.', 'Doe, Jane.'), ('Doe, Jane, 1586 or 1587-1652', 'Doe, Jane')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['REVIEWERS 2009', 'Doe Editorial (2014)']:
+        assert one(n) == n, (n, one(n))
+
+def test_living_people_in_every_form_found():
+    for raw, want in [('Doe, Jane 1972', 'Doe, Jane'), ('Doe, Jane 28.08.1981', 'Doe, Jane'), ('Doe, Jane Anne, 10-14-1972-', 'Doe, Jane Anne'), ('Doe, Jane ca. 1954', 'Doe, Jane'), ('Doe, Jane (1963), Artist', 'Doe, Jane, Artist'),
+                      ('Doe, Jane de Oliveira1953-', 'Doe, Jane de Oliveira'), ('Law, Jane 1946-', 'Law, Jane'), ('Muse, Jane V. 1966-', 'Muse, Jane V.'), ('Doe, Jane, 1932- 1932-', 'Doe, Jane'), ('Doe, Jane ca. 1986/87-', 'Doe, Jane'),
+                      ('Doe, Jane, D. 1951', 'Doe, Jane, D.')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['WASHINGTON 1989', 'MLDM 2009 Leipzig', 'Art Cologne 2015', 'Tagung Doe 1990', 'Law Group 1989-', 'janedoe1990', 'Doe (1954-68)']:
+        assert one(n) == n, (n, one(n))
+
+def test_no_stray_marks():
+    for raw, want in [('Doe, Jane, 1569-?', 'Doe, Jane'), ('fl. 1590. J. D.', 'J. D.'), ('Doe, J. R., 1940-', 'Doe, J. R.')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_more_forms_seen_in_the_leftovers():
+    import unicodedata
+    for raw, want in [('Doe, Jane, 1933', 'Doe, Jane'), ('Doe, Jané, 1933', 'Doe, Jané'), ('Doe, Jane E. (Jane Evans), 1928', 'Doe, Jane E. (Jane Evans)'),
+                      ('Doe, Jane Anne - 1954', 'Doe, Jane Anne'), ('Doe, Jane\x3b 1955', 'Doe, Jane'), ('Doe, Jane -1984', 'Doe, Jane'), ('Doe, Jane (b. 6/26/1933 - d. 11/26/2002)', 'Doe, Jane'), ('Doe, Jane ca. 1934/35-1982/83', 'Doe, Jane'),
+                      ('Jane ya Doe, 1947-1947-', 'Jane ya Doe'), ('Doe, Jane, 1895 or 1896- editor', 'Doe, Jane, editor'), ('Doe, Jane, Active 1567', 'Doe, Jane'), ('Doe, Jane, f. 1870', 'Doe, Jane'), ('Doe, Jane, 1845.', 'Doe, Jane')]:
+        got = one(unicodedata.normalize('NFD', raw))
+        assert got == unicodedata.normalize('NFC', want), (raw, got)
+    for n in ['Fachtagung Baustatik, Baupraxis 2002 Braunschweig', 'Darmstädter Kunststofftage 1996', 'Himmeroder Kolloquium 1990', 'Kölner Trainingstagung 1995', 'Berliner Sommerseminar 1979', 'Journée de Strasbourg 1988',
+              'Doe von Roe, seit 1506 Bischof von Straßburg']:
+        assert one(n) == n, (n, one(n))
+
+def test_name_and_year_without_a_comma_needs_evidence():
+    """Skemman (Iceland's thesis archive) prints 'Anna Doe 1990'. Elsewhere that form is an event or a club."""
+    for raw, bare in [('Anna Doe 1990', 'Anna Doe'), ('Anna Doe van der Berg 1991', 'Anna Doe van der Berg'), ('Anna Doe 1957, ritstj.', 'Anna Doe, ritstj.'), ('Anna Doe 1984 (artist)', 'Anna Doe (artist)'), ('J. Snaefríður Doe 1977', 'J. Snaefríður Doe')]:
+        assert undated([raw, bare], [None, None])[0] == bare, raw
+        assert one(raw) == raw
+
+def test_a_surname_or_a_title_is_not_an_event():
+    for raw, want in [('Doe-Armitage, Jane, 1858-1933.', 'Doe-Armitage, Jane.'), ('Armytage, Jane (Jane Armytage), 1905-', 'Armytage, Jane (Jane Armytage)'), ('Doe, Jane, 1840-1902. Quatre journées de Roe.', 'Doe, Jane. Quatre journées de Roe.'), ('Doe, Jane, Active 1673-1674', 'Doe, Jane')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_feeds_with_their_own_format():
+    for raw, want in [('Doe$h1945-, J.J.', 'Doe, J.J.'), ('DOE (Jane) [1954]', 'DOE (Jane)'), ('Doe, Jane ca.1980-', 'Doe, Jane'), ('Doe, Jane 1936*', 'Doe, Jane'), ('Doe, Jane *1936', 'Doe, Jane'),
+                      ('Doe, Jane C.,    1940-    1546    author', 'Doe, Jane C., author'), ('Doe, Jane,    1947 July 6-    100345    aut', 'Doe, Jane, 100345 aut')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_circa_goes_with_its_year():
+    import unicodedata
+    for raw, want in [('Jane ca. 1987/88- Doe', 'Jane Doe'), ('Jane ca. um 1544-nach 1619 Doe', 'Jane Doe'), ('Doe, Jané, c.1759-1795', 'Doe, Jané'), ('Doe, Jané, ca.1476-ca.1524', 'Doe, Jané'), ('J. D., 1609-1678.', 'J. D.')]:
+        got = one(unicodedata.normalize('NFD', raw))
+        assert got == want, (raw, got)
+
+def test_a_term_of_office_keeps_its_years():
+    for n in ['Catholic Church. Diocese of Doe. Bishop (1861-1883 : Roe)', 'Great Britain. Sovereign (1837-1901 : Doe)', 'Connecticut. Governor (2019- : Doe)', 'Doe (Diócesis). Obispo (1633-1649: Jane Roe)']:
+        assert one(n) == n, (n, one(n))
+    assert one('Doe XVI (1754-1793 \x3b roi de France)') == 'Doe XVI (roi de France)'
+
+def test_the_open_year_after_a_name_goes_whatever_follows_it():
+    for raw, want in [('Doe, Jane, 1945- Uppsala universitet. Institutionen f\u00f6r freds- och konfliktforskning', 'Doe, Jane, Uppsala universitet. Institutionen f\u00f6r freds- och konfliktforskning'),
+                      ('Doe Jane (1991-) (programtervez\u0151 informatikus)', 'Doe Jane (programtervez\u0151 informatikus)'), ('Doe, Jane, 1948-\x3b Roe, Bruce\x3b Oregon State University', 'Doe, Jane\x3b Roe, Bruce\x3b Oregon State University'),
+                      ('Connecticut. Governor (2019- : Doe)\x3b Doe, Jane, 1954-', 'Connecticut. Governor (2019- : Doe)\x3b Doe, Jane'), ('Doe, Jane C.,    1947-    Roe Site (11-Ms-1177).    1985.', 'Doe, Jane C., Roe Site (11-Ms-1177). 1985.'),
+                      ('Doe, Jane 1926-XXXX', 'Doe, Jane'), ('Doe, Jane L.1965-', 'Doe, Jane L.'), ('\uae40\uba85\uad001968-', '\uae40\uba85\uad00'), ('Jane 1955- Musella', 'Jane Musella'), ('Doe, Jane 2016-', 'Doe, Jane'), ('Doe, Jane 21.08.1941-15.02.2015', 'Doe, Jane'),
+                      ('Doe, Jane, 1535 or 6-1604.', 'Doe, Jane.'), ('Doe, Jane, 1869- or 70-1940.', 'Doe, Jane.'), ('Doe, Jane, 1737 or 8-1812 or 13.', 'Doe, Jane.'), ('Doe, Jane, 1809-1879, surveyor.', 'Doe, Jane, surveyor.'),
+                      ('Doe, Jane, 1808-1866. Report of the company', 'Doe, Jane. Report of the company'), ('Doe, Jane H., 1828?-1897. Report', 'Doe, Jane H. Report')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['1933-, Uppsala universitet. Pedagogiska programgruppen', 'J\u00fcdisches Museum Berlin (1999-)', 'Mus\u00e9e Doe (1999-)', 'Academia Rom\u00e2n\u0103 (1990- ). Biblioteca', 'France. Minist\u00e8re de la culture (1997-....). D\u00e9partement des \u00e9tudes',
+              'Connecticut. Governor (2004- : Doe)', 'Doe, Mary 2026-pdf', 'Italien 1947 - Deutschland 1949 (Veranstaltung) 2019 Berlin',
+              'United States. Treaties, etc. Germany (Federal Republic, 1949- ), Mar. 12, 1955', 'Portugal Tratados, etc. Espa\u00f1a, 1750', 'Artikel, Prosiding Roe IV 2018 - UMI', 'Tagung Roe 21.08.2015-23.08.2015 Berlin']:
+        assert one(n) == n, (n, one(n))
+
+def test_a_body_or_a_ruling_keeps_its_years():
+    for n in ['Canada. Mines Branch (1950- )', 'Great Britain. Parliament, 1640-1660.', 'Republican Party (N.Y. : 1792-1828)', 'Iowa. Governor, 1968- (Doe)', 'Great Britain. Treaties, etc., 1910-1936 (George V)',
+              'Decision of the Supreme Court 13 May 2013 \u2013 Case No. 11-796', '\u00c9glise catholique. Dioc\u00e8se de Montr\u00e9al. Vicaire g\u00e9n\u00e9ral (1840- 1872 : Doe)', 'Roe Archives Centre (1953-)', 'Third Roe Foundation, 2006-']:
+        assert one(n) == n, (n, one(n))
+    for raw, want in [('Doe, Jane, 1881-1960. Treaties and agreements', 'Doe, Jane. Treaties and agreements'), ('Doe, Jane (Jane Board), 1950-', 'Doe, Jane (Jane Board)'), ('Doe, Jane, 1880-1950. Report to the board', 'Doe, Jane. Report to the board'),
+                      ('Bureau, Jane (1952-....). Auteur du texte', 'Bureau, Jane. Auteur du texte'), ('Opera adaptation of (work): Doe, Jane, 1803-1870. Roe', 'Opera adaptation of (work): Doe, Jane. Roe')]:
+        assert one(raw) == want, (raw, one(raw))
+
+
+def test_where_it_runs():
+    assert not [c for c in AUTHORS if 'FUNCTION openalex.authors.undated_names' in c]   # one definition, in Prep
+    at = {k: next(i for i, c in enumerate(AUTHORS) if k in c) for k in (
+        'TABLE openalex.authors.author_undated_names AS', 'CREATE OR REPLACE TABLE openalex.authors.openalex_authors\nCLUSTER',
+        'TABLE openalex.authors.authors_for_matching\n')}
     assert list(at.values()) == sorted(at.values())
-    main, match = CELLS[list(at.values())[2]], CELLS[list(at.values())[3]]
+    main, match = AUTHORS[list(at.values())[1]], AUTHORS[list(at.values())[2]]
     assert main.index('undated_agg AS (') < main.index('served_agg AS (') and 'FROM undated_agg m' in main   # undated, then hidden (#1107)
-    assert 'ARRAY_UNION(un.names_before' in match and match.count('un.full_name_before, oa.full_name') == 2
+    assert 'ARRAY_UNION(un.names_before' in match and match.count('un.full_name_before, oa.full_name') == 2   # matching reads the names as printed
+    assert sum('openalex.authors.undated_names(' in c for c in WORKS) == 2   # the byline map and the fallback names
 
 
 if __name__ == '__main__':
-    test_names()
-    test_order_and_matching()
+    for name, test in list(globals().items()):
+        if name.startswith('test_'):
+            test()
     print('ok')
