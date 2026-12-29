@@ -1430,3 +1430,8 @@ denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish i
 *,liaoning_nsf,,medium,assumed_domestic,one constant (CN) on 3507 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
 *,nssfc,,medium,assumed_domestic,one constant (CN) on 25060 awards; China's national social science fund for Chinese institutions (unserved-funders 9 Dec)
 *,most_key_rd,,medium,assumed_domestic,CN (HK for two Hong Kong universities) written by the mapping where the list prints the lead institution; none where it doesn't
+*,azrieli_fellows_science,,high,organisation,Israel on 572 awards and Canada on 24: the country of the named university
+*,brinson_grant_lists,,medium,assumed_domestic,one constant (US) on 342 awards; each grantee is listed with a US city and state
+*,curci_research_grants,,medium,assumed_domestic,one constant (US) on 70 awards; every named institution is in the US
+*,moody_foundation_grants,,medium,assumed_domestic,one constant (US) on the 1974 awards listed with a Texas place; the other 29 have no country
+*,manton_grant_database,,medium,assumed_domestic,one constant (US) on the 535 awards listed under a US area; the 18 marked International have no country

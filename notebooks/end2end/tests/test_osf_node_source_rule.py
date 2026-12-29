@@ -2,7 +2,8 @@
 """Offline checks for oxjob #3756: SHARE's OSF project, component and registration copies (oai:share.osf.io:<id>) go
 from OSF Preprints S4306401127 to the Open Science Framework S7407050956 in CreateLocationsWithSources, after every
 tier and before locations_w_sources is written, and CreateWorksBase reads a work such a copy leads as led by a
-preprint repository in all three places that read the flag, so no work's type changes. No warehouse, no network.
+preprint repository in all three places that read the flag, so no work's type changes (#3425's 27 Dec OSF record-type
+WHEN holds a fourth copy of the term: it types those works by their record's own type). No warehouse, no network.
 
 The SQL is read from the notebooks themselves, so the cells and these checks can't drift apart.
 
@@ -60,13 +61,14 @@ def test_raw_type_match_is_case_blind_and_leaves_preprints():
 
 
 def test_createworksbase_reads_every_flag_through_the_term():
-    assert CWB.count(TERM) == 3
+    assert CWB.count(TERM) == 4
     # every read of the flag is inside the term: no bare read left that the move would change
-    assert CWB.count(FLAG) == 3
+    assert CWB.count(FLAG) == 4
     code = '\n'.join(l for l in CWB.split('\n') if not l.strip().startswith('--'))
-    assert code.count('is_preprint_repository') == 4  # those three and the pps subquery's column, in any spelling
-    # the three places: the osf-record-types WHEN, the preprint-repository WHEN, is_paratext's guard
-    assert "AND (s.type = 'preprint' OR (" + TERM + " AND (s.type IN ('article', 'other') OR s.type IS NULL)))" in CWB
+    assert code.count('is_preprint_repository') == 5  # those four and the pps subquery's column, in any spelling
+    # the four places: the osf-record-types WHEN and #3425's 27 Dec OSF record-type WHEN (the same guard), the
+    # preprint-repository WHEN, is_paratext's guard
+    assert CWB.count("AND (s.type = 'preprint' OR (" + TERM + " AND (s.type IN ('article', 'other') OR s.type IS NULL)))") == 2
     assert 'WHEN ' + TERM + ' AND ctc.ctc_work_id IS NULL' in CWB
     assert "AND COALESCE(rdt.platform, '') <> 'cinii' AND NOT " + TERM in CWB
 

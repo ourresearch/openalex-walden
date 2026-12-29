@@ -137,6 +137,7 @@
     "add": [],
     "suppress": []
   },
+  "date_guard": true,
   "curations": {
     "enabled": false,
     "award_field_curations": "openalex.awards.award_field_curations",

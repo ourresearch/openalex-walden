@@ -52,6 +52,7 @@ FIXED
 - Works: about 659,000 abstracts and 80,000 titles are no longer cut short at a "<".
 - Works: abstract_inverted_index no longer lists a word twice, which broke some JSON loaders, on about 344,000 works. About 108,000 more abstracts regain missing words.
 - Works: mesh lists each heading once and marks major topics as PubMed does, on about 33 million works.
+- Works: ids.pmcid, the PubMed Central id, is back on about 12.5 million works. The 14 October 2026 files had none, though the API served it. (oxjob #4172)
 - Works (authorships): each affiliation shows once per author. About 16 million works had repeats that differed only in punctuation or spacing.
 - Works (authorships): co-authors who share a surname and first initial no longer carry each other's affiliations, on about 1 million works.
 - Works (authorships): affiliation strings with no letters in them, such as a comma or a postcode, are gone from about 1.1 million works.

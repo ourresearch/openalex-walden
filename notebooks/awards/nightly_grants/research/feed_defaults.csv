@@ -433,3 +433,9 @@ nssfc,true,funder_default,1,no,research funder feed: National Social Science Fun
 cpsf,true,funder_default,1,no,research funder feed: China Postdoctoral Science Foundation
 most_key_rd,true,funder_default,1,no,research funder feed: National Key R&D Program of China
 europepmc_grants,true,funder_default,1,no,"research funder feed: 30 funders, e.g. British Heart Foundation"
+azrieli_fellows_science,true,funder_default,1,no,research funder feed: Azrieli Foundation (its academic fellows and science grants)
+curci_research_grants,true,funder_default,1,no,research funder feed: Shurl and Kay Curci Foundation
+brinson_grant_lists,mixed,,,yes,"Brinson Foundation: astrophysics, geophysics and medical research beside education grants"
+dana_grants_database,mixed,,,yes,"Dana Foundation: neuroscience and society; education, outreach and training beside research"
+moody_foundation_grants,mixed,,,yes,"Moody Foundation: community, education, health and arts grants in Texas"
+manton_grant_database,mixed,,,yes,"Manton Foundation: education, conservation, medical and arts grants"
