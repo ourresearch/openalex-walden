@@ -35,7 +35,8 @@ spark.sql(J.TABLE_SQL)
 have = {(r["origin_work_id"], r["target_work_id"]): r["card_hash"]
         for r in spark.sql(f"SELECT origin_work_id, target_work_id, card_hash FROM {T} WHERE version = {J.VERSION}").collect()}
 pairs = [r.asDict() for r in spark.sql(J.PAIRS_SQL).collect()]
-todo = [p for p in pairs if have.get((p["origin_work_id"], p["target_work_id"])) != J.card_hash(p)]
+by_hand = {(r["origin_work_id"], r["target_work_id"]) for r in spark.sql(f"SELECT origin_work_id, target_work_id FROM {T} WHERE model = 'by hand'").collect()}
+todo = [p for p in pairs if (k := (p["origin_work_id"], p["target_work_id"])) not in by_hand and have.get(k) != J.card_hash(p)]
 print(f"{len(pairs):,} dropped pairs, {len(todo):,} to read")
 todo = [] if DRY else todo
 client = anthropic.Anthropic(api_key=DBUtils(spark).secrets.get("anthropic", "api_key"), max_retries=6, timeout=300.0)
@@ -69,7 +70,7 @@ if rows:
                           ).createOrReplaceTempView("new_rows")
     spark.sql(f"""-- oxjob 2481
 MERGE INTO {T} t USING new_rows n ON t.origin_work_id = n.origin_work_id AND t.target_work_id = n.target_work_id
-WHEN MATCHED THEN UPDATE SET answer = n.answer, reason = n.reason, card_hash = n.card_hash, version = n.version, model = n.model, judged_at = current_timestamp()
+WHEN MATCHED AND NOT (t.model <=> 'by hand') THEN UPDATE SET answer = n.answer, reason = n.reason, card_hash = n.card_hash, version = n.version, model = n.model, judged_at = current_timestamp()
 WHEN NOT MATCHED THEN INSERT (origin_work_id, target_work_id, answer, reason, card_hash, version, model, judged_at)
   VALUES (n.origin_work_id, n.target_work_id, n.answer, n.reason, n.card_hash, n.version, n.model, current_timestamp())""")
 if got and not rows:
