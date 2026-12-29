@@ -22,6 +22,11 @@ BUILD_FIELDS = {"id", "updated_date", "created_date"}  # set here, not by the re
 # means "not processed", a row with a null object "processed, no match". Read only when steps_done has "matching".
 MATCH_TABLES = ["trial_institutions", "trial_authorships", "trial_awards", "trial_funders"]
 LINK_TABLES = ["trial_link_counts"]  # #3259: one row per trial_id (R number); no row = no served link
+# #4249: our topics, keywords and SDGs, scored on trial text by job AwardTopics' notebooks (so their key column, `award_id`,
+# holds the trial's R number). No row = not scored yet, or too little text: null / []. Read when steps_done has "classifiers".
+CLASSIFIER_TABLES = ["trial_topics", "trial_keywords", "trial_sdgs"]
+CLASSIFIER_COLUMNS = {"primary_topic": "tp.topics[0]", "topics": "tp.topics", "keywords": "kw.keywords",
+                      "sustainable_development_goals": "sd.sdgs"}
 
 
 def table_version(spark, name):
@@ -149,6 +154,13 @@ def served_fields(schema, fields, steps_done):
     return served, [n for n in top if n not in served], pending_nested
 
 
+def classifier_sql(name, schema):
+    """A classifier's side-table column as the contract types it, by field name. Through JSON, as the links come in, so a
+    FLOAT score of 0.9974 becomes that DOUBLE and not 0.99739998579. A trial with no row: null for the object, [] for a list."""
+    x = f"from_json(to_json({CLASSIFIER_COLUMNS[name]}), '{ct.spark_type(schema['properties'][name])}')"
+    return x if name == "primary_topic" else f"coalesce({x}, array())"
+
+
 def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build"), copy_table=None):
     """parsers: {registry: parser module name} for the served registries (sources.csv).
     copy_table: (doi, registry, registration_number) of works that copy a ClinicalTrials.gov record (Case Medical
@@ -166,7 +178,7 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
     versions = {t: table_version(spark, f"{S}{t}") for t in
                 ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup", "trial_partner_ids"]
-                + MATCH_TABLES + LINK_TABLES}
+                + MATCH_TABLES + LINK_TABLES + CLASSIFIER_TABLES}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
     copy_version = table_version(spark, copy_table) if copy_table else None
     if copy_table and copy_version is None:
@@ -178,7 +190,9 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
       WHERE m.is_primary"""  # the lead registration (ids stage's lead rule); members join as unions below
     use_matches = "matching" in steps_done
     use_links = "links" in steps_done
-    missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else []) if versions[t] is None]
+    use_classifiers = "classifiers" in steps_done
+    missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else [])
+               + (CLASSIFIER_TABLES if use_classifiers else []) if versions[t] is None]
     if missing:
         raise RuntimeError(f"steps_done names a step whose table is missing: {missing}")
     if versions["trial_partner_ids"] is None:
@@ -244,11 +258,14 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     url = "concat('https://openalex.org/R', CAST(id AS STRING))"
     cols = ",\n        ".join(
         f"map_concat(map('openalex', {url}), map_filter(rec.`ids`, (k, v) -> k <> 'openalex')) `ids`" if n == "ids"
+        else f"{classifier_sql(n, schema)} `{n}`" if use_classifiers and n in CLASSIFIER_COLUMNS
         else f"rec.`{n}`" for n in served)
+    classifier_joins = "\n      ".join(f"LEFT JOIN {at(t)} {a} ON {a}.award_id = gold_src.id"
+                                       for t, a in zip(CLASSIFIER_TABLES, ("tp", "kw", "sd"))) if use_classifiers else ""
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_typed AS
       SELECT id, {cols},
         CAST(created_at AS DATE) created_date
-      FROM gold_src""")
+      FROM gold_src {classifier_joins}""")
     hash_expr = "sha2(to_json(struct(" + ", ".join(f"`{n}`" for n in served) + ")), 256)"
     prev = spark.catalog.tableExists(f"{S}clinical_trials_api".rstrip("."))
     prev_join = (f"LEFT JOIN (SELECT id, content_hash prev_hash, updated_date prev_updated FROM {S}clinical_trials_api) p USING (id)"
