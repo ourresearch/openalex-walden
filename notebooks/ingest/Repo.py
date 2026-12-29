@@ -715,6 +715,71 @@ CASE WHEN oai_identifier LIKE 'oai:1045748351789510663.%'
      ELSE `ns0:metadata`.`ns1:dc`.`dc:creator` END
 """
 
+# oxjob #2939 (29 Dec 2026): theses of Pergamos, the University of Athens' repository (oai:lib.uoa.gr:uoadl:<n>, its three
+# born_digital_*thesis types), list their authors twice, all in Greek (xml:lang el) and then all in Latin letters (en), and
+# write each 'Family Given' with no comma. The language tag is gone here (dc:creator is read as text). Two steps:
+#   1. an even list whose second half names the same people as the first, in the same order, keeps the first half. Same
+#      person: with both names in one Latin spelling (_pergamos_letters_sql), the family names differ in under 50% of
+#      their letters and the whole names in under 45%, the second name read as written or given name first. Two names in
+#      the same alphabet must have the same letters. By letters, not by alphabet alone: many second names are typed in
+#      Greek or with look-alike letters ('Alexiοs'), and a Greek and a foreign co-author ('Γκάτση Ένρι', 'Mema Gerald')
+#      are two people. In doubt both names stay: a doubled name is a smaller error than a lost co-author.
+#   2. a comma after the family name: 'Family, Given', as most repositories write it, so given and family are read right
+#      and a doctoral thesis keys like its copy from the national thesis archive (10.12681/eadd). A name with a comma, one
+#      word or a leading initial stays as it is.
+# Regexes here run on Photon and on the JVM: no POSIX class ([[:space:]] is the letters s, p, a, c, e to Java).
+# Numbers, on the feed's own language tags: oxjobs #2939 work/79_pergamos_creator_rule.py and its evidence file.
+# Revert: read HEP_CREATORS_EXPR in "authors" again; records parsed meanwhile need a RepoReparse of oai:lib.uoa.gr:%.
+PERGAMOS_FROM = "ΑΆΒΓΔΕΈΖΗΉΘΙΊΪΚΛΜΝΞΟΌΠΡΣΤΥΎΫΦΧΨΩΏY" + "UJWCQBH"  # after TH, PH and CH: 'Chatzis' and 'Hatzis' are Χατζής
+PERGAMOS_TO = "AAVGDEEZIITIIIKLMNXOOPRSTIIIFXPOOI" + "IIOKKVX"
+PERGAMOS_GREEK_WORD = "[Α-Ωα-ωΆ-ώ]{4}"  # a name written in Greek, not a Latin one with a look-alike letter
+
+
+def _pergamos_plain_sql(name_sql):
+    """A name's letters alone, without accents or look-alikes: to compare two names in the same alphabet."""
+    return f"regexp_replace(translate(upper({name_sql}), '{PERGAMOS_FROM[:34]}', '{PERGAMOS_TO[:34]}'), '[^A-Z]', '')"
+
+
+def _pergamos_letters_sql(name_sql):
+    # then MP and NT, the Greek spellings of B and D: 'ΜΠΟΜΠΟΣ' is 'BOBOS' or 'MPOMPOS'
+    return (f"replace(replace(regexp_replace(translate(replace(replace(replace(upper({name_sql}), 'TH', 'T'), 'PH', 'F'), "
+            f"'CH', 'X'), '{PERGAMOS_FROM}', '{PERGAMOS_TO}'), '[^A-Z]', ''), 'MP', 'V'), 'NT', 'D')")
+
+
+PERGAMOS_THESIS_CREATORS_EXPR = f"""
+CASE WHEN oai_identifier LIKE 'oai:lib.uoa.gr:uoadl:%'
+      AND arrays_overlap(`ns0:metadata`.`ns1:dc`.`dc:type`,
+                         array('born_digital_thesis', 'born_digital_postgraduate_thesis', 'born_digital_graduate_thesis'))
+     THEN transform(
+       transform(
+         array(transform(`ns0:metadata`.`ns1:dc`.`dc:creator`,
+                         n -> regexp_replace(trim(regexp_replace(n, '[\\\\s\u00a0]+', ' ')), ' *- *', '-'))),
+         names -> CASE
+           WHEN size(names) >= 2 AND size(names) % 2 = 0
+                AND forall(sequence(1, greatest(size(names) div 2, 1)), i -> exists(
+                  transform(array(named_struct('a', get(names, i - 1), 'b', get(names, i - 1 + size(names) div 2))),
+                    p -> named_struct(
+                      'one_alphabet', (p.a RLIKE '{PERGAMOS_GREEK_WORD}') = (p.b RLIKE '{PERGAMOS_GREEK_WORD}'),
+                      'same', {_pergamos_plain_sql("p.a")} = {_pergamos_plain_sql("p.b")},
+                      'a', {_pergamos_letters_sql("p.a")},
+                      'a_reversed', {_pergamos_letters_sql("array_join(reverse(split(p.a, ' ')), ' ')")},
+                      'a_family', {_pergamos_letters_sql("substring_index(p.a, ' ', 1)")},
+                      'b', {_pergamos_letters_sql("p.b")},
+                      'b_first', {_pergamos_letters_sql("substring_index(p.b, ' ', 1)")},
+                      'b_last', {_pergamos_letters_sql("substring_index(p.b, ' ', -1)")})),
+                  p -> p.b <> '' AND CASE
+                    WHEN p.one_alphabet THEN p.same
+                    ELSE (levenshtein(p.a, p.b) < 0.45 * greatest(length(p.a), length(p.b))
+                          AND levenshtein(p.a_family, p.b_first) < 0.5 * greatest(length(p.a_family), length(p.b_first)))
+                      OR (levenshtein(p.a_reversed, p.b) < 0.45 * greatest(length(p.a), length(p.b))
+                          AND levenshtein(p.a_family, p.b_last) < 0.5 * greatest(length(p.a_family), length(p.b_last))) END))
+           THEN slice(names, 1, size(names) div 2)
+           ELSE names END)[0],
+       n -> CASE WHEN n RLIKE '^[^ ,.]{{2,}} [^,]+$' THEN concat(substring_index(n, ' ', 1), ', ', substr(n, instr(n, ' ') + 1))
+                 ELSE n END)
+     ELSE ({HEP_CREATORS_EXPR}) END
+"""
+
 
 @F.pandas_udf(StringType())
 def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
@@ -863,7 +928,7 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn(
         "authors",
         F.transform(
-            F.expr(HEP_CREATORS_EXPR),
+            F.expr(PERGAMOS_THESIS_CREATORS_EXPR),  # HEP_CREATORS_EXPR for every other record
             lambda auth: F.struct(
                 F.lit(None).cast("string").alias("given"),
                 F.lit(None).cast("string").alias("family"), 
