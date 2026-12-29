@@ -176,9 +176,10 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
 
     # 1. one record per ACTIVE trial (the ids stage's trial_members, so ids and gold agree), every input pinned to the
     #    Delta version read here so the index sync can pin the same ones (trial_build_runs)
+    use_classifiers = "classifiers" in steps_done   # off: the classifier tables aren't even looked up, so a revert needs nothing from them
     versions = {t: table_version(spark, f"{S}{t}") for t in
                 ["registrations", "trial_entities", "trial_members", "trial_id_aliases", "trial_lookup", "trial_partner_ids"]
-                + MATCH_TABLES + LINK_TABLES + CLASSIFIER_TABLES}
+                + MATCH_TABLES + LINK_TABLES + (CLASSIFIER_TABLES if use_classifiers else [])}
     at = lambda t: f"{S}{t} VERSION AS OF {versions[t]}"  # noqa: E731
     copy_version = table_version(spark, copy_table) if copy_table else None
     if copy_table and copy_version is None:
@@ -190,7 +191,6 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
       WHERE m.is_primary"""  # the lead registration (ids stage's lead rule); members join as unions below
     use_matches = "matching" in steps_done
     use_links = "links" in steps_done
-    use_classifiers = "classifiers" in steps_done
     missing = [t for t in (MATCH_TABLES if use_matches else []) + (LINK_TABLES if use_links else [])
                + (CLASSIFIER_TABLES if use_classifiers else []) if versions[t] is None]
     if missing:
@@ -255,7 +255,7 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
         _rerender(files, parsers), "id bigint, created_at timestamp, record string").createOrReplaceTempView("gold_records")
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_src AS
       SELECT id, created_at, from_json(record, '{ddl.replace("'", "''")}', map('mode', 'FAILFAST')) rec FROM gold_records""")
-    url = "concat('https://openalex.org/R', CAST(id AS STRING))"
+    url = "concat('https://openalex.org/R', CAST(gold_src.id AS STRING))"
     cols = ",\n        ".join(
         f"map_concat(map('openalex', {url}), map_filter(rec.`ids`, (k, v) -> k <> 'openalex')) `ids`" if n == "ids"
         else f"{classifier_sql(n, schema)} `{n}`" if use_classifiers and n in CLASSIFIER_COLUMNS
@@ -263,8 +263,8 @@ def run(spark, S, run_id, contract_dir, parsers, steps_done=("day-one", "build")
     classifier_joins = "\n      ".join(f"LEFT JOIN {at(t)} {a} ON {a}.award_id = gold_src.id"
                                        for t, a in zip(CLASSIFIER_TABLES, ("tp", "kw", "sd"))) if use_classifiers else ""
     spark.sql(f"""CREATE OR REPLACE TEMP VIEW gold_typed AS
-      SELECT id, {cols},
-        CAST(created_at AS DATE) created_date
+      SELECT gold_src.id, {cols},
+        CAST(gold_src.created_at AS DATE) created_date
       FROM gold_src {classifier_joins}""")
     hash_expr = "sha2(to_json(struct(" + ", ".join(f"`{n}`" for n in served) + ")), 256)"
     prev = spark.catalog.tableExists(f"{S}clinical_trials_api".rstrip("."))

@@ -9,9 +9,10 @@ resources:
       # Nightly Clinical Trials' gold step joins the three tables once its steps_done names "classifiers".
       # Weekly, not nightly: nearly all the cost is starting GPU containers and a warehouse (about $3 to $5 a run). A new trial has no topic
       # for up to a week. The max_usd guards stop a queue above ~300K trials; a full re-score passes higher ones by hand.
-      # Mondays 14:15 UTC: after AwardTopics (13:30), before Embed (15:00) and Keywords nightly (18:00) on the same models.
+      # Mondays 06:30 UTC: hours after Sunday's Nightly Clinical Trials (23:17 UTC, up to 1 h 45), and hours before AwardTopics
+      # (13:30), Embed (15:00) and Keywords nightly (18:00), which use the same models.
       schedule:
-        quartz_cron_expression: 0 15 14 ? * MON
+        quartz_cron_expression: 0 30 6 ? * MON
         timezone_id: UTC
         pause_status: UNPAUSED
       max_concurrent_runs: 1
