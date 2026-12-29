@@ -26,6 +26,9 @@ def test_names():
         (['Doe, J. A.\n    (Jane Anne),\n    1909-'], ['J. A. Doe'], ['J. A. Doe (Jane Anne)']),   # forenames in full stay
         (['Jane 05/01/2000- Doe'], ['Jane 05/01/2000- Doe'], ['Jane Doe']),
         (['Jane Doe, 197811022005012003'], ['Jane Doe, 197811022005012003'], ['Jane Doe']),   # a NIP opens with the birth date
+        (['Doe, Jane,    1983-    15176    thesis advisor'], ['Doe, Jane, 1983- 15176 thesis advisor'], ['Doe, Jane']),   # + a record number
+        (['Doe, Jane <1978>'], ['Doe, Jane <1978>'], ['Doe, Jane']),
+        (['Doe, Jane, 1958 Jan. 10-'], ['Doe, Jane, 1958 Jan. 10-'], ['Doe, Jane']),
         (['Doe, Gary B. 1944–2002'], ['Doe, Gary B. 1944–2002'], ['Doe, Gary B.']),
         (['Jane Doe 1993', 'Jane Doe'], ['Jane Doe 1993', 'Jane Doe'], ['Jane Doe', 'Jane Doe']),
         (['EMERALD 2023'], ['EMERALD 2023'], ['EMERALD 2023']),                               # no other name says it is a person
