@@ -5,8 +5,8 @@ Edits already arrive with the nightly DataCite and Crossref harvests; a withdraw
 which only the monthly re-check (#1251) saw.
 
 Twice a day (jobs/review_recheck.yaml, 00:30 and 12:30 UTC):
-  1. Who is asked: every DataCite DOI on the works that are the review in a served review link, on every peer review or book
-     review with a software-agent author, and on every review this job already found withdrawn. Not a work that also has a
+  1. Who is asked: every DataCite DOI on every peer review and book review, on the other works that are the review in a served
+     review link (an audit typed preprint), and on every review this job already found withdrawn. Not a work that also has a
      Crossref DOI: that one cannot be withdrawn (its retraction arrives as an edit), so the review is still published there.
      Reviews with no DOI (Agents4Science 2025 on OpenReview) can't be asked: OpenReview answers machines only with an account.
   2. review_hosts.check asks DataCite, doi.org and Zenodo. A work is withdrawn when all its DataCite DOIs are gone; one live
@@ -56,7 +56,7 @@ def sql(q):
 
 
 sql(f"""CREATE TABLE IF NOT EXISTS {STATE} ({SCHEMA})
-  COMMENT 'oxjob #2481: the last answer on every DataCite DOI of a linked or AI-written review (RecheckReviews, twice a day); gone_since = first of the unbroken gone answers; work_withdrawn = every DOI of the work is gone, read by CreateWorkReviewLinks; work_confirmed = gone again at least 11 h later, so its records are on location_denylist'""")
+  COMMENT 'oxjob #2481: the last answer on every DataCite DOI of a peer review, book review or linked review (RecheckReviews, twice a day); gone_since = first of the unbroken gone answers; work_withdrawn = every DOI of the work is gone, read by CreateWorkReviewLinks; work_confirmed = gone again at least 11 h later, so its records are on location_denylist'""")
 sql(f"""CREATE TABLE IF NOT EXISTS {RUNS} (run_at TIMESTAMP, dois INT, reviews INT, ai_reviews INT, live INT, moved INT, gone INT, unknown INT,
   reviews_withdrawn INT, records_listed INT, records_restored INT, seconds INT)
   COMMENT 'oxjob #2481: one row per RecheckReviews run'""")
@@ -64,13 +64,13 @@ sql(f"""CREATE TABLE IF NOT EXISTS {RUNS} (run_at TIMESTAMP, dois INT, reviews I
 # ---- 1. who is asked ----
 prev = {r["doi"]: r.asDict() for r in sql(f"SELECT * FROM {STATE}").collect()}
 pop = sql(f"""
-WITH ai AS (
-  SELECT id FROM openalex.works.openalex_works
-  WHERE type IN ('peer-review', 'book-review') AND exists(authorships, a -> a.author.type = 'software-agent')
+WITH rv AS (
+  SELECT id, coalesce(exists(authorships, a -> a.author.type = 'software-agent'), false) AS is_ai
+  FROM openalex.works.openalex_works WHERE type IN ('peer-review', 'book-review')
 ),
 w AS (
   SELECT origin_work_id AS id FROM openalex.works.work_review_links WHERE served
-  UNION SELECT id FROM ai
+  UNION SELECT id FROM rv
   UNION SELECT coalesce(m.merge_into_id, s.work_id) FROM {STATE} s LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = s.work_id WHERE s.work_withdrawn
 ),
 l AS (  -- a withdrawn record keeps its row here, so a review published again is found again
@@ -83,8 +83,8 @@ j AS (
   SELECT DISTINCT l.doi, l.work_id, l.provenance, max(l.provenance = 'crossref') OVER (PARTITION BY l.work_id) AS has_crossref
   FROM l JOIN w ON w.id = l.work_id
 )
-SELECT j.doi, j.work_id, ai.id IS NOT NULL AS is_ai
-FROM j LEFT JOIN ai ON ai.id = j.work_id
+SELECT j.doi, j.work_id, coalesce(rv.is_ai, false) AS is_ai
+FROM j LEFT JOIN rv ON rv.id = j.work_id
 WHERE j.provenance = 'datacite' AND NOT j.has_crossref""").collect()
 work = {r["doi"]: r["work_id"] for r in pop}
 ai = {r["doi"] for r in pop if r["is_ai"]}

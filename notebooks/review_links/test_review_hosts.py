@@ -7,12 +7,13 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import review_hosts as h
 
 
-def fake(monkeypatch, findable=(), listed=None, ra=None, search=(), single=None):
+def fake(monkeypatch, findable=(), listed=None, ra=None, search=(), single=None, registered=()):
     listed, ra, single = findable if listed is None else listed, ra or {}, single or {}
 
     def get(url, tries=4):
         if url.startswith("https://api.datacite.org/dois?"):
-            return 200, json.dumps({"data": [{"id": d} for d in listed]}).encode()
+            return 200, json.dumps({"data": [{"id": d, "attributes": {"state": "registered" if d in registered else "findable"}}
+                                             for d in [*listed, *registered]]}).encode()
         if url.startswith("https://api.datacite.org/dois/"):
             return (200 if url[len("https://api.datacite.org/dois/"):] in findable else 404), b"{}"
         if url.startswith("https://doi.org/ra/"):
@@ -34,6 +35,11 @@ def test_datacite(monkeypatch):
     # b is left out of the list but answers alone; c is withdrawn; d moved to Crossref
     fake(monkeypatch, findable=["10.1/a", "10.1/b"], listed=["10.1/a"], ra={"10.1/d": {"RA": "Crossref"}, "10.1/c": {"RA": "DataCite"}})
     assert status(["10.1/a", "10.1/b", "10.1/c", "10.1/d"]) == {"10.1/a": "live", "10.1/b": "live", "10.1/c": "gone", "10.1/d": "moved"}
+
+
+def test_datacite_lists_a_withdrawn_record_as_registered(monkeypatch):
+    fake(monkeypatch, findable=["10.1/a"], registered=["10.1/b", "10.1/c"], ra={"10.1/b": {"RA": "DataCite"}, "10.1/c": {"RA": "Crossref"}})
+    assert status(["10.1/a", "10.1/b", "10.1/c"]) == {"10.1/a": "live", "10.1/b": "gone", "10.1/c": "moved"}
 
 
 def test_zenodo(monkeypatch):

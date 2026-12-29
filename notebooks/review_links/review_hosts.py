@@ -3,8 +3,8 @@
 check(dois) -> {doi: (status, detail)}, status one of
   live     the DOI resolves to a published record
   moved    DataCite no longer has it because another agency registers it now (doi.org/ra): not a withdrawal
-  gone     withdrawn: DataCite answers 404 for the DOI (single-DOI endpoint; the list alone misses some public ones, #1251),
-           or Zenodo answers 410 for the record while DataCite still lists it (#1657)
+  gone     withdrawn: DataCite lists the DOI in a state other than `findable`, or answers 404 for it alone (the list leaves out some
+           public ones, #1251), or Zenodo answers 410 for the record while DataCite still calls it findable (#1657)
   unknown  no clear answer: the caller changes nothing
 A Zenodo umbrella (concept) DOI is live when any of its versions is.
 """
@@ -62,7 +62,8 @@ def datacite_states(dois):
     def listed(part):
         got = get_json("https://api.datacite.org/dois?" + urllib.parse.urlencode(
             {"ids": ",".join(part), "page[size]": 100, "fields[dois]": "doi,state"}))
-        return {d: "unknown" for d in part} if got is None else {d["id"].lower(): "findable" for d in got["data"]}
+        return {d: "unknown" for d in part} if got is None else {
+            d["id"].lower(): "findable" if d["attributes"]["state"] == "findable" else "hidden" for d in got["data"]}
 
     def alone(doi):
         code, _ = get("https://api.datacite.org/dois/" + quote(doi))
@@ -90,19 +91,24 @@ def agencies(dois):
 
 
 def zenodo_states(numbers):
-    """{record number: ('live' | 'gone' | 'unknown', detail)}. Search first (25 records a call, 30 calls a minute); it leaves out some
-    live records (#1657), so every number it didn't return is asked alone: 200 live, 410 withdrawn, with Zenodo's own reason. A search
+    """{record number: ('live' | 'gone' | 'unknown', detail)}. Search first (25 records a call, 30 calls a minute: two at a time, each
+    taking at least 4.2 s); it leaves out some live records (#1657), so every number it didn't return is asked alone: 200 live, 410 withdrawn, with Zenodo's own reason. A search
     that fails leaves its 25 unknown."""
-    out = {}
-    for part in chunks(numbers, 25):
+    def search(part):
+        t = time.time()
         q = urllib.parse.urlencode({"q": "recid:(" + " OR ".join(part) + ")", "size": 25, "all_versions": "true"})
         got = get_json("https://zenodo.org/api/records?" + q)
-        if got is None:
-            out.update({n: ("unknown", "zenodo search failed") for n in part if n not in out})
-        for h in got["hits"]["hits"] if got else []:
-            out[str(h["id"])] = ("live", "zenodo search")
-            out[str(h.get("conceptrecid"))] = ("live", "a version is published")
-        time.sleep(2.1)
+        time.sleep(max(0, 4.2 - (time.time() - t)))
+        return part, got
+
+    out = {}
+    with ThreadPoolExecutor(2) as ex:
+        for part, got in ex.map(search, chunks(numbers, 25)):
+            if got is None:
+                out.update({n: ("unknown", "zenodo search failed") for n in part if n not in out})
+            for h in got["hits"]["hits"] if got else []:
+                out[str(h["id"])] = ("live", "zenodo search")
+                out[str(h.get("conceptrecid"))] = ("live", "a version is published")
     left = [n for n in numbers if n not in out]
     print(f"zenodo: {len(numbers) - len(left):,} found by search, {len(left):,} to ask one by one", flush=True)
     for n in left:
@@ -136,8 +142,8 @@ def check(dois):
             out[d] = ("unknown", "datacite gave no clear answer")
         elif dc[d] == "hidden":
             a = ra.get(d, "")
-            out[d] = (("gone", "datacite 404") if a in ("DataCite", "none") else
-                      ("moved", "now registered by " + a) if a else ("unknown", "datacite 404, doi.org gave no answer"))
+            out[d] = (("gone", "datacite no longer publishes it") if a in ("DataCite", "none") else
+                      ("moved", "now registered by " + a) if a else ("unknown", "not published at datacite, doi.org gave no answer"))
         elif z:
             out[d] = ("unknown", z[1])
         else:

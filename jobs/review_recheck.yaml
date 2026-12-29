@@ -5,8 +5,8 @@ resources:
     Review_Recheck:
       name: Review Recheck
       description: |
-        Recheck_Reviews asks DataCite, doi.org and Zenodo whether every linked DataCite review, and every AI-written review with
-        a DOI, is still published (about 30,000 DOIs). A withdrawn one loses its review links with the next Work Links run,
+        Recheck_Reviews asks DataCite, doi.org and Zenodo whether every peer review, book review and linked review with a
+        DataCite DOI is still published (about 94,000 DOIs, under an hour). A withdrawn one loses its review links with the next Work Links run,
         and its work leaves with the next End 2 End after a second answer 11 h later; published again, it comes back. State:
         openalex.works.review_recheck; one row a run in review_recheck_runs. It fails, writing nothing, when over 40 reviews
         are newly withdrawn in one run or over 20% of DOIs get no answer.
@@ -21,7 +21,7 @@ resources:
         timezone_id: UTC
         pause_status: UNPAUSED
       # failures reach Sentry through the Databricks bridge (ox-errors databricks); no email
-      timeout_seconds: 7200
+      timeout_seconds: 9000
       max_concurrent_runs: 1
       parameters:
         - name: dry_run
@@ -35,7 +35,7 @@ resources:
             source: GIT
             parameters: ["--dry-run", "{{job.parameters.dry_run}}", "--max-new-gone", "{{job.parameters.max_new_gone}}"]
           environment_key: Default
-          timeout_seconds: 5400
+          timeout_seconds: 7200
           max_retries: 1
           min_retry_interval_millis: 300000
         - task_key: Judge_Review_Links
