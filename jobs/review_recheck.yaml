@@ -6,7 +6,7 @@ resources:
       name: Review Recheck
       description: |
         Recheck_Reviews asks DataCite, doi.org and Zenodo whether every linked DataCite review, and every AI-written review with
-        a DOI, is still published (about 9,400 DOIs, 10 to 15 minutes). A withdrawn one loses its review links with the next Work Links run,
+        a DOI, is still published (about 30,000 DOIs). A withdrawn one loses its review links with the next Work Links run,
         and its work leaves with the next End 2 End after a second answer 11 h later; published again, it comes back. State:
         openalex.works.review_recheck; one row a run in review_recheck_runs. It fails, writing nothing, when over 40 reviews
         are newly withdrawn in one run or over 20% of DOIs get no answer.

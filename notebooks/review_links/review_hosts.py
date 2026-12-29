@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "OpenAlex review recheck (https://openalex.org)", "Accept": "application/json"}
 ZENODO = re.compile(r"^10\.5281/zenodo\.(\d+)$")
@@ -56,17 +57,25 @@ def quote(doi):
 
 def datacite_states(dois):
     """{doi: 'findable' | 'hidden' | 'unknown'}: the list endpoint 100 at a time, then one by one what it left out. A call that
-    fails leaves its 100 unknown: asking them one by one while the host is down would take hours."""
-    out = {}
-    for part in chunks(dois, 100):
+    fails leaves its 100 unknown: asking them one by one while the host is down would take hours. Four calls at a time: a list
+    call takes 5 to 12 s, alone or beside three others."""
+    def listed(part):
         got = get_json("https://api.datacite.org/dois?" + urllib.parse.urlencode(
             {"ids": ",".join(part), "page[size]": 100, "fields[dois]": "doi,state"}))
-        out.update({d: "unknown" for d in part} if got is None else {d["id"].lower(): "findable" for d in got["data"]})
-        time.sleep(0.5)
-    for doi in [d for d in dois if d not in out]:
+        return {d: "unknown" for d in part} if got is None else {d["id"].lower(): "findable" for d in got["data"]}
+
+    def alone(doi):
         code, _ = get("https://api.datacite.org/dois/" + quote(doi))
-        out[doi] = {200: "findable", 404: "hidden"}.get(code, "unknown")
         time.sleep(0.5)
+        return doi, {200: "findable", 404: "hidden"}.get(code, "unknown")
+
+    out = {}
+    with ThreadPoolExecutor(4) as ex:
+        for got in ex.map(listed, chunks(dois, 100)):
+            out.update(got)
+        left = [d for d in dois if d not in out]
+        print(f"datacite: {len(out):,} listed, {len(left):,} to ask one by one", flush=True)
+        out.update(ex.map(alone, left))
     return out
 
 
@@ -94,7 +103,9 @@ def zenodo_states(numbers):
             out[str(h["id"])] = ("live", "zenodo search")
             out[str(h.get("conceptrecid"))] = ("live", "a version is published")
         time.sleep(2.1)
-    for n in [n for n in numbers if n not in out]:
+    left = [n for n in numbers if n not in out]
+    print(f"zenodo: {len(numbers) - len(left):,} found by search, {len(left):,} to ask one by one", flush=True)
+    for n in left:
         code, body = get("https://zenodo.org/api/records/" + n)
         detail = f"zenodo {code}"
         if code == 410:
@@ -110,11 +121,11 @@ def zenodo_states(numbers):
 
 def check(dois):
     dois = sorted(set(dois))
-    dc = datacite_states(dois)
-    hidden = [d for d in dois if dc[d] == "hidden"]
-    ra = agencies(hidden)
-    numbers = [ZENODO.match(d).group(1) for d in dois if ZENODO.match(d)]
-    zen = zenodo_states(numbers)
+    with ThreadPoolExecutor(2) as ex:  # two hosts, side by side
+        zen = ex.submit(zenodo_states, [ZENODO.match(d).group(1) for d in dois if ZENODO.match(d)])
+        dc = datacite_states(dois)
+        zen = zen.result()
+    ra = agencies([d for d in dois if dc[d] == "hidden"])
     out = {}
     for d in dois:
         m = ZENODO.match(d)
