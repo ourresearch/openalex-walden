@@ -11,6 +11,10 @@ resources:
         on_failure:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
+      # Longest run in its present shape: 163 s. A hung run stops by 23:30 UTC; rerun it before Nightly Grants (00:00 UTC). Its raw
+      # rows go in two statements (DELETE, then INSERT), so a stop between them leaves raw without Crossref's 8.7M bare grant
+      # records, and Nightly Grants' 98% check then stops the night.
+      timeout_seconds: 1800
       tasks:
         # oxjob #2373: the Crossref deposit reader, one job per source (Casey, 1 Dec; DataCite and PubMed have their own jobs).
         # It reads its staged funder names' final answers, which the Funder Names job (19:30 UTC) writes, and asserts every

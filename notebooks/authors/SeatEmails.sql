@@ -4,21 +4,27 @@
 -- MAGIC
 -- MAGIC `openalex_restricted.author_emails.seat_emails`: one row per (seat, address), a seat being (`work_id`, `author_sequence`). Plain text and
 -- MAGIC **internal only** (oxjob #3157): never add it, or any email field, to anything End 2 End syncs
--- MAGIC (ES, PostgreSQL, S3, snapshot). Six sources, each rule blind-checked at 95/100 or better (oxjob #3157 EXPLORE):
+-- MAGIC (ES, PostgreSQL, S3, snapshot). Seven sources, each rule blind-checked at 95/100 or better (oxjob #3157 EXPLORE) or, for
+-- MAGIC source 7, measured against the other sources (oxjob #3620):
 -- MAGIC 1. raw affiliation strings in `work_authors` (`seat_emails_s1`, rules own_named, shared_named, own_unnamed);
 -- MAGIC 2. GROBID TEI header `<author>`/`<email>` (`seat_emails_s2`, rules tei_person with a name match, email_named); the store
 -- MAGIC    `oxjob3157_tei_emails` was filled once from R2 (9 Dec, 100.4M TEIs); each night adds the TEIs parsed since from
 -- MAGIC    `openalex.pdf.grobid_processing_results.xml_content`;
--- MAGIC 3. PDF correspondence lines read by #736 / #3027 / #3094 (`seat_emails_s3`, rule email_named);
+-- MAGIC 3. PDF correspondence lines (#736 / #3094, closed) and first pages (#3094 / #3027, `oxjob3094_byline_read`)
+-- MAGIC    (`seat_emails_s3`, rules email_named, reader_named);
 -- MAGIC 4. landing-page `citation_author_email` meta tags (`seat_emails_s4`, rule lp_author); the store `oxjob3157_lp_emails` was
 -- MAGIC    filled once from `openalex.landing_page.meta_tags` (11 Dec) and each night adds the pages harvested since;
 -- MAGIC 5. PMC JATS author `<email>` (`seat_emails_s5`, rules jats_direct, jats_corresp); store `oxjob3157_jats_emails`, filled by
 -- MAGIC    `SeatEmailsJats.py` (first full read 11 Dec; blind draw 99/100);
--- MAGIC 6. addresses printed beside the authors on stored ScienceDirect, Atypon and Silverchair landing pages (`seat_emails_s6`);
--- MAGIC    store `oxjob3157_page_emails`, filled by `SeatEmailsPages.py` from the queue this notebook's last cell writes.
+-- MAGIC 6. addresses printed beside the authors on stored ScienceDirect, Atypon and Silverchair landing pages, and in the
+-- MAGIC    correspondence line (Frontiers) or author list (MDPI) of those publishers' pages (`seat_emails_s6`);
+-- MAGIC    store `oxjob3157_page_emails`, filled by `SeatEmailsPages.py` from the queue this notebook's last cell writes;
+-- MAGIC 7. author emails in the LaTeX front matter of arXiv papers (`seat_emails_s7`, rules A_segment, A_single_author,
+-- MAGIC    A_last_interleaved, B_block, C_thanks, L_local_part); store `oxjob3581_arxiv_latex`, filled monthly by the job
+-- MAGIC    arXiv LaTeX (`ArxivLatex.py`).
 -- MAGIC
--- MAGIC An address leaves once the newest stored copy of its page (sources 4 and 6) or article (source 5) no longer shows it.
--- MAGIC Sources 4, 5 and 6 are a second tier: they never move a pair a first-tier source ties (`z_seat_emails.sql` v2).
+-- MAGIC An address leaves once the newest stored copy of its page (sources 4 and 6) or article (sources 5 and 7) no longer shows it.
+-- MAGIC Sources 4, 5, 6 and 7 are a second tier: they never move a pair a first-tier source ties (`z_seat_emails.sql` v2).
 -- MAGIC Every table lives in catalog `openalex_restricted` (schema `author_emails`), whose grants are narrow: the catalog
 -- MAGIC `openalex` grants reach too many principals for personal data. Reading is incremental (new TEIs, new pages); tying is
 -- MAGIC rebuilt from current tables each night (a few minutes), so seats follow work merges. The delete list
@@ -198,7 +204,7 @@ WHEN MATCHED AND l.fetched_at < n.newest THEN DELETE
 -- COMMAND ----------
 
 -- oxjob 3157 source 6: an address goes once our newest stored copy of the page no longer shows it: rows of a DOI's older pages
--- leave the store when a newer page of it was read on one of the three platforms (the queue only holds newer pages).
+-- leave the store when a newer page of it was read on a platform the reader knows (the queue only holds newer pages).
 -- Revert: RESTORE TABLE openalex_restricted.author_emails.oxjob3157_page_emails, then work/access/suppress_add.py --reapply.
 MERGE INTO openalex_restricted.author_emails.oxjob3157_page_emails p
 USING (
@@ -414,29 +420,48 @@ GROUP BY work_id, email
 
 -- COMMAND ----------
 
--- #3157 source 3: emails on PDF correspondence lines read by #736 (openalex.pdf.pdf_corresponding_reads, reader
--- 0f908f5b) and #3094 (pdf_corresponding_reads_v3), tied to seats of the work the PDF was matched to at read time.
+-- #3157 source 3: emails on PDF correspondence lines and first pages, tied to seats of the work the PDF was matched to at
+-- read time. Two kinds (column `source`): pdf_corresp_line = read by #736 (pdf_corresponding_reads, reader 0f908f5b) and #3094
+-- (pdf_corresponding_reads_v3), both closed; pdf_first_pages = pages 1-2, #3094's byline reader (oxjob3094_byline_read;
+-- shared-domain lists like {a,b}@x and role mailboxes are left out). An address both kinds hold is the first's.
 -- Rules (column `how`), first that applies:
 --   email_named  exactly one seat of the work matches the address strongly and no other seat matches it at all
 --                (strong / weak as in s1a_found.sql v2)
 --   line_person  the line names one person and prints one address, no seat matches the address at all, and exactly one
 --                seat has that person's family name and first initial
+--   reader_named other seats match weakly, but one alone matches strongly and the byline reader, with its stricter name rule,
+--                fitted the address to that seat in every copy, on the same author names (fp); source pdf_first_pages
+-- A pdf_first_pages address on 3+ papers is dropped when fewer than half of them tie it: an editor's, a journal's or another
+-- non-author's address that now and then resembles an author.
 -- Anything else is not tied (not stored here). Revert: DROP TABLE openalex_restricted.author_emails.seat_emails_s3.
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s3
-COMMENT 'oxjob #3157 source 3: emails from PDF correspondence lines (#736/#3094 reads), tied to seats (internal only)'
+COMMENT 'oxjob #3157 source 3: emails from PDF correspondence lines and first pages (#736/#3094 reads), tied to seats (internal only)'
 AS
 WITH reads AS (
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads
+  SELECT work_id, pdf_key, tier, who, evidence, 'pdf_corresp_line' AS src, size(emails) AS n_em, CAST(NULL AS INT) AS seat, CAST(NULL AS STRING) AS fp, em
+  FROM openalex_restricted.author_emails.pdf_corresponding_reads LATERAL VIEW explode(emails) e AS em
   WHERE error IS NULL AND size(emails) > 0
   UNION ALL
-  SELECT work_id, pdf_key, tier, who, emails, evidence FROM openalex.pdf.pdf_corresponding_reads_v3
+  SELECT work_id, pdf_key, tier, who, evidence, 'pdf_corresp_line' AS src, size(emails) AS n_em, CAST(NULL AS INT) AS seat, CAST(NULL AS STRING) AS fp, em
+  FROM openalex_restricted.author_emails.pdf_corresponding_reads_v3 LATERAL VIEW explode(emails) e AS em
   WHERE error IS NULL AND size(emails) > 0
+  UNION ALL
+  SELECT work_id, pdf_key, tier, CAST(NULL AS ARRAY<STRING>) AS who, 'first pages of the PDF' AS evidence, 'pdf_first_pages' AS src,
+    size(b.em) AS n_em, z.em_seat AS seat, fp, z.em AS em
+  FROM openalex_restricted.author_emails.oxjob3094_byline_read b LATERAL VIEW explode(arrays_zip(b.em, b.em_seat)) e AS z
+  WHERE err IS NULL AND NOT coalesce(em_shared, false) AND size(b.em) > 0 AND size(b.em) = size(b.em_seat)
+    AND NOT regexp_extract(lower(z.em), '^([^@]+)@', 1) RLIKE
+      '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
+    AND NOT regexp_extract(lower(z.em), '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
 ),
 pairs AS (
-  SELECT work_id, regexp_replace(lower(trim(em)), '[._-]+$', '') AS email, first(tier) AS tier,
-    first(CASE WHEN size(who) = 1 AND size(emails) = 1 THEN who[0] END) AS sole_person,
-    first(pdf_key) AS pdf_key, first(substr(evidence, 1, 1000)) AS evidence
-  FROM reads LATERAL VIEW explode(emails) e AS em
+  SELECT work_id, regexp_replace(lower(trim(em)), '[._-]+$', '') AS email, min(src) AS src,   -- 'pdf_corresp_line' sorts first
+    min_by(tier, struct(src, pdf_key)) AS tier, min(CASE WHEN size(who) = 1 AND n_em = 1 THEN who[0] END) AS sole_person,
+    min(struct(src, pdf_key)).pdf_key AS pdf_key, min_by(substr(evidence, 1, 1000), struct(src, pdf_key)) AS evidence,
+    CASE WHEN count(seat) = count_if(src = 'pdf_first_pages') AND count(fp) = count(seat) AND min(seat) = max(seat) AND min(fp) = max(fp)
+      THEN min(seat) END AS r_seat,
+    min(fp) AS r_fp, min(CASE WHEN src = 'pdf_first_pages' THEN pdf_key END) AS r_pdf_key
+  FROM reads
   WHERE em RLIKE '^[a-zA-Z0-9][a-zA-Z0-9._%+-]*@[a-zA-Z0-9-]+(\\.[a-zA-Z0-9-]+)*\\.[a-zA-Z]{2,}$'
     AND NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE z.email_sha256 = sha2(regexp_replace(lower(trim(em)), '[._-]+$', ''), 256))  -- the delete list
   GROUP BY work_id, regexp_replace(lower(trim(em)), '[._-]+$', '')
@@ -449,8 +474,13 @@ byline AS (
       t -> t <> '') AS toks
   FROM openalex.works.work_authors wa WHERE wa.work_id IN (SELECT work_id FROM pairs)
 ),
+now_fp AS (   -- the author list as it stands, for the ties the byline reader made
+  SELECT work_id, md5(array_join(array_sort(collect_list(raw_author_name)), '|')) AS fp_now FROM byline
+  WHERE work_id IN (SELECT work_id FROM pairs WHERE r_seat IS NOT NULL) GROUP BY work_id
+),
 j AS (
   SELECT p.*, b.author_sequence, b.author_id, b.raw_author_name, b.toks,
+    coalesce(p.r_seat = b.author_sequence AND p.r_fp = f.fp_now, false) AS reader_match,
     regexp_replace(split(p.email, '@')[0], '[^a-z]', '') AS l,
     get(b.toks, size(b.toks) - 1) AS fam_l, get(b.toks, 0) AS fam_f,
     array_join(transform(slice(b.toks, 1, greatest(size(b.toks) - 1, 1)), t -> substr(t, 1, 1)), '') AS ini_l,
@@ -459,7 +489,7 @@ j AS (
       'ÀÁÂÃÄÅàáâãäåÈÉÊËèéêëÌÍÎÏìíîïÒÓÔÕÖØòóôõöøÙÚÛÜùúûüÝýÿÑñÇçŠšŽžŁłŚśŹźŻżĆćŃńŘřČčĚěŮůĞğŞşİıŐőŰűß',
       'AAAAAAaaaaaaEEEEeeeeIIIIiiiiOOOOOOooooooUUUUuuuuYyyNnCcSsZzLlSsZzZzCcNnRrCcEeUuGgSsIiOoUus')), '[^a-z]+'),
       t -> t <> '') AS ptoks
-  FROM pairs p JOIN byline b ON b.work_id = p.work_id
+  FROM pairs p JOIN byline b ON b.work_id = p.work_id LEFT JOIN now_fp f ON f.work_id = p.work_id
 ),
 m AS (
   SELECT *,
@@ -480,14 +510,23 @@ g AS (
     count_if(strong_match) OVER w AS n_strong, count_if(weak_match OR strong_match) OVER w AS n_any,
     count_if(person_match) OVER w AS n_person
   FROM m WINDOW w AS (PARTITION BY work_id, email)
+),
+t AS (
+  SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
+    IF(h.by_reader, 'pdf_first_pages', src) AS source, IF(h.by_reader, r_pdf_key, pdf_key) AS source_id,
+    IF(h.by_reader, 'first pages of the PDF', evidence) AS evidence, h.how,
+    (weak_match OR strong_match) AS name_match, strong_match, tier
+  FROM (SELECT *, named_struct('by_reader', n_any > 1 AND n_strong = 1 AND strong_match AND reader_match,
+      'how', CASE WHEN n_any = 1 AND n_strong = 1 AND strong_match THEN 'email_named'
+                  WHEN n_any > 1 AND n_strong = 1 AND strong_match AND reader_match THEN 'reader_named'
+                  WHEN sole_person IS NOT NULL AND n_any = 0 AND person_match AND n_person = 1 THEN 'line_person' END) AS h FROM g)
+  WHERE h.how IS NOT NULL
 )
-SELECT work_id, author_sequence, author_id AS author_id_at_collect, raw_author_name, email,
-  'pdf_corresp_line' AS source, pdf_key AS source_id, IF(size(zl.zs) = 0, evidence, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc))) AS evidence,
-  CASE WHEN strong_match AND n_strong = 1 AND n_any = 1 THEN 'email_named' ELSE 'line_person' END AS how,
-  (weak_match OR strong_match) AS name_match, strong_match, tier, current_timestamp() AS collected_at
-FROM g CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
-WHERE (strong_match AND n_strong = 1 AND n_any = 1)
-   OR (sole_person IS NOT NULL AND n_any = 0 AND person_match AND n_person = 1)
+SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, IF(size(zl.zs) = 0, evidence, aggregate(regexp_extract_all(coalesce(evidence, ''), '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}', 0), evidence, (acc, x) -> IF(exists(concat(array(lower(x)), regexp_extract_all(lower(x), '(?=[._%+-]([a-z0-9][^@]*@.+))', 1)), c -> array_contains(zl.zs, sha2(regexp_replace(c, '[._-]+$', ''), 256))), replace(acc, x, '[removed]'), acc))) AS evidence,
+  how, name_match, strong_match, tier, current_timestamp() AS collected_at
+FROM t JOIN (SELECT email AS e, count(DISTINCT work_id) AS n_papers FROM j GROUP BY email) n ON n.e = t.email
+CROSS JOIN (SELECT coalesce(collect_set(email_sha256), array()) AS zs FROM openalex_restricted.author_emails.seat_emails_suppress) zl
+QUALIFY source = 'pdf_corresp_line' OR n_papers < 3 OR count(*) OVER (PARTITION BY email) >= 0.5 * n_papers   -- t holds one row per (work, address)
 
 -- COMMAND ----------
 
@@ -624,7 +663,7 @@ GROUP BY work_id, author_sequence, author_id, raw_author_name, email
 
 -- COMMAND ----------
 
--- oxjob 3157 source 6: author emails printed on stored ScienceDirect, Atypon and Silverchair landing pages
+-- oxjob 3157 source 6: author emails printed on stored ScienceDirect, Atypon, Silverchair, Frontiers and MDPI landing pages
 -- (openalex_restricted.author_emails.oxjob3157_page_emails, one row per page, each address already tied by the reader to one name of the
 -- work's byline), re-tied to today's seats. Page -> work: its DOI in location_work_ids. Name -> seat: the same raw name at
 -- the same place, else the one seat of the work with that raw name. Left out: a (work, address) tied to two seats, an
@@ -678,11 +717,164 @@ GROUP BY work_id, author_sequence, author_id, raw_author_name, email
 
 -- COMMAND ----------
 
+-- oxjob 3620 source 7: author emails in the LaTeX front matter of arXiv papers (openalex_restricted.author_emails.oxjob3581_arxiv_latex:
+-- per paper, the front-matter commands \author, \email, \affiliation, \thanks ... in document order and the addresses in them; newest
+-- read of each paper, papers with 1 to 50 addresses), tied to seats. Paper -> work: the one work holding the paper's arXiv DOI or
+-- arXiv OAI record (a paper on two works is left out). Rules (column `how`, joined by + when several tie the same seat):
+--   A_segment          an author command naming one person, with the commands after it up to the next author command, holds
+--                      exactly this address, found in no other segment of the file; A_single_author when the file has one author
+--                      command; A_last_interleaved for the last author of a file where 2+ segments hold an address (the last
+--                      author alone holding one is not used: 80% agreement with the local part, oxjob #3620)
+--   B_block            one block of an author command split at \and holds this one address and one name
+--   C_thanks           a \thanks or \footnote holding only this address follows a name in an author command naming several people
+--   L_local_part       the address's local part holds the family name (3+ letters) of exactly one seat
+-- LaTeX name -> seat: same last word and first initial, accents folded, or the two words swapped, exactly one seat. Left out:
+-- A/B/C ties whose text names another seat's family name; a (work, address) the rules tie to two seats; a seat given two
+-- addresses; seats whose printed name is one word (they still count against a tie); role mailboxes (as in s1b); the delete list.
+-- Revert: DROP TABLE openalex_restricted.author_emails.seat_emails_s7, and drop source 7 from the seat_emails union.
+CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_s7
+COMMENT 'oxjob #3620 source 7: author emails in arXiv LaTeX front matter tied to seats (internal only, never served)'
+AS
+WITH latex AS (
+  SELECT arxiv_id, commands, emails FROM (
+    SELECT arxiv_id, commands, emails FROM openalex_restricted.author_emails.oxjob3581_arxiv_latex
+    WHERE item_name NOT IN ('__done__', '__failed__')
+    QUALIFY row_number() OVER (PARTITION BY arxiv_id ORDER BY read_at DESC, item_name) = 1)
+  WHERE size(emails) BETWEEN 1 AND 50
+), arxiv_works AS (
+  SELECT lower(CASE WHEN native_id_namespace = 'doi' THEN substr(native_id, 16) ELSE substr(native_id, 15) END) AS ax,
+    min(work_id) AS work_id
+  FROM openalex.works.location_work_ids
+  WHERE work_id IS NOT NULL AND ((native_id_namespace = 'doi' AND lower(native_id) LIKE '10.48550/arxiv.%')
+     OR (native_id_namespace = 'pmh' AND native_id LIKE 'oai:arXiv.org:%'))
+  GROUP BY 1 HAVING count(DISTINCT work_id) = 1
+), papers AS (
+  SELECT l.*, w.work_id FROM latex l JOIN arxiv_works w ON w.ax = lower(l.arxiv_id)
+), c1 AS (
+  SELECT *, a_cmd AND NOT nests AS is_auth, a_cmd AND nests AS is_container FROM (
+    SELECT p.arxiv_id, p.work_id, p.emails, i, c.file, c.pos, c.cmd, c.arg,
+      filter(p.emails, e -> instr(lower(replace(replace(replace(replace(c.arg, '\\_', '_'), '\\-', ''), '{\\tt', ' '), '\\' || chr(64), chr(64))), e) > 0) AS ems,
+      c.cmd IN ('author', 'authors', 'name', 'icmlauthor', 'IEEEauthorblockN') AS a_cmd,
+      coalesce(c.arg RLIKE '\\\\(IEEEauthorblockN|author|authors|name|icmlauthor)(?![A-Za-z])', false) AS nests
+    FROM papers p LATERAL VIEW posexplode(p.commands) t AS i, c)
+), c2 AS (
+  SELECT *, last_value(CASE WHEN is_auth THEN i END, true) OVER (PARTITION BY arxiv_id, file ORDER BY pos, i ROWS UNBOUNDED PRECEDING) AS seg
+  FROM c1
+), segs AS (   -- rule A: an author command and the commands after it, up to the next author command
+  SELECT arxiv_id, work_id, file, seg, array_distinct(flatten(collect_list(CASE WHEN NOT is_container THEN ems END))) AS sems,
+    max(CASE WHEN i = seg THEN arg END) AS aarg, concat_ws(' ', collect_list(CASE WHEN NOT is_container THEN arg END)) AS stext
+  FROM c2 WHERE seg IS NOT NULL GROUP BY 1, 2, 3, 4
+), segf AS (
+  SELECT *, count(*) OVER (PARTITION BY arxiv_id, file) AS nseg, count_if(size(sems) > 0) OVER (PARTITION BY arxiv_id, file) AS nseg_e,
+    row_number() OVER (PARTITION BY arxiv_id, file ORDER BY seg DESC) AS from_last
+  FROM segs
+), segx AS (
+  SELECT s.*, e FROM segf s LATERAL VIEW explode(sems) t AS e
+), seg_e AS (
+  SELECT arxiv_id, file, e, count(DISTINCT seg) AS nsegs FROM segx GROUP BY 1, 2, 3
+), tA AS (
+  SELECT x.arxiv_id, x.work_id, x.file, x.e,
+    regexp_extract(x.aarg, '^(.*?)(\\\\\\\\|\\\\thanks|\\\\footnote|\\\\inst(?![a-z])|\\\\textsuperscript|\\\\IEEEauthorrefmark|\\\\affil|\\\\email|\\\\texttt|\\\\orcid|\\$|\\^|\\(|$)', 1) AS raw_name,
+    CASE WHEN x.nseg = 1 THEN 'A_single_author' WHEN x.from_last > 1 THEN 'A_segment' ELSE 'A_last_interleaved' END AS rule, x.stext AS etext
+  FROM segx x JOIN seg_e g ON g.arxiv_id = x.arxiv_id AND g.file = x.file AND g.e = x.e
+  WHERE size(x.sems) = 1 AND g.nsegs = 1 AND NOT (x.aarg RLIKE '\\\\(and|And|AND)(?![A-Za-z])')
+    AND (x.nseg = 1 OR x.from_last > 1 OR x.nseg_e >= 2)
+), blk AS (   -- rule B: the blocks of one author command split at \and, \And or \AND
+  SELECT arxiv_id, work_id, file, i, b, count(*) OVER (PARTITION BY arxiv_id, file, i) AS nb,
+    filter(emails, e -> instr(lower(replace(replace(replace(replace(b, '\\_', '_'), '\\-', ''), '{\\tt', ' '), '\\' || chr(64), chr(64))), e) > 0) AS bems
+  FROM c1 LATERAL VIEW posexplode(split(arg, '\\\\(and|And|AND)(?![A-Za-z])')) t AS bi, b WHERE is_auth AND size(ems) > 0
+), tB AS (
+  SELECT arxiv_id, work_id, file, get(bems, 0) AS e,
+    regexp_extract(b, '^(.*?)(\\\\\\\\|\\\\thanks|\\\\footnote|\\\\inst(?![a-z])|\\\\textsuperscript|\\\\IEEEauthorrefmark|\\\\affil|\\\\email|\\\\texttt|\\\\orcid|\\$|\\^|\\(|$)', 1) AS raw_name,
+    'B_block' AS rule, b AS etext
+  FROM blk WHERE nb >= 2 AND size(bems) = 1
+    AND (arxiv_id, file, i, get(bems, 0)) IN (SELECT arxiv_id, file, i, e FROM blk LATERAL VIEW explode(bems) t AS e GROUP BY 1, 2, 3, 4 HAVING count(*) = 1)
+), thk AS (   -- rule C: a \thanks or \footnote after a name, inside an author command naming several people
+  SELECT arxiv_id, work_id, file, i, k, p, lag(p) OVER (PARTITION BY arxiv_id, file, i ORDER BY k) AS prevp,
+    filter(emails, e -> instr(lower(replace(replace(replace(replace(p, '\\_', '_'), '\\-', ''), '{\\tt', ' '), '\\' || chr(64), chr(64))), e) > 0) AS pems
+  FROM c1 LATERAL VIEW posexplode(split(arg, '\\\\(thanks|footnote)\\s*\\{')) t AS k, p WHERE is_auth AND size(ems) > 0
+), tC AS (
+  SELECT arxiv_id, work_id, file, get(pems, 0) AS e,
+    element_at(split(CASE WHEN k = 1 THEN prevp ELSE regexp_extract(prevp, '\\}([^}]*)$', 1) END,
+      ',|\\x3b|(?i)\\band\\b|\\\\(and|And|AND)(?![A-Za-z])|\\\\\\\\|&'), -1) AS raw_name,
+    'C_thanks' AS rule, p AS etext
+  FROM thk WHERE k >= 1 AND size(pems) = 1
+    AND (arxiv_id, file, i, get(pems, 0)) IN (SELECT arxiv_id, file, i, e FROM thk LATERAL VIEW explode(pems) t AS e WHERE k >= 1 GROUP BY 1, 2, 3, 4 HAVING count(*) = 1)
+), named AS (   -- the LaTeX name as plain text: commands and their arguments, math, accents and marks taken out
+  SELECT arxiv_id, work_id, file, e, rule, etext, trim(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+    regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(raw_name,
+      '\\\\(thanks|footnote|inst|textsuperscript|IEEEauthorrefmark|orcidlink|orcidID|orcidicon|orcid|fnmark|corref|cormark|affilmark|emailAdd|email|ead|affiliation|affil|address|footnotemark|IEEEmembership|href|url|texttt|altaffiliation|icmlaffiliation|thanksref|tnoteref|fnref|ref|label|cite|mark|sup|textsuperscript)\\*?\\s*(\\[[^\\]]*\\])?\\s*\\{[^{}]*(\\{[^{}]*(\\{[^{}]*\\}[^{}]*)*\\}[^{}]*)*\\}', ' '),
+      '\\$[^$]*\\$', ' '), '\\^\\{[^{}]*\\}|\\^\\S', ' '), '\\\\[\\x27\\x22^`~=.]\\s*', ''), '\\\\[uvHckrbdt](?![A-Za-z])\\s*', ''),
+      '\\\\(?=(i|j|l|L|o|O|ss|ae|AE|oe|OE|aa|AA)(?![A-Za-z]))', ''), '\\\\[ ,\\x3b:!]|~', ' '), '\\\\[A-Za-z]+\\*?', ' '), '\\[[^\\]]*\\]', ' '),
+      '[{}\\\\*#0-9_^|†‡§¶]', ' '), '\\s+', ' ')) AS lname
+  FROM (SELECT * FROM tA UNION ALL SELECT * FROM tB UNION ALL SELECT * FROM tC)
+), cand AS (   -- one person's name: 2 to 6 words, no list
+  SELECT * FROM (
+    SELECT *, split(trim(regexp_replace(regexp_replace(translate(lower(lname), 'áàâäãåāăąçćčďéèêëēėęěğíìîïīįıłñńňóòôöõøōőŕřśšşșťţțúùûüūůűųýÿžźżđðñ',
+      'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrsssstttuuuuuuuuyyzzzddn'), '[^a-z ]', ''), '\\s+', ' ')), ' ') AS name_words
+    FROM named WHERE NOT (lname RLIKE '[,\\x3b&]|(?i)\\b(and|und|et|with)\\b') AND length(lname) BETWEEN 3 AND 60)
+  WHERE size(name_words) BETWEEN 2 AND 6
+), seats AS (   -- byline names as words, 'Family, Given' turned round, accents folded
+  SELECT * FROM (
+    SELECT work_id, author_sequence AS seq, author_id, raw_author_name,
+      split(trim(regexp_replace(regexp_replace(translate(lower(CASE WHEN size(split(raw_author_name, ',')) = 2
+        THEN concat(trim(split(raw_author_name, ',')[1]), ' ', trim(split(raw_author_name, ',')[0])) ELSE raw_author_name END),
+        'áàâäãåāăąçćčďéèêëēėęěğíìîïīįıłñńňóòôöõøōőŕřśšşșťţțúùûüūůűųýÿžźżđðñ', 'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrsssstttuuuuuuuuyyzzzddn'),
+        '[^a-z ]', ''), '\\s+', ' ')), ' ') AS bw
+    FROM openalex.works.work_authors WHERE work_id IN (SELECT work_id FROM papers))
+  WHERE get(bw, 0) <> ''
+), hit AS (
+  SELECT c.arxiv_id, c.work_id, c.file, c.e, c.rule, c.lname, s.seq, element_at(s.bw, -1) AS fam,
+    concat(' ', trim(regexp_replace(regexp_replace(translate(lower(regexp_replace(regexp_replace(regexp_replace(regexp_replace(c.etext,
+      '\\\\[\\x27\\x22^`~=.]\\s*', ''), '\\\\[uvHckrbdt](?![A-Za-z])\\s*', ''), '\\\\(?=(i|j|l|L|o|O|ss|ae|AE|oe|OE|aa|AA)(?![A-Za-z]))', ''),
+      '\\\\[A-Za-z]+\\*?|~|[{}]', ' ')), 'áàâäãåāăąçćčďéèêëēėęěğíìîïīįıłñńňóòôöõøōőŕřśšşșťţțúùûüūůűųýÿžźżđðñ',
+      'aaaaaaaaacccdeeeeeeeegiiiiiiilnnnoooooooorrsssstttuuuuuuuuyyzzzddn'), '[^a-z ]', ''), '\\s+', ' ')), ' ') AS etf
+  FROM cand c JOIN seats s ON s.work_id = c.work_id
+    AND ((element_at(s.bw, -1) = element_at(c.name_words, -1) AND substr(get(s.bw, 0), 1, 1) = substr(get(c.name_words, 0), 1, 1))
+      OR (size(c.name_words) = 2 AND size(s.bw) = 2 AND get(s.bw, 0) = get(c.name_words, 1) AND get(s.bw, 1) = get(c.name_words, 0)))
+), hit1 AS (   -- the name fits exactly one seat
+  SELECT h.* FROM hit h JOIN (SELECT arxiv_id, file, e, rule FROM hit GROUP BY 1, 2, 3, 4 HAVING count(DISTINCT seq) = 1) u
+    USING (arxiv_id, file, e, rule)
+), names_other AS (   -- the text holding the address names another seat's family name
+  SELECT DISTINCT h.arxiv_id, h.file, h.e, h.rule FROM hit1 h JOIN seats s ON s.work_id = h.work_id AND s.seq <> h.seq
+    AND length(element_at(s.bw, -1)) >= 3 AND element_at(s.bw, -1) <> h.fam AND instr(h.etf, concat(' ', element_at(s.bw, -1), ' ')) > 0
+), local_part AS (   -- rule L
+  SELECT p.arxiv_id, p.work_id, p.e, min(s.seq) AS seq
+  FROM (SELECT arxiv_id, work_id, e, regexp_replace(get(split(e, chr(64)), 0), '[^a-z]', '') AS loc
+        FROM papers LATERAL VIEW explode(array_distinct(emails)) t AS e WHERE instr(e, chr(64)) > 1) p
+  JOIN seats s ON s.work_id = p.work_id AND length(element_at(s.bw, -1)) >= 3 AND instr(p.loc, element_at(s.bw, -1)) > 0
+  GROUP BY 1, 2, 3 HAVING count(DISTINCT s.seq) = 1
+), ties AS (
+  SELECT arxiv_id, work_id, e, rule, seq, lname FROM hit1 h LEFT ANTI JOIN names_other USING (arxiv_id, file, e, rule)
+  UNION ALL
+  SELECT arxiv_id, work_id, e, 'L_local_part' AS rule, seq, CAST(NULL AS STRING) AS lname FROM local_part
+), pairs AS (
+  SELECT work_id, e AS email, min(arxiv_id) AS arxiv_id, min(seq) AS seq, count(DISTINCT seq) AS n_seats,
+    array_join(array_sort(collect_set(rule)), '+') AS how, min(lname) AS lname
+  FROM ties t
+  WHERE e RLIKE '^[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}$'
+    AND NOT regexp_extract(e, '^([^@]+)@', 1) RLIKE
+      '^(info|editor|editors|editorial|editorialoffice|editorial[._-]?office|journal|journals|office|admin|contact|press|secretary|secretariat|support|enquiries|inquiries|mail|email|webmaster|director|dean|library|submissions?|publications?|publisher|redaccion|redaction|revista|rédaction|secretaria|general|hello|help|service|marketing|sales|communications?|media|news|post|postmaster|noreply|no-reply)([0-9]*)$'
+    AND NOT regexp_extract(e, '^([^@]+)@', 1) RLIKE '(journal|editor|redac|revista|secretar|permissions|subscriptions)'
+    AND NOT EXISTS (SELECT 1 FROM openalex_restricted.author_emails.seat_emails_suppress z WHERE z.email_sha256 = sha2(lower(trim(t.e)), 256))  -- the delete list
+  GROUP BY work_id, e
+), one AS (   -- one seat per address and one address per seat
+  SELECT * FROM pairs WHERE n_seats = 1 QUALIFY count(*) OVER (PARTITION BY work_id, seq) = 1
+)
+SELECT o.work_id, o.seq AS author_sequence, s.author_id AS author_id_at_collect, s.raw_author_name, o.email,
+  'arxiv_latex' AS source, o.arxiv_id AS source_id, coalesce(concat('LaTeX author: ', o.lname), 'LaTeX: the address names the seat') AS evidence,
+  o.how, current_timestamp() AS collected_at
+FROM one o JOIN seats s ON s.work_id = o.work_id AND s.seq = o.seq
+WHERE size(s.bw) >= 2   -- a one-word printed name never takes an address
+
+-- COMMAND ----------
+
 -- #3157: the one table. One row per (seat, address) from every source and rule that passed its blind draw (EXPLORE).
 -- v2 (11 Dec 2026): sources 4 (landing-page citation_author_email) and 5 (PMC JATS) join, as a second tier: where a
 -- first-tier source (raw affiliation strings, GROBID TEI, PDF correspondence lines) ties the (work, address), its seat
 -- stands and a second-tier row only adds its source when it agrees; a second-tier source ties a pair alone only when no
--- first-tier source speaks. A pair that two sources of the same deciding tier tie to different seats is left out (kept
+-- first-tier source speaks. Source 3's pdf_first_pages ties (14 Dec 2026) and source 7, arXiv LaTeX (oxjob #3620), are second
+-- tier too. A pair that two sources of the same deciding tier tie to different seats is left out (kept
 -- in the source tables), as in v1. Addresses on the delete list (seat_emails_suppress) never enter.
 -- Revert: DROP TABLE openalex_restricted.author_emails.seat_emails (or RESTORE it to the version before the run).
 CREATE OR REPLACE TABLE openalex_restricted.author_emails.seat_emails_next
@@ -692,8 +884,9 @@ WITH src AS (
   SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex_restricted.author_emails.seat_emails_s1 WHERE how IN ('own_named', 'shared_named', 'own_unnamed')
   UNION ALL
-  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
-  FROM openalex_restricted.author_emails.seat_emails_s3 WHERE how IN ('email_named')
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at,
+    IF(source = 'pdf_corresp_line', 1, 2) AS tier
+  FROM openalex_restricted.author_emails.seat_emails_s3 WHERE how IN ('email_named', 'reader_named')
   UNION ALL
   SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 1 AS tier
   FROM openalex_restricted.author_emails.seat_emails_s2 WHERE (how = 'tei_person' AND name_match) OR how = 'email_named'
@@ -705,7 +898,10 @@ WITH src AS (
   FROM openalex_restricted.author_emails.seat_emails_s5 WHERE how IN ('jats_direct', 'jats_corresp')
   UNION ALL
   SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 2 AS tier
-  FROM openalex_restricted.author_emails.seat_emails_s6 WHERE how IN ('page_sd', 'page_cf_own', 'page_mailto_own', 'page_text_own', 'page_cf_local', 'page_mailto_local', 'page_text_local', 'page_cf_named', 'page_mailto_named', 'page_text_named')
+  FROM openalex_restricted.author_emails.seat_emails_s6 WHERE how IN ('page_sd', 'page_cf_own', 'page_mailto_own', 'page_text_own', 'page_cf_local', 'page_mailto_local', 'page_text_local', 'page_cf_named', 'page_mailto_named', 'page_text_named', 'page_frontiers', 'page_mdpi')
+  UNION ALL
+  SELECT work_id, author_sequence, author_id_at_collect, raw_author_name, email, source, source_id, evidence, how, collected_at, 2 AS tier
+  FROM openalex_restricted.author_emails.seat_emails_s7
 ),
 decide AS (   -- the seat each (work, address) goes to, or none
   SELECT work_id, email,
@@ -770,7 +966,8 @@ DROP TABLE openalex_restricted.author_emails.seat_emails_next
 
 -- oxjob 3157 source 6: the stored landing pages SeatEmailsPages.py reads at the start of the next night: the newest good page per
 -- DOI fetched in the last 30 days and not read yet, on the DOI prefixes where 10% or more of the pages are ScienceDirect, Atypon
--- or Silverchair (#2214's template census; the reader confirms the platform from the page), when the work has a byline and no
+-- or Silverchair (#2214's template census), and Frontiers' and MDPI's own (10.3389, 10.3390; oxjob #3620; the reader confirms
+-- the platform from the page), when the work has a byline and no
 -- address in seat_emails, or when an older copy of the page gave one (so an address goes once the page stops showing it).
 -- A DOI whose page was read on one of the platforms and gave nothing is not read again. Holds no address.
 -- Revert: DROP TABLE openalex_restricted.author_emails.oxjob3157_page_queue.
@@ -786,7 +983,7 @@ WITH seen AS (   -- pages read without error, or failed 3 times
   SELECT m.file_key, lower(m.native_id) AS doi, m.nbytes
   FROM openalex.landing_page.meta_tags m
   WHERE m.status = 'ok' AND m.native_id_namespace = 'doi' AND m.nbytes >= 3000 AND m.fetched_at > current_timestamp() - INTERVAL 30 DAYS
-    AND split(m.native_id, '/')[0] IN ('10.1001','10.1002','10.1006','10.1016','10.1021','10.1024','10.1026','10.1029','10.1034','10.1042','10.1044','10.1046','10.1049','10.1053','10.1054','10.1056','10.1061','10.1063','10.1067','10.1068','10.1071','10.1073','10.1074','10.1076','10.1078','10.1079','10.1080','10.1081','10.1083','10.1084','10.1086','10.1089','10.1091','10.1093','10.1094','10.1096','10.1098','10.1104','10.1108','10.1110','10.1111','10.1112','10.1113','10.1115','10.1116','10.1118','10.1119','10.1121','10.1123','10.1126','10.1128','10.1130','10.1137','10.1139','10.1142','10.1144','10.1145','10.1146','10.1148','10.1152','10.1155','10.1158','10.1159','10.1161','10.1162','10.1163','10.1164','10.1167','10.1174','10.1175','10.1176','10.1177','10.1179','10.1182','10.1189','10.1190','10.1191','10.1194','10.1196','10.1197','10.1198','10.1200','10.1207','10.1210','10.1211','10.1212','10.1215','10.1242','10.1243','10.1246','10.1258','10.1259','10.1260','10.1271','10.1287','10.1288','10.12968','10.12987','10.1300','10.1301','10.1302','10.13051','10.1308','10.1309','10.1310','10.13109','10.13182','10.1331','10.1332','10.1345','10.1354','10.1373','10.1377','10.1378','10.14219','10.14220','10.14325','10.14503','10.14778','10.1484','10.1504','10.1509','10.1510','10.1513','10.1517','10.1521','10.1525','10.15288','10.1529','10.1530','10.1533','10.1534','10.1542','10.1556','10.1559','10.1577','10.1580','10.1586','10.1597','10.1603','10.1606','10.1634','10.1641','10.1657','10.1677','10.1680','10.17491','10.17723','10.17730','10.17763','10.1785','10.17953','10.18111','10.18261','10.18474','10.1889','10.1890','10.1897','10.1899','10.1902','10.20964','10.2105','10.2113','10.2118','10.21273','10.21313','10.2134','10.2135','10.2136','10.2138','10.2143','10.2144','10.2146','10.2164','10.2166','10.2175','10.2190','10.2202','10.2214','10.2217','10.2304','10.2308','10.2310','10.2337','10.2350','10.2351','10.23943','10.2460','10.2466','10.2469','10.2484','10.2500','10.2511','10.2514','10.2519','10.2527','10.26434','10.2747','10.2749','10.2752','10.2753','10.2903','10.2980','10.2989','10.30965','10.3109','10.31124','10.3137','10.3138','10.3139','10.3141','10.3167','10.3168','10.3171','10.3181','10.3182','10.3184','10.3188','10.31920','10.3208','10.3233','10.32731','10.3366','10.3382','10.3402','10.34133','10.35808','10.3763','10.3828','10.3920','10.3928','10.3945','10.3997','10.4037','10.4043','10.4049','10.4081','10.4085','10.4135','10.4137','10.4141','10.4155','10.4158','10.4161','10.4269','10.4315','10.4319','10.4337','10.4997','10.5004','10.5006','10.5014','10.5149','10.5195','10.51952','10.5197','10.5235','10.5254','10.5301','10.5325','10.5326','10.5382','10.5406','10.5408','10.5422','10.54272','10.5465','10.5558','10.5665','10.5694','10.56952','10.5810','10.5840','10.5871','10.5942','10.5951','10.6061','10.65109','10.7208','10.7227','10.7228','10.7326','10.7547','10.7551','10.7566','10.7589','10.7591','10.7765','10.7767','10.7788','10.7863')
+    AND split(m.native_id, '/')[0] IN ('10.1001','10.1002','10.1006','10.1016','10.1021','10.1024','10.1026','10.1029','10.1034','10.1042','10.1044','10.1046','10.1049','10.1053','10.1054','10.1056','10.1061','10.1063','10.1067','10.1068','10.1071','10.1073','10.1074','10.1076','10.1078','10.1079','10.1080','10.1081','10.1083','10.1084','10.1086','10.1089','10.1091','10.1093','10.1094','10.1096','10.1098','10.1104','10.1108','10.1110','10.1111','10.1112','10.1113','10.1115','10.1116','10.1118','10.1119','10.1121','10.1123','10.1126','10.1128','10.1130','10.1137','10.1139','10.1142','10.1144','10.1145','10.1146','10.1148','10.1152','10.1155','10.1158','10.1159','10.1161','10.1162','10.1163','10.1164','10.1167','10.1174','10.1175','10.1176','10.1177','10.1179','10.1182','10.1189','10.1190','10.1191','10.1194','10.1196','10.1197','10.1198','10.1200','10.1207','10.1210','10.1211','10.1212','10.1215','10.1242','10.1243','10.1246','10.1258','10.1259','10.1260','10.1271','10.1287','10.1288','10.12968','10.12987','10.1300','10.1301','10.1302','10.13051','10.1308','10.1309','10.1310','10.13109','10.13182','10.1331','10.1332','10.1345','10.1354','10.1373','10.1377','10.1378','10.14219','10.14220','10.14325','10.14503','10.14778','10.1484','10.1504','10.1509','10.1510','10.1513','10.1517','10.1521','10.1525','10.15288','10.1529','10.1530','10.1533','10.1534','10.1542','10.1556','10.1559','10.1577','10.1580','10.1586','10.1597','10.1603','10.1606','10.1634','10.1641','10.1657','10.1677','10.1680','10.17491','10.17723','10.17730','10.17763','10.1785','10.17953','10.18111','10.18261','10.18474','10.1889','10.1890','10.1897','10.1899','10.1902','10.20964','10.2105','10.2113','10.2118','10.21273','10.21313','10.2134','10.2135','10.2136','10.2138','10.2143','10.2144','10.2146','10.2164','10.2166','10.2175','10.2190','10.2202','10.2214','10.2217','10.2304','10.2308','10.2310','10.2337','10.2350','10.2351','10.23943','10.2460','10.2466','10.2469','10.2484','10.2500','10.2511','10.2514','10.2519','10.2527','10.26434','10.2747','10.2749','10.2752','10.2753','10.2903','10.2980','10.2989','10.30965','10.3109','10.31124','10.3137','10.3138','10.3139','10.3141','10.3167','10.3168','10.3171','10.3181','10.3182','10.3184','10.3188','10.31920','10.3208','10.3233','10.32731','10.3366','10.3382','10.3389','10.3390','10.3402','10.34133','10.35808','10.3763','10.3828','10.3920','10.3928','10.3945','10.3997','10.4037','10.4043','10.4049','10.4081','10.4085','10.4135','10.4137','10.4141','10.4155','10.4158','10.4161','10.4269','10.4315','10.4319','10.4337','10.4997','10.5004','10.5006','10.5014','10.5149','10.5195','10.51952','10.5197','10.5235','10.5254','10.5301','10.5325','10.5326','10.5382','10.5406','10.5408','10.5422','10.54272','10.5465','10.5558','10.5665','10.5694','10.56952','10.5810','10.5840','10.5871','10.5942','10.5951','10.6061','10.65109','10.7208','10.7227','10.7228','10.7326','10.7547','10.7551','10.7566','10.7589','10.7591','10.7765','10.7767','10.7788','10.7863')
   QUALIFY row_number() OVER (PARTITION BY lower(m.native_id) ORDER BY m.nbytes >= 8000 DESC, m.fetched_at DESC, m.nbytes DESC, m.file_key) = 1
 ), pg AS (
   SELECT n.*, coalesce(d.has_tie, false) AS has_tie

@@ -9,7 +9,8 @@ awards_transformed AS (
     SELECT
         abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(g.funder_award_id)))) % 9000000000 as id,
         COALESCE(NULLIF(TRIM(g.title), ''), CONCAT('Telethon grant ', g.funder_award_id)) as display_name,
-        g.description as description,
+        -- 1,464 end in "Descrizione non disponibile" (no description): only the diseases named before it stay
+        NULLIF(TRIM(regexp_replace(g.description, '(Stato progetto: [^\\n]*)?\\s*Descrizione non disponibile\\s*$', '')), '') as description,
         f.funder_id,
         g.funder_award_id as funder_award_id,
         CASE WHEN TRY_CAST(g.amount AS DECIMAL(18,2)) > 0 THEN TRY_CAST(g.amount AS DECIMAL(18,2)) ELSE NULL END as amount,

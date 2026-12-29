@@ -60,7 +60,7 @@ def test_iucn_assessors():
                         ("Chamaedorea nubium : Perez-Farrera, M., Quero, H. & López-Toledo, L.", "Chamaedorea nubium")):
         assert re.search(A.IUCN_ASSESSORS, title) and re.sub(A.IUCN_ASSESSORS, "", title) == want
     on = A.strip_cell_sql(True)
-    assert on.count(A.IUCN_DOI) == 2 and "NOT coalesce(w.doi LIKE" in on
+    assert on.count(A.IUCN_DOI) == 3 and "NOT coalesce(w.doi LIKE" in on   # (2), (4) and the fallback (#3767)
     assert ") QUALIFY row_number() OVER (PARTITION BY id ORDER BY suffix) = 1\n  ) AS s" in on  # one suffix a work, or MERGE fails
     assert "'[(]') = regexp_count(" in on  # a cut never leaves a bracket open
     assert "regexp_extract(w.title, '(\\\\s*:(?:\\\\s+[^:]*)?)$', 1)" in on
@@ -138,3 +138,12 @@ def test_enriched_notebook_cells_order_and_hash():
     number = first("-- oxjob #1162, ruling D7 (16 Nov 2026), step 4")
     assert first(A.COLUMN_CELL) < joins < names < number < first(A.STRIP_CELL) < hashed
     assert "CASE WHEN title_author_statement IS NOT NULL THEN CONCAT('title_author_statement:', title_author_statement) END" in srcs[hashed]
+
+
+def test_fallback_restores_only_this_cells_own_answers():
+    """oxjob #3767 shares the column: on a night this cell fails, last night's value comes back only when it is this cell's
+    own answer (its stored decision, or an IUCN account), never a parallel-title suffix whose second title may be gone."""
+    on = A.strip_cell_sql(switch_on=True)
+    fallback = on[on.index("DECLARE EXIT HANDLER"):on.index("last night''s")]
+    assert f"LEFT JOIN {A.DECISIONS_TABLE} d ON d.work_id = w.id AND d.suffix = w.title_author_statement" in fallback
+    assert f"(d.work_id IS NOT NULL OR coalesce(w.doi LIKE '{A.IUCN_DOI}', false))" in fallback

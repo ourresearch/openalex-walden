@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.59-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -373,6 +373,17 @@ def _invalid_pdf_filter():
         return spark.createDataFrame([], "source_pdf_id STRING, _damaged_copy BOOLEAN")
 
 
+def _byte_copy_map():
+    # A PDF moved out of openalex-pdfs as a byte copy of a file we keep (archived_files.kept_key): rows name the kept
+    # file instead. Restoring the copy (restored_at) ends the swap. Oxjob #1959.
+    return (
+        spark.read.table("openalex.pdf.archived_files")
+        .where("source_bucket = 'openalex-pdfs' AND kept_key IS NOT NULL AND restored_at IS NULL")
+        .groupBy(regexp_replace("key", r"\.pdf$", "").alias("_copy_pdf_id"))
+        .agg(min(regexp_replace("kept_key", r"\.pdf$", "")).alias("_kept_pdf_id"))
+    )
+
+
 def _invalid_grobids_filter():
     # Filter source for grobid_raw + pdf_backfill — grobid_uuids classified as
     # invalid by classify_grobid_xmls (empty TEI envelopes + [BAD_INPUT_DATA] /
@@ -393,9 +404,38 @@ def _front_matter_url(column):
     # Taylor & Francis's type=googlepdf book link redirects to the book's Google
     # preview (preview.pdf: blurb, front matter and a first chapter, 15-74 pages):
     # 30 of 30 sampled were previews, CC-licensed books included. Oxjob #1152.
+    # Bristol University Press's /previewpdf/ link (its "Preview PDF" button) serves the first two pages of an
+    # article or chapter, not the work: on 22 Dec 2026 each of the 368 files we held (one per work) gave at most
+    # 6,485 characters of text, and none of the 347 on works of 4 pages or more more than 1,500 a page (median 19
+    # pages). ZD 30796: W7169771169, pages 1-2 of a 24-page article on sale on its page. Only this host: Elgar's
+    # /previewpdf/ link sometimes serves a whole free chapter. Oxjob #3883. Revert: drop this term.
     return expr(
         f"(lower({column}) LIKE '%link.springer.com/content/pdf/bfm%'"
-        f" OR lower({column}) LIKE '%api.taylorfrancis.com/content/books/%type=googlepdf%')"
+        f" OR lower({column}) LIKE '%api.taylorfrancis.com/content/books/%type=googlepdf%'"
+        f" OR lower({column}) LIKE '%bristoluniversitypressdigital.com/previewpdf/%')"
+    )
+
+
+def _prelims_of_another_work():
+    # Emerald's old Insight link to a book's prelims (www.emerald.com/insight/content/doi/<prelims DOI>/full/pdf
+    # ?title=prelims) is the book's front matter: half title, series page, contents, list of contributors. Crossref
+    # registers it as its own item (type `other`, title "Prelims", roman-numbered pages, part of the book). Filed under
+    # the book's DOI, or under a library catalogue record of the book, the file opened the whole book (bronze) though
+    # every chapter is paywalled (ZD 30158: W2591246646, 9 chapters closed). RULINGS § 3: one open part does not make
+    # the book open. Such a row no longer attests OA (and so supplies no pdf_url); its parse is kept. A row filed under
+    # the prelims DOI itself (the Prelims work, 880 rows on 22 Dec 2026) is the whole of that work and stays open, and
+    # so does a row whose file states a licence (13: the copyright page of an open access book, cc-by or other-oa).
+    # Bar, 22 Dec 2026: 30 of 30 random rows are Crossref "Prelims" (pp. i-ix to i-xxxvii), each part of the book it is
+    # filed under (28) or on a catalogue record (2). 1,155 rows (1,063 under another DOI, 92 under a catalogue record
+    # only, none of them open by itself); about 1,000 works read closed, the rest stay open on another copy. The rows
+    # held on 22 Dec 2026 were set is_oa false by a one-off UPDATE of openalex.pdf.pdf_works (snapshot and revert:
+    # openalex.oxlane.oxjob1152_emerald_prelims_pdf_rows_20261222). Oxjob #1152.
+    # Revert: drop this function and its term in pdf_combined.
+    return expr(
+        "coalesce(lower(native_id) LIKE '%emerald.com/insight/content/doi/%/full/pdf?title=prelims%'"
+        " AND nullif(trim(license), '') IS NULL"
+        " AND NOT coalesce(exists(ids, x -> x.namespace = 'doi'"
+        " AND contains(lower(native_id), concat('/content/doi/', lower(x.id), '/full/pdf'))), false), false)"
     )
 
 
@@ -425,12 +465,18 @@ def grobid_raw():
     return (
         spark.readStream
         .format("delta")
+        # a takedown deletes a file's rows here by hand; without this the stream stops on that commit. Safe because
+        # every writer of this table only appends (a skipped commit's inserts would be lost). Oxjob #1452.
+        .option("skipChangeCommits", "true")
         .table("openalex.pdf.grobid_processing_results")
         .where("source_pdf_id IS NOT NULL")
         .where("status LIKE 'success%'")
         .join(_invalid_pdf_filter(), on="source_pdf_id", how="left")
         .where(col("_damaged_copy").isNull() | col("_damaged_copy"))
         .withColumn("_damaged_copy", coalesce(col("_damaged_copy"), lit(False)))
+        .join(_byte_copy_map(), col("source_pdf_id") == col("_copy_pdf_id"), how="left")
+        .withColumn("source_pdf_id", coalesce(col("_kept_pdf_id"), col("source_pdf_id")))
+        .drop("_copy_pdf_id", "_kept_pdf_id")
         .join(invalid_grobids, col("id") == col("_invalid_grobid_uuid"), how="left")
         .withColumn(
             "xml_content",
@@ -589,6 +635,10 @@ def pdf_backfill():
             # invalid-grobid rows stay (the FILE is real) but shed the parse
             # reference — same shell semantics as grobid_raw (oxjob #789)
             .join(invalid_grobids, base._grobid_uuid_for_filter == invalid_grobids._invalid_grobid_uuid, "left")
+            .join(_byte_copy_map(), base._source_pdf_id_for_filter == col("_copy_pdf_id"), "left")
+            .withColumn("ids", expr("""transform(ids, x -> CASE WHEN x.namespace = 'docs.pdf' AND _kept_pdf_id IS NOT NULL
+                THEN struct(concat(_kept_pdf_id, '.pdf') AS id, x.namespace AS namespace, x.relationship AS relationship)
+                ELSE x END)"""))
             .withColumn(
                 "ids",
                 when(damaged, expr("filter(ids, x -> x.namespace NOT IN ('docs.pdf', 'docs.parsed-pdf'))"))
@@ -598,7 +648,7 @@ def pdf_backfill():
                 ).otherwise(col("ids"))
             )
             .drop("_source_pdf_id_for_filter", "_grobid_uuid_for_filter", "_invalid_grobid_uuid",
-                  "_invalid_source_pdf_id", "_damaged_copy")
+                  "_invalid_source_pdf_id", "_damaged_copy", "_copy_pdf_id", "_kept_pdf_id")
     )
 
 def _removed_pdf_urls():
@@ -670,14 +720,17 @@ CLEAN_REFERENCES = (
 @dlt.table
 def pdf_combined():
     return (
-        dlt.read_stream("pdf_parse").unionByName(dlt.read_stream("pdf_backfill"))
+        # skipChangeCommits: as in grobid_raw, a takedown's delete in pdf_parse must not stop the stream (oxjob #1452)
+        spark.readStream.option("skipChangeCommits", "true").table("LIVE.pdf_parse")
+        .unionByName(dlt.read_stream("pdf_backfill"))
         .join(_removed_pdf_urls(), "native_id", "left")
         .withColumn("_grobid_uuid", expr("regexp_replace(try_element_at(filter(ids, x -> x.namespace = 'docs.parsed-pdf'), 1).id, '\\\\.xml\\\\.gz$', '')"))
         .join(_corrected_licenses(), ["native_id", "_grobid_uuid"], "left")
         .withColumn("license", when(col("_corrected"), col("_corrected_license")).otherwise(col("license")))
         .withColumn(
             "is_oa",
-            col("is_oa") & ~_front_matter_url("native_id") & ~coalesce(col("_pdf_removed"), lit(False)),
+            col("is_oa") & ~_front_matter_url("native_id") & ~_prelims_of_another_work()
+            & ~coalesce(col("_pdf_removed"), lit(False)),
         )
         .withColumn("references", expr(CLEAN_REFERENCES))
         .drop("_pdf_removed", "_grobid_uuid", "_corrected_license", "_corrected")

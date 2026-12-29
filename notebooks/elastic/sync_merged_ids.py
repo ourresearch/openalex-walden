@@ -27,6 +27,8 @@
 # MAGIC   placeholder W4285719527. Map table `openalex.works.merged_work_ids_map` (the ledger owns the plain name).
 # MAGIC - institutions (2026-11-16, #1037, ZD 4322 / 23578): `openalex.institutions.institutions.merge_into_id` plus the
 # MAGIC   legacy files, minus the "Deleted Institution" placeholder I4389424196 (6,139 rows: deletions, not merges).
+# MAGIC - publishers (2026-12-14, #1024): `openalex.publishers.publishers.merge_into_id`; no legacy files. Runs as the last
+# MAGIC   task of Sync Publishers to Elasticsearch, which drops the merged publishers' own docs.
 # MAGIC
 # MAGIC **Rules.** One edge per loser (the latest). A loser that is live again (the matcher refilled it)
 # MAGIC is left out: its own record answers. A chain whose end is not live after 8 hops is left out:
@@ -41,7 +43,7 @@
 from pyspark.sql import functions as F
 from elasticsearch import Elasticsearch, helpers
 
-dbutils.widgets.dropdown("entity", "authors", ["authors", "sources", "works", "institutions"])
+dbutils.widgets.dropdown("entity", "authors", ["authors", "sources", "works", "institutions", "publishers"])
 dbutils.widgets.text("max_shrink_fraction", "0.02")
 dbutils.widgets.text("shrink_guard_override", "false")
 dbutils.widgets.text("full_resync", "false")
@@ -114,6 +116,20 @@ CFG = {
         "shards": 1,
         "partitions": 8,
     },
+    # publishers (oxjob #1024, Dec 2026): publisher merges (openalex.publishers.publishers.merge_into_id) redirect like
+    # institutions. No pre-2026 snapshot file exists for publishers: legacy_s3 None makes an empty legacy table.
+    "publishers": {
+        "prefix": "P",
+        "live": "openalex.publishers.publishers_api",
+        "map": "openalex.publishers.merged_publisher_ids",
+        "synced": "openalex.publishers.merged_publisher_ids_in_es",
+        "legacy_table": "openalex.publishers.publisher_merge_edges_legacy",
+        "legacy_s3": None,
+        "legacy_exclude": (),
+        "es_index": "merge-publishers",
+        "shards": 1,
+        "partitions": 8,
+    },
 }[ENTITY]
 if LIVE_TABLE:
     CFG["live"] = LIVE_TABLE
@@ -126,6 +142,11 @@ print(f"entity={ENTITY} live={CFG['live']} map={CFG['map']} es={CFG['es_index']}
 
 # COMMAND ----------
 
+if not spark.catalog.tableExists(CFG["legacy_table"]) and CFG["legacy_s3"] is None:
+    spark.sql(f"""
+      CREATE TABLE {CFG['legacy_table']} (loser_id BIGINT, winner_id BIGINT, merge_date DATE)
+      COMMENT 'No pre-2026 snapshot merged_ids/{ENTITY} files exist; empty on purpose (oxjob #1024)'
+    """)
 if not spark.catalog.tableExists(CFG["legacy_table"]):
     excl = ", ".join(f"'{x}'" for x in CFG["legacy_exclude"]) or "''"
     spark.sql(f"""
@@ -310,6 +331,16 @@ elif ENTITY == "institutions":
              'institutions_merge_into_id' AS ledger, 2 AS prio
       FROM openalex.institutions.institutions
       WHERE merge_into_id IS NOT NULL AND merge_into_id <> {CFG['legacy_exclude'][0][1:]}
+      UNION ALL
+      SELECT loser_id, winner_id, merge_date, 'legacy_merged_ids', 1 FROM {CFG['legacy_table']}
+    """
+elif ENTITY == "publishers":
+    # merge_into_date is a timestamp; publishers have no placeholder record
+    edges_sql = f"""
+      SELECT id AS loser_id, merge_into_id AS winner_id, CAST(merge_into_date AS DATE) AS merge_date,
+             'publishers_merge_into_id' AS ledger, 2 AS prio
+      FROM openalex.publishers.publishers
+      WHERE merge_into_id IS NOT NULL
       UNION ALL
       SELECT loser_id, winner_id, merge_date, 'legacy_merged_ids', 1 FROM {CFG['legacy_table']}
     """

@@ -38,7 +38,7 @@ def check_params(manifest, max_rows, dry_run, relations=None):
     if relations and manifest == PROD:
         raise RuntimeError("PARAMS: other relations only with a dev manifest copy")
     for k, v in relations.items():
-        if k not in ("awards", "entities", "transitions", "runs") or not DEV.match(v or ""):
+        if k not in ("awards", "entities", "transitions", "feed", "runs") or not DEV.match(v or ""):
             raise RuntimeError("PARAMS: relation %s=%r is not a dev table" % (k, v))
     return manifest, int(max_rows), str(dry_run) == "true", relations
 
@@ -65,7 +65,7 @@ def run(spark, manifest=PROD, max_rows=nih_fold.YEARS_MAX_ROWS, dry_run="false",
     manifest, max_rows, dry, rel = check_params(manifest, max_rows, dry_run, relations)
     prod = manifest == PROD
     runs = rel.get("runs", RUNS)
-    src = {k: rel.get(k, nih_fold.YEARS_RELATIONS[k]) for k in ("awards", "entities", "transitions")}
+    src = {k: rel.get(k, nih_fold.YEARS_RELATIONS[k]) for k in ("awards", "entities", "transitions", "feed")}
     now = clock()
     if prod and not in_start_window(now):
         raise RuntimeError("OUTSIDE_WINDOW: production runs start 22:00-23:30 UTC only; nothing written")
@@ -81,7 +81,7 @@ def run(spark, manifest=PROD, max_rows=nih_fold.YEARS_MAX_ROWS, dry_run="false",
     if not rows:
         return out
     spark.createDataFrame(rows, built.schema).createOrReplaceTempView(BATCH_VIEW)
-    for name, query in nih_fold.years_batch_gates(BATCH_VIEW, manifest=manifest, awards=src["awards"], entities=src["entities"]):
+    for name, query in nih_fold.years_batch_gates(BATCH_VIEW, manifest=manifest, **src):
         n = _n(spark, query)
         out["gate_" + name] = n
         if n:

@@ -18,6 +18,8 @@ Added for trials:
   the same generation the documents come from.
 - A document is sent when it is new, its updated_date moved, or its payload hash differs from the one last sent to
   this index (a ledger), so a change that forgot to move updated_date still goes out.
+- Every value of a list the contract closes (statuses, treatment types, contributor roles, phases: `enum` in
+  fields.json) must be on it, so a value an older contract had can't be published under a newer one.
 - A canary (prohibited text planted in bronze) must not be in any projected document (literal, case-insensitive,
   every document every night, before any write), nor in the canary trial's stored document afterwards.
 - No projected document may hold an email-shaped string (contract v2.1): checked on every document before any write.
@@ -249,6 +251,7 @@ class Sync:
         if c.get("canary"):
             self.zero("CANARY_IN_DOCUMENTS", f"SELECT id FROM {docs} WHERE instr(lower(document_json), lower('{c['canary']}')) > 0")
         self.zero("EMAIL_IN_DOCUMENTS", f"SELECT id FROM {docs} WHERE {tm.email_in_json_sql('document_json')}")
+        self.zero("VALUE_NOT_IN_CONTRACT", tm.values_outside_enums_sql(fields, self.t("api"), have))
         cur = self.table("current_before", f"SELECT id, CAST(updated_date AS TIMESTAMP) updated_date FROM {self.observe(self.index, 'docs')}")
         wm = self.sql(f"""SELECT max(started_at) w FROM {c['runs_table']}
                           WHERE status = 'SUCCEEDED' AND index_name = '{self.index}'""").collect()[0].w

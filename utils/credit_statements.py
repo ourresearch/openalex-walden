@@ -24,7 +24,7 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-PARSER_VERSION = "credit-fulltext-5"
+PARSER_VERSION = "credit-fulltext-6"
 
 CREDIT_ROLES = (
     "conceptualization", "data-curation", "formal-analysis", "funding-acquisition", "investigation", "methodology",
@@ -212,7 +212,9 @@ def _fits_full(chunk, seat):
             return 0
     # at least one written-out word must be the seat's own, and not only a particle ("de"), unless it is the family
     # name itself ("Das P" for Prasenjit Das)
-    if exact == 0 or not any(t in seat.flat and (t not in _PARTICLES or t == seat_parts[-1]) for t in full):
+    # ("O'Brien" is in seat.flat as "obrien", as the loop above reads it: "T. P. O'Brien" fits Timothy P. O'Brien)
+    if exact == 0 or not any(t.replace("'", "") in seat.flat and (t not in _PARTICLES or t == seat_parts[-1])
+                             for t in full):
         return 0
     for i in inits:
         free = [k for k, w in enumerate(seat_parts) if k not in used and w.startswith(i[0])]

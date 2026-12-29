@@ -38,9 +38,10 @@ CREATE TABLE IF NOT EXISTS openalex.funders.funder_mention_context (mention_id S
 
 INSERT INTO openalex.funders.funder_mentions REPLACE WHERE source = 'fulltext'
 WITH q AS (SELECT DISTINCT mention_id, work_id, printed_name AS funder_name FROM openalex.pdf.funder_claims WHERE decision IS NULL),
-k AS (SELECT funder_name, openalex.funders.funder_name_key(funder_name) name_key, openalex.funders.funder_leaf_key(funder_name) leaf_key
-      FROM (SELECT DISTINCT funder_name FROM q))
-SELECT q.mention_id, 'fulltext' source, concat('W', q.work_id) record_id, q.work_id, q.funder_name, coalesce(k.name_key, '') name_key,
+k AS (SELECT funder_name, printed_name, openalex.funders.funder_name_key(printed_name) name_key, openalex.funders.funder_leaf_key(printed_name) leaf_key
+      FROM (SELECT funder_name, openalex.funders.funder_printed_name(funder_name) printed_name
+      FROM (SELECT DISTINCT funder_name FROM q)))
+SELECT q.mention_id, 'fulltext' source, concat('W', q.work_id) record_id, q.work_id, k.printed_name funder_name, coalesce(k.name_key, '') name_key,
  k.leaf_key, CAST(NULL AS STRING) deposit_ror, true forward
 FROM q JOIN k USING (funder_name)
 

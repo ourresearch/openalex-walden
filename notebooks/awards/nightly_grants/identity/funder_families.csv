@@ -1,0 +1,125 @@
+family,funder_id,role,normalizer,cite_form,grammar,on_mismatch,source
+nih,4320332161,head,,,,,nih_fold.NIH_FAMILY (the NIH institutes and centres)
+nih,4320337611,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337356,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337376,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337472,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337358,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337593,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337375,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337355,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337362,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337363,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337364,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337365,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337357,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337361,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337354,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337346,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337359,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337353,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337337,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337330,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337352,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337347,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337534,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337372,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337351,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337374,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337350,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337338,member,,,,,nih_fold.NIH_FAMILY
+nih,4320337348,member,,,,,nih_fold.NIH_FAMILY
+eu,4320320300,head,,,,,nih_fold.EU_PROGRAMME: the European Commission heads the 86 programme funders (frozen 2026-11-23)
+eu,4320314745,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320332999,member,,,,,"nih_fold.EU_PROGRAMME; Horizon 2020 Framework Programme (pipeline-cleanup 9 Dec: 22,664 of its 27,504 bare 6-digit link rows equal a CORDIS grant)"
+eu,4320333065,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320334322,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320334678,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320334960,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320335254,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337662,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337663,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337664,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337665,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337668,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337669,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337670,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337671,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337755,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337994,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337995,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337996,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320337998,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338014,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338015,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338016,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338017,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338018,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338019,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338020,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338335,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338336,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338337,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338338,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338339,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338340,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338341,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338342,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338343,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338344,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338345,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338348,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338349,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338350,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338351,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338352,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338353,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338357,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338358,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338359,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338360,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338361,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338362,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338364,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338365,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338366,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338367,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338368,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338369,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338370,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338371,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338372,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338373,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338374,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338375,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338376,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338377,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338438,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338439,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338440,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338441,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338442,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338444,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338445,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338446,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338447,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338448,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338449,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338450,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338451,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338452,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338453,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338475,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338476,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338477,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338480,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338481,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320338482,member,,,,,nih_fold.EU_PROGRAMME
+eu,4320326631,member,,,,,nih_fold.EU_BODIES: Innovative Medicines Initiative (#2951)
+eu,4320327207,member,,,,,nih_fold.EU_BODIES: ECSEL joint undertaking (#2951)
+eu,4320334323,member,,,,,nih_fold.EU_BODIES: Euratom (#2951)
+jsps,4320334764,head,,,,,Japan Society for the Promotion of Science (KAKEN)
+jsps,4320320912,member,,,,,"MEXT: 266,236 of its 437,233 paper link rows carry a KAKEN number JSPS holds (pipeline-cleanup 9 Dec, funder-lists-1209 row 8; number equality on keys of 7+ characters)"
+dod,4320306078,head,,,,,U.S. Department of Defense
+dod,4320337345,member,,,,,"Office of Naval Research: 132,582 of its 198,768 paper link rows carry a number DoD holds (pipeline-cleanup 9 Dec, funder-lists-1209 row 10; number equality on keys of 7+ characters)"
+fwf,4320321181,head,,,dir:fwf,drop,"FWF's grammar as data (nightly_grants/fwf, #1765); fwf_ids.keep_number already drops a number of another scheme"

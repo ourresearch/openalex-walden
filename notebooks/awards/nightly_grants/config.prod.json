@@ -1,10 +1,8 @@
 {
   "registry_prefix": "openalex.awards.",
   "scratch_prefix": "openalex.awards.ngr_",
-  "check_scratch_prefix": "openalex.awards.ngrcheck_",
   "write_fence": [
     "openalex.awards.ngr_",
-    "openalex.awards.ngrcheck_",
     "openalex.awards.award_entities",
     "openalex.awards.award_keys",
     "openalex.awards.award_nightly_",
@@ -18,7 +16,7 @@
     "openalex.awards.award_registry_lock",
     "openalex.awards.award_relations",
     "openalex.awards.work_award_list_audit",
-    "openalex.pdf.grobid_award_matches",
+    "openalex.pdf.retag_queue",
     "openalex.awards.work_funding_links",
     "openalex.awards.award_curation_audit"
   ],
@@ -58,7 +56,10 @@
     "merged_work_ids_map": "openalex.works.merged_work_ids_map"
   },
   "family_min_ratio": 0.98,
+  "source_min_ratio_overrides": {"bhf_europepmc_grist": 0, "diabetes_uk_europepmc_grist": 0, "india_alliance_europepmc_grist": 0, "vivensa": 0},
   "move_merged_work_links": true,
+  "kept_fields_fuse": 100,
+  "check_unpublished_merges": true,
   "stop_before_apply": false,
   "number_years": {"mark": false},
   "sync": {
@@ -73,27 +74,53 @@
   "legacy_lock": "openalex.awards.award_registry_lock",
   "require_databricks_run_id": true,
   "gone_fuse": 5000,
+  "work_links_drop_fuse": 0.02,
   "number_twins": {
     "prefixes": "openalex.funders.funder_grant_doi_prefixes"
   },
+  "same_number_twins": true,
   "nih_fold": {
     "amount": "sum",
     "by_year": "s3://openalex-ingest/awards/nih_reporter/"
   },
   "grant_doi": {
     "bare_funders": "all",
-    "not_a_grant": "all"
+    "not_a_grant": "all",
+    "registered": true,
+    "fragments": false,
+    "cut_short": true
+  },
+  "one_grant": true,
+  "iuk_ids": {
+    "list": "s3://openalex-ingest/awards/innovateuk/innovateuk_projects_20261207.parquet"
   },
   "fwf_ids": {
     "aliases_on": ["DK"],
-    "doi_alternate": true
+    "doi_alternate": true,
+    "scheme_names": true
+  },
+  "number_endings": true,
+  "next_record": ["europepmc_grants", "gateway_to_research"],
+  "grant_keys": {
+    "fold": true,
+    "fold_fuse": 60000
   },
   "alternate_ids": true,
   "award_proposals": true,
+  "cross_funder_shell": {
+    "funders": {"4320335598": [4320322930, 4320315062, 4320321837, 4320326262, 4320335204, 4320321838, 4320323737, 4320324278, 4320335160, 4320336576]},
+    "first_year": {"4320335598": 2016},
+    "fuse": 35000,
+    "wrong_funder_lists": [
+      "oxjob624_wrong_funder_w1",
+      "oxjob624_wrong_funder_w2"
+    ]
+  },
   "extra_inputs": {
     "award_id_allowlist": "openalex.common.funder_award_id_allowlist",
     "award_relations_raw": "openalex.awards.award_relations_raw",
     "migration_manifest": "openalex.awards.award_migration_manifest",
+    "feed_twins": "openalex.awards.award_feed_twins",
     "affiliation_answers": "openalex.institutions.affiliation_matcher_answers",
     "award_recipients_raw": "openalex.awards.award_recipients_raw",
     "exchange_rates": "openalex.common.exchange_rates",
@@ -102,12 +129,15 @@
     "investigator_authors": "openalex.awards.award_investigator_authors",
     "investigator_profiles": "openalex.authors.openalex_authors",
     "link_curations": "openalex.works.work_field_curations",
-    "created_date_restore": "openalex.awards.award_created_date_restore"
+    "created_date_restore": "openalex.awards.award_created_date_restore",
+    "grant_doi_mentions": "openalex.pdf.grant_doi_mentions",
+    "proposal_links": "openalex.awards.award_proposal_links"
   },
   "list_legs": {
     "add": [],
     "suppress": []
   },
+  "date_guard": true,
   "curations": {
     "enabled": false,
     "award_field_curations": "openalex.awards.award_field_curations",
@@ -123,7 +153,8 @@
   "funding_links": {
     "output": "openalex.awards.work_funding_links",
     "min_ratio": 0.98,
-    "direct_claims": [],
+    "direct_claims": ["europepmc_work_funders", "pubmed_work_funders"],
+    "reader_drop": {"source_min_ratio": 0.9, "funder_min_ratio": 0.7, "funder_min_pairs": 1000, "reviewed": {"pubmed": {"4320332161": 2000}}},
     "inputs": {
       "fulltext_work_funders": "openalex.works.fulltext_work_funders",
       "funder_names_keep": "openalex.common.funder_names_keep",
@@ -131,6 +162,7 @@
     }
   },
   "org_id_rors": "openalex.awards.org_id_rors",
+  "lead_organisation_sources": ["gateway_to_research"],
   "relations_drop_fuse": 0.01,
   "parts": {"link_type": false, "roll_up_sources": ["nih_exporter_components"]},
   "recipients_drop_fuse": 0.01,
@@ -245,6 +277,7 @@
     ],
     "tables": {
       "grobid": "openalex.pdf.grobid_award_matches",
+      "retag_queue": "openalex.pdf.retag_queue",
       "awards": "openalex.awards.openalex_awards",
       "fulltext_work_funders": "openalex.works.fulltext_work_funders",
       "locations_mapped": "openalex.works.locations_mapped",

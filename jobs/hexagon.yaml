@@ -2,7 +2,8 @@
 # (26 calls on 5 Dec 2026) into openalex.repo.hexagon_parsed, before the Repo pipeline's 02:20 UTC run carries the changes
 # into repo_works and the 03:00 UTC End 2 End lays them on. A run that meets an unknown API shape, a walk short of the
 # catalogue, pages that moved, a flood of new papers or many missing ones fails before writing, and the table stays as it
-# was. A paper missing from the list is deleted only when Hexagon's per-paper endpoint answers 404.
+# was. A licence label with no rule does not stop it: the paper is stored without a licence and the run's result line flags
+# the label (oxjob #3837). A paper missing from the list is deleted only when Hexagon's per-paper endpoint answers 404.
 # Revert and the full rule: the notebook's header.
 resources:
   jobs:

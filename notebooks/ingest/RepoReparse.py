@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.57-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.64-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -27,6 +27,14 @@
 # MAGIC
 # MAGIC Every record a write changes is re-sent to `repo_works` and wins its tie, so size the works it re-stamps from the
 # MAGIC dry run and file a rider before the night it rides.
+# MAGIC
+# MAGIC A citation an OJS record states (volume, issue, pages; oxjob #3361) needs every `dc:source` value, which `repo_items`
+# MAGIC keeps (`dc_sources`) only for records read since December 2026. For older ones use source=s3, or a native_ids_table
+# MAGIC with a `dc_sources` ARRAY<STRING> column holding the values (`dc_titles` and `dc_languages` work the same way: an OJS
+# MAGIC record's title needs every `dc:language`, oxjob #1965). To take such citations back, with the code as it is:
+# MAGIC `UPDATE openalex.repo.repo_reparse_items SET dc_sources = NULL WHERE ...`: the change feed re-sends the rows, they parse
+# MAGIC without the citation and win at the new commit version. (Reverting the parser and re-running this notebook sends
+# MAGIC nothing: the MERGE compares what was read, not what is parsed from it.)
 # MAGIC
 # MAGIC **After a re-parse, a refresh of Repo's main tables no longer reaches these records**: they sit at rank 2, and a
 # MAGIC re-sent repo_items copy (rank 1, same datestamp) loses to them. Include `repo_parsed_reparse` and
@@ -119,9 +127,13 @@ def _by_name(col, dtype):
 # oxjob #227: the shape repo_items stores. repository_schema also reads the oai_dc wrapper under the other prefixes a file
 # gives it (DC_WRAPPER_ALIASES), and fold_dc_wrapper moves that into `ns0:metadata`.`ns1:dc` before anything is stored, so
 # a stored row has only ns1:dc (rebuilding it by repository_schema's names would ask for fields it doesn't have).
+# oxjob #3361: and its ns1:dc holds dc:source and dc:title as one string each (_dc_record_struct), not the lists read.
 STORED_SCHEMA = StructType([
-    StructField(f.name, StructType([f.dataType["ns1:dc"]]), f.nullable) if f.name == "ns0:metadata" else f
+    StructField(f.name, StructType([StructField("ns1:dc", repo["_dc_record_struct"])]), f.nullable) if f.name == "ns0:metadata" else f
     for f in repo["repository_schema"].fields])
+
+# The lists fold_dc_wrapper keeps beside the struct (oxjob #3361, #1965): every value of a repeated element.
+LIST_COLUMNS = ("dc_sources", "dc_titles", "dc_languages")
 
 if SOURCE == "s3":
     source_df = (
@@ -146,15 +158,57 @@ else:
         spark.table("openalex.repo.repo_items")
         .transform(lambda d: d if ALL_ENDPOINTS else d.filter(F.col("repository_id").isin(ENDPOINTS)))
         .select(*[_by_name(F.col(f"`{f.name}`"), f.dataType).alias(f.name) for f in STORED_SCHEMA.fields],
-                "repository_id", "ingested_at", F.lit(None).cast("string").alias("file_path"))
+                "repository_id", "ingested_at", F.lit(None).cast("string").alias("file_path"),
+                *[c if c in spark.table("openalex.repo.repo_items").columns else F.lit(None).cast("array<string>").alias(c)
+                  for c in LIST_COLUMNS])
     )
+
+
+def _only_native_ids(df):
+    """The records whose native_id is in NATIVE_IDS. A row stored before a list column existed has none of that list, so a
+    native_ids_table may carry dc_sources, dc_titles or dc_languages (the values, read from the raw files some other way)
+    for them (oxjob #3361; dc_titles and dc_languages #1965). A list the row already has is kept. With a repository_id or
+    datestamp column too, only that feed's copy, or that version, of the record is re-sent (#1965: lists read from one
+    version must not land on another)."""
+    ids = spark.table(NATIVE_IDS)
+    key = ["native_id"] + [c for c in ("repository_id", "datestamp") if c in ids.columns]
+    supplied = [c for c in LIST_COLUMNS if c in ids.columns]
+    if "datestamp" in key:
+        ids = ids.withColumn("datestamp", F.col("datestamp").cast("timestamp"))
+        df = df.withColumn("datestamp", F.col("`ns0:header`.`ns0:datestamp`"))
+    if not supplied:
+        return df.join(F.broadcast(ids.select(*key).distinct()), key).drop("datestamp")
+    ids = ids.groupBy(*key).agg(*[
+        F.first(F.col(c).cast("array<string>"), ignorenulls=True).alias(f"_supplied_{c}") for c in supplied])
+    df = df.join(F.broadcast(ids), key)
+    for c in supplied:
+        df = df.withColumn(c, F.coalesce(c, f"_supplied_{c}"))
+    return df.drop("datestamp", *[f"_supplied_{c}" for c in supplied])
+
+
+def _keep_supplied_lists(df):
+    """oxjob #3361: the side table may hold lists (LIST_COLUMNS) an earlier run supplied for a record whose stored struct
+    has none; a re-send read back from repo_items keeps them (the MERGE would blank them)."""
+    if SOURCE != "repo_items" or not spark.catalog.tableExists(TARGET):
+        return df
+    kept = [c for c in LIST_COLUMNS if c in spark.table(TARGET).columns]
+    if not kept:
+        return df
+    key = [F.col("repository_id"), F.col("`ns0:header`.`ns0:identifier`"), F.col("`ns0:header`.`ns0:datestamp`")]
+    held = (spark.table(TARGET).filter(" OR ".join(f"{c} IS NOT NULL" for c in kept))
+            .select(F.struct(*key).alias("_key"), *[F.col(c).alias(f"_held_{c}") for c in kept]))
+    df = df.withColumn("_key", F.struct(*key)).join(held, "_key", "left")
+    for c in kept:
+        df = df.withColumn(c, F.coalesce(c, f"_held_{c}"))
+    return df.drop("_key", *[f"_held_{c}" for c in kept])
+
+
 (
     source_df
     .filter(F.col("`ns0:header`.`ns0:identifier`").isNotNull())  # no OAI id = no key in repo_works
     .withColumn("oai_identifier", F.col("`ns0:header`.`ns0:identifier`"))
     .transform(lambda d: with_rekeyed_native_id(d, ID_HOSTS, "repository_id"))
-    .transform(lambda d: d.join(F.broadcast(spark.table(NATIVE_IDS).select("native_id").distinct()), "native_id",
-                                "left_semi") if NATIVE_IDS else d)
+    .transform(lambda d: _only_native_ids(d) if NATIVE_IDS else d)
     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_raw")
 )
 raw = spark.table(f"{OUT}_raw")
@@ -175,7 +229,8 @@ _pick = Window.partitionBy("native_id", F.col("`ns0:header`.`ns0:datestamp`")).o
     raw.join(stored.select("native_id", F.col("endpoint_id").alias("_stored_endpoint")), "native_id", "left")
     .withColumn("_copy", F.row_number().over(_pick))
     .filter("_copy = 1")
-    .select("`ns0:header`", "`ns0:metadata`", "repository_id", "ingested_at", "file_path")
+    .transform(_keep_supplied_lists)
+    .select("`ns0:header`", "`ns0:metadata`", "repository_id", "ingested_at", "file_path", *LIST_COLUMNS)
     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_items")
 )
 items = spark.table(f"{OUT}_items")
@@ -267,6 +322,9 @@ if MODE == "write":
          .tableProperty("delta.autoOptimize.optimizeWrite", "true")
          .create())
         print(f"created {TARGET}")
+    _missing = [c for c in LIST_COLUMNS if c not in spark.table(TARGET).columns]
+    if _missing:  # oxjob #3361: an added column keeps the change feed readable
+        spark.sql(f"ALTER TABLE {TARGET} ADD COLUMNS ({', '.join(f'{c} ARRAY<STRING>' for c in _missing)})")
     endpoint_list = ", ".join(f"'{e}'" for e in ENDPOINTS)  # validated above
     # A native_ids_table run stages only part of each endpoint, so it must not delete the endpoint's other rows.
     delete_clause = ("" if NATIVE_IDS
@@ -280,7 +338,8 @@ if MODE == "write":
         ON t.repository_id = s.repository_id
            AND t.`ns0:header`.`ns0:identifier` = s.`ns0:header`.`ns0:identifier`
            AND t.`ns0:header`.`ns0:datestamp` <=> s.`ns0:header`.`ns0:datestamp`
-        WHEN MATCHED AND NOT (t.`ns0:header` <=> s.`ns0:header` AND t.`ns0:metadata` <=> s.`ns0:metadata`)
+        WHEN MATCHED AND NOT (t.`ns0:header` <=> s.`ns0:header` AND t.`ns0:metadata` <=> s.`ns0:metadata`
+                              {''.join(f"AND t.{c} <=> s.{c} " for c in LIST_COLUMNS)})
           THEN UPDATE SET *
         WHEN NOT MATCHED THEN INSERT *
         {delete_clause}

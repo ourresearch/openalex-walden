@@ -39,7 +39,7 @@ it collides with the 03:00 UTC schedule, and pausing the schedule does not survi
 '{"job_id": 616701029470182, "job_parameters": {"reason": "1170: test location curations, rohan"}}'`). Databricks
 records only the service principal as a run's creator, so this is how the nightly shepherd learns who ran it and why
 (oxjob #1642; on 22 Oct a manual full run reached nobody's notes).
-Over ~10M also crosses the ES mega-sync threshold (replicas dropped). The override flags are per
+Over 60M also crosses the ES mega-sync threshold (replicas dropped). The override flags are per
 consequence class (`guardrails_override`, `deleted_works_guard_override`,
 `deleted_locations_guard_override`, `wunpaywall_guard_override`); bypass only the one that fired.
 Morning after any walden ship, check the End 2 End result before reading any "after the nightly"

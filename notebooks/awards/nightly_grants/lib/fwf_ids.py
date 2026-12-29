@@ -29,6 +29,12 @@ no per-scheme code. Three rules, all for FWF (funder 4320321181) only:
    shown number>, and only when no other served award shows that DOI as its number or DOI or in another alternate list (the
    10.55776/F65 placeholders, #3124): a lookup finds one award. Config fwf_ids.doi_alternate, with the top-level alternate_ids.
 
+5. SCHEME NAMES (15 Dec). FWF's own records carry the scheme from FWF's API. An FWF award with no scheme, whose number reads as
+   one FWF number (the reader's tier 1), gets the scheme's name from FWF's list (schemes.csv `name`). The reader alone also takes
+   other funders' numbers (AR072123 and DK59936 are NIH's, SFB 1283 is DFG's), so the digits must be as many as FWF uses for the
+   scheme (schemes.csv `digits`), leading zeros aside: alone, with a part 00-25 (F3502), before a dashed part (W1206-06)
+   or before one added 0 (P257160 for P25716). 15 Dec: 512 of the 596 read get a name. Config fwf_ids.scheme_names.
+
 Off unless config fwf_ids (e.g. {"aliases_on": []}); with it absent every statement renders as before.
 Every pattern is anchored and the only many-place rewrite is translate(), so the same SQL runs on Spark and in DuckDB (tests).
 """
@@ -110,6 +116,12 @@ def keep_number(c, number, funder):
     return f" AND NOT (coalesce({funder}={FWF},false) AND coalesce({not_fwf_sql(number, rules(c))},false))"
 
 
+# 'SFB 1225' without FWF's F: DFG numbers its SFBs the same way, so 100-1999 is no FWF number ('SFB F4502', 'SFB 041', 'SFB 4305' are).
+# On 10 Dec the route merged DFG's SFB 1225 and SFB 824 into FWF's F12 and F8.
+# Separators may stand between the digits: the reader joins a two-digit end part, so 'SFB 12 25' is 1225 too.
+SFB_NO_F = '^SFB~0*([1-9]~[0-9]~[0-9]|1~[0-9]~[0-9]~[0-9])([^0-9]|$)'.replace('~', '[^A-Z0-9]*')
+
+
 def reads_sql(keys, r):
     """(award_key, tier, fid): every candidate FWF id of each number in `keys` (a query with one column award_key)."""
     alias_rows = []
@@ -127,7 +139,8 @@ def reads_sql(keys, r):
     parts = f"l IN {_in(r.parts)} AND length(d)>=3 AND CAST(right(d,2) AS INT)<=25"
     ids = 'SELECT * FROM (VALUES ' + ','.join(f"({_lit(w)},{_lit(g)})" for w, g in r.ids) + ') AS i(written,grant_id)'
     g = lambda n: f"coalesce(regexp_extract(h,{_lit(PARSE)},{n}),'')"
-    return f"""WITH b AS (SELECT DISTINCT award_key,{head_sql('award_key')} s0 FROM ({keys}) k WHERE award_key IS NOT NULL),
+    return f"""WITH b AS (SELECT DISTINCT award_key,{head_sql('award_key')} s0 FROM ({keys}) k
+        WHERE award_key IS NOT NULL AND NOT {_matches(head_sql('award_key'), SFB_NO_F)}),
       a AS ({' UNION ALL '.join(heads)}),
       p AS (SELECT award_key,{g(1)} l,{g(2)} d,{g(3)} x{col} FROM a),
       q AS (SELECT award_key,l,CASE WHEN {_matches('x', '^[0-9]{2}$')} THEN concat(d,x) ELSE d END d{col} FROM p
@@ -161,6 +174,36 @@ def route(c, shells, resolved):
     c.count('fwf_number_targets', f"(SELECT * FROM {r}fwf_targets WHERE n=1) t")
     return f"""SELECT s.observation_key,t.n,t.target_id FROM {shells} s JOIN {r}fwf_targets t ON t.award_key=s.award_key
         WHERE s.funder_id={FWF}"""
+
+
+def scheme_names(c, metadata):
+    """Rule 5: the relation (award_id, name) of FWF awards that get a scheme name tonight, or None when off. `metadata`: the
+    elected records build_awards.project serves. Count fwf_scheme_names."""
+    if not (c.config.get('fwf_ids') or {}).get('scheme_names'):
+        return None
+    r, rl = c.r, rules(c)
+    c.artifact('fwf_scheme_blank', f"""SELECT m.stable_id award_id,upper(trim(m.payload.funder_award_id)) award_key FROM {metadata} m
+      JOIN {r}state_candidate e USING(stable_id)
+      WHERE e.status='ACTIVE' AND e.funder_id={FWF} AND m.payload.funder_scheme IS NULL AND m.payload.funder_award_id IS NOT NULL""")
+    c.artifact('fwf_scheme_reads', reads_sql(f'SELECT DISTINCT award_key FROM {r}fwf_scheme_blank', rl))
+    c.artifact('fwf_scheme_names', scheme_names_sql(r + 'fwf_scheme_blank', r + 'fwf_scheme_reads', rl))
+    c.count('fwf_scheme_names', r + 'fwf_scheme_names')
+    return r + 'fwf_scheme_names'
+
+
+def scheme_names_sql(blank, reads, r):
+    names = ','.join(f"({_lit(s['code'])},{_lit(' ' + s['digits'] + ' ')},{s['parts']},{_lit(s['name'])})"
+                     for s in r.schemes if s['status'] == 'fwf')
+    has = lambda n: f"s.digits LIKE concat('% ',CAST({n} AS STRING),' %')"
+    fits = lambda v: f"({has(f'length({v})')} OR (s.parts=1 AND {has(f'length({v})-2')} AND right({v},2)<='25'))"
+    # n: the digits, a dashed part included; b: without that part
+    return f"""WITH t AS (SELECT award_key,regexp_extract(fid,'^([A-Z]+)',1) l,regexp_extract(fid,'^[A-Z]+0*([0-9]+)$',1) n,
+        coalesce(regexp_extract({head_sql('award_key')},'[^A-Z0-9]([0-9]{{2}})$',1),'') x FROM {reads} WHERE tier=1),
+      u AS (SELECT award_key,l,n,CASE WHEN x='' THEN n ELSE left(n,greatest(length(n)-2,0)) END b FROM t),
+      s AS (SELECT * FROM (VALUES {names}) AS v(code,digits,parts,name))
+      SELECT a.award_id,min(s.name) name FROM {blank} a JOIN u ON u.award_key=a.award_key JOIN s ON s.code=u.l
+      WHERE {fits('u.n')} OR {fits('u.b')} OR (u.b LIKE '%0' AND {fits('left(u.b,length(u.b)-1)')})
+      GROUP BY a.award_id HAVING count(DISTINCT s.name)=1"""
 
 
 def twin_sides(c, r):

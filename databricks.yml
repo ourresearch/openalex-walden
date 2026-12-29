@@ -10,12 +10,17 @@ run_as:
 
 permissions:
   - group_name: users
-    level: CAN_MANAGE
+    level: CAN_RUN
 
 include:
   - jobs/autocomplete_edge.yaml
   - jobs/create_or_update_awards.yaml
+  - jobs/award_fetchers.yaml
   - jobs/create_or_update_funders.yaml
+  - jobs/orcid_records.yaml
+  - jobs/orcid_sync.yaml  # oxjob #3346
+  - jobs/seat_reasons.yaml  # oxjob #2790 (temporary, revisit 2027-03-31)
+  - jobs/orcid_name_gate_scorer.yaml  # oxjob #3491
   - jobs/authors.yaml
   - jobs/author_types_weekly.yaml  # oxjob #2437
   - jobs/pdb_crossref_release_date_fix_weekly.yaml  # oxjob #3030
@@ -23,6 +28,9 @@ include:
   - jobs/cyberleninka_feed_daily.yaml  # oxjob #2195
   - jobs/landing_page_scoreboard.yaml
   - jobs/pmc_open_data.yaml
+  - jobs/arxiv_latex.yaml  # oxjob #3581
+  - jobs/new_pdf_ends_check.yaml
+  - jobs/link_scanned_pdfs.yaml  # oxjob #3867
   - jobs/pmc_harvest_gap_check.yaml
   - jobs/pubmed_markup_abstract_check.yaml
   - jobs/paywall_candidate_html.yaml
@@ -126,6 +134,7 @@ include:
   - jobs/funder_names.yaml  # oxjob #2373: the funder name matcher, before every reader
   - jobs/funder_curations.yaml  # oxjob #3033: grant curations and funder exports, before Funder Names
   - jobs/funder_claim_verdicts.yaml  # oxjob #2373: paper-text claims on shared names, judged on their sentence; after Funder Names
+  - jobs/award_proposal_links.yaml  # oxjob #2933: new Open Grants records linked to their award daily (Opus), before Nightly Grants
   - jobs/europepmc_work_funders.yaml  # oxjob #2373: Europe PMC's one-off rebuild on the matcher (no schedule)
   - jobs/funder_reported_work_funders.yaml
   - jobs/funder_reported_listed_match.yaml

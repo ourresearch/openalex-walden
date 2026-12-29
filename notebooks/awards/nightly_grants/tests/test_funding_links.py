@@ -1,10 +1,10 @@
-"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and End 2 End's funders step (CreateWorksEnriched
-cell 19) serves the view work_funders over it.
+"""Funding links (lib/funding_links.py, oxjob #2014): one row per funding claim, and End 2 End's funders step (in
+CreateWorksEnriched) serves the view work_funders over it.
 
-The serving tests run the real SQL on DuckDB (the builder, the view in sql/NIGHTLY-DDL.sql, and cell 19's redirect step through
-sqlglot) on one fixture with every case the old six-leg cell 19 handled: a merged funder, a withdrawn funder, a text name off the
+The serving tests run the real SQL on DuckDB (the builder, the view in sql/NIGHTLY-DDL.sql, and the funders step's redirects through
+sqlglot) on one fixture with every case the old six-leg funders cell handled: a merged funder, a withdrawn funder, a text name off the
 keep list, a grant link a SUPPRESS list took out (it keeps its funder), a pinned list, GtR with and without a paper, the union's
-provenances, and one pair named by several legs. EXPECTED is what the old cell 19 gave on this fixture (asserted equal at 820bfa1f,
+provenances, and one pair named by several legs. EXPECTED is what the old cell gave on this fixture (asserted equal at 820bfa1f,
 before the switch); on 30 Nov's real inputs the two gave the same work.funders for all 38,383,112 works (oxjob #2014 COMPARE)."""
 import json
 import re
@@ -21,7 +21,7 @@ import work_awards  # noqa: E402
 duckdb = pytest.importorskip("duckdb")
 sqlglot = pytest.importorskip("sqlglot")
 
-CELL19 = "".join(json.loads((ROOT.parents[1] / "end2end/CreateWorksEnriched.ipynb").read_text())["cells"][19]["source"])
+WORKS_ENRICHED = ROOT.parents[1] / "end2end/CreateWorksEnriched.ipynb"
 DDL = (ROOT / "sql/NIGHTLY-DDL.sql").read_text()
 F = "https://openalex.org/F"
 G = "https://openalex.org/G"
@@ -160,11 +160,20 @@ EXPECTED = [(10, F + "1", "NIH", "r1"), (11, F + "4", "Wellcome", "r4"), (12, F 
             (20, F + "4", "Wellcome", "r4"), (22, F + "6", "JSPS", "r6")]
 
 
-def cell19_pairs(db):
-    """Cell 19's (work, funder) pairs after tonight's work redirects, before it rolls them into work.funders arrays."""
-    head = CELL19.split("\nMERGE INTO")[0].replace("%sql", "")
-    sql = sqlglot.transpile(head + "\nSELECT DISTINCT work_id, id, display_name, ror FROM projected", read="spark", write="duckdb")[0]
-    return sorted(db.execute(sql).fetchall())
+def funders_step():
+    """The query of End 2 End's funders step, found by the view it reads, so moving or renaming the step doesn't break the test."""
+    view = "openalex.awards.work_funders"
+    cells = ["".join(c["source"]) for c in json.loads(WORKS_ENRICHED.read_text())["cells"] if c["cell_type"] == "code"]
+    ctes = [cte.this for cell in cells if view in cell
+            for cte in sqlglot.parse_one(cell.replace("%sql", ""), read="databricks").find_all(sqlglot.exp.CTE)
+            if view in map(sqlglot.exp.table_name, cte.this.find_all(sqlglot.exp.Table))]
+    assert len(ctes) == 1, f"{len(ctes)} steps in CreateWorksEnriched read {view}, not 1"
+    return ctes[0].sql("duckdb")
+
+
+def served_pairs(db):
+    """The funders step's (work, funder) pairs after tonight's work redirects, before it rolls them into work.funders arrays."""
+    return sorted(db.execute(f"SELECT DISTINCT work_id, id, display_name, ror FROM ({funders_step()})").fetchall())
 
 
 def view_sql():
@@ -182,19 +191,19 @@ def built():
     return db, c, links
 
 
-def test_cell_19_serves_what_the_six_legs_served():
+def test_funders_step_serves_what_the_six_legs_served():
     db, c, links = built()
     assert sorted(db.execute(view_sql()).fetchall()) == EXPECTED
-    assert cell19_pairs(db) == EXPECTED
+    assert served_pairs(db) == EXPECTED
 
 
-def test_cell_19_still_applies_tonights_work_redirects():
+def test_funders_step_still_applies_tonights_work_redirects():
     """A merged-away paper's funders move to its survivor; while the loser is still a live row it keeps them too (as before)."""
     db, c, links = built()
     db.execute("INSERT INTO openalex.works.funder_work_survivors VALUES (12, 23), (16, 24)")
     db.execute("DELETE FROM openalex.works.openalex_works_build WHERE id = 16")
     moved = [(23, F + "2", "NSF", None), (23, F + "4", "Wellcome", "r4"), (24, F + "2", "NSF", None)]
-    assert cell19_pairs(db) == sorted([p for p in EXPECTED if p[0] != 16] + moved)
+    assert served_pairs(db) == sorted([p for p in EXPECTED if p[0] != 16] + moved)
 
 
 def test_each_claim_is_a_row_with_its_source():
@@ -221,6 +230,16 @@ def test_each_claim_is_a_row_with_its_source():
     assert len(rows) == 19                                                                 # 13 funder rows, 6 grant rows
     assert c.counts["funding_links_served_pairs"] == 15 and links == "funding_links" and not c.swapped   # NightlyGrants swaps it
     assert c.checks == {"FUNDING_LINKS_AWARDS_EQUAL": True} and c.counts["funding_links_rows_without_ids"] == 0
+
+
+def test_a_text_that_gives_a_doi_as_number_and_as_citation_is_one_claim():
+    """GROBID's number can be the DOI step 5e reads in the same text (19,629 pairs on 16 Dec 2026): both are 'fulltext', so one row."""
+    db = fixture()
+    for source in ("grobid", "grant_doi_mentions"):
+        db.execute("INSERT INTO work_links_moved (work_id,stable_id,source,evidence) VALUES (20, 502, ?, '10.35802/203139')", [source])
+    links = funding_links.run(DuckC(db))
+    rows = db.execute(f"SELECT source,evidence,status FROM {links} WHERE target='award' AND work_id=20 AND award_id=502").fetchall()
+    assert sorted(rows) == [("fulltext", "10.35802/203139", "served"), ("fulltext", "x1", "served")]
 
 
 def test_an_unreadable_or_unknown_funder_id_is_kept_not_served_and_never_stops_the_night():
@@ -305,6 +324,61 @@ def test_a_drop_in_served_pairs_stops_the_publish():
     with pytest.raises(RuntimeError, match="FUNDING_LINKS_PAIRS_DROP"):
         funding_links.run(c)
     assert not c.swapped
+
+
+def last_night(db, rows):
+    """Last night's published table: (first work, how many works, funder, source) funder claims."""
+    db.execute("CREATE TABLE work_funding_links (work_id BIGINT, target VARCHAR, funder_id BIGINT, award_id BIGINT, source VARCHAR, "
+               "evidence VARCHAR, status VARCHAR, status_reason VARCHAR, release_id VARCHAR)")
+    for first, n, funder, source in rows:
+        db.execute("INSERT INTO work_funding_links SELECT f, 'funder', ?, NULL, ?, NULL, 'served', NULL, 'r0' FROM range(?, ?) t(f)",
+                   [funder, source, first, first + n])
+
+
+def reader_night(db, tables, **fuse):
+    """A night that reads PubMed and Europe PMC from their own tables (tables: {leg: rows}), against last_night's."""
+    for leg, rows in tables.items():
+        db.execute(f"DELETE FROM openalex.awards.{leg}_work_funders")
+        db.executemany(f"INSERT INTO openalex.awards.{leg}_work_funders VALUES (?, ?, [])", rows)
+    c = DuckC(db)
+    c.config["funding_links"].update(direct_claims=["europepmc_work_funders", "pubmed_work_funders"], min_ratio=0, reader_drop={
+        "source_min_ratio": 0.9, "funder_min_ratio": 0.7, "funder_min_pairs": 10, "reviewed": {}, **fuse})
+    funding_links.run(c)
+    return c
+
+
+def test_a_half_written_reader_table_stops_the_publish():
+    """A reader read from its own table has no add-only copy behind it: far fewer pairs than last night served from it stop the night."""
+    db = fixture()
+    last_night(db, [(100, 20, 1, "pubmed"), (17, 1, 6, "europepmc")])
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_SOURCE_DROP: pubmed 20 -> 17"):
+        reader_night(db, {"pubmed": [(w, 1) for w in range(100, 117)]})
+
+
+def test_one_funder_losing_a_large_share_of_a_readers_papers_stops_the_publish():
+    """4 Dec 2026: a reader rule cut most of one funder's papers (JSPS) while the reader's total barely moved. A funder whose drop was
+    reviewed passes down to the floor it was given, one under funder_min_pairs isn't judged, and a funder merged tonight is counted under its survivor."""
+    night = {"pubmed": [(w, 1) for w in range(100, 300)] + [(w, 6) for w in range(300, 306)]}       # JSPS: 6 of 20 left
+    db = fixture()
+    last_night(db, [(100, 200, 1, "pubmed"), (300, 20, 6, "pubmed"), (17, 1, 6, "europepmc")])
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_FUNDER_DROP: pubmed F6 20 -> 6$"):
+        reader_night(db, night)
+    with pytest.raises(RuntimeError, match="FUNDING_LINKS_FUNDER_DROP: pubmed F6 20 -> 6$"):
+        reader_night(db, night, reviewed={"pubmed": {"6": 7}})
+    c = reader_night(db, night, reviewed={"pubmed": {"6": 6}})
+    assert (c.counts["funding_links_pubmed_pairs_before"], c.counts["funding_links_pubmed_pairs"]) == (220, 206)
+    reader_night(db, night, funder_min_pairs=21)
+    db = fixture()
+    last_night(db, [(100, 20, 3, "pubmed"), (17, 1, 6, "europepmc")])                               # F3 merged into F4
+    reader_night(db, {"pubmed": [(w, 4) for w in range(100, 120)]})
+
+
+def test_rows_without_a_funder_id_are_no_drop():
+    """A row whose funder can't be read is kept, not served: the same 20 on both nights are neither a lost funder nor part of the total."""
+    db = fixture()
+    last_night(db, [(100, 30, 1, "pubmed"), (200, 20, None, "pubmed"), (17, 1, 6, "europepmc")])
+    c = reader_night(db, {"pubmed": [(w, 1) for w in range(100, 130)] + [(w, None) for w in range(200, 220)]})
+    assert (c.counts["funding_links_pubmed_pairs_before"], c.counts["funding_links_pubmed_pairs"]) == (30, 30)
 
 
 def test_a_check_run_builds_and_publishes_nothing():

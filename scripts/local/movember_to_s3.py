@@ -18,8 +18,8 @@ Each program has Movember's own numeric id (the report card id, e.g. 3446), whic
 Fields on a program's card: title; "Movember Funding to Date" (currency + amount); "What we seek to achieve";
 a list of Country, Co-funded, Implemented by, Project start date (month and year), Project Status (and on some
 cards other labels, all kept); "About the project"; on some cards further slides. The facts and every label
-(labels_json) are kept. Movember's own text (aims, about, sections, page HTML) is kept only with --with-text: its
-terms bar copying its materials without permission (IAMHRF ask 6, 3 Dec 2026).
+(labels_json) are kept. Movember's own text (aims, about, sections, page HTML) is kept only with --with-text:
+we show it with a link back to the card and take it down if Movember objects (Kyle's yes of 16 Dec 2026, oxjob #2014).
 
 Nothing is estimated here: an amount is parsed only when the text is exactly "<ISO currency> <grouped number>";
 any other text ("Global Funding AUD equivalent ...") leaves amount empty and is kept in funding_text.
@@ -30,7 +30,8 @@ around it.
 
 Output (all string columns): <output-dir>/movember_report_cards.parquet and .jsonl, plus manifest.json
 (row count, sha256, fetch window). The S3 upload is a separate, explicit step (--upload); by default nothing
-leaves the machine. Target: s3://openalex-ingest/awards/movember/movember_report_cards.parquet
+leaves the machine. Target: s3://openalex-ingest/awards/movember/movember_report_cards.parquet, or
+movember_report_cards_with_text.parquet with --with-text
 
 Usage:
   python movember_to_s3.py --output-dir /tmp/movember --limit 5 --skip-country-lists   # smoke: 5 programs
@@ -82,7 +83,7 @@ COLS = ["report_card_id", "url", "title", "category_id", "category", "list_count
         "list_snippet", "filter_countries", "funding_text", "currency", "amount", "aim", "about",
         "country", "co_funded", "implemented_by", "start_text", "end_text", "status", "labels_json",
         "sections_json", "content_html", "fetched_at"]
-# Movember's own program text. Its terms bar copying its materials without permission, so the output keeps it only with --with-text.
+# Movember's own program text, kept only with --with-text and then uploaded to its own object.
 TEXT_COLS = ["list_snippet", "aim", "about", "sections_json", "content_html"]
 
 
@@ -269,11 +270,12 @@ def main():
     ap.add_argument("--limit", type=int, default=None, help="fetch only the first N programs' pages (smoke)")
     ap.add_argument("--sleep", type=float, default=2.0, help="seconds between requests (at least 1.5)")
     ap.add_argument("--skip-country-lists", action="store_true", help="skip the per-country listings (smoke)")
-    ap.add_argument("--upload", action="store_true", help="copy the parquet to " + S3_URI)
-    ap.add_argument("--with-text", action="store_true", help="keep Movember's program text (only with Movember's permission)")
+    ap.add_argument("--upload", action="store_true", help="copy the parquet to S3 (Target above)")
+    ap.add_argument("--with-text", action="store_true", help="keep Movember's program text, for its own S3 object")
     args = ap.parse_args()
     if args.sleep < 1.5:
         ap.error("--sleep must be at least 1.5")
+    s3_uri = S3_URI.replace(".parquet", "_with_text.parquet") if args.with_text else S3_URI
     out = args.output_dir
     raw = out / "raw"
     raw.mkdir(parents=True, exist_ok=True)
@@ -374,15 +376,15 @@ def main():
         "fetch_started_utc": started.strftime("%Y-%m-%d %H:%M:%S"),
         "fetch_ended_utc": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S"),
         "with_text": args.with_text, "requests": cl.calls, "sleep_s": args.sleep, "user_agent": UA, "robots": ROBOTS_URL,
-        "robots_verdict": robots, "s3_target": S3_URI,
+        "robots_verdict": robots, "s3_target": s3_uri,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     if args.upload:
-        subprocess.run(["aws", "s3", "cp", str(pq), S3_URI], check=True)
-        print(f"uploaded {S3_URI}")
+        subprocess.run(["aws", "s3", "cp", str(pq), s3_uri], check=True)
+        print(f"uploaded {s3_uri}")
     else:
-        print(f"\nNot uploaded. Upload line: aws s3 cp {pq} {S3_URI}  # sha256 {sha}")
+        print(f"\nNot uploaded. Upload line: aws s3 cp {pq} {s3_uri}  # sha256 {sha}")
 
 
 if __name__ == "__main__":

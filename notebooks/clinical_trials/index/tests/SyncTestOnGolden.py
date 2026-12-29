@@ -5,7 +5,7 @@
 # MAGIC index, through every path: first load; no change; a one-record change whose title says "Canary Islands" (sends one
 # MAGIC doc, not a canary); a payload change that forgot to move updated_date (still sends); an authorized delete; an
 # MAGIC unauthorized delete, the canary in an unchanged doc, a wrong contract, a redirect to no trial, an extra nested
-# MAGIC column in gold, a drifted mapping, an email address (each refused before any write); and the numbers a registry
+# MAGIC column in gold, a status, treatment type or contributor role the contract doesn't list, a drifted mapping, an email address (each refused before any write); and the numbers a registry
 # MAGIC retired for a trial (`nct:NCT...`) written as redirects, deleted when they go, refused when many go. Writes only `openalex.oxjobs.ct3261_*` tables
 # MAGIC and the `*-synctest` indices, all dropped at the end.
 
@@ -24,7 +24,7 @@ from elasticsearch import Elasticsearch
 
 T = "openalex.oxjobs.ct3261_"
 INDEX, ALIAS, REDIRECTS = "clinical-trials-synctest", "ct3261-synctest", "merge-clinical-trials-synctest"
-GOLDEN = "/Volumes/openalex/oxjobs/data/clinical-trials-nightly-index-snapshot/golden51.ndjson"
+GOLDEN = "/Volumes/openalex/oxjobs/data/clinical-trials-nightly-index-snapshot/golden51_v3.ndjson"   # work/make_golden_ndjson.py (oxjob #3261)
 host = dbutils.secrets.get(scope="elastic", key="elastic_url")
 es = Elasticsearch(hosts=[host], request_timeout=180)
 fields, SHA = tm.load_fields()
@@ -115,6 +115,13 @@ spark.sql(f"DELETE FROM {T}entities WHERE stable_id = 998")
 spark.sql(f"CREATE OR REPLACE TABLE {T}api_bad AS SELECT * FROM {T}api")
 spark.sql(f"ALTER TABLE {T}api_bad ADD COLUMNS (sponsors.element.description STRING)")
 step("10 sponsor prose column in gold refused", expect_error="GOLD_SCHEMA_OUTSIDE_CONTRACT", mode="observe", api_table=T + "api_bad")
+for name, col, old, new in (("10b a status", "status", "trial-statuses/completed", "trial-statuses/ongoing"),
+                            ("10c a treatment type", "interventions", "intervention-types/drug", "intervention-types/vaccine"),
+                            ("10d a contributor role", "investigators", "contributor-roles/study-chair", "contributor-roles/monitor")):
+    shape = spark.table(T + "api").schema[col].dataType.simpleString()
+    spark.sql(f"CREATE OR REPLACE TABLE {T}api_bad AS SELECT * EXCEPT ({col}), "
+              f"from_json(replace(to_json({col}), '{old}', '{new}'), '{shape}') {col} FROM {T}api")
+    step(f"{name} the contract doesn't list refused", expect_error="VALUE_NOT_IN_CONTRACT", mode="observe", api_table=T + "api_bad")
 c = step("11 back to normal")
 assert c["upserts"] == 0 and c["index_docs"] == 50, c   # R7 stays deleted; R9 is back to what was sent
 spark.sql(f"UPDATE {T}api SET acronym = 'ask j.doe@example.org' WHERE id = 10")

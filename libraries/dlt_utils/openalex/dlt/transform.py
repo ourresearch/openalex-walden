@@ -1,6 +1,6 @@
 from .normalize import *
-from .text_clean import (clean_text, clean_title, drop_wrap_whitespace, fix_hidden_words, space_sentence_joins,
-                         strip_abstract_heading)
+from .text_clean import (clean_text, clean_title, decode_formula_codes, drop_wrap_whitespace, fix_hidden_words,
+                         map_private_use, space_sentence_joins, strip_abstract_heading, strip_tags)
 
 def clean_abstract_text(abstract_string_input, _rounds=3):
     # Shared cleaner: the searched `abstract`/`fulltext` ES fields and the
@@ -51,6 +51,17 @@ def clean_if_hidden_words(abstract_s):
     if not isinstance(abstract_s, str) or fix_hidden_words(abstract_s) == abstract_s:
         return None
     return clean_abstract_text(abstract_s)
+
+def clean_if_formula_codes(abstract_s):
+    """oxjob #3426, for the stored-text rebuilds: the whole cleaner's text when the formula-code or private-use rules
+    change this stored abstract ('/spl mu/m' -> 'μm', a Symbol-font alpha -> 'α'), else None (leave the row as it is).
+    A text that cleans to nothing also gives None."""
+    if not isinstance(abstract_s, str):
+        return None
+    for s in (abstract_s, strip_tags(abstract_s)):   # a tag can sit inside a code: 'Ga/sub <i>x</i>/In'
+        if map_private_use(decode_formula_codes(s)) != s:
+            return clean_abstract_text(abstract_s)
+    return None
 
 def _inverted_index_from_cleaned(abstract_s):
     """Index builder over ALREADY-CLEANED text. Split out (oxjob #881) so the main UDF does not

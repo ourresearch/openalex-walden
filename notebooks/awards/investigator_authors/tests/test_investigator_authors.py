@@ -65,6 +65,11 @@ class Duck:
         for stmt in iaa.statements(iaa.fill(SQL[name], {**PINS, **pins})):
             self.con.execute(spark_json_types(self.sqlglot.transpile(stmt, read="spark", write="duckdb")[0]))
 
+    def name_functions(self):   # names.sql without its table
+        for stmt in iaa.statements(iaa.fill(SQL["names.sql"], PINS)):
+            if "REPLACE FUNCTION" in stmt:
+                self.con.execute(self.sqlglot.transpile(stmt, read="spark", write="duckdb")[0])
+
     def rows(self, sql, *args):
         return self.con.execute(sql, list(args)).fetchall()
 
@@ -149,6 +154,25 @@ def test_name_tokens_and_family_keys():
     assert d.rows("SELECT ia_name_tokens(?)", "Müller­")[0][0] == ["muller"]      # decomposed umlaut, soft hyphen
     assert sorted(d.rows("SELECT ia_family_keys('van der Berg')")[0][0]) == ["berg", "vanderberg"]
     assert sorted(d.rows("SELECT ia_family_keys('García-López')")[0][0]) == ["garcia", "garcialopez", "lopez"]
+
+
+@pytest.mark.parametrize("a, b, same", [
+    (("Studer,", "Brigitte"), ("Brigitte", "Studer"), True),          # SNSF's 'Family, Given', split the wrong way and then mended
+    (("THAT Loi", "TON"), ("Loi", "TON THAT"), True),
+    (("Hans-Joachim", "Greif"), ("Hans Joachim", "Greif"), True),
+    (("Jan", "Brezovsky\u00a0"), ("Jan", "Brezovsky"), True),
+    ((None, "Swiss Society"), (None, "Swiss Society"), True),
+    (("Ana", "Meier"), ("Anna", "Meier"), False),                     # another word is another name, as before
+    (("Jörg", "Frey"), ("Jorg", "Frey"), False),
+    (("B.", "Studer"), ("Brigitte", "Studer"), False),
+    (("Anna Maria", "Frey"), ("Anna", "Frey"), False),
+    (("Frey", "Frey"), (None, "Frey"), False),
+    (("伟", "王"), ("伟", "李"), False),                                # letters outside a-z count: name_tokens would drop both
+    (("伟", "王"), ("王", "伟"), True)])
+def test_name_words_are_the_printed_words_in_any_order(a, b, same):
+    d = Duck()
+    d.name_functions()
+    assert d.rows("SELECT ia_name_words(?, ?) = ia_name_words(?, ?)", *a, *b) == [(same,)]
 
 
 def test_romaji_fold_meets_hepburn_kunrei_and_long_vowels():
@@ -410,6 +434,31 @@ def test_listwise_columns_equal_the_training_sorted_array_definition():
 
 
 # ---------- the files themselves ----------
+def test_a_link_kept_under_a_mended_name_takes_it_and_any_other_is_asked_again():
+    d, hash_of = judge_db()
+    c = d.con
+    c.execute("CREATE TABLE jev_out (entry_id VARCHAR, list_hash VARCHAR, decision VARCHAR, author_id BIGINT, p DOUBLE, model VARCHAR)")
+    row = "SELECT given_name, family_name, list_hash, decision, author_id FROM ia_jev WHERE award_id = 7"
+    asked = "SELECT asked FROM ia_jev_items WHERE entry_id = '7|ho|gu'"
+    c.execute("UPDATE ia_jev SET given_name = 'Ho,', family_name = 'Gu', list_hash = 'the old order''s list' WHERE award_id = 7")
+    d.run("judge.sql")                                                             # routes.sql kept it: 7's jev_link claim on 701
+    assert d.rows(asked) == []
+    d.run("judge_merge.sql")
+    assert d.rows(row) == [("Gu", "Ho", hash_of([701, 702]), "link", 701)]         # tonight's name and list, the same answer
+    c.execute("UPDATE ia_jev SET list_hash = 'a later list' WHERE award_id = 7")   # from here on a changed list is asked about, as ever
+    d.run("judge.sql")
+    assert d.rows(asked) == [(True,)]
+    c.execute("DELETE FROM ia_routes WHERE method = 'jev_link'")                   # the pick did not stand (its profile no longer agrees),
+    for decision, author in [("link", 701), ("none", None), ("unsure", None)]:     # or there was no link to keep
+        c.execute("UPDATE ia_jev SET given_name = 'Ho,', family_name = 'Gu', decision = ?, author_id = ?, list_hash = ? WHERE award_id = 7",
+                  [decision, author, hash_of([701, 702])])
+        d.run("judge.sql")
+        assert d.rows(asked) == [(True,)], decision
+        before = d.rows(row)
+        d.run("judge_merge.sql")
+        assert d.rows(row) == before                                               # unanswered: it keeps what it had
+
+
 def test_every_step_fills_its_pins_parses_and_keeps_lines_short():
     sqlglot = pytest.importorskip("sqlglot")
     for name, text in SQL.items():
@@ -547,16 +596,21 @@ def add_slot(c, award, slot, position, given, family):
 def jev_db():
     """routes_db plus Jev's picks: Ada Judge (award 90, a new link); Bo Fold (award 9200, folded into 92); a slot that now prints another
     name the profile would still fit (94: Cy -> Cyril, profile "C. Judged"); a profile no longer live (95); a profile whose family name
-    still matches but whose first name no longer agrees (97: Ed vs Fay Name)."""
+    still matches but whose first name no longer agrees (97: Ed vs Fay Name); a slot whose source mended the name's order (99);
+    an organisation once split like a person and now whole (100)."""
     d = routes_db()
     c = d.con
-    for a, given, family in [(90, "Ada", "Judge"), (92, "Bo", "Fold"), (94, "Cyril", "Judged"), (95, "Di", "Gone"), (97, "Ed", "Name")]:
+    for a, given, family in [(90, "Ada", "Judge"), (92, "Bo", "Fold"), (94, "Cyril", "Judged"), (95, "Di", "Gone"), (97, "Ed", "Name"),
+                             (99, "Gia", "Order"), (100, "Hal", "Trust-Fund")]:
         add_person(c, a, 1, "ukri", f"X{a}", given, family, None, [])
+    c.execute("UPDATE ia_people SET given_name = '.', family_name = 'Hal Trust-Fund', given_key = NULL, gt = [], "
+              "fam_keys = ia_family_keys('Hal Trust-Fund') WHERE award_id = 100")
     c.execute("INSERT INTO openalex.awards.award_id_redirects VALUES (9200, 92)")
-    c.execute("INSERT INTO ia_profile_names VALUES (91, 'judge', 'ada'), (93, 'fold', 'bo'), (941, 'judged', 'c'), (98, 'name', 'fay')")
+    c.execute("INSERT INTO ia_profile_names VALUES (91, 'judge', 'ada'), (93, 'fold', 'bo'), (941, 'judged', 'c'), (98, 'name', 'fay'), (991, 'order', 'gia'), (1001, 'trust', 'hal')")
     lead = "lead_investigator"
     for row in [(90, lead, 0, "Ada", "Judge", 91, 0.93), (9200, lead, 0, "Bo", "Fold", 93, 0.71), (94, lead, 0, "Cy", "Judged", 941, 0.88),
-                (95, lead, 0, "Di", "Gone", 96, 0.97), (97, lead, 0, "Ed", "Name", 98, 0.66)]:
+                (95, lead, 0, "Di", "Gone", 96, 0.97), (97, lead, 0, "Ed", "Name", 98, 0.66), (99, lead, 0, "Order,", "Gia", 991, 0.9),
+                (100, lead, 0, "Hal", "Trust-Fund", 1001, 0.8)]:
         c.execute("INSERT INTO openalex.awards.investigator_jev_links VALUES (?, ?, ?, ?, ?, ?, ?)", list(row))
     d.run("jev.sql", JEVSEED=SEED)   # the one-time seed (prepare, while the frozen copy exists)
     return d
@@ -565,7 +619,7 @@ def jev_db():
 def test_jev_claims_only_a_slot_that_still_prints_the_judged_name_on_a_live_agreeing_profile():
     d = jev_db()
     d.run("routes.sql")
-    assert [x for x in claims(d) if x[1] == "jev_link"] == [(90, "jev_link", 91), (92, "jev_link", 93)]
+    assert [x for x in claims(d) if x[1] == "jev_link"] == [(90, "jev_link", 91), (92, "jev_link", 93), (99, "jev_link", 991)]
     assert json.loads(d.rows("SELECT evidence FROM ia_routes WHERE award_id = 90 AND method = 'jev_link'")[0][0]) == {"p": 0.93}
 
 
@@ -1007,6 +1061,7 @@ def judge_db(cap=60000, seeds=None):
     for a in [a for a, *_ in people] + [19]:
         c.execute("INSERT INTO openalex.awards.awards_api VALUES (?, 1, 2012, 2015, ?, 'About it', ?, [{'id': 'I1', 'display_name': 'Univ X'}])",
                   [a, f"Grant {a}", f"G-{a}"])
+    d.name_functions()
     d.run("judge.sql", JEVMAX=str(cap))
     return d, hash_of
 
@@ -1092,7 +1147,7 @@ def test_routes_reads_only_the_links_in_the_jobs_table():
     d = jev_db()
     d.con.execute("UPDATE ia_jev SET decision = 'unsure' WHERE award_id = 92")   # a decision that is not a link carries no claim
     d.run("routes.sql")
-    assert [x for x in claims(d) if x[1] == "jev_link"] == [(90, "jev_link", 91)]
+    assert [x for x in claims(d) if x[1] == "jev_link"] == [(90, "jev_link", 91), (99, "jev_link", 991)]
 
 
 class FakeJev:

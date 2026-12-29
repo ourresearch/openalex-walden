@@ -1,0 +1,1927 @@
+{
+ "_note": "Frozen from trial-intervention-type-vocabulary/work/crosswalk.json by build_v3_draft.py. The authority for the build, over SCHEMA's prose. A raw word is matched after trimming spaces, case kept. A word mapped to null is known: no alert. A word missing here is unknown: null, raw words kept, one alert.",
+ "registries": {
+  "clinicaltrials_gov": {
+   "name": "ClinicalTrials.gov",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "per_treatment",
+   "field": "protocolSection.armsInterventionsModule.interventions[].type",
+   "url": "https://clinicaltrials.gov/api/v2/studies/enums",
+   "note": "The list itself. One type for each treatment.",
+   "raw_values": {
+    "DRUG": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "DEVICE": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "BIOLOGICAL": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "PROCEDURE": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "RADIATION": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "BEHAVIORAL": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "GENETIC": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "DIETARY_SUPPLEMENT": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "COMBINATION_PRODUCT": {
+     "type": "combination-product",
+     "nearest": "combination-product",
+     "match": "exact",
+     "note": ""
+    },
+    "DIAGNOSTIC_TEST": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "exact",
+     "note": ""
+    },
+    "OTHER": {
+     "type": "other",
+     "nearest": "other",
+     "match": "exact",
+     "note": ""
+    }
+   }
+  },
+  "isrctn": {
+   "name": "ISRCTN",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "per_trial",
+   "field": "interventions/intervention/interventionType",
+   "url": "https://www.isrctn.com/page/definitions",
+   "note": "One type for the whole trial.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological/Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedure/Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavioural": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Supplement": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Genetic": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "close",
+     "note": "ISRCTN also counts finding genes linked to a disease; ClinicalTrials.gov also counts stem cells and recombinant DNA"
+    },
+    "Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": "ISRCTN has no radiation, diagnostic test or combination product, so its Other holds those too"
+    },
+    "Mixed": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "several kinds, not said which (843 trials)"
+    },
+    "Drug/Device": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "20 trials: a drug, a device or both, rarely one combined product"
+    },
+    "Not Specified": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "77 trials"
+    },
+    "": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "blank, 55 trials"
+    }
+   }
+  },
+  "renis": {
+   "name": "RENIS (Argentina)",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "per_trial",
+   "field": "TIPO_INTERVENCION",
+   "url": "https://datos.salud.gob.ar/",
+   "note": "One type for the whole trial, no treatment names. ClinicalTrials.gov's list in Spanish.",
+   "raw_values": {
+    "Medicamento": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Biológico/Vacunas": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Dispositivo": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Comportamiento": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedimiento/Cirugía": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Suplemento dietario": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiación": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Diagnóstico": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "exact",
+     "note": ""
+    },
+    "Otro": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": "no combination product in its list"
+    },
+    "Terapia génica o celular": {
+     "type": null,
+     "nearest": "genetic",
+     "match": "related",
+     "note": "5 trials: gene OR cell therapy, not said which. Three are also on ClinicalTrials.gov, typed Genetic (1) and Biological (2)"
+    },
+    "": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "blank, 28 observational studies"
+    }
+   }
+  },
+  "drks": {
+   "name": "DRKS (Germany)",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "none",
+   "field": null,
+   "url": "https://drks.de/",
+   "note": "Arms are free text; no list of treatments and no type.",
+   "raw_values": {}
+  },
+  "eclaire": {
+   "name": "ECLAIRE (France)",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "none",
+   "field": null,
+   "url": "https://eclaire-api.sante.gouv.fr/R4/ResearchStudy",
+   "note": "No treatments and no type. It prints the legal route (medicine, device, in-vitro diagnostic, or the Jardé law), which is not a treatment type.",
+   "raw_values": {}
+  },
+  "humres": {
+   "name": "HumRes (Switzerland)",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.humanforschung-schweiz.ch/",
+   "note": "Treatments are free text. Some texts copied from WHO still carry ClinicalTrials.gov's words ('Device: ...'); those trials get their types from ClinicalTrials.gov's own record.",
+   "raw_values": {}
+  },
+  "healthcanada": {
+   "name": "Health Canada",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "none",
+   "field": null,
+   "url": "https://health-products.canada.ca/ctdb-bdec/",
+   "note": "A register of drug trials where 'drug' includes biologicals; no type printed.",
+   "raw_values": {}
+  },
+  "tfda": {
+   "name": "Taiwan FDA",
+   "launch": true,
+   "mapping_status": "final",
+   "states_type": "none",
+   "field": null,
+   "url": "https://data.gov.tw/dataset/177198",
+   "note": "A register of drug trials; no type printed.",
+   "raw_values": {}
+  },
+  "rebec": {
+   "name": "ReBEC (Brazil)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "intervention code (TRDS 13)",
+   "url": "https://ensaiosclinicos.gov.br/",
+   "note": "ClinicalTrials.gov's list as it stood with 9 types; several allowed.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological/vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedure/surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavioural": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Genetics": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "Dietary supplement": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": "no combination product or diagnostic test in its list"
+    }
+   }
+  },
+  "rpcec": {
+   "name": "RPCEC (Cuba)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "tipo de intervención",
+   "url": "https://rpcec.sld.cu/",
+   "note": "ClinicalTrials.gov's list and its definitions, in Spanish, plus natural and traditional medicine.",
+   "raw_values": {
+    "Fármacos (incluyendo placebo)": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Equipos médicos (incluyendo las simulaciones)": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biológicos-Vacunas": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedimientos-Quirúrgicos": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiación": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Conductual (psicoterapia, estilos de vida aconsejables)": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Genética (incluye transferencia de genes, células madres, y ADN recombinante)": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "Suplementos nutricionales (vitaminas, minerales)": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Medicina natural y tradicional": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "can be a drug, a supplement or a procedure"
+    },
+    "Otros": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": ""
+    }
+   }
+  },
+  "umin": {
+   "name": "UMIN-CTR (Japan)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Type of intervention",
+   "url": "https://www.umin.ac.jp/ctr/",
+   "note": "Its own 8; its XML guide maps them to CDISC's Intervention Type. Several allowed.",
+   "raw_values": {
+    "Medicine": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "includes Kampo herbal medicines, and has no type of its own for antibodies and other biological medicines except vaccines"
+    },
+    "Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": ""
+    },
+    "Gene": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "narrow",
+     "note": ""
+    },
+    "Food": {
+     "type": null,
+     "nearest": "dietary-supplement",
+     "match": "related",
+     "note": ""
+    },
+    "Device / equipment": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavior / custom": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": ""
+    },
+    "Maneuver": {
+     "type": null,
+     "nearest": "procedure",
+     "match": "broad",
+     "note": "also radiotherapy, acupuncture, nursing and rehabilitation"
+    },
+    "Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    }
+   }
+  },
+  "irct": {
+   "name": "IRCT (Iran)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_treatment",
+   "field": "Category",
+   "url": "https://irct.ir/",
+   "note": "From ANZCTR's list; one per intervention entry.",
+   "raw_values": {
+    "Treatment - Drugs": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "from ANZCTR's list, where it includes biologicals and vaccines"
+    },
+    "Treatment - Devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "close",
+     "note": ""
+    },
+    "Treatment - Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Treatment - Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
+    },
+    "Placebo": {
+     "type": null,
+     "nearest": "drug",
+     "match": "related",
+     "note": "ClinicalTrials.gov puts placebo with Drug, but a sham with Device"
+    },
+    "Behavior": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Lifestyle": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": ""
+    },
+    "Diagnosis": {
+     "type": null,
+     "nearest": "diagnostic-test",
+     "match": "related",
+     "note": ""
+    },
+    "Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    },
+    "Prevention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Rehabilitation": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Early detection": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "N/A": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "lbctr": {
+   "name": "LBCTR (Lebanon)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "type of intervention",
+   "url": "https://lbctr.moph.gov.lb/",
+   "note": "Its own 16.",
+   "raw_values": {
+    "pharmacological": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "no separate biological type, so its drugs include biologicals"
+    },
+    "surgical": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "behavioral treatment": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "genetic": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "diagnostic": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "close",
+     "note": ""
+    },
+    "life style changes": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": ""
+    },
+    "educational programs": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "dietary intervention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "quality improvement": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "process of care changes": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "preventive measures": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "complementary therapies": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "rehabilitation strategies": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "combination": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "several kinds, not a combined product"
+    }
+   }
+  },
+  "omon": {
+   "name": "OMON (Netherlands)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention Code",
+   "url": "https://onderzoekmetmensen.nl/",
+   "note": "On about 1 record in 18.",
+   "raw_values": {
+    "Medicine": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "no separate biological type, so its drugs include biologicals"
+    },
+    "Medical device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Surigical procedure": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": "[sic]: the registry's own spelling"
+    },
+    "Psychosocial intervention": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "narrow",
+     "note": ""
+    },
+    "Life style intervention": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": ""
+    },
+    "In-vitro diagnostic": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "narrow",
+     "note": ""
+    },
+    "Intervention with ionizing radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "close",
+     "note": ""
+    },
+    "Food (substances)": {
+     "type": null,
+     "nearest": "dietary-supplement",
+     "match": "related",
+     "note": ""
+    },
+    "Other intervention": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    },
+    "Movement therapy": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Cell therapy": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "wider than stem cells; on ClinicalTrials.gov registrants type it Biological, Procedure or Genetic"
+    },
+    "Product containing living (micro-) organisms or viruses": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Exposure research": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "No intervention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "mytrial": {
+   "name": "MyTrial (Israel)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Study Category",
+   "url": "https://my.health.gov.il/CliniTrials/",
+   "note": "",
+   "raw_values": {
+    "Drug": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "its definition includes biological substances"
+    },
+    "Medical Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Therapies (advanced therapies)": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "cells, genes and tissues"
+    },
+    "Genetic": {
+     "type": null,
+     "nearest": "diagnostic-test",
+     "match": "related",
+     "note": "its definition is a genetic lab test"
+    },
+    "No product": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "cde": {
+   "name": "Chinese drug trial platform (CDE)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "药物类型",
+   "url": "http://www.chinadrugtrials.org.cn/",
+   "note": "Drug trials only.",
+   "raw_values": {
+    "化学药物": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "narrow",
+     "note": "",
+     "english": "chemical drug"
+    },
+    "生物制品": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "close",
+     "note": "",
+     "english": "biological product"
+    },
+    "中药/天然药物": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "narrow",
+     "note": "this register holds only products tested as medicines; elsewhere a herbal product can be a supplement",
+     "english": "traditional Chinese or natural medicine"
+    }
+   }
+  },
+  "repec": {
+   "name": "REPEC (Peru)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Tipo de producto en investigación",
+   "url": "https://ensayosclinicos-repec.ins.gob.pe/",
+   "note": "",
+   "raw_values": {
+    "Producto farmacéutico": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "no separate biological type, so its drugs include biologicals"
+    },
+    "Dispositivo médico": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Producto herbario": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "can be a drug or a supplement"
+    },
+    "Producto galénico": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "narrow",
+     "note": ""
+    },
+    "Producto Complementario": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Producto dietético y edulcorante": {
+     "type": null,
+     "nearest": "dietary-supplement",
+     "match": "related",
+     "note": ""
+    },
+    "Otro": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    }
+   }
+  },
+  "pactr": {
+   "name": "PACTR (Africa)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention code",
+   "url": "https://pactr.samrc.ac.za/",
+   "note": "ANZCTR's list with changes.",
+   "raw_values": {
+    "Treatment: Drugs": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "ANZCTR's word, where it includes biologicals; only vaccines have a type of their own"
+    },
+    "Treatment: Devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "close",
+     "note": ""
+    },
+    "Treatment: Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Treatment: Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
+    },
+    "Prevention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Rehabilitation": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Prevention: Vaccines": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": ""
+    },
+    "Diagnosis / Prognosis": {
+     "type": null,
+     "nearest": "diagnostic-test",
+     "match": "related",
+     "note": ""
+    },
+    "Early detection /Screening": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Education /Training": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Physical activity and nutrition": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Psychosocial": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "narrow",
+     "note": ""
+    },
+    "Supportive care": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Other Interventions": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    }
+   }
+  },
+  "sanctr": {
+   "name": "SANCTR (South Africa)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention code",
+   "url": "https://sanctr.samrc.ac.za/",
+   "note": "ANZCTR's list with changes.",
+   "raw_values": {
+    "Treatment: Drugs": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "ANZCTR's word, where it includes biologicals; only vaccines have a type of their own"
+    },
+    "Treatment: Devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "close",
+     "note": ""
+    },
+    "Treatment: Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Treatment: Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": "as in ANZCTR's list, covers exercise, talking therapies, food, herbal products and stem cells"
+    },
+    "Prevention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Rehabilitation": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Prevention: Vaccines": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": ""
+    },
+    "Diagnosis / Prognosis": {
+     "type": null,
+     "nearest": "diagnostic-test",
+     "match": "related",
+     "note": ""
+    },
+    "Early detection /Screening": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Education /Training": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Physical activity and nutrition": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Psychosocial": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "narrow",
+     "note": ""
+    },
+    "Supportive care": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Other Interventions": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    }
+   }
+  },
+  "nmrr": {
+   "name": "NMRR (Malaysia)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_treatment",
+   "field": "Product/Process/Intervention Type (16.1)",
+   "url": "https://nmrr.gov.my/",
+   "note": "ClinicalTrials.gov's 11 with its definitions word for word, plus two for surveys. All medical research, not only trials.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological/Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedure/Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavioral": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Genetic": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "Dietary Supplement": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Combination Product": {
+     "type": "combination-product",
+     "nearest": "combination-product",
+     "match": "exact",
+     "note": ""
+    },
+    "Diagnostic Test": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "exact",
+     "note": ""
+    },
+    "Others (to specify)": {
+     "type": "other",
+     "nearest": "other",
+     "match": "close",
+     "note": "Questionnaire and Qualitative Method have their own values"
+    },
+    "Questionnaire": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Qualitative Method": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "tctr": {
+   "name": "TCTR (Thailand)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_arm",
+   "field": "Intervention Classification",
+   "url": "https://www.thaiclinicaltrials.org/",
+   "note": "ClinicalTrials.gov's list as it stood with 9 types, plus No treatment. Its field named 'Intervention Type' is the arm's role, not this.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological/Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": ""
+    },
+    "Procedure/Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavioral": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Genetic": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "Dietary Supplement": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "No treatment": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": "no combination product or diagnostic test in its list"
+    }
+   }
+  },
+  "anzctr": {
+   "name": "ANZCTR (Australia and New Zealand)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention code",
+   "url": "https://www.anzctr.org.au/",
+   "note": "Its own 12, up to 3 a trial; mixes the kind of treatment with the trial's purpose. Copied with changes by IRCT, PACTR and SANCTR.",
+   "raw_values": {
+    "Treatment: drugs": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "defined to include biologicals and vaccines"
+    },
+    "Treatment: surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Treatment: devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "close",
+     "note": ""
+    },
+    "Treatment: other": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": "covers exercise, talking therapies, food, herbal products and stem cells"
+    },
+    "Behaviour": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": ""
+    },
+    "Lifestyle": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "close",
+     "note": "ClinicalTrials.gov: 'lifestyle counseling'"
+    },
+    "Other interventions": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    },
+    "Prevention": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Rehabilitation": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Diagnosis / prognosis": {
+     "type": null,
+     "nearest": "diagnostic-test",
+     "match": "related",
+     "note": "covers diagnostic tests and tests that predict outcomes"
+    },
+    "Early detection / screening": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Not applicable": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "ctri": {
+   "name": "CTRI (India)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Type of Study",
+   "url": "https://ctri.nic.in/",
+   "note": "Its own 21 and Other; several allowed, so a word can't be tied to one treatment.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": "vaccines are a separate type"
+    },
+    "Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": ""
+    },
+    "Medical Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Surgical/Anesthesia": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Radiation Therapy": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "close",
+     "note": ""
+    },
+    "Behavioral": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Nutraceutical": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "close",
+     "note": ""
+    },
+    "Probiotic": {
+     "type": null,
+     "nearest": "dietary-supplement",
+     "match": "related",
+     "note": ""
+    },
+    "Diagnostic": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "close",
+     "note": ""
+    },
+    "Stem Cell Therapy": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "narrow",
+     "note": "ClinicalTrials.gov: 'Including gene transfer, stem cell and recombinant DNA'; its registrants mostly type stem cells Procedure or Biological"
+    },
+    "Screening": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Preventive": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Dentistry": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Process of Care Changes": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Physiotherapy (Not Including YOGA)": {
+     "type": null,
+     "nearest": "other",
+     "match": "related",
+     "note": "on ClinicalTrials.gov about 6 in 10 are typed Other, the rest Behavioral, Procedure or Device"
+    },
+    "Yoga & Naturopathy": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Ayurveda": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "a system of medicine: can be a drug, a supplement, a diet or a procedure"
+    },
+    "Homeopathy": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "same"
+    },
+    "Siddha": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "same"
+    },
+    "Unani": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "same"
+    },
+    "Other (Specify)": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    }
+   }
+  },
+  "jrct": {
+   "name": "jRCT (Japan)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_treatment",
+   "field": "医薬品、医療機器、再生医療等製品の別",
+   "url": "https://jrct.mhlw.go.jp/",
+   "note": "The kind of medical product, once per product.",
+   "raw_values": {
+    "医薬品": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "no separate biological type, so its drugs include biologicals",
+     "english": "medicines"
+    },
+    "医療機器": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": "",
+     "english": "medical devices"
+    },
+    "再生医療等製品": {
+     "type": null,
+     "nearest": "biological",
+     "match": "related",
+     "note": "cell, gene and tissue products: some are Genetic by ClinicalTrials.gov's definition",
+     "english": "regenerative medicine products"
+    }
+   }
+  },
+  "cris": {
+   "name": "CRiS (South Korea)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention type",
+   "url": "https://cris.nih.go.kr/",
+   "note": "ClinicalTrials.gov's list as it stood with 9 types; more than one a trial is in use.",
+   "raw_values": {
+    "Drug": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "exact",
+     "note": ""
+    },
+    "Medical Device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Biological/Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "exact",
+     "note": "sub-choice: stem cell or not"
+    },
+    "Procedure/Surgery": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "exact",
+     "note": ""
+    },
+    "Radiation": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "exact",
+     "note": ""
+    },
+    "Behavioral": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Genetic": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "exact",
+     "note": ""
+    },
+    "Dietary Supplement": {
+     "type": "dietary-supplement",
+     "nearest": "dietary-supplement",
+     "match": "exact",
+     "note": ""
+    },
+    "Others": {
+     "type": "other",
+     "nearest": "other",
+     "match": "broad",
+     "note": "no combination product or diagnostic test in its list"
+    },
+    "혼합": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "mixed",
+     "english": "mixed"
+    }
+   }
+  },
+  "npctr": {
+   "name": "NPCTR (Nepal)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Type of study",
+   "url": "https://npctr.nhrc.gov.np/",
+   "note": "India's list, shortened; several allowed. 15 trials.",
+   "raw_values": {
+    "Drug": {
+     "type": null,
+     "nearest": "drug",
+     "match": "broad",
+     "note": "no type of its own for antibodies and other biological medicines except vaccines"
+    },
+    "Vaccine": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "narrow",
+     "note": ""
+    },
+    "Medical devices": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Surgical anesthesia": {
+     "type": "procedure",
+     "nearest": "procedure",
+     "match": "narrow",
+     "note": ""
+    },
+    "Radiation therapy": {
+     "type": "radiation",
+     "nearest": "radiation",
+     "match": "close",
+     "note": ""
+    },
+    "Behavioral": {
+     "type": "behavioral",
+     "nearest": "behavioral",
+     "match": "exact",
+     "note": ""
+    },
+    "Diagnostic": {
+     "type": "diagnostic-test",
+     "nearest": "diagnostic-test",
+     "match": "close",
+     "note": ""
+    },
+    "Stem cell therapy": {
+     "type": "genetic",
+     "nearest": "genetic",
+     "match": "narrow",
+     "note": ""
+    },
+    "Physiotherapy": {
+     "type": null,
+     "nearest": "other",
+     "match": "related",
+     "note": "on ClinicalTrials.gov about 6 in 10 are typed Other, the rest Behavioral, Procedure or Device"
+    },
+    "Others (Specify)": {
+     "type": "other",
+     "nearest": "other",
+     "match": "related",
+     "note": ""
+    },
+    "Preventive": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Screening": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "names a purpose or setting, not a kind of treatment"
+    },
+    "Dentistry": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    },
+    "Traditional/Complementary medicine": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "eda-egypt": {
+   "name": "EDA (Egypt)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_treatment",
+   "field": "Interventions Used IMPs & its type",
+   "url": "https://edaegypt.gov.eg/",
+   "note": "Drug authority's register, 84 trials.",
+   "raw_values": {
+    "Pharmaceutical": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "close",
+     "note": ""
+    },
+    "Biological": {
+     "type": "biological",
+     "nearest": "biological",
+     "match": "close",
+     "note": ""
+    },
+    "medical device": {
+     "type": "device",
+     "nearest": "device",
+     "match": "exact",
+     "note": ""
+    },
+    "Herbal": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": "can be a drug or a supplement"
+    },
+    "Innovative": {
+     "type": null,
+     "nearest": null,
+     "match": null,
+     "note": ""
+    }
+   }
+  },
+  "jmacct": {
+   "name": "JMACCT-CTR (Japan, closed)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "per_trial",
+   "field": "Intervention type",
+   "url": "https://dbcentre3.jmacct.med.or.jp/",
+   "note": "Moved to jRCT in 2023. Only one value could be read.",
+   "raw_values": {
+    "DRUG": {
+     "type": "drug",
+     "nearest": "drug",
+     "match": "close",
+     "note": "the rest of its list couldn't be read, so this may also cover biological medicines"
+    }
+   }
+  },
+  "japiccti": {
+   "name": "JapicCTI (Japan, closed)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.clinicaltrials.jp/",
+   "note": "drug trials; a therapeutic category code, no type",
+   "raw_values": {}
+  },
+  "drap": {
+   "name": "DRAP (Pakistan)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.dra.gov.pk/",
+   "note": "no type field on the form",
+   "raw_values": {}
+  },
+  "russia": {
+   "name": "Russia's register of authorised clinical trials",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://rulaws.ru/acts/Prikaz-Minzdrava-Rossii-ot-23.12.2024-N-708n/",
+   "note": "medicines only; no type",
+   "raw_values": {}
+  },
+  "tzctr": {
+   "name": "TzCTR (Tanzania)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://imis2.tmda.go.tz/",
+   "note": "no type",
+   "raw_values": {}
+  },
+  "nigeria": {
+   "name": "Nigeria Clinical Trials Registry",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://web.archive.org/web/20161122180608/http://nctr.nhrec.net/1Trial_Reg.php",
+   "note": "no type",
+   "raw_values": {}
+  },
+  "invima": {
+   "name": "INVIMA (Colombia)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.invima.gov.co/",
+   "note": "no type",
+   "raw_values": {}
+  },
+  "ppb-kenya": {
+   "name": "Pharmacy and Poisons Board (Kenya)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://ctr.pharmacyboardkenya.org/",
+   "note": "no type",
+   "raw_values": {}
+  },
+  "slctr": {
+   "name": "SLCTR (Sri Lanka)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://slctr.lk/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "ina-crr": {
+   "name": "INA-CRR (Indonesia)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://ina-crr.kemkes.go.id/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "phrr": {
+   "name": "PHRR (Philippines)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://registry.healthresearch.ph/",
+   "note": "free text; some names copy ClinicalTrials.gov's prefix ('Biological: ...')",
+   "raw_values": {}
+  },
+  "hsa": {
+   "name": "HSA (Singapore)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.hsa.gov.sg/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "chictr": {
+   "name": "ChiCTR (China)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.chictr.org.cn/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "ctis": {
+   "name": "CTIS (EU)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://euclinicaltrials.eu/",
+   "note": "medicines only; yes/no flags on each product (recombinant, herbal, gene therapy), no type",
+   "raw_values": {}
+  },
+  "euctr": {
+   "name": "EU Clinical Trials Register",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://www.clinicaltrialsregister.eu/",
+   "note": "medicines only; yes/no flags on each product, no type",
+   "raw_values": {}
+  },
+  "itmctr": {
+   "name": "ITMCTR (China)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "http://itmctr.ccebtcm.org.cn/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "ntr": {
+   "name": "Netherlands Trial Register (closed 2022, now in OMON)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "http://web.archive.org/web/20211027084455/https://www.trialregister.nl/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "reec": {
+   "name": "REec (Spain)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://reec.aemps.es/",
+   "note": "medicines only; no type",
+   "raw_values": {}
+  },
+  "hma-ema": {
+   "name": "HMA-EMA catalogue",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://catalogues.ema.europa.eu/",
+   "note": "free text",
+   "raw_values": {}
+  },
+  "sctr": {
+   "name": "SCTR (Saudi Arabia)",
+   "launch": false,
+   "mapping_status": "draft: settle when the registry is loaded",
+   "states_type": "none",
+   "field": null,
+   "url": "https://sctr.sfda.gov.sa/",
+   "note": "drug trials; no type",
+   "raw_values": {}
+  }
+ }
+}

@@ -157,7 +157,7 @@ def payload_query(**kw):
 
 def test_payload_has_no_placeholder_left_and_carries_the_lookup():
     c, q = payload_query()
-    for placeholder in ("{AWARDS}", "{ANSWERS}", "{COUNTRY_LOOKUP}", "{INVESTIGATOR_LINKS}", "{ORG_ID_RORS}", "{AMOUNTS_BY_YEAR}"):
+    for placeholder in ("{AWARDS}", "{ANSWERS}", "{COUNTRY_LOOKUP}", "{INVESTIGATOR_LINKS}", "{ORG_ID_RORS}", "{AMOUNTS_BY_YEAR}", "{LEAD_ORGANISATION_SOURCES}"):
         assert placeholder in PAYLOAD and placeholder not in q
     assert "FROM dev.lab.ngr_s_awards_candidate oa" in q and "('uk','*','GB','high')" in q
 
@@ -191,7 +191,7 @@ def test_a_collapse_of_institution_matches_stops_the_night():
 
 
 def test_guard_shape():
-    assert "deduped AS (SELECT DISTINCT award_id, institution_id FROM guarded WHERE country_ok)" in PAYLOAD
+    assert "deduped AS (\n  SELECT DISTINCT award_id, institution_id FROM guarded WHERE country_ok\n" in PAYLOAD
     assert "x.score >= s.thresh AND NOT ISNAN(x.score)" in PAYLOAD
     assert "COALESCE(si.state, i.country_code) = COALESCE(sr.state, e.record_country)" in PAYLOAD
     assert "e.record_country IS NULL OR i.country_code IS NULL" in PAYLOAD                    # unknown never rejects
@@ -226,7 +226,7 @@ FUNDERS = {1: "TW", 2: "AU", 3: None, 4: "US", 5: "JP"}   # 1 Taiwan MOST, 2 NHM
 def person(name, country, ids=()):
     quote = lambda v: "NULL" if v is None else "'" + v.replace("'", "''") + "'"
     ids = ("[" + ",".join(f"{{'id': {quote(i)}, 'type': {quote(t)}, 'asserted_by': NULL}}" for i, t in ids) + "]") if ids else "NULL"
-    return (f"{{'given_name': NULL, 'family_name': NULL, 'orcid': NULL, 'role_start': NULL, "
+    return (f"{{'given_name': NULL, 'family_name': 'Watt', 'orcid': NULL, 'role_start': NULL, "
             f"'affiliation': {{'name': {quote(name)}, 'country': {quote(country)}, 'ids': {ids}}}}}")
 
 
@@ -243,7 +243,7 @@ class Fixture:
             created_date TIMESTAMP, funded_outputs VARCHAR[], funded_outputs_count BIGINT, primary_topic VARCHAR, topics VARCHAR[],
             parent_awards VARCHAR[], sub_awards VARCHAR[], sub_awards_count BIGINT, parent_awards_full VARCHAR[], sub_awards_full VARCHAR[],
             amount_usd DOUBLE, amount_usd_basis VARCHAR, recipient_countries VARCHAR[], recipient_regions VARCHAR[], recipient_countries_full VARCHAR[],
-            recipient_regions_full VARCHAR[], recipients VARCHAR[], recipients_full VARCHAR[], keywords VARCHAR[],
+            recipient_regions_full VARCHAR[], recipients VARCHAR[], recipients_full STRUCT(id VARCHAR, display_name VARCHAR, ror VARCHAR, country_code VARCHAR, roles VARCHAR[], share DOUBLE, basis VARCHAR, asserted_by VARCHAR)[], keywords VARCHAR[],
             sustainable_development_goals VARCHAR[])""")  # funding-flows columns (oxjob #1570) the payload selects
         con.execute("CREATE TABLE affiliation_lookup_v (raw_affiliation_string VARCHAR, institution_ids_override BIGINT[], model_response STRUCT(id VARCHAR, score DOUBLE)[])")
         con.execute("CREATE TABLE answers (raw_affiliation_string VARCHAR, institution_ids BIGINT[])")
@@ -265,6 +265,14 @@ class Fixture:
                     {person(*co_lead) if co_lead else 'NULL'}, {investigators})""")
         return self.next_id
 
+    def recipients(self, award_id, *orgs):
+        """recipients_full as award_recipient_orgs.py builds it: (institution id or None, roles) per organisation."""
+        items = ",".join(
+            f"{{'id': {'NULL' if i is None else repr(f'https://openalex.org/I{i}')}, 'display_name': 'org', 'ror': NULL, "
+            f"'country_code': NULL, 'roles': {list(roles)!r}, 'share': NULL, 'basis': 'affiliation_matcher', 'asserted_by': 'funder'}}"
+            for i, roles in orgs)
+        self.con.execute(f"UPDATE awards SET recipients_full = [{items}] WHERE id = {award_id}")
+
     def legacy(self, name, scored=(), override=()):
         score = lambda s: "CAST('NaN' AS DOUBLE)" if s != s else str(s)
         model = "[" + ",".join(f"{{'id': '{i}', 'score': {score(s)}}}" for i, s in scored) + "]"
@@ -277,11 +285,11 @@ class Fixture:
         for i in institution_ids:
             self.con.execute("INSERT INTO org_id_rors VALUES ('rnsr', ?, ?, ?)", [code, f"https://ror.org/0{i:06d}00", mapping_type])
 
-    def run(self):
+    def run(self, lead_sources="'gateway_to_research','snsf'"):
         sql = (PAYLOAD.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
                .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
                .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS)
-               .replace("{ORG_ID_RORS}", self.org_id_rors)
+               .replace("{ORG_ID_RORS}", self.org_id_rors).replace("{LEAD_ORGANISATION_SOURCES}", lead_sources)
                .replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
         sql = self.sqlglot.transpile(sql, read="spark", write="duckdb")[0]
         rows = self.con.execute(f"SELECT id, institution_awarded FROM ({sql})").fetchall()
@@ -638,3 +646,58 @@ def test_an_rnsr_ror_in_another_country_is_dropped_by_the_country_guard():
     no_country = f.award("anr_opendata", lead=("Laboratoire", None, [("201000001A", "rnsr")]))
     got = f.run()
     assert got[wrong_country] == [] and got[no_country] == [113]
+
+
+# ---------- the funder's own lead organisation, when no affiliation matched (oxjob #2032) ----------
+def test_the_lead_organisation_is_the_institution_when_no_affiliation_matched():
+    f = Fixture()
+    f.answer("Lincoln University", [81])                                  # New Zealand: a US record drops it
+    no_affiliation = f.award("gateway_to_research", lead=(None, "UK"))
+    f.recipients(no_affiliation, (52, ["lead"]), (51, ["partner"]))
+    guarded_out = f.award("snsf", lead=("Lincoln University", "Switzerland"))
+    f.recipients(guarded_out, (82, ["lead"]))
+    two_leads = f.award("gateway_to_research", lead=(None, None))
+    f.recipients(two_leads, (80, ["lead"]), (52, ["lead", "partner"]))
+    got = f.run()
+    assert got[no_affiliation] == [52] and got[guarded_out] == [82] and got[two_leads] == [52, 80]
+
+
+def test_an_affiliation_match_wins_and_the_lead_organisation_is_not_added_to_it():
+    f = Fixture()
+    f.answer("Emory University", [80])
+    award = f.award("snsf", lead=("Emory University", None))
+    f.recipients(award, (52, ["lead"]))
+    assert f.run()[award] == [80]
+
+
+def test_the_lead_organisation_counts_only_for_a_named_person_and_a_configured_source():
+    f = Fixture()
+    no_person = f.award("gateway_to_research")                            # GtR lists about 12,000 projects with no lead investigator
+    other_source = f.award("usaspending", lead=(None, None))
+    named = f.award("gateway_to_research", lead=(None, None))
+    for award in (no_person, other_source, named):
+        f.recipients(award, (52, ["lead"]))
+    got = f.run()
+    assert got[no_person] == [] and got[other_source] == [] and got[named] == [52]
+    assert f.run(lead_sources="NULL")[named] == []                         # the switch off: nothing changes
+
+
+def test_partners_and_unmatched_organisations_give_no_institution():
+    f = Fixture()
+    cases = [[(51, ["partner"])], [(50, ["implementing", "partner"])], [(None, ["lead"])], [(12345, ["lead"])], []]
+    awards = [f.award("gateway_to_research", lead=(None, None)) for _ in cases]   # 12345: an id institutions_api no longer serves
+    for award, orgs in zip(awards, cases):
+        f.recipients(award, *orgs)
+    unset = f.award("gateway_to_research", lead=(None, None))              # recipients_full NULL
+    got = f.run()
+    assert all(got[a] == [] for a in awards + [unset])
+
+
+def test_lead_organisation_sources_is_read_from_the_config_and_checked():
+    _, q = payload_query()
+    assert "oa.provenance IN (NULL)" in q
+    _, q = payload_query(config={"lead_organisation_sources": ["gateway_to_research"]})
+    assert "oa.provenance IN ('gateway_to_research')" in q
+    for bad in ("gateway_to_research", ["x' OR '1'='1"], [None]):
+        with pytest.raises(RuntimeError, match="LEAD_ORGANISATION_SOURCES_INVALID"):
+            payload_query(config={"lead_organisation_sources": bad})

@@ -7,6 +7,11 @@ resources:
       # exists for on-demand re-materialization of `openalex.awards.backfill_awards`
       # and the `provenance='crossref_work.grants'` slice of openalex_awards_raw,
       # e.g. after the is_usable_award_id filter is tightened.
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      timeout_seconds: 1800   # its one run in 60 days took 91 s
       tasks:
         - task_key: create_backfill_awards
           notebook_task:

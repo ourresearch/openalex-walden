@@ -15,9 +15,9 @@ def queries():
 
 def matched(names, answers, institutions):
     db=pytest.importorskip('duckdb').connect()
-    db.execute('CREATE TABLE recipients_resolved(award_id BIGINT,name VARCHAR,role VARCHAR,country_code VARCHAR,ror VARCHAR,share DOUBLE,basis VARCHAR,asserted_by VARCHAR,kind VARCHAR,dropped VARCHAR)')
+    db.execute('CREATE TABLE recipients_resolved(award_id BIGINT,name VARCHAR,role VARCHAR,country_code VARCHAR,ror VARCHAR,share DOUBLE,basis VARCHAR,asserted_by VARCHAR,kind VARCHAR,dropped VARCHAR,provenance VARCHAR,funder_award_id VARCHAR)')
     for row in names:
-        db.execute("INSERT INTO recipients_resolved VALUES (1,?,?,?,?,?,'funder_reported','funder','organisation',NULL)",row)
+        db.execute("INSERT INTO recipients_resolved VALUES (1,?,?,?,?,?,'funder_reported','funder','organisation',NULL,'a_feed','1')",row)
     db.execute('CREATE TABLE affiliation_answers_v(raw_affiliation_string VARCHAR,institution_ids BIGINT[])')
     for row in answers: db.execute('INSERT INTO affiliation_answers_v VALUES (?,?)',row)
     db.execute('CREATE TABLE institutions_api_v(id BIGINT,display_name VARCHAR,ror VARCHAR,country_code VARCHAR)')
@@ -69,6 +69,36 @@ def test_roles_survive_and_identical_source_rows_deduplicate():
     assert db.execute('SELECT role FROM recipient_org_selected ORDER BY role').fetchall()==[('implementing',),('partner',)]
 
 
+def test_the_gateways_lead_gives_way_to_innovate_uks_own_list_of_the_project():
+    db=matched([],[],[]); q=queries()['recipient_org_selected']
+    def served(*rows):      # rows: source, name, role, share[, project, grant]
+        db.execute('DELETE FROM recipients_resolved')
+        for row in rows:
+            source,name,role,share,project,grant=(*row,'P1',1)[:6] if len(row)<6 else row
+            db.execute("INSERT INTO recipients_resolved VALUES (?,?,?,'GB',NULL,?,'funder_reported','funder','organisation',NULL,?,?)",(grant,name,role,share,source,project))
+        db.execute('CREATE OR REPLACE TABLE recipient_org_selected AS '+q)
+        return sorted(db.execute('SELECT award_id,name,role,share FROM recipient_org_selected').fetchall(),key=str)
+    conflicts=lambda: len(db.execute('SELECT award_id,name,role,country_code,ror FROM recipient_org_selected GROUP BY ALL HAVING count(*)>1').fetchall())
+    G,I='gateway_to_research','innovate_uk'
+    own=[(1,'Fianium Limited','lead',.6),(1,'University of Bath','partner',.4)]; listed=[(I,n,role,share) for _,n,role,share in own]
+    assert served((G,'Fianium Limited','lead',None),*listed)==own and not conflicts()    # with and without a share (16,570 grants)
+    assert served((G,'NKT PHOTONICS LTD','lead',None),*listed)==own                      # the later name is not a second lead
+    # kept: no listed lead (7 grants), no list, another grant's list, another project folded into the grant, another funder's lead
+    gateway=(1,'NKT PHOTONICS LTD','lead',None)
+    for other in ((I,'University of Bath','partner',None),(I,'Beta','lead',1.0,'P2',2),(I,'Beta','lead',1.0,'P2',1),('wellcome_trust','Beta','lead',None)):
+        assert gateway in served((G,'NKT PHOTONICS LTD','lead',None),other), other
+    # one project whose number each source writes its own way: still one lead, and nothing stops the run
+    for theirs,ours in (('00123','123'),('TS-123','ts 123'),(' 123','123')):
+        assert served((G,'Fianium Limited','lead',None,theirs,1),(I,'Fianium Limited','lead',.6,ours,1))==own[:1] and not conflicts(), theirs
+    # kept: the same project number on another grant
+    assert gateway in served((G,'NKT PHOTONICS LTD','lead',None),(I,'Beta','lead',1.0,'P1',2))
+    # two listed leads are both served
+    assert served((G,'NKT PHOTONICS LTD','lead',None),(I,'Fianium Limited','lead',.6),(I,'Beta','lead',.4))==[(1,'Beta','lead',.4),own[0]]
+    # kept: whatever else the Gateway may one day say, and a real disagreement still stops the run
+    assert (1,'Beta','partner',None) in served((G,'Beta','partner',None),*listed)
+    assert (1,'Fianium Limited','lead',.5) in served((G,'Fianium Limited','lead',.5),*listed) and conflicts()==1
+
+
 def test_geography_never_ranks_or_splits_organisation_rows():
     c=FakeC(extra=['award_recipients_raw']); award_recipients.run(c)
     q=dict(c.artifacts)
@@ -93,8 +123,10 @@ def test_producer_contains_all_feeds_children_roles_and_no_landing_country_guess
     sql=(ROOT/'sql/recipient_organisations_raw.sql').read_text()
     nb=json.loads((ROOT.parent/'CreateAwardRecipientsRaw.ipynb').read_text())
     assert sql in ''.join(nb['cells'][1]['source'])
-    for table in ['usaid_awards_raw','cdc_awards_raw','dod_awards_raw','usda_awards_raw','idrc_raw','iati_raw','gates_raw','wellcome_raw']:
+    for table in ['usaid_awards_raw','cdc_awards_raw','dod_awards_raw','usda_awards_raw','idrc_raw','iati_raw','gates_raw']:
         assert 'openalex.awards.'+table in sql
+    # Wellcome comes from its newest object (CreateWellcomeRecipients), never the 2025 hand load (#4091)
+    assert not any('wellcome_raw' in ''.join(cell['source']) for cell in nb['cells'])
     assert 'children_participating_orgs_json' in sql
     assert "WHEN '2' THEN 'partner' WHEN '4' THEN 'implementing'" in sql
     assert "WHERE o.role IN ('2','4')" in sql and "f.role='3'" in sql
@@ -110,10 +142,12 @@ def test_missing_input_and_clear_cover_organisation_only_awards():
     assert 'CAST(NULL AS STRING) name' in award_recipients.EMPTY_RAW
 
 
-def test_api_projects_orgs_without_altering_existing_institution_ctes():
+def test_api_projects_orgs_and_institution_ctes_read_only_the_lead_fallback():
     sql=(ROOT/'sql/api_payload.sql').read_text()
     assert 'oa.recipients,' in sql and 'oa.recipients_full' in sql
-    assert 'recipient_org' not in sql.split('SELECT\n  oa.id',1)[0]
+    head=sql.split('SELECT\n  oa.id',1)[0]
+    # The institution CTEs read organisations in one place: lead_organisations (behaviour: test_award_country.py).
+    assert head.count('recipients_full')==1 and 'recipients_full' in head.split('lead_organisations AS (',1)[1].split('\n),',1)[0]
 
 
 def test_known_wrong_stored_answer_is_rejected_without_dropping_organisation():

@@ -21,7 +21,7 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
   randomized      True | False | None
   phases          [0-4]
   masking         0-4, only when the registry names the masked roles or a count; is_masked: True | False | None
-  status          a trial-status slug, raw_status: the registry's words
+  status          the trial-status slug word_id gives for the registry's words; raw_status: those words
   registration_date, first_posted_date, last_updated_date, results_posted_date
   start, primary_completion, completion               [date, is_estimated (True | False | None)]
   enrollment, enrollment_is_estimated
@@ -35,19 +35,20 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
   sites           [{name, city, state, zip, country, country_code}]
   countries       [ISO codes] recruiting countries beyond the sites'
   conditions      [short names, never prose]
-  interventions   [{name, type, other_names}]         type: an /intervention-types slug, only where the registry binds it
+  interventions   [{name, type, other_names}]         type: the slug word_id gives, only where the registry binds it
   references      [{pmid, doi, type, citation}]
   eligibility     {sex, raw_min, raw_max, min_years, max_years, parsed, groups, healthy}   see `eligibility()`
   has_results     True | False
 Never in facts: summaries, outcomes, eligibility text, reasons for stopping, emails, phone numbers, addresses.
 """
 import datetime as dt
+import html
+import html.entities
 import re
 
 import render_ctgov as rc
 
-STALE_DAYS = 730
-OPEN_STATUSES = {"not-yet-recruiting", "recruiting", "enrolling-by-invitation", "active-not-recruiting", "suspended"}
+word_id = rc.word_id   # what a parser asks for the value of its registry's word
 PROSE_CHARS = 150    # a name longer than this is the registrant's prose (as parse_isrctn): left out
 TITLE_CHARS = 2000   # a longer "title" is a pasted protocol: refused, so a parser bug fails loud
 FACT_KEYS = {"registry", "number", "landing_page_url", "title", "source_id", "source_name", "license", "doi",
@@ -128,7 +129,7 @@ def check(f):
     for k in ("title", "scientific_title"):
         if len(f.get(k) or "") > TITLE_CHARS:
             raise ValueError(f"{k} of {len(f[k])} characters")
-    if f.get("status") and f["status"] not in rc.STATUS_NAME:
+    if f.get("status") and f["status"] not in rc.NAMES["trial-statuses"]:
         raise ValueError(f"unknown status {f['status']!r}")
     if f.get("study_type") not in (None, "interventional", "observational"):
         raise ValueError(f"unknown study_type {f['study_type']!r}")
@@ -158,6 +159,21 @@ def _people(f, sponsors):
     orgs = {s["name"].lower() for s in sponsors if not s.get("person")}
     return [(i, p) for i, p in enumerate(f.get("investigators") or [])
             if (p.get("name") or "").strip() and rc.is_person_official(p["name"], orgs)]
+
+
+ENTITY = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);")
+
+
+def words(s):
+    """One line of a registry's words: HTML entities decoded (some registers encode them twice), zero-width characters
+    out, single spaces; '' for none. An "&" that starts no whole entity stays as it is ("R&D")."""
+    s = s or ""
+    while ENTITY.search(s):
+        new = ENTITY.sub(lambda m: html.unescape(m.group(0)) if m.group(0)[1] == "#" or m.group(0)[1:] in html.entities.html5 else m.group(0), s)
+        if new == s:   # not an entity HTML knows ("&notable;")
+            break
+        s = new
+    return re.sub(r"\s+", " ", re.sub("[\u200b\u200c\u200d\ufeff]", "", s)).strip()
 
 
 def _short(x):
@@ -193,11 +209,9 @@ def render(facts, m=None, today=None):
     reg_date, posted, updated, results = (date_parts(f.get(k))[0] for k in (
         "registration_date", "first_posted_date", "last_updated_date", "results_posted_date"))
     slug = f.get("status")
-    last_known = st_obj = rc.vocab("trial-statuses", slug, rc.STATUS_NAME[slug]) if slug else None
-    end = when["completion"][0]
-    if (slug in OPEN_STATUSES and end and end < today.isoformat() and updated
-            and updated < (today - dt.timedelta(days=STALE_DAYS)).isoformat()):
-        st_obj = None   # contract v2.2: an open status past its end date and unconfirmed for two years is unknown
+    last_known = st_obj = rc.value("trial-statuses", slug)
+    if rc.is_stale(slug, when["completion"][0], updated, today):
+        st_obj = None
     enrollment = f.get("enrollment")
     enr_est = f.get("enrollment_is_estimated") if enrollment is not None else None
 
@@ -245,7 +259,7 @@ def render(facts, m=None, today=None):
             continue
         seen.add((t, name))
         interventions.append({"display_name": name,
-                              "type": rc.vocab("intervention-types", t, t.replace("-", " ").capitalize()) if t else None,
+                              "type": rc.value("intervention-types", t),
                               "other_names": [x for x in map(_short, i.get("other_names") or []) if x]})
     conditions = list(dict.fromkeys(c for c in map(_short, f.get("conditions") or []) if c))
 
@@ -271,7 +285,7 @@ def render(facts, m=None, today=None):
         if inst and inst.get("id"):
             institutions.setdefault(inst["id"], dict(inst))
     by_id = lambda xs: sorted(set(xs), key=lambda w: int(w.rsplit("/", 1)[1][1:]))  # noqa: E731 (hash-stable)
-    rw, pw, refw = (by_id(m.get(k, [])) for k in ("results_works", "protocol_works", "referenced_works"))
+    rw, refw = (by_id(m.get(k, [])) for k in ("results_works", "referenced_works"))
     y = lambda d_: int(d_[:4]) if d_ else None  # noqa: E731
     # contract v2.6: a national register's own status, dates and size say nothing of the whole trial
     wide = not f.get("national")
@@ -320,9 +334,10 @@ def render(facts, m=None, today=None):
         "conditions_mesh": [],
         "interventions": interventions,
         "arms": [],
-        "primary_outcomes_count": 0, "primary_outcomes": [],
-        "secondary_outcomes_count": 0, "secondary_outcomes": [],
-        "other_outcomes_count": 0, "other_outcomes": [],
+        # only ClinicalTrials.gov's outcomes are read (contract v3): elsewhere how many a trial states is unknown, not 0
+        "primary_outcomes_count": None, "primary_outcomes": [],
+        "secondary_outcomes_count": None, "secondary_outcomes": [],
+        "other_outcomes_count": None, "other_outcomes": [],
         "eligibility": eligibility(f.get("eligibility")),
         "cited_by_count": m.get("cited_by_count", 0),
         "primary_topic": None, "topics": [], "keywords": [],
@@ -333,7 +348,6 @@ def render(facts, m=None, today=None):
         "awards": sorted(m.get("awards", []), key=lambda a: a["id"]),
         "funders": sorted(m.get("funders", []), key=lambda x: x["id"]),
         "results_works_count": len(rw), "results_works": rw,
-        "protocol_works_count": len(pw), "protocol_works": pw,
         "referenced_works_count": len(refw), "referenced_works": refw,
         "counts_by_year": m.get("counts_by_year", []),
         "has_content": {"markdown": False},
@@ -380,14 +394,18 @@ def registry_number(value, typ=None):
 
 
 FRENCH_FILE = re.compile(r"^\d{4}-A\d{5}-\d{2}$")
+SWISS_NUMBER = re.compile(r"^SNCTP\d{9}$")
 
 
 def pair_number(value, typ=None):
-    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's: ECLAIRE files
-    studies under it. Only for pairing: a record that prints one is not thereby in ECLAIRE."""
+    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's, ECLAIRE files
+    studies under it, and the Swiss register's SNCTP number. Only for pairing: a record that prints one is not thereby there."""
     key, number = registry_number(value, typ)
     v = re.sub(r"[\s;,.]+$", "", (value or "").strip()).upper()
-    return ("eclaire", v) if key is None and not GRANT_TYPE.search(typ or "") and FRENCH_FILE.match(v) else (key, number)
+    if key is not None or GRANT_TYPE.search(typ or ""):
+        return key, number
+    swiss = v.replace(" ", "")
+    return ("eclaire", v) if FRENCH_FILE.match(v) else ("humres", swiss) if SWISS_NUMBER.match(swiss) else (None, None)
 
 
 def slots(f):

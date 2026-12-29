@@ -31,6 +31,10 @@ dbutils.widgets.text("target", "openalex.repo.zbmath_parsed")  # a rehearsal can
 ROWS_PATH = dbutils.widgets.get("rows_path")
 RELEASE_DATE = dbutils.widgets.get("release_date")
 TARGET = dbutils.widgets.get("target")
+# "false": load every row given, also ones the page key below would leave out or already left out (a wave whose rows were each
+# read against the work the key matched them to: the key was wrong for about 8 in 100 held records)
+dbutils.widgets.dropdown("held_check", "true", ["true", "false"])
+HELD_CHECK = dbutils.widgets.get("held_check") == "true"
 assert ROWS_PATH, "rows_path is required"
 assert RELEASE_DATE, "release_date is required (the harvest's date, YYYY-MM-DD)"
 ENDPOINT_ID = "zbmath_open"
@@ -133,6 +137,10 @@ AS SELECT * FROM zbmath_new WHERE FALSE
 # already loaded is never left out. Rehearsal on the 10K pilot (5 Dec 2026): 357 + 6 held; 13 of 14 read were the same paper (the
 # other a different paper on the same page), so a wrong hold costs one record, never a wrong merge.
 HELD = TARGET.replace("_parsed", "_held")
+if not HELD_CHECK:
+    print("held_check is false: the rows given are released from", HELD)
+    if spark.catalog.tableExists(HELD):
+        spark.sql(f"DELETE FROM {HELD} WHERE native_id IN (SELECT native_id FROM zbmath_new)")
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {HELD} (native_id STRING, why STRING, work_id BIGINT, held_at TIMESTAMP)
 COMMENT 'oxjob #2938: zbMATH records left out of {TARGET} because OpenAlex already holds the paper (written by ZbmathOpen.py).'
@@ -161,7 +169,7 @@ by_page AS (
   GROUP BY rk.native_id
 )
 INSERT INTO {HELD}
-SELECT native_id, 'issn_volume_page', work_id, current_timestamp() FROM by_page
+SELECT native_id, 'issn_volume_page', work_id, current_timestamp() FROM by_page WHERE {str(HELD_CHECK).lower()}
 """)
 display(spark.sql(f"SELECT why, count(*) n FROM {HELD} GROUP BY 1"))
 spark.table("zbmath_new").join(spark.table(HELD).select("native_id"), "native_id", "left_anti").createOrReplaceTempView("zbmath_load")

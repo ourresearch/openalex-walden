@@ -27,7 +27,7 @@ PAYLOAD = (ROOT / "sql/api_payload.sql").read_text()
 UNSORTED_PAYLOAD = re.sub(r"ARRAY_SORT\(COLLECT_LIST\(STRUCT\(\s*CONCAT\('https://openalex.org/I'(.*?)\)\)\) AS institution_awarded",
                           r"COLLECT_LIST(STRUCT(CONCAT('https://openalex.org/I'\1)) AS institution_awarded", PAYLOAD, flags=re.S)
 FLOW_COLUMNS = ("amount_usd DOUBLE", "amount_usd_basis VARCHAR", "recipient_countries VARCHAR[]", "recipient_regions VARCHAR[]",
-                "recipient_countries_full VARCHAR[]", "recipient_regions_full VARCHAR[]", "recipients VARCHAR[]", "recipients_full VARCHAR[]")
+                "recipient_countries_full VARCHAR[]", "recipient_regions_full VARCHAR[]", "recipients VARCHAR[]", "recipients_full STRUCT(id VARCHAR, display_name VARCHAR, ror VARCHAR, country_code VARCHAR, roles VARCHAR[], share DOUBLE, basis VARCHAR, asserted_by VARCHAR)[]")
 
 
 def payload_fixture(order_seed):
@@ -74,7 +74,7 @@ def payload_fixture(order_seed):
 def institution_arrays(f, payload):
     sql = (payload.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
            .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
-           .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
+           .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{LEAD_ORGANISATION_SOURCES}", "NULL").replace("{AMOUNTS_BY_YEAR}", nih_fold.EMPTY_BY_YEAR))
     sql = f.sqlglot.transpile(sql, read="spark", write="duckdb")[0]
     rows = f.con.execute(f"SELECT id, institution_awarded, institution_awarded_full FROM ({sql}) ORDER BY id").fetchall()
     return [(i, a, b) for i, a, b in rows]                     # whole elements, every field in order
@@ -108,7 +108,7 @@ def recipient_db(order_seed, sql):
     duckdb = pytest.importorskip("duckdb"); sqlglot = pytest.importorskip("sqlglot")
     con = duckdb.connect(); con.execute("SET threads=1")
     con.execute("CREATE TABLE s_recipients_selected (award_id BIGINT, kind VARCHAR, country_code VARCHAR, region_code VARCHAR, "
-                "region_vocabulary VARCHAR, basis VARCHAR, share DOUBLE, equal_split BOOLEAN)")
+                "region_vocabulary VARCHAR, basis VARCHAR, share DOUBLE, share_exact DOUBLE, equal_split BOOLEAN)")
     con.execute("CREATE TABLE s_awards_candidate_before_recipients (id BIGINT, amount_usd DOUBLE)")
     rows = [(1, "country", "KE", None, None, "funder_reported", 0.5), (1, "country", "UG", None, None, "funder_reported", 0.25),
             (1, "country", "TZ", None, None, "funder_reported", 0.25), (1, "region", None, "289", "1", "funder_reported", 0.5),
@@ -117,7 +117,7 @@ def recipient_db(order_seed, sql):
             (2, "country", "BW", None, None, "funder_reported", 1 / 3), (2, "region", None, "298", "1", "funder_reported", 1.0)]
     rng = random.Random(order_seed); rng.shuffle(rows)
     for r in rows:
-        con.execute("INSERT INTO s_recipients_selected VALUES (?, ?, ?, ?, ?, ?, ?, false)", list(r))
+        con.execute("INSERT INTO s_recipients_selected VALUES (?, ?, ?, ?, ?, ?, round(?, 4), ?, false)", list(r) + [r[6]])
     con.execute("INSERT INTO s_awards_candidate_before_recipients VALUES (1, 1000.0), (2, 999.0)")
     q = sqlglot.transpile(sql, read="spark", write="duckdb")[0]
     return con.execute(f"SELECT award_id, recipient_countries, recipient_regions FROM ({q}) ORDER BY award_id").fetchall()
@@ -135,10 +135,68 @@ def test_recipient_arrays_are_identical_whatever_the_input_order_and_keep_their_
     assert [x["code"] for x in g1] == ["289", "289"] and len({x["vocabulary"] for x in g1}) == 2
 
 
+def test_country_amounts_come_from_the_unrounded_share_and_add_up_to_the_award():
+    """oxjob #4139 (ZD 31213): amount_usd was total x the 4-decimal share, so 3 x 0.3333 of G5554630264's 111,130,310.74 left
+    11,113.03 out and 6 x 0.1667 of G1141665284's 8,487,713.34 put 1,697.52 too many in. Now each entry is within a cent of
+    total x exact share and the parts add up to total x sum(shares), whatever order the rows arrive in."""
+    duckdb = pytest.importorskip("duckdb"); sqlglot = pytest.importorskip("sqlglot")
+    sql = sqlglot.transpile(recipient_arrays_sql(), read="spark", write="duckdb")[0]
+    awards = {10: (111130310.74, [("GB", 1 / 3), ("KE", 1 / 3), ("UG", 1 / 3)]),                      # G5554630264, Wellcome
+              11: (8487713.34, [(cc, 1 / 6) for cc in ("CA", "GB", "GH", "RW", "US", "ZA")]),       # G1141665284, Wellcome
+              12: (2150687.50, [("DE", 1 / 3), ("DK", 1 / 3), ("PT", 1 / 3)]),                      # G6324992947, CORDIS
+              13: (1000.00, [("KE", 0.6), ("UG", 0.2)]),                    # IATI-like: the other 0.2 went to a region
+              14: (None, [("FR", 0.5), ("IT", 0.5)]),                       # no amount: no country amount
+              15: (1234567.89, [("BE", 0.123456789), ("NL", 0.876543211)]),  # a funder's own shares, more than 4 decimals
+              16: (0.01, [("AR", 1 / 3), ("BR", 1 / 3), ("CL", 1 / 3)]),     # one cent to share out: one entry gets it
+              17: (98765432.10, [("ES", 0.333333), ("FR", 0.333333), ("SE", 0.333333)]),   # CORDIS: 6 decimals, sum 0.999999
+              18: (5432109.87, [("AT", 0.500004), ("HU", 0.500004)])}       # sum 1.000008, CORDIS's largest: still a full split
+    runs = []
+    for seed in range(6):
+        con = duckdb.connect(); con.execute("SET threads=1")
+        con.execute("CREATE TABLE s_recipients_selected (award_id BIGINT, kind VARCHAR, country_code VARCHAR, region_code VARCHAR, "
+                    "region_vocabulary VARCHAR, basis VARCHAR, share DOUBLE, share_exact DOUBLE, equal_split BOOLEAN)")
+        con.execute("CREATE TABLE s_awards_candidate_before_recipients (id BIGINT, amount_usd DOUBLE)")
+        rows = [(a, cc, s) for a, (_, cs) in awards.items() for cc, s in cs] + [(13, None, 0.2)]
+        random.Random(seed).shuffle(rows)
+        for a, cc, s in rows:
+            kind, region = ("country", None) if cc else ("region", "289")
+            con.execute("INSERT INTO s_recipients_selected VALUES (?, ?, ?, ?, ?, 'organisation_location', round(?, 4), ?, false)",
+                        [a, kind, cc, region, "1" if region else None, s, s])
+        for a, (total, _) in awards.items():
+            con.execute("INSERT INTO s_awards_candidate_before_recipients VALUES (?, ?)", [a, total])
+        runs.append({a: c for a, c in con.execute(f"SELECT award_id, recipient_countries FROM ({sql})").fetchall()})
+    assert all(r == runs[0] for r in runs)
+    got = runs[0]
+    cents = lambda v: round(v * 100)
+    for a, (total, cs) in awards.items():
+        served = {x["country_code"]: x for x in got[a]}
+        assert {cc: x["share"] for cc, x in served.items()} == {cc: round(s, 4) for cc, s in cs}    # the share served is unchanged
+        if total is None:
+            assert all(x["amount_usd"] is None for x in served.values()); continue
+        whole = sum(s for _, s in cs)
+        full = abs(whole - 1) < award_recipients.FULL_SPLIT_TOLERANCE     # a full split rounded upstream counts as exactly 1
+        for cc, s in cs:
+            exact = total * 100 * (s / whole if full else s)
+            assert abs(cents(served[cc]["amount_usd"]) - exact) < 1, (a, cc)                        # within a cent of the exact part
+            assert served[cc]["amount_usd"] == round(served[cc]["amount_usd"], 2)
+        assert sum(cents(x["amount_usd"]) for x in served.values()) == round(total * 100 * (1 if full else whole)), a
+    assert [x["amount_usd"] for x in got[10]] == [37043436.91, 37043436.92, 37043436.91]   # GB, KE, UG: 111,130,310.74
+    assert sum(cents(x["amount_usd"]) for x in got[11]) == 848771334 and sum(cents(x["amount_usd"]) for x in got[12]) == 215068750
+    assert [x["amount_usd"] for x in got[13]] == [600.0, 200.0]
+    assert sorted(x["amount_usd"] for x in got[16]) == [0.0, 0.0, 0.01]
+    assert sum(cents(x["amount_usd"]) for x in got[17]) == 9876543210 and sum(cents(x["amount_usd"]) for x in got[18]) == 543210987
+
+
 def test_negative_control_recipients_unsorted_follow_the_input_order_and_the_old_comparator_tied():
     sql = recipient_arrays_sql()
     unsorted = re.sub(r"sort_array\((collect_list\(named_struct\(.*?\)\))\) items", r"\1 items", sql, flags=re.S)
     assert unsorted.count("sort_array(") == 0
+    # The amounts window (#4139) hands single-threaded DuckDB its country rows in served order; Spark's group-by shuffle makes
+    # no such promise. Read them back in input order, as a shuffle may deliver them, so the control still shows the sort is needed.
+    assert unsorted.count("FROM country_amounts GROUP BY award_id") == 1
+    unsorted = unsorted.replace("FROM country_amounts GROUP BY award_id",
+                                "FROM (SELECT ca.* FROM s_recipients_selected i JOIN country_amounts ca ON ca.award_id=i.award_id "
+                                "AND ca.country_code=i.country_code) x GROUP BY award_id")
     runs = [recipient_db(seed, unsorted) for seed in range(8)]
     assert any(r != runs[0] for r in runs)
     # the pre-fix comparator, (share desc, code), on award 1's two regions: 0 = a tie, left to collect_list order

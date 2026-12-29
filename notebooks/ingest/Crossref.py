@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.56-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -638,6 +638,30 @@ def crossref_snapshots_exploded():
     .filter(~F.col("type").isin(unallowed_types))
   )
 
+# oxjob #837 (Casey, 17 Dec 2026; ZD 30140, 29782): crossref_deduplicated was sequenced by the DAY of `indexed`, and
+# APPLY CHANGES keeps the stored row on a tie, so a version Crossref indexed later the same day never replaced the
+# first one: 429,256 DOIs held an older same-day version on 17 Dec (10.1016/j.jval.2026.09.3130 lacked its CC BY-NC-ND
+# licence), and ~100K more a month. Now the newest `indexed` date-time wins. When the same version is delivered again
+# in a later harvest (53.5M DOIs; 99.9% of such copies are byte-identical), we keep the copy we got first, as before,
+# so repeats change nothing downstream. Copies within one harvest are ordered by content hash. Every term is stored in
+# crossref_exploded, so a full refresh keeps the same rows the incremental runs keep. A sequence_by change needs a full
+# refresh of crossref_deduplicated, then of crossref_parsed and crossref_works (#837 PLAN.md). Revert: git revert,
+# then the same refreshes.
+def _with_version_sequence(df):
+    hash_cols = sorted(c for c in df.columns if c != "ingested_at" and not c.startswith("_"))
+    seq = F.struct(
+        F.coalesce(F.try_to_timestamp(F.col("indexed.`date-time`")), F.col("updated_date").cast("timestamp")).alias("indexed"),
+        (-F.coalesce(F.unix_micros(F.col("ingested_at")), F.lit(0))).alias("first_harvest"),
+        F.xxhash64(*[F.col(f"`{c}`") for c in hash_cols]).alias("content_hash"),
+    )
+    seq_type = df.select(seq.alias("s")).schema["s"].dataType  # every field nullable on every path (PubMed.py, #1104)
+    return df.withColumn("_sequence", seq.cast(StructType([StructField(f.name, f.dataType, True) for f in seq_type.fields])))
+
+
+@dlt.view(name="crossref_exploded_sequenced", comment="crossref_exploded with the version order crossref_deduplicated keeps")
+def crossref_exploded_sequenced():
+    return _with_version_sequence(dlt.read_stream("crossref_exploded"))
+
 # This table will be the target for your merge operation
 dlt.create_streaming_table(
     name = "crossref_deduplicated",
@@ -655,9 +679,10 @@ dlt.create_streaming_table(
 # NOW, apply_changes reads from the new intermediate table by its string name.
 dlt.create_auto_cdc_flow(
     target="crossref_deduplicated",
-    source="crossref_exploded", # Use the name of the new table
+    source="crossref_exploded_sequenced",
     keys=["native_id"],
-    sequence_by="updated_date"
+    sequence_by="_sequence",  # oxjob #837
+    except_column_list=["_sequence"]
 )
 
 
@@ -684,19 +709,77 @@ dlt.create_auto_cdc_flow(
 # others deposit only a print date). Before, they always joined the least(), so a DOI registered months or years ahead of
 # its stated online date dated the work (MIT Press 10.1162/rest_a_01152: registered 2021-12-22, online 2024-03-19). No
 # month cutoff (Jason). The same strings run the backfill (oxjobs #1157 work/). Revert: git revert, then #1157's revert SQL.
+# oxjob #3644: De Gruyter, and the ~16 university presses whose books it hosts, deposits a year-only book date as
+# [YYYY, 12, 31] (their pages give only the year: 9 of 9 checked). A 31 December in a book-type record is read as stating
+# the year only, like a [YYYY] deposit: 1 January, precision year, the year unchanged; a finer date in the same year still
+# wins (#2241). The cost: books really published on 31 December show 1 January (a real day holds ~32K books).
+# oxjob #3953: the same one level down. A date stated only to the month (print [2017, 7], as Wiley, Springer and OUP deposit
+# it) was padded to the 1st and beat the day the record says it went online that month (online [2017, 7, 12]). It is now
+# dropped, as a bare year is, so the work shows 12 July, precision day. Only an online or posted day counts: where the
+# online date itself states just the month, a print day later that month would claim a precision nobody stated. Never
+# another month or year. CreateWorkDatePrecision mirrors the rule. Revert: git revert, then #3953 work/39_revert.sql.
 PUB_DATE_PARTS_FIELDS = ["issued", "published", "published-online", "published-print", "approved", "posted"]
+BOOK_TYPES_SQL = ("('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', "
+                  "'monograph', 'reference-book', 'reference-entry')")
 
 
 def _padded_date_sql(field):
     parts = f"get(`{field}`.`date-parts`, 0)"
-    return (f"named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get({parts}, 0), coalesce(get({parts}, 1), 1), "
-            f"coalesce(get({parts}, 2), 1))), 'p', size({parts}))")
+    year_end = f"(raw_type IN {BOOK_TYPES_SQL} AND get({parts}, 1) = 12 AND get({parts}, 2) = 31)"
+    return (f"named_struct('d', CASE WHEN {year_end} THEN try_to_date(format_string('%04d-01-01', get({parts}, 0))) "
+            f"ELSE try_to_date(format_string('%04d-%02d-%02d', get({parts}, 0), coalesce(get({parts}, 1), 1), "
+            f"coalesce(get({parts}, 2), 1))) END, 'p', CASE WHEN {year_end} THEN 1 ELSE size({parts}) END)")
 
 
 PUB_DATES_SQL = "array(" + ", ".join(_padded_date_sql(f) for f in PUB_DATE_PARTS_FIELDS) + ")"
-PUBLISHED_DATE_SQL = ("least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce(c.p = 1 AND "
-                      "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d)), false)), c -> c.d)), "
-                      "CASE WHEN _pub_dates[2].d IS NULL AND _pub_dates[5].d IS NULL THEN least(created_date, deposited) END)")
+STATED_OR_REGISTRATION_DATE_SQL = (
+    "least(array_min(transform(filter(_pub_dates, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND "
+    "exists(_pub_dates, f -> f.d IS NOT NULL AND f.p >= 2 AND year(f.d) = year(c.d))) OR (c.p = 2 AND "
+    "exists(array(_pub_dates[2], _pub_dates[5]), f -> f.d IS NOT NULL AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), "
+    "false)), c -> c.d)), "
+    "CASE WHEN _pub_dates[2].d IS NULL AND _pub_dates[5].d IS NULL THEN least(created_date, deposited) END)")
+
+# oxjob #2419 (25 Dec 2026, RULINGS § 3 "work dates"): a conference paper whose Crossref record
+# states no publication date at all took the day its DOI was registered (D6's stand-in), and IEEE registered its
+# older proceedings (1953-2005) in 2002-2006: 10.1109/icip.1996.559498, a 1996 paper, served 2002-12-23. The same record names
+# its conference's date, so a proceedings-article that states no date takes, in this order: the event's start date,
+# the year in an IEEE DOI (10.1109/<acronym>.<year>.<n>), the year in the proceedings title, the year in the event name;
+# only when that year is before the year its DOI was registered (else the registration day stays, the last resort).
+# Two guards, from the dry run of 25 Dec: an event start whose year the record's own title or event name contradicts is
+# skipped (Global NEST deposits CEST2019's start as 2021-09-04: 515 papers); a title or event name that names a range
+# of years, or more than one year, gives no year ("80 years since ... (1941-1945)", a 2021 conference: 127 papers).
+# A year-only date is 1 January, precision year (#1709's CreateWorkDatePrecision reads CONFERENCE_DATES_SQL's p).
+# Book chapters, components and every record that states any date are untouched. The same strings run the backfill
+# (oxjobs #2419 work/). Revert: git revert, then #2419's revert MERGE.
+_EVENT_START = "get(`event`.`start`.`date-parts`, 0)"
+_YEAR_IN = "(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])"
+_YEAR_RANGE = "(19|20)[0-9]{2} *[-–/] *((19|20)?[0-9]{2})(?![0-9])"
+
+
+def _year_date_sql(text_sql, pattern=_YEAR_IN, no_range=True):
+    year = f"make_date(try_cast(nullif(regexp_extract({text_sql}, '{pattern}', 1), '') AS INT), 1, 1)"
+    if no_range:
+        year = (f"CASE WHEN size(array_distinct(regexp_extract_all({text_sql}, '{pattern}', 1))) = 1 "
+                f"AND NOT {text_sql} RLIKE '{_YEAR_RANGE}' THEN {year} END")
+    return f"named_struct('d', {year}, 'p', 1)"
+
+
+# the candidates, in order: event start, IEEE DOI year, proceedings title year, event name year
+CONFERENCE_DATES_SQL = (
+    "array("
+    f"named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get({_EVENT_START}, 0), "
+    f"coalesce(get({_EVENT_START}, 1), 1), coalesce(get({_EVENT_START}, 2), 1))), "
+    f"'p', CASE WHEN get({_EVENT_START}, 1) IS NULL THEN 1 WHEN get({_EVENT_START}, 2) IS NULL THEN 2 ELSE 3 END), "
+    + _year_date_sql("lower(native_id)", "^10\\\\.1109/[a-z0-9_-]+\\\\.((?:19|20)[0-9]{2})\\\\.", no_range=False) + ", "
+    + _year_date_sql("get(`container-title`, 0)") + ", "
+    + _year_date_sql("`event`.`name`") + ")")
+# the first that parses, 1900 or later; the event start only when the title and event name name no other year
+CONFERENCE_DATE_SQL = ("get(filter(_conference_dates, (c, i) -> c.d >= DATE'1900-01-01' AND NOT (i = 0 AND "
+                       "exists(slice(_conference_dates, 3, 2), o -> o.d IS NOT NULL AND year(o.d) <> year(c.d)))), 0)")
+CONFERENCE_RULE_SQL = ("(raw_type = 'proceedings-article' AND NOT exists(_pub_dates, c -> c.d IS NOT NULL) "
+                       "AND year(_conference_date.d) < year(least(created_date, deposited)))")
+PUBLISHED_DATE_SQL = (f"CASE WHEN {CONFERENCE_RULE_SQL} THEN _conference_date.d "
+                      f"ELSE {STATED_OR_REGISTRATION_DATE_SQL} END")
 
 # Transformed Table
 @dlt.view(
@@ -870,6 +953,8 @@ def crossref_parsed():
         .withColumn("deposited", F.to_date(F.col("deposited.`date-time`")))
         # oxjob #2241: publication dates with their precision; a year-only date never beats a finer date in its own year
         .withColumn("_pub_dates", F.expr(PUB_DATES_SQL))
+        .withColumn("_conference_dates", F.expr(CONFERENCE_DATES_SQL))  # oxjob #2419: a dateless conference paper
+        .withColumn("_conference_date", F.expr(CONFERENCE_DATE_SQL))
         .withColumn("published_date", F.expr(PUBLISHED_DATE_SQL))
         .withColumn("issue", F.col("issue"))
         .withColumn("volume", F.col("volume"))
@@ -1004,7 +1089,9 @@ dlt.create_auto_cdc_flow(
     target="crossref_parsed",
     source="crossref_parsed_source", # Use the name of the new table
     keys=["native_id"],
-    sequence_by="updated_date",
+    # oxjob #837: crossref_parsed copies crossref_deduplicated, so it applies dedup's changes in the order dedup committed
+    # them. updated_date (a DATE) tied a newer same-day version with the stored one, and the stored one stayed.
+    sequence_by="_commit_version",
     except_column_list=["_change_type", "_commit_version", "_commit_timestamp"],
     apply_as_deletes="lower(_change_type) = 'delete'",  # 👈 Enable DELETE detection
     # oxjob #1918: every update is a whole Crossref record, so the newest deposit replaces the row.

@@ -33,18 +33,21 @@ import re
 
 import registry_trial as rt
 
-PARSER_VERSION = "humres-1"
+PARSER_VERSION = "humres-2"
 SOURCE_ID = "https://openalex.org/S7407161258"
 SOURCE_NAME = "HumRes (Human Research Switzerland)"
 LICENSE = "other-oa"     # reuse without consent by HumRes's own terms, not by a standard licence
 PAGE = "https://www.humanforschung-schweiz.ch/en/trial-search/study-detail/"
 
-STATUS = {   # code -> (our slug, HumRes's words); None: no word of ours means the same
-    "not_started": ("not-yet-recruiting", "recruitment not started yet"),
-    "ongoing": ("recruiting", "recruitment ongoing"),
-    "on_hold": ("suspended", "recruitment temporarily on hold"),
-    "complete": (None, "recruitment completed"),
-    "unknown": (None, "Unknown"),
+# A title typed to try the form out, not a study's: without another title the record is left out (3 of 6,158).
+FILLER = re.compile(r"n/?a|.*\btest case\b.*|(lorem ipsum|sed ut perspiciatis)\b.*", re.I)
+
+STATUS = {   # code -> HumRes's words (the contract's mapping reads the words)
+    "not_started": "recruitment not started yet",
+    "ongoing": "recruitment ongoing",
+    "on_hold": "recruitment temporarily on hold",
+    "complete": "recruitment completed",
+    "unknown": "Unknown",
 }
 CITY = {"Aarau": "Aarau", "Basel": "Basel", "Bellinzona": "Bellinzona", "Bern": "Bern", "Chur": "Chur",
         "Freiburg": "Freiburg", "Genf": "Geneva", "Lausanne": "Lausanne", "Lugano": "Lugano", "Luzern": "Luzern",
@@ -193,12 +196,13 @@ def facts(raw):
     attrs = basec.get("attributes") or {}
     num = (attrs.get("snctp_id") or source.get("id_full") or "").strip()
     text = original(basec)
-    lay, official = one_line(text.get("lay_title")), one_line(attrs.get("trial_title"))
+    lay, official = (None if FILLER.fullmatch(t or "") else t
+                     for t in (one_line(text.get("lay_title")), one_line(attrs.get("trial_title"))))
 
     code = source.get("recruitment_status")
     if code and code not in STATUS:
         SEEN[f"status {code}"] += 1
-    slug, words = STATUS.get(code, (None, code))
+    words = STATUS.get(code, code)
 
     sites = []
     for s in basec.get("study_sites") or []:
@@ -233,7 +237,7 @@ def facts(raw):
         "source_id": SOURCE_ID, "source_name": SOURCE_NAME, "license": LICENSE,
         "title": lay or official, "scientific_title": official or None,
         "secondary": secondary(source, attrs, num),
-        "status": slug, "raw_status": words,
+        "status": rt.word_id("trial-statuses", "humres", words), "raw_status": words,
         "last_updated_date": swiss_day(basec.get("updated_at")),
         "national": True,
         "sponsors": sponsor(attrs),

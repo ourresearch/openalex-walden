@@ -57,9 +57,12 @@ def test_guard_sums_the_gate_in_its_one_pass():
 
 
 def test_funder_change_is_an_award_id_that_moved():
+    """A number-keyed source: a key gone from the file whose number the file now has under another funder. A reference-keyed one
+    (GtR's projects): a reference of raw's slice that the file has under another funder, which the MERGE moves in place."""
     for guard in GUARDS:
         assert 'retained AS (SELECT _src, count(*) retained FROM gone GROUP BY _src)' in guard
-        assert 'JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0' in guard
+        assert (('JOIN k ON k._source = g._src AND k.award_key = g.award_key AND k.new > 0' in guard)
+                != ('JOIN k ON k._source = b._src AND k.award_key = b._bkey AND NOT (k.funder_id <=> b.funder_id)' in guard))
 
 
 def test_gate_only_for_prefix_rows_with_rows_in_raw():

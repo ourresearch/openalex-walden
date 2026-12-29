@@ -31,6 +31,7 @@ the listed pairs):
 A list row the class cannot mean (an unknown rule, a number of the wrong shape, two numbers for one target) stops the run.
 With no pair of the class listed, every statement renders exactly as before (one probe aside).
 """
+import unpublished_merges
 from stable_award_ids import literal
 
 FUNDER_TWIN_CLASS = 'PUBLIC_SHELL_FUNDER_TWIN'
@@ -180,14 +181,14 @@ def link_conservation(c):
     """Tonight's retirements of the class, strict (a one-off list): no candidate link is left on a copy, every link a copy had
     moves to its target (unless a pinned SUPPRESS row removes it, or it was only a person's add that no longer applies), every
     link the target had stays (registry_twin._conserve)."""
-    if not on(c):
+    if not (on(c) or unpublished_merges.left(c, FUNDER_TWIN_CLASS)):
         return
     import award_relations
     import list_legs
     import registry_twin
     r = c.r
     G = "concat('https://openalex.org/G',{})"
-    c.artifact('ft_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(FUNDER_TWIN_CLASS)}", 'target_id'))   # a target that is a part: its top-level award
+    c.artifact('ft_applied', award_relations.to_top(c, f"SELECT old_id loser_id,canonical_id target_id FROM {r}retirements_manifest WHERE evidence_class={literal(FUNDER_TWIN_CLASS)}" + unpublished_merges.listed(c, FUNDER_TWIN_CLASS), 'target_id'))   # a target that is a part: its top-level award
     # equality joins on the class's own award ids (an IN(a,b) join against every link runs as a near cross product)
     ids = award_relations.with_parts(c, f"""SELECT {G.format('loser_id')} award_id FROM {r}ft_applied
       UNION ALL SELECT {G.format('target_id')} FROM {r}ft_applied""", r + 'ft_applied')   # and, with parts on, the targets' parts

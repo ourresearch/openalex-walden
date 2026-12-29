@@ -8,6 +8,7 @@ IDs, never "this profile has exactly these". Field paths and states: utils/regre
       --check excludes --expected I70931966 --oxjob 2608 --why "GROBID gave Kyle a co-author's Montreal line" \\
       --evidence "arXiv 2404.17663 PDF p.1" --by "claude (Casey's session, #3128)"
   regression_tests.py check --table openalex.transient.my_test_build   before a ship: what your build would break
+                                                     (--entity authors for a build of the authors table)
   regression_tests.py ids [--field authorships]                        record ids every test build must include
   regression_tests.py guards --field authorships                       tests a change to that field could break
   regression_tests.py status [--oxjob N] [--state regression]          last night's results
@@ -67,8 +68,10 @@ def columns(table):
     return out
 
 
-def load_tests(oxjob=None, include_retired=False, field=None):
+def load_tests(oxjob=None, include_retired=False, field=None, entity=None):
     where = [] if include_retired else ["retired_at IS NULL"]
+    if entity:
+        where.append(f"entity = {rt.lit(entity)}")
     if oxjob:
         where.append(f"oxjob = {int(oxjob)}")
     if field:
@@ -106,14 +109,16 @@ def cmd_init(a):
 
 
 def cmd_add(a):
-    rec = f"W{rt.work_int(a.record)}"
+    entity = rt.entity_of(a.record)
+    prefix, prod_table = rt.ENTITIES[entity]
+    rec = f"{prefix}{rt.work_int(a.record)}"
     try:
         col = rt.validate(a.field, a.check, a.expected)
     except ValueError as e:
         sys.exit(f"refused: {e}")
-    prod_cols = columns(rt.PROD_TABLE)
+    prod_cols = columns(prod_table)
     if col not in prod_cols:
-        sys.exit(f"refused: {col} is not a column of {rt.PROD_TABLE}. Columns: {', '.join(sorted(prod_cols))}")
+        sys.exit(f"refused: {col} is not a column of {prod_table}. Columns: {', '.join(sorted(prod_cols))}")
     for ddl in rt.DDL:
         sql(ddl)
     dup = sql(f"SELECT test_id FROM {rt.TESTS_TABLE} WHERE retired_at IS NULL AND record_id = {rt.lit(rec)} "
@@ -121,8 +126,8 @@ def cmd_add(a):
     if dup:
         sys.exit(f"refused: the same test exists already (test {dup[0]['test_id']})")
     t = {"test_id": 0, "record_id": rec, "field": a.field, "check_type": a.check, "expected": a.expected or None}
-    r = rt.run([t], sql, rt.PROD_TABLE, prod_cols)[0]
-    print(f"today on {rt.PROD_TABLE}: {r['outcome']}  {r['record_checked'] or rec}  {r['actual']}")
+    r = rt.run([t], sql, prod_table, prod_cols, merges=(entity == "works"))[0]
+    print(f"today on {prod_table}: {r['outcome']}  {r['record_checked'] or rec}  {r['actual']}")
     if r["outcome"] in ("error", "target_gone"):
         sys.exit("refused: the test can't be checked today (fix the field path or the record id)")
     if a.dry_run:
@@ -181,7 +186,7 @@ def cmd_guards(a):
 
 
 def cmd_ids(a):
-    tests = load_tests(a.oxjob, False, a.field)
+    tests = load_tests(a.oxjob, False, a.field, "works")
     final = rt.follow_merges({rt.work_int(t["record_id"]) for t in tests}, sql) if tests else {}
     ids = sorted(set(final.values()))
     print(", ".join(str(i) for i in ids))
@@ -190,7 +195,9 @@ def cmd_ids(a):
 
 
 def cmd_check(a):
-    tests = load_tests(a.oxjob, False, a.field)
+    tests = load_tests(a.oxjob, False, a.field, a.entity)
+    prod_table = rt.ENTITIES[a.entity][1]
+    merges = a.entity == "works"
     if not tests:
         sys.exit("no active tests match")
     yc = columns(a.table)
@@ -198,9 +205,9 @@ def cmd_check(a):
         sys.exit(f"{a.table} has no column {a.id_col}; pass --id-col")
     id_is_string = not any(k in yc[a.id_col] for k in ("bigint", "int", "long"))
     yours = {r["test_id"]: r for r in rt.run(tests, sql, a.table, yc, missing="skipped", id_col=a.id_col,
-                                             id_is_string=id_is_string)}
+                                             id_is_string=id_is_string, merges=merges)}
     judged = [t for t in tests if yours[t["test_id"]]["outcome"] != "skipped"]
-    prod = {r["test_id"]: r for r in rt.run(judged, sql, rt.PROD_TABLE, columns(rt.PROD_TABLE))} if judged else {}
+    prod = {r["test_id"]: r for r in rt.run(judged, sql, prod_table, columns(prod_table), merges=merges)} if judged else {}
     groups = {"BREAKS (passes on prod, fails on yours)": [], "ERRORS": [], "FIXES (fails on prod, passes on yours)": [],
               "still failing": [], "still passing": []}
     for t in judged:
@@ -307,6 +314,7 @@ def main():
     s = sub.add_parser("check")
     s.add_argument("--table", required=True)
     s.add_argument("--id-col", default="id")
+    s.add_argument("--entity", default="works", choices=sorted(rt.ENTITIES), help="kind of record your table holds")
     s.add_argument("--oxjob", type=int)
     s.add_argument("--field")
     s.add_argument("--by", default=getpass.getuser())

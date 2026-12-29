@@ -63,11 +63,20 @@ def test_country_only_from_a_spanish_region_and_research_default():
     assert len(feed) == 1 and feed[0]['is_research'] == 'true', feed
 
 
-def test_no_person_is_invented_and_dates_are_the_call_year_only():
+def test_no_person_is_invented_and_the_start_is_aeis_own_date_or_the_call_year():
     s = squash(MAP)
     assert 'CAST(NULL AS STRING) AS given_name, CAST(NULL AS STRING) AS family_name, CAST(NULL AS STRING) AS orcid' in s
-    assert 'CAST(NULL AS DATE) AS start_date, CAST(NULL AS DATE) AS end_date, r.call_year AS start_year' in s
+    assert ('d.start_date, CAST(NULL AS DATE) AS end_date, COALESCE(year(d.start_date), r.call_year) AS start_year') in s
+    assert (f'FROM openalex.awards.award_official_dates WHERE funder_id = {AEI} AND start_date IS NOT NULL') in s
+    assert 'LEFT JOIN aei_finder_dates d ON d.reference_lower = lower(r.reference)' in s, 'a grant without a date is kept'
     assert 'gender' not in MAP.lower()
+
+
+def test_a_partner_listed_twice_at_the_same_amount_counts_once():
+    s = squash(MAP)
+    assert ('CASE WHEN g.amount > 0 THEN round(aggregate( array_distinct(transform(g.entities, e -> '
+            'struct(e.cif AS cif, e.name AS name, CAST(e.amount AS DOUBLE) AS amount))), '
+            'CAST(0 AS DOUBLE), (total, e) -> total + e.amount), 2) END AS amount,') in s
 
 
 def test_calls_before_2014_are_not_served():
@@ -142,3 +151,12 @@ def test_bdns_holds_exact_split_and_unmatched_rows_of_the_same_programme():
     assert "SELECT DISTINCT m.call_title, regexp_extract(m.reference, '^([A-Z]+)', 1) AS prefix FROM aei_finder_bdns_matched m" in s
     for cte in ('aei_finder_bdns_matched', 'aei_finder_bdns_pairs', 'aei_finder_bdns_left'):
         assert f'FROM {cte}' in s, cte
+
+
+def test_a_held_reference_is_released_only_with_its_copies():
+    """A BDNS hold lifts for a reference on the reviewed list only; the other hold for copies the ministry rule folds only."""
+    s = squash(MAP)
+    assert "FROM openalex.awards.award_feed_twins WHERE rule = 'aei_bdns'" in s
+    assert "LEFT ANTI JOIN aei_finder_held h ON h.reference = r.reference AND l.reference_lower IS NULL" in s
+    assert "m.funder_id = s.funder_id AND u.call_year >= m.first_call_year WHERE s.funder_id != f.funder_id AND m.funder_id IS NULL" in s
+    assert "LEFT ANTI JOIN aei_finder_held_elsewhere e ON e.reference = r.reference )" in s, "never lifted by the list"

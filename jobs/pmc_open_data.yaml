@@ -7,7 +7,7 @@ resources:
         (oxjob #1793). The bucket's daily S3 inventory (published ~01:00 UTC) gives the diff; each new or
         changed article version's metadata JSON and JATS front are read (utils/pmc_jats.py). Writes ONLY
         openalex.pubmed_central.pmc_oa_inventory / _articles / _progress / _authors; pmc_oa_authors (one
-        row per DOI, Walden author keys) feeds CreateCrossrefSuperAuthorships, fill-only: corresponding
+        row per DOI, Walden author keys) feeds CreateDoiSuperAuthorships, fill-only: corresponding
         flags where no other source flags one, affiliations for authors no other source gives one.
         The first backfill (~8M versions) is the same job run by hand with a large max_minutes.
       schedule:

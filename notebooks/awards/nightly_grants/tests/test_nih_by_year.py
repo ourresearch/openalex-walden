@@ -264,7 +264,7 @@ def test_payload_serves_the_list_for_its_project_and_empty_for_every_other_award
         [{{'year': 2011, 'amount': 200.0, 'currency': 'USD', 'funder_award_id': '1r01ca000001-01'}}] amounts_by_year""")
     sql = f.sqlglot.transpile(PAYLOAD.replace("{AWARDS}", "awards").replace("{ANSWERS}", "answers")
                               .replace("{COUNTRY_LOOKUP}", award_country.lookup_relation_sql(ROOT))
-                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})")
+                              .replace("{INVESTIGATOR_LINKS}", award_investigators.EMPTY_LINKS).replace("{ORG_ID_RORS}", f"({org_id_rors.EMPTY})").replace("{LEAD_ORGANISATION_SOURCES}", "NULL")
                               .replace("{AMOUNTS_BY_YEAR}", "nih_by_year"), read="spark", write="duckdb")[0]
     rows = dict(f.con.execute(f"SELECT id, amounts_by_year FROM ({sql})").fetchall())
     assert rows[project] == [{"year": 2011, "amount": 200.0, "currency": "USD", "funder_award_id": "1r01ca000001-01"}]

@@ -4,8 +4,9 @@ TagPdfAwardsIncremental only matches PDFs parsed inside its own window, so when 
 parsed earlier never get matched against it. Kyle closed that gap by hand after each funder batch
 (notebooks/awards/BackfillPdfAwardMatches.sql). This step does the same pass every night AFTER the night is finished and public
 (its own notebook cell): the pass can take hours for a big batch (the manual run for 58 funders ran 4+ hours on 10-01), so it
-must not sit in front of the night. The matches it writes are read by the next night's link build, the same night the manual
-step's matches would be read.
+must not sit in front of the night. One door (oxjob #2952): it files nothing itself. It queues the PDF texts in which it found
+new pairs (`retag_queue`), and the next Tag Pdf Awards run tags them through every step the night's own PDFs get (the funder
+names, clause pairing 5p, short numbers 5s and 5r, the judge 5a, cut-short numbers 5b), at most 2,000 works a run, and none while the name matcher is behind.
 
 Which funders: a funder is due when its PUBLISHED direct grant sources (raw rows a grant loader wrote: award_source_rank.is_loader_sql, as the last
 successful run read them) include a source not yet recorded for it in the ledger. A brand-new funder counts the same way: its
@@ -21,7 +22,8 @@ the text token for token. One addition: the funder-name list is cut to the names
 funders' names and every name that contains one of them). A longer name can only cover a due funder's name if it contains it,
 so the result is the same; the manual notebook tries all ~48,500 names against every paper, which is most of its run time.
 A short number is written only when its funder is named beside it (the tagger's step 5s, oxjob #2952; `SHORT_CODES`).
-New (paper, funder, number) rows are appended to the PDF match table (idempotent anti-join).
+The texts of new (paper, funder, number) rows are queued for the tagger (one row per text; the tagger's step 5b anti-joins
+what is already filed, so a text queued twice files nothing twice).
 Fuses: a funder's cost is its papers x grant numbers (the regex checks the match runs). A funder over `max_checks_per_funder`
 is HELD for a person without being matched. The others run cheapest first up to `max_checks_per_night`; the rest stay due for
 the next night. A funder with more than `max_pairs_per_funder` new pairs is HELD unwritten for a person. Nothing here raises:
@@ -324,8 +326,9 @@ def run(c):
                    ' new pairs > {pair_cap}; nothing written; delete this row to retry') END detail
           FROM {due} d JOIN {r}pdfbf_tonight z USING(funder_id)
           LEFT JOIN (SELECT funder_id,count(*) pairs FROM {r}pdfbf_new GROUP BY 1) p USING(funder_id)""")
-        c.write(f"""INSERT INTO {t['grobid']} (paper_id,funder_id,funder_award_id,funding_sections,batch_time)
-          SELECT n.paper_id,n.funder_id,n.funder_award_id,n.funding_sections,now() FROM {r}pdfbf_new n
+        # one door (oxjob #2952): the texts go to the tagger, which files what passes all of its checks
+        c.write(f"""INSERT INTO {t['retag_queue']} (work_id,all_sections,queued_at,reason)
+          SELECT DISTINCT n.paper_id,n.funding_sections,now(),'pdf_backfill' FROM {r}pdfbf_new n
           JOIN {r}pdfbf_per_funder p ON p.funder_id=n.funder_id AND p.status='DONE'""")
         # sources are recorded for HELD rows too: held for a person means not retried until a person acts on the row
         c.write(f"""MERGE INTO {L} l USING {r}pdfbf_per_funder u ON l.funder_id=u.funder_id
@@ -336,7 +339,7 @@ def run(c):
         row = c.sql(f"""SELECT count_if(status='DONE') done,count_if(status='HELD') held,
           coalesce(sum(CASE WHEN status='DONE' THEN pairs END),0) written FROM {r}pdfbf_per_funder""").collect()[0]
         done, held = int(row.done), int(row.held)
-        c.counts["pdf_backfill_pairs_written"] = int(row.written)
+        c.counts["pdf_backfill_pairs_queued"] = int(row.written)     # found and sent to the tagger in their texts
         c.counts["pdf_backfill_waiting"] = n_due - done - held      # over tonight's budget: still due tomorrow
     except Exception as exc:                              # hold every due funder; their sources stay unrecorded, so they retry
         detail = ("step failed: " + str(exc))[:1000]

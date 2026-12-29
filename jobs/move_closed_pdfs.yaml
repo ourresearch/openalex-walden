@@ -4,7 +4,8 @@ resources:
       name: Move Closed PDFs (weekly)
       description: |
         oxjob #2430. Once a week, PDFs (and their GROBID XML) whose location the works API has shown closed at two
-        weekly checks in a row move to the private R2 buckets openalex-pdfs-closed / openalex-grobid-xml-closed,
+        weekly checks in a row (one check when we read the publisher's page and it sells the paper, oxjob #1290) move to
+        the private R2 buckets openalex-pdfs-closed / openalex-grobid-xml-closed,
         tracked in openalex.pdf.closed_pdfs; moved files whose location has read open at two checks move back.
         Outside End 2 End. A second task then runs the manifest job (Export Content Manifest to R2), so once the mover
         ends the manifest stops listing the files it moved out and lists those it moved back (oxjob #2430).

@@ -269,6 +269,173 @@ def iris_citation(relations):
 # --- iris citation block (oxjob #2850): end ---
 
 
+# --- ojs citation block (oxjob #3361): start. Repo.py holds the same block, byte for byte; here only the identifier
+# citation block below reads it (the backfill reads no OJS dc:source citation) ---
+# oxjob #3361: Open Journal Systems states an article's volume, issue and pages only in dc:source, as "<journal>; <issue
+# label>; <pages>": "Scientific Behavior; Vol. 7 No. 2 (2024): Title; 34-59", once per interface language, with the ISSNs
+# in dc:source values of their own. Read as: the first ';' part after the journal that opens with a volume or issue word
+# and its number is the label; the last part, where there are three or more, is the pages when it is nothing but a range,
+# a lone page or an article number ("e87401").
+#   * A volume is 1-4 digits and not a year (19xx/20xx stands in for a journal without volumes); an issue is 1-3 digits,
+#     a combined issue (3-4, 1/2), a decimal one (17.1, as repo_source_biblio in CreateWorksBase
+#     reads it) or an issue with its running number ("3 (40)"). Supplements and lettered issues
+#     ("Supplement 1", "2 SPECIAL", "5.D", "2 (S)") state no issue here. Leading zeros dropped.
+#   * Pages count only in a value that also names a volume or issue, or a year ("Memorias; Congreso de prospectiva; 386"
+#     states none): other repositories write ';' lists too. A range that runs backwards or over 500 pages states nothing,
+#     nor do years ("2012"; "1977-1982" beside no volume or issue). A range from page 1 counts: it is the journal's own
+#     feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
+#   * Where the values of one record disagree on a field, the record states nothing for it.
+# Beside the same records' own article pages (citation_* tags, 152K records of 1,500 endpoints, 12 Dec 2026) it agrees on
+# the volume 99.9%, the issue 99.7%, the first page 99.96% and the last page 99.8%.
+OJS_VOLUME_WORDS = frozenset(
+    "vol v volume volumen volum tom tome tomo t т том bd band cilt årg årgang jg jahrgang évf letn letnik god tập jild жилд "
+    "τόμ svezak diel ročník roč ტომ ปีที่ مجلد المجلد دوره खंड 卷 巻 ##issue.vol##".split())
+OJS_ISSUE_WORDS = frozenset(
+    "no n nr nro nº n.º n° n.° № nos núm num número numero number nomeri issue iss бр br αρ τεύχος szám št č číslo số sayı sayi "
+    "ฉบับที่ عدد العدد شماره 期 号 號 编号 zk ##issue.no##".split())  # '##issue.no##': a locale string OJS lacked
+# the number ends at a space, comma, colon, full stop or the end, and a bracket after it holds a year ('(2024)', '(Dez. 1993)')
+OJS_LABEL_RE = re.compile(
+    r"[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
+    r"(?!\s*\((?![^)]*[0-9]{4}))")
+# after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]") or a second
+# number ("3 & 4", "139 e 140", "1 e n. 2"), not the plain issue
+OJS_SPECIAL_RE = re.compile(
+    r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b"
+    r"|\s*(?:&|,|\b(?:e|y|i|et|and|und|og|и)\b)\s*(?:n\w?[.º°]*\s*)?[0-9]{1,3}(?![0-9])", re.I)
+OJS_VOLUME_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,3})")
+OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2}|\.[0-9]{1,2})?(?: ?\([0-9]+\))?")
+OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
+OJS_LONE_PAGE_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,5}|e[0-9]{3,8})")
+OJS_YEAR_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
+
+
+def _ojs_label(part):
+    """(volume, issue) an OJS issue label states ('Vol. 4 No. 8 (2025): Title'), each None when it names none."""
+    volume = issue = None
+    end = 0
+    for _ in range(2):  # 'Vol. 4', then 'No. 8'
+        m = OJS_LABEL_RE.match(part, end)
+        if not m:
+            break
+        word, number, end = m[1].lower(), m[2], m.end()
+        if word in OJS_VOLUME_WORDS and volume is None:
+            v = OJS_VOLUME_RE.fullmatch(number)
+            volume = v[1] if v else None
+        elif (word in OJS_ISSUE_WORDS and issue is None and OJS_ISSUE_RE.fullmatch(number)
+              and not OJS_SPECIAL_RE.match(part, end)):
+            issue = re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-")
+    return volume, issue
+
+
+def _ojs_pages(part, labelled):
+    """(first, last) when the part is nothing but pages, last None for a lone page; None otherwise."""
+    m = OJS_PAGES_RE.fullmatch(part)
+    if m:
+        a, b = int(m[1]), int(m[2])
+        years = 1900 <= a and b <= 2099 and (not labelled or b - a < 2)
+        return (m[1], m[2]) if a <= b <= a + 500 and not years else None
+    m = OJS_LONE_PAGE_RE.fullmatch(part)
+    return (m[1], None) if m else None
+
+
+def _only(values):
+    """The one value stated; None when there is none or they disagree."""
+    values = values - {None}
+    return next(iter(values)) if len(values) == 1 else None
+
+
+def ojs_citation(sources):
+    """[volume, issue, first_page, last_page] that a record's dc:source values state, each None when none or when they
+    disagree; None for a record that states nothing."""
+    volumes, issues, pages = set(), set(), set()
+    for source in sources or []:
+        parts = [re.sub(r"\s+", " ", p).strip() for p in html.unescape(html.unescape(source or "")).split(";")]
+        volume, issue = next((v for v in map(_ojs_label, parts[1:]) if any(v)), (None, None))
+        volumes.add(volume)
+        issues.add(issue)
+        if len(parts) > 2 and (volume or issue or any(map(OJS_YEAR_RE.search, parts[1:-1]))):
+            pages.add(_ojs_pages(parts[-1], bool(volume or issue)))
+    volume, issue, page = _only(volumes), _only(issues), _only(pages)
+    if not (volume or issue or page):
+        return None
+    return [volume, issue, *(page or (None, None))]
+# --- ojs citation block (oxjob #3361): end ---
+
+
+# --- identifier citation block (oxjob #3589): start. Repo.py holds the same block, byte for byte ---
+# oxjob #3589: DSpace (dc.identifier.citation) and EPrints send the item's own citation as a dc:identifier, and many
+# records state their volume, issue and pages nowhere else: 'Свободная мысль. – 2015. – № 2. – С. 81-94' (BNTU),
+# 'Endocrine Journal, T. 67, nr 3, s. 367-371' (Jagiellonian RUJ), 'Revista CEJ, Brasília, v. 21, n. 72, p. 54-67'
+# (BDJur), 'Child Indicators Research. pp. 367-383' (EPrints). Read as:
+#   * Only values that are a citation: not a URL, DOI, URN, handle, ISBN, ISSN or RePEc id, with a digit and a word.
+#   * A volume or an issue is a number after one of #3361's words (ojs citation block above), under its number rules: a
+#     volume 1-4 digits and not a year, an issue 1-3 digits or a combined one; supplements and special issues state none.
+#     An issue counts only in a citation that also states a volume or pages: a series' own number ('CP No.30',
+#     'Hofgeismarer Protokolle ; No. 251', 'art. no. 042') is not an issue of the work.
+#   * Pages are one range after 'p.' / 'pp.' or a local word for page (#3187: s., S., ss., str., pag., pág., págs., С.),
+#     with #1098's limits: not from page 0 or 1, not backwards, at most 500 pages.
+#   * Each field counts only when the record's citations state exactly one value for it.
+# SQL RLIKE pre-filter on each dc:identifier value: the UDF sees NULL on records with none that could be a citation
+CITATION_IDENTIFIER_GATE = r"(?s)^(?!\s*(?i:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:))(?=.*[0-9]).*\p{L}\p{L}"
+CITATION_NOT_RE = re.compile(r"\s*(?:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:)", re.I)
+CITATION_LABEL_RE = re.compile(
+    r"(?<![^\W_])(" + "|".join(sorted(map(re.escape, OJS_VOLUME_WORDS | OJS_ISSUE_WORDS), key=len, reverse=True))
+    + r")(?:(?<![^\W\d_])[\s.:]*|[\s.:]+)([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?)(?=[\s,:;()\]]|\.(?![0-9])|$)", re.I)
+# a label right after one of these numbers an article, a paper or a series, not an issue ('art. no. 042', 'Supplement No. 8')
+CITATION_SERIES_RE = re.compile(
+    r"(?<![^\W_])(?:art|arts|article|paper|papers|report|reports|series|serie|suppl|supl|supp|supplement|working|discussion)"
+    r"[\s.:]*$", re.I)
+# OJS_SPECIAL_RE reads ', 4' after an issue as a second issue number; in a citation the comma leads to the pages
+# ('Vol. 26, No. 2, 161-161')
+CITATION_COMMA_RE = re.compile(r"\s*,\s*[0-9]")
+CITATION_LONE_PAGE_RE = re.compile(r"(?<![\w/.-])(?:pp?|ss?|str|p[áa]gs?|[Сс])\.\s*[0-9]{1,6}(?![0-9\w])", re.I)
+CITATION_PAGES_RE = re.compile(
+    r"(?<![\w/.-])(?:pp?\.?|(?:ss?|str|p[áa]gs?|[Сс])\.)\s*([0-9]{1,6})\s*[-–—]\s*([0-9]{1,6})(?![0-9\w-])", re.I)
+
+
+def _citation_fields(citation):
+    """(volumes, issues, page ranges) one citation states, as sets."""
+    volumes, issues = set(), set()
+    for m in CITATION_LABEL_RE.finditer(citation):
+        word, number = m[1].lower(), m[2]
+        if CITATION_SERIES_RE.search(citation, 0, m.start()):
+            continue
+        if word in OJS_VOLUME_WORDS:
+            v = OJS_VOLUME_RE.fullmatch(number)
+            if v:
+                volumes.add(v[1])
+        special = OJS_SPECIAL_RE.match(citation, m.end())
+        if word in OJS_ISSUE_WORDS and OJS_ISSUE_RE.fullmatch(number) and not (special and not CITATION_COMMA_RE.match(special[0])):
+            issues.add(re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-"))
+    pages = set()
+    for m in CITATION_PAGES_RE.finditer(citation):
+        a, b = int(m[1]), int(m[2])
+        pages.add((str(a), str(b)) if 1 < a <= b <= a + 500 else None)
+    if not (volumes or pages - {None} or CITATION_LONE_PAGE_RE.search(citation)):
+        issues = set()
+    return volumes, issues, pages
+
+
+def identifier_citation(identifiers):
+    """[volume, issue, first_page, last_page] that a record's dc:identifier citations state, each None when none or when
+    they disagree; None for a record that states nothing."""
+    volumes, issues, pages = set(), set(), set()
+    for value in identifiers or []:
+        citation = re.sub(r"\s+", " ", html.unescape(html.unescape(value or ""))).strip()
+        if CITATION_NOT_RE.match(citation) or not re.search(r"[^\W\d_]{2}", citation) or not re.search(r"[0-9]", citation):
+            continue
+        v, i, p = _citation_fields(citation)
+        volumes |= v
+        issues |= i
+        pages |= p
+    volume, issue = _only(volumes), _only(issues)
+    page = next(iter(pages)) if len(pages) == 1 else None
+    if not (volume or issue or page):
+        return None
+    return [volume, issue, *(page or (None, None))]
+# --- identifier citation block (oxjob #3589): end ---
+
+
 # oxjob #2516: as in Repo.py, the CC licence a record states in a code or in words when the pick found none or only
 # an open-access statement, unless a value restricts access. The backfill reads dc:rights out of the raw XML, so
 # entities (&amp;, &#243;) are decoded first. It is applied after the dedupe (below), so the tiebreak hash never sees
@@ -283,6 +450,13 @@ def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
 @pandas_udf(ArrayType(StringType()))
 def iris_citation_udf(relations: pd.Series) -> pd.Series:
     return relations.apply(lambda r: None if r is None else iris_citation(list(r)))
+
+
+# oxjob #3589: as in Repo.py, the volume, issue and pages a record's own citation in dc:identifier states (identifier citation
+# block above, which unescapes the raw XML's entities). Filled in after the dedupe (below).
+@pandas_udf(ArrayType(StringType()))
+def identifier_citation_udf(identifiers: pd.Series) -> pd.Series:
+    return identifiers.apply(lambda i: None if i is None else identifier_citation(list(i)))
 
 # COMMAND ----------
 
@@ -801,6 +975,8 @@ parsed_df = clean_df \
     .withColumn("_iris", iris_citation_udf(when(
         col("cleaned_xml").rlike(r"<dc:relation(?: [^>]*)?>(journal|ispartofbook|firstpage):"),
         regexp_extract_all(col("cleaned_xml"), lit(r"<dc:relation(?: [^>]*)?>(.*?)</dc:relation>"), lit(1))))) \
+    .withColumn("_idc", identifier_citation_udf(when(
+        exists(col("identifiers"), lambda x: coalesce(x.rlike(CITATION_IDENTIFIER_GATE), lit(False))), col("identifiers")))) \
     .withColumn("is_retracted", lit(None).cast("boolean")) \
     .withColumn("funders", array(
         struct(
@@ -861,7 +1037,8 @@ parsed_df = parsed_df.select(
     "dc_format",
     "_abstract_desc",
     "_cc_licence",
-    "_iris"
+    "_iris",
+    "_idc"
 )
 
 # oxjob #911: the whole backfill corpus arrived in S3 as one parquet_output export
@@ -888,7 +1065,7 @@ parsed_df = dedupe_by_sequence(
     parsed_df,
     keys=["native_id"],
     order_by=[col("updated_date").desc_nulls_last()],
-    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence", "_iris")],
+    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence", "_iris", "_idc")],
 )
 parsed_df = parsed_df.withColumn("abstract", coalesce(col("abstract"), col("_abstract_desc"))).drop("_abstract_desc")
 # oxjob #2516: the CC licence read from every dc:rights value (cc_licence_from_rights_udf above) fills in after the dedupe
@@ -897,16 +1074,21 @@ parsed_df = parsed_df.withColumn("license", coalesce(col("_cc_licence"), col("li
 # oxjob #2850: an IRIS record's journal or book name (where dc:source is empty), volume, issue and pages (iris_citation_udf
 # above) fill in after the dedupe too, so every native_id keeps the copy it kept before. Volume, issue and pages only from
 # a record with no DOI, as in Repo.py (why there). Revert: drop these lines and _iris above.
-_iris_biblio = when(~coalesce(expr("exists(ids, id -> id.namespace = 'doi')"), lit(False)), col("_iris"))
+# oxjob #3589: below the IRIS values, the citation a DSpace or EPrints record states in dc:identifier, as in Repo.py: volume
+# and issue from any record, the page range only from a record with no DOI and no IRIS first page. Revert: drop the _idc
+# terms, _idc_pages and the _idc column above.
+_no_doi = ~coalesce(expr("exists(ids, id -> id.namespace = 'doi')"), lit(False))
+_iris_biblio = when(_no_doi, col("_iris"))
+_idc_pages = when(_no_doi & _iris_biblio.getItem(3).isNull(), col("_idc"))
 parsed_df = parsed_df \
     .withColumn("source_name",
         when((coalesce(col("source_name"), lit("")) == "") & col("_iris").getItem(0).isNotNull(), col("_iris").getItem(0))
         .otherwise(col("source_name"))) \
-    .withColumn("volume", _iris_biblio.getItem(1)) \
-    .withColumn("issue", _iris_biblio.getItem(2)) \
-    .withColumn("first_page", _iris_biblio.getItem(3)) \
-    .withColumn("last_page", _iris_biblio.getItem(4)) \
-    .drop("_iris")
+    .withColumn("volume", coalesce(_iris_biblio.getItem(1), col("_idc").getItem(0))) \
+    .withColumn("issue", coalesce(_iris_biblio.getItem(2), col("_idc").getItem(1))) \
+    .withColumn("first_page", coalesce(_iris_biblio.getItem(3), _idc_pages.getItem(2))) \
+    .withColumn("last_page", coalesce(_idc_pages.getItem(3), _iris_biblio.getItem(4))) \
+    .drop("_iris", "_idc")
 # oxjob #2396: api_raw holds each record as a JSON string literal: a line break in the XML is the two characters "\n"
 # (also "\t", "\r") and a real backslash is "\\". cleaned_xml above decodes only \" (the regexes below need the escaped
 # form: their `.` does not cross a line break), so ~1.27M served abstracts and ~20K titles read "clusteranalyse.\nResultaten",

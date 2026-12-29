@@ -109,8 +109,10 @@ awards_transformed AS (
             affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
         >>) as investigators,
 
-        -- Landing page URL - Gates committed grants page
-        CONCAT('https://www.gatesfoundation.org/about/committed-grants?q=', g.grant_id) as landing_page_url,
+        -- Landing page URL: the grant's own page, filed under the month it was committed (the start date). The search link we
+        -- built before, committed-grants?q=<id>, answers 404 (oxjob #3899)
+        CONCAT('https://www.gatesfoundation.org/about/committed-grants/',
+               date_format(TRY_TO_DATE(g.start_date, 'yyyy-MM-dd'), 'yyyy/MM'), '/', LOWER(g.grant_id)) as landing_page_url,
 
         -- No DOI for Gates grants
         CAST(NULL AS STRING) as doi,

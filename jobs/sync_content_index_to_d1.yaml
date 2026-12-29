@@ -20,7 +20,17 @@ resources:
           wait_after_last_change_seconds: 120
           min_time_between_triggers_seconds: 1800
       tasks:
+        # oxjob #1959: first, copy back any archived PDF (openalex-pdfs-archive) a location links again, so D1 and the
+        # next manifest never name a file that isn't in openalex-pdfs. The D1 sync runs even if this task fails.
+        - task_key: copy_back_archived_pdfs
+          notebook_task:
+            notebook_path: notebooks/elastic/copy_back_archived_pdfs
+            source: GIT
+          job_cluster_key: d1-sync-cluster
         - task_key: sync_content_index
+          depends_on:
+            - task_key: copy_back_archived_pdfs
+          run_if: ALL_DONE
           max_retries: 2
           min_retry_interval_millis: 900000
           retry_on_timeout: true
@@ -64,7 +74,17 @@ resources:
         timezone_id: UTC
         pause_status: UNPAUSED
       tasks:
+        # oxjob #1959: first, copy back any archived PDF (openalex-pdfs-archive) a location links again, so D1 and the
+        # next manifest never name a file that isn't in openalex-pdfs. The D1 sync runs even if this task fails.
+        - task_key: copy_back_archived_pdfs
+          notebook_task:
+            notebook_path: notebooks/elastic/copy_back_archived_pdfs
+            source: GIT
+          job_cluster_key: d1-sync-cluster
         - task_key: sync_content_index
+          depends_on:
+            - task_key: copy_back_archived_pdfs
+          run_if: ALL_DONE
           notebook_task:
             notebook_path: notebooks/elastic/sync_content_index_to_d1
             source: GIT

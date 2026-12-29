@@ -67,17 +67,44 @@ def test_propagation_covers_every_unpropagated_merge():
     prop = [i for i, s in enumerate(CELLS) if s.startswith('%sql\n-- propagation_')]
     assert prop[0] == plan and prop[-1] == record and record == publish - 1
     for i in prop:
+        assert "IDENTIFIER(trim(:prefix) || 'funders_propagation')" in CELLS[i], i
         assert "run_id=('fd' || trim(:run_id))" not in CELLS[i], i
         assert "LEFT ANTI JOIN IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[i], i
-    s = CELLS[plan]
-    body = s[s.index('CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || \'funders_propagation_\''):]
-    assert "run_id = ('fd'" not in body and 'run_id=(' not in body
-    assert "WHERE f.status IN ('merged','withdrawn')" in body
+    assert 'funders_propagation_' not in ''.join(CELLS)
+    assert 'run_id' not in CELLS[plan]
+    assert "WHERE f.status IN ('merged','withdrawn')" in CELLS[plan]
     assert "INSERT INTO IDENTIFIER(trim(:prefix) || 'funders_propagated')" in CELLS[record]
     # Ledger exists (baseline from the pinned pre-run registry) before any registry write.
     ledger = CELLS[cell('-- fuse_stage:')]
     assert "CREATE TABLE IF NOT EXISTS IDENTIFIER(trim(:prefix) || 'funders_propagated') AS" in ledger
     assert 'FROM registry_prev_funder' in ledger
+
+
+def test_propagation_retry_rebuilds_pending_work_and_records_it_once():
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+
+    def statement(tag, start):
+        s = CELLS[cell(tag)]
+        q = s[s.index(start):].split(';')[0]
+        q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', q)
+        return sqlglot.parse_one(q.replace("trim(:run_id)", "'42'"), read='spark').sql(dialect='duckdb')
+
+    assert "CREATE OR REPLACE TABLE IDENTIFIER(trim(:prefix) || 'funders_propagation') AS" in CELLS[cell('-- propagation_map')]
+    plan = statement('-- propagation_map', 'CREATE ')
+    record = statement('-- propagation_record:', 'INSERT INTO')
+    db = duckdb.connect()
+    db.execute("CREATE TABLE funder AS SELECT * FROM (VALUES (1,'merged',2),(3,'withdrawn',NULL)) f(funder_id,status,merged_into_id)")
+    db.execute("CREATE TABLE registry_edits AS SELECT 3 funder_id, 'withdraw' AS action")
+    db.execute("CREATE TABLE funders_propagated AS SELECT *, 'old' run_id, now() propagated_at FROM funder WHERE false")
+    db.execute(plan)
+    db.execute(plan)  # retry before the ledger write
+    assert db.execute('SELECT funder_id FROM funders_propagation ORDER BY 1').fetchall() == [(1,), (3,)]
+    db.execute(record)
+    db.execute(plan)  # retry after the ledger write only replays the reviewed edit
+    assert db.execute('SELECT funder_id FROM funders_propagation').fetchall() == [(3,)]
+    db.execute(record)
+    assert db.execute('SELECT funder_id,run_id FROM funders_propagated ORDER BY 1').fetchall() == [(1, 'fd42'), (3, 'fd42')]
 
 
 def test_cell0_guard_unchanged():
@@ -87,6 +114,7 @@ def test_cell0_guard_unchanged():
 
 def test_daily_yaml_is_production_unpaused():
     job = yaml.safe_load((ROOT / 'jobs/create_or_update_funders.yaml').read_text())['resources']['jobs']['Create_Or_Update_Funders']
+    assert job['max_concurrent_runs'] == 1  # the propagation table is shared between runs
     ror = yaml.safe_load((ROOT / 'jobs/ror_load.yaml').read_text())['resources']['jobs']['ROR_Load']
     assert 'schedule' not in job   # daily, started by the job ROR once the day's ROR is loaded (Casey's review, 3 Dec)
     assert ror['schedule'] == {'quartz_cron_expression': '0 35 18 * * ?', 'timezone_id': 'UTC', 'pause_status': 'UNPAUSED'}
@@ -140,6 +168,19 @@ def nih_guard_merges():
     m = re.search(r'CREATE OR REPLACE TEMP VIEW nih_guard_merges AS SELECT \* FROM VALUES ((?:\(\d+L,\d+L\),?)+) AS t\(funder_id,merged_into_id\);',
                   CELLS[cell('-- nih_identity_guard')])
     return [(int(a), int(b)) for a, b in re.findall(r'\((\d+)L,(\d+)L\)', m.group(1))] if m else []
+
+
+def test_edits_never_trip_the_nih_guard():
+    """oxjob #2373, 11 Dec (outside review): the guard stops the whole run when a night changes status, merge or ror_id on or into a
+    pinned NIH funder. A reviewed edits.csv row that does so (set_ror, clear_ror or withdraw on a pinned id, or a merge into one
+    outside nih_guard_merges) would stop every Funders run from the push on; it fails here instead of in production."""
+    import csv
+    edits = list(csv.DictReader((ROOT / 'notebooks/funders/edits.csv').open(newline='', encoding='utf-8')))
+    allowed = set(nih_guard_merges())
+    bad = [(r['action'], r['funder_id'], r['target']) for r in edits
+           if (r['action'] in ('set_ror', 'clear_ror', 'withdraw') and int(r['funder_id']) in NIH_IDS)
+           or (r['action'] == 'merge' and int(r['target']) in NIH_IDS and (int(r['funder_id']), int(r['target'])) not in allowed)]
+    assert not bad, f"edits.csv rows the NIH guard stops on: {bad}"
 
 
 def test_nih_guard_allows_exactly_the_reviewed_merges_of_pinned_ids():
@@ -787,6 +828,36 @@ def test_reask_new_names_behaviour():
                     ('served over held', '*', 'llm'), ('served over held', '*', 'llm+opus-verified-1201')], left
 
 
+def test_stored_name_answers_follow_a_merge():
+    """oxjob #667: an answer naming a merged funder takes its survivor (also one merged on an earlier night), in place and once; every
+    other answer is untouched. One that rests on a name a drop_alias row takes off the merged record goes, so the matcher asks it again.
+    Runs after the catalogue is published and before the names are asked again."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    i = cell('-- merged_name_answers'); assert cell('-- publish_compat') < i < cell('-- funder_reask_names')
+    body = '\n'.join(l for l in CELLS[i].split('\n') if not l.startswith('--') and l.strip() not in ('BEGIN', 'END;', '%sql'))
+    body = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'dev_\1', body)
+    drop, merge, check = [x for x in body.split(';') if x.strip()]
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+    con.execute('CREATE MACRO try_element_at(m, k) AS element_at(m, k)[1]' if con.execute("SELECT typeof(element_at(MAP {1: 2}, 1))").fetchone()[0].endswith('[]')
+                else 'CREATE MACRO try_element_at(m, k) AS element_at(m, k)')
+    con.execute('CREATE TABLE dev_funder (funder_id BIGINT, status VARCHAR, merged_into_id BIGINT)')
+    con.execute("INSERT INTO dev_funder VALUES (1, 'merged', 2), (3, 'merged', 2), (2, 'active', NULL), (5, 'active', NULL)")
+    con.execute('CREATE TABLE dev_funder_name_answers (name_key VARCHAR, name VARCHAR, funder_ids BIGINT[])')
+    con.execute("INSERT INTO dev_funder_name_answers VALUES ('a', 'A', [1]), ('b', 'B', [5, 3]), ('c', 'C', [1, 2]), ('d', 'D', [5]), ('e', 'E', []), ('f', 'F', NULL), "
+                "('g', ' xyz', [1]), ('h', 'XYZ', [5])")
+    # 'XYZ' leaves the merged record 1 (its answer goes), and is another funder's name too (that answer stays); 5 is not merged (its answer stays)
+    con.execute("CREATE TABLE registry_edits AS SELECT * FROM (VALUES ('drop_alias', 1, 'XYZ'), ('drop_alias', 5, 'D'), ('merge', 1, '2')) t(action, funder_id, target)")
+    sql = lambda x: sqlglot.parse_one(x, read='spark').sql(dialect='duckdb')
+    assert con.execute(sql(check)).fetchall() == [(False,)]
+    con.execute(sql(drop)); con.execute(sql(merge))
+    assert con.execute(sql(check)).fetchall() == [(True,)]
+    # sorted: Spark's array_distinct keeps the stored order, DuckDB's does not
+    assert con.execute('SELECT name_key, list_sort(funder_ids) FROM dev_funder_name_answers ORDER BY 1').fetchall() == [
+        ('a', [2]), ('b', [2, 5]), ('c', [2]), ('d', [5]), ('e', []), ('f', None), ('h', [5])]
+
+
 def test_reviewed_ror_mints_cell():
     """oxjob #667: reviewed_ror_mints is a temp view of ROR records a person approved as funders of their own (ZD 27161: Global Water
     Futures Observatories, ROR 028n22487, typed 'education', whose name holds every word of our Global Water Futures). It is built and
@@ -846,3 +917,99 @@ def test_reviewed_mint_lifts_only_the_type_and_near_name_holds():
                        (dict(collision=True), 'NO_ATTACH_ID_COLLISION')):
         assert action(reviewed=True, near=gwf, **held) == want, held
         assert action(is_funder=True, **held) == want, held
+
+
+FIELD_ROW = r"^  \((\d+)L, '([^']*)', '([^']*)', '([^']*)'\),?$"   # a reviewed_funder_fields row: funder_id, field, value, reviewed
+
+
+def test_reviewed_funder_fields_cell():
+    """oxjob #3472 (ZD 29910): reviewed_funder_fields corrects a seed funder's homepage and Wikidata item that the seed copied from the
+    ROR record it held before a reviewed set_ror moved it (F4320318735, NIPER Ahmedabad, showed NIPER Kolkata's). It runs after the
+    reviewed edits and before the source upserts, writes only the stage copy, and each row is a well-formed value with its review."""
+    i = cell('-- reviewed_funder_fields (oxjob #3472)')
+    assert cell('-- Apply reviewed edits') < i < cell('-- upsert_sources') < cell('-- promote_stage')
+    s = CELLS[i]
+    assert not registry_writes(s) and set(WRITE.findall(s)) == {'fuse_stage_funder'} and len(WRITE.findall(s)) == 2
+    assert 'CREATE OR REPLACE TEMP VIEW reviewed_funder_fields AS SELECT * FROM VALUES' in s
+    assert s.index('AS t(funder_id, field, value, reviewed);') < s.index('-- reviewed_funder_fields_check') < s.index('assert_true(') \
+        < s.index('-- reviewed_funder_homepage:') < s.index('-- reviewed_funder_wikidata:')
+    rows = re.findall(FIELD_ROW, s, re.M)
+    assert rows and s.count("L, '") == len(rows), rows
+    assert len({(f, k) for f, k, _, _ in rows}) == len(rows) and {k for _, k, _, _ in rows} <= {'homepage_url', 'wikidata_id'}
+    assert all(re.fullmatch(r'https?://[A-Za-z0-9-]+([.][A-Za-z0-9-]+)+(/[^ "<>]*)?', v) for _, k, v, _ in rows if k == 'homepage_url')
+    items = [v for _, k, v, _ in rows if k == 'wikidata_id']
+    assert all(re.fullmatch(r'https://www[.]wikidata[.]org/entity/Q[1-9][0-9]*', v) for v in items) and len(set(items)) == len(items)
+    assert all(len(why) > 40 and ';' not in why for *_, why in rows)
+    assert {(int(f), k): v for f, k, v, _ in rows} == {
+        (4320318735, 'homepage_url'): 'https://niperahm.ac.in', (4320318735, 'wikidata_id'): 'https://www.wikidata.org/entity/Q16939054',
+        (7078112826, 'homepage_url'): 'https://niperkolkata.edu.in', (7078112826, 'wikidata_id'): 'https://www.wikidata.org/entity/Q6973689'}
+    import csv
+    edits = list(csv.DictReader((ROOT / 'notebooks/funders/edits.csv').open(newline='')))
+    assert {(r['action'], r['funder_id'], r['target']) for r in edits if r['funder_id'] in ('4320318735', '7078112826')} == {
+        ('set_ror', '4320318735', '01dphnv87'), ('set_ror', '7078112826', '04t67vr60')}   # each funder's own ROR record
+
+
+def test_reviewed_funder_fields_behaviour():
+    """oxjob #3472: the check and both MERGEs, transpiled to DuckDB on a toy stage table. The funder shows the reviewed homepage and
+    item and nothing else on it changes; an item moves between two funders when both have rows; a funder merged after its row that
+    already shows the value passes; a second run writes nothing. The check stops on a missing, inactive or ROR-minted funder, a field
+    named twice for a funder, a malformed URL or item, an unknown field, a row without its review, an item named twice or still shown
+    by another active funder, and a funder an edits.csv merge or withdraw row names."""
+    import pytest
+    duckdb, sqlglot = pytest.importorskip('duckdb'), pytest.importorskip('sqlglot')
+    s = CELLS[cell('-- reviewed_funder_fields (oxjob #3472)')]
+    s = s[s.index('-- reviewed_funder_fields_check'):]
+    q = re.sub(r"IDENTIFIER\(trim\(:prefix\) \|\| '(\w+)'\)", r'\1', '\n'.join(l for l in s.split('\n') if not l.startswith('--')))
+    check, *writes = [re.sub(r'(SET |, )[fi]\.(\w+) =', r'\1\2 =', sqlglot.parse_one(x.replace("trim(:run_id)", "'t1'"), read='spark').sql(dialect='duckdb'))
+                      for x in q.split(';') if x.strip()]
+    assert len(writes) == 2
+    con = duckdb.connect()
+    con.execute('CREATE MACRO assert_true(c, m) AS c')
+    wd = 'https://www.wikidata.org/entity/'
+
+    def stage(rows, edits=()):
+        con.execute('CREATE OR REPLACE TABLE fuse_stage_funder (funder_id BIGINT, status VARCHAR, created_by VARCHAR, homepage_url VARCHAR, '
+                    'wikidata_id VARCHAR, display_name VARCHAR, updated_date TIMESTAMP, run_id VARCHAR)')
+        con.execute(f"INSERT INTO fuse_stage_funder VALUES (1, 'active', 'seed_v41', 'http://example.com/old', '{wd}Q100', 'Ahmedabad', TIMESTAMP '2026-01-01', 'old'), "
+                    "(2, 'active', 'seed_v41', NULL, NULL, 'Kolkata', TIMESTAMP '2026-01-01', 'old'), "
+                    "(3, 'merged', 'seed_v41', 'https://example.com/three', NULL, 'Merged, shows it', TIMESTAMP '2026-01-01', 'old'), "
+                    "(4, 'merged', 'seed_v41', NULL, NULL, 'Merged', TIMESTAMP '2026-01-01', 'old'), "
+                    "(5, 'active', 'mint_ror', 'https://example.com/minted', NULL, 'Minted', TIMESTAMP '2026-01-01', 'old'), "
+                    f"(6, 'active', 'seed_v41', NULL, '{wd}Q600', 'Other', TIMESTAMP '2026-01-01', 'old')")
+        con.execute('CREATE OR REPLACE TABLE reviewed_funder_fields (funder_id BIGINT, field VARCHAR, value VARCHAR, reviewed VARCHAR)')
+        con.executemany('INSERT INTO reviewed_funder_fields VALUES (?, ?, ?, ?)', rows)
+        con.execute('CREATE OR REPLACE TABLE registry_edits (row_no INT, action VARCHAR, funder_id BIGINT, target VARCHAR, ror_rid VARCHAR)')
+        con.executemany('INSERT INTO registry_edits VALUES (?, ?, ?, ?, ?)', [(0, 'set_ror', 1, None, 'aaaaaaaa1')] + list(edits))
+
+    good = [(1, 'homepage_url', 'https://example.org/a', 'r'), (1, 'wikidata_id', f'{wd}Q200', 'r'),
+            (2, 'homepage_url', 'https://www.example.org', 'r'), (2, 'wikidata_id', f'{wd}Q100', 'r'),
+            (3, 'homepage_url', 'https://example.com/three', 'r')]
+    stage(good)
+    assert con.execute(check).fetchone()[0] is True
+    for run in (1, 2):
+        for w in writes:
+            con.execute(w)
+        assert con.execute('SELECT funder_id, status, homepage_url, wikidata_id, display_name FROM fuse_stage_funder ORDER BY 1').fetchall() == [
+            (1, 'active', 'https://example.org/a', f'{wd}Q200', 'Ahmedabad'), (2, 'active', 'https://www.example.org', f'{wd}Q100', 'Kolkata'),
+            (3, 'merged', 'https://example.com/three', None, 'Merged, shows it'), (4, 'merged', None, None, 'Merged'),
+            (5, 'active', 'https://example.com/minted', None, 'Minted'), (6, 'active', None, f'{wd}Q600', 'Other')], run
+        if run == 1:
+            assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 2   # 1 and 2 only
+            con.execute("UPDATE fuse_stage_funder SET run_id = 'old'")
+    assert con.execute("SELECT count(*) FROM fuse_stage_funder WHERE run_id = 'fdt1'").fetchone()[0] == 0          # second run: nothing
+    stage(good + [(6, 'homepage_url', 'https://example.org/about', 'r')])
+    assert con.execute(check).fetchone()[0] is True                                       # funder 6 itself is fine; only its bad rows stop
+    for bad in ([(4, 'homepage_url', 'https://example.com/x', 'r')], [(9, 'homepage_url', 'https://example.com/x', 'r')],
+                [(5, 'homepage_url', 'https://example.com/x', 'r')], [(5, 'wikidata_id', f'{wd}Q500', 'r')],
+                [(1, 'homepage_url', 'https://example.com/other', 'r')], [(6, 'homepage_url', 'example.org', 'r')],
+                [(6, 'homepage_url', 'https://bad host.org', 'r')], [(6, 'homepage_url', 'https://localhost', 'r')],
+                [(6, 'homepage_url', None, 'r')], [(6, 'wikidata_id', 'Q300', 'r')], [(6, 'wikidata_id', f'{wd}Q0300', 'r')],
+                [(6, 'wikidata_id', f'{wd}Q200', 'r')], [(6, 'country_code', 'US', 'r')], [(6, None, 'https://example.org/six', 'r')],
+                [(6, 'homepage_url', 'https://example.org/six', ' ')], [(6, 'homepage_url', 'https://example.org/six', None)]):
+        stage(good + bad)
+        assert con.execute(check).fetchone()[0] is False, bad
+    stage([r for r in good if r[:2] != (1, 'wikidata_id')])                              # Q100 would stay on active funder 1 too
+    assert con.execute(check).fetchone()[0] is False
+    for edit in ((1, 'merge', 1, '2', None), (1, 'withdraw', 2, None, None)):
+        stage(good, [edit])
+        assert con.execute(check).fetchone()[0] is False, edit

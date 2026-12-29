@@ -1,4 +1,5 @@
 """API hydration ported from deployed stableid-r1-prod lib/create_api.py; content-hash expression preserved verbatim."""
+import re
 from pathlib import Path
 from stable_award_ids import ident
 import award_country
@@ -96,6 +97,15 @@ def answers_relation(c):
     return c.artifact('affiliation_answers_empty',EMPTY_ANSWERS)
 
 
+def lead_organisation_sources(c):
+    """The sources whose matched lead organisation is the institution of a grant that names a person and has no other (config
+    `lead_organisation_sources`, a list of provenances; oxjob #2032). Absent or [] = none: every grant keeps the institutions its
+    affiliation names give."""
+    sources=c.config.get('lead_organisation_sources',[])
+    c.require(isinstance(sources,list) and all(isinstance(s,str) and re.fullmatch('[a-z0-9_.]+',s) for s in sources),'LEAD_ORGANISATION_SOURCES_INVALID')
+    return ','.join(f"'{s}'" for s in sources) or 'NULL'
+
+
 def run(c):
     c.guard(); r=c.r
     c.zero('API_INPUT_RESOLUTION',f"SELECT a.* FROM {r}awards_candidate a LEFT ANTI JOIN {r}resolve_candidate e ON e.owner_id=a.id AND e.stable_id=a.id AND e.status='ACTIVE'")
@@ -108,6 +118,7 @@ def run(c):
     template=template.replace('{INVESTIGATOR_LINKS}',award_investigators.links_relation(c))   # oxjob #1847: author on each investigator (optional input)
     template=template.replace('{ORG_ID_RORS}',org_id_rors.relation(c))   # oxjob #123.5: RNSR lab code -> ROR (optional config key)
     template=template.replace('{AMOUNTS_BY_YEAR}',nih_fold.by_year_relation(c))   # oxjob #2326 decision 6: NIH project years, else []
+    template=template.replace('{LEAD_ORGANISATION_SOURCES}',lead_organisation_sources(c))
     basis=number_years.marked(c)
     if basis:   # the mark (number_years.py) rides next to the year it explains
         c.require(template.count(YEAR_ANCHOR)==1,'API_PAYLOAD_YEAR_ANCHOR')

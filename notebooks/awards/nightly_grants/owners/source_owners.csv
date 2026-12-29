@@ -13,3 +13,4 @@ argentina_mincyt,all,"kept as before, for Kyle to rule: Argentina's science mini
 nobelprize_api,all,"kept as before, for Kyle to rule: the Nobel Foundation's prize list, filed under the awarding bodies"
 hhs_taggs,none,"HHS TAGGS, department-wide; already an aggregator in AGGREGATORS"
 iati_norad,none,"IATI registry, one publisher; already an aggregator in AGGREGATORS"
+europepmc_grants,all,"each funder registers its own grant list with Europe PMC and corrects it there (Kyle, 15 Dec 2026)"
