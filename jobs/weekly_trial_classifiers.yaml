@@ -1,0 +1,92 @@
+resources:
+  jobs:
+    Weekly_Trial_Classifiers:
+      name: Weekly Trial Classifiers
+      tags: {area: clinical-trials, stage: weekly}
+      # Our topics, keywords and SDGs for clinical trials, as works and awards get them (oxjob #4249): job AwardTopics' four
+      # notebooks, unchanged, on trial text (view openalex.clinical_trials.trial_text, notebooks/clinical_trials/classifiers/).
+      # In these tables `award_id` holds the trial's R number. Only trials that are new, or whose text changed, are scored; the
+      # Nightly Clinical Trials' gold step joins the three tables once its steps_done names "classifiers".
+      # Weekly, not nightly: nearly all the cost is starting GPU containers and a warehouse (about $3 to $5 a run). A new trial has no topic
+      # for up to a week. The max_usd guards stop a queue above ~300K trials; a full re-score passes higher ones by hand.
+      # Mondays 14:15 UTC: after AwardTopics (13:30), before Embed (15:00) and Keywords nightly (18:00) on the same models.
+      schedule:
+        quartz_cron_expression: 0 15 14 ? * MON
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 14400
+      queue:
+        enabled: true
+      parameters:
+        - {name: dry_run, default: "false"}
+        - {name: topics_max_usd, default: "5"}
+        - {name: keywords_max_usd, default: "7"}
+        - {name: sdgs_max_usd, default: "2"}
+      tasks:
+        - task_key: build_queue
+          notebook_task:
+            notebook_path: notebooks/awards/enrich/BuildAwardQueue
+            source: GIT
+            base_parameters:
+              state_prefix: &state openalex.clinical_trials.classifier_
+              awards_table: &text openalex.clinical_trials.trial_text
+              modal_queue_table: &queue openalex.transient.trial_classifier_queue
+              topics_target: &topics openalex.clinical_trials.trial_topics
+              keywords_target: &keywords openalex.clinical_trials.trial_keywords
+              sdgs_target: &sdgs openalex.clinical_trials.trial_sdgs
+              dry_run: &dry "{{job.parameters.dry_run}}"
+          environment_key: Default
+        - task_key: topics
+          depends_on: [{task_key: build_queue}]
+          notebook_task:
+            notebook_path: notebooks/awards/enrich/ScoreAwardTopics
+            source: GIT
+            base_parameters:
+              state_prefix: *state
+              modal_queue_table: *queue
+              target: *topics
+              volume_dir: /Volumes/openalex/works/data/topics_nightly/trials
+              warehouse_id: &warehouse 8a9e2f371f8c265f   # shared-2xl, as AwardTopics
+              max_usd: "{{job.parameters.topics_max_usd}}"
+              dry_run: *dry
+          environment_key: Default
+          max_retries: 1   # a retry polls the same Modal call, never starts a second GPU run
+          min_retry_interval_millis: 300000
+        - task_key: keywords
+          depends_on: [{task_key: build_queue}]
+          notebook_task:
+            notebook_path: notebooks/awards/enrich/ScoreAwardKeywords
+            source: GIT
+            base_parameters:
+              state_prefix: *state
+              modal_queue_table: *queue
+              target: *keywords
+              awards_table: *text
+              volume_dir: /Volumes/openalex/authors/oxjob_tmp/oxjob1322_god/nightly/trials
+              warehouse_id: *warehouse
+              max_usd: "{{job.parameters.keywords_max_usd}}"
+              dry_run: *dry
+          environment_key: Default
+          max_retries: 1
+          min_retry_interval_millis: 300000
+        - task_key: sdgs
+          depends_on: [{task_key: build_queue}]
+          notebook_task:
+            notebook_path: notebooks/awards/enrich/ScoreAwardSdgs
+            source: GIT
+            base_parameters:
+              state_prefix: *state
+              target: *sdgs
+              awards_table: *text
+              max_usd: "{{job.parameters.sdgs_max_usd}}"
+              dry_run: *dry
+          environment_key: Default
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"

@@ -134,7 +134,7 @@ resources:
             source: GIT
             base_parameters:
               stages: gold
-              steps_done: day-one,build,matching,links   # gold serves a field only once its fill step ran over every record
+              steps_done: day-one,build,matching,links,classifiers   # gold serves a field only once its fill step ran over every record
           environment_key: stdlib
         - task_key: sync_index
           depends_on: [{task_key: build_gold}]

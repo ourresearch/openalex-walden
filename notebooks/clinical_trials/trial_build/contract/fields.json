@@ -2,12 +2,12 @@
  "entity": "clinical-trials",
  "contract_version": "v3.0",
  "status": "final for Launch A (17 Dec 2026): Jason checked the schema and made every launch decision, 11-13 Dec 2026 (RULINGS.md § 3)",
- "generated": "2026-12-13T07:02 CT",
+ "generated": "2026-12-29T11:16 CT",
  "source": "SCHEMA.md (design and reasons); work/render_ctgov.py (reference parser); work/build_fields.py (these rules)",
  "legend": {
   "allowlist": "fields.json is the serving allowlist: payloads are projected from it, never filtered afterwards; a field not listed is never served",
   "class": "fact = a value, code, number, date, ID or name; label = a name or short phrase the registrant wrote; text_call says which (no sponsor-written prose is served: never_served)",
-  "fills": "day-one = ClinicalTrials.gov parse; matching = institution/author/funder/award matchers; links = paper links; later = classifiers; build = minted by the build. A field is served only once its step has run over every record, so 'not processed' never shows",
+  "fills": "day-one = ClinicalTrials.gov parse; matching = institution/author/funder/award matchers; links = paper links; classifiers = our topics, keywords and SDGs; later = the registry record's full text; build = minted by the build. A field is served only once its step has run over every record, so 'not processed' never shows",
   "nullable": "declared, not observed: false = never null; lists are never null, only empty. null means the registry gave none (or, for a matched object's id, no match yet)",
   "type": "the JSON type the reference parser emits, checked on every golden and example file",
   "path": "dots for objects, [] for list items; ids.<registry> stands for each registry key",
@@ -2857,7 +2857,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": "works.primary_topic, awards.primary_topic",
    "note": ""
   },
@@ -2870,7 +2870,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2883,7 +2883,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2896,7 +2896,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2909,7 +2909,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2922,7 +2922,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2935,7 +2935,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2948,7 +2948,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2961,7 +2961,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2974,7 +2974,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -2987,7 +2987,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3000,7 +3000,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3013,7 +3013,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3026,7 +3026,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": "works.topics",
    "note": "",
    "order": "by score, highest first (as works)"
@@ -3040,7 +3040,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3053,7 +3053,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3066,7 +3066,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3079,7 +3079,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3092,7 +3092,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3105,7 +3105,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3118,7 +3118,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3131,7 +3131,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3144,7 +3144,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3157,7 +3157,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3170,7 +3170,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3183,7 +3183,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3196,7 +3196,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": "works.keywords",
    "note": "",
    "order": "by score, highest first"
@@ -3210,7 +3210,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3223,7 +3223,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3236,7 +3236,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3954,7 +3954,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": "works.sustainable_development_goals",
    "note": "",
    "order": "by score, highest first"
@@ -3968,7 +3968,7 @@
    "sort": false,
    "group_by": true,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3981,7 +3981,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -3994,7 +3994,7 @@
    "sort": false,
    "group_by": false,
    "search": false,
-   "fills": "later",
+   "fills": "classifiers",
    "twin": null,
    "note": ""
   },
@@ -4386,6 +4386,12 @@
    "name": "lead_sponsor.id, lead_sponsor.type",
    "kind": "filter, group_by",
    "means": "the institution id or institution type of the sponsor with is_lead true (industry-led trials: lead_sponsor.type:company); no lead_sponsor field, as works have no first-author field",
+   "fills": "day-one"
+  },
+  {
+   "name": "lead_sponsor.lineage",
+   "kind": "filter, group_by",
+   "means": "trials led by this institution or any institution under it (NIH: its institutes too), the plain \"lead sponsor\", as lineage is the plain word on works and authors; lead_sponsor.id is the exact lead sponsor",
    "fills": "day-one"
   },
   {
