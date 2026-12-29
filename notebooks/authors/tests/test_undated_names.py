@@ -80,8 +80,27 @@ def test_initials_are_not_birth_words():
     assert one('Doe, Jane D. 1950-') == 'Doe, Jane D.'
 
 def test_half_a_date_is_never_served():
-    assert one('Jane (b. 3/14/1896 - 05/?/1987) Doe', others=['Jane Doe']) is None
-    assert one('Jane (b. 3/14/1896 - 05/?/1987) Doe') == 'Jane (b. 3/14/1896 - 05/?/1987) Doe'
+    assert one('Jane (b. 3/14/1896 - 05/?/1987) Doe', others=['Jane Doe']) == 'Jane Doe'
+    assert one('Jane (b. 1896 - 05/?/1987) Doe', others=['Jane Doe']) is None
+    assert one('Jane (b. 1896 - 05/?/1987) Doe') == 'Jane (b. 1896 - 05/?/1987) Doe'
+
+def test_full_dates_in_every_form():
+    for raw in ['Doe, Jane 14 januari 1914-20 februari 1953', 'Doe, Jane 1831-2 december 1858', 'Doe, Jane 21.08.1941-15.02.2015', 'Doe, Jane (1909 - 2/14/1996)',
+                'Doe, Jane ( - 8/15/1991)', 'Doe, Jane (b. 1/1/1883 - d. 08//1978)', 'Doe, Jane (July 4, 1805 - November 15, 1871)', 'Doe, Jane, 1964 June 1st-',
+                'Doe, Jane, 1972, Mar. 31-', 'Doe, Jane, 1962 June 18', 'Doe, Jane 1997-11-09-', 'Doe, Jane 06071986-', 'Doe, Jane 31 december 1951',
+                'Doe(State ID: 12, DOB: 05/21/2002), Jane', 'Doe, Jane, born December 2, 1979', 'Doe, Jane, 02.12.1979 \u0433. \u0440\u043e\u0436\u0434\u0435\u043d\u0438\u044f', 'Doe, Jane 1XXX-1567',
+                'Doe, Jane, 19790319 200312 2 00', 'Doe, Jane 23 april 1949-', 'Doe, Jane, July 1, 1860-1927?', 'Doe, Jane, d. 1645 Jan. 2', 'Doe, Jane (1464/5-1558)',
+                'Doe, Jane, approximately 1611-1686', 'Doe, Jane 1642/62-1683/1703', 'Doe, Jane (active 1794-5)', 'Doe, Jane (January 18, 1954 - ...)']:
+        assert one(raw) == 'Doe, Jane', (raw, one(raw))
+    for raw, want in [('Doe, Jane (23.8.1840-1903) Fotograf', 'Doe, Jane Fotograf'), ('Doe, Jane, -1570 October 2.', 'Doe, Jane.'), ('jane 05/22/2004', 'jane'), ('Jamar 14 1897-1987', 'Jamar 14'),
+                      ('05/22/2004, jane', 'jane'), ('Jane Doe 16 10 1984', 'Jane Doe'), ('Doe & Co.|Doe, Jane (C.1816-13.11.1864) Fotograf', 'Doe & Co.|Doe, Jane Fotograf')]:
+        assert one(raw) == want, (raw, one(raw))
+
+def test_full_dates_that_are_not_a_life_stay():
+    for n in ['United States. Treaties, etc. Bolivia, Nov. 24, 1977.', 'Great Britain <1783 Sept. 3>', 'BGH, Urt. v. 19.4.2018', 'Daily News, Selasa 29 Juni 2010',
+              'Spain, 1898 December 10', 'Jane Doe; 01-JUL-1996', 'Parliament. Proceedings. 1642-04-01.', 'Petit (June 4, 1890)', '2021-09-08', 'jane05221992',
+              'Portugal. Lei, de 17 de agosto de 1758', 'Conference on Zeolites 1 June 1990-3 June 1990', 'State Office 01.01.2019 -', 'Doe, Jane (07/2016-09/2016)', 'Workshop (1995 Sept. 18-21 : Reno)']:
+        assert one(n) == n, (n, one(n))
 
 def test_events_bodies_and_plain_names_keep_their_text():
     for n in ['Summer School on Zeolites 1989', 'Montana. Constitutional Convention (1971-1972). Legislative Committee', 'Jane Doe', 'Doe, J.',
