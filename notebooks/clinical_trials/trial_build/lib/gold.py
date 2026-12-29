@@ -25,7 +25,7 @@ LINK_TABLES = ["trial_link_counts"]  # #3259: one row per trial_id (R number); n
 # #4249: our topics, keywords and SDGs, scored on trial text by job AwardTopics' notebooks (so their key column, `award_id`,
 # holds the trial's R number). No row = not scored yet, or too little text: null / []. Read when steps_done has "classifiers".
 CLASSIFIER_TABLES = ["trial_topics", "trial_keywords", "trial_sdgs"]
-CLASSIFIER_COLUMNS = {"primary_topic": "tp.topics[0]", "topics": "tp.topics", "keywords": "kw.keywords",
+CLASSIFIER_COLUMNS = {"primary_topic": "get(tp.topics, 0)", "topics": "tp.topics", "keywords": "kw.keywords",
                       "sustainable_development_goals": "sd.sdgs"}
 
 
