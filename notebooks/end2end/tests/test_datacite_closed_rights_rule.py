@@ -118,11 +118,26 @@ def test_the_newest_record_decides():
     assert got == {'10.5064/closed_later'}
 
 
+def test_wave_2_clients_close():
+    """29 Dec 2026: clients added after their own probe (oxjobs #1773 work/wave2_2026-12-29/)."""
+    got = run([
+        R('10.3929/ethz-a-000943685', 'ethz.e-coll',                                     # thesis PDF needs a login
+          [('http://rightsstatements.org/page/InC-NC/1.0/', None), ('info:eu-repo/semantics/closedAccess', None)]),
+        R('10.25592/uhhfdm.11676', 'tib.fdmuh', [('Restricted Access', EU + 'restrictedAccess')]),
+        R('10.14278/rodare.1279', 'tib.hzdr', [('Closed Access', EU + 'closedAccess')]),
+        R('10.83384/dspace/2233', 'uax.avgebc', [('restrictedAccess', None)]),
+        R('10.13130/rd_unimi/0cci3n/iudysf', 'crui.unimi', [(None, EU + 'restrictedAccess')]),
+        R('10.21989/d9/qmympm/zzskki', 'dartlib.tdi', [(None, EU + 'restrictedAccess')]),
+    ])
+    assert got == {'10.3929/ethz-a-000943685', '10.25592/uhhfdm.11676', '10.14278/rodare.1279', '10.83384/dspace/2233',
+                   '10.13130/rd_unimi/0cci3n/iudysf', '10.21989/d9/qmympm/zzskki'}
+
+
 def test_only_listed_clients_and_the_newest_records_client():
     got = run([
         R('10.7910/dvn/jupame', 'gdcc.harvard-dv', [(EU + 'closedAccess', None)]),     # waits on its own probe
         R('10.25625/mlimsp/x', 'subgoe.gro', [(EU + 'restrictedAccess', None)]),        # waits on its own probe
-        R('10.3929/ethz-a-1', 'ethz.e-coll', [(EU + 'closedAccess', None)]),            # never probed
+        R('10.5445/ir/1000096356', 'tib.kit', [('Closed Access', EU + 'closedAccess')]),  # probed 29 Dec: its PDF downloads
         # a DOI a listed client registered, now held by an unlisted one: its newest record is that client's
         R('10.17026/moved', 'dans.archive', [(EU + 'closedAccess', None)], updated='2025-01-01T00:00:00Z'),
         R('10.17026/moved', 'other.client', [(EU + 'closedAccess', None)], updated='2026-01-01T00:00:00Z'),
@@ -137,6 +152,7 @@ def test_named_exceptions_stay_open():
         R('10.17026/dans-zs4-bjjc', 'dans.archive', [(None, EU + 'restrictedAccess')], title='Rapport 12'),
         R('10.17026/ss/ckqwgy', 'dans.archive', [(None, EU + 'restrictedAccess')]),    # open report PDFs
         R('10.5064/f6kw5cxs', 'gdcc.syr-qdr', [(None, EU + 'restrictedAccess')]),       # an open data file
+        R('10.21989/d9/qmympm', 'dartlib.tdi', [(None, EU + 'restrictedAccess')]),      # dataset with open files
     ])
     assert got == {'10.17026/dans-zs4-bjjc'}
 
