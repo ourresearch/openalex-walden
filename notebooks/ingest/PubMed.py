@@ -420,6 +420,39 @@ PUBMED_AUTHOR_NAMES_SQL = f"transform(MedlineCitation.Article.AuthorList.Author,
 
 # COMMAND ----------
 
+# oxjob #4185: some journals (Stroke, Circulation, Neurology, CMAJ, JPET and others) give PubMed ONE affiliation text for the
+# whole paper, with the authors' names or initials in brackets, and PubMed repeats it on every author:
+#   "Division of Infectious Diseases (Wu, Tang), University of Alberta, Edmonton, Alta.; Department of Medicine (Liao) ..."
+# so every author showed every institution of the paper (PMID 34872955, W4288040067). The text says who belongs where: the
+# function that pairs the same texts in Crossref records (openalex.works.pair_initials_keyed_authorships, oxjob #1594)
+# reads PubMed's uncut text here, and each author keeps the parts that name them. Read before the 1,000-character cut,
+# which removes the last authors' parts from 4,244 records. An author the text doesn't name gets nothing from it.
+# Revert: drop PUBMED_SPLIT_LINES_SQL, the two columns built from it and the F.when in "affiliations", then refresh.
+
+# the authors in the function's input shape, affiliation text uncut. The corresponding author's copy of the shared text
+# often ends in their e-mail ("... (T.B.). nchoudhry@partners.org."): taken off, so that every copy is the same text
+PUBMED_UNCUT_AUTHORS_SQL = r"""transform(MedlineCitation.Article.AuthorList.Author, a -> named_struct(
+  'given', a.ForeName, 'family', a.LastName, 'name', nullif(trim(concat_ws(' ', a.ForeName, a.LastName)), ''),
+  'orcid', cast(null as string),
+  'affiliations', transform(a.AffiliationInfo.Affiliation, x -> named_struct(
+    'name', regexp_replace(get(x._VALUE, 0), '(?i)[\\s.;,]*(?:(?:electronic address|e-?mail(?: address)?)[:\\s]*)?(?:[^\\s()]+@[^\\s()]+(?:\\s+|$)){0,3}$', ''), 'department', cast(null as string), 'ror_id', cast(null as string))),
+  'is_corresponding', cast(null as boolean), 'author_key', cast(null as string)))"""
+
+# a text with 2+ brackets on 2+ authors, or 2+ brackets of names anywhere in the record; the size limit keeps a consortium
+# paper's input (authors x text) inside what one Python function call takes
+PUBMED_HAS_BLOCK_SQL = r"""size(_uncut_authors) >= 2 and aggregate(
+  transform(
+    filter(array_distinct(flatten(transform(_uncut_authors, a -> transform(coalesce(a.affiliations, array()), x -> x.name)))),
+      s -> s rlike '\\(\\s*\\p{Lu}[^()]*\\)' and size(_uncut_authors) * length(s) < 3000000),
+    s -> size(regexp_extract_all(s, if(size(filter(_uncut_authors, a -> exists(a.affiliations, x -> x.name = s))) >= 2,
+                                       '\\([^()]*\\)', '\\((?:Drs?|Mr|Ms|Mrs|Prof|\\p{Lu}\\.)[^()]*\\)'), 0))),
+  0, (n, k) -> n + k) >= 2"""
+
+# per author the lines that name them (an empty list for an author no line names), or null for a record that is not split
+PUBMED_SPLIT_LINES_SQL = """transform(_split_authors, a -> filter(transform(a.affiliations, x -> x.name), s -> s <> ''))"""
+
+# COMMAND ----------
+
 # Parsed Table
 @dlt.table(
     name="pubmed_parsed",
@@ -460,6 +493,18 @@ def pubmed_parsed():
   exploded = (exploded.withColumn("abstract_markup", F.coalesce("_abstract_markup_0", "_abstract_markup_1"))
               .drop("_markup_pmid", "_abstract_markup_0", "_abstract_markup_1"))
 
+  # oxjob #4185: one affiliation text on every author, split by the names in its brackets (PUBMED_SPLIT_LINES_SQL above)
+  # (PubMed prints the text once, under the first author, on ~80,000 records: then every author is read against it)
+  only = F.expr("filter(_uncut_authors, a -> size(a.affiliations) > 0)")
+  exploded = (exploded.withColumn("_uncut_authors", F.expr(PUBMED_UNCUT_AUTHORS_SQL))
+              .withColumn("_uncut_authors", F.when(F.size(only) == 1, F.transform("_uncut_authors", lambda a: a.withField(
+                  "affiliations", F.get(only, 0)["affiliations"]))).otherwise(F.col("_uncut_authors")))
+              .withColumn("_split_once", F.expr("openalex.works.pair_initials_keyed_authorships("
+                                                f"case when {PUBMED_HAS_BLOCK_SQL} then _uncut_authors end)"))
+              # explode of a one-item array: Spark then calls the function once a row, not once per use of its result
+              # (33 calls in this query; UDF_MAX_COUNT_EXCEEDED allows 5)
+              .withColumn("_split_authors", F.explode(F.array("_split_once"))).drop("_split_once")
+              .withColumn("_split_lines", F.expr(PUBMED_SPLIT_LINES_SQL)))
   # oxjob #3797: each author's printed name with its generation mark, or NULL (PUBMED_AUTHOR_NAMES_SQL above)
   return (exploded.withColumn("_author_names", F.expr(PUBMED_AUTHOR_NAMES_SQL)).withColumns(
       {
@@ -476,9 +521,13 @@ def pubmed_parsed():
                     F.get(F.col("_author_names"), i).cast("string").alias("name"),  # oxjob #3797
                     F.lit(None).cast("string").alias("orcid"),
                     F.transform(
-                        auth["AffiliationInfo"]["Affiliation"],
-                        lambda aff: F.struct(
-                            F.substring(F.get(aff["_VALUE"], 0), 0, MAX_AFFILIATION_STRING_LENGTH).alias("name"),
+                        # oxjob #4185: the lines that name this author, when the record's one shared text was split
+                        # (null, as for an author PubMed has no affiliation for, when no line names them)
+                        F.when(F.size(F.get(F.col("_split_lines"), i)) == 0, F.lit(None))
+                         .otherwise(F.coalesce(F.get(F.col("_split_lines"), i),
+                                               F.transform(auth["AffiliationInfo"]["Affiliation"], lambda aff: F.get(aff["_VALUE"], 0)))),
+                        lambda line: F.struct(
+                            F.substring(line, 0, MAX_AFFILIATION_STRING_LENGTH).alias("name"),
                             F.lit(None).cast("string").alias("department"),
                             F.lit(None).cast("string").alias("ror_id"),
                         ),
