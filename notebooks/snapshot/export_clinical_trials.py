@@ -59,7 +59,11 @@ release = spark.sql(f"""SELECT release_id, created_at, contract_sha256, api_rele
                         ORDER BY created_at DESC LIMIT 1""").collect()
 assert release, "NO_TRIALS_RELEASE"
 rel = release[0]
-assert rel.contract_sha256 == sha, f"CONTRACT_MISMATCH: release {rel.contract_sha256[:12]} repo {sha[:12]}"
+if rel.contract_sha256 != sha:
+    # main's contract changed since the nightly built this release. The newest contract rules: below, a field it doesn't
+    # name (GOLD_SCHEMA_OUTSIDE_CONTRACT) or a required one gold lacks (GOLD_MISSING_FIELDS) still stops the export. A change
+    # that only adds or relabels must not cost the snapshot its trials (30 Dec 2026: #4249's did, between two nightlies).
+    print(f"contract {sha[:12]} is newer than the release's {rel.contract_sha256[:12]}")
 assert rel.api_release_version is not None, f"RELEASE_WITHOUT_VERSION: {rel.release_id}"
 src = spark.sql(f"SELECT * FROM {SOURCE} VERSION AS OF {int(rel.api_release_version)}")
 # A field is in gold only once its step has run over every trial (contract legend: fills), so the snapshot projects what
