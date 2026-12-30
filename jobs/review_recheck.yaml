@@ -1,0 +1,66 @@
+# oxjob #2481: published reviews are asked about twice a day, and declared reviews whose record isn't typed a review are read.
+# Rules, safety stop and undo: the headers of notebooks/review_links/RecheckReviews.py and JudgeReviewLinks.py.
+resources:
+  jobs:
+    Review_Recheck:
+      name: Review Recheck
+      description: |
+        Recheck_Reviews asks DataCite, doi.org and Zenodo whether every peer review, book review and linked review with a
+        DataCite DOI is still published (about 94,000 DOIs, under an hour). A withdrawn one loses its review links with the next Work Links run,
+        and its work leaves with the next End 2 End after a second answer 11 h later; published again, it comes back. State:
+        openalex.works.review_recheck; one row a run in review_recheck_runs. It fails, writing nothing, when over 40 reviews
+        are newly withdrawn in one run or over 20% of DOIs get no answer.
+        Judge_Review_Links has Claude read each declared review whose record isn't typed a review
+        (openalex.works.review_link_judgments), a handful on a normal day, with a cap a run.
+        Screen_Reviews has Claude read each new AI review before it shows, and holds back what is offensive, trolling, absurd or
+        wildly at odds with the scientific consensus (openalex.works.review_screen); a review waits off the page until read.
+        CreateWorkReviewLinks (Work Links job, 18:00 UTC) reads all three tables.
+        Undo: pause this job; DELETE FROM openalex.works.location_denylist WHERE endpoint = 'oxjob2481_review_withdrawn';
+        TRUNCATE openalex.works.review_recheck; DELETE FROM openalex.works.review_link_judgments. The reading of AI reviews has its
+        own undo, at the top of ScreenReviews.py.
+      schedule:
+        # 00:30 UTC, done well before the 03:00 UTC End 2 End reads the denylist, and 12:30 UTC, before Work Links (18:00 UTC)
+        quartz_cron_expression: 0 30 0,12 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      # failures reach Sentry through the Databricks bridge (ox-errors databricks); no email
+      timeout_seconds: 9000
+      max_concurrent_runs: 1
+      parameters:
+        - name: dry_run
+          default: "0"
+        - name: max_new_gone
+          default: "40"
+      tasks:
+        - task_key: Recheck_Reviews
+          spark_python_task:
+            python_file: notebooks/review_links/RecheckReviews.py
+            source: GIT
+            parameters: ["--dry-run", "{{job.parameters.dry_run}}", "--max-new-gone", "{{job.parameters.max_new_gone}}"]
+          environment_key: Default
+          timeout_seconds: 7200
+          max_retries: 0  # a safety stop would be asked all over again; the next run is at most 12 h away
+        - task_key: Judge_Review_Links
+          spark_python_task:
+            python_file: notebooks/review_links/JudgeReviewLinks.py
+            source: GIT
+            parameters: ["--dry-run", "{{job.parameters.dry_run}}"]
+          environment_key: Default
+          timeout_seconds: 1800
+        - task_key: Screen_Reviews
+          spark_python_task:
+            python_file: notebooks/review_links/ScreenReviews.py
+            source: GIT
+            parameters: ["--dry-run", "{{job.parameters.dry_run}}"]
+          environment_key: Default
+          timeout_seconds: 1800
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+            dependencies:
+              - anthropic==2.6.0
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main

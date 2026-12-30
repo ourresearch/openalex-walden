@@ -116,6 +116,7 @@ include:
   - jobs/map_work_ids.yaml
   - jobs/match_references.yaml
   - jobs/work_links.yaml
+  - jobs/review_recheck.yaml  # oxjob #2481
   - jobs/references_on_works.yaml
   - jobs/title_second_pass.yaml  # oxjob #2596
   - jobs/pdf_reference_fallback.yaml  # oxjob #2354
