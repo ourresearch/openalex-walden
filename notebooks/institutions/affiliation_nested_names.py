@@ -27,6 +27,8 @@ def _iran_med(city):
 
 _URMIA = r"(?:urmia|orumieh|urumieh|uromieh|orumiyeh|urmiyeh)"
 _MN = r"minn?e\s?ss?ott?a"  # Minnesota, its typos and a line-break split ("Minne- sota" folds to "minne sota")
+_SUM = r"(?:sumatera|sumatra|suamatera|sumtra|sumetera)"  # Sumatra and the typos UINSU's strings print
+_NEG = r"(?:negeri|negri|negeru|negei)"  # Negeri ("state") and its typos
 NESTED_PAIRS = [
     # (inner id, outer id, outer's names, inner's names: regex sources), inner < outer
     # Shahid Beheshti University I48379061 < Shahid Beheshti University of Medical Sciences I58048189 (Tehran)
@@ -158,6 +160,23 @@ NESTED_PAIRS = [
      (r"\bunion\s(?:univ\w*|sveucilist\w*)|\b(?:univ\w*|sveucilist\w*)\s(?:of\s)?union\b|\bunion\sedu\b"
                 r"|racunarski\sfakultet|\braf\b|bankarsk\w*\sakademij|banking\sacademy|\bvrkatic\b"
                 r"|унион\sуниверзитет|универзитет\w*\sунион|рачунарски\sфакултет")),
+    # North Sumatra Islamic University I4210096893 (Universitas Islam Sumatera Utara, UISU, private, uisu.ac.id, ROR
+    # 00tas1680) < Universitas Islam Negeri Sumatera Utara I4210137904 (UINSU, the state Islamic university, formerly
+    # IAIN SU, uinsu.ac.id, ROR 03z1wm043), both in Medan (oxjob #4297, ZD 31615). The names don't nest; they coincide
+    # but for one word: "Negeri" (state) is the only word UINSU's name has that UISU's lacks, so the chooser keeps UISU
+    # beside UINSU on strings that name only UINSU ("Faculty of Public Health, Universitas Islam Negeri Sumatera Utara,
+    # Indonesia"; 3,283 such strings on 10,371 works on 30 Dec 2026, none curated). UISU goes when, with UINSU's names
+    # cut out (Negeri and its typos, UIN SU / UINSU / IAIN SU, State Islamic University of North Sumatra), nothing names
+    # UISU: "Universitas Islam Sumatera Utara", UISU, North Sumatra Islamic University, Islamic University of North
+    # Sumatra ("Universitas Islam Sumatera Utara (UINSU)" keeps both). No ROR relationship between the two.
+    (4210096893, 4210137904,
+     (rf"islam(?:ic|i)?\s?{_NEG}\s?(?:islam\s|uin\s)?(?:{_SUM}\s?utara|sumut\b)|universitas\s{_NEG}\sislam\s{_SUM}\sutara"
+                rf"|\buin\s{_SUM}\s?utara|\buin\ssu\b|\buinsu\b|\buin\ssumut\b|\biain\ssu\b|\biain\s{_SUM}\sutara"
+                rf"|institut\sagama\sislam\s{_NEG}\s{_SUM}\sutara|universitas\sislam\s{_NEG}\smedan\b|\buin\smedan\b"
+                rf"|state\sislamic\suniv\w*\s(?:of\s)?(?:north\s?{_SUM}|{_SUM}\sutara)"
+                rf"|north\s{_SUM}\s(?:state\sislamic|islamic\sstate)\suniv|islamic\sstate\suniv\w*\s(?:of\s)?north\s{_SUM}"),
+     (rf"universitas\sislam\s{_SUM}\s?utara|\buisu\b|north\s{_SUM}\sislamic\suniv"
+                rf"|islamic\suniv\w*\s(?:of\s)?(?:north\s{_SUM}|{_SUM}\sutara)|\buniv\w*\s(?:of\s)?islam\s(?:north\s)?{_SUM}")),
 ]
 # A string the fold above reads as the outer name but whose punctuation splits it into the outer name and the inner
 # one: "Université Tunis El Manar/Université de Tunis" folds to "universite tunis el manar universite de tunis", where
