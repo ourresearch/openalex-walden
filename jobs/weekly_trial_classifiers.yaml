@@ -2,7 +2,11 @@ resources:
   jobs:
     Weekly_Trial_Classifiers:
       name: Weekly Trial Classifiers
-      tags: {area: clinical-trials, stage: weekly}
+      tags: {area: funding, stage: detail}   # it runs notebooks/awards/ code, so it is a funding job (test_funding_job_tags.py)
+      email_notifications:   # every funding job sends one (test_funding_job_limits.py)
+        on_failure:
+          - jason@ourresearch.org
+        no_alert_for_skipped_runs: true
       # Our topics, keywords and SDGs for clinical trials, as works and awards get them (oxjob #4249): job AwardTopics' four
       # notebooks, unchanged, on trial text (view openalex.clinical_trials.trial_text, notebooks/clinical_trials/classifiers/).
       # In these tables `award_id` holds the trial's R number. Only trials that are new, or whose text changed, are scored; the
