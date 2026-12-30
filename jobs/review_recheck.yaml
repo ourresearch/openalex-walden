@@ -39,8 +39,7 @@ resources:
             parameters: ["--dry-run", "{{job.parameters.dry_run}}", "--max-new-gone", "{{job.parameters.max_new_gone}}"]
           environment_key: Default
           timeout_seconds: 7200
-          max_retries: 1
-          min_retry_interval_millis: 300000
+          max_retries: 0  # a safety stop would be asked all over again; the next run is at most 12 h away
         - task_key: Judge_Review_Links
           spark_python_task:
             python_file: notebooks/review_links/JudgeReviewLinks.py
