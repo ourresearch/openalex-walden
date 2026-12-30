@@ -127,6 +127,36 @@ ENDPOINT_SETSPEC_DELETE = {
         "publication:spiritana-monumenta-historica", "publication:angolavol",
         "publication:spiritan-rc", "publication:spiritan-rlcd", "publication:spiritan-gc", "publication:spiritan-gr",
     ),
+    # IRIS - University of Naples Federico II (iris.unina.it/oai/request; oxjob #4335, ZD 31655, 30 Dec 2026): a new
+    # endpoint (id fixed before the registry write), registered whole like every IRIS feed. IRIS files each record in
+    # one type collection (col_11588_<n>) under its type community; these collections hold activities, roles and design
+    # objects, not works (D4, RULINGS s 3, 15 Nov: "non-works (talks, projects)"), and grow every year, so they are
+    # carved here rather than denylisted once. 8.01-8.09, about 58,000 of the feed's 388,539 records on 30 Dec: session
+    # chairs, conference and seminar talks, research contracts, conferences organised, board and editorial-board seats,
+    # funded projects, journals a department publishes. 5.x: compositions (urban plans), drawings, performances,
+    # exhibitions, design-competition entries, artefacts, art prototypes, architectural projects. Kept: 8.10 doctoral
+    # theses, 5.03 design, 5.06-5.07 exhibition catalogues and their chapters, 5.11 maps, 5.12 databases, 5.13 software,
+    # 5.14 other, and every 1-4, 6 and 7 collection. Full collection ids: '_' is a LIKE wildcard and the match is a
+    # prefix, but every UNINA set id is 6 digits after 11588_ (ListSets, 30 Dec), so none is a prefix of another.
+    "fzhy0ee0cpz1bylamb9o": (
+        "col_11588_611448",  # 8.01 Chairman di Sessioni di Convegni Internazionali
+        "col_11588_611449",  # 8.02 Comunicazioni a Convegni o Seminari
+        "col_11588_611450",  # 8.03 Convenzioni e contratti di ricerca di Enti Pubblici/Privati
+        "col_11588_611451",  # 8.04 Convegni organizzati dalla struttura
+        "col_11588_611452",  # 8.05 Partecipazione a Consigli Scientifici/Direttivi
+        "col_11588_611453",  # 8.06 Partecipazione a Editorial Board di riviste scientifiche
+        "col_11588_611454",  # 8.07 Progetti di Ricerca Finanziati
+        "col_11588_611455",  # 8.08 Pubblicazione diretta di rivista da parte della Struttura
+        "col_11588_611456",  # 8.09 Seminari tenuti presso l'Ateneo
+        "col_11588_611431",  # 5.01 Composizione
+        "col_11588_611432",  # 5.02 Disegno
+        "col_11588_611434",  # 5.04 Performance
+        "col_11588_611435",  # 5.05 Esposizione
+        "col_11588_611438",  # 5.08 Concorsi di Progettazione
+        "col_11588_611439",  # 5.09 Manufatto
+        "col_11588_611440",  # 5.10 Prototipo d'arte e relativi progetti
+        "col_11588_611445",  # 5.15 Progetto Architettonico
+    ),
 }
 
 
