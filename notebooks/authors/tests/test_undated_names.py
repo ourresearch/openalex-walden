@@ -228,6 +228,16 @@ def test_a_brazilian_tax_number_goes():
     assert sum(c.count(gate) for c in WORKS) == 2 and sum(c.count(gate) for c in AUTHORS) == 4
 
 
+def test_a_student_staff_or_national_number_goes():
+    for raw, want in [('Jane Doe, NIM.: 12345678901', 'Jane Doe'), ('Jane Doe, NIM. 1234 5678', 'Jane Doe'), ('ROE, NIM, 12345678', 'ROE'), ('Jane Doe, NIM123456789', 'Jane Doe'), ('Dra.Jane Doe, M.Si., NIDN. 0123456789', 'Dra.Jane Doe, M.Si.'),
+                      ('JANE DOE , 1234567890', 'JANE DOE'), ('1234567890, JANE DOE', 'JANE DOE'), ('NIM.: 12345678901 Jane Doe', 'Jane Doe'), ('Jane Doe, 123456789 N', 'Jane Doe'), ('Jane Doe, 123456789/M', 'Jane Doe'), ('Doe, Jane (12345678)', 'Doe, Jane'),
+                      ('Doe, Jane\x3b-DOEJ900101MDFRRN09', 'Doe, Jane'), ('JANE DOE DOEJNA90A41F205X', 'JANE DOE'), ('Jane Doe (123-45-6789)', 'Jane Doe'), ('123-45-6789, Jane Doe', 'Jane Doe')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['NIM. 12345678', '12345678901', 'Doe, Jane\x3b 123456', 'user12345678', '1234567890-lab', 'jane-k-123456789', 'Universitas Roe 12345678', 'Jane Doe (Scopus ID 12345678901)', 'http://x.org/12345678',
+              'Doe, Jane 0000-0002-1825-0097', 'Doe, Jane (gnd: 123456789)', 'Nim Doe']:   # lines without a name, accounts, bodies, ORCID and library numbers
+        assert one(n) == n, (n, one(n))
+
+
 def test_where_it_runs():
     assert not [c for c in AUTHORS if 'FUNCTION openalex.authors.undated_names' in c]   # one definition, in Prep
     at = {k: next(i for i, c in enumerate(AUTHORS) if k in c) for k in (
