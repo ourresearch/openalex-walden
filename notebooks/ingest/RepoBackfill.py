@@ -790,6 +790,44 @@ def desc_chooser_sql(descs, endpoint, endpoints):
 
 DESC_CHOOSER_ENDPOINTS = read_desc_chooser_endpoints(spark)
 
+# oxjob #4274: repositories that tag every dc:description with its language (<dc:description xml:lang="ro">, then "en",
+# "ru") and never write an untagged one, so abstract_raw above reads nothing from any of their records. IBN (Moldova's
+# Instrumentul Bibliometric National, ibn.idsi.md): 0 of its 214,877 records carried an abstract (179,792 hold a
+# description of 100+ characters), and a PDF parse filled in where there was one (W7042434144 showed only the page-21
+# tail of its two-page Rezumat, ZD 31577). On these endpoints a record whose own pick yields nothing takes a description
+# of MIN_ABSTRACT_LENGTH+ characters, tagged or not: the first in the record's dc:language, else the first. Reading
+# tagged descriptions on EVERY endpoint failed its bar (#1800 EXPLORE § 38, S5 66 of 100: library catalogue notes), so
+# it is decided per repository, each judged on a sample (IBN: 99 of 100 the work's own abstract, oxjob #4274
+# work/judge_sample.json). Gain-only, like the chooser: a record that had an abstract keeps it.
+# IBN's export also drops the '&' of HTML entities ('Moldovardquo;', 'researchnbsp;on', 'teacher#39;s': ndash in 25,532
+# records, nbsp 15,132, bdquo 13,796, #39 13,326, deg 1,922). The '&' goes back on LANG_TAG_ENTITY_NAMES, which end no
+# word in IBN's descriptions (its 2 'aliquot;' are 'egali' and 'speciali' before a closing quote), and the abstract
+# cleaner's entity decoding (clean_text, oxjob #807) gives the characters; 'times', 'minus', 'le' and Greek letter names
+# stay as they are (they are also words). Before adding another repository, check that its feed drops the '&' too.
+# Revert: drop the endpoint from this tuple (or the tuple and its use below) and re-run this job.
+LANG_TAG_DESC_ENDPOINTS = (
+    "uwqjmzqvjt3eosrygfgb",  # IBN, ibn.idsi.md (oai:ibn.idsi.md:*)
+)
+LANG_TAG_ENTITY_NAMES = ("ndash", "mdash", "nbsp", "bdquo", "ldquo", "rdquo", "lsquo", "rsquo", "sbquo", "laquo",
+                         "raquo", "hellip", "quot", "plusmn", "middot", "#39", "deg", "bull")
+
+
+def lang_tag_desc_sql(xml):
+    """SQL for the abstract of a record on LANG_TAG_DESC_ENDPOINTS, from its cleaned XML (`xml`, a column name): the
+    first description of MIN_ABSTRACT_LENGTH+ characters in the record's dc:language, else the first one, tagged or
+    not, with the '&' put back on LANG_TAG_ENTITY_NAMES. NULL when no description is that long. An empty self-closing
+    <dc:description xml:lang="ro"/> is no opening tag (else it would swallow the description after it). Only the text up
+    to a second <header> is the record's own: a few archived records with broken XML hold the records after them too."""
+    own_xml = f"get(split({xml}, '<header'), 1)"
+    elems = f"regexp_extract_all({own_xml}, '<dc:description(?: [^>]*[^>/])?>.*?</dc:description>', 0)"
+    text = "regexp_extract({e}, '^<dc:description(?: [^>]*[^>/])?>(.*)</dc:description>$', 1)"
+    lang = "lower(regexp_extract({e}, '^<dc:description[^>]* xml:lang=\"([^\"]*)\"', 1))"
+    record_lang = f"nullif(lower(trim(regexp_extract({own_xml}, '<dc:language.*?>(.*?)</dc:language>', 1))), '')"
+    long = f"filter({elems}, e -> length(trim({text.format(e='e')})) >= {MIN_ABSTRACT_LENGTH})"
+    own = f"get(filter({long}, e -> {lang.format(e='e')} = {record_lang}), 0)"
+    pick = text.format(e=f"coalesce({own}, get({long}, 0))")
+    return f"regexp_replace({pick}, '&?({'|'.join(LANG_TAG_ENTITY_NAMES)});', '&$1;')"
+
 # COMMAND ----------
 
 spark.conf.set("spark.sql.ansi.enabled", "false")
@@ -904,7 +942,10 @@ parsed_df = clean_df \
         .otherwise(lit(None))) \
     .withColumn("_abstract_desc",
         when(col("abstract").isNull() & (col("_desc_chosen") != col("_desc_first")),
-            substring(col("_desc_chosen"), 0, MAX_ABSTRACT_LENGTH))) \
+            substring(col("_desc_chosen"), 0, MAX_ABSTRACT_LENGTH))
+        # oxjob #4274: language-tagged descriptions on LANG_TAG_DESC_ENDPOINTS (above), only where nothing else yields
+        .when(col("abstract").isNull() & col("endpoint_id").isin(*LANG_TAG_DESC_ENDPOINTS),
+            substring(expr(lang_tag_desc_sql("cleaned_xml")), 0, MAX_ABSTRACT_LENGTH))) \
     .drop("_descs", "_desc_first", "_desc_chosen") \
     .withColumn("source_name", 
         regexp_extract(col("cleaned_xml"), r"<dc:source.*?>(.*?)</dc:source>", 1)) \
