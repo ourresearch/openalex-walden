@@ -55,3 +55,16 @@ def test_the_hash_follows_the_reviews_own_record_only():
     p = {"title": "Audit", "authors": "Ada Li", "text": "a  b", "works": []}
     assert s.card_hash(p) == s.card_hash({**p, "text": "a b", "works": [{"title": "New"}]}) != s.card_hash({**p, "text": "a c"})
     assert s.card_hash(p) != s.card_hash({**p, "agent": True}) != s.card_hash({**p, "feed": True})
+
+
+def test_who_did_it_is_asked_only_of_reviews_people_signed():
+    assert s.needs_who({"agent": False}, "yes") and not s.needs_who({"agent": True}, "yes")
+    assert not s.needs_who({}, "no") and not s.needs_who({}, "unsure")
+    r = s.who_request({"title": "Audit"})
+    assert r["system"] == s.WHO_SYSTEM and r["model"] == s.MODEL and "done_by" in r["output_config"]["format"]["schema"]["properties"]
+
+
+def test_an_ai_review_waits_for_its_label():
+    assert "s.made_by_ai = 'yes' AND coalesce(s.done_by, '') <> 'person' AND s.labeled_at IS NULL THEN 'AI review not labeled yet'" in SQL
+    assert "'AI review not labeled yet'" in s.REVIEWS_SQL  # so a changed record is read again while it waits
+    assert "done_by STRING" in s.TABLE_SQL and "labeled_at TIMESTAMP" in s.TABLE_SQL
