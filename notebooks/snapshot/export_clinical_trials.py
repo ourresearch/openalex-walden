@@ -52,6 +52,7 @@ if PRIVATE_BASE:   # a rehearsal: _utils' functions read these two names, and ne
 RELEASE = "openalex.clinical_trials.trial_release"
 SOURCE = "openalex.clinical_trials.clinical_trials_api_release"
 BRONZE = "openalex.clinical_trials.clinical_trials_raw"
+MEMBERS = "openalex.clinical_trials.trial_members"
 CANARY = load_rules.CANARY
 fields, sha = tm.load_fields()
 release = spark.sql(f"""SELECT release_id, created_at, contract_sha256, api_release_version, counts FROM {RELEASE}
@@ -129,9 +130,11 @@ mails = snap.select("id", F.to_json(F.struct(*cols)).alias("j")).filter(F.expr(t
 if mails:
     problems.append(f"EMAIL_IN_SNAPSHOT: {[r.id for r in mails]}")
 
-# Every registry but ClinicalTrials.gov: each registration in the snapshot is a live bronze record whose rights its
-# sources.csv row clears (for ISRCTN, "cc0" alone keeps out the records it licenses only by permission), a served
-# registry covers at least its row floor of those records, and no registration is of a registry that isn't served.
+# Every registry but ClinicalTrials.gov: each registration in the snapshot is a bronze record whose rights its sources.csv
+# row clears (for ISRCTN, "cc0" alone keeps out the records it licenses only by permission), a served registry covers at
+# least its row floor of its registrations that have a trial ID, and no registration is of a registry that isn't served.
+# Not bronze's count: the build holds back registrations that may repeat a trial we have (30 Dec 2026: about 2,800, 7% of
+# ECLAIRE's). Nor only records the registry still lists: the build keeps a withdrawn one for 8 days (trial_ids.GRACE_DAYS).
 # A registration's id is "<registry>:<number>".
 src_rows = {s["registry"]: s for s in load_rules.read_sources(os.path.join(HERE, "clinical_trials", "ingest", "sources.csv"))}
 served = {k: s for k, s in src_rows.items() if s["enabled"] and s["served"] and k != "nct"}
@@ -141,28 +144,30 @@ snap.createOrReplaceTempView("ct_snap")
 registries = {r.registry: r for r in spark.sql(f"""
 WITH s AS (SELECT DISTINCT split(r.id, ':', 2)[0] registry, upper(split(r.id, ':', 2)[1]) num
            FROM ct_snap LATERAL VIEW explode(registrations) z AS r WHERE r.id NOT LIKE 'nct:%'),
-b AS (SELECT registry, upper(registration_number) num, max_by(rights, registry_last_updated) rights,
-             bool_and(source_removed_at IS NOT NULL) removed FROM {BRONZE} WHERE registry <> 'nct' GROUP BY 1, 2),
-ok AS (SELECT b.* FROM b LEFT SEMI JOIN ct_cleared c USING (registry, rights) WHERE NOT b.removed)
-SELECT registry, count(s.num) in_snapshot, count_if(s.num IS NOT NULL AND ok.num IS NULL) not_cleared,
-       count(ok.num) cleared_records, count_if(s.num IS NOT NULL AND ok.num IS NOT NULL) covered
-FROM s FULL JOIN ok USING (registry, num) GROUP BY 1""").collect()}
+b AS (SELECT b.registry, upper(b.registration_number) num, bool_and(c.rights IS NOT NULL) cleared
+      FROM {BRONZE} b LEFT JOIN ct_cleared c ON c.registry = b.registry AND c.rights = b.rights
+      WHERE b.registry <> 'nct' GROUP BY 1, 2),
+m AS (SELECT DISTINCT registry, upper(registration_number) num FROM {MEMBERS} WHERE registry <> 'nct'),
+j AS (SELECT registry, num, s.num IS NOT NULL in_s, m.num IS NOT NULL in_m FROM s FULL JOIN m USING (registry, num))
+SELECT registry, count_if(in_s) in_snapshot, count_if(in_s AND NOT coalesce(b.cleared, false)) not_cleared,
+       count_if(in_m) with_trial_id, count_if(in_s AND in_m) covered
+FROM j LEFT JOIN b USING (registry, num) GROUP BY 1""").collect()}
 for reg in sorted({*registries, *served}):
     i = registries.get(reg)
     if reg not in served:
         problems.append(f"REGISTRY_NOT_SERVED: {i.in_snapshot:,} {reg} registrations, and sources.csv doesn't serve {reg}")
         continue
     if i is None:
-        problems.append(f"REGISTRY_EMPTY: {reg} is served, and neither the snapshot nor bronze has a cleared record")
+        problems.append(f"REGISTRY_EMPTY: {reg} is served, and neither the snapshot nor trial_members has a record of it")
         continue
     print(f"{reg}: rights cleared {served[reg]['rights_cleared']}; in snapshot {i.in_snapshot:,} "
-          f"(covered {i.covered:,} of {i.cleared_records:,} cleared records)")
+          f"(covered {i.covered:,} of {i.with_trial_id:,} with a trial ID)")
     if not served[reg]["rights_cleared"]:
         problems.append(f"NO_RIGHTS_NAMED: {reg} is served and its sources.csv row clears no rights")
     if i.not_cleared:
-        problems.append(f"NOT_CLEARED: {i.not_cleared:,} {reg} registrations whose bronze rights aren't cleared")
-    if i.covered < served[reg]["row_floor_pct"] / 100 * i.cleared_records:
-        problems.append(f"COVERAGE: {reg} {i.covered:,} of {i.cleared_records:,} cleared records (< {served[reg]['row_floor_pct']}%)")
+        problems.append(f"NOT_CLEARED: {i.not_cleared:,} {reg} registrations whose rights sources.csv doesn't clear")
+    if i.covered < served[reg]["row_floor_pct"] / 100 * i.with_trial_id:
+        problems.append(f"COVERAGE: {reg} {i.covered:,} of {i.with_trial_id:,} registrations with a trial ID (< {served[reg]['row_floor_pct']}%)")
 summary = dict(release_id=rel.release_id, rows=n, release_rows=n_release, registries={k: r.asDict() for k, r in sorted(registries.items())},
                phones_taken_out={c: len(v) for c, v in phone_ids.items()}, phone_ids={c: v[:200] for c, v in phone_ids.items()},
                problems=problems)
