@@ -605,3 +605,69 @@ def export_partitioned_all_formats(spark, dbutils, df: DataFrame, date_str: str,
     _record_partition_cutoff(spark, df, entity, date_str)
 
     print(f"  {entity}: export complete")
+
+
+# ---------------------------------------------------------------------------
+# An entity the snapshot ships without when its export fails (oxjob #3261)
+# ---------------------------------------------------------------------------
+# Clinical trials' export refuses to write what fails its checks. That must not hold up works and the rest, nor leave a
+# half-written folder: daily-snapshot customers read every key, and sync_to_public copies whatever sits in the folder.
+# So the export takes its own files out when it fails; update_meta waits for it to settle, not to succeed
+# (jobs/snapshot_full.yaml, clinical_trials_settled), and takes out what a killed export left; smoke_tests skips an
+# entity that isn't in the manifest, and fails if it left a file behind.
+OPTIONAL_ENTITIES = ("clinical-trials",)
+
+
+def _path_exists(dbutils, path: str) -> bool:
+    try:
+        return len(dbutils.fs.ls(path)) > 0
+    except Exception as e:
+        if any(t in str(e) for t in ("FileNotFound", "No such file", "PATH_NOT_FOUND", "does not exist")):
+            return False
+        raise   # S3 didn't answer: not the same as gone
+
+
+def remove_entity(dbutils, date_str: str, entity: str):
+    """Take an entity's files and _meta out of a dated snapshot, both formats. Raises if any is still there."""
+    paths = [p for fmt in ("jsonl", "parquet")
+             for p in (f"{S3_BASE}/{date_str}/_meta/{fmt}/{entity}.json", f"{S3_BASE}/{date_str}/{fmt}/{entity}")]
+    for path in paths:
+        try:
+            dbutils.fs.rm(path, recurse=True)
+        except Exception as e:
+            print(f"  rm {path}: {e!r}")
+    left = [p for p in paths if _path_exists(dbutils, p)]
+    if left:
+        raise RuntimeError(f"COULD_NOT_REMOVE {entity}: {left}")
+
+
+def export_optional_entity(spark, dbutils, df: DataFrame, date_str: str, entity: str, **kwargs):
+    """export_partitioned_all_formats for an OPTIONAL_ENTITIES entity: both formats whole, or no file at all. _meta goes
+    first, so it is there only while the files it lists are."""
+    remove_entity(dbutils, date_str, entity)
+    try:
+        export_partitioned_all_formats(spark, dbutils, df, date_str, entity, **kwargs)
+    except BaseException:   # a cancel too
+        remove_entity(dbutils, date_str, entity)
+        raise
+
+
+def drop_unfinished_optional_entities(dbutils, date_str: str) -> list:
+    """update_meta's side: the optional entities this snapshot ships without. Whole = a _meta file in both formats, with
+    the same number of records, not 0. Anything else is taken out, files and all."""
+    left_out = []
+    for entity in OPTIONAL_ENTITIES:
+        counts = []
+        for fmt in ("jsonl", "parquet"):
+            try:
+                meta = json.loads(dbutils.fs.head(f"{S3_BASE}/{date_str}/_meta/{fmt}/{entity}.json", 32 * 1024 * 1024))
+                counts.append(meta.get("record_count", 0))
+            except Exception:
+                counts.append(None)
+        if counts[0] and counts[0] == counts[1]:
+            continue
+        print(f"  LEFT OUT of this snapshot: {entity} (its export failed or didn't finish; records jsonl {counts[0]}, "
+              f"parquet {counts[1]})")
+        remove_entity(dbutils, date_str, entity)
+        left_out.append(entity)
+    return left_out

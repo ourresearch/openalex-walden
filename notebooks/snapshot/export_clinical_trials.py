@@ -13,7 +13,13 @@
 # MAGIC So the checks run on the private Unity Catalog table written first: its rows equal the release's count, no id
 # MAGIC twice, no canary text, no email address, and every registration of a registry other than ClinicalTrials.gov is a bronze
 # MAGIC record whose rights that registry's `sources.csv` row clears, covering at least that row's floor. A failure stops the task before a file is
-# MAGIC written. `write_files=false` builds and checks only: a rehearsal, with `table` pointed at a scratch table.
+# MAGIC written, and the snapshot goes out without trials (`_utils.py`, OPTIONAL_ENTITIES).
+# MAGIC
+# MAGIC **Phone numbers** some registries type into a name or an affiliation are taken out here as the API takes them out of
+# MAGIC what it serves (`clinical_trials/index/phones.py`): the released gold keeps them.
+# MAGIC
+# MAGIC Rehearsals, with `table` pointed at a scratch table: `write_files=false` builds and checks only; `private_base` (an
+# MAGIC `s3://` path outside `openalex-snapshots`) writes the files there, and the partition cutoff to `{table}_cutoffs`.
 
 # COMMAND ----------
 
@@ -29,11 +35,20 @@ sys.path.insert(0, os.path.join(HERE, "clinical_trials", "index"))
 sys.path.insert(0, os.path.join(HERE, "clinical_trials", "ingest", "lib"))
 import trials_mapping as tm
 import load_rules
+import phones
+from pyspark import cloudpickle
+cloudpickle.register_pickle_by_value(phones)   # the workers have no notebooks/ on their path
 
 dbutils.widgets.text("table", "openalex.clinical_trials.openalex_clinical_trials_snapshot")
 dbutils.widgets.text("write_files", "true")
+dbutils.widgets.text("private_base", "")
 TABLE = dbutils.widgets.get("table").strip()
 WRITE_FILES = dbutils.widgets.get("write_files").strip().lower() == "true"
+PRIVATE_BASE = dbutils.widgets.get("private_base").strip().rstrip("/")
+if PRIVATE_BASE:   # a rehearsal: _utils' functions read these two names, and neither may touch the real snapshot
+    assert PRIVATE_BASE.startswith("s3://") and not PRIVATE_BASE.startswith(f"s3://{S3_BUCKET}"), "PRIVATE_BASE_NOT_PRIVATE"
+    assert TABLE != "openalex.clinical_trials.openalex_clinical_trials_snapshot", "REHEARSAL_NEEDS_A_SCRATCH_TABLE"
+    S3_BASE, PARTITION_CUTOFFS_TABLE = PRIVATE_BASE, f"{TABLE}_cutoffs"
 RELEASE = "openalex.clinical_trials.trial_release"
 SOURCE = "openalex.clinical_trials.clinical_trials_api_release"
 BRONZE = "openalex.clinical_trials.clinical_trials_raw"
@@ -59,6 +74,33 @@ print("fields not in gold yet (their step hasn't run), left out as in the index:
 outside = tm.schema_outside_contract(src.schema, fields)
 assert not outside, f"GOLD_SCHEMA_OUTSIDE_CONTRACT: {outside[:10]}"   # nested leaves too: nothing the contract doesn't name
 df = src.withColumn("id", F.concat(F.lit("https://openalex.org/R"), F.col("id"))).select(*cols)
+
+
+# Phone numbers out. Only a string with 6 digits or more can hold one (phones.py), so only those lists go to Python.
+def digits(c):
+    return F.length(F.regexp_replace(c, r"[^\p{N}]", "")) >= 6
+
+
+def place_digits(x):
+    return digits(x["raw_institution_name"]) | digits(x["institution"]["display_name"])
+
+
+may_hold_phone = {
+    "investigators": lambda x: (digits(x["raw_author_name"]) | digits(x["author"]["display_name"])
+                                | F.exists(x["raw_affiliation_strings"], digits)
+                                | F.exists(x["affiliations"], lambda a: digits(a["raw_affiliation_string"]))),
+    "sites": place_digits, "sponsors": place_digits, "secondary_ids": digits}
+assert set(may_hold_phone) == set(phones.CLEANERS) and set(may_hold_phone) <= set(cols), "PHONE_FIELDS_CHANGED"
+
+
+def cleaned(name):
+    clean = phones.CLEANERS[name]
+    plain = lambda xs: None if xs is None else clean([x.asDict(recursive=True) if hasattr(x, "asDict") else x for x in xs])
+    held = F.when(F.exists(F.col(name), may_hold_phone[name]), F.col(name))
+    return F.coalesce(F.udf(plain, df.schema[name].dataType)(held), F.col(name))
+
+
+df = df.withColumns({name: cleaned(name) for name in phones.CLEANERS})
 df.write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(TABLE)
 
 # COMMAND ----------
@@ -76,6 +118,12 @@ if n_ids != n:
 leaks = snap.filter(F.instr(F.lower(F.to_json(F.struct(*cols))), CANARY.lower()) > 0).limit(5).select("id").collect()
 if leaks:
     problems.append(f"CANARY_IN_SNAPSHOT: {[r.id for r in leaks]}")
+# What the phone step changed, by field: ids only, never a number.
+raw = src.select(F.concat(F.lit("https://openalex.org/R"), F.col("id")).alias("id"),
+                 *[F.to_json(F.struct(c)).alias(f"raw_{c}") for c in phones.CLEANERS])
+diff = snap.join(raw, "id").select("id", *[(F.to_json(F.struct(c)) != F.col(f"raw_{c}")).alias(c) for c in phones.CLEANERS])
+phone_ids = {c: [r.id.rsplit("/", 1)[1] for r in diff.filter(F.col(c)).select("id").orderBy("id").collect()] for c in phones.CLEANERS}
+print("trials with a phone number taken out:", {c: len(v) for c, v in phone_ids.items()})
 # No email-shaped string in any field (contract v2.1), by the same test the index sync applies; ids only, never an address.
 mails = snap.select("id", F.to_json(F.struct(*cols)).alias("j")).filter(F.expr(tm.email_in_json_sql("j"))).limit(5).select("id").collect()
 if mails:
@@ -115,7 +163,9 @@ for reg in sorted({*registries, *served}):
         problems.append(f"NOT_CLEARED: {i.not_cleared:,} {reg} registrations whose bronze rights aren't cleared")
     if i.covered < served[reg]["row_floor_pct"] / 100 * i.cleared_records:
         problems.append(f"COVERAGE: {reg} {i.covered:,} of {i.cleared_records:,} cleared records (< {served[reg]['row_floor_pct']}%)")
-summary = dict(release_id=rel.release_id, rows=n, release_rows=n_release, registries={k: r.asDict() for k, r in sorted(registries.items())}, problems=problems)
+summary = dict(release_id=rel.release_id, rows=n, release_rows=n_release, registries={k: r.asDict() for k, r in sorted(registries.items())},
+               phones_taken_out={c: len(v) for c, v in phone_ids.items()}, phone_ids={c: v[:200] for c, v in phone_ids.items()},
+               problems=problems)
 print(json.dumps(summary, default=str))
 assert not problems, f"SNAPSHOT_CHECK_FAILED, no file written: {problems}"
 
@@ -124,4 +174,5 @@ assert not problems, f"SNAPSHOT_CHECK_FAILED, no file written: {problems}"
 if not WRITE_FILES:
     dbutils.notebook.exit(json.dumps({**summary, "files": "not written (write_files=false)"}, default=str))
 date_str = get_snapshot_date()
-export_partitioned_all_formats(spark, dbutils, spark.table(TABLE), date_str, "clinical-trials")
+export_optional_entity(spark, dbutils, spark.table(TABLE), date_str, "clinical-trials")   # whole, or no file at all
+dbutils.notebook.exit(json.dumps({**summary, "files": f"{S3_BASE}/{date_str}"}, default=str))

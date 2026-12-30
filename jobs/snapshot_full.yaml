@@ -120,6 +120,18 @@ resources:
           min_retry_interval_millis: 300000
           retry_on_timeout: true
           timeout_seconds: 1800
+        # oxjob #3261: the snapshot goes out without clinical trials when their export fails (its checks refuse, say). This
+        # no-compute gate lets update_meta wait until that export has ended, passed or failed, while every other export
+        # must still succeed; update_meta then leaves unfinished trials out (_utils.drop_unfinished_optional_entities).
+        # The run then ends "succeeded with failures", which sends no failure email.
+        - task_key: clinical_trials_settled
+          depends_on:
+            - task_key: export_clinical_trials
+          run_if: ALL_DONE
+          condition_task:
+            op: EQUAL_TO
+            left: "1"
+            right: "1"
         - task_key: export_keywords
           job_cluster_key: snapshot_keywords_cluster
           notebook_task:
@@ -174,7 +186,8 @@ resources:
             - task_key: export_topic_hierarchy
             - task_key: export_funders
             - task_key: export_awards
-            - task_key: export_clinical_trials
+            - task_key: clinical_trials_settled
+              outcome: "true"
             - task_key: export_keywords
             - task_key: export_concepts
             - task_key: export_common_entities
