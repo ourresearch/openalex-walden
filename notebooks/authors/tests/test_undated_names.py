@@ -84,6 +84,14 @@ def test_half_a_date_is_never_served():
     assert one('Jane (b. 1896 - 05/?/1987) Doe', others=['Jane Doe']) is None
     assert one('Jane (b. 1896 - 05/?/1987) Doe') == 'Jane (b. 1896 - 05/?/1987) Doe'
 
+def test_a_full_date_inside_a_flipped_name():
+    for raw, want in [('Jane Doe - 12/03/1961 Doe', 'Jane Doe Doe'), ('DOE 12.03.1981, JANE', 'DOE, JANE'), ('DOE 12.03.1981 ROETOWN, JANE', 'DOE ROETOWN, JANE'),
+                      ('JANE ANN DOE 123.456.789-00 12/03/1991', 'JANE ANN DOE 123.456.789-00'), ('Doe Jane Born 12.03.1971, b. Roetown.', 'Doe Jane, b. Roetown.')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['Zeitung vom 12.03.1998 Berlin', 'Lei 9.123, de 12.03.1996', 'Jane Doe 12.03.2015 Doe', 'Jane Doe\x3b 12-03-1991']:
+        assert one(n) == n, (n, one(n))
+
+
 def test_full_dates_in_every_form():
     for raw in ['Doe, Jane 14 januari 1914-20 februari 1953', 'Doe, Jane 1831-2 december 1858', 'Doe, Jane 21.08.1941-15.02.2015', 'Doe, Jane (1909 - 2/14/1996)',
                 'Doe, Jane ( - 8/15/1991)', 'Doe, Jane (b. 1/1/1883 - d. 08//1978)', 'Doe, Jane (July 4, 1805 - November 15, 1871)', 'Doe, Jane, 1964 June 1st-',
