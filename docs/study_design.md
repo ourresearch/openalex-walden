@@ -93,7 +93,7 @@ from 2000 on, then the rest; so the nightly stream is always tagged first and
 the backfill drains behind it.
 
 **Spend guards** (added 2026-09-24 after the student stage stopped early and
-Jev tagged 17M student-eligible works for ~$900): `max_total_usd` (4,000) is a
+Jev tagged 17M student-eligible works for ~$900): `max_total_usd` (7,000 since 2026-12-18; was 4,000, then 5,500) is a
 ceiling on Jev spend summed over `works_study_design_progress` across every
 run; the tag task fails at it instead of starting, so raise it on purpose.
 `jev_residual_only` (false since 2026-09-26; true when the student runs) makes Jev tag only works the student routed to it

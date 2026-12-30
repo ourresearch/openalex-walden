@@ -87,6 +87,20 @@ def test_queue_tag_only_names_go_last(ix, monkeypatch):
     assert got == [("mixed body", False), ("crossref body", False), ("tag body", True), ("other tag body", True)]
 
 
+def test_queue_tag_only_names_oldest_first(ix, monkeypatch):
+    """Tag-only names are asked oldest found first, then most mentions: the tagger drops a tag claim 3 days after it is found,
+    so under a backlog the name about to expire goes before a newer one with more tags (9-12 Dec: random order left 25K names
+    found 9 Dec unanswered on their third night). A name with any other mention keeps its place ahead of them all."""
+    monkeypatch.setattr(N, "night", lambda: "2026-12-14")
+    rows = [{"nk": "new tag body", "name": "New Tag Body", "cc": [], "n": 50, "ids": {}, "tag_only": True, "found": "2026-12-13"},
+            {"nk": "old tag body", "name": "Old Tag Body", "cc": [], "n": 1, "ids": {}, "tag_only": True, "found": "2026-12-11"},
+            {"nk": "old tag body", "name": "OLD TAG BODY", "cc": ["DE"], "n": 1, "ids": {}, "tag_only": True, "found": "2026-12-12"},
+            {"nk": "same day body", "name": "Same Day Body", "cc": [], "n": 9, "ids": {}, "tag_only": True, "found": "2026-12-13"},
+            {"nk": "crossref body", "name": "Crossref Body", "cc": [], "n": 1, "ids": {}, "found": ""}]
+    got = [(i["name_key"], i["found"]) for i in N._group(ix, rows)]
+    assert got == [("crossref body", ""), ("old tag body", "2026-12-11"), ("new tag body", "2026-12-13"), ("same day body", "2026-12-13")]
+
+
 def test_route_and_switches(ix):
     S = D.Settings()
     holds = {K.name_key("German Research Foundation"): "predecessor_programme_scope"}

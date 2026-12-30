@@ -42,6 +42,8 @@ facts keys (all optional unless marked; dates 'YYYY', 'YYYY-MM' or 'YYYY-MM-DD')
 Never in facts: summaries, outcomes, eligibility text, reasons for stopping, emails, phone numbers, addresses.
 """
 import datetime as dt
+import html
+import html.entities
 import re
 
 import render_ctgov as rc
@@ -157,6 +159,21 @@ def _people(f, sponsors):
     orgs = {s["name"].lower() for s in sponsors if not s.get("person")}
     return [(i, p) for i, p in enumerate(f.get("investigators") or [])
             if (p.get("name") or "").strip() and rc.is_person_official(p["name"], orgs)]
+
+
+ENTITY = re.compile(r"&(?:[A-Za-z][A-Za-z0-9]*|#\d+|#[xX][0-9a-fA-F]+);")
+
+
+def words(s):
+    """One line of a registry's words: HTML entities decoded (some registers encode them twice), zero-width characters
+    out, single spaces; '' for none. An "&" that starts no whole entity stays as it is ("R&D")."""
+    s = s or ""
+    while ENTITY.search(s):
+        new = ENTITY.sub(lambda m: html.unescape(m.group(0)) if m.group(0)[1] == "#" or m.group(0)[1:] in html.entities.html5 else m.group(0), s)
+        if new == s:   # not an entity HTML knows ("&notable;")
+            break
+        s = new
+    return re.sub(r"\s+", " ", re.sub("[\u200b\u200c\u200d\ufeff]", "", s)).strip()
 
 
 def _short(x):
@@ -377,14 +394,18 @@ def registry_number(value, typ=None):
 
 
 FRENCH_FILE = re.compile(r"^\d{4}-A\d{5}-\d{2}$")
+SWISS_NUMBER = re.compile(r"^SNCTP\d{9}$")
 
 
 def pair_number(value, typ=None):
-    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's: ECLAIRE files
-    studies under it. Only for pairing: a record that prints one is not thereby in ECLAIRE."""
+    """registry_number(), plus the French file number (ID-RCB, `2020-A01234-56`) as France's register's, ECLAIRE files
+    studies under it, and the Swiss register's SNCTP number. Only for pairing: a record that prints one is not thereby there."""
     key, number = registry_number(value, typ)
     v = re.sub(r"[\s;,.]+$", "", (value or "").strip()).upper()
-    return ("eclaire", v) if key is None and not GRANT_TYPE.search(typ or "") and FRENCH_FILE.match(v) else (key, number)
+    if key is not None or GRANT_TYPE.search(typ or ""):
+        return key, number
+    swiss = v.replace(" ", "")
+    return ("eclaire", v) if FRENCH_FILE.match(v) else ("humres", swiss) if SWISS_NUMBER.match(swiss) else (None, None)
 
 
 def slots(f):

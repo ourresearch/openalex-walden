@@ -36,7 +36,7 @@ import urllib.parse
 
 import registry_trial as rt
 
-PARSER_VERSION = "drks-1"   # bump when a change moves any parsed value
+PARSER_VERSION = "drks-2"   # bump when a change moves any parsed value
 SOURCE_ID = "https://openalex.org/S7407161257"
 SOURCE_NAME = "German Clinical Trials Register (DRKS)"
 PAGE = "https://drks.de/search/en/trial/"
@@ -100,7 +100,7 @@ def covered(rec):
 
 def text(v):
     """One line of the registry's words, or None for a blank or a placeholder."""
-    v = re.sub(r"\s+", " ", v or "").strip()
+    v = rt.words(v)
     return None if not v or PLACEHOLDER.fullmatch(v) else v
 
 

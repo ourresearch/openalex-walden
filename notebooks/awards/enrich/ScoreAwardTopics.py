@@ -7,7 +7,9 @@
 # MAGIC `<state_prefix>topics_raw`, then builds the served rows with MergeTopicsV2's builder (top 3 after dropping the
 # MAGIC not-classifiable class, score = ROUND(prob, 4), names from openalex.common.topics / subfields / fields / domains, `[]` when
 # MAGIC not classifiable) and MERGEs them into `target` by award_id (shape of openalex.awards.award_topics + not_classifiable,
-# MAGIC text_key). Nightly Grants is not changed here: it keeps reading `inputs.topics` (openalex.awards.award_topics).
+# MAGIC text_key), the table Nightly Grants serves (`inputs.topics`; the older openalex.awards.award_topics is read by nothing).
+# MAGIC Last, it re-stamps awards scored earlier whose topic was renamed or moved since, so a change to openalex.common.topics
+# MAGIC reaches awards by itself and a rename job writes nothing here (oxjob #3777).
 # MAGIC
 # MAGIC Guards: `max_usd` (Jason's estimate), the app's own request rules (checked before the token is read), the
 # MAGIC not-classifiable share among queued awards with a description (`max_nc_share`) and over all of them (`max_nc_share_all`).
@@ -54,6 +56,33 @@ def log(msg):
 def one(sql):
     return spark.sql(sql).collect()[0]
 
+# A renamed or moved topic: every served award takes today's name, subfield, field and domain for the topic ids it holds (ids, order
+# and scores stay). Only awards with an outdated entry are rewritten, so most days this changes nothing (oxjob #3777).
+RESTAMP = f"""MERGE INTO {TARGET} v USING (
+WITH meta AS (SELECT concat('https://openalex.org/T', tid) AS id, struct(display_name, subfield, field, domain) AS now FROM ({VOCAB})),
+e AS (SELECT a.award_id, p.pos, p.x FROM {TARGET} a LATERAL VIEW posexplode(a.topics) p AS pos, x),
+stale AS (SELECT /*+ BROADCAST(m) */ DISTINCT e.award_id FROM e JOIN meta m ON m.id = e.x.id
+  WHERE NOT (struct(e.x.display_name, e.x.subfield, e.x.field, e.x.domain) <=> m.now))
+SELECT /*+ BROADCAST(m) */ e.award_id, CAST(transform(array_sort(collect_list(struct(e.pos AS pos, named_struct('id', e.x.id,
+    'display_name', coalesce(m.now.display_name, e.x.display_name), 'score', e.x.score, 'subfield', coalesce(m.now.subfield, e.x.subfield),
+    'field', coalesce(m.now.field, e.x.field), 'domain', coalesce(m.now.domain, e.x.domain)) AS x))), y -> y.x) AS {TOPICS_TYPE}) AS topics
+FROM e LEFT SEMI JOIN stale ON stale.award_id = e.award_id LEFT JOIN meta m ON m.id = e.x.id
+GROUP BY e.award_id) r
+ON v.award_id = r.award_id
+WHEN MATCHED AND transform(v.topics, x -> struct(x.id, x.score)) <=> transform(r.topics, x -> struct(x.id, x.score))
+  THEN UPDATE SET v.topics = r.topics, v.updated_datetime = current_timestamp()"""
+
+
+def restamp():
+    """Refuses a vocabulary read halfway through a change: each topic once, with every label."""
+    v = one(f"""SELECT count(*) AS n, count(DISTINCT tid) AS ids, (SELECT count(*) FROM openalex.common.topics) AS topics,
+        count_if(display_name IS NULL OR subfield.display_name IS NULL OR field.display_name IS NULL OR domain.display_name IS NULL) AS nulls
+        FROM ({VOCAB})""")
+    if not (v.n == v.ids == v.topics and v.n > 0 and v.nulls == 0):
+        raise RuntimeError(f"topic vocabulary incomplete, no award re-stamped: {v.asDict()}")
+    log(f"re-stamped {one(RESTAMP).num_updated_rows:,} awards whose topic was renamed or moved")
+
+
 def planned():
     """(awards, shards, build_id) for a dry run, from build_queue's task values (its dry run writes no queue). Run by hand
     (no job), they fall back to the queue table if one exists, else 0."""
@@ -73,6 +102,8 @@ else:
     n, n_shards, build_id = int(q.n), int(q.shards), q.b
     assert n == 0 or q.builds == 1, f"queue mixes {q.builds} builds"
 if n == 0:
+    if not DRY and spark.catalog.tableExists(TARGET):
+        restamp()
     dbutils.notebook.exit("empty queue: nothing to score")
 est = M.estimate_usd("topics", n, n_shards)
 body = M.start_body("topics", MQ, f"{VOL}/{build_id}", build_id, W["warehouse_id"], [])
@@ -172,3 +203,4 @@ c = one(f"""SELECT count(*) AS n, count_if(NOT not_classifiable AND size(topics)
 if c.n != n or c.bad_size or c.unresolved:
     raise RuntimeError(f"target check failed after merge: {c.asDict()} (queue {n:,})")
 log(f"build {build_id}: {n:,} awards served in {TARGET} ({g.nc:,} not classifiable, {g.nc / n:.2%})")
+restamp()

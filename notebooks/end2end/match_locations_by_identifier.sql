@@ -189,7 +189,9 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
        COALESCE(cp.is_pre, FALSE) AS preprint_link_is_pre,
        CAST(NULL AS STRING) AS doi_withheld,
        -- oxjob #2631: a NACSIS-CAT (CiNii Books) catalogue record's NCID (native_id 'ncid:<NCID>', notebooks/ingest/CiniiBooks.py)
-       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'ncid' THEN upper(substr(t.native_id, 6)) END AS ncid
+       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'ncid' THEN upper(substr(t.native_id, 6)) END AS ncid,
+       -- oxjob #2571: an ERIC record's id (native_id 'eric:<EJ/ED id>', notebooks/ingest/Eric.py)
+       CASE WHEN t.provenance = 'repo' AND t.native_id_namespace = 'eric' THEN upper(substr(t.native_id, 6)) END AS eric_id
 FROM t
 LEFT JOIN (SELECT DISTINCT TRIM(title) AS title FROM openalex.system.bad_titles) bt ON bt.title = TRIM(t.title)
 LEFT JOIN cr_partners cp ON t.provenance = 'crossref' AND cp.d = regexp_replace(t.merge_key.doi, '[^a-zA-Z0-9\./-]', '')
@@ -258,6 +260,24 @@ WHEN MATCHED THEN UPDATE SET t.doi = g.doi, t.doi_clean = regexp_replace(g.doi, 
 -- unfolded, 6 same-author records were withheld on night 2026-11-28 and fragments like 'mar' / 'nez' matched across people).
 -- A withheld record also loses its arXiv key unless it is an arXiv record: a repository record's arxiv comes from any arXiv URL
 -- in it, a thesis's reference list included, and carried one UAN thesis back to the work it cites on night 2026-11-29.
+-- oxjob #3667 (ZD 30277): a chapter on an edited book's DOI. The registry record of an edited volume lists its editors, not
+-- authors, so the name test above can't judge it, and every chapter a repository deposits with the book's DOI bound to the
+-- book: W4417486754 (Dykinson, 10.14679/4605, Crossref monograph with 5 editors) took 12 records of 6 chapters, one chapter's
+-- byline and pages, and another chapter's PDF as the book's open copy. A record typed book-chapter whose DOI's registry record
+-- is a book (book, monograph, edited-book ...) that lists no author, with a different title by the same title test, is
+-- withheld too, whatever the two languages (the registry record of a book often has none). Corpus (17 Dec): 23,710 such
+-- records sit on their book's work (16,076 works), 2,117 pinned since 28 Nov; random 40 of those, 40 chapters of the book
+-- (oxjob 3667 work/guard_sample40_2026-12-17.tsv). Pinned records are never re-resolved: the corpus needs a split of its own.
+-- oxjob #4137 (ZD 31312): the same for a paper on its proceedings volume's DOI. University of Birmingham's Pure sends the
+-- CHI 2026 paper 'GazeZoom' (10.1145/3772318.3790749) with dc:identifier doi 10.1145/3772318, the whole volume's DOI (Crossref
+-- proceedings, 0 authors, 0 editors); typed article, it bound to the volume, which then served the paper's 5 authors and its
+-- PDF as the volume's open copy (W7153847913). A record typed article or conference-paper that lists authors, whose DOI's
+-- registry record is a book (proceedings, book, edited-book, monograph) with no author and a different title by the same
+-- title test, is withheld too. Dry run on night 2026-12-27's pending records: 2 (1 first-sight), both papers on their
+-- volume's DOI. Authors required: a record of the volume itself typed conference-paper usually lists none (the one same-item
+-- record in a random 40 of the corpus had 0 authors). Corpus (27 Dec): about 13,300 such records on about 10,000 works
+-- (article 8,037, conference-paper 5,275); random 40 since 1 Nov: 36 papers or chapters of the volume, 2 prefaces, 1 with
+-- a series name for its title, 1 the volume itself (0 authors). Pinned records are never re-resolved: left for oxjob #1161.
 MERGE INTO __PENDING__ AS t
 USING (
   WITH pr AS (
@@ -267,7 +287,7 @@ USING (
   ),
   rec AS (
     SELECT pr.provenance, pr.native_id_namespace, pr.native_id, pr.d, l.title, l.normalized_title AS nt, l.language AS lang,
-           year(l.published_date) AS yr,
+           year(l.published_date) AS yr, l.type AS typ,
            array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
              lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
              'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
@@ -278,7 +298,8 @@ USING (
     QUALIFY ROW_NUMBER() OVER (PARTITION BY l.provenance, l.native_id_namespace, l.native_id ORDER BY l.updated_date DESC) = 1
   ),
   reg AS (
-    SELECT k.d, l.normalized_title AS nt, l.language AS lang, year(l.published_date) AS yr,
+    SELECT k.d, l.normalized_title AS nt, l.language AS lang, year(l.published_date) AS yr, l.type AS typ,
+           CASE WHEN l.authors IS NULL THEN 0 ELSE size(l.authors) END AS n_auth,
            array_distinct(flatten(transform(l.authors, a -> filter(split(regexp_replace(regexp_replace(translate(
              lower(coalesce(a.name, concat_ws(' ', a.given, a.family))),
              'áàâäãåāăąǎạảấầẩẫậắằẳẵặçćčĉċďđðéèêëēėęěĕẹẻẽếềểễệğĝġģĥħíìîïīıįǐĩĭỉịĵķłľĺļŀñńňņóòôöõøōőǒŏọỏốồổỗộơớờởỡợřŕŗśšşșŝťțţŧúùûüūůűǔųũŭụủưứừửữựǖǘǚǜŵýÿŷỳỵỷỹžźżßæœþ',
@@ -294,10 +315,17 @@ USING (
   WHERE rec.nt RLIKE '^[a-z0-9]+$' AND reg.nt RLIKE '^[a-z0-9]+$' AND rec.nt <> reg.nt
     AND instr(rec.nt, reg.nt) = 0 AND instr(reg.nt, rec.nt) = 0
     AND 1.0 - levenshtein(left(rec.nt, 200), left(reg.nt, 200)) / greatest(length(left(rec.nt, 200)), length(left(reg.nt, 200))) < 0.5
-    AND (rec.lang = reg.lang OR rec.yr >= reg.yr + 2)
-    AND coalesce(size(rec.names), 0) > 0 AND coalesce(size(reg.names), 0) > 0
-    AND NOT exists(rec.names, x -> exists(reg.names, y -> x = y OR (length(x) >= 4 AND length(y) >= 4 AND (instr(x, y) > 0 OR instr(y, x) > 0))))
-    AND NOT exists(concat(rec.names, reg.names), x -> x RLIKE '^(collaborat|consorti)')
+    AND (
+      ((rec.lang = reg.lang OR rec.yr >= reg.yr + 2)
+       AND coalesce(size(rec.names), 0) > 0 AND coalesce(size(reg.names), 0) > 0
+       AND NOT exists(rec.names, x -> exists(reg.names, y -> x = y OR (length(x) >= 4 AND length(y) >= 4 AND (instr(x, y) > 0 OR instr(y, x) > 0)))))
+      -- oxjob #3667: a chapter on the DOI of a book whose registry record names no author (an edited volume)
+      OR (rec.typ = 'book-chapter' AND reg.typ = 'book' AND reg.n_auth = 0)
+      -- oxjob #4137: a paper with a byline of its own on the DOI of a proceedings volume or book that names no author
+      OR (rec.typ IN ('article', 'conference-paper') AND coalesce(size(rec.names), 0) > 0
+          AND reg.typ = 'book' AND reg.n_auth = 0)
+    )
+    AND NOT exists(concat(coalesce(rec.names, array()), coalesce(reg.names, array())), x -> x RLIKE '^(collaborat|consorti)')
     AND coalesce(lower(rec.title), '') NOT LIKE 'do not reclaim%'
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
@@ -364,6 +392,10 @@ WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean =
 -- park and come back with it the next night. Copies of one item from one endpoint share a first author and form no group;
 -- a DOI 4b can judge is 4b's. The works these records land on still show the DOI from their own record when no registry
 -- record places it elsewhere (CreateWorksBase).
+-- oxjob #3896 (ZD 30851): a repository record's DOI on the DOI Foundation's own prefix (10.1000/: the DOI Handbook and the
+-- Foundation's other documents, or a placeholder such as 10.1000/xyz123) is withheld as a Funder Registry DOI is, and
+-- CreateLocationsMapped keeps it off display too. Night 2026-12-23 bound a Warsaw University record carrying 10.1000/187 to
+-- W4294899016, a DOAJ spreadsheet article with the same DOI. W4393024357 holds 7 different items pooled on 10.1000/182.
 -- Dry run of this cell, night 2026-12-06 (oxjob 1161 work/guardo_dryrun_2026-12-06.md): 619 records, 101 DOIs; 239 on 29 DOIs
 -- in neither registry (145 had pooled on 24 works), 380 on 72 DOIs whose Crossref record 4b can't judge (abstract supplements
 -- and books, all 380 bound to the supplement's or book's work); hand reads 25/25 groups and 20/20 abstracts different items.
@@ -384,7 +416,7 @@ USING (
   ),
   batch AS (
     SELECT endpoint_id, d FROM rec
-    WHERE endpoint_id IS NOT NULL AND d NOT LIKE '10.13039/%'
+    WHERE endpoint_id IS NOT NULL AND d NOT LIKE '10.13039/%' AND d NOT LIKE '10.1000/%'
     GROUP BY endpoint_id, d
     HAVING count(DISTINCT nt) >= 3 AND count(DISTINCT surname) >= 3
   ),
@@ -405,7 +437,7 @@ USING (
   LEFT ANTI JOIN reg ON reg.d = rec.d
   WHERE rec.can_mint
   UNION
-  SELECT provenance, native_id_namespace, native_id FROM pr WHERE d LIKE '10.13039/%' AND can_mint
+  SELECT provenance, native_id_namespace, native_id FROM pr WHERE (d LIKE '10.13039/%' OR d LIKE '10.1000/%') AND can_mint
 ) AS g
 ON t.provenance = g.provenance AND t.native_id_namespace = g.native_id_namespace AND t.native_id = g.native_id
 WHEN MATCHED THEN UPDATE SET t.doi_withheld = t.doi, t.doi = NULL, t.doi_clean = NULL
@@ -442,6 +474,17 @@ map_ncid_lookup AS (
   GROUP BY c.ncid
   HAVING COUNT(DISTINCT r.work_id) = 1
 ),
+-- oxjob #2571 (Casey 21 Dec 2026): an ERIC record joins the work that holds the MAG record whose ERIC URL carries the same
+-- ERIC id (openalex.works.eric_id_mag), only when exactly one registered work holds such a MAG record. It never mints (see
+-- `mintable` below): an id that resolves nothing here stays unbound.
+map_eric_lookup AS (
+  SELECT c.eric_id AS k, MIN(r.work_id) AS v
+  FROM openalex.works.eric_id_mag c
+  JOIN __REG__ r ON r.provenance = 'mag' AND r.native_id = c.mag_native_id
+  WHERE r.work_id IS NOT NULL AND c.eric_id IN (SELECT eric_id FROM __PENDING__ WHERE eric_id IS NOT NULL)
+  GROUP BY c.eric_id
+  HAVING COUNT(DISTINCT r.work_id) = 1
+),
 pmh_mapping AS (
   SELECT LOWER(pmh_id) AS pmh_id, MIN(work_id) AS legacy_work_id
   FROM openalex.works_poc.work_id_to_pmh_id_final
@@ -465,6 +508,7 @@ rs AS (
               THEN hv.v END AS hvv,
          pl.v AS plv,
          nl.v AS nv, -- oxjob #2631
+         el.v AS ev, -- oxjob #2571
          -- oxjob #880 § 8: the title tier must not bind a record whose PRIMARY-registered id conflicts with one of the same
          -- class already on the work (crossref onto a crossref work, datacite onto a datacite work)
          CASE WHEN LENGTH(pd.title_author) > 20 AND NOT pd.bad_title AND ta.n_ids <= 3
@@ -489,10 +533,11 @@ rs AS (
   LEFT JOIN map_preprint_lookup pl ON pd.preprint_link_dois = pl.k
   LEFT JOIN merged_winner mw ON pd.old_work_id = mw.k
   LEFT JOIN map_ncid_lookup nl ON pd.ncid = nl.k -- oxjob #2631
+  LEFT JOIN map_eric_lookup el ON pd.eric_id = el.k -- oxjob #2571
 ),
 scored AS (
   SELECT rs.*,
-         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv, rs.nv) AS resolved_id,
+         COALESCE(rs.dv, rs.pv, rs.av, rs.vv, rs.hvv, rs.plv, rs.mwv, rs.nv, rs.ev) AS resolved_id,
          CASE WHEN rs.dv IS NOT NULL THEN 'doi'
               WHEN rs.pv IS NOT NULL THEN 'pmid'
               WHEN rs.av IS NOT NULL THEN 'arxiv'
@@ -500,9 +545,11 @@ scored AS (
               WHEN rs.hvv IS NOT NULL THEN 'has_version'
               WHEN rs.plv IS NOT NULL THEN 'crossref_preprint'
               WHEN rs.mwv IS NOT NULL THEN 'merged_winner'
-              WHEN rs.nv IS NOT NULL THEN 'ncid' END AS resolved_source,
+              WHEN rs.nv IS NOT NULL THEN 'ncid'
+              WHEN rs.ev IS NOT NULL THEN 'eric' END AS resolved_source,
          (rs.doi IS NOT NULL OR rs.pmid IS NOT NULL OR rs.arxiv IS NOT NULL
           OR (LENGTH(rs.title_author) > 20 AND NOT rs.bad_title AND NOT COALESCE(rs.ta_blocked, FALSE)))
+           AND NOT (rs.provenance = 'repo' AND rs.native_id_namespace = 'eric') -- oxjob #2571: ERIC records bind, never mint
            AS mintable,
          CASE WHEN rs.doi IS NOT NULL THEN rs.dv IS NULL
               WHEN rs.pmid IS NOT NULL THEN rs.pv IS NULL

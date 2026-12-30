@@ -14,7 +14,7 @@ B = '\\'  # one backslash, as chr(92) is in the SQL
 # The rule exactly as the notebook must carry it (Python mirror below; Java and Python regex agree on this subset).
 RULE_LINES = [
     "     WHEN t.provenance NOT IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti')",
-    "          AND (t.best_doi RLIKE '(?i)^10[.]13039/|%(?![0-9a-f]{2})'",
+    "          AND (t.best_doi RLIKE '(?i)^10[.]13039/|^10[.]1000/|%(?![0-9a-f]{2})'",
     "               OR (t.best_doi RLIKE '^10[.][0-9]+/10[.][0-9]+/?$'",
     "                   AND substring_index(t.best_doi, '/', 1) = regexp_extract(t.best_doi, '^10[.][0-9]+/(10[.][0-9]+)/?$', 1))",
     "               OR t.best_doi RLIKE concat(chr(92), chr(92), '[nt](?!(', chr(92), chr(92), '[nrt])*$)')) THEN NULL -- oxjob #1654",
@@ -23,7 +23,7 @@ RULE_LINES = [
 
 def hides(doi):
     """Python mirror of the oxjob #1654 WHEN line, for a non-Crossref/DataCite record."""
-    if re.search(r'(?i)^10[.]13039/|%(?![0-9a-f]{2})', doi):
+    if re.search(r'(?i)^10[.]13039/|^10[.]1000/|%(?![0-9a-f]{2})', doi):
         return True
     m = re.search(r'^10[.][0-9]+/(10[.][0-9]+)/?$', doi)
     if m and doi.split('/', 1)[0] == m.group(1):
@@ -43,6 +43,14 @@ NOT_A_WORK = [
     '10.1007/s11269-010-9632-x.' + B + 'n8.' + B + 't鄭嘉盈，1999',  # W6903033017 (ZD 8265): literal backslash escapes
     '10.1501/tite_0000000064&#13;' + B + 'nbaker',
     '10.1515/ijmr-2020-8106&#13;' + B + 'n&#13;' + B + 'n',
+    # oxjob #3896 (ZD 30851): the DOI Foundation's own prefix names its documents, never a repository's item
+    '10.1000/182',                         # the DOI Handbook: W2959319669 (FLORE) and 11 more works, 23 Dec 2026
+    '10.1000/186',                         # registered, resolves to doi.org/hb.html
+    '10.1000/xyz123',                      # the Handbook's example DOI
+    '10.1000/no-doi',
+    '10.1000/1510faketemporaryforimport',
+    '10.1000/ijsmr.v1i1.178',              # an OJS journal's dummy prefix, unknown to doi.org
+    '10.1000/ISBN978-1-905209-45-3',
 ]
 KEPT = [
     '10.1038/nature11247',
@@ -50,7 +58,10 @@ KEPT = [
     '10.1109/10.1373',                     # IEEE TBME: real
     '10.25185/10.5',
     '10.1002/(sici)1097-4636(199601)30:1<1::aid-jbm1>3.0.co;2-x',
-    '10.1000/abc%2fdef',                   # percent-encoded: a hex pair
+    '10.1234/abc%2fdef',                   # percent-encoded: a hex pair
+    '10.1001/jama.2020.1585',              # JAMA's prefix 10.1001: only 10.1000/ itself is the DOI Foundation's
+    '10.1002/anie.201000001',
+    '10.10007/abc',                        # a longer prefix that starts 10.1000
     '10.12739/nwsa.2013.8.2.2c0085',
     '10.1017/s1755691021000153',
     '10.6028/jres.098.001' + B + 'n',      # lone trailing escape: the record's own DOI (suffix-strip step, not this rule)

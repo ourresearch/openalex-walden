@@ -5,6 +5,8 @@
 # MAGIC Re-checks real records that past fixes made right, every night, on the published works table. Each test is one
 # MAGIC narrow fact about one record (`openalex.common.regression_tests`, e.g. "on W4396818879, Kyle Demes's slot does not
 # MAGIC include I70931966"); this writes one row per test to `openalex.common.regression_test_runs` (run_kind `nightly`).
+# MAGIC Works are checked on the published works table, authors (A...) on `openalex.authors.openalex_authors` as the Authors
+# MAGIC job last published it.
 # MAGIC
 # MAGIC Warning only: a failing test never fails this task, and nothing depends on it. It runs after Optimize_Works_Enriched,
 # MAGIC like every reader of `openalex_works`, so a night Guardrails rejects is not checked (nothing was published). It
@@ -41,7 +43,7 @@ for ddl in rt.DDL:
 
 tests = query(rt.active_tests_sql())
 checked_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
-results = rt.run(tests, query, table, set(spark.table(table).columns)) if tests else []
+results = rt.run_by_entity(tests, query, lambda t: set(spark.table(t).columns), works_table=table) if tests else []
 for statement in rt.insert_runs_sql(results, checked_at, run_kind, job_run_id, table, "End 2 End"):
     spark.sql(statement)
 

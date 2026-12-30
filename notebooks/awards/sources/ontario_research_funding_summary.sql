@@ -35,7 +35,7 @@ SELECT
     CASE g.program
         WHEN 'PDF' THEN 'Post-Doctoral Fellowship Program'
         WHEN 'ISOP' THEN 'International Strategic Opportunities Program'
-        WHEN 'PDA' THEN 'Premier''s Discovery Awards'
+        WHEN 'PDA' THEN 'Premier\'s Discovery Awards'
         ELSE g.program END as funder_scheme,
     'ontario_research_funding_summary' as provenance,
     g.start_dt as start_date,

@@ -56,21 +56,22 @@ def validate():
     losers = {a for a, _ in csv_merges}
     assert len(losers) == len(csv_merges) and not losers.intersection(b for _, b in csv_merges), 'Merge chain/cycle'
     assert all(r['reviewed_by'] and r['reason'] for r in edits)
-    # Reviewed renames: the mirror carries each new name as hex bytes, in CSV order; one per funder; never on a merged funder.
+    # Reviewed renames: the mirror carries each new name as hex bytes, in CSV order; one per funder; never on a record a merge row
+    # merges away. A merge's survivor may take its current name in the same edits.csv: it stays active, as the nightly check asks.
     csv_renames = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'rename']
     sql_renames = [(int(a), bytes.fromhex(h).decode('utf-8')) for a, h in
                    re.findall(r"\(\d+L,'rename',(\d+)L,cast\(unhex\('([0-9a-f]+)'\) AS STRING\),CAST\(NULL AS STRING\)\)", edits_cell)]
     assert sql_renames == csv_renames, 'rename mirror differs from edits.csv'
     renamed = [f for f, _ in csv_renames]
-    assert len(set(renamed)) == len(renamed) and not set(renamed) & (losers | {b for _, b in csv_merges}), 'rename twice or on a merge row'
+    assert len(set(renamed)) == len(renamed) and not set(renamed) & losers, 'rename twice, or on a record a merge row merges away'
     assert all(t and t == t.strip() and '\n' not in t for _, t in csv_renames)
-    # Reviewed alias drops (oxjob #2373, funder-catalogue): same hex mirror, in CSV order; one row per (funder, alias); never on a
-    # funder this CSV merges away (its names go to the survivor). Every action in the CSV is one the daily applies.
+    # Reviewed alias drops (oxjob #2373, funder-catalogue): same hex mirror, in CSV order; one row per (funder, alias). A
+    # funder this CSV merges away hands its names to the survivor, except the names dropped here. Every action in the CSV is one the daily applies.
     csv_drops = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'drop_alias']
     sql_drops = [(int(a), bytes.fromhex(h).decode('utf-8')) for a, h in
                  re.findall(r"\(\d+L,'drop_alias',(\d+)L,cast\(unhex\('([0-9a-f]+)'\) AS STRING\),CAST\(NULL AS STRING\)\)", edits_cell)]
     assert sql_drops == csv_drops, 'drop_alias mirror differs from edits.csv'
-    assert len(set(csv_drops)) == len(csv_drops) and not {f for f, _ in csv_drops} & losers, 'alias dropped twice or on a merge loser'
+    assert len(set(csv_drops)) == len(csv_drops), 'alias dropped twice'
     assert all(t and t == t.strip() and '\n' not in t for _, t in csv_drops)
     csv_adds = [(int(r['funder_id']), r['target']) for r in edits if r['action'] == 'add_alias']
     sql_adds = [(int(a), bytes.fromhex(h).decode('utf-8')) for a, h in

@@ -1159,6 +1159,7 @@ zwe,*,ZW,high,organisation,ISO 3166-1 alpha-3
 *,costech_nfast_projects,,medium,assumed_domestic,one constant (TZ) on 421 awards; no organisation abroad seen next to it
 *,cottrell_scholars,,high,organisation,2 countries recorded on 612 awards
 *,cprit,,medium,assumed_domestic,one constant (US) on 2285 awards; no organisation abroad seen next to it
+*,cpsf,,medium,assumed_domestic,CN written by the mapping where the list prints the host institution (a postdoctoral station on the mainland); none where it doesn't
 *,crc_chairholders,,medium,assumed_domestic,one constant (CA) on 4085 awards; no organisation abroad seen next to it
 *,crohns_colitis_uk,,medium,assumed_domestic,one constant (GB) on 22 awards; no organisation abroad seen next to it
 *,crossref_work,,high,organisation,107 countries recorded on 7337 awards
@@ -1181,6 +1182,7 @@ zwe,*,ZW,high,organisation,ISO 3166-1 alpha-3
 *,etis_etag,,medium,assumed_domestic,one constant (EE) on 2460 awards; no organisation abroad seen next to it
 *,etis_etf,,medium,assumed_domestic,one constant (EE) on 2193 awards; no organisation abroad seen next to it
 *,etis_htm,,medium,assumed_domestic,one constant (EE) on 1953 awards; no organisation abroad seen next to it
+*,europepmc_grants,,high,organisation,the country of the ROR id that the funder gave for the institution
 *,fapemig_projetos_contratados,,medium,assumed_domestic,one constant (BR) on 23586 awards; no organisation abroad seen next to it
 *,fapesp_bv,,medium,assumed_domestic,one constant (BR) on 113347 awards; no organisation abroad seen next to it
 *,fct,,low,mixed,"FCT: Instituto Superior Tecnico carries Italy on 1,527 awards; Portugal sits next to Vigo, Utrecht, Amsterdam"
@@ -1416,7 +1418,7 @@ switzerland,snsf,CH,high,organisation,SNSF: Switzerland next to Swiss institutio
 *,vilcek_foundation,,medium,assumed_domestic,one constant (US) on 175 awards; no organisation abroad seen next to it
 *,villum_veluxfonden,,low,mixed,"Villum: non-Danish values sit next to Danish institutions (Aarhus University with US, DTU with SE): all 5 contradicted matches were correct"
 denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish institutions is reliable (971 of 978 awards)
-*,vivensa,,medium,assumed_domestic,one constant (GB) on 232 awards; no organisation abroad seen next to it
+*,vivensa_360giving,,medium,assumed_domestic,one constant (GB) on 232 awards; no organisation abroad seen next to it
 *,vlaamse_regering_fris,,medium,assumed_domestic,one constant (BE) on 17216 awards; no organisation abroad seen next to it
 *,vlaio_fris,,medium,assumed_domestic,one constant (BE) on 4241 awards; no organisation abroad seen next to it
 *,wellcome_trust,,high,organisation,97 countries recorded on 19618 awards
@@ -1427,3 +1429,9 @@ denmark,villum_veluxfonden,DK,high,organisation,Villum: Denmark next to Danish i
 *,jiangxi_nsf,,medium,assumed_domestic,one constant (CN) on 1034 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
 *,liaoning_nsf,,medium,assumed_domestic,one constant (CN) on 3507 awards; a provincial fund for the province's institutions (unserved-funders 9 Dec)
 *,nssfc,,medium,assumed_domestic,one constant (CN) on 25060 awards; China's national social science fund for Chinese institutions (unserved-funders 9 Dec)
+*,most_key_rd,,medium,assumed_domestic,CN (HK for two Hong Kong universities) written by the mapping where the list prints the lead institution; none where it doesn't
+*,azrieli_fellows_science,,high,organisation,Israel on 572 awards and Canada on 24: the country of the named university
+*,brinson_grant_lists,,medium,assumed_domestic,one constant (US) on 342 awards; each grantee is listed with a US city and state
+*,curci_research_grants,,medium,assumed_domestic,one constant (US) on 70 awards; every named institution is in the US
+*,moody_foundation_grants,,medium,assumed_domestic,one constant (US) on the 1974 awards listed with a Texas place; the other 29 have no country
+*,manton_grant_database,,medium,assumed_domestic,one constant (US) on the 535 awards listed under a US area; the 18 marked International have no country

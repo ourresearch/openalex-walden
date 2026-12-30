@@ -10,14 +10,15 @@ Each run:
   3. Served table (served.sql): openalex.works.work_ai_disclosures, one row per yes. CreateWorksEnriched reads it.
 
 Money: a batch is sent only while (spent this run + what the open batches hold back + its own) <= --max-usd, and the sum over
-all runs stays under --max-total-usd; a batch that doesn't fit is cut to what does. The rest waits for the next run. The
+all runs stays under --max-total-usd; a batch that doesn't fit is cut to what does. The rest waits for the next run. A run
+that leaves passages unread because of --max-total-usd still serves what it read, then fails, so the stop is seen. The
 first screen batch goes alone: the rest follow once it came back with under 5% errors (else the run fails).
 Corrections: a work in openalex.works.work_ai_disclosure_suppressed is never served, whatever a later read says.
 An error is never an answer: the passage is read again next run, at most 3 times. A refusal is final: Claude's safety filter
 declines some passages from papers on dangerous pathogens (about 600 of 2.46M in the backfill); they stay unread, the work
 stays without a disclosure, and they are not tried again (retried together, they tripped the 5% stop on 12 Dec 2026).
 
-    argv: [--max-usd 15] [--max-total-usd 3000] [--days-back 5] [--queue 1] [--strata ft_decl,...] [--max-open 16]
+    argv: [--max-usd 15] [--max-total-usd 2000] [--days-back 5] [--queue 1] [--strata ft_decl,...] [--max-open 16]
           [--per-batch 15000] [--limit 0] [--max-minutes 600] [--max-change-pct 5]
 The served table is swapped in only if it lost no more than --max-change-pct percent of its rows.
 Revert: CreateWorksEnriched's has_ai_disclosure / ai_disclosure cells; the tables here feed nothing else.
@@ -40,7 +41,7 @@ def arg(k, d):
     return type(d)(next((sys.argv[i + 1] for i, x in enumerate(sys.argv) if x == k and i + 1 < len(sys.argv)), d))
 
 
-MAX_USD, MAX_TOTAL = arg("--max-usd", 15.0), arg("--max-total-usd", 3000.0)
+MAX_USD, MAX_TOTAL = arg("--max-usd", 15.0), arg("--max-total-usd", 2000.0)
 DAYS_BACK, DO_QUEUE, LIMIT = arg("--days-back", 5), arg("--queue", 1), arg("--limit", 0)
 MAX_OPEN, PER_BATCH, MAX_MIN = arg("--max-open", 16), arg("--per-batch", 15000), arg("--max-minutes", 600)
 MAX_CHANGE = arg("--max-change-pct", 5.0)
@@ -270,4 +271,8 @@ log(f"served: {n_old:,} -> {n_new:,} works; {lost:,} no longer a yes")
 if n_old and lost > n_old * MAX_CHANGE / 100:
     raise SystemExit(f"{lost:,} of {n_old:,} works would lose their disclosure (over {MAX_CHANGE}%): {SERVED} not replaced")
 sql(f"CREATE OR REPLACE TABLE {SERVED} DEEP CLONE {NEW}")
+# the cap over all runs, not tonight's, is what held passages back: no later run will read them either, so say it loudly
+if stopped == "budget" and MAX_TOTAL - spent_before < MAX_USD:
+    raise SystemExit(f"--max-total-usd ${MAX_TOTAL:,.0f} is used up (${spent_before + usd:,.2f} spent): new papers get no AI disclosure "
+                     f"until it is raised. Price the next stretch first (oxjob #2788, README Cost estimate).")
 log("done")

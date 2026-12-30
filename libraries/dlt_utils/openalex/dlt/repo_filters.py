@@ -127,6 +127,36 @@ ENDPOINT_SETSPEC_DELETE = {
         "publication:spiritana-monumenta-historica", "publication:angolavol",
         "publication:spiritan-rc", "publication:spiritan-rlcd", "publication:spiritan-gc", "publication:spiritan-gr",
     ),
+    # IRIS - University of Naples Federico II (iris.unina.it/oai/request; oxjob #4335, ZD 31655, 30 Dec 2026): a new
+    # endpoint (id fixed before the registry write), registered whole like every IRIS feed. IRIS files each record in
+    # one type collection (col_11588_<n>) under its type community; these collections hold activities, roles and design
+    # objects, not works (D4, RULINGS s 3, 15 Nov: "non-works (talks, projects)"), and grow every year, so they are
+    # carved here rather than denylisted once. 8.01-8.09, about 58,000 of the feed's 388,539 records on 30 Dec: session
+    # chairs, conference and seminar talks, research contracts, conferences organised, board and editorial-board seats,
+    # funded projects, journals a department publishes. 5.x: compositions (urban plans), drawings, performances,
+    # exhibitions, design-competition entries, artefacts, art prototypes, architectural projects. Kept: 8.10 doctoral
+    # theses, 5.03 design, 5.06-5.07 exhibition catalogues and their chapters, 5.11 maps, 5.12 databases, 5.13 software,
+    # 5.14 other, and every 1-4, 6 and 7 collection. Full collection ids: '_' is a LIKE wildcard and the match is a
+    # prefix, but every UNINA set id is 6 digits after 11588_ (ListSets, 30 Dec), so none is a prefix of another.
+    "fzhy0ee0cpz1bylamb9o": (
+        "col_11588_611448",  # 8.01 Chairman di Sessioni di Convegni Internazionali
+        "col_11588_611449",  # 8.02 Comunicazioni a Convegni o Seminari
+        "col_11588_611450",  # 8.03 Convenzioni e contratti di ricerca di Enti Pubblici/Privati
+        "col_11588_611451",  # 8.04 Convegni organizzati dalla struttura
+        "col_11588_611452",  # 8.05 Partecipazione a Consigli Scientifici/Direttivi
+        "col_11588_611453",  # 8.06 Partecipazione a Editorial Board di riviste scientifiche
+        "col_11588_611454",  # 8.07 Progetti di Ricerca Finanziati
+        "col_11588_611455",  # 8.08 Pubblicazione diretta di rivista da parte della Struttura
+        "col_11588_611456",  # 8.09 Seminari tenuti presso l'Ateneo
+        "col_11588_611431",  # 5.01 Composizione
+        "col_11588_611432",  # 5.02 Disegno
+        "col_11588_611434",  # 5.04 Performance
+        "col_11588_611435",  # 5.05 Esposizione
+        "col_11588_611438",  # 5.08 Concorsi di Progettazione
+        "col_11588_611439",  # 5.09 Manufatto
+        "col_11588_611440",  # 5.10 Prototipo d'arte e relativi progetti
+        "col_11588_611445",  # 5.15 Progetto Architettonico
+    ),
 }
 
 
@@ -328,6 +358,221 @@ def heritage_set_carve(endpoint_col="endpoint_id", set_spec_col="set_spec"):
         f"exists(coalesce({set_spec_col}, array()), s -> concat({endpoint_col}, '|', s) IN ({in_list}))")
 
 
+# oxjob #954 (ZD 29250, 19 Dec 2026): KUG Phaidra, the University of Music and Performing Arts Graz (phaidra.kug.ac.at,
+# source S7407052003). Its OAI sets are resource types, and its 'text' set (9,917 records, walked whole 19 Dec) mixes
+# 3,495 theses, student project reports and typed publications with ~6,400 scores, parts, music manuscripts, scanned
+# prints and letters (the 6 Nov 2026 heritage rule's material), so no setSpec carve separates them. These rules read
+# the record itself, scoped to the feed's OAI ids (native_id prefix), and are applied in Repo.py's parse_repo_records:
+#   - keep a record only when a dc:type or dc:description marks it as a thesis, a project report or a typed publication
+#     (kug_phaidra_class() below; the 9,917 records: thesis 3,010, publication 486, report 35, dropped 6,386);
+#   - a thesis or project report gets a canonical 'thesis' / 'report' first in its dc:type list, because Phaidra's own
+#     strings ("master's Dissertation", "Diploma Dissertation", "baccalaureate Dissertation") are in neither type map and
+#     770 theses carry only 'Text' (they would read as articles);
+#   - a record with no dc:date takes the year that closes a line of its dc:description ("Masterarbeit, Universität für
+#     Musik und darstellende Kunst Graz, 2026"): 3,003 of the 3,006 typed theses have no dc:date. Of the 3,531 kept,
+#     3,126 take a year this way, 335 have a dc:date, 70 have neither.
+# Dry run 19 Dec 2026 on the warehouse (the three expressions exactly as Repo.py builds them, over the 9,917 records and
+# off-feed controls): Spark and the Python mirrors agree on every record; repo_works and repo_items held 0 records of the
+# feed, so no existing work changes. Revert: drop the three calls in Repo.py (and these constants).
+# Patterns are applied to lower(value); plain Java/Python regexes, backslash-free, identical in both.
+KUG_PHAIDRA_NATIVE_ID_PREFIX = "oai:phaidra.kug.ac.at:"
+KUG_THESIS_TYPE_PATTERN = (
+    "(dissertation|thes[ie]s|masterarbeit|diplomarbeit|bachelorarbeit|bakkalaureat|magisterarbeit|hochschulschrift"
+    "|^tesi( |$))")
+KUG_PUBLICATION_TYPE_PATTERN = (
+    "^(book part|journal article|report|book|review|article|conference object|working paper|bericht|buch|libro"
+    "|konferenzveröffentlichung|zeitschriftenartikel|wissenschaftlicher artikel|articolo|lecture|magazine article"
+    "|arbeitspapier)")
+KUG_THESIS_DESCRIPTION_PATTERN = (
+    "(masterarb|magisterarb|mag[.]-arb|diplomarb|dipl[.]-arb|bakkalaureatsarb|bachelorarb|dissertation"
+    "|(^|[^a-z])diss[.]|masterstudium|doktorarb|habilitation|prüfungsarb)")
+KUG_PROJECT_DESCRIPTION_PATTERN = "toningenieur"
+# the year that closes a line ("..., Graz, 2026\nMasterstudium; Gesang"; "Toningenieurprojekt\n6.9.2018"), not a run of
+# digits (an ISBN's tail); group 2 is the year. (?m): $ ends each line, in Java and Python alike.
+KUG_YEAR_AT_END_PATTERN = "(?m)(^|[^0-9])((19|20)[0-9]{2})[^0-9a-z]*$"
+_KUG_PATTERNS = {
+    "thesis_type": KUG_THESIS_TYPE_PATTERN, "publication_type": KUG_PUBLICATION_TYPE_PATTERN,
+    "thesis_desc": KUG_THESIS_DESCRIPTION_PATTERN, "project_desc": KUG_PROJECT_DESCRIPTION_PATTERN,
+    "year": KUG_YEAR_AT_END_PATTERN}
+
+
+def _any_match(key, values):
+    return any(v is not None and re.search(_KUG_PATTERNS[key], v.strip().lower()) for v in (values or []))
+
+
+def kug_phaidra_class(native_id, dc_types, dc_descriptions):
+    """Pure-Python mirror of the Spark rules (oxjob #954): None off the feed; else 'publication', 'thesis', 'report'
+    (a project report) or 'drop'. A typed publication keeps its own type; a thesis wins over a project report."""
+    if native_id is None or not native_id.startswith(KUG_PHAIDRA_NATIVE_ID_PREFIX):
+        return None
+    if _any_match("publication_type", dc_types):
+        return "publication"
+    if _any_match("thesis_type", dc_types) or _any_match("thesis_desc", dc_descriptions):
+        return "thesis"
+    if _any_match("project_desc", dc_descriptions):
+        return "report"
+    return "drop"
+
+
+def kug_phaidra_fallback_years(native_id, dc_dates, dc_descriptions):
+    """Pure-Python mirror of kug_phaidra_year_sql: per dc:description value, the first year that closes a line, on a
+    feed record with no dc:date; [] otherwise. Repo.py takes the earliest parseable value, as for dc:date."""
+    if native_id is None or not native_id.startswith(KUG_PHAIDRA_NATIVE_ID_PREFIX) or dc_dates:
+        return []
+    out = []
+    for v in dc_descriptions or []:
+        m = re.search(_KUG_PATTERNS["year"], v.lower()) if v is not None else None
+        if m:
+            out.append(m.group(2))
+    return out
+
+
+def _kug_exists_sql(array_sql, pattern):
+    return (f"exists(coalesce({array_sql}, CAST(array() AS ARRAY<STRING>)), "
+            f"x -> coalesce(lower(trim(x)) RLIKE {sql_string_literal(pattern)}, false))")
+
+
+def _kug_on_feed_sql(native_id_sql):
+    return f"coalesce({native_id_sql} LIKE {sql_string_literal(KUG_PHAIDRA_NATIVE_ID_PREFIX + '%')}, false)"
+
+
+def kug_phaidra_drop_sql(native_id_sql, types_sql, descriptions_sql):
+    """SQL boolean: a KUG Phaidra record that is no thesis, project report or typed publication (never NULL)."""
+    keep = " OR ".join([
+        _kug_exists_sql(types_sql, KUG_PUBLICATION_TYPE_PATTERN),
+        _kug_exists_sql(types_sql, KUG_THESIS_TYPE_PATTERN),
+        _kug_exists_sql(descriptions_sql, KUG_THESIS_DESCRIPTION_PATTERN),
+        _kug_exists_sql(descriptions_sql, KUG_PROJECT_DESCRIPTION_PATTERN),
+    ])
+    return f"({_kug_on_feed_sql(native_id_sql)} AND NOT ({keep}))"
+
+
+def kug_phaidra_types_sql(native_id_sql, types_sql, descriptions_sql):
+    """SQL array<string>: the record's dc:type list, with 'thesis' or 'report' put first on a KUG thesis or project
+    report that is not a typed publication (kug_phaidra_class); every other record's list unchanged."""
+    on_feed = _kug_on_feed_sql(native_id_sql)
+    pub = _kug_exists_sql(types_sql, KUG_PUBLICATION_TYPE_PATTERN)
+    thesis = (f"({_kug_exists_sql(types_sql, KUG_THESIS_TYPE_PATTERN)} OR "
+              f"{_kug_exists_sql(descriptions_sql, KUG_THESIS_DESCRIPTION_PATTERN)})")
+    project = _kug_exists_sql(descriptions_sql, KUG_PROJECT_DESCRIPTION_PATTERN)
+    base = f"coalesce({types_sql}, CAST(array() AS ARRAY<STRING>))"
+    return (f"CASE WHEN {on_feed} AND NOT {pub} AND {thesis} THEN concat(array('thesis'), {base}) "
+            f"WHEN {on_feed} AND NOT {pub} AND {project} THEN concat(array('report'), {base}) "
+            f"ELSE {types_sql} END")
+
+
+def kug_phaidra_year_sql(native_id_sql, dates_sql, descriptions_sql):
+    """SQL array<string>: on a KUG record with no dc:date, the first year that closes a line of each dc:description
+    value; else empty. Joined to dc:date in Repo.py's published_date (the Padua rule's slot)."""
+    pat = sql_string_literal(KUG_YEAR_AT_END_PATTERN)
+    return (f"CASE WHEN {_kug_on_feed_sql(native_id_sql)} "
+            f"AND size(coalesce({dates_sql}, CAST(array() AS ARRAY<STRING>))) = 0 "
+            f"THEN transform(filter(coalesce({descriptions_sql}, CAST(array() AS ARRAY<STRING>)), "
+            f"x -> coalesce(lower(x) RLIKE {pat}, false)), x -> regexp_extract(lower(x), {pat}, 2)) "
+            f"ELSE CAST(array() AS ARRAY<STRING>) END")
+
+
+
+# --- oxjob #954 (ZD 29250): Repositorio Institucional ITM (S7407162664, endpoint pscnledn16po3sgcz5mc) ----------------
+# Two rules for one feed, registered 19 Dec 2026 and paused before its first harvest: no table holds a record of it, so
+# neither rule changes a work today. Read 20 Dec 2026 (the whole feed, 5,945 records, and ListRecords per set).
+# 1. Communities that hold no scholarly work: Podcast (com_20.500.12622_7, 204 audio episodes), Políticas y lineamientos
+#    ITM (com_20.500.12622_6161, 19 institutional policies) and Memoria Institucional (com_20.500.12622_6162, 9 laws,
+#    manuals and an FAQ). EXACT setSpec match: '_' is a LIKE wildcard, and com_20.500.12622_7 is a prefix of
+#    com_20.500.12622_7952 (a book). Their parent Información Institucional (com_20.500.12622_5998) stays: it also
+#    holds a bachelor's thesis, a congress's proceedings and exhibition catalogues.
+# 2. ITM sends the item's own title first and, on 3,818 of its records, a second one after it: the journal or
+#    proceedings it appeared in ('Espacios', 'Lecture Notes in Computer Science', 'IFMBE Proceedings') or a
+#    translation. The stored dc:title is the last value (oxjob #3361), so 979 DOI-less records would mint titled with
+#    their journal's name. Repo.py gives this feed's records their first title (first_title_sql); since oxjob #1965
+#    that is every repository's rule, so ITM needs no prefix of its own.
+# Revert: drop ITM_ENDPOINT_ID's carve in apply_endpoint_filters (the first-title rule's revert is under first_title).
+ITM_ENDPOINT_ID = "pscnledn16po3sgcz5mc"
+ITM_SETSPEC_DELETE_EXACT = ("com_20.500.12622_7", "com_20.500.12622_6161", "com_20.500.12622_6162")
+
+
+def itm_carved(endpoint_id, set_specs):
+    """Pure-Python mirror of the ITM carve in apply_endpoint_filters (oxjob #954)."""
+    return endpoint_id == ITM_ENDPOINT_ID and any(s in ITM_SETSPEC_DELETE_EXACT for s in (set_specs or []))
+
+
+def itm_carve_sql(endpoint_sql, set_spec_sql):
+    """SQL boolean, never NULL: an ITM record in one of its non-work communities, exact setSpec match."""
+    listed = ", ".join(sql_string_literal(x) for x in ITM_SETSPEC_DELETE_EXACT)
+    return (f"coalesce({endpoint_sql} = {sql_string_literal(ITM_ENDPOINT_ID)} "
+            f"AND exists(coalesce({set_spec_sql}, CAST(array() AS ARRAY<STRING>)), s -> s IN ({listed})), false)")
+
+
+# 3. (22 Dec 2026) The front matter of ITM's journals (TecnoLógicas, Trilogía), deposited issue by issue as articles:
+#    'Créditos' (79), 'Colofón' / 'Colophon' (20), 'Colofón. Interpretación de la portada' (4): 103 of 5,554 records.
+#    Folded title (_folded_title_col) starts with one of these words, then nothing or punctuation, at most
+#    PARATEXT_PATTERN_MAX_LEN characters: 'Colofón: del mondadientes prehistórico a las refinadas maneras de mesa' (an
+#    essay, 70) stays, as do 'Política de créditos académicos...' and every 'microcrédito' title.
+#    Revert: drop the itm_paratext_sql term in apply_endpoint_filters.
+ITM_PARATEXT_TITLE_PATTERN = r"^(creditos|colofon|colophon)([ .:,;-].*)?$"
+
+
+def itm_paratext(endpoint_id, title):
+    """Pure-Python mirror of the ITM front-matter carve in apply_endpoint_filters (oxjob #954)."""
+    folded = fold_title(title)
+    return (endpoint_id == ITM_ENDPOINT_ID and bool(folded) and len(folded) <= PARATEXT_PATTERN_MAX_LEN
+            and re.search(ITM_PARATEXT_TITLE_PATTERN, folded) is not None)
+
+
+# --- oxjob #1965: a repository record that repeats dc:title takes its FIRST usable title ---------------------------------
+# Dublin Core sends the item's own title first; a later dc:title is the journal or series it appeared in ('Creighton
+# Law Review', 'Espacios', 'The Texas Health Journal'), a translation (JKU's 'Freie Titelübersetzung', the English or
+# Thai half of a bilingual OJS record) or a reading (a Japanese title's katakana). The XML reader keeps the LAST one in
+# the stored dc:title, so ~6% of repository records served a journal name or a translation as their title. Records
+# read since oxjob #3361 (14 Dec 2026) keep every title, in order, in dc_titles (NULL when there is one); older records
+# get them from a RepoReparse of their raw files. Started per feed for ITM (oxjob #954); now every repository's rule.
+# Measured before the push (#1965, 21 Dec 2026): of repo_items rows read 14-20 Dec with 2+ titles (625k), 93% have a
+# first title other than the stored one: ~30k-120k records a day on 520-1,070 endpoints. The last title was one series or
+# journal name shared by 5+ records on 12,068 of them; the first title is shared so on 2,728, nearly all real titles (CTU
+# Prague's 'Rodinný dům' theses). A record keeps the work it is pinned to.
+# Revert: git revert the #1965 commit, which puts the ITM-only rule back. Records parsed meanwhile keep their first title, and
+# new ones the work it bound them to, until a RepoReparse sends them again (Delta history of repo_items finds them:
+# ingested_at since the push, size(dc_titles) > 1).
+# Usable: MIN_TITLE_LENGTH characters or more, since apply_repo_policy_filters drops a record with a shorter title whole
+# (infocom.co.jp's '渤海小考' before 'Bohai and Japan, friendship'; ~300 rows that week), and holds a letter or a digit
+# (8 records send '-', '.', ';' or a row of question marks first).
+TITLE_HAS_TEXT_PATTERN = r"[\p{L}\p{N}]"
+# A title in Cyrillic UTF-8 read as cp1251 ('РЎРєСЂРёРЅРёРЅРі', 'РљР°РєРѕР№'): three such pairs in a row never occur in real
+# text. Belarusian State University's feed (elib.bsu.by, endpoint 7b72e2ee20e0f8b50e7) sends its Russian title so, first,
+# and a clean English title last: 741 of the 743 changed records of 14-21 Dec whose first title is garbled and last is not.
+# text_clean.repair_mojibake doesn't repair this kind, so such a title is skipped and the next one is taken.
+# UTF-8 writes А-я as bytes D0 80-BF and D1 80-9F, which cp1251 shows as Р or С and one more character: the classes come
+# from the codec itself (cp1251 has no byte 98, which arrives as U+0098, U+FFFD or nothing).
+_CP1251_SECOND = {lead: "".join(bytes([b]).decode("cp1251", "ignore") for b in range(0x80, end)) + "\u0098\ufffd"
+                  for lead, end in (("Р", 0xC0), ("С", 0xA0))}
+CP1251_MOJIBAKE_PATTERN = "(" + "|".join(f"{lead}[{second}]" for lead, second in _CP1251_SECOND.items()) + "){3,}"
+
+
+def _usable_title(t):
+    # str.isalnum is Unicode categories L* and N*, as TITLE_HAS_TEXT_PATTERN is in Java
+    return (t is not None and len(t.strip(" ")) >= MIN_TITLE_LENGTH and any(c.isalnum() for c in t)
+            and re.search(CP1251_MOJIBAKE_PATTERN, t) is None)
+
+
+def first_title(dc_titles, title):
+    """Pure-Python mirror of first_title_sql: the first usable (_usable_title) of a repeated dc:title,
+    else title (the stored one)."""
+    if dc_titles and len(dc_titles) > 1:
+        for t in dc_titles:
+            if _usable_title(t):
+                return t
+    return title
+
+
+def first_title_sql(dc_titles_sql, title_sql):
+    """SQL string: the first usable (_usable_title) value of dc_titles when the record repeats dc:title
+    (dc_titles is NULL when there is one value or none), else title_sql (the stored dc:title, the last value)."""
+    has_text = sql_string_literal(TITLE_HAS_TEXT_PATTERN)
+    mojibake = sql_string_literal(CP1251_MOJIBAKE_PATTERN)
+    return (f"CASE WHEN coalesce(size({dc_titles_sql}) > 1, false) "
+            f"THEN coalesce(try_element_at(filter({dc_titles_sql}, x -> length(trim(x)) >= {MIN_TITLE_LENGTH} "
+            f"AND x RLIKE {has_text} AND NOT (x RLIKE {mojibake})), 1), {title_sql}) ELSE {title_sql} END")
+
 def apply_repo_policy_filters(df, title_col="title", type_col="raw_native_type",
                               native_id_col="native_id", keep_when=None):
     """Drop records that must never become works, for EVERY repo stream.
@@ -418,6 +663,15 @@ def apply_endpoint_filters(df, endpoint_col="endpoint_id", set_spec_col="set_spe
     # list). EXACT setSpec match, not the prefix LIKE above: the list holds thousands of DSpace / Digital Commons codes,
     # and a prefix would take siblings (col_10504_1 is a prefix of col_10504_10..19, and '_' is a LIKE wildcard).
     carved = carved | heritage_set_carve(endpoint_col, set_spec_col)
+
+    # oxjob #954: ITM's podcast, policy and institutional-memory communities, exact setSpec match
+    carved = carved | F.expr(itm_carve_sql(endpoint_col, set_spec_col))
+    # oxjob #954: ITM's journal front matter (Créditos, Colofón), on the folded title
+    itm_folded = _folded_title_col(title_col)
+    carved = carved | (
+        (F.col(endpoint_col) == ITM_ENDPOINT_ID)
+        & F.coalesce((F.length(itm_folded) <= PARATEXT_PATTERN_MAX_LEN) & itm_folded.rlike(ITM_PARATEXT_TITLE_PATTERN),
+                     F.lit(False)))
 
     # oxjob #1000: figshare-hosted publisher components, keyed on the OAI identifier prefix and the
     # DOI suffix. Same SQL-side lambda idiom as the setSpec carves.

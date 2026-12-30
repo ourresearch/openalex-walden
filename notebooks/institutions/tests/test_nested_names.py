@@ -23,6 +23,10 @@ USI, SUPSI = 57201433, 15196421
 URMIA, UMSU = 38476204, 4391767979
 NUS, UM, TAYLORS = 165932596, 33849332, 4210143550
 UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
+CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
+ST_THOMAS_JP, SAPIENTIA, SAPIENZA = 4210167006, 43886, 861853513
+UNION_U, UUNT, U_PRISTINA, U_PRISTINA_KM = 4210105304, 4210120853, 78768387, 4387155013
+UISU, UINSU, USU = 4210096893, 4210137904, 254887060
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -138,6 +142,115 @@ UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
     ("Institute on Community Integration, University of Minnesota (System)", [UMN, UMN_SYS], [UMN, UMN_SYS]),
     ("University of Minnesota system", [UMN_SYS], [UMN_SYS]),                          # the System alone: untouched
     ("Department of Chemistry, University of Minnesota", [UMN_SYS], [UMN_SYS]),       # campus not chosen: untouched
+    # oxjob #3758: Chemijos institutas (the Academy of Sciences' Institute of Chemistry, ROR label "Institute of
+    # Chemistry", lineage to FTMC) beside Vilnius University on a string that names VU's own Institute of Chemistry:
+    # the institute dropped
+    ("Institute of Chemistry, Vilnius University, Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Institute of Chemistry, Vilnius University, Naugarduko 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Department of Physical Chemistry, Faculty of Chemistry and Geosciences, Institute of Chemistry, Vilnius University, "
+     "Naugarduko 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("NanoTechnas—Center of Nanotechnology and Materials Science, Institute of Chemistry, Faculty of Chemistry and "
+     "Geosciences, Vilnius University (VU), Naugarduko Str. 24, LT-03225 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Vilniaus universitetas, Chemijos institutas", [VU, CHEM_INST], [VU]),
+    ("CHEMIJOS INSTITUTAS, VILNIAUS UNIVERSITETAS", [VU, CHEM_INST], [VU]),
+    ("Institute of Chemistry, Vilnius University, Saulėtekio al. 3, LT-10257 Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    ("Department of Chemistry and Bioengineering, Vilnius Gediminas Technical University, Vilnius, Lithuania; Department "
+     "of Polymer Chemistry, Institute of Chemistry, Vilnius University", [VGTU, VU, CHEM_INST], [VGTU, VU]),
+    ("Faculty of Chemistry and Geosciences, Institute of Chemistry, Vilnius, Lithuania", [VU, CHEM_INST], [VU]),
+    # ... but a string that also names the Academy's institute (its street, the Academy, its old postcodes) or FTMC
+    # keeps both
+    ("Faculty of Chemistry, Vilnius University, Naugarduko 24, LT-2006 Vilnius, Lithuania; Institute of Chemistry, "
+     "Department of Catalysis, A. Goštauto 9, LT-2600 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Department of Organic Chemistry, Vilnius University, Naugarduko 24, LT-03225 Vilnius, Lithuania, and Institute "
+     "of Chemistry, Goštauto 9, LT-01108 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Go’stauto 9, Vilnius", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Goshtauto str. 9, Vilnius", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Vilnius University; Institute of Chemistry, Lithuanian Academy of Sciences, Vilnius", [VU, CHEM_INST],
+     [VU, CHEM_INST]),
+    ("Vilnius State University; Institute of Chemistry, 2600 Vilnius, Lithuania", [VU, CHEM_INST], [VU, CHEM_INST]),
+    ("Center for Physical Sciences and Technology (FTMC), Sauletekio Av. 3, LT-10257 Vilnius, Lithuania; Institute of "
+     "Chemistry, Faculty of Chemistry and Geosciences, Vilnius University", [FTMC, VU, CHEM_INST], [FTMC, VU, CHEM_INST]),
+    ("Institute of Chemistry, Vilnius, Lithuania", [CHEM_INST, FTMC], [CHEM_INST, FTMC]),   # VU not chosen: untouched
+    # oxjob #3936: St. Thomas University (Japan)'s ROR alias "Sapientia University" is the Romanian Sapientia's name;
+    # St. Thomas dropped unless the string names Japan or one of its own names or places
+    ("Faculty of Technical and Human Science, Sapientia University, Tirgu-Mures", [ST_THOMAS_JP, SAPIENTIA], [SAPIENTIA]),
+    ("Department of Electrical Engineering, Faculty of Technical and Human Sciences, Sapientia University, Tg. Mureş",
+     [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Lehrstuhl für Angewandte Sprachwissenschaft Sapientia Universität, Fakultät für Technische- und "
+     "Geisteswissenschaften", [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Domokos BÍRÓ, PhD. Phys. Associate Professor, Sapientia University, Department of Electrical Engineering,",
+     [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Department of Environmental Sciences , Sapientia University ,", [SAPIENTIA, ST_THOMAS_JP], [SAPIENTIA]),
+    ("Sapientia University, Department of Horticulture, 2 Sighișoarei Road, RO-540485, Târgu Mureș",
+     [SAPIENZA, SAPIENTIA, ST_THOMAS_JP], [SAPIENZA, SAPIENTIA]),
+    ("SAPIENTIA University, The Faculty of Technical Science and Humanities - Târgu Mureş", [ST_THOMAS_JP, SAPIENTIA],
+     [SAPIENTIA]),
+    # ... but a string that names Japan or St. Thomas's own names or places keeps both
+    ("Laboratory of Health Science, Sapientia University, Amagasaki, Hyogo 661-8530, Japan", [ST_THOMAS_JP, SAPIENTIA],
+     [ST_THOMAS_JP, SAPIENTIA]),
+    ("Sapientia University, Osaka", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Sapientia University (St. Thomas University), Amagasaki", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Eichi University (Sapientia University)", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("聖トマス大学 (Sapientia University)", [ST_THOMAS_JP, SAPIENTIA], [ST_THOMAS_JP, SAPIENTIA]),
+    ("Hizuru Miki is an Associate Professor at Sapientia University, JPN", [ST_THOMAS_JP, SAPIENTIA],
+     [ST_THOMAS_JP, SAPIENTIA]),
+    ("Faculty of Technical and Human Sciences, Sapientia University", [ST_THOMAS_JP], [ST_THOMAS_JP]),  # alone: untouched
+    ("Eichi University, Amagasaki, Japan", [ST_THOMAS_JP], [ST_THOMAS_JP]),
+    # oxjob #4094: Univerzitet Union Nikola Tesla's strings say "Union University"; Union University (union.edu.rs)
+    # dropped unless the string names it or its own faculties outside UUNT's name
+    ("University Union Nikola Tesla, Faculty of Informatics and Computer Science, Cara Dušana 62-64, 11158 Belgrade",
+     [UNION_U, UUNT], [UUNT]),
+    ("Univerzitet 'Union - Nikola Tesla', Fakultet za graditeljski menadžment - FGM, Beograd, Srbija", [UNION_U, UUNT],
+     [UUNT]),
+    ("Union University -Nikola Tesla Faculty of Sports Belgrade (Serbia", [UUNT, UNION_U], [UUNT]),
+    ("Faculty of Civil Construction Management, Nikola Tesla – Union University, Belgrade, Republic of Serbia",
+     [UNION_U, UUNT], [UUNT]),
+    ("Faculty of Sport Nikola Tesla, Union University Belgrade, Belgrade, Serbia", [UNION_U, UUNT], [UUNT]),
+    ("School of Engineering Management , Vojvoda Mišić boulevard 43, Belgrade, University Union , Nikola Tesla , Serbia",
+     [UNION_U, UUNT], [UUNT]),
+    ("Union University »Nikola Tesla«, Faculty for Ecology and Environmental Protection,   Belgrade", [UNION_U, UUNT],
+     [UUNT]),
+    ("Faculty of Law, Security and Management \"Constantine the Great\" Nis; University Union – „Nikola Tesla\" Belgrade",
+     [UNION_U, UUNT], [UUNT]),
+    ("Faculty of Sport and Physical Education, University of Priština in Kosovska Mitrovica, Leposavić, Serbia; Faculty "
+     "of Sport, University''Union-Nikola Tesla'', Belgrade, Serbia", [U_PRISTINA, UNION_U, UUNT, U_PRISTINA_KM],
+     [U_PRISTINA, UUNT, U_PRISTINA_KM]),
+    ("Faculty of Applied Sciences, Union University \"N. Tesla\", Niš", [UNION_U, UUNT], [UUNT]),
+    ("Универзитет Унион Никола Тесла, Београд", [UNION_U, UUNT], [UUNT]),
+    # ... but a string that names Union University or its own faculties outside UUNT's name keeps both
+    ("Faculty of Law, Union University, Belgrade; Faculty of Management, Union University Nikola Tesla", [UNION_U, UUNT],
+     [UNION_U, UUNT]),
+    ("Računarski fakultet, Beograd; Univerzitet Union - Nikola Tesla", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Univerzitet Union, Pravni fakultet; Univerzitet Union Nikola Tesla, Beograd", [UNION_U, UUNT], [UNION_U, UUNT]),
+    # strings that name no Nikola Tesla form: the chooser's answer stands (some are UUNT's faculties by a short name)
+    ("Univerzitet Union, Računarski fakultet - RAF, Beograd, Srbija", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Faculty of Civil Construction Management, University UNION, Cara Dusana 62-64, 11000 Belgrade, Serbia",
+     [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("Nikola Tesla Institute of Electrical Engineering, Belgrade; Union University", [UNION_U, UUNT], [UNION_U, UUNT]),
+    ("University Union Nikola Tesla, Belgrade", [UNION_U], [UNION_U]),                       # alone: untouched
+    # oxjob #4297: Universitas Islam Negeri Sumatera Utara (UINSU) differs from Universitas Islam Sumatera Utara (UISU)
+    # by "Negeri" only; UISU dropped unless the string names it outside UINSU's names
+    ("Faculty of Public Health, Universitas Islam Negeri Sumatera Utara, Indonesia", [UISU, UINSU], [UINSU]),
+    ("FAKULTAS ILMU TARBIYAH DAN KEGURUAN, UNIVERSITAS ISLAM NEGERI SUMATERA UTARA", [UISU, UINSU], [UINSU]),
+    ("Doctoral Programe School of Economics and Business , Universitas Sumatera Utara & Lecturer Universitas Islam "
+     "Negeri Sumatera Utara ", [USU, UISU, UINSU], [USU, UINSU]),
+    ("Universitas Islam NegeriSumatera Utara,Indonesia", [UISU, UINSU], [UINSU]),
+    ("Program Studi Ilmu Kesehatan Masyarakat, Universitas Islam Negri Sumatra Utara1", [UISU, UINSU], [UINSU]),
+    ("FAKULTAS EKONOMI DAN BISNIS ISLAM, UNIVERSITAS NEGERI ISLAM SUMATERA UTARA", [UINSU, UISU], [UINSU]),
+    ("Faculty of Islamic Economics and Business, UIN Sumatera Utara, Medan, Indonesia", [UISU, UINSU], [UINSU]),
+    ("Program Studi Ekonomi Islam FEBI UINSU, Medan", [UISU, UINSU], [UINSU]),
+    ("Library Science, State Islamic University of North Sumatra", [UISU, UINSU], [UINSU]),
+    ("Public Health Science, North Sumatra State Islamic University, Medan, Indonesia", [UISU, UINSU], [UINSU]),
+    # ... but a string that names UISU outside UINSU's names keeps both
+    ("Universitas Islam Sumatera Utara (UINSU)", [UISU, UINSU], [UISU, UINSU]),
+    ("Islamic University of North Sumatera (UINSU), Medan", [UISU, UINSU], [UISU, UINSU]),
+    ("Universitas Islam Negeri Sumatera Utara; Fakultas Hukum, Universitas Islam Sumatera Utara", [UISU, UINSU],
+     [UISU, UINSU]),
+    # strings that name no UINSU form: the chooser's answer stands
+    ("Program Studi Pendidikan Kewarganegaraan, Universitas Islam Sumatera Utara, Medan", [UISU, UINSU], [UISU, UINSU]),
+    ("Faculty of Literature, Islamic University of North Sumatra, Medan 20217, Indonesia", [UISU, UINSU],
+     [UISU, UINSU]),
+    ("Universitas Islam Negeri Sumatera Utara", [UISU], [UISU]),                              # alone: untouched
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),

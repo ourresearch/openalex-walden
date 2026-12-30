@@ -1,6 +1,7 @@
-"""oxjob #3157 source 6: the author emails a stored ScienceDirect, Atypon or Silverchair landing page prints, each tied
-to one seat of the work's own byline. Pure Python (regex; lxml through BeautifulSoup only when a plausible address is
-left), so the Databricks reader (notebooks/authors/SeatEmailsPages.py) and the local tests run the same code.
+"""oxjob #3157 source 6: the author emails a stored ScienceDirect, Atypon, Silverchair, Frontiers or MDPI landing page
+prints, each tied to one seat of the work's own byline. Pure Python (regex; lxml through BeautifulSoup only when a
+plausible address is left), so the Databricks reader (notebooks/authors/SeatEmailsPages.py) and the local tests run the
+same code.
 
 read(html_bytes, names) -> {"platform", "n_cands", "ties": [{"pos", "email", "how", ["ctx"]}]}
 `names` is the work's raw author names in seat order; `pos` is the 0-based index into it.
@@ -13,18 +14,25 @@ Rules (blind draw of 100 new ties, 12 Dec 2026: 97 right; the `sd` rule is stric
   the smallest block that names any byline author names exactly one, and the local part names nobody else; `_local`: the
   block names several and the local part names exactly one of them; `_named`: the block names one author but the local
   part names exactly one other byline author, who gets it.
+- frontiers (oxjob #3620): the article's "*Correspondence:" line, "Name, address; Name, address" (older pages encode each
+  address in base64, newer ones link it); the name before each address ties by family name + first initial, unless the
+  text before the address names another author or its local part names another author.
+- mdpi (oxjob #3620): an author's envelope link in the byline holds their own address (plain or Cloudflare-encoded) on
+  some pages; it ties to that author by family name + first initial, unless its local part names another author. Most
+  links hold only a token MDPI's server answers after a captcha: never read.
 - A local part names an author when the family name is one of its parts or sits at one of its ends and what is left
   starts with an initial of the given names ("alice" never names Ali).
 - Role mailboxes never tie; an address that would tie to two seats of the work ties to none.
 """
 import base64
+import html as html_lib
 import json
 import re
 import unicodedata
 import zlib
 from urllib.parse import unquote
 
-VERSION = "pages-v3"
+VERSION = "pages-v4"
 MAX_GZ, MAX_HTML = 5_000_000, 8_000_000   # bytes; a larger page is an error row, never parsed
 ADDR = re.compile(r"[A-Za-z0-9][\w.+-]{0,63}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,62}\.)+[A-Za-z]{2,24}\b", re.A)
 _ROLE = re.compile(
@@ -62,12 +70,22 @@ _SILVER_CLS = re.compile(r'class="[^"]*\b(?:al-author-name|wi-fullname)\b|data-s
 _ATYPON = re.compile(r"/pb-assets/|literatum|/templates/jsp/|/wro/[a-z0-9]{3,}/|/products/[a-z0-9-]+/releasedassets|"
                      r"/specs/products/|/na\d+/home/|pb-ui|/action/showcitformats|atypon|name=.pbcontext", re.I)
 _SD = re.compile(r"sdfestaticassets|sciencedirectassets", re.I)
+_FRONTIERS = re.compile(r"frontiersin\.org", re.I)
+_MDPI = re.compile(r"mdpi-res\.com", re.I)
 _OPEN = re.compile(r"<(script|style|noscript|svg)\b", re.I)
 _TEXT = re.compile(r"(?<![\w.+'\u2019/=&%-])" + ADDR.pattern, re.A)
 _TAG = re.compile(r"<[^<>]*>")
 _CF = re.compile(r'data-cfemail="([0-9a-fA-F]{6,400})"|/cdn-cgi/l/email-protection#([0-9a-fA-F]{6,400})')
 _MAILTO = re.compile(r'href\s*=\s*["\']\s*mailto:([^"\'>]{3,300})', re.I)
 _SD_AUTHOR = '{"#name":"author"'
+_ANCHOR = re.compile(r"(<a\b[^>]*>.*?</a>)", re.S | re.I)
+_ENCMAIL = re.compile(r'\bid\s*=\s*["\']encmail["\']', re.I)
+_FR_CORRESP = re.compile(r"Correspondence\s*:?\s*(?:</(?:span|strong|b)>)?(.{0,3000}?)</p>", re.S)
+_TITLE = re.compile(r"^(?:(?:dr|prof|professor|mr|mrs|ms)\.?\s+)+", re.I)
+_MDPI_AUTHORS = re.compile(r'class="art-authors[^"]*">(.*?)<div class="nrm">', re.S)
+_MDPI_SPLIT = re.compile(r'<span class="inlineblock\s*">|<span class="">(?=\s*<div class=[\'"](?:profile-card-drop|sciprofiles-link))')
+_MDPI_NAME = re.compile(r'sciprofiles-link__name">(.*?)</span>|<div class=\'profile-card-drop\'[^>]*>(.*?)</div>', re.S)
+_MDPI_EMAIL = re.compile(r'<a\b[^>]*\bemailCaptcha\b[^>]*>', re.I)
 
 
 class _TooMany(Exception):
@@ -153,6 +171,10 @@ def platform(html):
         return "sciencedirect"
     if _ATYPON.search(head):
         return "atypon"
+    if _FRONTIERS.search(head):
+        return "frontiers"
+    if _MDPI.search(head):
+        return "mdpi"
     return "other"
 
 
@@ -204,6 +226,66 @@ def _sd_text(x):
     if isinstance(x.get("_"), str):
         return x["_"]
     return "".join(_sd_text(c) for c in x.get("$$") or [] if isinstance(c, dict))
+
+
+def _text(fragment):
+    return " ".join(html_lib.unescape(_TAG.sub(" ", fragment)).split())
+
+
+def _anchor_address(a):
+    """The address an <a> element carries: base64 (Frontiers' id="encmail"), Cloudflare's hex, a mailto link or its text."""
+    if _ENCMAIL.search(a):
+        try:
+            return clean_address(base64.b64decode("".join(_TAG.sub("", a).split()), validate=True).decode("utf-8", "replace"))
+        except ValueError:
+            return None
+    cf = _CF.search(a)
+    if cf:
+        return clean_address(cf_decode(cf.group(1) or cf.group(2)))
+    href = _MAILTO.search(a)
+    return clean_address(html_lib.unescape(href.group(1))) if href else clean_address(_text(a))
+
+
+def _one_person(name):
+    """2 to 6 words, no list ("A and B", "A & B") and no digits."""
+    return 2 <= len(name.split()) <= 6 and len(name) <= 60 and not re.search(r"[&\d@]|\b(?:and|und|et)\b", name, re.I)
+
+
+def _frontiers(html):
+    """[(address, name, text before the address)] of a Frontiers article's "*Correspondence:" line. Each address belongs to
+    the name before it; a second address right after the first belongs to the same name."""
+    m = _FR_CORRESP.search(_no_scripts(html))
+    if not m:
+        return []
+    out, who, seg = [], "", ""
+    for i, part in enumerate(_ANCHOR.split(m.group(1))):   # text, <a>, text, <a>, ... text
+        if i % 2 == 0:
+            seg += part
+            continue
+        addr = _anchor_address(part)
+        text = _text(seg)
+        if text.strip(" ,;.*"):   # a new name; else a second address of the last one
+            who = _TITLE.sub("", re.split(r"[,;]", text.strip(" ,;.*"))[0]).strip()
+        if addr and _one_person(who):
+            out.append((addr, who, text))
+        seg = ""
+    return out[:_MAX_CANDS]
+
+
+def _mdpi(html):
+    """[(address, name)] of an MDPI article's author list: the address in each author's envelope link, when it holds one."""
+    m = _MDPI_AUTHORS.search(html)
+    if not m:
+        return []
+    out = []
+    for s in _MDPI_SPLIT.split(m.group(1))[1:]:
+        nm = _MDPI_NAME.search(s)
+        name = _text(nm.group(1) or nm.group(2)) if nm else ""
+        for a in _MDPI_EMAIL.findall(s):
+            addr = _anchor_address(a)
+            if addr and name:
+                out.append((addr, name))
+    return out[:_MAX_CANDS]
 
 
 def _no_scripts(html):
@@ -337,13 +419,23 @@ def read(body, names, ctx=False):
     names = ["" if "@" in (n or "") else (n or "") for n in names]   # a byline "name" that holds an address never ties
     keys = [name_key(n) for n in names]
     found, n = [], 0
-    if plat == "sciencedirect":
-        for addr, who in _sd(html):
+    if plat in ("sciencedirect", "mdpi"):
+        for addr, who in (_sd(html) if plat == "sciencedirect" else _mdpi(html)):
             n += 1
             pos = match_name(who, names, keys)
             named = _named_by(fold(addr.split("@")[0]), names, keys)
             if pos is not None and (not named or pos in named):
-                found.append((pos, addr, "sd", f"page author: {who}"))
+                found.append((pos, addr, "sd" if plat == "sciencedirect" else "mdpi", f"page author: {who}"))
+    elif plat == "frontiers":
+        for addr, who, text in _frontiers(html):
+            n += 1
+            pos = match_name(who, names, keys)
+            if pos is None:
+                continue
+            others = [i for i, k in enumerate(keys) if i != pos and k and k[0] != keys[pos][0] and _family_in(fold(text), k)]
+            named = _named_by(fold(addr.split("@")[0]), names, keys)
+            if not others and (not named or pos in named):
+                found.append((pos, addr, "frontiers", f"page author: {who}"))
     else:
         try:
             cands = _body(html)

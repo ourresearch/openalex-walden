@@ -25,7 +25,8 @@ SELECT
         f.doi
     ) AS funder,
     b.funding_type,                                -- research / fellowship / training
-    b.funder_scheme,                               -- committee/scheme heading
+    CASE WHEN b.funder_scheme RLIKE '(?i)(studentship|fellowship|grant|award|chair|lectureship|centre|initiative|challenge)'
+         THEN b.funder_scheme END AS funder_scheme,  -- committee/scheme heading, not the 100 or so that are pieces of sentences
     'bhf_annual_reports' AS provenance,
     CAST(NULL AS DATE) AS start_date,              -- no exact award date published
     CAST(NULL AS DATE) AS end_date,

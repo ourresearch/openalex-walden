@@ -57,9 +57,9 @@ VOCAB = [
     ("data-series", "Data series",
      "The work is one record of a data series: datasets published separately that share an instrument and method."),
     ("review", "Review",
-     "The work reviews another work: an evaluation of that specific work by someone other than its authors, such as "
-     "a peer review, preprint review or book review (a literature review article is the work type review, not this "
-     "link)."),
+     "The work reviews another work: an evaluation of that specific work, by its own authors or anyone else, such as "
+     "a peer review, preprint review, book review or audit (a literature review article is the work type review, not "
+     "this link)."),
     # oxjob #2264 (Jason approved 22 Nov 2026): the pull notices. Crossref's update types name them but define none; these
     # definitions are ours (crosswalk of 15 vocabularies: oxjobs #2264 work/pull_notice_crosswalk.md). When a source does
     # not say which of the three it is (Retraction Watch, PubMed), the link is a retraction, as those sources call it.

@@ -10,8 +10,8 @@
 --   end_year: the year of a status that reads "(Project) Completed <month> <year>" (no card gives an end date).
 --   lead_investigator: no person is published; the affiliation is "Implemented by" (Movember itself for programs it runs),
 --     with no country (the card's Country is where the program runs, not where the partner is).
---   description: none. Movember's terms bar copying its materials without permission, so its program text is neither
---     fetched into the file nor served; the card's link (landing_page_url) leads to it.
+--   description: "What we seek to achieve", then "About the project", each under Movember's own heading. Kyle's yes of 16 Dec 2026
+--     (oxjob #2014): show the text, link back to the card (landing_page_url), and take it down if Movember objects.
 WITH
 movember_funder AS (
     SELECT CAST(funder_id AS BIGINT) AS funder_id, display_name, ror_id, doi
@@ -21,6 +21,8 @@ movember_cards AS (
     SELECT
         TRIM(g.report_card_id) AS funder_award_id,
         NULLIF(TRIM(g.title), '') AS title,
+        NULLIF(TRIM(g.aim), '') AS aim,
+        NULLIF(TRIM(g.about), '') AS about,
         CASE WHEN TRY_CAST(g.amount AS DECIMAL(18,2)) > 0
               AND g.currency IN ('AUD', 'CAD', 'CHF', 'CZK', 'DKK', 'EUR', 'GBP', 'HKD', 'NOK', 'NZD', 'SEK', 'SGD', 'USD', 'ZAR')
              THEN TRY_CAST(g.amount AS DECIMAL(18,2)) END AS amount,
@@ -38,7 +40,9 @@ awards_transformed AS (
     SELECT
         abs(xxhash64(CONCAT(f.funder_id, ':', LOWER(c.funder_award_id)))) % 9000000000 AS id,
         c.title AS display_name,
-        CAST(NULL AS STRING) AS description,
+        NULLIF(concat_ws('\n\n',
+            CASE WHEN c.aim IS NOT NULL THEN CONCAT('What we seek to achieve: ', c.aim) END,
+            CASE WHEN c.about IS NOT NULL THEN CONCAT('About the project: ', c.about) END), '') AS description,
         f.funder_id,
         c.funder_award_id,
         c.amount,

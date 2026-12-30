@@ -3,6 +3,9 @@
 -- answers (raw_affiliation_strings_institutions_mv, curations included), take a string's answer only when it names
 -- exactly one institution (a multi-institution answer is ambiguous for one organisation: the printed name stays),
 -- guard on country, and drop reviewed wrong pairs (institution_exclusions.csv, the pin __EXCLUSIONS__).
+-- Before any of that, a sponsor or collaborator whose name is on the reviewed list (sponsor_institutions.csv: names a strong
+-- model read one by one, where its reading differs from the matcher's answer) takes the institution the list gives, or none.
+-- Sites and officials' affiliations never read the list: it was reviewed as sponsor names.
 -- Strings the matcher has never answered are queued (__P__matcher_queue) for the matcher's queue_table mode; its
 -- answers land in __P__matcher_answers and are read here on the next run, served only while the trial_matcher switch is
 -- on (types_on; the bars were measured on stored answers).
@@ -71,7 +74,7 @@ SELECT DISTINCT q.raw_affiliation_string FROM (
 -- (ISRCTN) when a second signal agrees: the trial matcher's own answer to the string (off by itself for names), or the
 -- printed name, less a closing "(UK)", being one of the institution's. The id alone judged 84.5% (PREREG_bars.md, draw J:
 -- predecessors, subsidiaries, "Washington State University" as the National Institutes of Health). It fills, never
--- overrules, and a reviewed wrong pair never counts here either.
+-- overrules: a reviewed wrong pair never counts here either, nor does any name on the reviewed list.
 -- The slot takes the answer of its most specific counting form. When counting forms name different institutions, a
 -- "facility, city, country" answer wins (the form whose bar was measured with this rule, PREREG_bars.md sites v2);
 -- otherwise the slot is 'conflict' (held, printed name stays). A reviewed wrong pair (institution_exclusions.csv)
@@ -96,10 +99,13 @@ coded_sites AS (
   SELECT DISTINCT registry, registration_number, position FROM __P__org_slots
   WHERE role = 'site' AND (raw_name IS NULL OR raw_name RLIKE '__CODED_SITE_RE__')),
 a AS (   -- a trial matcher answer counts only for the forms its switch names (the slot's own form, not the string's)
-  SELECT f.*, x.answered_by, x.institution_ids, size(coalesce(x.institution_ids, array())) AS n_ids,
-    CASE WHEN size(x.institution_ids) = 1 THEN x.institution_ids[0] END AS iid
-  FROM __P__org_forms f LEFT JOIN __P__string_answers x
-    ON x.s = f.s AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR __TM_ON_SLOT__)
+  SELECT *, size(coalesce(institution_ids, array())) AS n_ids, CASE WHEN size(institution_ids) = 1 THEN institution_ids[0] END AS iid
+  FROM (
+    SELECT f.*, CASE WHEN rv.name_key IS NULL THEN x.answered_by ELSE 'reviewed' END AS answered_by,
+      CASE WHEN rv.name_key IS NULL THEN x.institution_ids ELSE array_compact(array(rv.institution_id)) END AS institution_ids
+    FROM __P__org_forms f LEFT JOIN __P__string_answers x
+      ON x.s = f.s AND (x.answered_by IS DISTINCT FROM 'trial_matcher' OR __TM_ON_SLOT__)
+    LEFT JOIN __P__reviewed_institutions rv ON f.form = 'name' AND rv.name_key = regexp_replace(lower(f.s), '[^\\p{L}0-9]+', ''))
 ),
 g AS (
   SELECT a.*, sl.country_code AS slot_cc, lower(trim(sl.city)) AS slot_city, i.id IS NOT NULL AS live, i.country_code AS inst_cc, i.city AS inst_city,
@@ -137,6 +143,7 @@ by_ror AS (
   FROM __P__org_slots s JOIN ins i ON i.ror = s.ror
   LEFT JOIN __P__string_answers x ON x.s = s.raw_name
   LEFT ANTI JOIN ex ON ex.institution_id = i.id AND ex.name = lower(trim(s.raw_name))
+  LEFT ANTI JOIN __P__reviewed_institutions rv ON rv.name_key = regexp_replace(lower(s.raw_name), '[^\\p{L}0-9]+', '')
   WHERE s.role <> 'site' AND coalesce(s.class, '') <> 'INDIV'
     AND (x.institution_ids = array(i.id)
       OR array_contains(i.names, regexp_replace(lower(regexp_replace(s.raw_name, ' *[(][^()]*[)] *$', '')), '[^\\p{L}0-9]+', '')))

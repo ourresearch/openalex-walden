@@ -39,9 +39,11 @@ WAREHOUSE = "69a583ace3bdc8d0"                                                  
 TEXTS_RX = r"openalex\.transient\.listmatch_[a-z0-9]{1,40}_texts"                   # a batch name has no underscore
 TEXTS_FROM_RX = r"openalex_dev\.rohan_lab\.[a-z0-9_]{1,80}|openalex\.awards\.listed_outputs_unmatched"
 
-# The matcher as reviewed on 30 Nov 2026 (walden 74e4b1f2, the commit the Modal app was built from).
+# The matcher as reviewed on 16 Dec 2026 (walden fcea7515, 7 Dec). The Modal app is still the frozen copy of 74e4b1f2 (30 Nov): since
+# then only this notebook's runner changed (the models are fitted while Modal searches, a call given up on is cancelled); refmatch.py
+# and both SQL files are the same bytes, and the app's requests and output files still fit.
 REVIEWED = {
-    "MatchReferences.py": "c8ab92cfb5192976f73fdbf31c3264ad175f2bfcee32d06f74d60dab3f0a8ed2",
+    "MatchReferences.py": "e8c53199a01d735ca950e11af010f75a381eb028a4345c414cf7bba19e43dacf",
     "refmatch.py": "fa591742568b890aafb2fa2ef4b21c3afc91f9a8c5662f8527280fa790837e24",
     "sql/junk_rules.sql": "1d8cb5d590d505f525aa0722c2ef071b2a66cb6911067e0d9c98d68fc3e5394f",
     "sql/ref_text_key.sql": "2abdf7356f53a4f30b40c7b3bfec9c3449e6f13b0dcbec914e1036cb56377881",

@@ -1,44 +1,34 @@
 #!/usr/bin/env python3
 """
-Innovate UK to S3 Data Pipeline
-================================
+Innovate UK's funded projects: UKRI's Excel files to one parquet for the Awards job
+====================================================================================
 
-This script processes Innovate UK funded projects Excel files and uploads
-to S3 for Databricks ingestion.
-
-Data Source: https://www.ukri.org/publications/innovate-uk-funded-projects-since-2004/
-Output: s3://openalex-ingest/awards/innovateuk/innovateuk_projects.parquet
+Data source: https://www.ukri.org/publications/innovate-uk-funded-projects-since-2004/
+UKRI publishes one file of older projects and one of newer ones, and has changed both the file names and the year they split
+at (7 Dec 2026: 2004 to FY2015-16, and FY2016-17 to present). So the files are arguments, in any order; every file is read.
 
 What this script does:
-1. Loads the pre-downloaded Excel files (2004-2015 and 2015-present)
-2. Combines and deduplicates to project level (lead participants only)
-3. Cleans and standardizes field names
-4. Converts to parquet format
-5. Uploads to S3
+1. Reads every Excel file named (one row per participant) and checks its columns
+2. Keeps one row per project: the first lead participant's. A project that names no lead participant (54 on 7 Dec 2026) is
+   kept without one: UKRI doesn't say which organisation leads, so we don't either
+3. Gives each project its whole award, not the lead's part: award_amount is every partner's "Award Offered (£)" added up,
+   withdrawn partners included (they had spent three quarters of theirs). organisations_json lists the partners, each with
+   its role, country and award, for notebooks/awards/CreateInnovateUKRecipients.py. total_costs and actual_spend stay the lead's
+4. Writes innovateuk_projects_<as-of>.parquet. Application Number stays on every row: papers print it as often as the
+   project number, and nightly_grants/lib/iuk_ids.py matches on it
+5. Uploads only with --upload, under that dated name. The Awards job's row in notebooks/awards/sources.csv is frozen at one
+   object, so an upload changes nothing until that row names it, and the earlier object stays for an undo
 
-Note: Raw data is at participant level (multiple rows per project for
-multi-partner projects). We filter to lead participants to get project-level.
-
-Requirements:
-    pip install pandas pyarrow openpyxl
-
-    AWS CLI must be configured with credentials that have write access to:
-    s3://openalex-ingest/awards/innovateuk/
+Requirements: pip install pandas pyarrow openpyxl; for --upload, the AWS CLI with write access to s3://openalex-ingest/awards/innovateuk/
 
 Usage:
-    # First download the Excel files to innovateuk_data/ directory:
-    # https://www.ukri.org/wp-content/uploads/2026/01/IUK-130126-InnovateUKFundedProjects2004ToFY2014To2015.xlsx
-    # https://www.ukri.org/wp-content/uploads/2026/01/IUK-130126-InnovateUKFundedProjectsFY2015To2016ToPresent.xlsx
-
-    python innovateuk_to_s3.py
-
-    # Or with options:
-    python innovateuk_to_s3.py --output-dir /path/to/output --skip-upload
-
-Author: OpenAlex Team
+    python innovateuk_to_s3.py --as-of 20261207 --output-dir out older.xlsx newer.xlsx
+    python innovateuk_to_s3.py --as-of 20261207 --output-dir out older.xlsx newer.xlsx --upload
 """
 
 import argparse
+import json
+import re
 import subprocess
 import sys
 from datetime import datetime
@@ -90,83 +80,129 @@ if _sys_utf8.platform == "win32":
 # Configuration
 # =============================================================================
 
-# Input file paths (relative to script directory)
-EXCEL_FILE_2004_2015 = "innovateuk_data/innovateuk_2004_2015.xlsx"
-EXCEL_FILE_2015_PRESENT = "innovateuk_data/innovateuk_2015_present.xlsx"
-
-# S3 destination
+# S3 destination: one object per UKRI publication date
 S3_BUCKET = "openalex-ingest"
-S3_KEY = "awards/innovateuk/innovateuk_projects.parquet"
+S3_PREFIX = "awards/innovateuk/"
 
+# UKRI's column names (the same 27 in every file so far) to ours
+COLUMN_MAPPING = {
+    'Competition Reference': 'competition_reference',
+    'Competition Title': 'competition_title',
+    'Programme Title': 'programme_title',
+    'Sector': 'sector',
+    'Application Number': 'application_number',
+    'Project Number': 'project_number',
+    'Project Title': 'project_title',
+    'Public Description': 'public_description',
+    'Competition Year': 'competition_year',
+    'Innovate UK Product Type': 'product_type',
+    'Participant Name': 'participant_name',
+    'Is Lead Participant': 'is_lead_participant',
+    'CRN': 'company_registration_number',
+    'Project Start Date': 'start_date',
+    'Project End Date': 'end_date',
+    'Award Offered (£)': 'award_amount',
+    'Total Costs (£)': 'total_costs',
+    'Actual Spend to Date (£)': 'actual_spend',
+    'Participant Withdrawn From Project': 'participant_status',
+    'Project Status': 'project_status',
+    'Enterprise Size': 'enterprise_size',
+    'Postcode': 'postcode',
+    'Address Region': 'region',
+    'Address LEP': 'lep',
+    'Address Local Authority': 'local_authority',
+    'In Multiple LEPs': 'in_multiple_leps',
+    'Industrial Strategy Challenge Fund (ISCF)': 'is_iscf',
+}
+
+# UKRI's regions inside the UK; the others are 'Outside UK' (no country given), 'Channel Islands' and 'Unknown'
+UK_REGIONS = {'London', 'South East', 'East of England', 'South West', 'North West', 'West Midlands', 'East Midlands', 'North East',
+              'Yorkshire and The Humber', 'Scotland', 'Wales', 'Northern Ireland'}
+
+# UKRI lists an early payment to a Catapult as a participant of its own ('ADVANCE ON GRANT FOR CATAPULT PROJECTS'): no
+# organisation, and by its name part of the grant it was paid on, so it is neither a partner nor added to the award
+ADVANCE = r'\bADVANCE ON GRANT\b'
+
+# The fields that describe one participant, not the project
+PARTICIPANT_COLUMNS = ['Participant Name', 'CRN', 'Award Offered (£)', 'Total Costs (£)', 'Actual Spend to Date (£)',
+                       'Participant Withdrawn From Project', 'Enterprise Size', 'Postcode', 'Address Region', 'Address LEP',
+                       'Address Local Authority', 'In Multiple LEPs']
 
 # =============================================================================
 # Processing Functions
 # =============================================================================
 
-def load_and_combine_excel(script_dir: Path) -> pd.DataFrame:
-    """
-    Load and combine the two Excel files.
-
-    Args:
-        script_dir: Directory containing the Excel files
-
-    Returns:
-        Combined DataFrame
-    """
+def load_and_combine_excel(files: list) -> pd.DataFrame:
+    """Every participant row of the named Excel files. Application Number is read as text: 00018181 keeps its zeros."""
     print(f"\n{'='*60}")
     print("Step 1: Loading Excel files")
     print(f"{'='*60}")
 
-    file1 = script_dir / EXCEL_FILE_2004_2015
-    file2 = script_dir / EXCEL_FILE_2015_PRESENT
+    frames = []
+    for path in files:
+        df = pd.read_excel(path, dtype={'Application Number': str})
+        missing = sorted(set(COLUMN_MAPPING) - set(df.columns))
+        if missing:
+            raise SystemExit(f"[ERROR] {Path(path).name} lacks columns {missing}: UKRI changed the layout")
+        print(f"  [LOAD] {Path(path).name}: {len(df):,} rows, {df['Project Number'].nunique():,} projects")
+        frames.append(df)
 
-    print(f"  [LOAD] {file1.name}")
-    df1 = pd.read_excel(file1)
-    print(f"    Rows: {len(df1):,}")
-
-    print(f"  [LOAD] {file2.name}")
-    df2 = pd.read_excel(file2)
-    print(f"    Rows: {len(df2):,}")
-
-    # Combine
-    df = pd.concat([df1, df2], ignore_index=True)
+    # UKRI splits its list by start year: a project in two files would have its awards added twice
+    seen = pd.concat([f['Project Number'].dropna().drop_duplicates() for f in frames])
+    if seen.duplicated().any():
+        raise SystemExit(f"[ERROR] {seen.duplicated().sum()} projects are in more than one file")
+    df = pd.concat(frames, ignore_index=True)
+    award = df['Award Offered (£)']
+    if (award.notna() & pd.to_numeric(award, errors='coerce').isna()).any():
+        raise SystemExit("[ERROR] 'Award Offered (£)' holds text that is no number: the project's total would miss it")
     print(f"  [COMBINED] Total rows: {len(df):,}")
-
     return df
 
 
+def project_awards(df: pd.DataFrame) -> pd.DataFrame:
+    """Per project: award_amount (every partner's award added up; blank when UKRI gives none) and organisations_json (each
+    partner once: a partner on two rows has their sum, and is the lead if either row is)."""
+    d = df[~df['Participant Name'].fillna('').str.contains(ADVANCE, case=False)]
+    d = pd.DataFrame({'project': d['Project Number'], 'name': d['Participant Name'].astype('string').str.split().str.join(' '),
+                      'lead': d['Is Lead Participant'] == 'Yes', 'award': pd.to_numeric(d['Award Offered (£)'], errors='coerce'),
+                      'country': d['Address Region'].map(lambda x: 'GB' if x in UK_REGIONS else None)})
+    out = d.groupby('project')['award'].sum(min_count=1).to_frame('award_amount')
+    d = d[d['name'].fillna('') != ''].sort_values('lead', ascending=False, kind='stable')
+    d['key'] = d['name'].str.lower().str.replace(r'[^a-z0-9]+', ' ', regex=True).str.strip()
+    g = d.groupby(['project', 'key'], sort=False).agg(name=('name', 'first'), lead=('lead', 'first'), country=('country', 'first'),
+                                                      award=('award', lambda x: x.sum(min_count=1))).reset_index()
+    orgs = {}
+    for p in g.itertuples():
+        orgs.setdefault(p.project, []).append({'role': 'lead' if p.lead else 'partner', 'name': p.name, 'country': None if pd.isna(p.country) else p.country,
+                                               'award': None if pd.isna(p.award) else round(p.award, 2)})
+    out['organisations_json'] = pd.Series({k: json.dumps(v, ensure_ascii=False, allow_nan=False) for k, v in orgs.items()}, dtype='object')
+    return out
+
+
 def process_to_project_level(df: pd.DataFrame) -> pd.DataFrame:
-    """
-    Filter to lead participants only to get project-level records.
-
-    Args:
-        df: Combined participant-level DataFrame
-
-    Returns:
-        Project-level DataFrame
-    """
+    """One row per project: the first lead participant's, or for a project with no lead, its first row without the
+    participant's own fields."""
     print(f"\n{'='*60}")
     print("Step 2: Processing to project level")
     print(f"{'='*60}")
 
-    # Filter to lead participants only
-    print(f"  [FILTER] Keeping lead participants only")
-    df_lead = df[df['Is Lead Participant'] == 'Yes'].copy()
-    print(f"    Lead participant rows: {len(df_lead):,}")
+    df = df[df['Project Number'].notna()]
+    lead = df[df['Is Lead Participant'] == 'Yes']
+    print(f"  [DEDUPE] {lead['Project Number'].duplicated().sum()} second lead rows dropped (keeping first)")
+    lead = lead.drop_duplicates(subset=['Project Number'], keep='first')
 
-    # Check for duplicate project numbers
-    dupes = df_lead['Project Number'].duplicated().sum()
-    if dupes > 0:
-        print(f"  [DEDUPE] Removing {dupes} duplicate project numbers (keeping first)")
-        df_lead = df_lead.drop_duplicates(subset=['Project Number'], keep='first')
+    no_lead = df[~df['Project Number'].isin(lead['Project Number'])].drop_duplicates(subset=['Project Number'], keep='first').copy()
+    no_lead[PARTICIPANT_COLUMNS] = None
+    print(f"  [NO LEAD] {len(no_lead)} projects name no lead participant: kept without one")
 
-    print(f"  [RESULT] Unique projects: {len(df_lead):,}")
-
-    # Calculate summary stats
-    total_award = df_lead['Award Offered (£)'].sum()
-    print(f"  [STATS] Total funding: £{total_award:,.0f}")
-
-    return df_lead
+    out = pd.concat([lead, no_lead.astype({c: lead[c].dtype for c in PARTICIPANT_COLUMNS})], ignore_index=True)
+    awards = project_awards(df)
+    lead_sum = out['Award Offered (£)'].sum()
+    out['Award Offered (£)'] = out['Project Number'].map(awards['award_amount'])
+    out['organisations_json'] = out['Project Number'].map(awards['organisations_json'])
+    print(f"  [AWARDS] £{lead_sum/1e9:.2f}bn to the leads, £{out['Award Offered (£)'].sum()/1e9:.2f}bn to all partners")
+    print(f"  [RESULT] Unique projects: {len(out):,}")
+    return out
 
 
 def standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
@@ -183,39 +219,8 @@ def standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
     print("Step 3: Standardizing columns")
     print(f"{'='*60}")
 
-    # Map original names to snake_case
-    column_mapping = {
-        'Competition Reference': 'competition_reference',
-        'Competition Title': 'competition_title',
-        'Programme Title': 'programme_title',
-        'Sector': 'sector',
-        'Application Number': 'application_number',
-        'Project Number': 'project_number',
-        'Project Title': 'project_title',
-        'Public Description': 'public_description',
-        'Competition Year': 'competition_year',
-        'Innovate UK Product Type': 'product_type',
-        'Participant Name': 'participant_name',
-        'Is Lead Participant': 'is_lead_participant',
-        'CRN': 'company_registration_number',
-        'Project Start Date': 'start_date',
-        'Project End Date': 'end_date',
-        'Award Offered (£)': 'award_amount',
-        'Total Costs (£)': 'total_costs',
-        'Actual Spend to Date (£)': 'actual_spend',
-        'Participant Withdrawn From Project': 'participant_status',
-        'Project Status': 'project_status',
-        'Enterprise Size': 'enterprise_size',
-        'Postcode': 'postcode',
-        'Address Region': 'region',
-        'Address LEP': 'lep',
-        'Address Local Authority': 'local_authority',
-        'In Multiple LEPs': 'in_multiple_leps',
-        'Industrial Strategy Challenge Fund (ISCF)': 'is_iscf',
-    }
-
-    df = df.rename(columns=column_mapping)
-    print(f"  [RENAMED] {len(column_mapping)} columns")
+    df = df.rename(columns=COLUMN_MAPPING)
+    print(f"  [RENAMED] {len(COLUMN_MAPPING)} columns")
 
     # Convert dates to strings for Spark compatibility
     for col in ['start_date', 'end_date']:
@@ -230,13 +235,14 @@ def standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def save_parquet(df: pd.DataFrame, output_dir: Path) -> Path:
+def save_parquet(df: pd.DataFrame, output_dir: Path, as_of: str) -> Path:
     """
     Save DataFrame to parquet with explicit schema.
 
     Args:
         df: Processed DataFrame
         output_dir: Output directory
+        as_of: the day UKRI published the files, YYYYMMDD (names the object)
 
     Returns:
         Path to output parquet file
@@ -245,7 +251,7 @@ def save_parquet(df: pd.DataFrame, output_dir: Path) -> Path:
     print("Step 4: Saving to parquet")
     print(f"{'='*60}")
 
-    output_path = output_dir / "innovateuk_projects.parquet"
+    output_path = output_dir / f"innovateuk_projects_{as_of}.parquet"
 
     # Define schema for Spark compatibility
     schema = pa.schema([
@@ -276,6 +282,7 @@ def save_parquet(df: pd.DataFrame, output_dir: Path) -> Path:
         ('local_authority', pa.string()),
         ('in_multiple_leps', pa.string()),
         ('is_iscf', pa.string()),
+        ('organisations_json', pa.string()),
         ('ingested_at', pa.string()),
     ])
 
@@ -335,12 +342,16 @@ def upload_to_s3(local_path: Path) -> bool:
     print("Step 5: Uploading to S3")
     print(f"{'='*60}")
 
-    s3_uri = f"s3://{S3_BUCKET}/{S3_KEY}"
+    s3_uri = f"s3://{S3_BUCKET}/{S3_PREFIX}{local_path.name}"
     print(f"  [UPLOAD] {local_path.name} -> {s3_uri}")
 
     aws_cmd = find_aws_cli()
     if not aws_cmd:
         print("  [ERROR] AWS CLI not found. Install with: pip install awscli")
+        return False
+
+    if subprocess.run([aws_cmd, "s3", "ls", s3_uri], capture_output=True).returncode == 0:
+        print("  [ERROR] that object exists: jobs read it by name, so a new file needs a new date")
         return False
 
     try:
@@ -363,62 +374,24 @@ def upload_to_s3(local_path: Path) -> bool:
 # =============================================================================
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Process Innovate UK Excel files and upload to S3"
-    )
-    parser.add_argument(
-        "--output-dir",
-        type=Path,
-        default=None,
-        help="Directory for output files (default: same as input)"
-    )
-    parser.add_argument(
-        "--skip-upload",
-        action="store_true",
-        help="Skip S3 upload step"
-    )
+    parser = argparse.ArgumentParser(description="Innovate UK's funded projects: UKRI's Excel files to one parquet")
+    parser.add_argument("files", nargs="+", type=Path, help="UKRI's Excel files, all of them (older and newer projects)")
+    parser.add_argument("--as-of", required=True, help="the day UKRI published them, YYYYMMDD")
+    parser.add_argument("--output-dir", type=Path, required=True)
+    parser.add_argument("--upload", action="store_true", help="also copy the parquet to S3 under its dated name")
     args = parser.parse_args()
+    if not re.fullmatch(r"20\d{6}", args.as_of):
+        parser.error("--as-of is YYYYMMDD")
+    args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Determine directories
-    script_dir = Path(__file__).parent
-    output_dir = args.output_dir or script_dir / "innovateuk_data"
-    output_dir.mkdir(parents=True, exist_ok=True)
-
-    print("=" * 60)
-    print("Innovate UK to S3 Data Pipeline")
-    print("=" * 60)
-    print(f"Script directory: {script_dir}")
-    print(f"Output directory: {output_dir}")
-    print(f"S3 destination: s3://{S3_BUCKET}/{S3_KEY}")
-
-    # Step 1: Load Excel files
-    df = load_and_combine_excel(script_dir)
-
-    # Step 2: Process to project level
-    df = process_to_project_level(df)
-
-    # Step 3: Standardize columns
-    df = standardize_columns(df)
-
-    # Step 4: Save to parquet
-    parquet_path = save_parquet(df, output_dir)
-
-    # Step 5: Upload to S3
-    upload_success = True
-    if not args.skip_upload:
-        upload_success = upload_to_s3(parquet_path)
-        if not upload_success:
-            print(f"\n[WARNING] S3 upload failed. You can upload manually:")
-            print(f"  aws s3 cp {parquet_path} s3://{S3_BUCKET}/{S3_KEY}")
-
-    print(f"\n{'='*60}")
-    if upload_success or args.skip_upload:
-        print("Pipeline complete!")
-    else:
-        print("Pipeline FAILED - S3 upload unsuccessful")
-    print(f"{'='*60}")
-    print(f"\nNext step:")
-    print(f"  In Databricks, create: notebooks/awards/CreateInnovateUKAwards.ipynb")
+    df = standardize_columns(process_to_project_level(load_and_combine_excel(args.files)))
+    parquet_path = save_parquet(df, args.output_dir, args.as_of)
+    if args.upload and not upload_to_s3(parquet_path):
+        sys.exit(1)
+    if not args.upload:
+        print("\nNot uploaded (no --upload).")
+    print("\nNext: name the uploaded object in notebooks/awards/sources.csv (innovate_uk), CreateInnovateUKRecipients.py (OBJECT) and")
+    print("nightly_grants/config.prod.json (iuk_ids.list), then rerun scripts/gen_awards_sql.py. A test holds the three equal.")
 
 
 if __name__ == "__main__":

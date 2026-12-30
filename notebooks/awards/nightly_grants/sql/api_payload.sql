@@ -234,7 +234,28 @@ guarded AS (
     AND CONCAT(' ', REGEXP_REPLACE(TRANSLATE(LOWER(e.raw), 'áàâäãåéèêëíìîïóòôöõúùûüçñ', 'aaaaaaeeeeiiiiooooouuuucn'), '[^\\p{L}\\p{N}]+', ' '), ' ')
         LIKE CONCAT('% ', t.name_key, ' %')
 ),
-deduped AS (SELECT DISTINCT award_id, institution_id FROM guarded WHERE country_ok),
+-- The funder's own lead organisation (oxjob #2032; Rohan, 16 Dec 2026), for a grant that names a person when no affiliation above
+-- gave an institution: its recipients[] entries with role 'lead' that award_recipient_orgs.py matched (ROR, matcher answer or one
+-- exact name, country-guarded, reviewed exclusions applied). Only for the sources in config `lead_organisation_sources`:
+-- GtR gives each project's lead research organisation and prints no affiliation for its people.
+-- Partner and implementing organisations never count, and the person's own institutions[] stays empty: the grant was made to the
+-- organisation, the source doesn't say the person works there.
+lead_organisations AS (
+  SELECT DISTINCT oa.id AS award_id,
+    TRY_CAST(REGEXP_EXTRACT(r.id, '^https://openalex[.]org/I([0-9]+)$', 1) AS BIGINT) AS institution_id
+  FROM {AWARDS} oa
+  LATERAL VIEW EXPLODE(oa.recipients_full) e AS r
+  WHERE oa.provenance IN ({LEAD_ORGANISATION_SOURCES})
+    AND oa.lead_investigator.family_name IS NOT NULL
+    AND r.id IS NOT NULL AND ARRAY_CONTAINS(r.roles, 'lead')
+),
+deduped AS (
+  SELECT DISTINCT award_id, institution_id FROM guarded WHERE country_ok
+  UNION
+  SELECT lo.award_id, lo.institution_id FROM lead_organisations lo
+  WHERE lo.institution_id IS NOT NULL
+    AND NOT EXISTS (SELECT 1 FROM guarded g WHERE g.award_id = lo.award_id AND g.country_ok)
+),
 institution_awarded_per_award AS (
   SELECT
     d.award_id,

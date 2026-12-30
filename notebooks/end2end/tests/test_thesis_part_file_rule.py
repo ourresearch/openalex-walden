@@ -29,18 +29,22 @@ def parts():
     text = sql()
     m = re.search(
         r"coalesce\(provenance = 'pdf'\s*\n\s*and lower\(native_id\) rlike '([^']*)'\s*\n"
-        r"\s*and regexp_replace\(lower\(regexp_extract\(native_id, '\[\^/\]\+\$', 0\)\), '([^']*)', ' '\)\s*\n"
+        r"\s*and \(\(regexp_replace\(lower\(regexp_extract\(native_id, '\[\^/\]\+\$', 0\)\), '([^']*)', ' '\)\s*\n"
         r"\s*rlike '([^']*)'\s*\n"
-        r"\s*and not lower\(native_id\) rlike '([^']*)', false\) as _thesis_part_file,", text)
+        r"\s*and not lower\(native_id\) rlike '([^']*)'\)\s*\n"
+        r"\s*or regexp_replace\(lower\(regexp_extract\(native_id, '\[\^/\]\+\$', 0\)\), '([^']*)', ' '\)\s*\n"
+        r"\s*rlike '([^']*)'\), false\) as _thesis_part_file,", text)
     assert m, 'the #1152 _thesis_part_file column is missing or changed shape'
     t = re.search(
         r"coalesce\(provenance in \('repo', 'repo_backfill'\) and lower\(raw_type\) = 'thesis'\s*\n"
         r"\s*and native_id rlike '([^']*)', false\) as _thesis_record,", text)
     assert t, 'the #1152 _thesis_record column is missing or changed shape'
-    return [sql_regex(g) for g in m.groups()] + [sql_regex(t.group(1))]
+    host, escape, part, whole, escape2, always = [sql_regex(g) for g in m.groups()]
+    assert escape2 == escape, 'the two name tests must read the file name the same way'
+    return [host, escape, part, whole, always, sql_regex(t.group(1))]
 
 
-HOST_RX, ESCAPE_RX, PART_RX, WHOLE_RX, RECORD_RX = parts()
+HOST_RX, ESCAPE_RX, PART_RX, WHOLE_RX, ALWAYS_PART_RX, RECORD_RX = parts()
 
 
 def part_file(url):
@@ -48,8 +52,8 @@ def part_file(url):
     last = re.search(r'[^/]+$', url)
     name = re.sub(ESCAPE_RX, ' ', (last.group(0) if last else '').lower())
     return (re.search(HOST_RX, url.lower()) is not None
-            and re.search(PART_RX, name) is not None
-            and re.search(WHOLE_RX, url.lower()) is None)
+            and ((re.search(PART_RX, name) is not None and re.search(WHOLE_RX, url.lower()) is None)
+                 or re.search(ALWAYS_PART_RX, name) is not None))
 
 
 def test_columns_sit_in_other_fields_for_repo_and_feed_is_oa():
@@ -86,12 +90,45 @@ def test_part_files_at_the_four_repositories():
         assert part_file(url), url
 
 
+def test_part_files_whose_name_says_full_or_complete():
+    # 19 Dec 2026 (#1152): an abstract file, the whole thesis except a chapter, and upload/tesis-glued BAB names
+    for url in [
+        'https://repository.trunojoyo.ac.id/id/eprint/29291/1/TRUNOJOYO-Tugas%20Akhir-12256-130621100115_abstrak%20lengkap.pdf',
+        'https://repository.trunojoyo.ac.id/id/eprint/31830/1/TRUNOJOYO-Tugas%20Akhir-12792-ABSTRAK%20full.pdf',
+        'https://repository.trunojoyo.ac.id/id/eprint/28495/1/TRUNOJOYO-Tugas%20Akhir-12073-130621100080_abstrack%20lengkap.pdf',
+        'https://repository.trunojoyo.ac.id/id/eprint/31556/1/TRUNOJOYO-Tugas%20Akhir-21420-Wardaabstrak.pdf',
+        'https://repository.trunojoyo.ac.id/id/eprint/32488/2/TRUNOJOYO-Tugas%20Akhir-12947-uploadBAB%20I.pdf',
+        'https://repository.trunojoyo.ac.id/id/eprint/29672/3/TRUNOJOYO-Thesis-12319-bab1tesis.pdf',
+        'https://repository.unair.ac.id/51291/1/FH.%20219-16%20Nda%20tAbstrak.pdf',
+        'http://repository.uin-suska.ac.id/83617/2/SKRIPSI%20LENGKAP%20KECUALI%20BAB%20IV.pdf',
+        'http://repository.uin-suska.ac.id/62713/1/FILE%20LENGKAP%20KECUALI%20HASIL%20PENELITIAN%20%28BAB%20IV%29.pdf',
+        'http://repository.uin-suska.ac.id/90555/1/GABUNGAN%20SKRIPSI%20KECUALI%20BAB%20HASIL%20-%20BintiNurul%20Karomah%20%281%29.pdf',
+        'http://repository.uin-suska.ac.id/90159/1/SKRIPSI%20M%20ZAKARIA%20%28TANPA%20BAB%20HASIL%29%20-%20zaka.pdf',
+        'http://repository.uin-suska.ac.id/50407/1/Tesis%20FULL%20kecuali%20BAB%20IV_Bukari.pdf',
+        'http://repository.uin-suska.ac.id/52919/1/LENGKAP%20TANPA%20BAB%205%20WATERMARK.pdf',
+        'http://repository.uin-suska.ac.id/73896/2/tanpa.pdf',
+        'http://repository.uin-suska.ac.id/62074/1/GABUNGAN%20TANPA.pdf',
+        'http://repository.uin-suska.ac.id/46487/1/Laporan%20Concorde%20Tanpa%20Isi.pdf',
+        'http://repository.uin-suska.ac.id/90561/1/FILE%20LENGKAP%20KECUALI%20AHSIL%20PENELTIIAN%20%28BAB%20IV%29_compressed%20%284%29%20-%20Fika%20Indahsari.pdf',
+        'http://repository.uin-suska.ac.id/72521/1/GABUNGAN%20KECUALI%20B%20AB%20IV.pdf',
+        'http://repository.uin-suska.ac.id/50448/1/LAPORANLENGKAPTANPABAB4DAN5.pdf',
+        # 'Disertasi Utuh' (whole) skips BAB IV-V: still a part file ('daftar'), 'utuh' is not a whole-file word
+        'https://repository.uin-suska.ac.id/40727/1/Disertasi%20Utuh%20revisi%20Final%2030sept20%20Daftar%20Wisuda.pdf',
+    ]:
+        assert part_file(url), url
+
+
 def test_whole_files_and_titles_stay():
     for url in [
         # a full text by its name
         'https://repository.unair.ac.id/1415/1/gdlhub-gdl-s1-2013-mulyarahar-23618-12.FULLTEXT.pdf',
         'https://repository.uin-suska.ac.id/1/1/SKRIPSI%20LENGKAP.pdf',
         'https://repository.unair.ac.id/1/1/Full%20text%20TB%2011%2019%20Tah%20p.pdf',
+        'https://repository.unair.ac.id/51291/2/51291%20full.pdf',
+        'https://repository.uin-suska.ac.id/1/1/SKRIPSI%20LENGKAP%20BAB%20I-V.pdf',
+        # except / without only as words: not inside other words
+        'https://repository.uin-suska.ac.id/1/1/skripsi%20tanpanama%20lengkap.pdf',
+        'https://repository.unair.ac.id/135242/1/Perlindungan%20Hukum%20bg%20Investor%20thd%20Transaksi%20tanpa%20%20oleh%20Yanuar.pdf',
         # a file named by its title: part words inside other words are not parts
         'https://repository.unair.ac.id/1/1/intracameral%20injection%20improve%20recovery%20in%20phacoemulsified%20.pdf',
         'https://repository.uin-suska.ac.id/1/1/ptk%20discovery%20learning%20-%20arfana%20yanti.pdf',

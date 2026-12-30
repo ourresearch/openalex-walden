@@ -1,7 +1,7 @@
 """Clinical trials matching (oxjob #3260): the job's helpers.
 
 Matches what a trial registration prints to OpenAlex entities: sponsors, collaborators and sites to institutions,
-officials to authors (authorship-shaped), grant numbers to awards, and the funders of those awards. Copied from Awards:
+officials to authors (authorship-shaped), grant numbers to awards, and who paid to funders. Copied from Awards:
 `notebooks/awards/investigator_authors/` (people -> routes -> decide -> tripwires -> one MERGE) and Nightly Grants'
 recipient matcher (`nightly_grants/lib/award_recipient_orgs.py`: stored matcher answers, unique match, country guard).
 
@@ -38,9 +38,11 @@ TYPES = ("sponsors", "sites", "affiliations", "authorships", "awards", "funders"
 METHOD_FILTERS = {"sites": "split(d.method, ':')[1] IN ({})", "authorships": "exists(d.methods, m -> m IN ({}))"}
 TM_FORMS = ("name", "facility_city_country", "facility_city", "facility", "affiliation")   # the forms institutions.sql asks
 # Officials' routes to authors: authors.sql's two, then the works author matcher's binds (works_cascade.sql): by ORCID, by
-# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one.
+# name with a shared institution (the official's own, else the trial's sponsor's or site's), by name without one; and where
+# it binds nobody, the only profile that fits at the institution or one far bigger than the others; last, the profile the
+# official's contact details name on works' bylines (works_contact; the details are internal and never served).
 AUTHOR_METHODS = ("linked_paper", "name_institution", "works_orcid", "works_name_institution",
-                  "works_name_trial_institution", "works_name_no_institution")
+                  "works_name_trial_institution", "works_name_no_institution", "works_name_main_profile", "works_contact")
 
 
 # A type, or some of its methods, may serve only some registries: a route that misses its bar on a registry stays off there.
@@ -85,6 +87,13 @@ def author_methods(types_on):
     methods = toks[0][0] if toks and toks[0][0] else AUTHOR_METHODS
     assert set(methods) <= set(AUTHOR_METHODS), f"types_on: authorships {methods} (known: {AUTHOR_METHODS})"
     return ", ".join(f"'{m}'" for m in methods)
+
+
+def contact_on(types_on):
+    """SQL boolean: does the contact route run? Only when authorships are on and their list names works_contact (or is
+    empty: every route). Off, no contact detail is read (authors_decide.sql, inputs.sql)."""
+    toks = [methods for t, methods, _, _ in tokens(types_on) if t == "authorships"]
+    return "true" if toks and (not toks[0] or "works_contact" in toks[0]) else "false"
 
 
 def switches(types_on):
@@ -315,6 +324,44 @@ def sql_string(s):
     return "'" + str(s).replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def reviewed_sql(path, columns, key):
+    """A reviewed name list as a relation: the CSV's columns, ids as BIGINT (empty = null). One JSON literal, not VALUES: Spark
+    parses thousands of rows of it at once. key: the columns no two rows may share, names compared by letters and digits."""
+    import csv
+    with open(path, newline="", encoding="utf-8") as fh:
+        reader = csv.DictReader(fh)
+        assert reader.fieldnames == columns, f"REVIEWED_COLUMNS {path.name}: {reader.fieldnames}"
+        rows = list(reader)
+    letters = lambda s: "".join(c for c in s.lower() if c in "0123456789" or unicodedata.category(c)[0] == "L")  # noqa: E731
+    seen = set()
+    for r in rows:
+        k = tuple(letters(r[c]) if c == "name" else r[c] for c in key)
+        assert k[0] and k not in seen, f"REVIEWED_NAME_TWICE_OR_EMPTY {path.name}: {r}"
+        assert None not in r and None not in r.values(), f"REVIEWED_ROW {path.name}: {r}"
+        assert re.fullmatch(r"[1-9][0-9]{0,17}|" if "institution_id" in r else r"[1-9][0-9]{0,17}", r[columns[1]]), f"REVIEWED_ID {path.name}: {r}"
+        assert r.get("printed_as", "funder") in ("funder", "sponsor"), f"REVIEWED_PRINTED_AS {path.name}: {r}"
+        seen.add(k)
+    assert rows, f"REVIEWED_EMPTY {path.name}"
+    data = [{c: (int(r[c]) if r[c] else None) if c.endswith("_id") else r[c] for c in columns} for r in rows]
+    fields = ", ".join(f"{c}: {'BIGINT' if c.endswith('_id') else 'STRING'}" for c in columns)
+    # "--" is escaped so that no tool that strips SQL comments cuts the literal
+    text = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("--", "-\\u002d")
+    return f"SELECT inline(from_json({sql_string(text)}, 'ARRAY<STRUCT<{fields}>>', map('mode', 'FAILFAST')))"
+
+
+def reviewed_institutions_sql(path=HERE / "sponsor_institutions.csv"):
+    """sponsor_institutions.csv: printed sponsor names a strong model read one by one, where its reading differs from the
+    affiliation matcher's answer -> the institution each means (empty = none of ours). Judged by two other models
+    (PREREG_bars.md, Reviewed names). Trials only: works keep the matcher's answers."""
+    return reviewed_sql(path, ["name", "institution_id"], ["name"])
+
+
+def reviewed_funders_sql(path=HERE / "trial_funders.csv"):
+    """trial_funders.csv: printed names -> funders. printed_as "funder": the registry's funding field (a name may state
+    several funders); "sponsor": a sponsor or collaborator that is itself a public or charity funder."""
+    return reviewed_sql(path, ["name", "funder_id", "printed_as"], ["name", "funder_id", "printed_as"])
+
+
 def exclusions_sql(path=HERE / "institution_exclusions.csv"):
     """institution_exclusions.csv: reviewed wrong (printed name, institution) pairs, each with a reason and evidence;
     never changes the shared matcher. As a relation (name lower-cased, institution_id)."""
@@ -344,12 +391,14 @@ def pins(p, fields=None):
     out["TM_ON_SLOT"] = trial_matcher_on(p["types_on"], "f.form", "f")
     out["TM_ON_AFFILIATION"] = trial_matcher_on(p["types_on"], "'affiliation'", "o")
     out["AUTHOR_METHODS"] = author_methods(p["types_on"])
+    out["CONTACT_ON"] = contact_on(p["types_on"])
     out.update(contract_pins(fields))
     out.update({"EXCLUSIONS": exclusions_sql(), "CODED_SITE_RE": CODED_SITE_RE.replace("'", "\\'"),
                 "DEGREES": ", ".join(f"'{d}'" for d in DEGREES),
                 "DEGREES_RE": "|".join(re.escape(d).replace("\\", "\\\\") for d in DEGREES_PRINTED),
                 "NOT_A_PERSON_RE": NOT_A_PERSON_RE.replace("'", "\\'"),
-                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_CITIES": site_cities_sql(), "ACCENTED": ACCENTED, "PLAIN": PLAIN,
+                "NIH_INSTITUTES": nih_institutes_sql(), "SITE_CITIES": site_cities_sql(),
+                "REVIEWED_INSTITUTIONS": reviewed_institutions_sql(), "REVIEWED_FUNDERS": reviewed_funders_sql(), "ACCENTED": ACCENTED, "PLAIN": PLAIN,
                  "SITE_MAX_KM": SITE_MAX_KM, "COMPANY_MIN_TRIALS": COMPANY_MIN_TRIALS, "TYPES_ON": types_on_key(p["types_on"])})
     return out
 

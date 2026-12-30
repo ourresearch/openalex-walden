@@ -71,7 +71,9 @@ def test_one_mention_per_work_record_and_agency_and_numbers_stay_with_their_agen
     assert 'openalex.common.is_usable_award_id(trim(a))' in numbers
     mentions = squash(code(cell('INSERT INTO openalex.funders.funder_mentions')))
     assert 'CAST(NULL AS STRING) deposit_ror, true forward' in mentions
-    assert 'openalex.funders.funder_name_key(funder_name) name_key' in mentions
+    # the name is stored and keyed as printed, without a Crossref registry DOI (registry-identity, 9 Dec 2026)
+    assert 'openalex.funders.funder_printed_name(funder_name) printed_name' in mentions
+    assert 'openalex.funders.funder_name_key(printed_name) name_key' in mentions
 
 
 def test_reads_no_crossref_funder_id_and_no_ror():

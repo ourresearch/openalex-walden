@@ -68,6 +68,8 @@ class FakeC:
     def sql(self, statement, params=None):
         self.statements.append(statement)
         s = " ".join(statement.split())
+        if "entities_before" in s and "not_one_grant" in s:
+            return Rows([types.SimpleNamespace(list_name=a, n=n) for a, n in self.no_grant])
         if "GROUP BY 1,2" in s:
             return Rows([types.SimpleNamespace(list_name=a, status=b, n=n) for a, b, n in self.groups])
         if "resolution IN ('UNRESOLVED','NO_DOCUMENT') GROUP BY 1" in s:
@@ -207,6 +209,19 @@ def test_suppress_arithmetic_and_audit():
 def test_suppress_unmatched_fuse_fails_closed():
     with pytest.raises(RuntimeError, match="LIST_SUPPRESS_UNMATCHED_FUSE: cleanup_v1 not_served=4 max=3"):
         list_legs.apply(apply_c([("cleanup_v1", "NOT_SERVED", 4)], 10, 10, 0), "s", True, "u")
+
+
+def test_rows_whose_grant_one_grant_drops_are_no_misses():
+    def night(not_served, explained, on=True):
+        c = apply_c([("cleanup_v1", "NOT_SERVED", not_served)], 10, 10, 0)
+        c.config["one_grant"], c.no_grant = on, [("cleanup_v1", explained)]
+        list_legs.apply(c, "s", True, "dev.lab.ngr_s_work_awards_listed")
+        return c.counts
+    assert night(4239, 4236)["list_cleanup_v1_no_grant"] == 4236
+    with pytest.raises(RuntimeError, match="LIST_SUPPRESS_UNMATCHED_FUSE: cleanup_v1 not_served=4 max=3"):
+        night(4240, 4236)   # the 4 misses left still count
+    with pytest.raises(RuntimeError, match="not_served=4239"):
+        night(4239, 4236, on=False)
 
 
 def test_number_list_unmatched_fuse():

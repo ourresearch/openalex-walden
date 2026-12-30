@@ -23,6 +23,10 @@ COMMENT 'oxjob #1847 same-person rule 2: a family key in common, and first given
 RETURN arrays_overlap(a_fam, b_fam) AND (coalesce(a_given, '') = '' OR coalesce(b_given, '') = '' OR a_given = b_given
   OR (length(a_given) = 1 AND left(b_given, 1) = a_given) OR (length(b_given) = 1 AND left(a_given, 1) = b_given))
 ;
+CREATE OR REPLACE FUNCTION __P__name_words(given STRING, family STRING) RETURNS STRING
+COMMENT 'oxjob #1847: a printed name as its own words, sorted: Studer, / Brigitte = Brigitte / Studer (a source that mends its name order)'
+RETURN array_join(array_sort(split(trim(regexp_replace(lower(concat_ws(' ', given, family)), '[^\\p{L}\\p{M}\\p{N}]+', ' ')), ' ')), ' ')
+;
 CREATE OR REPLACE FUNCTION __P__romaji_fold(s STRING) RETURNS STRING
 COMMENT 'oxjob #1847: a romaji token folded so Hepburn, Kunrei and long vowels meet (Shimpei = Shinpei, Kohji = Koji; Yohei stays)'
 RETURN replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(

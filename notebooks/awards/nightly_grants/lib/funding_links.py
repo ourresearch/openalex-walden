@@ -15,18 +15,24 @@ record), status ('served' | 'suppressed' | 'removed'), status_reason (the SUPPRE
   - Funder rows: the other five legs cell 19 reads, each with the work id the leg has (End 2 End still applies tonight's work
     redirects): legacy mid.work_funder, paper text through the keep list, GtR, Crossref deposits, and the funder-reported union
     with each row's own provenance as its source.
+  - A number one_grant.py drops makes no grant row; its paper still names the funder, so the claim is a funder row (same source,
+    evidence the string), whichever reader gave it.
   - A paper-side reader named in config funding_links.direct_claims (PAPER_READERS) gives its funder claims from its own table as
     tonight's night binds it, not from the union's copy: the union only adds (10 Aug rule), so a pair its source dropped or moved
-    stayed served (Casey's review, 3 Dec: 30,964 such links). The union's rows of that provenance are not read.
+    stayed served (Casey's review, 3 Dec: 30,964 such links). The union's rows of that provenance are not read. DataCite is not
+    listed: some repositories blanked their funding field (the British Library's, 15 Sep 2026), which is no correction (16 Dec).
 The view (sql/NIGHTLY-DDL.sql) adds the serving rules for a funder: its name and ROR come from the registry, and a funder the
 registry doesn't hold, or has withdrawn, is never served. A row whose funder id can't be read (or no work) is kept and counted, not
 served, and never stops the night. End 2 End's funders step reads the view; NightlyGrants.py builds this right after work_awards,
 gated before any state change, and publishes it in the same swap as work_awards."""
+import cross_funder_shell
+import grant_doi
 import list_legs
+import one_grant
 
 # the leg (work_awards.LEGS view, 'gtr') or union provenance -> the source that made the claim; a pinned list keeps its own source
 SOURCE = {'work_funder': 'legacy', 'grobid': 'fulltext', 'crossref_work_funders': 'crossref_deposit',
-          'datacite_work_funders': 'datacite_deposit', 'europepmc_work_funders': 'europepmc', 'pubmed_work_funders': 'pubmed',
+          'datacite_work_funders': 'datacite_deposit', 'europepmc_work_funders': 'europepmc', 'pubmed_work_funders': 'pubmed', 'grant_doi_mentions': 'fulltext',
           'funder_reported_links': 'funder_list', 'kaken_work_funders': 'funder_list:kaken', 'anr_work_funders': 'funder_list:anr_opendata',
           'hakai_publications': 'funder_list:hakai_publications', 'relink': 'nih_relink', list_legs.NUMBER_LEG: 'pinned_list', 'gtr': 'gtr'}
 F_ID = list_legs.F_ID   # a served funder URL -> its id (one expression: list_legs matches a person's funder remove with it)
@@ -38,9 +44,11 @@ def source_sql(col):
     return "CASE " + " ".join(f"WHEN {col}='{k}' THEN '{v}'" for k, v in SOURCE.items()) + f" ELSE {col} END"
 
 
-def rows_sql(r, direct=()):
+def rows_sql(r, direct=(), claims=''):
     """Every claim, funder ids projected one merge hop onto the live registry, as cell 19's funder_projection does. A reader in
-    direct (config funding_links.direct_claims) is read from its own table; the union's copy of it is skipped."""
+    direct (config funding_links.direct_claims) is read from its own table; the union's copy of it is skipped. claims: more legs, the
+    funder a paper named where its grant link now reads another funder (cross_funder_shell.claims_sql), or beside a DOI cut short
+    (grant_doi.funder_claims) or another number that makes no grant (one_grant.funder_claims)."""
     union = "SELECT work_id,funder_id,provenance,NULL FROM funder_reported_work_funders_v"
     if direct:
         union += " WHERE provenance NOT IN (" + ",".join(f"'{d}'" for d in direct) + ")"
@@ -51,7 +59,7 @@ def rows_sql(r, direct=()):
         JOIN funder_names_keep_v k ON k.name=t.funder_name
       UNION ALL SELECT work_id,{F_ID.format('funder.id')},'gtr',CAST(id AS STRING) FROM gtr_v WHERE work_id IS NOT NULL
       UNION ALL SELECT work_id,funder_id,'crossref_work_funders',NULL FROM crossref_work_funders_v
-      UNION ALL {union}{own}
+      UNION ALL {union}{own}{claims}
       UNION ALL SELECT served_work_id,funder_stable_id,'person',CAST(curation_id AS STRING) FROM {r}funder_curations_keyed
         WHERE not_applied IS NULL AND action='ADD'),
     -- a removed (work, funder) on the served work and on every work merged into it: a handful of rows, so the legs never join work_survivors
@@ -68,10 +76,10 @@ def rows_sql(r, direct=()):
       FROM {r}list_suppress_keyed GROUP BY 1,2),
     award_rows AS (
       SELECT l.work_id,'award' AS target,coalesce(f.merge_into_id,a.funder_id) AS funder_id,l.stable_id AS award_id,
-        {source_sql('l.source')} AS source,l.evidence,
+        l.source,l.evidence,
         CASE WHEN s.list_name IS NULL THEN 'served' WHEN s.funder_removed THEN 'removed' ELSE 'suppressed' END AS status,
         CASE WHEN s.funder_removed THEN 'person' ELSE s.list_name END AS status_reason
-      FROM (SELECT DISTINCT work_id,stable_id,source,evidence FROM {r}work_links_moved) l
+      FROM (SELECT DISTINCT work_id,stable_id,{source_sql('source')} AS source,evidence FROM {r}work_links_moved) l
       JOIN (SELECT id,{F_ID.format('funder.id')} AS funder_id FROM {r}awards_candidate) a ON a.id=l.stable_id
       LEFT JOIN live_funders_v f ON f.funder_id=a.funder_id
       LEFT JOIN suppressed s ON s.served_work_id=l.work_id AND s.award_id=l.stable_id)
@@ -109,6 +117,30 @@ def audit_funder_curations(c, links):
         c.counts[f"funder_curations_{row.status.lower()}"] = int(row.n)
 
 
+def reader_drops(c, links, direct):
+    """A reader read from its own table has no add-only copy behind it, so a half-written or wrong run would take its links off the
+    papers. Two stops against last night's table (config funding_links.reader_drop): the reader's funder links fall below
+    source_min_ratio, or one funder's links from that reader, funder_min_pairs or more last night, fall below funder_min_ratio.
+    reviewed gives, by source, a funder whose drop someone checked its own floor instead (a number of links, so a further fall still
+    stops the night); a funder merged tonight is counted under its survivor."""
+    cfg = c.config["funding_links"]
+    fuse = cfg["reader_drop"]
+    names = ",".join(f"'{SOURCE[d]}'" for d in direct)
+    side = ("(SELECT l.source,coalesce(f.merge_into_id,l.funder_id) AS funder_id,count(DISTINCT l.work_id) AS n FROM (SELECT source,funder_id,work_id"
+            f" FROM {{}} WHERE target='funder' AND status='served' AND funder_id IS NOT NULL AND work_id IS NOT NULL AND source IN ({names})) l LEFT JOIN live_funders_v f ON f.funder_id=l.funder_id GROUP BY 1,2)")
+    rows = c.sql(f"""SELECT coalesce(b.source,t.source) AS source,coalesce(b.funder_id,t.funder_id) AS funder_id,coalesce(b.n,0) AS was,coalesce(t.n,0) AS now
+      FROM {side.format(cfg['output'])} b FULL JOIN {side.format(links)} t ON t.source=b.source AND t.funder_id=b.funder_id""").collect()
+    for source in (SOURCE[d] for d in direct):
+        mine = [x for x in rows if x.source == source]
+        was, now = sum(int(x.was) for x in mine), sum(int(x.now) for x in mine)
+        c.counts[f'funding_links_{source}_pairs_before'], c.counts[f'funding_links_{source}_pairs'] = was, now
+        c.require(now >= fuse["source_min_ratio"] * was, f"FUNDING_LINKS_SOURCE_DROP: {source} {was} -> {now}")
+        floor = fuse["reviewed"].get(source, {})
+        lost = sorted((int(x.now) - int(x.was), x.funder_id, int(x.was), int(x.now)) for x in mine if int(x.was) >= fuse["funder_min_pairs"]
+                      and int(x.now) < floor.get(str(x.funder_id), fuse["funder_min_ratio"] * int(x.was)))
+        c.require(not lost, f"FUNDING_LINKS_FUNDER_DROP: {source} " + ", ".join(f"F{f} {w} -> {n}" for _, f, w, n in lost[:5]))
+
+
 def run(c):
     """Builds and gates tonight's table; returns it for the night's swap."""
     cfg = c.config["funding_links"]
@@ -117,7 +149,8 @@ def run(c):
     direct = list(cfg.get("direct_claims", []))                # bound with the night's inputs, the version the grant legs read
     c.require(set(direct) <= set(PAPER_READERS) and len(set(direct)) == len(direct), f"FUNDING_LINKS_DIRECT_CLAIMS: {direct}")
     r = c.r
-    links = c.artifact('funding_links', rows_sql(r, direct))
+    links = c.artifact('funding_links', rows_sql(r, direct, cross_funder_shell.claims_sql(c) + grant_doi.funder_claims(c)
+                                                 + one_grant.funder_claims(c)))
     c.count('funding_links_rows_without_ids', f"(SELECT * FROM {links} WHERE work_id IS NULL OR funder_id IS NULL)")   # kept, not served
     audit_funder_curations(c, links)
     # grant rows that are served are exactly tonight's work_awards, both ways
@@ -138,4 +171,6 @@ def run(c):
     c.counts['funding_links_served_pairs_before'] = before
     ratio = float(cfg.get("min_ratio", 0.98))
     c.require(pairs >= ratio * before, f"FUNDING_LINKS_PAIRS_DROP: {before} -> {pairs} (ratio {ratio})")
+    if direct and before:
+        reader_drops(c, links, direct)
     return links

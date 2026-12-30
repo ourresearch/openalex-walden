@@ -17,10 +17,15 @@
 --      repository dc:date strings (live and the legacy backfill).
 --   2. As the D19 card says, records that were already padded before they reached us can't tell: MAG (full dates,
 --      padded or not) and repositories that write a year or month as the 1st. A repository's full dates on the 1st
---      count only when its dates are trusted (openalex.works.repo_endpoint_date_trust), a MAG-dated work stays NULL. Crossref, PubMed and
+--      count only when its dates are trusted (openalex.works.repo_endpoint_date_trust), a MAG-dated work stays NULL unless step 4 decides. Crossref, PubMed and
 --      DataCite dates count as their records state them.
 --   3. A work whose date is no record's own date (a later date one record states besides its pick, #1644's fill, #1154's
 --      RePEc year, a curation): every record that states the date counts, the fill by its source.
+--   4. oxjob #3741: when the records of step 1 state no precision (MAG, a landing page, a PDF, an untrusted repository),
+--      a DOI agency record that gives the same date but ranks lower (mEDRA, EU Publications Office, KISTI, Airiti rank
+--      below MAG and repositories) decides: the most any of them states for that date. Used only then, so it never
+--      changes a precision step 1 sets. Like an untrusted repository's, a full date on the 1st from an agency whose day
+--      dates fall on the 1st far more often than chance (mEDRA, KISTI on 19 Dec 2026) counts as unknown.
 -- Static inputs (built once, the legacy backfill does not change): openalex.works.repo_backfill_date_statements and openalex.works.repo_endpoint_date_trust
 -- (`gen_sql.py static`). One row per work this decides, with the date it decided, CreateWorksEnriched joins on both.
 -- Excluded from the content hash: a new field that re-stamped ~430M works would make every syncing user re-download
@@ -48,7 +53,7 @@ locs AS (
   LEFT JOIN openalex.system.priority_table pt ON pt.provenance = l.provenance
 ),
 -- the records the work's date came from: the best-ranked records (as the pick ranks them) whose own date is the work's.
--- When they are MAG or series records, which state no precision, the work stays NULL.
+-- When they are MAG or series records, which state no precision, the outranked agency records decide (#3741), else NULL.
 best AS (
   SELECT work_id, min(priority) AS priority FROM locs WHERE gives_date GROUP BY work_id
 ),
@@ -61,6 +66,17 @@ chosen AS (
 -- RePEc year, a curation): every Crossref, PubMed, DataCite or repository record that states the date counts
 unmatched AS (
   SELECT w.work_id, w.d FROM works1 w LEFT ANTI JOIN best b ON b.work_id = w.work_id
+),
+-- oxjob #3741: the DOI agency records that give the work's date too but rank below the records it came from (mEDRA 12,
+-- EU Publications Office 13, KISTI 14, Airiti 15 rank below MAG 4, repositories 5-6, landing pages 7, PDFs 9). Asked
+-- only when the records the date came from state no precision (tier 1 below): ~234K visible works on 19 Dec 2026 whose
+-- MAG or repository copy gave the date while their DOI's own record states it as a year, month or day.
+outranked_ra AS (
+  SELECT l.work_id, l.provenance, l.native_id, w.d
+  FROM locs l
+  JOIN best b ON b.work_id = l.work_id
+  JOIN works1 w ON w.work_id = l.work_id
+  WHERE l.gives_date AND l.priority > b.priority AND l.provenance IN (/*DOI_RA*/ 'crossref', 'datacite', 'medra', 'kisti', 'op', 'airiti')
 ),
 needed AS (
   SELECT c.work_id, c.provenance, c.native_id, w.d
@@ -75,22 +91,31 @@ needed AS (
 crossref_st AS (
   SELECT native_id, s.d, s.p
   FROM (
-    SELECT native_id, array(
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`issued`.`date-parts`, 0), 0), coalesce(get(get(`issued`.`date-parts`, 0), 1), 1), coalesce(get(get(`issued`.`date-parts`, 0), 2), 1))), 'p', size(get(`issued`.`date-parts`, 0)), 'q', CASE WHEN get(get(`issued`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`issued`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`issued`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`published`.`date-parts`, 0), 0), coalesce(get(get(`published`.`date-parts`, 0), 1), 1), coalesce(get(get(`published`.`date-parts`, 0), 2), 1))), 'p', size(get(`published`.`date-parts`, 0)), 'q', CASE WHEN get(get(`published`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`published-online`.`date-parts`, 0), 0), coalesce(get(get(`published-online`.`date-parts`, 0), 1), 1), coalesce(get(get(`published-online`.`date-parts`, 0), 2), 1))), 'p', size(get(`published-online`.`date-parts`, 0)), 'q', CASE WHEN get(get(`published-online`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published-online`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published-online`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`published-print`.`date-parts`, 0), 0), coalesce(get(get(`published-print`.`date-parts`, 0), 1), 1), coalesce(get(get(`published-print`.`date-parts`, 0), 2), 1))), 'p', size(get(`published-print`.`date-parts`, 0)), 'q', CASE WHEN get(get(`published-print`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published-print`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published-print`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`approved`.`date-parts`, 0), 0), coalesce(get(get(`approved`.`date-parts`, 0), 1), 1), coalesce(get(get(`approved`.`date-parts`, 0), 2), 1))), 'p', size(get(`approved`.`date-parts`, 0)), 'q', CASE WHEN get(get(`approved`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`approved`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`approved`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
-        named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`posted`.`date-parts`, 0), 0), coalesce(get(get(`posted`.`date-parts`, 0), 1), 1), coalesce(get(get(`posted`.`date-parts`, 0), 2), 1))), 'p', size(get(`posted`.`date-parts`, 0)), 'q', CASE WHEN get(get(`posted`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`posted`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`posted`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END)) AS pd,
-      created.`date-time` AS cdt, deposited.`date-time` AS ddt
-    FROM openalex.crossref.crossref_deduplicated
-    WHERE native_id IN (SELECT native_id FROM needed WHERE provenance = 'crossref')
+    SELECT *, get(filter(_conference_dates, (c, i) -> c.d >= DATE'1900-01-01' AND NOT (i = 0 AND exists(slice(_conference_dates, 3, 2), o -> o.d IS NOT NULL AND year(o.d) <> year(c.d)))), 0) AS _conference_date
+    FROM (
+      SELECT native_id, raw_type, array(
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`issued`.`date-parts`, 0), 1) = 12 AND get(get(`issued`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`issued`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`issued`.`date-parts`, 0), 0), coalesce(get(get(`issued`.`date-parts`, 0), 1), 1), coalesce(get(get(`issued`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`issued`.`date-parts`, 0), 1) = 12 AND get(get(`issued`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`issued`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`issued`.`date-parts`, 0), 1) = 12 AND get(get(`issued`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`issued`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`issued`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`issued`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published`.`date-parts`, 0), 1) = 12 AND get(get(`published`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`published`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`published`.`date-parts`, 0), 0), coalesce(get(get(`published`.`date-parts`, 0), 1), 1), coalesce(get(get(`published`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published`.`date-parts`, 0), 1) = 12 AND get(get(`published`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`published`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published`.`date-parts`, 0), 1) = 12 AND get(get(`published`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`published`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-online`.`date-parts`, 0), 1) = 12 AND get(get(`published-online`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`published-online`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`published-online`.`date-parts`, 0), 0), coalesce(get(get(`published-online`.`date-parts`, 0), 1), 1), coalesce(get(get(`published-online`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-online`.`date-parts`, 0), 1) = 12 AND get(get(`published-online`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`published-online`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-online`.`date-parts`, 0), 1) = 12 AND get(get(`published-online`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`published-online`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published-online`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published-online`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-print`.`date-parts`, 0), 1) = 12 AND get(get(`published-print`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`published-print`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`published-print`.`date-parts`, 0), 0), coalesce(get(get(`published-print`.`date-parts`, 0), 1), 1), coalesce(get(get(`published-print`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-print`.`date-parts`, 0), 1) = 12 AND get(get(`published-print`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`published-print`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`published-print`.`date-parts`, 0), 1) = 12 AND get(get(`published-print`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`published-print`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`published-print`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`published-print`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`approved`.`date-parts`, 0), 1) = 12 AND get(get(`approved`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`approved`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`approved`.`date-parts`, 0), 0), coalesce(get(get(`approved`.`date-parts`, 0), 1), 1), coalesce(get(get(`approved`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`approved`.`date-parts`, 0), 1) = 12 AND get(get(`approved`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`approved`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`approved`.`date-parts`, 0), 1) = 12 AND get(get(`approved`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`approved`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`approved`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`approved`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END),
+        named_struct('d', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`posted`.`date-parts`, 0), 1) = 12 AND get(get(`posted`.`date-parts`, 0), 2) = 31) THEN try_to_date(format_string('%04d-01-01', get(get(`posted`.`date-parts`, 0), 0))) ELSE try_to_date(format_string('%04d-%02d-%02d', get(get(`posted`.`date-parts`, 0), 0), coalesce(get(get(`posted`.`date-parts`, 0), 1), 1), coalesce(get(get(`posted`.`date-parts`, 0), 2), 1))) END, 'p', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`posted`.`date-parts`, 0), 1) = 12 AND get(get(`posted`.`date-parts`, 0), 2) = 31) THEN 1 ELSE size(get(`posted`.`date-parts`, 0)) END, 'q', CASE WHEN (raw_type IN ('book', 'book-chapter', 'book-part', 'book-section', 'book-set', 'book-track', 'edited-book', 'monograph', 'reference-book', 'reference-entry') AND get(get(`posted`.`date-parts`, 0), 1) = 12 AND get(get(`posted`.`date-parts`, 0), 2) = 31) THEN 1 WHEN get(get(`posted`.`date-parts`, 0), 0) IS NULL THEN 0 WHEN get(get(`posted`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`posted`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END)) AS pd,
+        created.`date-time` AS cdt, deposited.`date-time` AS ddt,
+        try_to_date(created.`date-time`) AS created_date, try_to_date(deposited.`date-time`) AS deposited_date,
+        array(named_struct('d', try_to_date(format_string('%04d-%02d-%02d', get(get(`event`.`start`.`date-parts`, 0), 0), coalesce(get(get(`event`.`start`.`date-parts`, 0), 1), 1), coalesce(get(get(`event`.`start`.`date-parts`, 0), 2), 1))), 'p', CASE WHEN get(get(`event`.`start`.`date-parts`, 0), 1) IS NULL THEN 1 WHEN get(get(`event`.`start`.`date-parts`, 0), 2) IS NULL THEN 2 ELSE 3 END), named_struct('d', make_date(try_cast(nullif(regexp_extract(lower(native_id), '^10\\.1109/[a-z0-9_-]+\\.((?:19|20)[0-9]{2})\\.', 1), '') AS INT), 1, 1), 'p', 1), named_struct('d', CASE WHEN size(array_distinct(regexp_extract_all(get(`container-title`, 0), '(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])', 1))) = 1 AND NOT get(`container-title`, 0) RLIKE '(19|20)[0-9]{2} *[-–/] *((19|20)?[0-9]{2})(?![0-9])' THEN make_date(try_cast(nullif(regexp_extract(get(`container-title`, 0), '(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])', 1), '') AS INT), 1, 1) END, 'p', 1), named_struct('d', CASE WHEN size(array_distinct(regexp_extract_all(`event`.`name`, '(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])', 1))) = 1 AND NOT `event`.`name` RLIKE '(19|20)[0-9]{2} *[-–/] *((19|20)?[0-9]{2})(?![0-9])' THEN make_date(try_cast(nullif(regexp_extract(`event`.`name`, '(?<![0-9])((?:19|20)[0-9]{2})(?![0-9])', 1), '') AS INT), 1, 1) END, 'p', 1)) AS _conference_dates
+      FROM (SELECT *, type AS raw_type FROM openalex.crossref.crossref_deduplicated)
+      WHERE native_id IN (SELECT native_id FROM needed WHERE provenance = 'crossref')
+    )
   )
-  LATERAL VIEW explode(concat(
-      transform(filter(pd, c -> c.d IS NOT NULL AND NOT coalesce(c.p = 1 AND exists(pd, f -> f.d IS NOT NULL AND f.p >= 2
-                AND year(f.d) = year(c.d)), false)), c -> named_struct('d', c.d, 'p', c.q)),
+  -- oxjob #2419: a dateless conference paper's only date is its conference's, with the precision its record states
+  LATERAL VIEW explode(CASE WHEN (raw_type = 'proceedings-article' AND NOT exists(pd, c -> c.d IS NOT NULL) AND year(_conference_date.d) < year(least(created_date, deposited_date)))
+                       THEN array(named_struct('d', _conference_date.d, 'p', _conference_date.p))
+                       ELSE concat(
+      transform(filter(pd, c -> c.d IS NOT NULL AND NOT coalesce((c.p = 1 AND exists(pd, f -> f.d IS NOT NULL AND f.p >= 2
+                AND year(f.d) = year(c.d))) OR (c.p = 2 AND exists(array(pd[2], pd[5]), f -> f.d IS NOT NULL
+                AND f.p >= 3 AND trunc(f.d, 'MM') = c.d)), false)), c -> named_struct('d', c.d, 'p', c.q)),
       filter(array(named_struct('d', try_to_date(cdt), 'p', 3), named_struct('d', try_to_date(ddt), 'p', 3)),
-             x -> pd[2].d IS NULL AND pd[5].d IS NULL))) e AS s
+             x -> pd[2].d IS NULL AND pd[5].d IS NULL)) END) e AS s
 ),
 pubmed_st AS (
   SELECT native_id, s.d, s.p
@@ -154,6 +179,19 @@ ra_st AS (
          CASE r.date_precision WHEN 'day' THEN 3 WHEN 'month' THEN 2 WHEN 'year' THEN 1 ELSE 0 END AS p
   FROM openalex.ra.ra_works r  -- a few million rows: read whole; from_records joins them to needed
 ),
+-- oxjob #3741: an agency whose day dates fall on the 1st far more often than chance pads them, so for the fallback its
+-- day on the 1st is unknown, as an untrusted repository's is. The lines are the repositories' trust lines (at most 5%
+-- on the 1st and 0.6% on 1 January, against 3.3% and 0.27% by chance). 19 Dec 2026: mEDRA 22% and 3.9%, KISTI 6.5%
+-- and 0.16% (both unknown); Airiti has 964 day records, none on the 1st.
+ra_day_trust AS (
+  SELECT provenance,
+         avg(CASE WHEN day(published_date) = 1 THEN 1 ELSE 0 END) <= 0.05
+           AND avg(CASE WHEN day(published_date) = 1 AND month(published_date) = 1 THEN 1 ELSE 0 END) <= 0.006 AS trusted
+  FROM openalex.ra.ra_works
+  WHERE date_precision = 'day' AND published_date IS NOT NULL
+  GROUP BY provenance
+  HAVING count(*) >= 1000  -- fewer day records can't show it: untrusted
+),
 record_st AS (
   SELECT provenance, native_id, d, max(p) AS p
   FROM (
@@ -162,14 +200,26 @@ record_st AS (
     UNION ALL SELECT 'datacite', * FROM datacite_st
     UNION ALL SELECT 'repo', * FROM repo_st
     UNION ALL SELECT * FROM ra_st
+    -- oxjob #3776: CreateLocationsMapped dates a Taylor & Francis Crossref record by the year its stored page says the
+    -- book was first published, when earlier than the record's own; that date states the year
+    UNION ALL SELECT 'crossref', doi, make_date(first_published_year, 1, 1), 1
+      FROM (SELECT doi, max_by(first_published_year, page_listed_at) AS first_published_year
+            FROM openalex.landing_page.tandf_first_published_years WHERE status = 'ok' GROUP BY doi)
   )
   WHERE d IS NOT NULL AND day(d) = 1
   GROUP BY ALL
 ),
 from_records AS (
-  SELECT n.work_id, r.p
+  SELECT n.work_id, r.p, 0 AS tier
   FROM needed n
   JOIN record_st r ON r.provenance = n.provenance AND r.native_id = n.native_id AND r.d = n.d
+  UNION ALL
+  -- tier 1 (#3741): the outranked agency records, read from their parsers' statements (o.d is always a 1st). ra_works
+  -- holds the agencies beyond Crossref and DataCite only, so an outranked Crossref or DataCite record never decides here.
+  SELECT o.work_id, CASE WHEN r.p = 3 AND NOT coalesce(t.trusted, false) THEN 0 ELSE r.p END AS p, 1 AS tier
+  FROM outranked_ra o
+  JOIN ra_st r ON r.provenance = o.provenance AND r.native_id = o.native_id AND r.d = o.d
+  LEFT JOIN ra_day_trust t ON t.provenance = o.provenance
 ),
 -- #1644's fill: a year, or a year and month, read from the work's records, never a day. A fill from a year alone is a
 -- year, one that may carry a month is a month on any 1st but 1 January, where a year and January look the same
@@ -177,17 +227,21 @@ from_records AS (
 fills AS (
   SELECT u.work_id,
          CASE WHEN f.fill_source IN ('jev-v1', 'cyberleninka-page', 'repec-handle-year') THEN 1
-              WHEN month(u.d) <> 1 THEN 2 ELSE 0 END AS p
+              WHEN month(u.d) <> 1 THEN 2 ELSE 0 END AS p,
+         0 AS tier
   FROM unmatched u JOIN openalex.works.publication_date_fill f ON f.work_id = u.work_id AND f.fill_publication_date = u.d
   UNION ALL
-  SELECT u.work_id, 1 AS p
+  SELECT u.work_id, 1 AS p, 0 AS tier
   FROM unmatched u JOIN openalex.works.repec_year_publication_dates r ON r.work_id = u.work_id AND r.repec_date = u.d
 )
 SELECT p.work_id, w.d AS publication_date,
        CASE p.p WHEN 3 THEN 'day' WHEN 2 THEN 'month' WHEN 1 THEN 'year' END AS publication_date_precision
 FROM (
-  SELECT work_id, max(p) AS p
-  FROM (SELECT * FROM from_records UNION ALL SELECT * FROM fills)
+  -- the records the date came from decide when they state the date (p >= 1); else the outranked agency records (#3741)
+  SELECT work_id,
+         CASE WHEN max(p) FILTER (WHERE tier = 0) >= 1 THEN max(p) FILTER (WHERE tier = 0)
+              ELSE max(p) FILTER (WHERE tier = 1) END AS p
+  FROM (SELECT work_id, p, tier FROM from_records UNION ALL SELECT work_id, p, tier FROM fills)
   GROUP BY work_id
 ) p
 JOIN works1 w ON w.work_id = p.work_id

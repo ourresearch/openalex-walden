@@ -6,10 +6,15 @@ the bucket, the writer reuses that file's id and stores nothing; Parse PDFs then
 (`link_reused_files`). The harvester has its own copy of this rule (taxicab `harvest.py`).
 
 A writer that cannot reach the table stores the file as before: a DynamoDB outage never stops a harvest.
+
+Web junk after a PDF's valid end is cut off before storing, and a PDF that was cut short is refused (`utils/pdf_end.py`,
+oxjob #981).
 """
 import datetime
 import hashlib
 import uuid
+
+from utils.pdf_end import pdf_end
 
 BUCKET = "openalex-pdfs"
 TABLE = "pdf-md5"
@@ -34,7 +39,13 @@ def store_pdf(r2, table, body, metadata):
     """Store `body` as openalex-pdfs/<id>.pdf unless we already hold the same bytes.
 
     Returns (id, reused). `metadata` is the object metadata without `id`; `table` is md5_table() (None: no check).
+    Raises ValueError for a PDF that was cut short.
     """
+    kind, end = pdf_end(body)
+    if kind == "cut":
+        raise ValueError(f"PDF cut short at {len(body)} bytes, not stored")
+    if kind == "junk":
+        body = body[:end]
     pdf_id = str(uuid.uuid4())
     if table is not None:
         try:

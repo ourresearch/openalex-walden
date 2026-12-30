@@ -1,5 +1,7 @@
--- Mapping from CreateERCAwards.ipynb (origin e22fdf7f): its awards-table SELECT over erc_input (was the
--- staging table read from s3://openalex-ingest/awards/erc/erc_projects.parquet); created_date and updated_date are the run timestamp.
+-- Mapping from CreateERCAwards.ipynb (origin e22fdf7f); created_date and updated_date are the run timestamp.
+-- It reads the newest monthly CORDIS file, the one the cordis source reads, and takes its ERC projects; cordis.sql takes every other
+-- project. Until 23 Dec 2026 it read a CORDIS download of ERC's projects saved in January, so an ERC grant signed later had no funder's
+-- own record, and papers' copies of it had none to join (oxjob #3910).
 WITH
 erc_funders AS (
     SELECT * FROM (
@@ -12,16 +14,16 @@ erc_funders AS (
 
 awards_transformed AS (
     SELECT
-        abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.project_id)))) % 9000000000 as id,
+        abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.cordis_project_id)))) % 9000000000 as id,
 
-        g.title as display_name,
+        regexp_replace(g.title, '\\s*[\\r\\n]+\\s*', ' ') as display_name,   -- CORDIS breaks lines inside some titles
 
-        g.abstract as description,
+        g.objective as description,
 
         COALESCE(f.funder_id, 4320334678) as funder_id,
-        g.project_id as funder_award_id,
+        g.cordis_project_id as funder_award_id,
 
-        TRY_CAST(REPLACE(g.ec_contribution, ',', '.') AS DOUBLE) as amount,
+        TRY_CAST(g.ec_max_contribution AS DOUBLE) as amount,
         'EUR' as currency,
 
         struct(
@@ -51,15 +53,15 @@ awards_transformed AS (
         YEAR(TRY_TO_DATE(g.end_date, 'yyyy-MM-dd')) as end_year,
 
         CASE
-            WHEN g.host_institution IS NOT NULL THEN
+            WHEN g.coordinator_name IS NOT NULL THEN
                 struct(
                     CAST(NULL AS STRING) as given_name,
                     CAST(NULL AS STRING) as family_name,
                     CAST(NULL AS STRING) as orcid,
                     CAST(NULL AS DATE) as role_start,
                     struct(
-                        g.host_institution as name,
-                        g.host_country as country,
+                        g.coordinator_name as name,
+                        g.coordinator_country as country,
                         CAST(NULL AS ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>) as ids
                     ) as affiliation
                 )
@@ -82,7 +84,7 @@ awards_transformed AS (
             affiliation:STRUCT<name:STRING, country:STRING, ids:ARRAY<STRUCT<id:STRING, type:STRING, asserted_by:STRING>>>
         >>) as investigators,
 
-        CONCAT('https://cordis.europa.eu/project/id/', g.project_id) as landing_page_url,
+        CONCAT('https://cordis.europa.eu/project/id/', g.cordis_project_id) as landing_page_url,
 
         CASE
             WHEN g.grant_doi IS NOT NULL AND TRIM(g.grant_doi) != '' 
@@ -90,13 +92,15 @@ awards_transformed AS (
             ELSE NULL
         END as doi,
 
-        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.project_id)))) % 9000000000) as works_api_url,
+        concat('https://api.openalex.org/works?filter=awards.id:G', abs(xxhash64(CONCAT(COALESCE(f.funder_id, 4320334678), ':', LOWER(g.cordis_project_id)))) % 9000000000) as works_api_url,
 
         session.awards_timestamp as created_date,
         session.awards_timestamp as updated_date
 
     FROM erc_input g
     LEFT JOIN erc_funders f ON g.framework_programme = f.framework_programme
-    WHERE g.project_id IS NOT NULL
-      AND TRIM(g.project_id) != ''
+    WHERE g.cordis_project_id IS NOT NULL
+      AND TRIM(g.cordis_project_id) != ''
+      -- the exact opposite of cordis.sql's filter: each CORDIS project is in one of the two sources
+      AND (UPPER(g.funding_scheme) LIKE 'ERC-%' OR UPPER(g.funding_scheme) LIKE 'HORIZON-ERC%')
 )

@@ -53,9 +53,12 @@ resources:
           notebook_task:
             notebook_path: notebooks/clinical_trials/sources/registry_pairs/BuildRegistryPairs
             source: GIT
-            base_parameters: {table_prefix: "", max_judge: "200"}
+            # max_full "0": the full read of doubtful pairs stays off until a second model family's full read confirms each sure
+            # answer in the run itself (#3265: alone, its "same" broke the rule on differing protocol numbers on Health Canada pairs)
+            base_parameters: {table_prefix: "", max_judge: "200", max_full: "0"}
           environment_key: stdlib
-          timeout_seconds: 3600
+          # ~46 min a night with 200 reviews; 300 full reads add 12-22 min (#3265)
+          timeout_seconds: 5400
           max_retries: 0
         - task_key: build_silver_ids
           depends_on: [{task_key: load_raw}, {task_key: registry_pairs}]
@@ -87,7 +90,7 @@ resources:
               source: openalex.clinical_trials.registrations
               run_date: "{{job.start_time.iso_date}}"
               max_change: "0.05"
-              types_on: "sponsors!renis,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution,awards,funders,trial_matcher:facility_city_country+affiliation,trial_matcher:name@drks+eclaire+healthcanada+humres"
+              types_on: "sponsors!renis,sites:facility_city_country,affiliations,authorships:linked_paper+name_institution+works_orcid+works_name_institution+works_name_trial_institution+works_name_main_profile+works_contact,awards,funders,trial_matcher:facility_city_country+affiliation,trial_matcher:name@drks+eclaire+healthcanada+humres"
               since_date: auto
           environment_key: stdlib
         - task_key: publish_matches
@@ -131,7 +134,7 @@ resources:
             source: GIT
             base_parameters:
               stages: gold
-              steps_done: day-one,build,matching,links   # gold serves a field only once its fill step ran over every record
+              steps_done: day-one,build,matching,links,classifiers   # gold serves a field only once its fill step ran over every record
           environment_key: stdlib
         - task_key: sync_index
           depends_on: [{task_key: build_gold}]

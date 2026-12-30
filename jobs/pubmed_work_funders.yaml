@@ -13,7 +13,7 @@ resources:
         on_failure:
           - rohan@openalex.org
         no_alert_for_skipped_runs: true
-      timeout_seconds: 7200
+      timeout_seconds: 1800   # longest run in 30 days: 287 s; a hung run stops in time to rerun it before Nightly Grants (00:00 UTC)
       tasks:
         # PubMed's own GrantList -> openalex.awards.pubmed_work_funders (a Nightly Grants leg, also read by Funder Reported Work Funders' union) and
         # its award shells in openalex_awards_raw (oxjob #2544). It reads the funder name matcher's answers for the agencies
@@ -28,7 +28,7 @@ resources:
               leg_table: openalex.awards.pubmed_work_funders
               raw_table: openalex.awards.openalex_awards_raw
               first_fill_max: "1500000"
-          timeout_seconds: 3600
+          timeout_seconds: 1800
           # openalex_awards_raw has other writers; a concurrent commit conflict is retried once
           max_retries: 1
           min_retry_interval_millis: 120000

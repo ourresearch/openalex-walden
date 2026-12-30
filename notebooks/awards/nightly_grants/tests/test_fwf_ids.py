@@ -112,7 +112,7 @@ def test_rule3_00_dois_are_t_sides_of_doi_twins():
 OWN = ["F73", "F8100", "F8300", "FG3700", "FG20", "F63", "F79", "F80", "F50", "F47", "F40", "F1002", "F10", "F100500", "W901",
        "W1001", "W1101", "W1238", "W1212", "DOC46", "DOC33", "Y463", "Y101", "STA101", "STA32", "ESP208", "ESP54", "P32903", "I4688",
        "P33338", "P33568", "P36125", "P26968", "J3723", "I1035", "CM11", "CM3", "S114", "S100", "I20", "P12345", "KLI357", "COE1", "F55",
-       "Y1238"]
+       "Y1238", "F12", "F8", "F25", "F35", "F15", "F1", "F9", "F19", "F20"]
 
 
 def read(numbers, config=ON):
@@ -156,9 +156,28 @@ def test_reader_folds_fwfs_spellings(number, grant):
     ("F 6826", None),            # part 26 is past 25
     ("KLIF 541", None), ("NFN S117", None), ("ERC 716117", None), ("DMS 1305858", None), ("12345", None), ("P 12345, P 54321", None),
     ("K129065", None), ("IPN 57-B22", None), ("LAP374", None),
+    # DFG's range: merged into F12 and F8 on 10 Dec (oxjob #1765). With FWF's F, or above 1999, the same digits are FWF's
+    ("SFB 1225", None), ("SFB 824", None), ("SFB 01225", None), ("FWF-SFB 1225", None), ("sfb-1225-B09", None),
+    ("SFB F1225", "F12"), ("SFB F824", "F8"), ("F1225", "F12"), ("SFB 35-10", "F35"), ("SFB 2500", "F25"),
 ])
 def test_reader_is_strict(number, grant):
     assert read([number])[number] == grant
+
+
+def reads(numbers):
+    con = duckdb.connect()
+    con.execute("CREATE TABLE keys AS SELECT * FROM (VALUES " + ",".join(f"('{n.lower()}')" for n in numbers) + ") v(award_key)")
+    return {k for k, in con.execute(f"SELECT DISTINCT award_key FROM ({fi.reads_sql('SELECT award_key FROM keys', fi.Rules(ROOT, ON['fwf_ids'].get('aliases_on', ())))})").fetchall()}
+
+
+def test_an_sfb_in_dfgs_range_gives_no_reading_at_all():
+    # both ends of 100-1999, and the same digits split: the reader joins a two-digit end part ('SFB 12 25' is 1225)
+    dfg = ["SFB 100", "SFB 119", "SFB 824", "SFB 925", "SFB 999", "SFB 1000", "SFB 1225", "SFB 1499", "SFB 1500", "SFB 1525", "SFB 1925", "SFB 1999",
+           "SFB 12 25", "SFB 12\u200925", "SFB 8 24", "SFB 12-25", "SFB 1 225", "SFB 015 25", "SFB 1225 12", "SFB 12/25",
+           "SFB 8/24", "SFB 12.25"]
+    assert reads(dfg) == set()
+    fwf = ["SFB 99", "SFB 2000", "SFB 2015", "SFB F1525", "SFB F15 25", "F1525", "SFB 35-10", "SFB 70 08", "SFB 061-04"]
+    assert reads(fwf) == {n.lower() for n in fwf}
 
 
 def test_dk_only_when_its_row_is_turned_on():

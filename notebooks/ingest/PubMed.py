@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.53-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.60-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -374,6 +374,83 @@ def nlm_title_sql(article_title, vernacular_title):
 
 PUBMED_TITLE_SQL = nlm_title_sql("MedlineCitation.Article.ArticleTitle", "MedlineCitation.Article.VernacularTitle")
 
+# oxjob #3797: NLM keeps an author's generation mark in its own Suffix element (ForeName "Charles F", LastName "Reynolds",
+# Suffix "3rd"; PMID 26332217), and the name was built from ForeName + LastName alone, so a father and son on one paper
+# both read "T Cervia" (W2946230649) and ~80K works with no DOI lost every mark. Same line as Crossref's suffix (oxjob
+# #2800, Crossref.py GENERATIONAL_SUFFIX_RE): a generation mark is part of the printed name; degrees, titles, initials and
+# junk are not. The mark ends the name when (a) after NLM's ordinals become roman (2nd -> II, 3rd -> III, 4th -> IV: the
+# name parser behind author_key reads "Reynolds 3rd" as the surname "3rd", and "Reynolds III" as Reynolds) it is one of
+# Crossref.py's marks, (b) the author has a ForeName and a LastName, (c) a roman mark is not the author's own Initials
+# (NLM filed initials as Suffix: 'Kessissoglou' Initials II Suffix II, and nearly every V and VI, which are left out) and
+# (d) the name doesn't already end with it. Otherwise name stays NULL, as before, and downstream reads
+# ForeName + LastName (dlt_utils _enrich_author); the base below is built the same way, so the name without its mark is
+# exactly the name served before (the claims fallback in ApplyWorkAuthorCurations relies on it). author_key is unchanged
+# for every such name whose base the parser reads with a first and a last name (556,774 of 556,818 marked seats on
+# 21 Dec 2026; the 44 others are names the parser misreads already, such as 'Fru Angwafo', left out of the backfill).
+# Size (21 Dec 2026): 556,818 seats on 528,888 PMIDs. Existing rows change by the backfill in oxjob #3797
+# (pubmed_works MERGE). Checked: this SQL on every Suffix seat of 21 Dec 2026 gives exactly the job's reference rule
+# (oxjob #3797 work/08_builder_vs_reference.sql: 578,840 seats, 0 differ).
+# Revert: name back to F.lit(None) in pubmed_parsed's authors, then the job's revert MERGE.
+PUBMED_GENERATIONAL_SUFFIX_RE = r"(?iu)^(jr|jnr|junior|júnior|sr|snr|ii|iii|iv)[.]?$"  # = Crossref.py GENERATIONAL_SUFFIX_RE
+
+
+def pubmed_mark_key_sql(x):
+    """SQL: a generation mark's spelling-free form, so "Junior" and "Jr", "3rd" and "III" read as one mark."""
+    k = f"regexp_replace(lower({x}), '\\\\.$', '')"
+    for pat, rep in (("^(jnr|junior|júnior)$", "jr"), ("^snr$", "sr"), ("^2nd$", "ii"), ("^3rd$", "iii"), ("^4th$", "iv")):
+        k = f"regexp_replace({k}, '{pat}', '{rep}')"
+    return k
+
+
+def pubmed_author_name_sql(a):
+    """SQL: the printed name of PubMed author struct `a` (MedlineCitation.Article.AuthorList.Author) when its Suffix is a
+    generation mark (ForeName, LastName, mark: "Charles F Reynolds III"), else NULL as before."""
+    sfx = rf"regexp_replace({a}.Suffix, '^[\\s,]+|[\\s,]+$', '')"
+    mark = f"(CASE lower({sfx}) WHEN '2nd' THEN 'II' WHEN '3rd' THEN 'III' WHEN '4th' THEN 'IV' ELSE {sfx} END)"
+    base = f"trim(concat_ws(' ', {a}.ForeName, {a}.LastName))"
+    last_word = rf"element_at(split(regexp_replace({base}, '[\\s,]+$', ''), '[\\s,]+'), -1)"
+    return (f"CASE WHEN coalesce(trim({a}.LastName), '') <> '' AND coalesce(trim({a}.ForeName), '') <> '' "
+            f"AND coalesce({mark} RLIKE '{PUBMED_GENERATIONAL_SUFFIX_RE}', false) "
+            f"AND NOT (lower({mark}) IN ('ii', 'iii', 'iv') AND upper(trim(coalesce({a}.Initials, ''))) = upper({mark})) "
+            f"AND coalesce({pubmed_mark_key_sql(last_word)} <> {pubmed_mark_key_sql(mark)}, true) "
+            f"THEN substr(concat_ws(' ', {base}, {mark}), 1, {MAX_AUTHOR_NAME_LENGTH}) END")
+
+
+PUBMED_AUTHOR_NAMES_SQL = f"transform(MedlineCitation.Article.AuthorList.Author, au -> {pubmed_author_name_sql('au')})"
+
+# COMMAND ----------
+
+# oxjob #4185: some journals (Stroke, Circulation, Neurology, CMAJ, JPET and others) give PubMed ONE affiliation text for the
+# whole paper, with the authors' names or initials in brackets, and PubMed repeats it on every author:
+#   "Division of Infectious Diseases (Wu, Tang), University of Alberta, Edmonton, Alta.; Department of Medicine (Liao) ..."
+# so every author showed every institution of the paper (PMID 34872955, W4288040067). The text says who belongs where: the
+# function that pairs the same texts in Crossref records (openalex.works.pair_initials_keyed_authorships, oxjob #1594)
+# reads PubMed's uncut text here, and each author keeps the parts that name them. Read before the 1,000-character cut,
+# which removes the last authors' parts from 4,244 records. An author the text doesn't name gets nothing from it.
+# Revert: drop PUBMED_SPLIT_LINES_SQL, the two columns built from it and the F.when in "affiliations", then refresh.
+
+# the authors in the function's input shape, affiliation text uncut. The corresponding author's copy of the shared text
+# often ends in their e-mail ("... (T.B.). nchoudhry@partners.org."): taken off, so that every copy is the same text
+PUBMED_UNCUT_AUTHORS_SQL = r"""transform(MedlineCitation.Article.AuthorList.Author, a -> named_struct(
+  'given', a.ForeName, 'family', a.LastName, 'name', nullif(trim(concat_ws(' ', a.ForeName, a.LastName)), ''),
+  'orcid', cast(null as string),
+  'affiliations', transform(a.AffiliationInfo.Affiliation, x -> named_struct(
+    'name', regexp_replace(get(x._VALUE, 0), '(?i)[\\s.;,]*(?:(?:electronic address|e-?mail(?: address)?)[:\\s]*)?(?:[^\\s()]+@[^\\s()]+(?:\\s+|$)){0,3}$', ''), 'department', cast(null as string), 'ror_id', cast(null as string))),
+  'is_corresponding', cast(null as boolean), 'author_key', cast(null as string)))"""
+
+# a text with 2+ brackets on 2+ authors, or 2+ brackets of names anywhere in the record; the size limit keeps a consortium
+# paper's input (authors x text) inside what one Python function call takes
+PUBMED_HAS_BLOCK_SQL = r"""size(_uncut_authors) >= 2 and aggregate(
+  transform(
+    filter(array_distinct(flatten(transform(_uncut_authors, a -> transform(coalesce(a.affiliations, array()), x -> x.name)))),
+      s -> s rlike '\\(\\s*\\p{Lu}[^()]*\\)' and size(_uncut_authors) * length(s) < 3000000),
+    s -> size(regexp_extract_all(s, if(size(filter(_uncut_authors, a -> exists(a.affiliations, x -> x.name = s))) >= 2,
+                                       '\\([^()]*\\)', '\\((?:Drs?|Mr|Ms|Mrs|Prof|\\p{Lu}\\.)[^()]*\\)'), 0))),
+  0, (n, k) -> n + k) >= 2"""
+
+# per author the lines that name them (an empty list for an author no line names), or null for a record that is not split
+PUBMED_SPLIT_LINES_SQL = """transform(_split_authors, a -> filter(transform(a.affiliations, x -> x.name), s -> s <> ''))"""
+
 # COMMAND ----------
 
 # Parsed Table
@@ -416,7 +493,20 @@ def pubmed_parsed():
   exploded = (exploded.withColumn("abstract_markup", F.coalesce("_abstract_markup_0", "_abstract_markup_1"))
               .drop("_markup_pmid", "_abstract_markup_0", "_abstract_markup_1"))
 
-  return (exploded.withColumns(
+  # oxjob #4185: one affiliation text on every author, split by the names in its brackets (PUBMED_SPLIT_LINES_SQL above)
+  # (PubMed prints the text once, under the first author, on ~80,000 records: then every author is read against it)
+  only = F.expr("filter(_uncut_authors, a -> size(a.affiliations) > 0)")
+  exploded = (exploded.withColumn("_uncut_authors", F.expr(PUBMED_UNCUT_AUTHORS_SQL))
+              .withColumn("_uncut_authors", F.when(F.size(only) == 1, F.transform("_uncut_authors", lambda a: a.withField(
+                  "affiliations", F.get(only, 0)["affiliations"]))).otherwise(F.col("_uncut_authors")))
+              .withColumn("_split_once", F.expr("openalex.works.pair_initials_keyed_authorships("
+                                                f"case when {PUBMED_HAS_BLOCK_SQL} then _uncut_authors end)"))
+              # explode of a one-item array: Spark then calls the function once a row, not once per use of its result
+              # (33 calls in this query; UDF_MAX_COUNT_EXCEEDED allows 5)
+              .withColumn("_split_authors", F.explode(F.array("_split_once"))).drop("_split_once")
+              .withColumn("_split_lines", F.expr(PUBMED_SPLIT_LINES_SQL)))
+  # oxjob #3797: each author's printed name with its generation mark, or NULL (PUBMED_AUTHOR_NAMES_SQL above)
+  return (exploded.withColumn("_author_names", F.expr(PUBMED_AUTHOR_NAMES_SQL)).withColumns(
       {
             "native_id": extract_id_by_type("pubmed"),
             "native_id_namespace": F.lit("pmid"),
@@ -425,15 +515,19 @@ def pubmed_parsed():
             "normalized_title": normalize_title_udf(F.substring(F.col("MedlineCitation.Article.ArticleTitle"), 0, MAX_TITLE_LENGTH)),
             "authors": F.transform(
                 F.col("MedlineCitation.Article.AuthorList.Author"),
-                lambda auth: F.struct(
+                lambda auth, i: F.struct(
                     F.substring(auth["ForeName"], 0, MAX_AUTHOR_NAME_LENGTH).alias("given"),
                     F.substring(auth["LastName"], 0, MAX_AUTHOR_NAME_LENGTH).alias("family"),
-                    F.lit(None).cast("string").alias("name"),
+                    F.get(F.col("_author_names"), i).cast("string").alias("name"),  # oxjob #3797
                     F.lit(None).cast("string").alias("orcid"),
                     F.transform(
-                        auth["AffiliationInfo"]["Affiliation"],
-                        lambda aff: F.struct(
-                            F.substring(F.get(aff["_VALUE"], 0), 0, MAX_AFFILIATION_STRING_LENGTH).alias("name"),
+                        # oxjob #4185: the lines that name this author, when the record's one shared text was split
+                        # (null, as for an author PubMed has no affiliation for, when no line names them)
+                        F.when(F.size(F.get(F.col("_split_lines"), i)) == 0, F.lit(None))
+                         .otherwise(F.coalesce(F.get(F.col("_split_lines"), i),
+                                               F.transform(auth["AffiliationInfo"]["Affiliation"], lambda aff: F.get(aff["_VALUE"], 0)))),
+                        lambda line: F.struct(
+                            F.substring(line, 0, MAX_AFFILIATION_STRING_LENGTH).alias("name"),
                             F.lit(None).cast("string").alias("department"),
                             F.lit(None).cast("string").alias("ror_id"),
                         ),

@@ -6,15 +6,18 @@ per test to openalex.common.regression_test_runs. The same code runs every night
 (notebooks/end2end/RegressionTests, on the published works table) and on a developer's test build before a ship
 (scripts/regression_tests.py check --table ...).
 
-Field paths point into one row of the works table (openalex.works.openalex_works columns):
+A record is a work (W...) or an author (A..., checked on openalex.authors.openalex_authors: e.g. raw_author_names, which the
+API serves as display_name_alternatives, or affiliations.institution.id). Field paths point into one row of its table
+(works: openalex.works.openalex_works columns):
   type                                                    a column
   primary_location.license                                a field of a struct column
   ids.pmid                                                a key of a map column
   authorships.author.id                                   lists are walked: every author's id
   authorships[author.id=A5086928770].institutions.id      [key=value] keeps the items whose key equals value
   authorships[0].author.id                                [n] keeps item n; [*] keeps all (same as no selector)
-OpenAlex ids compare in any form (https://openalex.org/I70931966, I70931966 and 70931966 are equal); DOIs compare
-without https://doi.org/ and case. A [key=value] or [n] selector that keeps nothing fails the test: it can no longer
+count_at_least / count_at_most count the distinct values a path reaches (an author's institutions). OpenAlex ids compare
+in any form (https://openalex.org/I70931966, I70931966 and 70931966 are equal); DOIs compare without https://doi.org/
+and case. A [key=value] or [n] selector that keeps nothing fails the test: it can no longer
 check what it guards (Kyle's slot moved to another profile is itself a break).
 
 States, from the nightly rows only: not_fixed_yet (never passed), guarding (passed before and passes now), regression
@@ -28,8 +31,12 @@ TESTS_TABLE = "openalex.common.regression_tests"
 RUNS_TABLE = "openalex.common.regression_test_runs"
 PROD_TABLE = "openalex.works.openalex_works"
 MERGE_MAP = "openalex.works.merged_work_ids_map"
+# The table each kind of record is checked on (a record id's letter names its kind). Authors are read as the Authors job
+# last published them; the API's display_name_alternatives is the table's raw_author_names.
+ENTITIES = {"works": ("W", PROD_TABLE), "authors": ("A", "openalex.authors.openalex_authors")}
 
-CHECKS = ("includes", "excludes", "equals", "at_least", "at_most", "present", "absent", "matches", "not_matches")
+CHECKS = ("includes", "excludes", "equals", "at_least", "at_most", "present", "absent", "matches", "not_matches",
+          "count_at_least", "count_at_most")
 NO_EXPECTED = ("present", "absent")
 PARK_DROPS = 2
 PARK_DAYS = 30
@@ -90,11 +97,17 @@ def canon(v):
 
 
 def work_int(record_id):
-    """W4396818879, https://openalex.org/W4396818879 or 4396818879 -> 4396818879."""
-    m = re.fullmatch(r"(?:https?://openalex\.org/)?[Ww]?(\d+)", str(record_id).strip())
+    """W4396818879, A5086928770, https://openalex.org/W4396818879 or 4396818879 -> the number."""
+    m = re.fullmatch(r"(?:https?://openalex\.org/)?[WwAa]?(\d+)", str(record_id).strip())
     if not m:
-        raise ValueError(f"not a work id: {record_id!r}")
+        raise ValueError(f"not a work or author id: {record_id!r}")
     return int(m.group(1))
+
+
+def entity_of(record_id):
+    """'A5086928770' -> 'authors'; a work id or a bare number -> 'works'."""
+    letter = _OA_URL.sub("", str(record_id).strip())[:1].upper()
+    return next((e for e, (p, _) in ENTITIES.items() if p == letter), "works")
 
 
 # ---------------------------------------------------------------- field paths
@@ -194,7 +207,7 @@ def validate(field, check_type, expected):
             raise ValueError(f"{check_type} takes no expected value")
     elif expected in (None, ""):
         raise ValueError(f"{check_type} needs an expected value")
-    if check_type in ("at_least", "at_most"):
+    if check_type in ("at_least", "at_most", "count_at_least", "count_at_most"):
         float(expected)
     if check_type in ("matches", "not_matches"):
         re.compile(expected)
@@ -236,6 +249,10 @@ def evaluate(test, row):
         elif c in ("matches", "not_matches"):
             hit = any(re.search(exp, str(v)) for v in vals)
             ok = hit if c == "matches" else not hit
+        elif c in ("count_at_least", "count_at_most"):
+            n = len(set(cvals))
+            ok = n >= float(exp) if c == "count_at_least" else n <= float(exp)
+            return ("pass" if ok else "fail"), f"{n} distinct: {_show(vals)}"
         else:
             return "error", f"unknown check {c!r}"
         return ("pass" if ok else "fail"), _show(vals)
@@ -272,14 +289,14 @@ def fetch_sql(table, ids, columns, id_col="id", id_is_string=False):
 
 def insert_test_sql(t):
     return (f"INSERT INTO {TESTS_TABLE} (entity, record_id, field, check_type, expected, oxjob, why, evidence, added_by, "
-            f"added_at) VALUES ('works', {lit(t['record_id'])}, {lit(t['field'])}, {lit(t['check_type'])}, "
+            f"added_at) VALUES ({lit(entity_of(t['record_id']))}, {lit(t['record_id'])}, {lit(t['field'])}, {lit(t['check_type'])}, "
             f"{lit(t.get('expected') or None)}, {int(t['oxjob'])}, {lit(t['why'])}, {lit(t.get('evidence'))}, "
             f"{lit(t['added_by'])}, current_timestamp())")
 
 
 def insert_runs_sql(results, checked_at, run_kind, job_run_id, table_checked, checked_by, chunk=500):
     ts = checked_at.strftime("%Y-%m-%d %H:%M:%S")
-    rows = [f"(TIMESTAMP'{ts}', {lit(run_kind)}, {lit(job_run_id)}, {lit(table_checked)}, {int(r['test_id'])}, "
+    rows = [f"(TIMESTAMP'{ts}', {lit(run_kind)}, {lit(job_run_id)}, {lit(r.get('table_checked') or table_checked)}, {int(r['test_id'])}, "
             f"{lit(r.get('record_checked'))}, {lit(r['outcome'])}, {lit(r.get('actual'))}, {lit(checked_by)})"
             for r in results if r["outcome"] != "skipped"]
     return [f"INSERT INTO {RUNS_TABLE} (checked_at, run_kind, job_run_id, table_checked, test_id, record_checked, "
@@ -303,10 +320,12 @@ def follow_merges(ids, query, hops=5):
     return final
 
 
-def run(tests, query, table, table_columns, missing="target_gone", id_col="id", id_is_string=False, chunk=200):
-    """Evaluate tests on a table. query(sql) -> list of dicts. missing: what a record absent from the table is,
-    'target_gone' (the published table) or 'skipped' (a test build holds only some records). Returns one dict per test:
-    test_id, record_checked, outcome (pass | fail | target_gone | error | skipped), actual."""
+def run(tests, query, table, table_columns, missing="target_gone", id_col="id", id_is_string=False, chunk=200,
+        merges=True):
+    """Evaluate tests of one kind of record on a table. query(sql) -> list of dicts. missing: what a record absent from the
+    table is, 'target_gone' (the published table) or 'skipped' (a test build holds only some records). merges: follow
+    merged work ids (works only). Returns one dict per test: test_id, record_checked, outcome (pass | fail | target_gone |
+    error | skipped), actual."""
     out, todo = [], []
     for t in tests:
         try:
@@ -321,7 +340,8 @@ def run(tests, query, table, table_columns, missing="target_gone", id_col="id", 
                         "actual": f"column {col} not in {table}"})
             continue
         todo.append((t, col, rec))
-    final = follow_merges({rec for _, _, rec in todo}, query) if todo else {}
+    recs = {rec for _, _, rec in todo}
+    final = follow_merges(recs, query) if todo and merges else {r: r for r in recs}
     rows = {}
     ids = sorted({final[rec] for _, _, rec in todo})
     cols = {col for _, col, _ in todo}
@@ -331,14 +351,28 @@ def run(tests, query, table, table_columns, missing="target_gone", id_col="id", 
     for t, col, rec in todo:
         cur = final[rec]
         row = rows.get(cur)
+        p = ENTITIES[entity_of(t["record_id"])][0]
         if row is None and missing == "skipped":
-            out.append({"test_id": t["test_id"], "record_checked": f"W{cur}", "outcome": "skipped",
+            out.append({"test_id": t["test_id"], "record_checked": f"{p}{cur}", "outcome": "skipped",
                         "actual": "record not in this table"})
             continue
         outcome, actual = evaluate(t, row)
         if cur != rec:
-            actual = f"(W{rec} merged into W{cur}) {actual}"
-        out.append({"test_id": t["test_id"], "record_checked": f"W{cur}", "outcome": outcome, "actual": actual})
+            actual = f"({p}{rec} merged into {p}{cur}) {actual}"
+        out.append({"test_id": t["test_id"], "record_checked": f"{p}{cur}", "outcome": outcome, "actual": actual})
+    return sorted(out, key=lambda r: r["test_id"])
+
+
+def run_by_entity(tests, query, columns_of, works_table=PROD_TABLE):
+    """run() for each kind of record on its own table (works on works_table). columns_of(table) -> its column names.
+    Each result also names the table it was checked on."""
+    out = []
+    for e, (_, table) in ENTITIES.items():
+        ts = [t for t in tests if entity_of(t["record_id"]) == e]
+        if not ts:
+            continue
+        table = works_table if e == "works" else table
+        out += [dict(r, table_checked=table) for r in run(ts, query, table, columns_of(table), merges=(e == "works"))]
     return sorted(out, key=lambda r: r["test_id"])
 
 

@@ -59,6 +59,47 @@ def funder_leaf_key(name):
     return funder_name_key(_PIPE.split(name)[-1]) or None
 
 
+# ---- registry-identity (9 Dec 2026, oxjob #2373, Kyle 17 Nov: "never use crossref funder id"). Depositors append the funder's
+# Crossref registry DOI to its name ("MCIN/AEI/" and the agency's DOI, "(Funder ID" and a DOI, see the tests), or print the
+# DOI alone). Every stage notebook stores a mention's name through funder_printed_name, so no rule, name-table row or matcher ask
+# ever sees the id, and the funder is chosen by the words alone. A name without a registry DOI comes back exactly as it was.
+_SLASH = r'\s*(?:\\?/|%2[fF])\s*'
+_URL = (r'(?:(?:https?:(?:\\?/){2})?(?:(?:dx|www)\.)?doi\.org(?:\\?/|%2[fF])'
+        r'|(?:https?:(?:\\?/){2})?id\.crossref\.org\\?/fundingdata\\?/funder\\?/|doi\s*:\s*)')
+_LABEL = r'(?:(?:cross|fund)\s*ref\s+)?(?:funder\s*(?:registry\s*)?id|doi)\s*:?\s*'
+_REGISTRY_ID = r'(?<![0-9.])(?:' + _URL + r')?10\.13039' + _SLASH + r'[0-9]{6,}(?:[?#][^\s()\[\]]*)?'
+_HAS_REGISTRY_ID = re.compile(r'(?<![0-9.])10\.13039' + _SLASH + r'[0-9]{6,}')
+_ID_IN_BRACKETS = re.compile(r'(?i)\s*[(\[]\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'\s*[)\]]')
+_ID_IN_TEXT = re.compile(r'(?i)[\s,:–—-]*(?:\\?/)*\s*(?:' + _LABEL + r')?' + _REGISTRY_ID + r'(?:\s*\\?/)*')
+_ENDS = re.compile(r'^[\s/\\,:.–—-]+|[\s/\\,:.–—-]+$')
+
+
+def funder_printed_name(name):
+    """The name as printed, with any Crossref registry DOI in it taken out: "MCIN/AEI/" and the agency's registry DOI ->
+    "MCIN/AEI", the same followed by "/FEDER" -> "MCIN/AEI FEDER", "Agencia Estatal de Investigación (Funder ID" and its DOI
+    ")" -> "Agencia Estatal de Investigación" (the printed names in tests/test_funder_name_key.py). Empty when nothing but the
+    DOI was printed (no name, as every reader already treats an empty one). HTML-escaped text is read decoded, and only a
+    name that held a DOI comes back changed. Forms cut (outside review, 9 Dec): bare, after doi.org or the registry's own
+    fundingdata address, with or without a scheme, JSON-escaped or percent-encoded slashes, a query after it, in round or
+    square brackets, after a funder-id label ("Funder ID", "FunderID", "Funder Registry ID", a registry's name before
+    one) or "DOI". An id glued to a digit
+    or a dot before it is not one, and stays."""
+    if name is None:
+        return None
+    s = name
+    for _ in range(3):
+        t = html.unescape(s)
+        if t == s:
+            break
+        s = t
+    if not _HAS_REGISTRY_ID.search(s):
+        return name
+    s = _ID_IN_TEXT.sub(' ', _ID_IN_BRACKETS.sub(' ', s))
+    s = re.sub(r'\(\s*\)|\[\s*\]', ' ', s)
+    s = re.sub(r'\s+\)', ')', re.sub(r'\(\s+', '(', s))
+    return _ENDS.sub('', re.sub(r'\s+', ' ', s))
+
+
 # ---- v0.1 (name-matcher-mm, 21 Nov 2026): a looser key, used only by funder_resolver_loose.sql for names the resolver leaves
 # unanswered. Built from the gold set v1's error classes (spelling, plural, word order and language variants), measured on the
 # holdout gold set v1b.

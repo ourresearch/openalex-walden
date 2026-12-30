@@ -1,0 +1,32 @@
+# oxjob #2790: why each author seat points to its profile. TEMPORARY DIAGNOSTIC: nothing may depend on this. Revisit 2027-03-31.
+# Once a day, after the End 2 End has usually finished: reads openalex.works.work_authors (as of now and as of the last check) and the
+# logs the matcher, profkit and ORCID Sync already keep, and writes openalex.authors.seat_reasons. It writes nothing else, and nothing
+# waits for it. A missed day is caught up by the next run (up to about 6 days back).
+# Look a seat up in the view openalex.authors.seat_provenance. Remove: see the header of notebooks/authors/SeatReasons.py.
+resources:
+  jobs:
+    Seat_Reasons:
+      name: Seat Reasons (oxjob 2790, temporary)
+      schedule:
+        quartz_cron_expression: "0 40 14 * * ?"
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      tasks:
+        - task_key: seat_reasons
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/authors/SeatReasons
+            source: GIT
+          timeout_seconds: 3600
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      tags:
+        oxjob: "2790"

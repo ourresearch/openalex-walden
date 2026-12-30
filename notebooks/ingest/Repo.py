@@ -1,5 +1,5 @@
 # Databricks notebook source
-# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.58-py3-none-any.whl
+# MAGIC %pip install /Volumes/openalex/default/libraries/openalex_dlt_utils-0.3.65-py3-none-any.whl
 
 # COMMAND ----------
 
@@ -17,8 +17,11 @@ from functools import reduce
 from openalex.dlt.normalize import normalize_title_udf, normalize_license_udf, walden_works_schema, authors_row_udf
 from openalex.dlt.transform import apply_initial_processing, apply_final_merge_key_and_filter, enrich_with_features_and_author_keys
 from openalex.dlt.repo_types import best_type_udf
-from openalex.dlt.repo_filters import apply_repo_policy_filters, apply_endpoint_filters
+from openalex.dlt.repo_filters import (apply_repo_policy_filters, apply_endpoint_filters, kug_phaidra_drop_sql,
+                                        kug_phaidra_types_sql, kug_phaidra_year_sql, first_title_sql,
+                                        MIN_TITLE_LENGTH)
 from openalex.dlt.repo_ids import extract_ids_udf
+from openalex.dlt.title_language import OJS_ID_PATTERN, declared_title_udf
 from openalex.dlt.oai_ids import read_endpoint_hosts, with_rekeyed_native_id
 
 # oxjob #933: repositories that host only open content attest OA on their own. OSTI is
@@ -38,6 +41,38 @@ TRUSTED_HOST_IS_OA_EXPR = f"""
                              AND NOT lower(x.id) RLIKE '(^|doi\\\\.org/)10\\\\.({OSTI_ORIGIN_DOI_PREFIXES})/')
       )
     )
+"""
+# oxjob #1773 (card C66744747ce, decided 14 Dec 2026; ZD 21970): EPFL Infoscience copies are open on EPFL's own per-record
+# label, not on the source-wide open flag (S4306400487), which comes off the same night this reaches the records. Its oai_dc
+# never lists files or rights, but EPFL puts every record that holds a public full-text file in the OAI set
+# 'fulltext-public' (set 'fulltext' = holds a file, public or not). Checked against EPFL's own oai_openaire COAR access
+# right on 30 Nov 2026 (oxjob #1165 work/infoscience_oai_2026-11-30): metadata-only and restricted records serve no free
+# file 40/40; open ones serve a free file 40/40, but for a master thesis, a lecture or a book that file was a cover image,
+# a thumbnail or slides 6 times in 9 ("images or slides alone are not the paper"), so those types open only through a PDF
+# we fetched (composed in CreateSuperLocations) or a licence. Reads the RAW header id (oxjob #1407).
+# The regex uses [.] for a literal dot, so it reads the same whatever Spark's string-literal escaping setting.
+# Images only (22 Dec 2026, oxjob #1773 flag-off step f): EPFL's oai_dc lists a record's files in dc:relation as
+# https://infoscience.epfl.ch/record/N/files/<name>. Of the 56,285 records the rule opened on 21 Dec, 260 list only image
+# files (a book cover, a title page, a screenshot, a table-of-contents graphic: W3023279060's chapter lists only Cover.JPG):
+# "images alone are not the paper", so such a record does not open here. A poster or a still image is the work itself and
+# still opens (16 posters). A record that lists no file is not touched (it opens on the set, as before).
+# Revert: drop this constant and its .when() in is_oa below (the flag must go back on the same night); for the images
+# hold alone, drop the last AND NOT (...) block.
+INFOSCIENCE_PUBLIC_FILE_EXPR = """
+    lower(oai_identifier) RLIKE '^oai:infoscience[.](epfl[.]ch|tind[.]io):'
+    AND array_contains(coalesce(set_spec, CAST(array() AS ARRAY<STRING>)), 'fulltext-public')
+    AND NOT arrays_overlap(
+      filter(transform(coalesce(raw_native_types, CAST(array() AS ARRAY<STRING>)), x -> lower(trim(x))), x -> x IS NOT NULL),
+      array('master thesis', 'lecture', 'book'))
+    AND NOT (
+      size(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                  x -> lower(x) RLIKE '/record/[^/]+/files/')) > 0
+      AND forall(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
+                        x -> lower(x) RLIKE '/record/[^/]+/files/'),
+                 x -> lower(x) RLIKE '[.](jpe?g|png|gif|tiff?|bmp|webp|svg)([?#].*)?$')
+      AND NOT arrays_overlap(
+        filter(transform(coalesce(raw_native_types, CAST(array() AS ARRAY<STRING>)), x -> lower(trim(x))), x -> x IS NOT NULL),
+        array('conference poster', 'still image')))
 """
 # oxjob #1344: PubMed Central / Europe PMC version from the record's own OAI setSpec. PMC oai_dc
 # never states a version, so the regex in detect_version_* fell through to submittedVersion for
@@ -227,6 +262,22 @@ detect_version_udf = F.udf(detect_version_from_metadata, StringType())
 
 url_pattern = r"(https?://\S+|www\.\S+)"
 
+# oxjob #2965 (ZD 26648): Higher Education Press's journal platform names an article's page by its DOI, and prints some
+# DOIs with spaces in the page's address too ('https://cjournal.hep.com.cn/2095-1566/CN/10.3868 / j.issn.2095-1566.2022.01.009').
+# url_pattern stops at the first space, so all 235 such records of 伤害医学 got one cut address (.../CN/10.3868, a 404) and,
+# keyed on it, one work between them: 262 records of 3 HEP journals, 259 of them with no work (23 Dec 2026). The page opens
+# when each space is sent as %20 (9 of 9 sampled, each the record's own title); with the spaces dropped it is a 404. Scoped
+# to HEP's DOI-path pages: over all repo_items, 651,728 records carry an identifier URL with whitespace inside, often
+# 'URL (PDF)', where the cut is right; this rule changes those 262 and no other. Java's \s and \S (ASCII), as url_pattern.
+# Revert: drop this step and its use in _identifier_urls.
+HEP_DOI_PATH_URL = r"^https?://c?journal\.hep\.com\.cn/\S+/10\.[0-9]{4,}"
+HEP_URL_SPACES = r"\s+(?=\S)"
+
+
+def hep_spaced_url(x):
+  """A dc:identifier that is a DOI-path page on HEP's platform, with each whitespace run inside sent as %20; else x."""
+  return F.when(x.rlike(HEP_DOI_PATH_URL), F.regexp_replace(x, HEP_URL_SPACES, "%20")).otherwise(x)
+
 
 # COMMAND ----------
 
@@ -262,6 +313,16 @@ _dc_record_struct = StructType([
             StructField("dc:relation", ArrayType(StringType()), True)
         ])
 
+# oxjob #3361: _dc_record_struct is the shape the tables store; the files are read with this one. dc:source and dc:title
+# are single strings in the stored shape, and Spark's XML reader keeps the LAST of a repeated element in a string field:
+# OJS sends its citation first and its ISSNs after it, so every OJS record kept an ISSN and lost "Journal; Vol. 4 No. 8
+# (2025); 80-83". Read as lists here; fold_dc_wrapper stores the last value in the old field and the whole list beside it.
+# oxjob #1965: dc:language too (an OJS record names one per file). Never read an element here as a struct to get its
+# attributes (xml:lang): Spark then drops the text around an inline tag ('Growth of <i>E. coli</i> in milk' -> 'in milk').
+DC_REPEATED = {"dc:source": "dc_sources", "dc:title": "dc_titles", "dc:language": "dc_languages"}  # element: its list's column
+_dc_read_struct = StructType([
+    StructField(f.name, ArrayType(StringType()), True) if f.name in DC_REPEATED else f for f in _dc_record_struct.fields])
+
 repository_schema = StructType([
     StructField("ns0:header", StructType([
         # StructField("@status", StringType(), True),
@@ -270,7 +331,7 @@ repository_schema = StructType([
         StructField("ns0:setSpec", ArrayType(StringType()), True)
     ]), True),
     StructField("ns0:metadata", StructType([
-        StructField("ns1:dc", _dc_record_struct, True),
+        StructField("ns1:dc", _dc_read_struct, True),
         # oxjob #227: the same record under the other prefixes its wrapper gets in a harvested file. ElementTree names
         # a namespace ns<count of namespaces seen so far, registered ones included>, so the oai_dc wrapper is ns1 only
         # when nothing else came first: xsi:schemaLocation on <metadata> (WestminsterResearch, EPrints) makes it ns2,
@@ -279,7 +340,7 @@ repository_schema = StructType([
         # <dc:dc>, "dc" being ElementTree's registered prefix. ns1:dc came back NULL for all of them: no title, so
         # repo_parsed dropped the record (19,253 IRUA rows, 0 parsed). Read only here: fold_dc_wrapper() moves the
         # one present into ns1:dc before anything is stored, so no table gains a column.
-        *[StructField(name, _dc_record_struct, True) for name in DC_WRAPPER_ALIASES],
+        *[StructField(name, _dc_read_struct, True) for name in DC_WRAPPER_ALIASES],
     ]), True)
 ])
 
@@ -288,15 +349,18 @@ def fold_dc_wrapper(df):
   """oxjob #227: `ns0:metadata` as stored, struct<ns1:dc>: the oai_dc wrapper under whichever prefix the file gave it
   (ns1:dc, else DC_WRAPPER_ALIASES in order). Applied where the raw files are read (repo_items, RepoReparse.py), so
   tables keep their schema and every reader of `ns0:metadata`.`ns1:dc` sees these records too. A record with no
-  <metadata> (deleted) stays NULL."""
-  return df.withColumn(
-      "ns0:metadata",
-      F.when(
-          F.col("`ns0:metadata`").isNotNull(),
-          F.struct(F.coalesce(*[F.col(f"`ns0:metadata`.`{name}`") for name in ("ns1:dc", *DC_WRAPPER_ALIASES)])
-                   .alias("ns1:dc")),
-      ),
-  )
+  <metadata> (deleted) stays NULL.
+  oxjob #3361: dc:source and dc:title, read as lists (_dc_read_struct), go back to the one string the tables store: the
+  last value, as the string read kept it (journal matching and titles read it). A record that repeats the element keeps
+  every value, in order, in the top-level dc_sources / dc_titles; NULL when there is one value or none. The citation
+  parse reads dc_sources; the title comes from dc_titles (oxjob #1965, parse_repo_records).
+  oxjob #1965: dc:language the same way (dc_languages)."""
+  dc = F.coalesce(*[F.col(f"`ns0:metadata`.`{name}`") for name in ("ns1:dc", *DC_WRAPPER_ALIASES)])
+  for name, column in DC_REPEATED.items():
+    values = dc.getField(name)
+    df = df.withColumn(column, F.when(F.size(values) > 1, values))
+    dc = dc.withField(f"`{name}`", F.try_element_at(values, F.lit(-1)))
+  return df.withColumn("ns0:metadata", F.when(F.col("`ns0:metadata`").isNotNull(), F.struct(dc.alias("ns1:dc"))))
 
 # COMMAND ----------
 
@@ -470,6 +534,253 @@ def iris_citation(relations):
 # --- iris citation block (oxjob #2850): end ---
 
 
+# --- ojs citation block (oxjob #3361): start. RepoBackfill.py holds the same block, byte for byte (its identifier
+# citation block reads the word lists); notebooks/ingest/tests/test_repo_ojs_citation.py runs it ---
+# oxjob #3361: Open Journal Systems states an article's volume, issue and pages only in dc:source, as "<journal>; <issue
+# label>; <pages>": "Scientific Behavior; Vol. 7 No. 2 (2024): Title; 34-59", once per interface language, with the ISSNs
+# in dc:source values of their own. Read as: the first ';' part after the journal that opens with a volume or issue word
+# and its number is the label; the last part, where there are three or more, is the pages when it is nothing but a range,
+# a lone page or an article number ("e87401").
+#   * A volume is 1-4 digits and not a year (19xx/20xx stands in for a journal without volumes); an issue is 1-3 digits,
+#     a combined issue (3-4, 1/2), a decimal one (17.1, as repo_source_biblio in CreateWorksBase
+#     reads it) or an issue with its running number ("3 (40)"). Supplements and lettered issues
+#     ("Supplement 1", "2 SPECIAL", "5.D", "2 (S)") state no issue here. Leading zeros dropped.
+#   * Pages count only in a value that also names a volume or issue, or a year ("Memorias; Congreso de prospectiva; 386"
+#     states none): other repositories write ';' lists too. A range that runs backwards or over 500 pages states nothing,
+#     nor do years ("2012"; "1977-1982" beside no volume or issue). A range from page 1 counts: it is the journal's own
+#     feed. A lone page is a start page, with no last page (OJS's page field often holds only the start).
+#   * Where the values of one record disagree on a field, the record states nothing for it.
+# Beside the same records' own article pages (citation_* tags, 152K records of 1,500 endpoints, 12 Dec 2026) it agrees on
+# the volume 99.9%, the issue 99.7%, the first page 99.96% and the last page 99.8%.
+OJS_VOLUME_WORDS = frozenset(
+    "vol v volume volumen volum tom tome tomo t т том bd band cilt årg årgang jg jahrgang évf letn letnik god tập jild жилд "
+    "τόμ svezak diel ročník roč ტომ ปีที่ مجلد المجلد دوره खंड 卷 巻 ##issue.vol##".split())
+OJS_ISSUE_WORDS = frozenset(
+    "no n nr nro nº n.º n° n.° № nos núm num número numero number nomeri issue iss бр br αρ τεύχος szám št č číslo số sayı sayi "
+    "ฉบับที่ عدد العدد شماره 期 号 號 编号 zk ##issue.no##".split())  # '##issue.no##': a locale string OJS lacked
+# the number ends at a space, comma, colon, full stop or the end, and a bracket after it holds a year ('(2024)', '(Dez. 1993)')
+OJS_LABEL_RE = re.compile(
+    r"[\s.,]*([^0-9:(\s.,][^0-9:(]{0,19}?)[\s.:,]*([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?(?: ?\([0-9]{1,3}\)(?=\s*\())?)(?=[\s,:]|\.(?![0-9])|$)"
+    r"(?!\s*\((?![^)]*[0-9]{4}))")
+# after an issue number: a supplement or special issue ("2 SPECIAL", "2 (Suppl. 2024)", "13 bis", "5.D", "23 [2]") or a second
+# number ("3 & 4", "139 e 140", "1 e n. 2"), not the plain issue
+OJS_SPECIAL_RE = re.compile(
+    r"\s*\[|\.\w\b|[\s.,(-]*(?:supp?l\w*|supp|spec\w*|esp|especial|extra\w*|bis|khusus|спец\w*)\b|\s*[-(]\s*(?:s|si|sp|ek)\b"
+    r"|\s*(?:&|,|\b(?:e|y|i|et|and|und|og|и)\b)\s*(?:n\w?[.º°]*\s*)?[0-9]{1,3}(?![0-9])", re.I)
+OJS_VOLUME_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,3})")
+OJS_ISSUE_RE = re.compile(r"0*[1-9][0-9]{0,2}(?: ?[-–/] ?0*[1-9][0-9]{0,2}|\.[0-9]{1,2})?(?: ?\([0-9]+\))?")
+OJS_PAGES_RE = re.compile(r"(?:pp?\.? ?)?0*([1-9][0-9]{0,5}) ?[-–—] ?0*([1-9][0-9]{0,5})\.?")
+OJS_LONE_PAGE_RE = re.compile(r"0*(?!(?:19|20)[0-9]{2}$)([1-9][0-9]{0,5}|e[0-9]{3,8})")
+OJS_YEAR_RE = re.compile(r"(?<![0-9])(?:1[5-9]|20)[0-9]{2}(?![0-9])")
+
+
+def _ojs_label(part):
+    """(volume, issue) an OJS issue label states ('Vol. 4 No. 8 (2025): Title'), each None when it names none."""
+    volume = issue = None
+    end = 0
+    for _ in range(2):  # 'Vol. 4', then 'No. 8'
+        m = OJS_LABEL_RE.match(part, end)
+        if not m:
+            break
+        word, number, end = m[1].lower(), m[2], m.end()
+        if word in OJS_VOLUME_WORDS and volume is None:
+            v = OJS_VOLUME_RE.fullmatch(number)
+            volume = v[1] if v else None
+        elif (word in OJS_ISSUE_WORDS and issue is None and OJS_ISSUE_RE.fullmatch(number)
+              and not OJS_SPECIAL_RE.match(part, end)):
+            issue = re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-")
+    return volume, issue
+
+
+def _ojs_pages(part, labelled):
+    """(first, last) when the part is nothing but pages, last None for a lone page; None otherwise."""
+    m = OJS_PAGES_RE.fullmatch(part)
+    if m:
+        a, b = int(m[1]), int(m[2])
+        years = 1900 <= a and b <= 2099 and (not labelled or b - a < 2)
+        return (m[1], m[2]) if a <= b <= a + 500 and not years else None
+    m = OJS_LONE_PAGE_RE.fullmatch(part)
+    return (m[1], None) if m else None
+
+
+def _only(values):
+    """The one value stated; None when there is none or they disagree."""
+    values = values - {None}
+    return next(iter(values)) if len(values) == 1 else None
+
+
+def ojs_citation(sources):
+    """[volume, issue, first_page, last_page] that a record's dc:source values state, each None when none or when they
+    disagree; None for a record that states nothing."""
+    volumes, issues, pages = set(), set(), set()
+    for source in sources or []:
+        parts = [re.sub(r"\s+", " ", p).strip() for p in html.unescape(html.unescape(source or "")).split(";")]
+        volume, issue = next((v for v in map(_ojs_label, parts[1:]) if any(v)), (None, None))
+        volumes.add(volume)
+        issues.add(issue)
+        if len(parts) > 2 and (volume or issue or any(map(OJS_YEAR_RE.search, parts[1:-1]))):
+            pages.add(_ojs_pages(parts[-1], bool(volume or issue)))
+    volume, issue, page = _only(volumes), _only(issues), _only(pages)
+    if not (volume or issue or page):
+        return None
+    return [volume, issue, *(page or (None, None))]
+# --- ojs citation block (oxjob #3361): end ---
+
+
+# --- identifier citation block (oxjob #3589): start. RepoBackfill.py holds the same block, byte for byte ---
+# oxjob #3589: DSpace (dc.identifier.citation) and EPrints send the item's own citation as a dc:identifier, and many
+# records state their volume, issue and pages nowhere else: 'Свободная мысль. – 2015. – № 2. – С. 81-94' (BNTU),
+# 'Endocrine Journal, T. 67, nr 3, s. 367-371' (Jagiellonian RUJ), 'Revista CEJ, Brasília, v. 21, n. 72, p. 54-67'
+# (BDJur), 'Child Indicators Research. pp. 367-383' (EPrints). Read as:
+#   * Only values that are a citation: not a URL, DOI, URN, handle, ISBN, ISSN or RePEc id, with a digit and a word.
+#   * A volume or an issue is a number after one of #3361's words (ojs citation block above), under its number rules: a
+#     volume 1-4 digits and not a year, an issue 1-3 digits or a combined one; supplements and special issues state none.
+#     An issue counts only in a citation that also states a volume or pages: a series' own number ('CP No.30',
+#     'Hofgeismarer Protokolle ; No. 251', 'art. no. 042') is not an issue of the work.
+#   * Pages are one range after 'p.' / 'pp.' or a local word for page (#3187: s., S., ss., str., pag., pág., págs., С.),
+#     with #1098's limits: not from page 0 or 1, not backwards, at most 500 pages.
+#   * Each field counts only when the record's citations state exactly one value for it.
+# SQL RLIKE pre-filter on each dc:identifier value: the UDF sees NULL on records with none that could be a citation
+CITATION_IDENTIFIER_GATE = r"(?s)^(?!\s*(?i:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:))(?=.*[0-9]).*\p{L}\p{L}"
+CITATION_NOT_RE = re.compile(r"\s*(?:https?://|www\.|doi:|10\.[0-9]{4,}/|urn:|hdl:|info:|isbn|issn|oai:|repec:)", re.I)
+CITATION_LABEL_RE = re.compile(
+    r"(?<![^\W_])(" + "|".join(sorted(map(re.escape, OJS_VOLUME_WORDS | OJS_ISSUE_WORDS), key=len, reverse=True))
+    + r")(?:(?<![^\W\d_])[\s.:]*|[\s.:]+)([0-9]{1,4}(?: ?[-–/] ?[0-9]{1,4}|\.[0-9]{1,2})?)(?=[\s,:;()\]]|\.(?![0-9])|$)", re.I)
+# a label right after one of these numbers an article, a paper or a series, not an issue ('art. no. 042', 'Supplement No. 8')
+CITATION_SERIES_RE = re.compile(
+    r"(?<![^\W_])(?:art|arts|article|paper|papers|report|reports|series|serie|suppl|supl|supp|supplement|working|discussion)"
+    r"[\s.:]*$", re.I)
+# OJS_SPECIAL_RE reads ', 4' after an issue as a second issue number; in a citation the comma leads to the pages
+# ('Vol. 26, No. 2, 161-161')
+CITATION_COMMA_RE = re.compile(r"\s*,\s*[0-9]")
+CITATION_LONE_PAGE_RE = re.compile(r"(?<![\w/.-])(?:pp?|ss?|str|p[áa]gs?|[Сс])\.\s*[0-9]{1,6}(?![0-9\w])", re.I)
+CITATION_PAGES_RE = re.compile(
+    r"(?<![\w/.-])(?:pp?\.?|(?:ss?|str|p[áa]gs?|[Сс])\.)\s*([0-9]{1,6})\s*[-–—]\s*([0-9]{1,6})(?![0-9\w-])", re.I)
+
+
+def _citation_fields(citation):
+    """(volumes, issues, page ranges) one citation states, as sets."""
+    volumes, issues = set(), set()
+    for m in CITATION_LABEL_RE.finditer(citation):
+        word, number = m[1].lower(), m[2]
+        if CITATION_SERIES_RE.search(citation, 0, m.start()):
+            continue
+        if word in OJS_VOLUME_WORDS:
+            v = OJS_VOLUME_RE.fullmatch(number)
+            if v:
+                volumes.add(v[1])
+        special = OJS_SPECIAL_RE.match(citation, m.end())
+        if word in OJS_ISSUE_WORDS and OJS_ISSUE_RE.fullmatch(number) and not (special and not CITATION_COMMA_RE.match(special[0])):
+            issues.add(re.sub(r" ?([-–/]) ?", r"\1", re.sub(r"(?<![0-9])0+(?=[0-9])", "", number)).replace("–", "-"))
+    pages = set()
+    for m in CITATION_PAGES_RE.finditer(citation):
+        a, b = int(m[1]), int(m[2])
+        pages.add((str(a), str(b)) if 1 < a <= b <= a + 500 else None)
+    if not (volumes or pages - {None} or CITATION_LONE_PAGE_RE.search(citation)):
+        issues = set()
+    return volumes, issues, pages
+
+
+def identifier_citation(identifiers):
+    """[volume, issue, first_page, last_page] that a record's dc:identifier citations state, each None when none or when
+    they disagree; None for a record that states nothing."""
+    volumes, issues, pages = set(), set(), set()
+    for value in identifiers or []:
+        citation = re.sub(r"\s+", " ", html.unescape(html.unescape(value or ""))).strip()
+        if CITATION_NOT_RE.match(citation) or not re.search(r"[^\W\d_]{2}", citation) or not re.search(r"[0-9]", citation):
+            continue
+        v, i, p = _citation_fields(citation)
+        volumes |= v
+        issues |= i
+        pages |= p
+    volume, issue = _only(volumes), _only(issues)
+    page = next(iter(pages)) if len(pages) == 1 else None
+    if not (volume or issue or page):
+        return None
+    return [volume, issue, *(page or (None, None))]
+# --- identifier citation block (oxjob #3589): end ---
+
+
+
+# oxjob #2965: Higher Education Press's platform (journal.hep.com.cn/oai, 666 journals) writes most bylines as one
+# dc:creator, '蒋荣, 马金明', which made two people one author on 41,537 of its first 57,377 records. Its commas separate
+# people. Kept whole: organisations in English ('National Health Commission of ...', 'Landhoo ... Co., Ltd.') and a lone
+# 'LI, Xiang' (none seen yet). Only this host: Japanese feeds write one person as '山田, 太郎'. '等' is 'et al.'
+HEP_CREATORS_EXPR = r"""
+CASE WHEN oai_identifier LIKE 'oai:1045748351789510663.%'
+      AND size(`ns0:metadata`.`ns1:dc`.`dc:creator`) = 1
+      AND `ns0:metadata`.`ns1:dc`.`dc:creator`[0] LIKE '%,%'
+      AND NOT `ns0:metadata`.`ns1:dc`.`dc:creator`[0] RLIKE '(?i)\\bof\\b|, *(ltd|inc|llc)\\b|^[a-z\\u00C0-\\u024F.-]+,[^,]*$'
+     THEN filter(transform(split(`ns0:metadata`.`ns1:dc`.`dc:creator`[0], ','), n -> trim(n)), n -> n NOT IN ('', '等'))
+     ELSE `ns0:metadata`.`ns1:dc`.`dc:creator` END
+"""
+
+# oxjob #2939 (29 Dec 2026): theses of Pergamos, the University of Athens' repository (oai:lib.uoa.gr:uoadl:<n>, its three
+# born_digital_*thesis types), list their authors twice, all in Greek (xml:lang el) and then all in Latin letters (en), and
+# write each 'Family Given' with no comma. The language tag is gone here (dc:creator is read as text). Two steps:
+#   1. an even list whose second half names the same people as the first, in the same order, keeps the first half. Same
+#      person: with both names in one Latin spelling (_pergamos_letters_sql), the family names differ in under 50% of
+#      their letters and the whole names in under 45%, the second name read as written or given name first. Two names in
+#      the same alphabet must have the same letters. By letters, not by alphabet alone: many second names are typed in
+#      Greek or with look-alike letters ('Alexiοs'), and a Greek and a foreign co-author ('Γκάτση Ένρι', 'Mema Gerald')
+#      are two people. In doubt both names stay: a doubled name is a smaller error than a lost co-author.
+#   2. a comma after the family name: 'Family, Given', as most repositories write it, so given and family are read right
+#      and a doctoral thesis keys like its copy from the national thesis archive (10.12681/eadd). A name with a comma, one
+#      word or a leading initial stays as it is.
+# Regexes here run on Photon and on the JVM: no POSIX class ([[:space:]] is the letters s, p, a, c, e to Java).
+# Numbers, on the feed's own language tags: oxjobs #2939 work/79_pergamos_creator_rule.py and its evidence file.
+# Revert: read HEP_CREATORS_EXPR in "authors" again; records parsed meanwhile need a RepoReparse of oai:lib.uoa.gr:%.
+PERGAMOS_FROM = "ΑΆΒΓΔΕΈΖΗΉΘΙΊΪΚΛΜΝΞΟΌΠΡΣΤΥΎΫΦΧΨΩΏY" + "UJWCQBH"  # after TH, PH and CH: 'Chatzis' and 'Hatzis' are Χατζής
+PERGAMOS_TO = "AAVGDEEZIITIIIKLMNXOOPRSTIIIFXPOOI" + "IIOKKVX"
+PERGAMOS_GREEK_WORD = "[Α-Ωα-ωΆ-ώ]{4}"  # a name written in Greek, not a Latin one with a look-alike letter
+
+
+def _pergamos_plain_sql(name_sql):
+    """A name's letters alone, without accents or look-alikes: to compare two names in the same alphabet."""
+    return f"regexp_replace(translate(upper({name_sql}), '{PERGAMOS_FROM[:34]}', '{PERGAMOS_TO[:34]}'), '[^A-Z]', '')"
+
+
+def _pergamos_letters_sql(name_sql):
+    # then MP and NT, the Greek spellings of B and D: 'ΜΠΟΜΠΟΣ' is 'BOBOS' or 'MPOMPOS'
+    return (f"replace(replace(regexp_replace(translate(replace(replace(replace(upper({name_sql}), 'TH', 'T'), 'PH', 'F'), "
+            f"'CH', 'X'), '{PERGAMOS_FROM}', '{PERGAMOS_TO}'), '[^A-Z]', ''), 'MP', 'V'), 'NT', 'D')")
+
+
+PERGAMOS_THESIS_CREATORS_EXPR = f"""
+CASE WHEN oai_identifier LIKE 'oai:lib.uoa.gr:uoadl:%'
+      AND arrays_overlap(`ns0:metadata`.`ns1:dc`.`dc:type`,
+                         array('born_digital_thesis', 'born_digital_postgraduate_thesis', 'born_digital_graduate_thesis'))
+     THEN transform(
+       transform(
+         array(transform(`ns0:metadata`.`ns1:dc`.`dc:creator`,
+                         n -> regexp_replace(trim(regexp_replace(n, '[\\\\s\u00a0]+', ' ')), ' *- *', '-'))),
+         names -> CASE
+           WHEN size(names) >= 2 AND size(names) % 2 = 0
+                AND forall(sequence(1, greatest(size(names) div 2, 1)), i -> exists(
+                  transform(array(named_struct('a', get(names, i - 1), 'b', get(names, i - 1 + size(names) div 2))),
+                    p -> named_struct(
+                      'one_alphabet', (p.a RLIKE '{PERGAMOS_GREEK_WORD}') = (p.b RLIKE '{PERGAMOS_GREEK_WORD}'),
+                      'same', {_pergamos_plain_sql("p.a")} = {_pergamos_plain_sql("p.b")},
+                      'a', {_pergamos_letters_sql("p.a")},
+                      'a_reversed', {_pergamos_letters_sql("array_join(reverse(split(p.a, ' ')), ' ')")},
+                      'a_family', {_pergamos_letters_sql("substring_index(p.a, ' ', 1)")},
+                      'b', {_pergamos_letters_sql("p.b")},
+                      'b_first', {_pergamos_letters_sql("substring_index(p.b, ' ', 1)")},
+                      'b_last', {_pergamos_letters_sql("substring_index(p.b, ' ', -1)")})),
+                  p -> p.b <> '' AND CASE
+                    WHEN p.one_alphabet THEN p.same
+                    ELSE (levenshtein(p.a, p.b) < 0.45 * greatest(length(p.a), length(p.b))
+                          AND levenshtein(p.a_family, p.b_first) < 0.5 * greatest(length(p.a_family), length(p.b_first)))
+                      OR (levenshtein(p.a_reversed, p.b) < 0.45 * greatest(length(p.a), length(p.b))
+                          AND levenshtein(p.a_family, p.b_last) < 0.5 * greatest(length(p.a_family), length(p.b_last))) END))
+           THEN slice(names, 1, size(names) div 2)
+           ELSE names END)[0],
+       n -> CASE WHEN n RLIKE '^[^ ,.]{{2,}} [^,]+$' THEN concat(substring_index(n, ' ', 1), ', ', substr(n, instr(n, ' ') + 1))
+                 ELSE n END)
+     ELSE ({HEP_CREATORS_EXPR}) END
+"""
+
+
 @F.pandas_udf(StringType())
 def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
     return rights.apply(lambda r: None if r is None else cc_licence_from_rights(list(r)))
@@ -478,6 +789,16 @@ def cc_licence_from_rights_udf(rights: pd.Series) -> pd.Series:
 @F.pandas_udf(ArrayType(StringType()))
 def iris_citation_udf(relations: pd.Series) -> pd.Series:
     return relations.apply(lambda r: None if r is None else iris_citation(list(r)))
+
+
+@F.pandas_udf(ArrayType(StringType()))
+def ojs_citation_udf(sources: pd.Series) -> pd.Series:
+    return sources.apply(lambda s: None if s is None else ojs_citation(list(s)))
+
+
+@F.pandas_udf(ArrayType(StringType()))
+def identifier_citation_udf(identifiers: pd.Series) -> pd.Series:
+    return identifiers.apply(lambda i: None if i is None else identifier_citation(list(i)))
 
 # COMMAND ----------
 
@@ -519,6 +840,45 @@ def repo_items():
 
 # COMMAND ----------
 
+# The abstract of an oai_dc record: its first dc:description, except on Project MUSE's own feed (oxjob #3788, 20 Dec 2026).
+# MUSE (oai:muse.jhu.edu:/article/<n>, /book/<n>) describes every article by the issue it is in ("The Hopkins Review -
+# Volume 10, Number 4, Fall 2017"; 784,557 of 784,557 on 20 Dec, the longest 179 characters) and every book by "-". A
+# repository text outranks the landing page's and the backfill's in CreateSuperLocations, so 488K works served the line.
+# Only a description of 300+ characters counts there, so a real abstract still gets in if MUSE ever sends one. Records
+# parsed before this rule are caught by text in openalex.abstracts.not_abstract_texts (filter_commit '3788-...').
+# Revert: back to try_element_at(..., 1) alone; records parsed meanwhile need a re-parse (RepoReparse.py) to get the line back.
+DC_DESCRIPTION_ABSTRACT = """
+CASE WHEN lower(native_id) LIKE 'oai:muse.jhu.edu:%'
+          AND length(coalesce(try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1), '')) < 300 THEN NULL
+     ELSE try_element_at(`ns0:metadata`.`ns1:dc`.`dc:description`, 1) END"""
+
+# oxjob #3855: urls for a record on Croatia's Dabar platform (use and why: parse_repo_records). SQL, so the test runs it as is.
+# `urls` is named once, and the CASE reads it through the lambda's own variable: Spark copies a column's whole expression to
+# every place that names it, and this one feeds many later columns. Written plainly (urls named twice) the reparse's plan
+# passed Spark's 1 GB limit for the text of a plan ("UTF16 String size", RESOURCE_EXHAUSTED) after 14 minutes (22 Dec 2026).
+DABAR_URN_URLS_EXPR = r"""transform(array(urls), own -> CASE
+  WHEN exists(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')
+       AND NOT exists(coalesce(own, array()), u -> NOT contains(u.url, 'doi.org'))
+  THEN array(named_struct(
+    'url', concat('https://urn.nsk.hr/',
+                  filter(`ns0:metadata`.`ns1:dc`.`dc:identifier`, x -> x RLIKE '^urn:nbn:hr:[0-9]+:[0-9]+$')[0]),
+    'content_type', 'html'))
+  ELSE own END)[0]"""
+
+# oxjob #954 (ZD 31214): Dnipro State University of Internal Affairs' repository (oai:er.dduvs.edu.ua:...) moved from
+# er.dduvs.in.ua to er.dduvs.edu.ua. 11,117 of its 14,930 live records (27 Dec 2026) still give their page on the old host
+# (http(s)://er.dduvs.in.ua[/jspui|/xmlui]/handle/123456789/<n>), which now sends every path to an unrelated news site
+# (dduvs.com). The same handle on the new host is the item's page (8 of 8 read 27 Dec, the record's title on each). Only
+# this repository's records change (by OAI host), and only the old host's prefix. `urls` is named once, as in
+# DABAR_URN_URLS_EXPR (why: its note above). Revert: drop the step; records parsed meanwhile keep the new address until re-parsed.
+DDUVS_OLD_HOST_URLS_EXPR = r"""transform(array(urls), own -> CASE
+  WHEN _oai_host = 'er.dduvs.edu.ua'
+  THEN transform(own, u -> named_struct(
+    'url', regexp_replace(u.url, '^https?://er[.]dduvs[.]in[.]ua(/jspui|/xmlui)?/', 'https://er.dduvs.edu.ua/'),
+    'content_type', u.content_type))
+  ELSE own END)[0]"""
+
+
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
   """repo_parsed's column rules for any stream of oai_dc-shaped records (`ns0:header`, `ns0:metadata`.`ns1:dc`,
@@ -528,6 +888,28 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   TEI stream lets every copy through so the latest harvest (and a re-emitted CDF row, via _commit_version) wins
   in repo_works' _sequence instead. pdf_urls (oxjob #2429): a column of URLs the record itself says are PDFs; those
   urls are typed pdf whatever their text says."""
+  no_doi = ~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False))
+  # every dc:source value: only streams read from the raw files since oxjob #3361 carry dc_sources
+  _sources = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:source`"))
+  if "dc_sources" in df.columns:
+    _sources = F.coalesce(F.col("dc_sources"), _sources)
+  # oxjob #1965 (from #954's ITM rule): a record that repeats dc:title takes its first usable one, the item's own
+  # title; the later ones are its journal, series or a translation (repo_filters.first_title_sql). Only streams read
+  # from the raw files since oxjob #3361 carry dc_titles; the others keep the stored (last) dc:title.
+  _title = F.col("`ns0:metadata`.`ns1:dc`.`dc:title`")
+  if "dc_titles" in df.columns:
+    _title = F.expr(first_title_sql("dc_titles", "`ns0:metadata`.`ns1:dc`.`dc:title`"))
+    # oxjob #1965 (23 Dec 2026): but an OJS record lists its titles by language code, so the first one is the English
+    # translation of a Spanish article. Its own title is the one that reads as the language it declares
+    # (title_language.declared_title: why, and how it was checked); NULL, so the rule above, for every other record.
+    # Revert: drop this block; records parsed meanwhile keep their title until a RepoReparse of them (native_ids_table:
+    # repo_items by OJS_ID_PATTERN and dc_titles IS NOT NULL). It skips a record whose raw fields its side table already
+    # holds, so delete those rows there first; the re-insert is what re-emits them.
+    _language = F.array(F.col("`ns0:metadata`.`ns1:dc`.`dc:language`"))  # the last value: all a row read before dc_languages has
+    if "dc_languages" in df.columns:
+      _language = F.coalesce(F.col("dc_languages"), _language)
+    _is_ojs = F.col("`ns0:header`.`ns0:identifier`").rlike(OJS_ID_PATTERN)
+    _title = F.coalesce(declared_title_udf(F.when(_is_ojs, F.col("dc_titles")), F.when(_is_ojs, _language)), _title)
   return (df
     .filter(F.col("ns0:metadata").isNotNull())  # doaj deleted articles have no metadata
     # oxjob #1407: native_id is the OAI header id, except that a placeholder host is replaced by the
@@ -541,12 +923,12 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn("updated_date", F.col("`ns0:header`.`ns0:datestamp`"))
     .transform(lambda d: d.dropDuplicates(["native_id", "updated_date"]) if dedupe else d)
     .withColumn("native_id_namespace", F.lit("pmh"))
-    .withColumn("title", F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:title`"), 0, MAX_TITLE_LENGTH))
+    .withColumn("title", F.substring(_title, 0, MAX_TITLE_LENGTH))
     .withColumn("normalized_title", normalize_title_udf(F.col("title")))
     .withColumn(
         "authors",
         F.transform(
-            F.col("`ns0:metadata`.`ns1:dc`.`dc:creator`"),
+            F.expr(PERGAMOS_THESIS_CREATORS_EXPR),  # HEP_CREATORS_EXPR for every other record
             lambda auth: F.struct(
                 F.lit(None).cast("string").alias("given"),
                 F.lit(None).cast("string").alias("family"), 
@@ -569,7 +951,10 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
             F.col("native_id")
         )
     )
-        .withColumn("raw_native_types", F.col("`ns0:metadata`.`ns1:dc`.`dc:type`"))
+    # oxjob #954: a KUG Phaidra thesis or project report gets a canonical 'thesis' / 'report' first (repo_filters.py,
+    # kug_phaidra_types_sql); every other record's dc:type list is unchanged.
+    .withColumn("raw_native_types", F.expr(kug_phaidra_types_sql(
+        "native_id", "`ns0:metadata`.`ns1:dc`.`dc:type`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     # oxjob #881: the repository's OWN classification of the record ("photographs", "theses",
     # "datasets") and the MIME type. Both were already parsed into repo_items and thrown away
     # here. setSpec is populated on 84.14% of 1,136,117,802 repo_items rows, dc:format on 47.71%.
@@ -590,7 +975,12 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # oxjob #881: one implementation, in openalex.dlt.repo_filters. Applied again on the union in
     # repo_enriched() -- idempotent -- so backfill and irdb get the same rules. Kept here too so
     # repo_parsed stays lean rather than materialising rows the union would drop.
-    .transform(apply_repo_policy_filters)
+    .transform(lambda d: apply_repo_policy_filters(language_archive_policy_title(d, "repository_id"), title_col="_policy_title")
+               .drop("_policy_title"))
+    # oxjob #954 (ZD 29250): KUG Phaidra keeps its theses, project reports and typed publications only; its scores,
+    # parts, manuscripts and scanned prints share their OAI sets (repo_filters.py). Never NULL, so no row else is lost.
+    .filter(~F.expr(kug_phaidra_drop_sql(
+        "native_id", "`ns0:metadata`.`ns1:dc`.`dc:type`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     .withColumn("metadata_string", F.col("`ns0:metadata`").cast("string"))
     .withColumn("version", F.coalesce(
         F.expr(PMC_VERSION_FROM_SET_SPEC_EXPR),
@@ -683,6 +1073,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # value that is a year or a date. Those values join dc:date for these records, so the earliest (the session) wins.
     # Checked 9 Dec on the warehouse: every Padua record gets a date; a 0.05% sample of repo_items (683,500 records of
     # other feeds) gets the same date as before. Revert: back to `ns0:metadata`.`ns1:dc`.`dc:date` alone below.
+    # oxjob #954 (19 Dec 2026): a KUG Phaidra record with no dc:date takes the year that closes a line of its dc:description
+    # (__KUG_YEARS__, repo_filters.kug_phaidra_year_sql): 3,003 of its 3,006 typed theses carry no dc:date.
     .withColumn(
         "published_date",
         F.expr("""
@@ -695,7 +1087,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                                  THEN transform(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
                                                        x -> trim(x) RLIKE '^(19|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$'),
                                                 x -> trim(x))
-                                 ELSE CAST(array() AS ARRAY<STRING>) END),
+                                 ELSE CAST(array() AS ARRAY<STRING>) END,
+                            __KUG_YEARS__),
                         date_str -> coalesce(
                             -- ISO format with timezone
                             to_date(to_timestamp(date_str, "yyyy-MM-dd'T'HH:mm:ss'Z'")),
@@ -715,7 +1108,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                     d -> d is not null and year(d) >= 1900
                 )
             )
-        """)
+        """.replace("__KUG_YEARS__", kug_phaidra_year_sql(
+            "native_id", "`ns0:metadata`.`ns1:dc`.`dc:date`", "`ns0:metadata`.`ns1:dc`.`dc:description`")))
     )
     .withColumn("created_date", F.col("published_date"))
     .withColumn(
@@ -732,17 +1126,38 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         F.exists(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"), F.array().cast("array<string>")),
                  lambda x: F.coalesce(x.rlike(IRIS_RELATION_GATE), F.lit(False))),
         F.col("`ns0:metadata`.`ns1:dc`.`dc:relation`"))))
-    .withColumn("_iris_biblio", F.when(~F.coalesce(F.expr("exists(ids, id -> id.namespace = 'doi')"), F.lit(False)),
-                                       F.col("_iris")))
-    .withColumn("issue", F.col("_iris_biblio").getItem(2) if issue is None else issue)
-    .withColumn("volume", F.col("_iris_biblio").getItem(1) if volume is None else volume)
-    .withColumn("first_page", F.col("_iris_biblio").getItem(3) if first_page is None else first_page)
-    .withColumn("last_page", F.col("_iris_biblio").getItem(4) if last_page is None else last_page)
+    .withColumn("_iris_biblio", F.when(no_doi, F.col("_iris")))
+    # oxjob #3361: the citation an OJS record states in dc:source, [volume, issue, first_page, last_page] (ojs citation block
+    # above), from every dc:source value the record has (dc_sources; the one stored string where it has only one). Below
+    # the IRIS values. Pages only from a record with no DOI, as for IRIS; volume and issue from any record: a DOI's own
+    # record outranks a repository record in CreateWorksBase, so they fill only what it leaves empty.
+    # Revert: drop _ojs and _ojs_pages and the four coalesces; the raw values stay in repo_items.dc_sources.
+    .withColumn("_ojs", ojs_citation_udf(F.when(F.exists(_sources, lambda x: x.contains(";")), _sources)))
+    .withColumn("_ojs_pages", F.when(no_doi, F.col("_ojs")))
+    # oxjob #3589: the citation a DSpace or EPrints record states in dc:identifier, [volume, issue, first_page, last_page]
+    # (identifier citation block above). Below the IRIS and OJS values, as #3361's: volume and issue from any record, the
+    # page range only from a record with no DOI and no first page of its own (never one page from each).
+    # Revert: drop _idc and _idc_pages and the identifier terms of the four columns.
+    .withColumn("_idc", identifier_citation_udf(F.when(
+        F.exists(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array().cast("array<string>")),
+                 lambda x: F.coalesce(x.rlike(CITATION_IDENTIFIER_GATE), F.lit(False))),
+        F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"))))
+    .withColumn("_idc_pages", F.when(no_doi & F.col("_iris_biblio").getItem(3).isNull() & F.col("_ojs_pages").getItem(2).isNull(),
+                                     F.col("_idc")))
+    .withColumn("issue", F.coalesce(F.col("_iris_biblio").getItem(2), F.col("_ojs").getItem(1), F.col("_idc").getItem(1))
+                if issue is None else issue)
+    .withColumn("volume", F.coalesce(F.col("_iris_biblio").getItem(1), F.col("_ojs").getItem(0), F.col("_idc").getItem(0))
+                if volume is None else volume)
+    .withColumn("first_page", F.coalesce(F.col("_iris_biblio").getItem(3), F.col("_ojs_pages").getItem(2),
+                                         F.col("_idc_pages").getItem(2))
+                if first_page is None else first_page)
+    .withColumn("last_page", F.coalesce(F.col("_idc_pages").getItem(3), F.col("_iris_biblio").getItem(4),
+                                        F.col("_ojs_pages").getItem(3))
+                if last_page is None else last_page)
     .withColumn("is_retracted", F.lit(None).cast("boolean"))
     .withColumn(
         "abstract",
-        F.substring(F.col("`ns0:metadata`.`ns1:dc`.`dc:description`").getItem(0) if abstract is None else abstract,
-                    0, MAX_ABSTRACT_LENGTH)
+        F.substring(F.expr(DC_DESCRIPTION_ABSTRACT) if abstract is None else abstract, 0, MAX_ABSTRACT_LENGTH)
     )
     # oxjob #2850: IRIS never sends dc:source; its journal or book name fills an empty one
     .withColumn("source_name", F.when(
@@ -792,7 +1207,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         "_identifier_urls",
         F.filter(
             F.transform(
-                F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()),
+                # oxjob #2965: a spaced HEP page address is kept whole (why: hep_spaced_url)
+                F.transform(F.coalesce(F.col("`ns0:metadata`.`ns1:dc`.`dc:identifier`"), F.array()), hep_spaced_url),
                 lambda x: F.struct(
                     F.when(
                         F.regexp_extract(x, url_pattern, 0).startswith("www."),
@@ -876,6 +1292,14 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
             )),
         ).otherwise(F.col("urls"))
     )
+    # oxjob #3855: the 64 repositories on Croatia's national platform, Dabar, name an item only by its national URN
+    # (urn:nbn:hr:105:770652, never a link), so the filters below dropped all 268,103 of their live records (22 Dec 2026).
+    # The National Library's resolver sends each URN to the item's page (12 of 12 random ones, 22 Dec), so that address is
+    # the landing page. Only a record left with no address of its own: 11K others give the URN beside their page's link.
+    # Revert: drop this step (stored rows: DELETE from repo_reparse_items does not remove them; see the job's README).
+    .withColumn("urls", F.expr(DABAR_URN_URLS_EXPR))
+    # oxjob #954 (ZD 31214): DDUVS's records named on its old host get the new host's page (why: DDUVS_OLD_HOST_URLS_EXPR)
+    .withColumn("urls", F.expr(DDUVS_OLD_HOST_URLS_EXPR))
     # oxjob #2429: an oai_openaire record names its files' mime types, so its PDFs are typed pdf even when the URL
     # doesn't say so (Wageningen's https://edepot.wur.nl/215208). Other streams skip this step: their plan is unchanged.
     .transform(lambda d: d if pdf_urls is None else d.withColumn("urls", F.transform(
@@ -908,6 +1332,11 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                 "`ns0:metadata`.`ns1:dc`.`dc:rights`",
                 lambda x: F.coalesce(F.lower(F.trim(x)).isin("embargoed", "restricted access"), F.lit(False))),
             F.lit(False)
+        ).when(
+            # oxjob #1773: an EPFL Infoscience record EPFL lists as holding a public file (INFOSCIENCE_PUBLIC_FILE_EXPR).
+            # Any other Infoscience record falls through: open only by a licence below or a PDF we fetched.
+            F.expr(INFOSCIENCE_PUBLIC_FILE_EXPR),
+            F.lit(True)
         ).when(
             # oxjob #2516: the licence the pick gave, before cc_licence_from_rights (see "_license_prior" above).
             F.lower(F.col("_license_prior")).startswith("cc") |
@@ -956,6 +1385,13 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
   )
 
 
+def past_takedowns(table):
+  """Stream one of this pipeline's own tables, passing over commits that delete rows: a promised deletion removes records
+  here by hand, and dlt.read_stream would fail on that commit (oxjob #3834; tested: the checkpoint holds, nothing is re-read).
+  Never UPDATE or MERGE into these tables: a commit that changes rows is passed over whole, its new rows too."""
+  return spark.readStream.option("skipChangeCommits", "true").table(f"LIVE.{table}")
+
+
 @dlt.table(
   name="repo_parsed"
 )
@@ -965,8 +1401,10 @@ def repo_parsed():
   # inlined as a literal map (no join, so no stateful-plan change). Endpoints whose placeholder
   # records were already stored are excluded until Phase B moves them (oai_ids_excluded).
   # oxjob #3031: empty-host ids (oai::<local>, a blank repositoryIdentifier) re-key the same way on new endpoints.
+  # oxjob #2705: so do bare GUIDs from AVESIS hosts (avesis.<uni>.edu.tr), which give a shared publication one GUID in
+  # every university's feed: oai:avesis.<uni>.edu.tr:<GUID>, one row per university.
   id_hosts = read_endpoint_hosts(spark)
-  return parse_repo_records(dlt.read_stream("repo_items"), id_hosts)
+  return parse_repo_records(past_takedowns("repo_items"), id_hosts)
 
 
 # oxjob #1786: HAL from its TEI. openalex.repo.hal_tei_parsed (HAL TEI pipeline, HalTei.py) holds, per harvested
@@ -1517,6 +1955,46 @@ def repo_parsed_hexagon():
     )
 
 
+@dlt.table(
+    name="repo_parsed_osti",
+    temporary=True,
+    comment="Streaming read of OSTI.GOV records from OSTI itself using CDF (oxjob #2651)"
+)
+def repo_parsed_osti():
+    # oxjob #2651: OSTI's records from its own bulk export / API, written by notebooks/ingest/OSTI.py under the OAI copies' own
+    # native ids (oai:osti.gov:<id>), so each replaces its copy in place. Raw CDF passthrough like repo_parsed_cinii_books;
+    # deletes forwarded (#881). The table's os_* columns (research and sponsor orgs, contract numbers) are left behind by
+    # apply_walden_schema: kept there for the organisation typing and the funding handoff, not published.
+    schema = spark.table("openalex.repo.osti_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.osti_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
+@dlt.table(
+    name="repo_parsed_eric",
+    temporary=True,
+    comment="Streaming read of ERIC records (US Department of Education) using CDF (oxjob #2571)"
+)
+def repo_parsed_eric():
+    # oxjob #2571: ERIC's own records for MAG-only works whose MAG record is an ERIC page, written by notebooks/ingest/Eric.py.
+    # Raw CDF passthrough like repo_parsed_cinii_books; deletes forwarded (#881).
+    schema = spark.table("openalex.repo.eric_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.eric_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
 walden_works_schema_with_raw_type = StructType([
         StructField("provenance", StringType(), True), StructField("native_id", StringType(), True),
         StructField("native_id_namespace", StringType(), True), StructField("title", StringType(), True),
@@ -1582,7 +2060,8 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # carries the pre-image of a record we are removing *because* it is junk, so it fails these
     # very rules -- filter it and the deletion silently never happens.
     _IS_DELETE = F.col("_change_type") == "delete"
-    combined_df = apply_repo_policy_filters(combined_df, keep_when=_IS_DELETE)
+    combined_df = (apply_repo_policy_filters(language_archive_policy_title(combined_df, "endpoint_id"),
+                                             title_col="_policy_title", keep_when=_IS_DELETE).drop("_policy_title"))
     # oxjob #881 round 2: endpoint denylist + setSpec carves. Union-only -- this is the one
     # place every stream carries endpoint_id and set_spec.
     combined_df = apply_endpoint_filters(combined_df, keep_when=_IS_DELETE)
@@ -1643,14 +2122,45 @@ def finish_repo_enriched(combined_df, source_rank=None):
     # Apply enrichment (with fast Pandas UDFs)
     df_enriched = enrich_with_features_and_author_keys(combined_df, authors_udf=authors_row_udf)  # oxjob #2198: fits serverless
 
-    return apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE)
+    return key_language_archive_records(apply_final_merge_key_and_filter(df_enriched, keep_when=_IS_DELETE))
+
+
+# oxjob #3749: every record of The Language Archive (archive.mpi.nl, Max Planck Institute for Psycholinguistics) is its own
+# work: a recording session or a collection node, made a component of its parent by CreateWorkParents. Its title key is its
+# own record id, never its title: session titles are short and generic ('Session 17', 'Setup': 3 in 4 of the archive's keys
+# are 20 characters or fewer, so a title key would park them for good, and same-titled sessions of one night would pool into
+# one work), and the archive's only other copies in OpenAlex came from portals that no longer harvest. With this key a new
+# record mints its own work in assign_work_ids (one work per title key), and the location matcher's frame leaves it out (no
+# copy exists for it to find). Records the archive held on 19 Dec 2026 were bound before their first harvest
+# (oxjob #3749 work/la_fold.py) and keep those pins. Same idea as the CORDIS deliverables' key (#2943). The rewrite titles
+# every record with metadata (language_archive.py dc-18 on); one untitled would keep its empty key and be dropped above. Revert: return the inner call alone (rows already keyed keep their key
+# until re-emitted; bound records keep their works either way).
+LANGUAGE_ARCHIVE_ENDPOINT = "vhz35xysfiosw3jk2ihs"
+
+
+def language_archive_policy_title(df, endpoint_col):
+    """oxjob #3749: a Language Archive record whose title is shorter than MIN_TITLE_LENGTH ("R101", "Gwi": session codes,
+    corpus and language names; 3,739 of 137,317 records on 19 Dec, 1,377 of them collections) still names a work and its
+    place in its study's tree: the record keys on its own id (key_language_archive_records), and the length rule exists
+    because a short title is nothing to key a work on. So the policy filters read a padded copy of its title, which
+    skips that one rule and no other (types, archive.org, an empty or missing title); the record keeps its own title.
+    Revert: pass title_col="title" again (and drop this helper)."""
+    padded = F.when((F.col(endpoint_col) == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.trim(F.col("title"))) > 0),
+                    F.concat(F.trim(F.col("title")), F.lit("_" * MIN_TITLE_LENGTH)))
+    return df.withColumn("_policy_title", F.coalesce(padded, F.col("title")))
+
+
+def key_language_archive_records(df):
+    own = (F.col("endpoint_id") == F.lit(LANGUAGE_ARCHIVE_ENDPOINT)) & (F.length(F.col("merge_key.title_author")) > 0)
+    return df.withColumn("merge_key", F.when(own, F.col("merge_key").withField(
+        "title_author", F.concat(F.lit("language-archive:"), F.col("native_id")))).otherwise(F.col("merge_key")))
 
 
 @dlt.table(name="repo_enriched",
            comment="repo data after full parsing and author/feature enrichment.")
 def repo_enriched():
     df_parsed_backfill = dlt.read_stream("repo_parsed_backfill")
-    df_parsed_input = dlt.read_stream("repo_parsed")
+    df_parsed_input = past_takedowns("repo_parsed")
     df_parsed_irdb = dlt.read_stream("repo_parsed_irdb")
 
     # Apply consistent schema and transformations
@@ -1740,6 +2250,20 @@ def repo_enriched_cordis_deliverables():
 def repo_enriched_hexagon():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_hexagon"))
 
+# oxjob #2651: OSTI.GOV records read from OSTI itself, rank 2 like HAL TEI (one _sequence type for every flow); their own stream
+# and flow (#1786). Same native_id as the frozen OAI copy, and a newer updated_date (the export's date), so each row replaces
+# its copy: same location, same work.
+@dlt.table(name="repo_enriched_osti",
+           comment="OSTI.GOV records from OSTI itself (oxjob #2651) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_osti():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_osti"))
+
+# oxjob #2571: ERIC records, rank 2 like HAL TEI (one _sequence type for every flow); their own stream and flow (#1786).
+@dlt.table(name="repo_enriched_eric",
+           comment="ERIC records (oxjob #2571) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_eric():
+    return enrich_hal_tei(dlt.read_stream("repo_parsed_eric"))
+
 dlt.create_streaming_table(
     name="repo_works",
     comment="Final repository works table with unique identifiers",
@@ -1768,7 +2292,14 @@ REPO_WORKS_CDC = dict(
     apply_as_deletes=F.expr("_change_type = 'delete'"),
     except_column_list=["_sequence", "set_spec", "dc_format", "_change_type", "_commit_version"],
 )
-dlt.apply_changes(source="repo_enriched", **REPO_WORKS_CDC)
+
+
+@dlt.view(name="repo_enriched_kept")
+def repo_enriched_kept():
+    return past_takedowns("repo_enriched")
+
+
+dlt.apply_changes(source="repo_enriched_kept", **REPO_WORKS_CDC)
 
 # oxjob #1786: the second flow, HAL from TEI (named; the flow above keeps its default name, "repo_works").
 dlt.create_auto_cdc_flow(source="repo_enriched_hal_tei", name="repo_works_hal_tei", **REPO_WORKS_CDC)
@@ -1790,3 +2321,9 @@ dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_
 
 # oxjob #2989: Hexagon's papers.
 dlt.create_auto_cdc_flow(source="repo_enriched_hexagon", name="repo_works_hexagon", **REPO_WORKS_CDC)
+
+# oxjob #2651: OSTI.GOV records from OSTI itself (repo_enriched_osti above).
+dlt.create_auto_cdc_flow(source="repo_enriched_osti", name="repo_works_osti", **REPO_WORKS_CDC)
+
+# oxjob #2571: ERIC records for MAG-only works (repo_enriched_eric above).
+dlt.create_auto_cdc_flow(source="repo_enriched_eric", name="repo_works_eric", **REPO_WORKS_CDC)

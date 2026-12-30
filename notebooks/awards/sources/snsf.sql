@@ -62,16 +62,9 @@ awards_transformed AS (
         CASE
             WHEN g.responsible_applicant IS NOT NULL AND TRIM(g.responsible_applicant) != '' THEN
                 struct(
-                    CASE 
-                        WHEN INSTR(TRIM(g.responsible_applicant), ' ') > 0 
-                        THEN TRIM(SUBSTRING(TRIM(g.responsible_applicant), 1, LENGTH(TRIM(g.responsible_applicant)) - INSTR(REVERSE(TRIM(g.responsible_applicant)), ' ')))
-                        ELSE NULL
-                    END as given_name,
-                    CASE 
-                        WHEN INSTR(TRIM(g.responsible_applicant), ' ') > 0 
-                        THEN TRIM(SUBSTRING(TRIM(g.responsible_applicant), LENGTH(TRIM(g.responsible_applicant)) - INSTR(REVERSE(TRIM(g.responsible_applicant)), ' ') + 2))
-                        ELSE g.responsible_applicant
-                    END as family_name,
+                    -- SNSF prints a person as 'Family, Given'; a name without a comma is an organisation and stays whole
+                    CASE WHEN g.responsible_applicant LIKE '%,%' THEN NULLIF(TRIM(SUBSTRING(g.responsible_applicant, INSTR(g.responsible_applicant, ',') + 1)), '') END as given_name,
+                    CASE WHEN g.responsible_applicant LIKE '%,%' THEN TRIM(SUBSTRING_INDEX(g.responsible_applicant, ',', 1)) ELSE TRIM(g.responsible_applicant) END as family_name,
                     CAST(NULL AS STRING) as orcid,
                     CAST(NULL AS DATE) as role_start,
                     struct(

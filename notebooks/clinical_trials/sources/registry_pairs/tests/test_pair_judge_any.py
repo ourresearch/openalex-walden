@@ -15,3 +15,14 @@ def test_the_screen_reads_only_a_clear_answer():
 def test_a_prompt_holds_the_rubric_and_both_cards_in_order():
     p = ja.prompt("CARD ONE", "CARD TWO", rubric=ja.SCREEN)
     assert p.startswith(ja.SCREEN) and p.index("CARD ONE") < p.index("Registration 2") < p.index("CARD TWO")
+
+
+def test_the_full_read_shows_both_records_whole_and_the_doubt():
+    nct = '{"protocolSection": {"identificationModule": {"nctId": "NCT00000001", "acronym": ""}}, "resultsSection": {"x": 1}}'
+    p = ja.full_prompt("drks", '{"title": "Kniearthrose", "empty": null}', "nct", nct,
+                       ja.doubt_of(("same", "medium", "Same title."), "second model: different, medium: Other sponsor."))
+    assert p.startswith(ja.FULL_HEAD) and "the first said same, medium: Same title. The second said different, medium: Other sponsor." in p
+    assert '{"title":"Kniearthrose"}' in p and '{"identificationModule":{"nctId":"NCT00000001"}}' in p and "resultsSection" not in p
+    assert p.index("Registration 1 (drks)") < p.index("Registration 2 (nct)") and p.count("Answer with one JSON") == 1
+    assert ja.full_text("isrctn", "<a>\n  <b>x</b></a>") == "<a> <b>x</b></a>"
+    assert ja.full_text("drks", '{"t": "' + "x" * (ja.FULL_MAX_CHARS + 10) + '"}').endswith(" [cut]")

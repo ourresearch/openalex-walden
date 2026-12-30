@@ -7,11 +7,13 @@ pinned legacy aliases + release aliases third, and a SHELL whose key legacy only
 its own entity) last — so papers keep linking to the family's newest-year record while the shell stays an ACTIVE public entity."""
 DEPOSITED = "('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders')"   # legacy is_registry = provenance NOT IN
 import award_relations
+import cross_funder_shell
 import list_legs
 import nih_fold
 import funder_moved
 import fwf_ids
 import grant_doi
+import one_grant
 from stable_award_ids import generic_sql
 
 # Crossref's own test and demo members (oxjob #2827): 7822 "Test accounts" (10.18810, 10.9876, 10.5555, 10.88888) and 17333
@@ -42,12 +44,21 @@ def leg_sql():
     return '\nUNION ALL\n'.join(parts)
 
 
-def observations_sql(c,r):
+def observations_sql(c,r,dropped=False):
     """Every paper's grant numbers, test members' works out; a bare DOI prefix is no grant number (grant_doi.py rule 2), nor is a
-    number on a scheme FWF doesn't fund (fwf_ids.py rule 1)."""
-    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')
+    number on a scheme FWF doesn't fund (fwf_ids.py rule 1), nor a string that names no one grant (one_grant.py;
+    dropped: only the rows that rule takes out)."""
+    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id')+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')+one_grant.keep_number(c,'o.is_direct',dropped)
     return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
-            +(f" WHERE TRUE{kn}" if kn else ''))
+            +grant_doi.fragment_join(c,'o.award_key',r)+one_grant.join(c,'o.award_key','o.source_funder_id',r)+(f" WHERE TRUE{kn}" if kn else ''))
+
+
+def cut_short_claims_sql(c,r):
+    """The rows observations_sql leaves out only because the number is a grant DOI cut short (grant_doi.py, cut_short)."""
+    kn=grant_doi.keep_number(c,'o.award_key','o.source_funder_id',cut_short_only=True)+fwf_ids.keep_number(c,'o.award_key','o.source_funder_id')
+    return (f"SELECT DISTINCT o.* FROM ({leg_sql()}) o LEFT ANTI JOIN {r}crossref_test_works t ON t.work_id=o.work_id"
+            # every number cut_short drops has a dot: asked first, so the other rules' regexes skip nearly all of the ~100M rows
+            +grant_doi.fragment_join(c,'o.award_key',r)+f" WHERE instr(o.award_key,'.')>0{kn}")
 
 
 def run(c):
@@ -55,7 +66,12 @@ def run(c):
     prefixes = ','.join(f"'{x}'" for x in CROSSREF_TEST_PREFIXES)
     c.artifact('crossref_test_works',f"SELECT id work_id FROM works_v WHERE regexp_extract(lower(doi),'(10[.][0-9]+)/',1) IN ({prefixes})")
     c.artifact('work_observations',observations_sql(c,r))
+    if one_grant.on(c):
+        c.artifact(one_grant.DROPPED,observations_sql(c,r,dropped=True))   # funding_links keeps their funder
     c.zero('WORK_FUNDER_COVERAGE',f'SELECT w.* FROM {r}work_observations w LEFT ANTI JOIN {r}funder_canon f ON f.funder_id=w.source_funder_id WHERE w.source_funder_id IS NOT NULL')
+    if grant_doi.keeps_funder(c):
+        c.artifact(grant_doi.CUT_SHORT_CLAIMS,cut_short_claims_sql(c,r))   # funding_links keeps their funder
+        c.count(grant_doi.CUT_SHORT_CLAIMS,r+grant_doi.CUT_SHORT_CLAIMS)
     c.zero('WORK_NORMALIZATION_COVERAGE',f"""SELECT w.* FROM {r}work_observations w LEFT JOIN {r}funder_canon f
       ON f.funder_id=w.source_funder_id LEFT ANTI JOIN {r}normalization_lookup n
       ON n.funder_id <=> f.canonical_funder_id AND n.award_key <=> w.award_key AND n.is_direct=w.is_direct""")
@@ -148,7 +164,9 @@ def run(c):
       coalesce(g.targets,0) generic_targets,coalesce(s.targets,0) sharp_targets
       FROM {r}work_normalized w
       LEFT JOIN {r}work_key_map g ON g.regime='g' AND g.funder_id=w.funder_id AND g.nk=w.nk
-      LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk""")
+      LEFT JOIN {r}work_key_map s ON s.regime='s' AND s.funder_id=w.funder_id AND s.nk=w.sk{grant_doi.cited_rows(c)}""")
+    grant_doi.cited_fuse(c)   # #3124: papers whose text cites a grant's own DOI, beside the number matches
+    cross_funder_shell.links(c)   # before the lists and funding_links, which read it
     c.artifact('work_election_report',f"""SELECT match_route,elected_pref,generic_targets>1 generic_tie,sharp_targets>1 sharp_tie,count(*) observations,count(DISTINCT work_id) works
       FROM {r}work_matches WHERE stable_id IS NOT NULL GROUP BY 1,2,3,4""")
     c.artifact('gtr_work_matches',f"""SELECT DISTINCT g.work_id,x.stable_id FROM gtr_v g
@@ -195,8 +213,14 @@ def run(c):
     funder_twin.link_conservation(c)
     import title_lead_twin
     title_lead_twin.link_conservation(c)
+    import feed_twin
+    feed_twin.link_conservation(c)
     nih_fold.link_conservation(c)
     funder_moved.link_conservation(c)
+    import grant_keys
+    grant_keys.link_conservation(c)
+    import unpublished_merges
+    unpublished_merges.link_conservation(c)
     funded_outputs(c)
 
 

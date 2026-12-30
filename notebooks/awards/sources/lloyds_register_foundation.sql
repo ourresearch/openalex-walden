@@ -12,7 +12,7 @@ SELECT
     abs(xxhash64(CONCAT(
         TRY_CAST(f.funder_id AS STRING), ':', LOWER(n.funder_award_id)
     ))) % 9000000000 AS id,
-    COALESCE(n.title, CONCAT('Lloyd''s Register Foundation grant ', n.funder_award_id)) AS display_name,
+    COALESCE(n.title, CONCAT('Lloyd\'s Register Foundation grant ', n.funder_award_id)) AS display_name,
     n.description,
     f.funder_id,
     n.funder_award_id,

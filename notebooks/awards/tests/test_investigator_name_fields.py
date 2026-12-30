@@ -36,7 +36,7 @@ def nullif_empty(s):
     return None if s is None or s == '' else s
 
 
-# ---------------------------------------------------------------- SSHRC: 'Family, Given'
+# ---------------------------------------------------------------- SSHRC, SNSF: 'Family, Given'
 
 COMMA_GIVEN = "CASE WHEN {c} LIKE '%,%' THEN NULLIF(TRIM(SUBSTRING({c}, INSTR({c}, ',') + 1)), '') END as given_name"
 COMMA_FAMILY = "CASE WHEN {c} LIKE '%,%' THEN TRIM(SUBSTRING_INDEX({c}, ',', 1)) ELSE TRIM({c}) END as family_name"
@@ -83,7 +83,7 @@ def zonmw_split(name):
 
 # ---------------------------------------------------------------- samples: raw name -> (given, family)
 
-PARSE = {'sshrc_opendata': comma_split, 'cfi': cfi_split, 'zonmw_projects_jsonapi': zonmw_split}
+PARSE = {'sshrc_opendata': comma_split, 'snsf': comma_split, 'cfi': cfi_split, 'zonmw_projects_jsonapi': zonmw_split}
 SAMPLES = {
     'sshrc_opendata': {
         'Marin, Alexandra': ('Alexandra', 'Marin'),                                     # G5541173956
@@ -91,6 +91,12 @@ SAMPLES = {
         'Willis, Alette J.': ('Alette J.', 'Willis'),
         'Brown, Virginia / Reynolds, Roger E.': ('Virginia / Reynolds, Roger E.', 'Brown'),  # two people: the first keeps both names
         'Cégep de Sherbrooke': (None, 'Cégep de Sherbrooke'),                           # an institution stays whole
+    },
+    'snsf': {
+        'Zinkernagel, Annelies': ('Annelies', 'Zinkernagel'),                           # G4342353274
+        'Stolz, Michael Rudolf': ('Michael Rudolf', 'Stolz'),                           # G6269462402
+        'van Kleunen, Mark': ('Mark', 'van Kleunen'),
+        'Gesellschaft für Schweizerische Kunstgeschichte': (None, 'Gesellschaft für Schweizerische Kunstgeschichte'),
     },
     'cfi': {
         'Pierre Thibault': ('Pierre', 'Thibault'),                                      # G6444361795
@@ -118,11 +124,13 @@ SAMPLES = {
 }
 
 
-def test_sshrc_reads_family_comma_given():
-    sql = source('sshrc_opendata')
-    assert COMMA_GIVEN.format(c='g.applicant_name') in sql and COMMA_FAMILY.format(c='g.applicant_name') in sql
-    assert 'Store full name in family_name' not in sql
-    for raw, want in SAMPLES['sshrc_opendata'].items():
+@pytest.mark.parametrize('src, column', [('sshrc_opendata', 'g.applicant_name'), ('snsf', 'g.responsible_applicant')])
+def test_family_comma_given(src, column):
+    sql = source(src)
+    assert COMMA_GIVEN.format(c=column) in sql and COMMA_FAMILY.format(c=column) in sql
+    assert f"WHEN {column} IS NOT NULL AND TRIM({column}) != '' THEN" in sql   # a name without a comma still makes a lead
+    assert 'Store full name in family_name' not in sql and 'REVERSE(' not in sql
+    for raw, want in SAMPLES[src].items():
         assert comma_split(raw) == want, raw
 
 

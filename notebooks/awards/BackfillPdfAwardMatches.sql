@@ -8,8 +8,9 @@
 -- MAGIC for a chosen list of funders: it re-extracts funding/acknowledgement sections
 -- MAGIC from the stored GROBID XML of works where the funder was already detected
 -- MAGIC (`openalex.works.fulltext_work_funders`), regex-matches the funder's CURRENT
--- MAGIC award list, and inserts only new (work, funder, award) rows into
--- MAGIC `openalex.pdf.grobid_award_matches` (which WorkAwards consumes nightly).
+-- MAGIC award list, and queues the texts with new (work, funder, award) rows in
+-- MAGIC `openalex.pdf.retag_queue` (one door, oxjob #2952): the next Tag Pdf Awards run tags them through every step
+-- MAGIC (clause pairing, short numbers, the judge) and files what passes in `openalex.pdf.grobid_award_matches`.
 -- MAGIC
 -- MAGIC Extraction and matching semantics are copied verbatim from
 -- MAGIC `TagPdfAwardsIncremental.sql` (steps 2 and 5). Idempotent: safe to re-run.
@@ -330,8 +331,9 @@ JOIN paper_funder_sections pfs
 
 -- COMMAND ----------
 
--- Step 3b: drop cut-short numbers, insert only NEW matches
-INSERT INTO openalex.pdf.grobid_award_matches
+-- Step 3b: drop cut-short numbers; queue the texts of the NEW matches for the tagger (one door, oxjob #2952)
+INSERT INTO openalex.pdf.retag_queue (work_id, all_sections, queued_at, reason)
+SELECT DISTINCT n.paper_id, n.funding_sections, now(), 'manual backfill' FROM (
 WITH nested_awards AS (
   -- Longest number wins (verbatim from the incremental job): drop a matched number when every place it occurs in the
   -- text is the start of a longer matched number of the same funder ("016.Veni" inside "016.Veni.173.076").
@@ -383,12 +385,12 @@ LEFT ANTI JOIN cut_short_awards x
 LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
   ON m.work_id = g.paper_id
   AND m.funder_id = g.funder_id
-  AND m.funder_award_id = g.funder_award_id;
+  AND m.funder_award_id = g.funder_award_id
+) n;
 
 -- COMMAND ----------
 
--- Verification: matches now present for the backfilled funders
-SELECT g.funder_id, COUNT(*) AS match_rows, COUNT(DISTINCT g.paper_id) AS works
-FROM openalex.pdf.grobid_award_matches g
-JOIN backfill_funders bf ON g.funder_id = bf.funder_id_numeric
+-- Verification: texts queued for the tagger (it takes at most 2,000 works a run, oldest first, and none while the name matcher is behind)
+SELECT reason, COUNT(*) AS texts, COUNT(DISTINCT work_id) AS works, MIN(queued_at) AS first_queued
+FROM openalex.pdf.retag_queue
 GROUP BY 1;

@@ -18,7 +18,7 @@
 # MAGIC
 # MAGIC How (IVF, no GPU, no external index): `openalex.vector_search.work_vectors_ivf` holds every work's vector (float16)
 # MAGIC tagged with one of 131,072 lists (k-means centroids in the volume, from the backfill; `BuildRelatedWorksIvf`).
-# MAGIC 1. Queries: the night's works; each gets its 32 nearest lists (`nprobe`) from the centroids, on the driver.
+# MAGIC 1. Queries: the night's works; each gets its 64 nearest lists (`nprobe`) from the centroids, on the driver.
 # MAGIC 2. Their vectors are appended to the vector table first (so tonight's new works can find each other).
 # MAGIC 3. One scan of the vector table (`mapInArrow`): each list's rows are scored exactly against the queries that probe it.
 # MAGIC    A random `exact_sample` of queries is also scored against every row: the exact top 10 gives tonight's recall@10.
@@ -41,7 +41,11 @@ dbutils.widgets.text("cap_queries", "false")        # oxjob #2937: true = take m
                                                     # leave the rest for the next run, instead of refusing. The job passes true:
                                                     # the in-run task must end in time, and the 15:00 UTC run refused night 12-06's
                                                     # 3.26M-work bulk night outright (3,260,001 > 3M) and then every night after it
-dbutils.widgets.text("nprobe", "32")
+dbutils.widgets.text("nprobe", "64")                # lists searched per work. 32 until 21 Dec 2026 (oxjob #2937): night 12-21's 728K new works
+                                                    # were 90% Airiti (short Chinese titles, no abstract), whose neighbours lie in more
+                                                    # lists: recall 0.8395, nothing written. On the stored samples of nights 12-16 to
+                                                    # 12-21, 32 -> 64 lists: Airiti 0.826 -> 0.885, title only 0.859 -> 0.905, with an
+                                                    # abstract 0.934 -> 0.960
 dbutils.widgets.text("exact_sample", "200")         # queries also searched exactly, for tonight's recall@10
 dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step 5). Dry run 29 Oct: 0.927 on 2,000 (backfill r2 GPU, 8-bit codes: 0.823);
                                                     # a 200-query sample moves ~0.015, so 0.85 trips only on a real fault
@@ -86,6 +90,7 @@ TITLE_H = r"""CAST(CASE WHEN length(regexp_replace(lower({t}), '[^\\p{{L}}\\p{{N
   THEN xxhash64(regexp_replace(lower({t}), '[^\\p{{L}}\\p{{N}}]+', '')) END AS STRING)"""   # string: pandas keeps it exact
 
 import json, os, time, uuid
+from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 import pandas as pd
 from pyspark.sql import functions as F
@@ -190,11 +195,15 @@ qpaper = qp.type.isin(PAPERLIKE).values
 cent = np.load(f"{VOL}/centroids.npy")
 assert cent.shape == (NLIST, D)
 probes = np.empty((NQ, NPROBE), dtype=np.int32)
-for i in range(0, NQ, 4096):
-    sc = np.asarray(Q16[i:i + 4096], dtype=np.float32) @ cent.T
+def nearest_lists(sc):
     p = np.argpartition(-sc, NPROBE - 1, axis=1)[:, :NPROBE]
     o = np.argsort(-np.take_along_axis(sc, p, axis=1), axis=1)
-    probes[i:i + 4096] = np.take_along_axis(p, o, axis=1)        # column 0 = the nearest list (where the work is filed)
+    return np.take_along_axis(p, o, axis=1)                      # column 0 = the nearest list (where the work is filed)
+# the picking runs on all cores (numpy releases the GIL); this step took 22 of night 12-21's 34 min, mostly picking on one (oxjob #2937)
+with ThreadPoolExecutor(os.cpu_count()) as ex:
+    for i in range(0, NQ, 4096):
+        sc = np.asarray(Q16[i:i + 4096], dtype=np.float32) @ cent.T
+        probes[i:i + 4096] = np.concatenate(list(ex.map(nearest_lists, np.array_split(sc, os.cpu_count()))))
 del sc
 flat_l = probes.ravel()
 flat_q = np.repeat(np.arange(NQ, dtype=np.int32), NPROBE)

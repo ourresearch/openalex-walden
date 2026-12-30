@@ -7,6 +7,8 @@
 # MAGIC XML to `openalex-grobid-xml-closed`), with a row in `openalex.pdf.closed_pdfs` saying how it was linked and since
 # MAGIC when; a moved file whose location has read open at two checks in a row moves back. `openalex.pdf.closed_pdf_checks`
 # MAGIC remembers what each check saw; a flip that lasts less than a week never moves anything (`min_days`).
+# MAGIC Exception (oxjob #1290): a PDF closed because we read the publisher's page and it sells the paper leaves at the first
+# MAGIC check that sees it closed. The second look only re-reads our own label; the page was the real check.
 # MAGIC
 # MAGIC Order: (1) files ready to leave get a pending row (the manifest and D1 pairs skip them from now on); (2) files ready
 # MAGIC to return are copied back and stamped `moved_back_at`; (3) D1 rows of every touched work are re-pointed (old rows
@@ -89,18 +91,19 @@ parsed AS (
          max(get(filter(ids, x -> x.namespace = 'docs.parsed-pdf'), 0).id) AS xml,
          min(lower(coalesce(get(filter(ids, x -> x.namespace = 'pmh'), 0).id,
                             get(filter(ids, x -> x.namespace = 'doi'), 0).id))) AS nid,
-         min(rm.applied_at) AS removed_at, bool_or(coalesce(p.is_oa, false)) AS any_open
+         min(rm.applied_at) AS removed_at, bool_or(coalesce(p.is_oa, false)) AS any_open,
+         bool_or(coalesce(rm.source LIKE 'oxjob #1290 purchase offer%', false)) AS page_read
   FROM openalex.pdf.pdf_works p LEFT JOIN openalex.pdf.pdf_removed rm ON rm.pdf_url = p.native_id
   GROUP BY 1 HAVING key IS NOT NULL AND NOT any_open),
 not_open AS (
-  SELECT p.key, p.xml, p.nid, p.removed_at, c.r
+  SELECT p.key, p.xml, p.nid, p.removed_at, p.page_read, c.r
   FROM parsed p JOIN closed_rec c USING (nid)
   LEFT ANTI JOIN open_file o ON o.key = p.key LEFT ANTI JOIN open_rec r ON r.nid = p.nid)
 SELECT l.key, l.l.work_id AS work_id, l.l.native_id AS native_id, l.l.doi AS doi, 'location' AS linked_via,
        CASE WHEN cur.native_id IS NOT NULL THEN 'location curated closed (#1170)'
             WHEN dl.kind IS NOT NULL THEN concat('host ', dl.host, ' is ', dl.kind, ' (#1006)')
             ELSE 'location closed in the works API' END AS reason,
-       l.l.grobid_s3_id AS xml_key
+       l.l.grobid_s3_id AS xml_key, false AS page_read
 FROM linked l
 LEFT JOIN openalex.works.dead_link_hosts dl
   ON dl.host = regexp_extract(lower(l.l.url), '^[a-z]+://(?:www[.])?([^/:?#]+)', 1)
@@ -113,7 +116,7 @@ UNION ALL
 SELECT n.key, n.r.work_id, n.r.native_id, n.r.doi, 'parse row',
        CASE WHEN n.removed_at IS NOT NULL THEN 'publisher PDF URL not open (#1105 pdf_removed)'
             ELSE 'parse row not open (#757)' END,
-       n.xml
+       n.xml, n.page_read
 FROM not_open n LEFT ANTI JOIN held h ON h.key = n.key LEFT ANTI JOIN linked lk ON lk.key = n.key
 """).dropDuplicates(["key"])  # a host listed twice in dead_link_hosts (url_rlike variants) joins twice
 closed_df.createOrReplaceTempView("closed_now")
@@ -140,8 +143,13 @@ FROM (SELECT key, 'out' AS direction FROM closed_now UNION ALL SELECT key, 'back
 LEFT JOIN prev_checks p USING (key, direction)
 """).localCheckpoint()  # read before the table it came from is rewritten below
 seen.createOrReplaceTempView("seen")
-spark.sql(f"SELECT key FROM seen WHERE direction = 'out' AND first_seen <= current_date() - {MIN_DAYS}") \
-    .createOrReplaceTempView("ready_out")
+# page_read (oxjob #1290): closed on a read of the publisher's page, so it leaves at this first check. Of the files that
+# left because our own records said closed, 738K of 1.7M later came back; of those checked with the publisher, 3,059 of
+# 2.5M. Revert: drop "OR c.page_read".
+spark.sql(f"""
+SELECT s.key FROM seen s JOIN closed_now c ON c.key = s.key
+WHERE s.direction = 'out' AND (s.first_seen <= current_date() - {MIN_DAYS} OR c.page_read)
+""").createOrReplaceTempView("ready_out")
 # oxjob #3006: a by-hand run with listed_back_now=true also returns, at this check, the files of MAG records #2854
 # opened on purpose (openalex.works.mag_free_file_opened: the record's own URL serves its paper free, checked signed out
 # and read by a content gate, then reviewed on a fresh draw) that read open now. The scheduled run leaves the flag
@@ -172,11 +180,13 @@ WHERE m.moved_back_at IS NULL AND m.moved_at IS NOT NULL
   AND (m.key IN (SELECT key FROM ready_back) OR (m.kind = 'xml' AND m.pdf_key IN (SELECT key FROM ready_back)))
 """)
 new_rows = [r.asDict() for r in new_df.collect()]  # bounded by max_files below
+n_page = sum(1 for r in new_rows if r["page_read"])
 reopen_rows = [r.asDict() for r in reopen_df.collect()]
 n_new = len(new_rows) + sum(1 for r in new_rows if r["xml_key"])
 n_pending = spark.sql("SELECT count(*) n FROM openalex.pdf.closed_pdfs WHERE moved_at IS NULL AND moved_back_at IS NULL").first()["n"]
 n_seen = {r["direction"]: r["n"] for r in spark.sql("SELECT direction, count(*) n FROM seen GROUP BY 1").collect()}
-print(f"read closed now: {n_seen.get('out', 0):,} PDFs, ready to move out (seen {MIN_DAYS}+ days): {len(new_rows):,} "
+print(f"read closed now: {n_seen.get('out', 0):,} PDFs, ready to move out (seen {MIN_DAYS}+ days, or "
+      f"closed on a read of the publisher's page: {n_page:,}): {len(new_rows):,} "
       f"(+ {n_new - len(new_rows):,} XMLs); read open now: {n_seen.get('back', 0):,}, ready to move back: "
       f"{len(reopen_rows):,} files; already pending: {n_pending:,}")
 n_listed = sum(1 for r in reopen_rows if r["listed"])  # oxjob #3006: counted under max_files like every other file

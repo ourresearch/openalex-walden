@@ -43,6 +43,41 @@ dozens of journals). They are re-keyed exactly like a placeholder host:
 on every endpoint except oai_ids_excluded.EMPTY_HOST_REKEY_EXCLUDED_ENDPOINTS (the 150 endpoints that
 had harvested or stored an `oai::` id on 2026-12-06; permanent, for the reason the placeholder list
 is) and any endpoint on the same key host as one of them (empty_host_endpoints).
+
+BARE GUID on AVESIS (oxjob #2705): AVESIS, the research system of ~55 Turkish universities (one vendor,
+one host per university, avesis.<uni>.edu.tr), sends a bare GUID as the OAI header identifier, and
+gives a publication shared by several universities ONE GUID in every university's feed. Keyed on the
+bare GUID, repo_works kept one university's copy and dropped the others (2026-12-14: 3,819,010
+copies over 55 feeds, 311,019 dropped). A bare GUID from an endpoint whose key host is an AVESIS host
+(AVESIS_HOST_RE) is keyed on that host:
+
+    001931f3-a948-4ab0-8937-b84d503dd085  --(endpoint avesis.ebyu.edu.tr/api/oai2)-->
+    oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085
+
+on every AVESIS endpoint, no exclusion list: the copies stored under the bare GUID keep their row
+(it is never written again), and the copies it dropped are replayed once (RepoReparse, a
+native_ids_table) with pins to the work holding the same publication (oxjob #2705 PLAN.md). A bare
+GUID on any other endpoint passes through unchanged.
+
+BARE LOCAL ID on a moved Greenstone feed (oxjob #1287, ZD 29250): Greenstone 3's OAI server sends the bare
+<collection>:<document> as the header identifier, where the same library's Greenstone 2 server sent
+oai:<repositoryIdentifier>:<collection>:<document>. IB Digital (endpoint 09f01b83e11a72aac7b, S4306400044) moved
+from one to the other: its stored records are oai:ibdigital.uib.cat:medicinaBalear:Medicina_Balear_2020_v35_n1p016,
+the new server sends medicinaBalear:Medicina_Balear_2020_v35_n1p016, and its Identify still names
+repositoryIdentifier ibdigital.uib.cat. Keyed as sent, every record would come back as a first sight under a new
+key: the location matcher would have to find each one's work again (bellpuig's 733 issues changed their first
+creator, so their title keys changed too), the old copy with its dead link would stay beside it, and a bare
+collection:document id could collide with another Greenstone 3 library's (repo_works is keyed on native_id alone).
+On the endpoints in BARE_LOCAL_ID_ENDPOINTS an id without the oai: scheme takes the prefix the old server gave:
+
+    medicinaBalear:Medicina_Balear_2020_v35_n1p016  --(endpoint 09f01b83e11a72aac7b)-->
+    oai:ibdigital.uib.cat:medicinaBalear:Medicina_Balear_2020_v35_n1p016
+
+so a record the old server sent updates its stored row in place, keeps its work (location_work_ids) and gains the
+new server's working links. Measured on the new feed's whole ListRecords walk (20 Dec 2026, 46,485 live records):
+29,054 re-keyed ids are stored records, 17,431 are new. An id that already has the oai: scheme, and every id on any
+other endpoint, passes through unchanged. Revert: empty BARE_LOCAL_ID_ENDPOINTS (records harvested meanwhile keep
+the prefixed key; the bare key would be a new record).
 """
 
 import re
@@ -69,6 +104,15 @@ _HOST_RE = "(?i)^oai:([^:]+):"
 # same as with [^:]+ (the host holds no ':'), and it also reads oai::<local>.
 _LOCAL_RE = "(?i)^oai:[^:]*:(.*)$"
 _EMPTY_HOST_RE = "(?i)^oai::"
+# oxjob #2705: a bare GUID (8-4-4-4-12 hex digits, nothing else) and an AVESIS key host (avesis.<uni>.edu.tr). Both
+# are read by Spark (Java regex) and by Python's re alike: no backslashes, no flags.
+_BARE_GUID_RE = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
+AVESIS_HOST_RE = "^avesis([.][a-z0-9-]+)+$"
+# oxjob #1287: {endpoint_id: the repositoryIdentifier its old server put in front of each id}; see the module docstring.
+BARE_LOCAL_ID_ENDPOINTS = {
+    "09f01b83e11a72aac7b": "ibdigital.uib.cat",  # IB Digital (S4306400044): Greenstone 2 CGI -> Greenstone 3 oaiserver
+}
+_OAI_SCHEME_RE = "(?i)^oai:"
 
 # What may appear inside the endpoint -> host map.
 _ENDPOINT_ID_PY = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -96,18 +140,49 @@ def is_empty_host_id_sql(id_sql):
     return f"coalesce({id_sql} RLIKE '{_EMPTY_HOST_RE}', false)"
 
 
+def is_bare_guid_id_sql(id_sql):
+    """SQL predicate: the id is a bare GUID, as AVESIS sends it (oxjob #2705)."""
+    return f"coalesce({id_sql} RLIKE '{_BARE_GUID_RE}', false)"
+
+
+def is_guid_keyed_host_py(id_host):
+    """The endpoints whose bare GUIDs are keyed on their host (oxjob #2705): an AVESIS key host."""
+    return bool(id_host) and re.match(AVESIS_HOST_RE, id_host) is not None
+
+
 def rekey_native_id_sql(id_sql, id_host_sql, keep_placeholder_sql="false"):
-    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty AND id_host is
-    set. Which endpoints get an id_host for which kind is the caller's (with_rekeyed_native_id)."""
+    """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty, or the id is a bare
+    GUID (oxjob #2705), AND id_host is set. Which endpoints get an id_host for which kind is the caller's
+    (with_rekeyed_native_id). A bare GUID has no host to keep and is the whole local part."""
     return (
         f"CASE WHEN {id_host_sql} IS NOT NULL AND {id_host_sql} <> '' "
-        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)}) "
+        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)} OR {is_bare_guid_id_sql(id_sql)}) "
         f"THEN concat('oai:', {id_host_sql}, "
         f"CASE WHEN coalesce({keep_placeholder_sql}, false) AND {oai_host_sql(id_sql)} <> '' "
         f"THEN concat('/', {oai_host_sql(id_sql)}) ELSE '' END, "
-        f"':', regexp_extract({id_sql}, '{_LOCAL_RE}', 1)) "
+        f"':', CASE WHEN {is_bare_guid_id_sql(id_sql)} THEN {id_sql} "
+        f"ELSE regexp_extract({id_sql}, '{_LOCAL_RE}', 1) END) "
         f"ELSE {id_sql} END"
     )
+
+
+def bare_local_id_prefixed_sql(id_sql, endpoint_sql, prefixes=None):
+    """SQL: id_sql with its old server's prefix when the endpoint is in `prefixes` (default BARE_LOCAL_ID_ENDPOINTS,
+    oxjob #1287) and the id lacks the oai: scheme; NULL otherwise (so the caller coalesces it with its own key)."""
+    prefixes = BARE_LOCAL_ID_ENDPOINTS if prefixes is None else prefixes
+    if not prefixes:
+        return "CAST(NULL AS STRING)"
+    assert all(_ENDPOINT_ID_PY.match(e) and _ID_HOST_PY.match(p) for e, p in prefixes.items()), prefixes
+    prefix = "CASE " + " ".join(f"WHEN {endpoint_sql} = '{e}' THEN '{p}'" for e, p in sorted(prefixes.items())) + " END"
+    # concat() is NULL when the endpoint has no prefix; each prefix is named once
+    return (f"CASE WHEN {id_sql} <> '' AND NOT ({id_sql} RLIKE '{_OAI_SCHEME_RE}') "
+            f"THEN concat('oai:', {prefix}, ':', {id_sql}) END")
+
+
+def prefix_bare_local_id_sql(id_sql, endpoint_sql, prefixes=None):
+    """SQL: id_sql, prefixed as bare_local_id_prefixed_sql says, else unchanged (NULL and '' too). The SQL twin of
+    prefix_bare_local_id_py (warehouse check: tests/test_oai_ids.py warehouse_check_sql)."""
+    return f"coalesce({bare_local_id_prefixed_sql(id_sql, endpoint_sql, prefixes)}, {id_sql})"
 
 
 def pmh_url_id_host_sql(pmh_url_sql):
@@ -155,13 +230,19 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     """Set native_id from `raw_id_col`, re-keyed with `hosts` ({endpoint_id: host},
     read_endpoint_hosts). The raw id stays in `raw_id_col` for code that parses the OAI host.
 
-    The map is a literal, looked up only for placeholder ids: in a streaming query this is a plain
-    projection, so it never changes the query's stateful plan (checked against an existing
-    dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the next update.
+    The map is a literal, looked up only for placeholder, empty-host and (AVESIS) bare-GUID ids: in a
+    streaming query this is a plain projection, so it never changes the query's stateful plan (checked
+    against an existing dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the
+    next update.
+
+    oxjob #1287: an id without the oai: scheme on a BARE_LOCAL_ID_ENDPOINTS endpoint takes its old server's prefix
+    (bare_local_id_prefixed_sql, read from the raw id; none of the re-keys here touches an id without the scheme, so
+    the two never both apply).
     """
     raw = F.col(raw_id_col)
+    bare = F.expr(bare_local_id_prefixed_sql(f"`{raw_id_col}`", f"`{endpoint_col}`"))
     if not hosts:
-        return df.withColumn("native_id", raw)
+        return df.withColumn("native_id", F.coalesce(bare, raw))
     # One string literal that Spark folds into one map, not two arrays of ~28K literal terms: the driver spent ~4 min building
     # and analysing those in each of three Repo flows, one flow at a time (oxjob #2198). endpoint_hosts() admits no ',' or ':'.
     pairs = [f"{k}:{hosts[k]}" for k in sorted(hosts)]
@@ -174,11 +255,15 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     empty_ok = F.expr(is_empty_host_id_sql(f"`{raw_id_col}`"))
     if held:
         empty_ok = empty_ok & ~F.coalesce(F.col(endpoint_col).isin(held), F.lit(False))
+    # oxjob #2705: a bare GUID takes the host when the endpoint's key host is an AVESIS host (AVESIS_HOST_RE, read from
+    # the same map, so a new AVESIS feed is keyed from its first harvest; no exclusion list).
+    guid_ok = F.expr(is_bare_guid_id_sql(f"`{raw_id_col}`")) & F.coalesce(host_of_endpoint.rlike(AVESIS_HOST_RE), F.lit(False))
     id_host = (F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")), host_of_endpoint)
-                .when(empty_ok, host_of_endpoint))
+                .when(empty_ok, host_of_endpoint)
+                .when(guid_ok, host_of_endpoint))
     return (
         df.withColumn("_id_host", id_host)
-          .withColumn("native_id", F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host")))
+          .withColumn("native_id", F.coalesce(bare, F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host"))))
           .drop("_id_host")
     )
 
@@ -192,6 +277,8 @@ _LOCAL_PY = re.compile(r"^oai:[^:]+:(.*)$", re.IGNORECASE | re.DOTALL)
 def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
     if native_id is None or not id_host:
         return native_id
+    if re.match(_BARE_GUID_RE, native_id):  # oxjob #2705: a bare GUID (the caller gives id_host only on AVESIS)
+        return f"oai:{id_host}:{native_id}"
     if native_id[:5].lower() == "oai::":  # oxjob #3031: oai::<local>
         return f"oai:{id_host}:{native_id[5:]}"
     m = _HOST_PY.match(native_id)
@@ -199,6 +286,16 @@ def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
         return native_id
     host = f"{id_host}/{m.group(1).lower()}" if keep_placeholder_host else id_host
     return f"oai:{host}:{_LOCAL_PY.match(native_id).group(1)}"
+
+
+def prefix_bare_local_id_py(native_id, endpoint_id, prefixes=None):
+    """oxjob #1287: native_id with its old server's prefix (oai:<repositoryIdentifier>:) when the endpoint is in
+    `prefixes` (default BARE_LOCAL_ID_ENDPOINTS) and the id lacks the oai: scheme; otherwise unchanged."""
+    prefixes = BARE_LOCAL_ID_ENDPOINTS if prefixes is None else prefixes
+    prefix = prefixes.get(endpoint_id) if endpoint_id is not None else None
+    if not native_id or not prefix or re.match(r"(?i)^oai:", native_id):
+        return native_id
+    return f"oai:{prefix}:{native_id}"
 
 
 def pmh_url_id_host_py(pmh_url):

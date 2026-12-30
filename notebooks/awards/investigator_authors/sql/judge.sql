@@ -84,12 +84,17 @@ FROM ls JOIN en ON en.entry_id = ls.entry_id JOIN e1 ON e1.entry_id = ls.entry_i
 ;
 CREATE OR REPLACE TABLE __P__jev_items CLUSTER BY (entry_id) AS
 WITH js AS (  -- asked: every slot has an answer; changed: one was on another list or another printed name (a seed has no list yet)
+  -- a link routes.sql kept under another print of the name (same words) is neither: judge_merge.sql gives it tonight's name and list
   SELECT x.entry_id, min(j.award_id IS NOT NULL) AS asked,
-    max(coalesce(j.list_hash <> x.list_hash, false) OR coalesce(lower(trim(coalesce(j.given_name, ''))) <> lower(trim(coalesce(x.given_name, '')))
-      OR lower(trim(j.family_name)) <> lower(trim(x.family_name)), false)) AS changed
+    max(CASE WHEN coalesce(lower(trim(coalesce(j.given_name, ''))) <> lower(trim(coalesce(x.given_name, '')))
+        OR lower(trim(j.family_name)) <> lower(trim(x.family_name)), false)
+      THEN k.award_id IS NULL
+      ELSE coalesce(j.list_hash <> x.list_hash, false) END) AS changed
   FROM (SELECT l.entry_id, l.award_id, l.list_hash, s.slot, s.position, s.given_name, s.family_name
         FROM __P__jev_lists l LATERAL VIEW explode(l.slots) t AS s) x
   LEFT JOIN __P__jev j ON j.award_id = x.award_id AND j.slot = x.slot AND j.position = x.position
+  LEFT JOIN __P__routes k ON k.method = 'jev_link' AND k.award_id = j.award_id AND k.slot = j.slot AND k.position = j.position
+    AND k.author_id = j.author_id AND j.decision = 'link'
   GROUP BY 1
 ),
 q AS (

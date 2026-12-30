@@ -1,5 +1,6 @@
 """Unit tests for utils/regression_tests.py (oxjob #3128). Run: .venv/bin/python -m pytest utils/tests/test_regression_tests.py -q"""
 import datetime
+import json
 import os
 import sys
 
@@ -152,3 +153,49 @@ def test_states():
     assert st[6]["state"] == "regression" and not st[6]["new_drop"]   # alerted the night it dropped, not again
     assert st[7]["state"] == "new"
     assert st[8]["state"] == "retired"
+
+
+KYLE_AUTHOR = {"raw_author_names": ["Demes, Kyle", "Glenn, Kyle William", "Kyle Demes"],
+               "affiliations": [{"institution": {"id": f"https://openalex.org/I{i}"}, "years": [2020]} for i in range(1, 8)]}
+
+
+def test_author_records():
+    assert rt.entity_of("A5086928770") == "authors" and rt.entity_of("https://openalex.org/A5086928770") == "authors"
+    assert rt.entity_of("W4396818879") == "works" and rt.entity_of("4396818879") == "works"
+    assert rt.work_int("A5086928770") == 5086928770
+    assert "'authors'" in rt.insert_test_sql({"record_id": "A5086928770", "field": "raw_author_names", "check_type": "includes",
+                                             "expected": "x", "oxjob": 3128, "why": "y", "added_by": "z"})
+
+
+def test_count_checks():
+    f = "affiliations.institution.id"
+    assert ev(f, "count_at_most", "7", KYLE_AUTHOR) == "pass"
+    assert ev(f, "count_at_least", "7", KYLE_AUTHOR) == "pass"
+    assert ev(f, "count_at_least", "8", KYLE_AUTHOR) == "fail"
+    extra = dict(KYLE_AUTHOR, affiliations=KYLE_AUTHOR["affiliations"] + [{"institution": {"id": "https://openalex.org/I70931966"}}])
+    assert ev(f, "count_at_most", "7", extra) == "fail"
+    assert ev("raw_author_names", "includes", "Glenn, Kyle William", KYLE_AUTHOR) == "pass"
+    with pytest.raises(ValueError):
+        rt.validate(f, "count_at_most", "seven")
+
+
+def test_run_by_entity_uses_each_table():
+    tests = [{"test_id": 1, "record_id": "W10", "field": "type", "check_type": "equals", "expected": "article"},
+             {"test_id": 2, "record_id": "A20", "field": "raw_author_names", "check_type": "includes", "expected": "Glenn, Kyle William"}]
+    seen = []
+
+    def query(s):
+        seen.append(s)
+        if rt.MERGE_MAP in s:
+            return []
+        if "openalex.authors.openalex_authors" in s:
+            return [{"rid": 20, "j": json.dumps({"raw_author_names": ["Glenn, Kyle William"]})}]
+        return [{"rid": 10, "j": '{"type": "article"}'}]
+
+    out = {r["test_id"]: r for r in rt.run_by_entity(tests, query, lambda t: {"type", "raw_author_names"})}
+    assert out[1]["outcome"] == "pass" and out[1]["table_checked"] == rt.PROD_TABLE and out[1]["record_checked"] == "W10"
+    assert out[2]["outcome"] == "pass" and out[2]["table_checked"] == "openalex.authors.openalex_authors"
+    assert out[2]["record_checked"] == "A20"
+    assert sum(rt.MERGE_MAP in s for s in seen) == 1          # merges are followed for works only
+    stmt = rt.insert_runs_sql(list(out.values()), datetime.datetime(2026, 12, 14), "nightly", "1", rt.PROD_TABLE, "x")[0]
+    assert "openalex.authors.openalex_authors" in stmt

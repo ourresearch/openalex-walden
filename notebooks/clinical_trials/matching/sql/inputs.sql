@@ -9,12 +9,22 @@ CREATE TABLE IF NOT EXISTS __P__inputs_seen (registry STRING, registration_numbe
 CLUSTER BY (registration_number)
 ;
 CREATE OR REPLACE TABLE __P__src CLUSTER BY (registration_number) AS
-WITH s AS (
+WITH c AS (   -- the trial's contacts as the contact route reads them (authors_decide.sql), when it is on: a contact added,
+              -- dropped or put on the do-not-collect list changes the input hash, so the next nightly matches the trial again
+  SELECT c.registry, c.registration_number,
+    sha2(array_join(array_sort(collect_set(concat(lower(trim(c.person_name)), ' ', c.email))), ' '), 256) AS contacts
+  FROM openalex_restricted.author_emails.clinical_trial_contact_emails c
+  LEFT ANTI JOIN openalex_restricted.author_emails.seat_emails_suppress s ON s.email_sha256 = sha2(lower(trim(c.email)), 256)
+  WHERE __CONTACT_ON__ AND c.email LIKE '%@%' AND c.person_name IS NOT NULL
+  GROUP BY 1, 2
+),
+s AS (
   SELECT registry, registration_number, registration_id, study_type, start_date, registration_date, registry_last_updated,
-    lead_sponsor, collaborators, sites, officials, secondary_ids, `references`,
+    lead_sponsor, collaborators, sites, officials, secondary_ids, `references`, funders,
     xxhash64(to_json(struct(registration_id, study_type, start_date, registration_date, lead_sponsor, collaborators, sites,
-      officials, secondary_ids, `references`))) AS input_hash
-  FROM __SRC__ WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
+      officials, secondary_ids, `references`, funders, c.contacts))) AS input_hash   -- no contacts: null, dropped by to_json
+  FROM __SRC__ LEFT JOIN c USING (registry, registration_number)
+  WHERE registration_number IS NOT NULL AND registration_id IS NOT NULL
     AND registry IN (__REGISTRIES__)   -- a registry whose links nobody has judged yet gets none (ctm.REGISTRIES)
 )
 SELECT s.* FROM s LEFT JOIN __P__inputs_seen v USING (registry, registration_number)
@@ -113,6 +123,22 @@ FROM __P__src s
 LATERAL VIEW posexplode(s.secondary_ids) t AS pos, x
 WHERE x.type IN ('NIH', 'OTHER_GRANT') AND trim(coalesce(x.id, '')) <> ''
 ;
+-- Who paid, as the registry's own funding field prints it (ISRCTN, DRKS; ClinicalTrials.gov has no such field)
+CREATE OR REPLACE TABLE __P__funder_slots CLUSTER BY (registration_number) AS
+SELECT s.registry, s.registration_number, f.position, trim(f.raw_funder_name) AS raw_funder_name
+FROM __P__src s
+LATERAL VIEW explode(s.funders) t AS f
+WHERE trim(coalesce(f.raw_funder_name, '')) <> ''
+;
+-- The reviewed names, by letters and digits: which institution a printed sponsor means (sponsor_institutions.csv; a null
+-- institution = none of ours), and which funder a printed funder or sponsor is (trial_funders.csv). A name whose institution
+-- is no longer live links nowhere: the matcher's own answer to it is the one the review replaced.
+CREATE OR REPLACE TABLE __P__reviewed_institutions AS
+SELECT regexp_replace(lower(name), '[^\\p{L}0-9]+', '') AS name_key, institution_id FROM (__REVIEWED_INSTITUTIONS__)
+;
+CREATE OR REPLACE TABLE __P__reviewed_funders AS
+SELECT DISTINCT regexp_replace(lower(name), '[^\\p{L}0-9]+', '') AS name_key, funder_id, printed_as FROM (__REVIEWED_FUNDERS__)
+;
 -- The trial's own papers, as the registry types them: ClinicalTrials.gov RESULT or DERIVED (BACKGROUND is other people's
 -- reading), ISRCTN's and DRKS's results and protocol papers (their other publications may be anyone's). By PMID, else
 -- DOI, through work_id_map and the merged-work map to the live work.
@@ -136,4 +162,5 @@ LEFT JOIN (SELECT id, max(merge_into_id) AS merge_into_id FROM openalex.works.me
 ;
 SELECT (SELECT count(*) FROM __P__regs) AS regs, (SELECT count(*) FROM __P__org_slots) AS org_slots,
   (SELECT count(*) FROM __P__official_slots) AS officials, (SELECT count(*) FROM __P__grant_slots) AS grants,
-  (SELECT count(*) FROM __P__papers) AS paper_links
+  (SELECT count(*) FROM __P__funder_slots) AS funders_printed, (SELECT count(*) FROM __P__reviewed_institutions) AS reviewed_institutions,
+  (SELECT count(*) FROM __P__reviewed_funders) AS reviewed_funders, (SELECT count(*) FROM __P__papers) AS paper_links

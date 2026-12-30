@@ -17,7 +17,8 @@ TABLES = dict(fulltext_work_funders="openalex.works.fulltext_work_funders", loca
               grobid_processing_results="openalex.pdf.grobid_processing_results", funder_names_keep="openalex.common.funder_names_keep",
               funders_api="openalex.funders.funders_api", ror_relationships="openalex.institutions.ror_relationships",
               awards="openalex.awards.openalex_awards", award_id_guard="openalex.awards.award_id_guard",
-              grobid="openalex.pdf.grobid_award_matches", funder_lineage="openalex.funders.funder_resolver_lineage")
+              grobid="openalex.pdf.grobid_award_matches", funder_lineage="openalex.funders.funder_resolver_lineage",
+              retag_queue="openalex.pdf.retag_queue")
 LAST_RUN = json.dumps(dict(versions=dict(raw=dict(relation="a.b.raw", version=7))))
 
 
@@ -50,8 +51,8 @@ class BackfillSpark(FakeSpark):
 
 
 def cfg(**pb):
-    return config(write_fence=["dev.lab.ngr_", "dev.lab.grobid"],
-                  pdf_backfill=dict(tables=dict(TABLES, grobid="dev.lab.grobid"), **pb))
+    return config(write_fence=["dev.lab.ngr_", "dev.lab.retag"],
+                  pdf_backfill=dict(tables=dict(TABLES, grobid="dev.lab.grobid", retag_queue="dev.lab.retag"), **pb))
 
 
 def statements(spark):
@@ -71,8 +72,13 @@ def test_matching_is_the_manual_notebook_verbatim():
     stage = "CREATE OR REPLACE TABLE openalex.pdf.backfill_award_matches AS"
     i = kyle.index(stage)
     k3 = kyle[i:kyle.index("-- COMMAND", i)].replace(stage, "", 1)
-    i = kyle.index("INSERT INTO openalex.pdf.grobid_award_matches")
-    k3b = kyle[i:kyle.index("-- COMMAND", i)].replace("INSERT INTO openalex.pdf.grobid_award_matches", "", 1)
+    # step 3b queues the texts of its new rows (one door, oxjob #2952): the SELECT inside is the backfill's, token for token
+    queue = ("INSERT INTO openalex.pdf.retag_queue (work_id, all_sections, queued_at, reason)\n"
+             "SELECT DISTINCT n.paper_id, n.funding_sections, now(), 'manual backfill' FROM (")
+    i = kyle.index(queue) + len(queue)
+    k3b = kyle[i:kyle.index("-- COMMAND", i)].rstrip().rstrip(";").rstrip()
+    assert k3b.endswith(") n") and "INSERT INTO openalex.pdf.grobid_award_matches" not in kyle
+    k3b = k3b[:-len(") n")]
     made = {}
     c = types.SimpleNamespace(r="R.", artifact=lambda name, query: made.setdefault(name, query))
     mine = pdf_backfill.match_sql(c, "backfill_funders", TABLES)
@@ -180,12 +186,14 @@ def test_due_funders_are_matched_written_under_the_cap_and_recorded():
     assert "CASE WHEN z.checks>9000 OR coalesce(p.pairs,0)>500 THEN 'HELD' ELSE 'DONE' END status" in per
     assert "JOIN dev.lab.ngr_s_pdfbf_tonight z USING(funder_id)" in per          # funders over the budget get no ledger row
     assert c.counts["pdf_backfill_waiting"] == 0
-    ins = next(s for s in st if s.startswith("INSERT INTO dev.lab.grobid"))
-    assert "p.status='DONE'" in ins
+    # one door (oxjob #2952): the texts of DONE funders' new pairs go to the tagger's queue; the backfill files nothing
+    ins = next(s for s in st if s.startswith("INSERT INTO dev.lab.retag "))
+    assert "p.status='DONE'" in ins and "SELECT DISTINCT n.paper_id,n.funding_sections,now(),'pdf_backfill'" in ins
+    assert not any(s.startswith("INSERT INTO dev.lab.grobid") for s in st)
     # held for a person: the sources are recorded with the HELD status, so the funder is not retried every night
     merge = next(s for s in st if s.startswith("MERGE INTO dev.lab.ngr_award_nightly_pdf_backfill"))
     assert "UPDATE SET sources=u.sources," in merge and "status=u.status" in merge
-    assert c.counts["pdf_backfill_done"] == 2 and c.counts["pdf_backfill_pairs_written"] == 5
+    assert c.counts["pdf_backfill_done"] == 2 and c.counts["pdf_backfill_pairs_queued"] == 5
 
 
 def test_a_failing_match_holds_the_funders_and_does_not_stop_the_night():
@@ -195,7 +203,7 @@ def test_a_failing_match_holds_the_funders_and_does_not_stop_the_night():
     hold = [s for s in statements(spark) if s.startswith("MERGE INTO dev.lab.ngr_award_nightly_pdf_backfill")][-1]
     assert "status='HELD'" in hold and "sources=" not in hold.split("WHEN NOT MATCHED")[0]   # sources untouched: retried
     assert c.counts["pdf_backfill_held"] == 3 and c.counts["pdf_backfill_error"].startswith("step failed")
-    assert not any(s.startswith("INSERT INTO dev.lab.grobid") for s in statements(spark))
+    assert not any(s.startswith(("INSERT INTO dev.lab.grobid", "INSERT INTO dev.lab.retag")) for s in statements(spark))
 
 
 def test_no_successful_run_yet_skips():
@@ -234,7 +242,9 @@ def test_a_night_budget_below_the_funder_cap_cannot_starve_a_funder():
 def test_prod_config_fences_the_match_table_and_uses_the_measured_budget():
     prod = json.loads((ROOT / "config.prod.json").read_text())
     pb = prod["pdf_backfill"]
-    assert pb["tables"]["grobid"] in prod["write_fence"]
+    # one door (oxjob #2952): the Nightly may write the tagger's queue, and no longer the PDF match table itself
+    assert pb["tables"]["retag_queue"] == "openalex.pdf.retag_queue" and pb["tables"]["retag_queue"] in prod["write_fence"]
+    assert not any(pb["tables"]["grobid"].startswith(f) for f in prod["write_fence"])
     assert (pb["max_checks_per_funder"], pb["max_checks_per_night"], pb["max_pairs_per_funder"]) == (4_000_000_000, 4_000_000_000, 100000)
     assert pb["seed_as_due"] and all(isinstance(x, int) for x in pb["seed_as_due"])
     assert set(pb) - {"tables", "seed_as_due"} == set(pdf_backfill.DEFAULTS)          # no stray or misspelled knobs

@@ -28,7 +28,7 @@ import registry_trial as rt
 
 PARSER_VERSION = "renis-1"
 SOURCE_ID = "https://openalex.org/S7407161262"
-SOURCE_NAME = "Registro Nacional de Investigaciones en Salud"
+SOURCE_NAME = "Registro Nacional de Investigaciones en Salud (RENIS)"
 LANDING = "https://datos.salud.gob.ar/dataset/registro-nacional-de-investigaciones-en-salud-renis"
 
 STUDY_TYPE = {"Experimental": "interventional", "Observacional": "observational"}

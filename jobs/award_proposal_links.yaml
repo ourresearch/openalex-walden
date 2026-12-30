@@ -1,0 +1,46 @@
+resources:
+  jobs:
+    Award_Proposal_Links:
+      name: Award Proposal Links
+      tags: {area: funding, stage: match}
+      description: >-
+        oxjob #2933. Kyle, 7 Dec 2026: "when there's a new open grant proposal, link it to our output", in the daily run. Links
+        each new Open Grants record (one no person has decided in proposals/decided.csv or award_proposals.csv) to the award that
+        funded it: rules in code first (not funded, personal fellowship, no proposal link, not a public URL, document already
+        served, link not answering), then Opus 5.5 with the 18 Dec check's prompt, rule 2 made strict (notebooks/awards/nightly_grants/lib/proposal_links.py).
+        Appends every answer to openalex.awards.award_proposal_links; the next Nightly Grants serves each record's latest link as
+        asserted_by matcher unless a person has decided the record. About 3 records a week, so cents a day; max_usd caps a run.
+        A run that cannot read the OGrants repository (NO_INTERNET), leaves a record unanswered or stops at the cap writes what
+        it answered, then ends as failed so the failure email goes out. Undo: ship/kit-auto-1218/UNDO.md (oxjob #2933).
+      max_concurrent_runs: 1
+      timeout_seconds: 3600
+      schedule:
+        # after the 21:30 UTC Awards and Funder Claim Verdicts starts (another endpoint: Opus, not their Haiku) and 90 minutes
+        # before Nightly Grants (00:00 UTC), which serves what this run wrote; a run takes minutes, the 60-minute timeout ends a
+        # stuck one before the Nightly starts.
+        quartz_cron_expression: 0 30 22 * * ?
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      email_notifications:
+        on_failure:
+          - rohan@openalex.org
+        no_alert_for_skipped_runs: true
+      tasks:
+        - task_key: award_proposal_links
+          notebook_task:
+            notebook_path: notebooks/awards/nightly_grants/ProposalLinks
+            source: GIT
+            base_parameters:
+              max_usd: "5"
+          environment_key: Default
+          timeout_seconds: 3600
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      queue:
+        enabled: true

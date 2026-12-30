@@ -105,6 +105,7 @@ def test_recipients_best_basis_wins_and_shares_split_equally_when_missing():
     q = dict(c.artifacts)["recipients_selected"]
     assert "WHEN 'funder_reported' THEN 0 WHEN 'place_of_performance' THEN 1 WHEN 'organisation_location' THEN 2" in q
     assert "min(basis_rank) best_rank" in q and "CASE WHEN any_missing THEN 1.0/n_rows ELSE share END" in q
+    assert "CAST(CASE WHEN any_missing THEN 1.0/n_rows ELSE share END AS DOUBLE) share_exact" in q   # unrounded, for amount_usd
 
 
 def test_recipients_projection_adds_four_columns_only_and_uses_amount_usd():
@@ -115,7 +116,9 @@ def test_recipients_projection_adds_four_columns_only_and_uses_amount_usd():
         assert f"coalesce(p.{col.replace('_full', '')},array()) {col}" in q
     assert "FROM dev.lab.ngr_s_awards_candidate_before_recipients a" in q
     arrays = dict(c.artifacts)["recipient_arrays"]
-    assert "round(a.amount_usd*s.share,2)" in arrays and "'oecd_dac_region'" in arrays
+    assert "sum(s.share_exact) OVER (PARTITION BY s.award_id ORDER BY s.share DESC,s.country_code" in arrays and "'oecd_dac_region'" in arrays
+    assert "abs(all_share-1)<0.0001 THEN cum_share/all_share" in arrays  # a full split rounded upstream adds up exactly
+    assert "a.amount_usd*s.share" not in arrays                       # never the 4-decimal share (oxjob #4139)
     assert not any("work_awards" in n or "institution_awarded" in q for n, q in c.artifacts)
 
 
@@ -223,11 +226,27 @@ def test_feed_defaults_exempt_research_agencies_and_test_foundations():
     by = {r["provenance"]: r for r in award_research_scope.read_defaults(str(ROOT))}
     for p in ("nih_exporter", "nsf_award_search", "kaken", "gepris", "erc", "cihr_opendata", "foerderkatalog", "nsfc_kd", "anr_opendata", "nhmrc"):
         assert by[p]["recipient_test"] == "no", p
-    for p in ("gates_foundation", "wellcome_trust", "idrc_iati", "iati_fcdo", "hewlett_facetwp", "templeton_wp", "sloan_foundation", "vivensa"):
+    for p in ("gates_foundation", "wellcome_trust", "idrc_iati", "iati_fcdo", "hewlett_facetwp", "templeton_wp", "sloan_foundation", "vivensa_360giving"):
         assert by[p]["recipient_test"] == "yes", p
     assert by["edctp_grants_portal"]["recipient_test"] == "no"                       # Codex 10-09: EDCTP funds research only
     assert all(i.startswith("I") for i in award_research_scope.read_research_organisations(str(ROOT)))
     assert award_research_scope.read_research_codes(str(ROOT))[:2] == ["11182", "12182"]
+
+
+def test_every_listed_source_has_a_research_feed_default():
+    # A sources.csv feed with no row gets no research_scope, as if it were a citation stub: polon_ncn (21,841 grants) went 10 days
+    # with 346 marked research. A row's provenance is its name unless its mapping says '-- provenance: <name>' (gen_awards_sql).
+    import csv, re
+    awards = ROOT.parent
+    defaults = {r["provenance"] for r in award_research_scope.read_defaults(str(ROOT))}
+    missing = []
+    for row in csv.DictReader(open(awards / "sources.csv", newline="", encoding="utf-8")):
+        mapping = awards / "sources" / f"{row['source']}.sql"
+        named = re.search(r"^-- provenance: *([A-Za-z0-9_.]+)", mapping.read_text(encoding="utf-8"), re.M) if mapping.exists() else None
+        provenance = named.group(1) if named else row["source"]
+        if provenance not in defaults:
+            missing.append(provenance)
+    assert not missing, f"sources.csv feeds with no row in research/feed_defaults.csv: {missing}"
 
 
 def test_research_stub_feeds_get_no_scope():

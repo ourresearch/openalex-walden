@@ -1,0 +1,2 @@
+-- same mapping as: azrieli_fellows_science
+-- The Brinson Foundation's yearly grant-list PDFs, 2023-2025 (priority 619): one row per grant, a multi-year grant once with its total.

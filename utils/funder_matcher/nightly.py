@@ -210,7 +210,7 @@ def embed_names(env, names):
 
 def _group(ix, rows, holds=None, S=None, table=None):
     """rows: dicts (nk, name, cc, n, ids: {funder_id: count}, qid, tag_only) -> one item per (name key, context key), in queue
-    order: items whose every row is tag_only last (TAG_LAST), then most mentions first, ties in the night's turn(). Whether a name key is
+    order: items whose every row is tag_only last (TAG_LAST) and oldest found first, then most mentions first, ties in the night's turn(). Whether a name key is
     keyed by country is decided once, from its most-mentioned spelling, so "MOE" and "Moe" can't give one key both a '*' answer
     and country answers (review finding 2)."""
     spell = defaultdict(Counter)
@@ -222,8 +222,10 @@ def _group(ix, rows, holds=None, S=None, table=None):
         ctx, oc = D.context_key(ix, rep[r["nk"]], r["cc"], holds, S, table)
         it = items.setdefault((r["nk"], ctx), {"name_key": r["nk"], "context_key": ctx, "owner_countries": oc, "mode_name": rep[r["nk"]],
                                               "spell": Counter(), "cc": Counter(), "ids": Counter(), "mentions": 0, "qids": [], "ls": Counter(),
-                                              "tag_only": True})
+                                              "tag_only": True, "found": ""})
         it["tag_only"] = it["tag_only"] and bool(r.get("tag_only"))
+        if r.get("found") and (not it["found"] or r["found"] < it["found"]):
+            it["found"] = r["found"]
         it["spell"][r["name"]] += r["n"]
         if r.get("ls"):
             it["ls"][r["ls"]] += r["n"]
@@ -240,7 +242,8 @@ def _group(ix, rows, holds=None, S=None, table=None):
         it["also"] = it["ls"].most_common(1)[0][0] if it["ls"] else None     # the commonest list string (paper text only)
         out.append(it)
     day = night()
-    return sorted(out, key=lambda x: (x["tag_only"], -x["mentions"], turn(day, x["name_key"]), x["name_key"], x["context_key"]))
+    return sorted(out, key=lambda x: (x["tag_only"], x["found"] if x["tag_only"] else "", -x["mentions"], turn(day, x["name_key"]),
+                                      x["name_key"], x["context_key"]))
 
 
 # A name found only as a PDF tag (openalex.pdf.funder_claims source 'pdf_tag', pdf-leg's finder) is asked after every other name:
@@ -279,8 +282,8 @@ def _drop_done(env, target, items):
 
 
 def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None):
-    """Printed names in the mentions table with no answer a reader would find, names found only as PDF tags last, most mentions
-    first, ties in the night's turn(). Answered (name, countries) groups are dropped in SQL before the limit, so answered names
+    """Printed names in the mentions table with no answer a reader would find, names found only as PDF tags last and oldest found
+    first (the tagger drops a tag claim 3 days after it is found), most mentions first, ties in the night's turn(). Answered (name, countries) groups are dropped in SQL before the limit, so answered names
     never crowd out new ones (review finding 1), and tag-only groups sort last there too, so they never fill the limit."""
     S = S or D.Settings()
     cols = {r["col_name"] for r in env.sql(f"DESCRIBE {T.rules}") if r.get("col_name") and not r["col_name"].startswith("#")}
@@ -296,17 +299,18 @@ def queue_nightly(env, T, ix, target, max_names, holds=None, S=None, table=None)
     ls, ls_join = (("nullif(trim(x.list_string), '')", f"LEFT JOIN {T.context} x ON x.mention_id = f.mention_id") if has_ls
                    else ("CAST(NULL AS STRING)", ""))
     has_tag = env.exists(T.claims) and "source" in {r["col_name"] for r in env.sql(f"DESCRIBE {T.claims}") if r.get("col_name")}
-    tg, tg_join = (("tg.mention_id IS NOT NULL", f"LEFT JOIN (SELECT DISTINCT mention_id FROM {T.claims} WHERE source = '{TAG_LAST}') tg "
-                    "ON tg.mention_id = f.mention_id") if has_tag else ("false", ""))
+    tg, tf, tg_join = (("tg.mention_id IS NOT NULL", "tg.found", f"LEFT JOIN (SELECT mention_id, min(date(found_at)) found FROM {T.claims} "
+                        f"WHERE source = '{TAG_LAST}' GROUP BY mention_id) tg ON tg.mention_id = f.mention_id")
+                       if has_tag else ("false", "CAST(NULL AS DATE)", ""))
     groups = env.sql(f"""
-WITH m AS (SELECT f.work_id, trim(f.funder_name) nm, f.name_key nk, {ls} ls, {tg} t FROM {T.mentions} f {ls_join} {tg_join}
+WITH m AS (SELECT f.work_id, trim(f.funder_name) nm, f.name_key nk, {ls} ls, {tg} t, {tf} found FROM {T.mentions} f {ls_join} {tg_join}
            WHERE f.funder_name IS NOT NULL AND trim(f.funder_name) <> '' AND f.name_key IS NOT NULL AND f.name_key <> ''),
 wc AS (SELECT a.work_id, array_sort(collect_set(a.country_code)) cc FROM {T.author_countries} a
        JOIN (SELECT DISTINCT work_id FROM m) w ON w.work_id = a.work_id GROUP BY a.work_id),
-j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls, m.t FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
-g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls, bool_and(t) tag_only FROM j GROUP BY k, cc)
-SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls, g.tag_only FROM g {anti}
-ORDER BY g.tag_only, g.n DESC, sha1(concat('{night()}|', g.nk)), g.k, g.cc LIMIT {int(max_names) * 3}""")
+j AS (SELECT m.nk, m.nm, lower(m.nm) k, coalesce(wc.cc, array()) cc, m.ls, m.t, m.found FROM m LEFT JOIN wc ON wc.work_id = m.work_id),
+g AS (SELECT k, max(nk) nk, cc, max(nm) nm, count(*) n, mode(ls) ls, bool_and(t) tag_only, min(found) found FROM j GROUP BY k, cc)
+SELECT g.k, g.nk, g.cc, g.nm, g.n, g.ls, g.tag_only, g.found FROM g {anti}
+ORDER BY g.tag_only, CASE WHEN g.tag_only THEN g.found END, g.n DESC, sha1(concat('{night()}|', g.nk)), g.k, g.cc LIMIT {int(max_names) * 3}""")
     if not groups:
         return []
     env.temp_view("fm_queue_keys", [(g["k"], list(g["cc"] or [])) for g in groups], "k STRING, cc ARRAY<STRING>")
@@ -321,7 +325,7 @@ JOIN {T.rules} res ON res.mention_id = j.mention_id
 LATERAL VIEW explode(filter(array({rule}), v -> v IS NOT NULL)) e AS x GROUP BY 1, 2, 3"""):
         ids[(r["k"], tuple(r["cc"] or ()))][int(r["fid"])] = int(r["c"])
     rows = [{"nk": g["nk"], "name": g["nm"], "cc": list(g["cc"] or []), "n": int(g["n"]), "ids": ids.get((g["k"], tuple(g["cc"] or ())), {}),
-             "ls": g.get("ls"), "tag_only": bool(g.get("tag_only"))} for g in groups]
+             "ls": g.get("ls"), "tag_only": bool(g.get("tag_only")), "found": str(g["found"]) if g.get("found") else ""} for g in groups]
     return _drop_done(env, target, _group(ix, rows, holds, S, table))[:int(max_names)]
 
 

@@ -3,7 +3,7 @@
 WITH
 agency_funder_map AS (
     SELECT * FROM VALUES
-        ('Attorney-General''s Department', 4320325650),
+        ('Attorney-General\'s Department', 4320325650),
         ('Australian Communications and Media Authority', 4320333917),
         ('Australian Federal Police', 4320310990),
         ('Australian Renewable Energy Agency', 4320323119),
@@ -25,7 +25,7 @@ agency_funder_map AS (
         ('Department of Infrastructure, Transport, Regional Development, Communications, Sport and the Arts', 4320328982),
         ('Department of Social Services', 4320320374),
         ('Department of the Prime Minister and Cabinet', 4320323600),
-        ('Department of Veterans'' Affairs', 4320320381),
+        ('Department of Veterans\' Affairs', 4320320381),
         ('Great Barrier Reef Marine Park Authority', 4320314560),
         ('National Blood Authority', 4320315995),
         ('National Disability Insurance Agency (NDIA)', 4320331704),

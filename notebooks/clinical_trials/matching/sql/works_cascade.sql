@@ -27,7 +27,9 @@ enriched_batch AS (
     ARRAY_DISTINCT(FILTER(TRANSFORM(w.locations.source, (s, i) -> s.id), x -> x IS NOT NULL)) AS work_source_ids,
     b.authorship_struct.raw_orcid AS incoming_orcid,
     -- oxjob #1360: seat of a work the #649 worklist re-admitted tonight (log origin 'rematch')
-    (rw.work_id IS NOT NULL) AS is_rematch
+    (rw.work_id IS NOT NULL) AS is_rematch,
+    -- oxjob #3491: the profiles the ORCID name gate refuses for this seat (mode 'on' only; NULL otherwise)
+    ge.refused_ids AS orcid_name_refused_ids
     
   FROM __P__works_batch b
   LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id WHERE false) rw
@@ -40,6 +42,8 @@ enriched_batch AS (
   -- in end2end, so joining it misses every new work (work_source_ids empty).
   LEFT JOIN __P__works_sources w 
     ON b.work_id = w.id
+  LEFT JOIN (SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS ARRAY<BIGINT>) AS refused_ids WHERE false) ge
+    ON ge.work_id = b.work_id AND ge.author_sequence = b.author_sequence
 ),
 
 -- 2. PREPARE MATCHING INPUTS
@@ -69,7 +73,11 @@ authors_prepared AS (
     -- per tuple goes through the block join (a 20K-seat org roster otherwise lands on one task).
     -- is_rematch splits rematch seats into their own tuples: they are held to a different variant bar.
     is_rematch,
-    xxhash64(raw_author_name, institution_ids, TRANSFORM(topics, t -> t.id), work_source_ids, usable_orcid, is_rematch) AS tuple_key
+    -- oxjob #3491: seats with different ORCID-name-gate refusals get different tuples (NULL, as in modes off and shadow,
+    -- leaves the hash unchanged)
+    orcid_name_refused_ids,
+    xxhash64(raw_author_name, institution_ids, TRANSFORM(topics, t -> t.id), work_source_ids, usable_orcid, is_rematch,
+             orcid_name_refused_ids) AS tuple_key
   FROM (
     SELECT *,
       -- publishers sometimes stamp one author's ORCID on every authorship of a work;
@@ -85,6 +93,12 @@ signal_reps AS (
     SELECT *, ROW_NUMBER() OVER (PARTITION BY tuple_key ORDER BY work_id, author_sequence) AS rn
     FROM authors_prepared
   ) WHERE rn = 1
+),
+
+-- oxjob #3491: ORCID name gate (cell above): the profiles refused for each tuple (its seats share one refused set)
+orcid_name_refused AS (
+  SELECT DISTINCT tuple_key, refused_author_id AS author_id
+  FROM signal_reps LATERAL VIEW explode(orcid_name_refused_ids) x AS refused_author_id
 ),
 
 -- 2b. ORCID MATCHING (global — no block constraint)
@@ -116,6 +130,14 @@ orcid_matches AS (
     WHERE a.orcid IS NOT NULL AND a.orcid <> '' AND NOT (a.orcid <=> oc.removed_orcid)
   ) a
     ON a.orcid = ap.usable_orcid
+  -- oxjob #2225 / #3346: a hold judged wrong (a namesake carrying someone else's iD) never binds by ORCID; the iD's other
+  -- holder takes the seat, and with none left the seat goes on to the name tiers like a seat with a new iD.
+  -- A veto counts only for a well-formed iD, and never against a profile a person curated to that iD (as in CreateAuthors)
+  LEFT ANTI JOIN (SELECT v.author_id, upper(right(trim(v.orcid), 19)) AS o FROM openalex.authors.author_orcid_holder_vetoes v
+                  LEFT ANTI JOIN openalex.authors.author_orcid_curations oc
+                    ON oc.author_id = v.author_id AND upper(right(trim(oc.curated_orcid), 19)) = upper(right(trim(v.orcid), 19))
+                  WHERE upper(right(trim(v.orcid), 19)) RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$') v
+    ON v.author_id = a.author_id AND v.o = upper(right(trim(a.orcid), 19))
   GROUP BY ap.work_id, ap.author_sequence
 ),
 
@@ -241,9 +263,13 @@ variant_candidates AS (
 ),
 
 all_candidates AS (
-  SELECT * FROM primary_candidates
-  UNION ALL
-  SELECT * FROM variant_candidates
+  SELECT c.* FROM (
+    SELECT * FROM primary_candidates
+    UNION ALL
+    SELECT * FROM variant_candidates
+  ) c
+  -- oxjob #3491: the ORCID name gate removes refused profiles before the cascade picks, so the next candidate can win
+  LEFT ANTI JOIN orcid_name_refused r ON r.tuple_key = c.tuple_key AND r.author_id = c.author_id
 ),
 
 blocked_candidates AS (
@@ -660,7 +686,9 @@ SELECT
   fd.work_source_ids,
   -- oxjob #1348: vector decision (small + medium blocks, non-ORCID seats): band 0.93 / 0.95 + hub-pref, or Claude Sonnet 5.5 (high confidence) on the top-3 (oxjob #1401); it replaces the
   -- name cascade's pick for the seats it decided; ORCID still wins below; seats without a decision keep the cascade's outcome.
-  CASE WHEN vd.vec_author_id IS NOT NULL AND fd.orcid_author_id IS NULL THEN 'MATCHED' ELSE fd.match_outcome END AS match_outcome,
+  -- oxjob #2225 / #3346: VETOED_HOLDER = the vector or the name cascade picked a profile vetoed for the iD this seat prints (see nv below)
+  CASE WHEN nv.author_id IS NOT NULL THEN 'VETOED_HOLDER'
+       WHEN vd.vec_author_id IS NOT NULL AND fd.orcid_author_id IS NULL THEN 'MATCHED' ELSE fd.match_outcome END AS match_outcome,
   COALESCE(vd.vec_author_id, fd.name_author_id) AS name_author_id,
   CASE WHEN vd.vec_author_id IS NOT NULL THEN CONCAT('vec_', vd.rule) ELSE fd.name_match_tier END AS name_match_tier,
   -- oxjob #1341: TRUE when the final assignment came from a variant tier (alternate block key)
@@ -670,9 +698,10 @@ SELECT
   fd.orcid_match_count,
   fd.orcid_author_id,
   -- FINAL AUTHOR ID: ORCID wins over the vector decision, which wins over the name cascade (oxjob #1348)
-  COALESCE(fd.orcid_author_id, vd.vec_author_id, fd.name_author_id) AS existing_author_id,
+  CASE WHEN nv.author_id IS NULL THEN COALESCE(fd.orcid_author_id, vd.vec_author_id, fd.name_author_id) END AS existing_author_id,
   CASE 
     WHEN fd.orcid_author_id IS NOT NULL THEN 'orcid'
+    WHEN nv.author_id IS NOT NULL THEN NULL
     WHEN vd.vec_author_id IS NOT NULL THEN 'vector'
     WHEN fd.name_author_id IS NOT NULL THEN 'name'
     ELSE NULL
@@ -691,7 +720,22 @@ JOIN final_decision fd
 -- profile the name cascade picked, never fill a seat the cascade leaves unmatched. Rehearsal on night 12-02 (Opus 5.5): where the two
 -- disagree the vector's pick was the same person on 94% of 50 seats vs the cascade's 70%; binding seats the cascade would mint was
 -- 94.7% of 150, under the 98% bar. Revert: drop the last ON line.
-LEFT JOIN (SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false) vd
+-- oxjob #3491: nor a profile the ORCID name gate refuses for this seat (mode 'on' only; the name cascade's pick then stands)
+LEFT JOIN (SELECT d.* FROM (SELECT CAST(NULL AS DATE) AS run_date, CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS vec_author_id, CAST(NULL AS STRING) AS rule WHERE false) d
+           LEFT ANTI JOIN (SELECT CAST(NULL AS BIGINT) AS work_id, CAST(NULL AS INT) AS author_sequence, CAST(NULL AS BIGINT) AS author_id WHERE false) g
+             ON g.work_id = d.work_id AND g.author_sequence = d.author_sequence AND g.author_id = d.vec_author_id
+           WHERE d.run_date = current_date()) vd
   ON vd.run_date = current_date() AND vd.work_id = ap.work_id AND vd.author_sequence = ap.author_sequence AND vd.vec_author_id IS NOT NULL
   -- oxjob #3318: a refused weak bind was still a pick, so the vector may still replace it
   AND NOT (ap.is_rematch AND fd.name_author_id IS NULL AND NOT fd.weak_bind_refused)
+-- oxjob #2225 / #3346: a seat printing iD X never goes by vector or by name to a profile vetoed for X (a namesake judged not to own
+-- X). The ORCID tier already skips that profile; with no other holder left the seat used to fall through to the name tiers, where
+-- the namesake wins on its name. Now its pick is dropped: a blank seat goes to Step 3 and mints on the iD (one new profile per iD),
+-- a seat already on a profile stays there. Same veto rules as the ORCID tier: a well-formed iD only, never against a profile a
+-- person curated to that iD. No rows while author_orcid_holder_vetoes is empty. Revert: drop this join and the three nv lines above.
+LEFT JOIN (SELECT DISTINCT v.author_id, upper(right(trim(v.orcid), 19)) AS o FROM openalex.authors.author_orcid_holder_vetoes v
+           LEFT ANTI JOIN openalex.authors.author_orcid_curations oc
+             ON oc.author_id = v.author_id AND upper(right(trim(oc.curated_orcid), 19)) = upper(right(trim(v.orcid), 19))
+           WHERE upper(right(trim(v.orcid), 19)) RLIKE '^[0-9]{4}-[0-9]{4}-[0-9]{4}-[0-9]{3}[0-9X]$') nv
+  ON fd.orcid_author_id IS NULL AND nv.o = upper(right(trim(ap.usable_orcid), 19))
+  AND nv.author_id = COALESCE(vd.vec_author_id, fd.name_author_id)

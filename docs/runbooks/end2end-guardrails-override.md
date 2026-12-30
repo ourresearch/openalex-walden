@@ -80,7 +80,7 @@ line.
 Evening sequence (all times UTC; nightly = 03:00 UTC = 21:00 CST / 22:00 CDT, since 24 Nov 2026, oxjob #2473):
 
 1. **Land the change upstream** if it lives in a separate job (Authors, 63282467302934, ~25 min;
-   scheduled 12:00 UTC, which is *after* the nightly reads it, so hand-run it now):
+   the nightly starts it only after it publishes, *after* it has read it, so hand-run it now):
    ```
    databricks jobs run-now 63282467302934 --no-wait --output json
    ```

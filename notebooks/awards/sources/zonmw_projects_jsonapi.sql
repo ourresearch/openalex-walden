@@ -45,8 +45,8 @@ raw_prepped AS (
             CASE WHEN NULLIF(TRIM(keywords_json), '') IS NOT NULL THEN CONCAT('Keywords: ', TRIM(keywords_json)) END
         ) AS award_description,
         COALESCE(
-            NULLIF(TRIM(related_subsidies_json), ''),
-            NULLIF(TRIM(related_programs_json), ''),
+            NULLIF(TRIM(array_join(from_json(related_subsidies_json, 'ARRAY<STRING>'), ', ')), ''),
+            NULLIF(TRIM(array_join(from_json(related_programs_json, 'ARRAY<STRING>'), ', ')), ''),
             NULLIF(TRIM(main_subject), '')
         ) AS scheme_source
     FROM zonmw_projects_jsonapi_input

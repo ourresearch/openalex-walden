@@ -7,7 +7,7 @@
 -- MAGIC Writes to: `openalex.works.fulltext_work_funders`, `openalex.pdf.grobid_award_matches`, and its own state
 -- MAGIC (`openalex.pdf.funder_award_parse_checkpoint`, `openalex.pdf.landing_page_funder_checkpoint`,
 -- MAGIC `openalex.pdf.landing_page_funder_rows`, `openalex.pdf.funder_claims`, `openalex.pdf.award_number_checks`,
--- MAGIC `openalex.pdf.award_short_code_drops`)
+-- MAGIC `openalex.pdf.award_short_code_drops`, `openalex.pdf.grant_doi_mentions`)
 -- MAGIC
 -- MAGIC Uses a checkpoint table with two columns:
 -- MAGIC - `window_start`: start of the range to process (set by previous run)
@@ -51,6 +51,10 @@
 -- MAGIC step 5s cells, then add to `openalex.pdf.grobid_award_matches` each row logged in `openalex.pdf.award_short_code_drops`
 -- MAGIC whose (paper, funder, number) it lacks (work_id as paper_id, batch_time now()). NightlyGrants' PDF backfill applies the
 -- MAGIC same rule and counts its drops (pdf_backfill_short_code_drops).
+-- MAGIC
+-- MAGIC Grant DOIs (oxjob #3124, Dec 2026): a text that cites the DOI one of our grants carries is logged in
+-- MAGIC `openalex.pdf.grant_doi_mentions` (step 5e), which NightlyGrants reads (config extra_inputs.grant_doi_mentions). Revert: take
+-- MAGIC that config line out; the links go at the next Nightly, and nothing else reads the table.
 
 -- COMMAND ----------
 
@@ -58,6 +62,34 @@
 CREATE TABLE IF NOT EXISTS openalex.pdf.funder_award_parse_checkpoint (
   window_start TIMESTAMP,
   run_cutoff TIMESTAMP
+);
+
+-- COMMAND ----------
+
+-- The model asks steps of this notebook stage (oxjob #2952 step 5p; #2205); Answer Model Asks, after this notebook, answers
+-- them per token into openalex.pdf.model_replies, which it owns.
+CREATE TABLE IF NOT EXISTS openalex.pdf.model_asks (step STRING, key STRING, endpoint STRING, prompt STRING, max_tokens INT,
+  staged_at TIMESTAMP) COMMENT 'Model asks staged by steps of the PDF tagger, answered per token by Answer Model Asks (oxjob #2205)';
+
+-- COMMAND ----------
+
+-- One door (oxjob #2952): the grant backfills (NightlyGrants' pdf_backfill, the manual BackfillPdfAwardMatches) file nothing
+-- themselves. They queue the PDF texts in which they found a funder's new grant numbers; step 1r takes them into this run.
+CREATE TABLE IF NOT EXISTS openalex.pdf.retag_queue (work_id BIGINT, all_sections STRING, queued_at TIMESTAMP, reason STRING)
+  COMMENT 'PDF texts the grant backfills queue for the next Tag Pdf Awards run, which tags them through every step (oxjob #2952)';
+
+-- COMMAND ----------
+
+-- Step 3a's queue, made here in step 0 because step 1r (oxjob #2952) counts its claims still waiting for the matcher.
+-- Step 3a (oxjob #2373): the funder of each string found is the shared funder name matcher's answer for that string and
+-- the paper's authors' countries, not the keep list row's fixed id. Each (work, string) joins a queue; the pairs the matcher
+-- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
+-- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
+-- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
+-- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 5 days), so it holds about a day's finds.
+CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
+  mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
+  all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
 );
 
 -- COMMAND ----------
@@ -75,6 +107,43 @@ WHERE NOT EXISTS (SELECT 1 FROM openalex.pdf.funder_award_parse_checkpoint);
 -- before any queries run, so no rows are lost between query start and commit
 UPDATE openalex.pdf.funder_award_parse_checkpoint
 SET run_cutoff = now();
+
+-- COMMAND ----------
+
+-- Step 1r (oxjob #2952, one door): the texts the backfills queued before run_cutoff, oldest first, at most 2,000 works a run,
+-- and none while the name matcher is behind (100,000 or more claims waiting for its answer); the rest wait for the next run.
+-- A queued text's names become claims like a new PDF's (step 3a), answered by the name matcher (Funder Names) and, for names
+-- several funders share, Funder Claim Verdicts (at most 200,000 a run, oldest first). A backfill's texts are longer than a
+-- new PDF's and ~2.2 a work: the 17 Dec backfill (5,116 works) gave 46 claims a work, 237,680 in all, against 5.6 a work for
+-- that night's new PDFs. 2,000 works give about 92,000 claims and, at roughly a quarter of the texts asked, ~1,100 step 5p
+-- questions. Waiting on the matcher keeps a backfill from putting days of claims ahead of the night's new PDFs. "Waiting" is
+-- step 3a's rule for a claim that stays queued, read before step 3a applies the matcher's latest answers: no final answer
+-- row, or one with no matcher status and no funder, or the matcher's own 'awaiting_matcher' hold (18 Dec: a few dozen claims
+-- older than a day). Step 2 adds the taken texts as PDF texts; step 5q takes them off the queue.
+CREATE OR REPLACE TABLE openalex.pdf.retag_queue_run AS
+WITH matcher AS (
+  SELECT count(*) < 100000 AS has_room
+  FROM openalex.pdf.funder_claims c
+  LEFT JOIN openalex.funders.funder_mention_resolution fr ON fr.mention_id = c.mention_id
+  WHERE c.decision IS NULL
+    AND (fr.mention_id IS NULL
+      OR (fr.matcher_status IS NULL AND ((fr.hold_reason IS NULL AND fr.funder_id IS NULL) OR fr.hold_reason = 'awaiting_matcher')))
+),
+taken AS (
+  SELECT q.work_id
+  FROM openalex.pdf.retag_queue q
+  CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+  CROSS JOIN matcher m
+  WHERE q.queued_at < cp.run_cutoff AND m.has_room
+  GROUP BY q.work_id
+  ORDER BY min(q.queued_at), q.work_id
+  LIMIT 2000
+)
+SELECT DISTINCT q.work_id, q.all_sections, q.queued_at
+FROM openalex.pdf.retag_queue q
+JOIN taken t ON t.work_id = q.work_id
+CROSS JOIN openalex.pdf.funder_award_parse_checkpoint cp
+WHERE q.queued_at < cp.run_cutoff;
 
 -- COMMAND ----------
 
@@ -274,6 +343,9 @@ raw_sections AS (
       regexp_extract_all(xml_content, '<div[^>]*type="funding"[^>]*>(.*?)</div>', 1),
       block -> regexp_replace(block, '<[^>]+>', ' ')
     ), ' ') AS funding,
+    -- oxjob #3124: the PDF's own title and its authors' surnames, for step 5e to see whose text this is
+    regexp_extract(substring_index(xml_content, '</teiHeader>', 1), '(?s)<titleStmt>\\s*<title[^>]*>([^<]*)</title>', 1) AS pdf_title,
+    regexp_extract_all(substring_index(xml_content, '</teiHeader>', 1), '<surname>([^<]*)</surname>', 1) AS pdf_surnames,
     tei_funding_sentences(xml_content) AS sentences  -- oxjob #2712 (step 1c)
   FROM tagged_xml
 ),
@@ -313,7 +385,8 @@ page_sections AS (
 -- sentences outside those ('pdf_sentence'). raw_sections is read once (an explode, not a second UNION branch): each
 -- read of it scans the GROBID table again (~40 TB a run).
 SELECT
-  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags
+  work_id, x.funders, x.acknowledgement, x.funding, x.all_sections, x.source, x.funder_tags, pdf_title, pdf_surnames,
+  false AS retag
 FROM raw_sections
 LATERAL VIEW explode(array(
   named_struct('funders', funders, 'acknowledgement', acknowledgement, 'funding', funding,
@@ -326,9 +399,18 @@ UNION ALL
 SELECT
   work_id, funders, acknowledgement, funding,
   concat_ws(' ', funders, acknowledgement, funding) AS all_sections,
-  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags
+  'landing_page' AS source, CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames,
+  false AS retag
 FROM page_sections
-WHERE acknowledgement != '' OR funding != '';
+WHERE acknowledgement != '' OR funding != ''
+UNION ALL
+-- oxjob #2952 (one door): the backfills' queued texts (step 1r), as PDF texts: built from the same XML by the same formula
+-- (tag list, acknowledgement, funding), with no tag array and no sentences, so steps 3a, 3c and the sentence checks pass them;
+-- no title or surnames either, so step 5e leaves them out (retag). A text queued twice is read once
+SELECT work_id, '' AS funders, '' AS acknowledgement, '' AS funding, all_sections, 'pdf' AS source,
+  CAST(array() AS ARRAY<STRING>) AS funder_tags, '' AS pdf_title, CAST(array() AS ARRAY<STRING>) AS pdf_surnames,
+  true AS retag
+FROM (SELECT DISTINCT work_id, all_sections FROM openalex.pdf.retag_queue_run);
 
 -- COMMAND ----------
 
@@ -514,19 +596,6 @@ FROM matched_aliases m
 LEFT ANTI JOIN suppressed_funder_windows x
   ON m.work_id = x.work_id AND m.all_sections = x.all_sections
   AND m.funder_id_numeric = x.funder_id_numeric;
-
--- COMMAND ----------
-
--- Step 3a (oxjob #2373): the funder of each string found is the shared funder name matcher's answer for that string and
--- the paper's authors' countries, not the keep list row's fixed id. Each (work, string) joins a queue; the pairs the matcher
--- has answered become this run's staging rows, with its funder. The queue is the tagger's own state, like its checkpoints:
--- the matcher's mentions table has no room for the section text steps 3c and 5 read when the pair is linked a day later,
--- and staging can't keep unanswered rows without every later step skipping them. Rows leave when their work's strings are
--- all decided, or after 14 days unanswered (step 6c; step 6d fails the run past 5 days), so it holds about a day's finds.
-CREATE TABLE IF NOT EXISTS openalex.pdf.funder_claims (
-  mention_id STRING, work_id BIGINT, funder_name STRING, printed_name STRING, sentence STRING, grant_numbers ARRAY<STRING>,
-  all_sections STRING, source STRING, found_at TIMESTAMP, decision STRING, decided_funder_id BIGINT, decided_at TIMESTAMP
-);
 
 -- COMMAND ----------
 
@@ -1155,7 +1224,7 @@ WHERE ka.award_key = '';
 -- longer code (UIDB/50006/2020, 10.13039/501100011033) or runs straight on into one (a record "2025/" in "2025/12345-6"); a
 -- prefix or a suffix after '-', '/', '_' or '.' is fine ("CSP-503757", "203139/Z/16/Z", "134709/1"). Only the rows step 5b
 -- would add are tested (its key). The rows dropped are logged with their text in openalex.pdf.award_short_code_drops (to undo: insert them
--- into grobid_award_matches). Before step 5a, so the judge is not asked about them.
+-- into grobid_award_matches). Before steps 5p and 5a, so neither the pairing nor a model is asked about them.
 -- Held until Kyle has seen it: the numbers of OSTI's facility proposals (records from the osti_facility feed) keep today's match.
 CREATE OR REPLACE TABLE openalex.pdf.award_short_codes_run AS
 WITH short AS (
@@ -1282,6 +1351,231 @@ WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------
 
+-- Step 5p (oxjob #2952): each grant number goes to the funder the text names with it. Step 5 offers every number on file for
+-- every funder a text names and links any number printed anywhere in it, so a paper naming NIH and the American Heart
+-- Association files NIH's numbers under AHA too. openalex.pdf.pair_award_numbers (PairAwardNumbersFunction, the job's first
+-- task) gives each number to the organisation named nearest before it in its clause (sentence ends and newlines, not
+-- semicolons; GROBID's tag list at the head of a PDF's text ends at a newline, a clause with no numbers), and lets the funders' own records (a record from the funder's own grant feed, or its
+-- tested number format) settle only what the text cannot: one name pinned to several funders, a run of funders followed by a
+-- run of numbers, a number with no funder in its clause. A record made only from other papers' funding notes is never the
+-- reason a number attaches. The rule only keeps: every pair it does not keep is held for one model check ('judge'), with its
+-- why: the text gives the number to another body ('other_*'), nothing backs a number with no funder in its clause
+-- ('orphan_unbacked'), or the rules cannot place it (an organisation we don't list before the number, "X funded by Y", the
+-- text against a funder's own records). It never drops by itself: blind-1212 (12 Dec) found its drops right 66% and 52% of
+-- the time, and the model better on both (cos-1211's ruling, 12 Dec). The anchors are the names step 3 matched and
+-- step 3c kept: a name 3c rejected is mostly not the funder there ("Environment" inside La Trobe's grant name, DiRAC in "STFC
+-- DiRAC Operations grant"), and as a boundary it took right numbers from their funders (3 of 4 read, 11 Dec). One general
+-- rule, no funder lists. Measured:
+-- oxjob #2952 GOLD-REPLAY-1211.md (gold v1 b1-b4, PDF leg: in-text precision 81.4% -> 90.1%, recall 63.8% -> 61.0%).
+CREATE OR REPLACE TABLE openalex.pdf.award_pairing_run AS
+WITH c AS (
+  SELECT DISTINCT work_id, funder_id, funder_award_id, all_sections FROM openalex.pdf.award_matches_staging
+),
+anchors AS (
+  SELECT work_id, all_sections, funder_name, funder_id_numeric AS funder_id FROM openalex.pdf.funder_matches_staging
+),
+named AS (
+  SELECT DISTINCT work_id, all_sections, funder_id FROM anchors WHERE funder_id IS NOT NULL
+  UNION
+  SELECT DISTINCT work_id, all_sections, funder_id FROM c
+),
+own_records AS (
+  SELECT DISTINCT oa.funder_id, oa.funder_award_id
+  FROM openalex.awards.openalex_awards oa
+  LEFT SEMI JOIN (SELECT DISTINCT funder_award_id FROM c) k ON k.funder_award_id = oa.funder_award_id
+  WHERE NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false)
+),
+flags AS (
+  -- every named funder x every candidate number of the text: whether its own feed or its format holds the number, and whether
+  -- step 5 made the pair a candidate (the others only inform the rule)
+  SELECT n.work_id, n.all_sections, f.funder_id, n.funder_award_id, o.funder_id IS NOT NULL AS own,
+    coalesce(openalex.awards.award_fits_format(f.funder_id, n.funder_award_id), false) AS fits, cc.funder_id IS NOT NULL AS candidate
+  FROM (SELECT DISTINCT work_id, all_sections, funder_award_id FROM c) n
+  JOIN named f ON f.work_id = n.work_id AND f.all_sections = n.all_sections
+  LEFT JOIN own_records o ON o.funder_id = f.funder_id AND o.funder_award_id = n.funder_award_id
+  LEFT JOIN c cc ON cc.work_id = n.work_id AND cc.all_sections = n.all_sections AND cc.funder_id = f.funder_id
+    AND cc.funder_award_id = n.funder_award_id
+),
+lineage AS (
+  SELECT DISTINCT a.work_id, a.all_sections, l.funder_id, l.ancestor_id
+  FROM named a
+  JOIN openalex.funders.funder_resolver_lineage l ON l.funder_id = a.funder_id
+  JOIN named b ON b.work_id = a.work_id AND b.all_sections = a.all_sections AND b.funder_id = l.ancestor_id
+),
+per_text AS (
+  SELECT t.work_id, t.all_sections, t.all_sections AS section_text,
+    coalesce(a.anchors, CAST(array() AS ARRAY<STRUCT<funder_name: STRING, funder_id: BIGINT>>)) AS anchors, f.cands,
+    coalesce(l.lineage, CAST(array() AS ARRAY<STRUCT<funder_id: BIGINT, ancestor_id: BIGINT>>)) AS lineage
+  FROM (SELECT DISTINCT work_id, all_sections FROM c) t
+  JOIN (SELECT work_id, all_sections, collect_list(named_struct('funder_id', funder_id, 'funder_award_id', funder_award_id,
+          'own', own, 'fits', fits, 'candidate', candidate)) AS cands FROM flags GROUP BY work_id, all_sections) f
+    ON f.work_id = t.work_id AND f.all_sections = t.all_sections
+  LEFT JOIN (SELECT work_id, all_sections, collect_set(named_struct('funder_name', funder_name, 'funder_id', funder_id)) AS anchors
+             FROM anchors WHERE funder_id IS NOT NULL GROUP BY work_id, all_sections) a
+    ON a.work_id = t.work_id AND a.all_sections = t.all_sections
+  LEFT JOIN (SELECT work_id, all_sections, collect_set(named_struct('funder_id', funder_id, 'ancestor_id', ancestor_id)) AS lineage
+             FROM lineage GROUP BY work_id, all_sections) l
+    ON l.work_id = t.work_id AND l.all_sections = t.all_sections
+),
+known AS (
+  -- this run's pairs filed on an earlier night (step 5b files only new ones)
+  SELECT DISTINCT g.paper_id, g.funder_id, g.funder_award_id FROM openalex.pdf.grobid_award_matches g
+  LEFT SEMI JOIN c ON c.work_id = g.paper_id AND c.funder_id = g.funder_id AND c.funder_award_id = g.funder_award_id
+),
+v AS (
+  SELECT work_id, all_sections, explode(openalex.pdf.pair_award_numbers(section_text, anchors, cands, lineage)) AS r FROM per_text
+)
+SELECT v.work_id, v.r.funder_id, v.r.funder_award_id, v.all_sections, v.r.verdict, v.r.why,
+  -- only a pair step 5b would file is decided here (as step 5a): a pair filed on an earlier night is the re-derive's
+  g.paper_id IS NULL AS is_new, current_timestamp() AS paired_at
+FROM v
+LEFT JOIN known g
+  ON g.paper_id = v.work_id AND g.funder_id = v.r.funder_id AND g.funder_award_id = v.r.funder_award_id;
+
+-- COMMAND ----------
+
+-- Step 5p hold: the new pairs the rule cannot place wait for one model question per text (step '5p' of Answer Model Asks, the
+-- per-token caller, after this notebook); ApplyPairingAnswers files the numbers the answer gives to this funder through step
+-- 5b's own statement. A held pair keeps what the question and 5b need: the text, the number's match pattern and feed flag,
+-- and the organisations step 3 named in the text. A pair without an answer stays held and is asked
+-- again the next night. sources: step 5's sources of the pair, for steps 5c and 5d's logs. longer: the longer numbers step 5
+-- offered this funder in this text, for 5b's cut-short rule when the answer comes.
+CREATE TABLE IF NOT EXISTS openalex.pdf.award_pairing_held (
+  work_id BIGINT, funder_id BIGINT, funder_award_id STRING, all_sections STRING, award_match_pattern STRING,
+  from_funder_feed BOOLEAN, why STRING, orgs ARRAY<STRUCT<name: STRING, country: STRING, funder_id: BIGINT>>,
+  first_held TIMESTAMP, sources ARRAY<STRING>, longer ARRAY<STRING>);
+
+-- COMMAND ----------
+
+-- Step 5p fuse: a run that would hold most of its new pairs, or hold pairs in more than 100,000 texts (about 9,200 a night on
+-- 12 Dec), is not a normal night (a changed name table, a broken text join): stop before anything leaves staging. The text
+-- count is set well above a backlog: the name matcher missing a night or two releases those nights' works together, the
+-- backfills' queued texts with them (step 1r), and that run must pass, or each retry stops the same way; the ask below takes
+-- the 25,000 longest-held texts and the rest wait, which bounds the bill. Pairs already waiting don't count: a run stopped
+-- after step 5b and started again has filed its keeps and would find only those.
+SELECT CASE
+  WHEN count_if(verdict = 'judge' AND is_new) > greatest(5000, 0.7 * count_if(is_new))
+    THEN raise_error(concat('oxjob #2952: step 5p would hold ', count_if(verdict = 'judge' AND is_new), ' of ', count_if(is_new), ' new pairs'))
+  WHEN count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END) > 100000
+    THEN raise_error(concat('oxjob #2952: step 5p would hold pairs in ',
+      count(DISTINCT CASE WHEN verdict = 'judge' AND is_new THEN sha2(concat(work_id, ':', all_sections), 256) END), ' texts (fuse 100,000)'))
+  ELSE 'ok' END AS step_5p_fuse
+FROM openalex.pdf.award_pairing_run r
+LEFT ANTI JOIN openalex.pdf.award_pairing_held h
+  ON h.work_id = r.work_id AND h.funder_id = r.funder_id AND h.funder_award_id = r.funder_award_id AND h.all_sections = r.all_sections;
+
+-- COMMAND ----------
+
+MERGE INTO openalex.pdf.award_pairing_held h
+USING (
+  SELECT r.work_id, r.funder_id, r.funder_award_id, r.all_sections, first(m.award_match_pattern) AS award_match_pattern,
+    bool_or(m.from_funder_feed) AS from_funder_feed, first(r.why) AS why, first(o.orgs) AS orgs, max(r.paired_at) AS paired_at,
+    array_sort(collect_set(m.source)) AS sources,
+    array_sort(filter(first(l.numbers), x -> x <> r.funder_award_id AND startswith(x, r.funder_award_id))) AS longer
+  FROM openalex.pdf.award_pairing_run r
+  JOIN openalex.pdf.award_matches_staging m
+    ON m.work_id = r.work_id AND m.funder_id = r.funder_id AND m.funder_award_id = r.funder_award_id
+    AND m.all_sections = r.all_sections
+  JOIN (SELECT f.work_id, f.all_sections, array_sort(collect_set(named_struct('name', coalesce(f.funder_display_name, f.funder_name),
+          'country', fa.country_code, 'funder_id', f.funder_id_numeric))) AS orgs
+        FROM openalex.pdf.funder_matches_staging f
+        LEFT JOIN openalex.funders.funders_api fa ON fa.id = f.funder_id_numeric
+        GROUP BY f.work_id, f.all_sections) o
+    ON o.work_id = r.work_id AND o.all_sections = r.all_sections
+  JOIN (SELECT work_id, funder_id, all_sections, collect_set(funder_award_id) AS numbers
+        FROM openalex.pdf.award_matches_staging GROUP BY work_id, funder_id, all_sections) l
+    ON l.work_id = r.work_id AND l.funder_id = r.funder_id AND l.all_sections = r.all_sections
+  WHERE r.verdict = 'judge' AND r.is_new
+  GROUP BY r.work_id, r.funder_id, r.funder_award_id, r.all_sections
+) n
+ON h.work_id = n.work_id AND h.funder_id = n.funder_id AND h.funder_award_id = n.funder_award_id AND h.all_sections = n.all_sections
+WHEN NOT MATCHED THEN INSERT (work_id, funder_id, funder_award_id, all_sections, award_match_pattern, from_funder_feed, why,
+  orgs, first_held, sources, longer)
+  VALUES (n.work_id, n.funder_id, n.funder_award_id, n.all_sections, n.award_match_pattern, n.from_funder_feed, n.why, n.orgs,
+  n.paired_at, n.sources, n.longer);
+
+-- COMMAND ----------
+
+-- Step 5p ask: one question per held text. It lists the organisations step 3 named in the text (O1, O2, ...) and the text's
+-- held numbers (1, 2, ...); the answer gives each number's issuer, several when the text says it was awarded jointly, or
+-- "other" or "unclear". The issuer rules are step 5a's. award_pairing_asks_run maps each (question, line) back to its pairs.
+-- At most the 25,000 longest-held texts are asked (about 2.5 nights): a backlog after a failed night, or after the name
+-- matcher missed one, waits, and never raises one night's bill past the cap.
+CREATE OR REPLACE TABLE openalex.pdf.award_pairing_asks_run AS
+WITH t AS (
+  SELECT work_id, all_sections, concat(work_id, ':', sha2(all_sections, 256)) AS key, first(orgs) AS orgs,
+    array_sort(collect_set(funder_award_id)) AS numbers,
+    -- where each number stands as itself (its match pattern, as step 5 found it), not inside a longer code
+    array_sort(collect_set(coalesce(nullif(regexp_instr(all_sections, award_match_pattern), 0),
+      nullif(locate(funder_award_id, all_sections), 0)))) AS places, min(first_held) AS since
+  FROM openalex.pdf.award_pairing_held
+  GROUP BY work_id, all_sections
+),
+asked AS (
+  SELECT * FROM t QUALIFY row_number() OVER (ORDER BY since, key) <= 25000
+)
+SELECT t.key, h.work_id, h.funder_id, h.funder_award_id, h.all_sections, array_position(t.numbers, h.funder_award_id) AS n,
+  t.numbers, t.orgs, t.places, h.why, current_timestamp() AS staged_at
+FROM openalex.pdf.award_pairing_held h
+JOIN asked t ON t.work_id = h.work_id AND t.all_sections = h.all_sections;
+
+-- COMMAND ----------
+
+DELETE FROM openalex.pdf.model_asks WHERE step = '5p';
+
+-- COMMAND ----------
+
+INSERT INTO openalex.pdf.model_asks
+SELECT '5p' AS step, a.key, 'databricks-claude-haiku-5-5' AS endpoint,
+  concat(
+    'Below is the funding or acknowledgement text of a scholarly paper, the organisations a tagger found named in it, and',
+    ' grant numbers found in it. For each grant number, decide which organisation issued (awarded) it, from what the text',
+    ' says.\n\n',
+    'Rules: an organisation issued the number when the text gives it as that organisation\'s grant, award, contract or project',
+    ' number, or as the number of a programme, fund, agency, council or unit of that organisation (a programme of the European',
+    ' Commission counts as the Commission, and an institute of the US National Institutes of Health counts as NIH). A ministry and',
+    ' the agency it runs count as the same organisation when the text attributes the number to either. When the text says the',
+    ' number was awarded jointly by several organisations, name each of them. Use the text first, and use what you know of',
+    ' funders\' number formats only to support it.\n\n',
+    'This work\'s title: ', coalesce(w.title, '(unknown)'), '\n\n',
+    -- a long text shows 12,000 characters around its held numbers, or 4,000 around each when they lie further apart
+    'Text:\n<<<', CASE WHEN length(a.all_sections) <= 12000 THEN a.all_sections
+      WHEN size(a.places) = 0 THEN substring(a.all_sections, 1, 12000)
+      WHEN array_max(a.places) - array_min(a.places) <= 10000
+        THEN substring(a.all_sections, greatest(1, array_min(a.places) - (12000 - (array_max(a.places) - array_min(a.places))) DIV 2), 12000)
+      ELSE array_join(transform(a.places, x -> substring(a.all_sections, greatest(1, x - 2000), 4000)), '\n[...]\n') END, '>>>\n\n',
+    'Organisations:\n',
+    array_join(transform(a.orgs, (o, i) -> concat('O', i + 1, ': ', o.name, coalesce(concat(' (', o.country, ')'), ''))), '\n'),
+    '\n\nGrant numbers:\n',
+    array_join(transform(a.numbers, (x, i) -> concat(i + 1, ': ', x)), '\n'),
+    '\n\nEnd your reply with one line per grant number, in the form "1: O2": the organisation that issued it (several',
+    ' separated by commas when the text says the number was awarded jointly, for example "1: O1, O3"); "other" if the text',
+    ' gives it to an organisation not listed; "none" if the text does not present it as a grant, award, contract or project',
+    ' number (a programme or fund name, a tier, a year, a call); or "unclear" if the text does not say.'
+  ) AS prompt,
+  -- the 5.5 models reason before they answer (Haiku used up to 928 tokens on one number, 11 Dec smoke test): room for
+  -- that; tokens are billed only as used
+  2000 + 32 * size(a.numbers) AS max_tokens, current_timestamp() AS staged_at
+FROM (SELECT key, work_id, all_sections, first(numbers) AS numbers, first(orgs) AS orgs, first(places) AS places
+      FROM openalex.pdf.award_pairing_asks_run GROUP BY key, work_id, all_sections) a
+LEFT JOIN openalex.works.openalex_works w ON w.id = a.work_id;
+
+-- COMMAND ----------
+
+-- Step 5p: the pairs the hold took leave this run's staging (steps 5a and 5b read what is left). A judged pair the hold could
+-- not take (its text has no organisation for the question) stays, and goes through steps 5a and 5b as before 5p.
+MERGE INTO openalex.pdf.award_matches_staging p
+USING (SELECT DISTINCT r.work_id, r.funder_id, r.funder_award_id, r.all_sections FROM openalex.pdf.award_pairing_run r
+       LEFT SEMI JOIN openalex.pdf.award_pairing_held h
+         ON h.work_id = r.work_id AND h.funder_id = r.funder_id AND h.funder_award_id = r.funder_award_id
+         AND h.all_sections = r.all_sections
+       WHERE r.verdict = 'judge' AND r.is_new) r
+ON p.work_id = r.work_id AND p.funder_id = r.funder_id AND p.funder_award_id = r.funder_award_id
+  AND p.all_sections = r.all_sections
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
 -- Step 5a (oxjob #2205): step 5 offers every number on file for every funder a paper names, so a paper naming NIH and the
 -- American Heart Association files NIH's numbers under AHA too. A number leaves a funder only when a judge reading the text
 -- says another organisation issued it. It is asked only about the numbers this rule flags: nothing backs this funder (its own
@@ -1292,7 +1586,13 @@ CREATE OR REPLACE TABLE openalex.pdf.award_number_candidates_run AS
 WITH c AS (
   -- only the pairs step 5b would add: a pair filed by an earlier run is not asked again (step 5b's own key)
   SELECT DISTINCT m.work_id, m.funder_id, m.funder_award_id, m.all_sections, instr(lower(m.all_sections), lower(m.funder_award_id)) AS p
-  FROM openalex.pdf.award_matches_staging m
+  FROM (
+    SELECT work_id, funder_id, funder_award_id, all_sections, from_funder_feed FROM openalex.pdf.award_matches_staging
+    UNION ALL  -- a pair step 5p kept in one text of the paper and holds in another: the held text can name who it belongs to
+    SELECT h.work_id, h.funder_id, h.funder_award_id, h.all_sections, h.from_funder_feed FROM openalex.pdf.award_pairing_held h
+    LEFT SEMI JOIN openalex.pdf.award_matches_staging s
+      ON s.work_id = h.work_id AND s.funder_id = h.funder_id AND s.funder_award_id = h.funder_award_id
+  ) m
   LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
     ON m.work_id = g.paper_id AND m.funder_id = g.funder_id AND m.funder_award_id = g.funder_award_id
   WHERE NOT m.from_funder_feed AND NOT coalesce(openalex.awards.award_fits_format(m.funder_id, m.funder_award_id), false)
@@ -1467,7 +1767,8 @@ WITH nested_awards AS (
   -- occurrence that is not explained keeps the number.
   SELECT s.work_id, s.funder_id, s.funder_award_id, s.all_sections, s.award_match_pattern
   FROM openalex.pdf.award_matches_staging s
-  JOIN openalex.pdf.award_matches_staging l
+  -- every number step 5 offered, as step 5p read it: the short one is as cut short when the longer one waits or was removed
+  JOIN openalex.pdf.award_pairing_run l
     ON l.work_id = s.work_id AND l.funder_id = s.funder_id AND l.all_sections = s.all_sections
     AND startswith(l.funder_award_id, s.funder_award_id)
     AND substr(l.funder_award_id, LENGTH(s.funder_award_id) + 1) RLIKE '^(?!/[A-Za-z ]+(/|$))(?!/[A-Za-z]{2,}-)(?!.*10\\.13039)(?!.*/[A-Z][0-9]{4}$)(?!.*[a-z].*[a-z])(?!.*[A-Z]{4}$)[.\\-/]?(?=[0-9A-Za-z]).*[0-9]'
@@ -1517,6 +1818,19 @@ LEFT ANTI JOIN openalex.pdf.grobid_award_matches g
 
 -- COMMAND ----------
 
+-- The texts step 5p holds of a pair step 5a removed leave too (oxjob #2952), so a later yes cannot file it: a flagged pair no
+-- longer in staging is one 5a took. After step 5b, whose cut-short rule still reads those held numbers.
+MERGE INTO openalex.pdf.award_pairing_held h
+USING (
+  SELECT DISTINCT c.work_id, c.funder_id, c.funder_award_id FROM openalex.pdf.award_number_candidates_run c
+  LEFT ANTI JOIN openalex.pdf.award_matches_staging s
+    ON s.work_id = c.work_id AND s.funder_id = c.funder_id AND s.funder_award_id = c.funder_award_id
+) r
+ON h.work_id = r.work_id AND h.funder_id = r.funder_id AND h.funder_award_id = r.funder_award_id
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
 -- Step 5c (oxjob #2215): log the award rows step 5b just added that only a landing page gave (step 1 stamped run_cutoff
 -- before 5b's batch_time; oxjob #2712: a PDF's funding sentence is a PDF too).
 INSERT INTO openalex.pdf.landing_page_funder_rows
@@ -1556,6 +1870,101 @@ WHERE g.batch_time >= (SELECT run_cutoff FROM openalex.pdf.funder_award_parse_ch
 
 -- COMMAND ----------
 
+-- Step 5e (oxjob #3124): a text that cites a grant's own DOI cites the grant. Step 5 offers the numbers on file for the funders a
+-- text names, so "https://doi.org/10.55776/P36413" found nothing unless some record's number was that DOI. Here every DOI one of
+-- our grants carries (its funder's feed or its registration, never a paper's deposit) is looked for in this run's texts. The
+-- parser breaks DOIs with spaces ("10.46936/ APS-183392/60011389"), so a DOI is read with a space allowed between its
+-- characters, and it must end there: "10.55776/P3" is not cited by "10.55776/P36413", "10.55776/P3-N28", "10.55776/P3- N28" or
+-- "10.55776/P3 6413". Where two held DOIs read from one place the longer is meant.
+-- The finds go to their own table, not to grobid_award_matches: a DOI is not a number to match, and the readers of those numbers
+-- (the placeholders, the grant folds) must not act on it. NightlyGrants decides which grant a DOI is (nightly_grants/lib/
+-- grant_doi.py, cited_rows), with the holds its DOI folds use, and only links the paper.
+CREATE OR REPLACE TABLE openalex.pdf.grant_doi_mentions_run AS
+WITH held AS (
+  SELECT DISTINCT regexp_replace(lower(trim(oa.doi)), '^(doi:[ ]*|https?://(dx[.])?doi[.]org/)', '') AS doi
+  FROM openalex.awards.openalex_awards oa
+  -- not a record made from a paper's deposit; 'crossref_work' is the grant's own registration
+  WHERE oa.doi IS NOT NULL AND (oa.provenance = 'crossref_work'
+    OR NOT coalesce(oa.provenance IN ('crossref_work_funders','crossref_work.grants','crossref_work','europepmc_work_funders','datacite_work_funders','pubmed_work_funders'), false))
+),
+dois AS (SELECT doi FROM held WHERE doi RLIKE '^10[.][0-9]{4,9}/[0-9a-z./()_:;+-]*[0-9a-z]$'),
+texts AS (
+  -- a mark before each place a DOI starts: not after a digit ("2010.2166/"); a prefix inside another's suffix is part of it
+  -- ("10.46936/10.25585/60008299"). chr(36) is the dollar sign, which a job run would blank (scripts/check_notebook_sql_dollar.py)
+  SELECT work_id, source, all_sections, pdf_title, pdf_surnames,
+    split(regexp_replace(regexp_replace(regexp_replace(lower(all_sections), '[‐‑‒–—−]', '-'), '\\s+', ' '),
+      '(^|[^0-9])(1 ?0 ?[.] ?([0-9] ?){4,9}/( ?1 ?0 ?[.] ?([0-9] ?){4,9}/)?)', concat(chr(36), '1¦', chr(36), '2')), '¦') AS parts
+  FROM openalex.pdf.funder_sections_run
+  -- a funding sentence from a PDF's body counts only once step 3c has checked it, which answers for a funder, not a grant: left out.
+  -- oxjob #2952 (one door): so is a text the backfills queued (retag). It was read here when its PDF was parsed, with the PDF's
+  -- title and authors; the queue carries neither, and a PDF that names nobody passes the own-text check below. A fresh PDF
+  -- with the same text is its own row and is read
+  WHERE NOT retag AND source <> 'pdf_sentence' AND all_sections RLIKE '1\\s*0\\s*[.]\\s*([0-9]\\s*){4,9}/'
+),
+places AS (
+  SELECT work_id, source, all_sections, pdf_title, pdf_surnames, substring(part, 1, 160) AS place, substring(replace(part, ' ', ''), 1, 80) AS packed
+  FROM texts LATERAL VIEW explode(parts) e AS part
+  WHERE part RLIKE '^1 ?0 ?[.]'
+),
+starts AS (
+  SELECT p.*, substring(p.packed, 1, n) AS doi
+  FROM (SELECT p.* FROM places p
+        LEFT SEMI JOIN (SELECT DISTINCT regexp_extract(doi, '^(10[.][0-9]+/)', 1) AS prefix FROM dois) x
+          ON x.prefix = regexp_extract(p.packed, '^(10[.][0-9]+/)', 1)
+        WHERE length(p.packed) >= 9) p
+  LATERAL VIEW explode(sequence(9, length(p.packed))) e AS n
+),
+cited AS (
+  SELECT s.work_id, s.source, s.all_sections, s.pdf_title, s.pdf_surnames, s.place, max_by(d.doi, length(d.doi)) AS doi
+  FROM starts s JOIN dois d ON d.doi = s.doi
+  -- the DOI, a space allowed between its characters, and its end: nothing after it, or no character a DOI goes on with. A dot may
+  -- close it. A hyphen, slash or underscore may too, unless more follows after a space; nor may a digit go on after a space
+  WHERE s.place RLIKE concat('^', array_join(transform(filter(split(d.doi, ''), ch -> ch <> ''),
+      ch -> CASE WHEN ch RLIKE '[0-9a-z]' THEN ch ELSE concat('[', ch, ']') END), ' ?'),
+    CASE WHEN d.doi RLIKE '[0-9]$' THEN '( *$| +[^0-9 ]' ELSE '( *$| ' END,
+    '|[^0-9a-z./_+ -]|[.]+( *$|[^0-9a-z./_+-])|[./_-]+( *$| +[^0-9a-z ]|[^0-9a-z./_+ -]))')
+  GROUP BY s.work_id, s.source, s.all_sections, s.pdf_title, s.pdf_surnames, s.place
+),
+words AS (
+  SELECT c.*, w.type,
+    array_distinct(filter(split(lower(regexp_replace(coalesce(w.title, ''), '<[^>]+>|&[a-zA-Z0-9#]+', ' ')), '[^\\p{L}\\p{N}]+'),
+      x -> length(x) >= 4 AND x RLIKE '[^0-9]')) AS title_words,
+    split(lower(regexp_replace(coalesce(c.pdf_title, ''), '<[^>]+>|&[a-zA-Z0-9#]+', ' ')), '[^\\p{L}\\p{N}]+') AS pdf_title_words,
+    split(lower(array_join(flatten(transform(w.authorships, a -> array(a.author.display_name, a.raw_author_name))), ' ')), '[^\\p{L}\\p{N}]+') AS author_words
+  FROM cited c JOIN openalex.works.openalex_works w ON w.id = c.work_id
+),
+own AS (
+  -- the text must be the paper's own. A peer review's PDF is the article under review, a conference abstract's the whole page or
+  -- book, and some papers carry another paper's file. So the PDF's title must hold half the paper's title words, or a fifth of its
+  -- surnames be the paper's authors (an abstract book names dozens, one of them this paper's). A PDF that names nobody passes
+  SELECT work_id, doi, all_sections, source FROM words
+  WHERE coalesce(type, '') NOT IN ('peer-review', 'conference-abstract')
+    AND (size(array_intersect(title_words, pdf_title_words)) * 2 >= greatest(size(title_words), 1)
+      OR size(filter(pdf_surnames, s -> size(array_intersect(filter(split(lower(s), '[^\\p{L}\\p{N}]+'), x -> length(x) >= 3), author_words)) > 0)) * 5
+        >= size(pdf_surnames))
+)
+-- one row per paper and DOI, with one text that cites it (a PDF's before a landing page's)
+SELECT work_id, doi, min_by(all_sections, struct(CASE WHEN source = 'landing_page' THEN 1 ELSE 0 END, all_sections)) AS all_sections,
+  min_by(source, struct(CASE WHEN source = 'landing_page' THEN 1 ELSE 0 END, all_sections)) AS source
+FROM own GROUP BY work_id, doi;
+
+-- COMMAND ----------
+
+CREATE TABLE IF NOT EXISTS openalex.pdf.grant_doi_mentions (
+  work_id BIGINT, doi STRING, funding_sections STRING, source STRING, added_at TIMESTAMP, held BOOLEAN
+);
+
+-- COMMAND ----------
+
+-- A run finds about 400 (405 on 14 Dec 2026). One that finds over 10,000 has a re-parse in its window or a held DOI that isn't one
+-- grant's: its rows go in held, NightlyGrants leaves them out, and step 6f fails the run once the checkpoint has moved.
+INSERT INTO openalex.pdf.grant_doi_mentions
+SELECT r.work_id, r.doi, r.all_sections, r.source, now(), (SELECT count(*) > 10000 FROM openalex.pdf.grant_doi_mentions_run)
+FROM openalex.pdf.grant_doi_mentions_run r
+LEFT ANTI JOIN openalex.pdf.grant_doi_mentions m ON m.work_id = r.work_id AND m.doi = r.doi;
+
+-- COMMAND ----------
+
 -- Step 6c (oxjob #2373): the pairs of this run's released works leave the queue (linked by step 4 or dropped; a decided work
 -- held back by step 3a's release budget stays, decided, and goes first on a later run),
 -- and so do strings still unanswered after 14 days (the matcher answers a string the night after it is found; step 6d
@@ -1585,6 +1994,15 @@ USING (
   GROUP BY q.work_id
 ) d
 ON w.work_id = d.work_id AND (d.released OR (w.decision IS NULL AND w.found_at < d.run_cutoff - INTERVAL 14 DAYS))
+WHEN MATCHED THEN DELETE;
+
+-- COMMAND ----------
+
+-- Step 5q (oxjob #2952, one door): the queued texts this run tagged leave the queue (a run that stops earlier leaves them
+-- for the next run, as it leaves its window)
+MERGE INTO openalex.pdf.retag_queue q
+USING openalex.pdf.retag_queue_run r
+ON q.work_id = r.work_id AND q.all_sections = r.all_sections AND q.queued_at = r.queued_at
 WHEN MATCHED THEN DELETE;
 
 -- COMMAND ----------
@@ -1629,3 +2047,13 @@ FROM (
   GROUP BY w.work_id
   HAVING bool_and(w.decision IS NOT NULL) AND min(w.found_at) < max(cp.run_cutoff) - INTERVAL 5 DAYS
 );
+
+-- COMMAND ----------
+
+-- Step 6f (oxjob #3124): step 5e put a run's grant DOIs in held because it found over 10,000. Look at them, then set held to false
+-- or delete them. The run fails here, after its writes, so the failure email says so.
+SELECT CASE WHEN count(*) > 10000
+  THEN raise_error(concat('oxjob #3124: step 5e found ', count(*), ' grant DOIs in one run (limit 10,000); they are held in ',
+    'openalex.pdf.grant_doi_mentions'))
+  END AS grant_doi_check
+FROM openalex.pdf.grant_doi_mentions_run;

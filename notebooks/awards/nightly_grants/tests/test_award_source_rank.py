@@ -1,4 +1,5 @@
 """The four-tier rank table for grant sources (rank 1 = highest), on a local SQL engine. No warehouse, no network."""
+import json
 import pathlib
 import re
 import sys
@@ -17,8 +18,11 @@ duckdb = pytest.importorskip("duckdb")
 # provenance, old number, funder, expected rank (old numbers are the real ones on main, 19 Nov 2026)
 CASES = [
     ("nih_exporter", 3, 1, 1), ("nwopen", 11, 20, 1), ("fwf_open_api", 51, 30, 1), ("ucop_grants", 106, 40, 1),
-    ("bhf_europepmc_grist", 575, 50, 1),                        # not decided: stays rank 1
+    ("europepmc_grants", 575, 50, 1),                           # the list the funder registers with Europe PMC (Kyle, 15 Dec)
+    ("guys_st_thomas_360giving", 196, 50, 3), ("wolfson_foundation", 155, 50, 3), ("vivensa_360giving", 247, 50, 3),   # 360Giving
     ("gateway_to_research", 30, 4320335087, 3), ("gateway_to_research", 30, 4320306142, 1),   # a copy for Innovate UK, own data for a council
+    ("europepmc_grants", 575, 4320334629, 3), ("europepmc_grants", 575, 4320334626, 3),   # BBSRC, MRC: Gateway to Research's record wins
+    ("europepmc_grants", 575, 4320319990, 3), ("nihr", 13, 4320319990, 1),                   # NIHR: its own open data wins
     ("crossref_work", 1, 30, 2), ("datacite", 1, 40, 2),
     ("usaspending", 26, 1, 3), ("usaspending_subaward", 703, 1, 3), ("usaspending_cdc", 55, 1, 3), ("iati_fcdo", 600, 1, 3),
     ("idrc_iati", 37, 1, 3), ("hhs_taggs", 417, 1, 3), ("openaire_fwf", 29, 30, 3),
@@ -32,6 +36,19 @@ def con(rows):
     c.execute("CREATE TABLE raw(id BIGINT,provenance VARCHAR,priority INT,funder_id BIGINT,funder_award_id VARCHAR,doi VARCHAR,updated_date VARCHAR)")
     c.executemany("INSERT INTO raw VALUES (?,?,?,?,?,?,?)", rows)
     return c
+
+
+def test_a_number_read_as_a_date_is_a_copy():
+    """NIHR's trial 15/01/19 is 15/01/2019 in our saved copy; with both on one grant, the right number wins. NIHR's own row wins elsewhere."""
+    N = 4320319990
+    c = con([(1, "nihr", 13, N, " 15/01/2019", None, None), (2, "europepmc_grants", 575, N, "15/01/19", None, None),
+             (3, "nihr", 13, N, "15/01/19", None, None), (4, "nihr", 13, 7, "15/01/2019", None, None), (5, "nihr", 13, N, None, None, None),
+             (6, "nihr", 13, N, "09/1801/1055", None, None)])
+    got = dict(c.execute(f"SELECT id,{R.rank_sql('x')} FROM raw x").fetchall())
+    assert got == {1: 3, 2: 3, 3: 1, 4: 1, 5: 1, 6: 1}
+    assert R.rank("nihr", 13, N, number=" 15/01/2019") == 3 and R.rank("nihr", 13, N, number="15/01/19") == R.rank("nihr", 13, N) == 1
+    best = f"SELECT funder_award_id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x WHERE id IN (%s)) ORDER BY {R.order_sql()} LIMIT 1"
+    assert c.execute(best % "1,2").fetchone() == ("15/01/19",)
 
 
 def test_names_say_rank_one_is_highest():
@@ -131,9 +148,19 @@ def test_a_row_without_a_number_has_no_rank():
 
 
 def test_undecided_sources_are_rank_one_and_named():
-    for prov in ("bhf_europepmc_grist", "guys_st_thomas_360giving", "agaur_raisc_socrata"):
+    for prov in ("agaur_raisc_socrata",):
         assert R.rank(prov, 100) == 1 and any(R._is(prov, k, x) for k, x, _ in R.UNDECIDED), prov
     assert not any(R._is("innovate_uk", k, x) for k, x, _ in R.UNDECIDED)
+
+
+def test_a_grant_registered_at_europe_pmc_crossref_or_datacite_beats_360giving():
+    """Kyle 15 Dec: funders keep the registered records current; a 360Giving file is a copy, whatever its number in sources.csv."""
+    VIVENSA = 4320320080
+    for other, old in (("europepmc_grants", 575), ("crossref_work", 1), ("datacite", 1)):
+        c = con([(1, "vivensa_360giving", 900, VIVENSA, "R1", None, "2026-12-01"), (2, other, old, VIVENSA, "R1", "10.1/x", "2020-01-01")])
+        assert c.execute(f"SELECT id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x) ORDER BY {R.order_sql()} LIMIT 1").fetchone() == (2,), other
+    c = con([(1, "vivensa_360giving", 247, VIVENSA, "R1", None, None), (2, "crossref_work_funders", 0, VIVENSA, "R1", None, None)])
+    assert c.execute(f"SELECT id FROM (SELECT x.*,{R.rank_sql('x')} source_rank FROM raw x) ORDER BY {R.order_sql()} LIMIT 1").fetchone() == (1,)
 
 
 def test_gateway_to_research_is_a_copy_only_for_innovate_uk():
@@ -235,6 +262,78 @@ def test_doi_twin_ucop_shape_feed_keeps_its_id():
     assert c.counts["doi_twin_pairs"] == 2 and c.counts["doi_twin_held"] == 4 and c.checks["DOI_TWIN_FUSE"]
 
 
+def kept_case(rows_before, rows_after, pairs, same_number=((30, 3, True),), **config):
+    c = DuckC({"kept_fields_fuse": 100, **config})
+    cols = ("id BIGINT,display_name VARCHAR,doi VARCHAR,start_date DATE,end_date DATE,amount DOUBLE,description VARCHAR,funder_scheme VARCHAR,"
+            "lead_investigator STRUCT(family_name VARCHAR,affiliation STRUCT(name VARCHAR)),co_lead_investigator VARCHAR,investigators VARCHAR[]")
+    c.db.execute("CREATE MACRO size(x) AS len(x)")
+    c.table("awards_v", cols, rows_before); c.table("ngr_awards_candidate", cols, rows_after)
+    c.table("ngr_retirement_sources", "old_id BIGINT,canonical_id BIGINT,source VARCHAR", pairs)
+    c.table("ngr_sn_candidates", "loser_id BIGINT,target_id BIGINT,loser_is_copy BOOLEAN", list(same_number))
+    return c
+
+
+def served(i, title="t", doi=None, start=None, end=None, amount=None, lead=None, people=()):
+    return (i, title, doi, start, end, amount, None, None, lead, people[0] if people else None, list(people))
+
+
+def test_a_merge_that_drops_a_field_is_counted_and_many_stop_the_night():
+    who = {"family_name": "Lee", "affiliation": {"name": "MIT"}}
+    before = [served(10, start="1999-10-01", lead=who, people=("Kim", "Roy")), served(1), served(20, amount=5.0), served(2, amount=6.0), served(30, amount=7.0), served(3),
+              served(4, doi="10.1/x"), served(5, end="2001-01-01")]
+    after = [served(1), served(2, amount=11.0), served(3), served(4, doi="10.1/x"), served(5)]
+    pairs = [(10, 1, "DOI_TWIN"), (20, 2, "GRANT_KEY_FOLD"), (20, 2, "RULE"), (30, 3, "DOI_TWIN"), (40, 4, "RULE")]
+    c = kept_case(before, after, pairs, same_number_twins=True)
+    registry_twin.conserve_fields(c)
+    assert c.checks["KEPT_FIELDS_LOST"] and {k: v for k, v in c.counts.items() if v} == {
+        "merge_lost_start_date": 1, "merge_lost_lead": 1, "merge_lost_lead_institution": 1, "merge_lost_co_lead": 1, "merge_lost_people": 1, "merge_no_amount_on_purpose": 1}, (
+        "10's date and lead are gone; 3's amount is withheld by shape 1c; 5 lost its end date with no merge: its source's own change")
+    c = kept_case(before, after, pairs, same_number_twins=True, kept_fields_fuse=0)
+    with pytest.raises(RuntimeError, match="KEPT_FIELDS_LOST"):
+        registry_twin.conserve_fields(c)
+    c = kept_case(before, after, pairs)                                        # shape 1c off: its amount would be a loss like any other
+    registry_twin.conserve_fields(c)
+    assert c.counts["merge_lost_amount"] == 1 and c.counts["merge_no_amount_on_purpose"] == 0
+    c = kept_case(before, after, pairs); c.table("no_total", "stable_id BIGINT", [(3,)])
+    registry_twin.conserve_fields(c, ["no_total"])
+    assert c.counts["merge_lost_amount"] == 0 and c.counts["merge_no_amount_on_purpose"] == 1
+
+
+def test_only_a_copys_own_amount_may_go():
+    """Codex, 16 Dec 2026: the first version excused every grant a same-number proposal named."""
+    sn = [(20, 2, True), (30, 3, False), (40, 4, True), (50, 5, True), (60, 6, True)]
+    before = [served(10, amount=5.0), served(1), served(20, amount=5.0), served(2, amount=6.0), served(30, amount=7.0), served(3),
+              served(41, amount=8.0), served(4), served(50, amount=8.0), served(5), served(60, amount=9.0), served(6)]
+    after = [served(i) for i in (1, 2, 3, 4, 5, 6)]
+    pairs = [(10, 1, "DOI_TWIN"), (20, 2, "DOI_TWIN"), (30, 3, "DOI_TWIN"), (41, 4, "RULE"), (50, 5, "MANIFEST"), (60, 6, "DOI_TWIN"), (60, 6, "RULE")]
+    c = kept_case(before, after, pairs, sn, same_number_twins=True)
+    registry_twin.conserve_fields(c)
+    assert {r["canonical_id"] for r in c.sql("SELECT canonical_id FROM ngr_kept_fields WHERE lost_amount").collect()} == {1, 2, 3, 4, 5}, (
+        "1 is another rule's merge; 2's DOI record showed an amount itself; 3 is the DOI's record giving way to the funder's own; 4's and 5's same-number pairs were held, and another rule merged")
+    assert {r["canonical_id"] for r in c.sql("SELECT canonical_id FROM ngr_kept_fields WHERE no_amount_on_purpose").collect()} == {6}
+
+
+def test_an_nih_project_without_a_total_is_not_a_loss():
+    """15 Dec 2026: 93 projects took a later year in and show no total, by NIH's own rule (P30CA016086 began in 1981)."""
+    import nih_fold
+    c = kept_case([served(10, amount=7044792.0), served(20, amount=5.0)], [served(1), served(2)], [(10, 1, "MANIFEST"), (20, 2, "RULE")], kept_fields_fuse=1)
+    assert nih_fold.no_total(c) == [], "no NIH pairs tonight"
+    c.nih = True; c.table("ngr_nih_choice", "stable_id BIGINT", [(1,)])
+    registry_twin.conserve_fields(c, nih_fold.no_total(c))
+    assert c.counts["merge_lost_amount"] == 1 and c.counts["merge_no_amount_on_purpose"] == 1
+    assert "conserve_fields(c,nih_fold.no_total(c)" in (ROOT / "lib" / "build_awards.py").read_text()
+
+
+def test_the_kept_fields_are_read_on_the_final_candidate():
+    text = (ROOT / "lib" / "build_awards.py").read_text()
+    project = text[text.index("def project(c):"):text.index("def keep_created_date(c):")]
+    assert project.index("number_years.project(c)") < project.index("keep_created_date(c)") < project.index("registry_twin.conserve_fields(c")
+
+
+def test_the_lost_fields_gate_is_on_in_production():
+    assert json.loads((ROOT / "config.prod.json").read_text())["kept_fields_fuse"] == 100
+
+
 def test_doi_twin_fuse_stops_a_runaway_night():
     c = twins_case()
     c.config["doi_twin_fuse"] = 1
@@ -329,7 +428,7 @@ def test_builder_uses_the_rank_and_the_one_rule():
     assert "registry_twin.doi_twins(c," in text and "registry_twin.DOI_TWIN_SOURCE" in text
     assert text.index("registry_twin.keep_grant_doi(c,merge_doi_metadata(c))") < text.index("registry_twin.fill(c,metadata)")
     assert "source_rank,o.priority DESC" in (ROOT / "lib" / "nih_fold.py").read_text()
-    assert (ROOT / "lib" / "registry_twin.py").read_text().count("award_source_rank.order_sql('b')") == 2
+    assert (ROOT / "lib" / "registry_twin.py").read_text().count("award_source_rank.order_sql('b')") == 3
     assert "award_source_rank.is_direct_sql('x')" in (ROOT / "lib" / "nightly_runtime.py").read_text()
     assert "award_source_rank.is_loader_sql('x')" in (ROOT / "lib" / "pdf_backfill.py").read_text()
 
@@ -362,7 +461,7 @@ def test_portals_own_none_and_a_source_owns_only_its_own_funders():
     cases = [("grantconnect", 415, GRANTCONNECT_HEALTH, 3), ("swecris", 437, SWECRIS_SPACE, 3), ("fct", 385, FCT, 1),
              ("fct", 385, EC, 3), ("nih_exporter", 3, CDC, 1), ("nih_exporter", 3, NIH, 1),
              ("nsf_award_search", 3, 4320306076, 1), ("nsf_award_search", 3, NIH, 3),          # a funder's list, another funder's grant
-             ("bhf_europepmc_grist", 575, 50, 1), ("templeton_wp", 39, 1, 1)]                    # parked; not in sources.csv
+             ("europepmc_grants", 575, 4320319992, 1), ("templeton_wp", 39, 1, 1)]               # parked; not in sources.csv
     for p, n, f, want in cases:
         assert R.rank(p, n, f, owners) == want, (p, f)
     c = con([(i, p, n, f, "x", None, None) for i, (p, n, f, _) in enumerate(cases)])

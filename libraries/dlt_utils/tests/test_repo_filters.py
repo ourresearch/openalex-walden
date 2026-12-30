@@ -294,3 +294,194 @@ def test_duquesne_carves_heritage_and_keeps_scholarship():
                  "publication:libermann-collection", "publication:spiritan-sm"):
         # publication:id (I/D bulletin, English) is carved through its parent id-animauna, never by its own name
         assert not any(kept.startswith(p) for p in duq), kept
+
+
+def test_iris_unina_carves_non_works_and_keeps_publications():
+    # oxjob #4335 (ZD 31655): IRIS UNINA, registered whole. Every record carries its type community, the catalogue root
+    # (com_11588_611458) and its one type collection, so the carve names collections only, never a community: 8.10
+    # doctoral theses sit in community 8 beside the carved 8.01-8.09.
+    import re
+    unina = rf.ENDPOINT_SETSPEC_DELETE["fzhy0ee0cpz1bylamb9o"]
+    assert "fzhy0ee0cpz1bylamb9o" not in rf.ENDPOINTS_TO_DELETE
+    assert "fzhy0ee0cpz1bylamb9o" not in rf.ENDPOINT_SETSPEC_KEEP
+    assert all(re.fullmatch(r"col_11588_\d{6}", p) for p in unina), unina
+    carved = {f"col_11588_{n}" for n in (611448, 611449, 611450, 611451, 611452, 611453, 611454, 611455, 611456,
+                                         611431, 611432, 611434, 611435, 611438, 611439, 611440, 611445)}
+    assert set(unina) == carved
+    # the feed's other sets on 30 Dec (ListSets): communities, the root and the kept collections
+    kept = ["com_11588_6114" + c for c in ("58", "59", "60", "61", "62", "63", "64", "65", "66")] + \
+        ["col_11588_" + c for c in ("611407", "611408", "611409", "611410", "611411", "611412", "901139", "932424",
+                                    "611413", "611414", "611415", "611416", "611417", "611418", "611419", "611420",
+                                    "611421", "611422", "611423", "611424", "611425", "611426", "611427", "932425",
+                                    "611428", "611429", "611430", "611433", "611436", "611437", "611441", "611442",
+                                    "611443", "611444", "611446", "611447", "611457")]
+    for s in kept:
+        # the filter's own test: s LIKE '<p>%', '_' matching any one character
+        assert not any(re.match(re.escape(p).replace("_", ".") + ".*$", s) for p in unina), s
+    for s in carved:
+        assert any(s.startswith(p) for p in unina), s
+
+
+# --- oxjob #954 (ZD 29250): KUG Phaidra keep-rule, type hint and year fallback ---------------------------------------
+
+def _kug_sample():
+    import json
+    import os
+    path = os.path.join(os.path.dirname(__file__), "fixtures", "oxjob954_kug_phaidra_sample.json")
+    with open(path, encoding="utf-8") as f:
+        return {r["id"]: r for r in json.load(f)["records"]}
+
+
+KUG = "oai:phaidra.kug.ac.at:"
+
+
+def test_kug_rules_are_scoped_to_the_feed():
+    # another repository's thesis, score or untyped record is never classed, never given a year
+    assert rf.kug_phaidra_class("oai:phaidra.univie.ac.at:o:1", ["Text"], ["Masterarbeit, Wien, 2020"]) is None
+    assert rf.kug_phaidra_class("oai:thesis.unipd.it:1", ["Text"], []) is None
+    assert rf.kug_phaidra_class(None, ["Text"], []) is None
+    assert rf.kug_phaidra_fallback_years("oai:other.org:1", [], ["Masterarbeit, Graz, 2020"]) == []
+    for sql in (rf.kug_phaidra_drop_sql("native_id", "t", "d"), rf.kug_phaidra_types_sql("native_id", "t", "d"),
+                rf.kug_phaidra_year_sql("native_id", "dt", "d")):
+        assert "LIKE 'oai:phaidra.kug.ac.at:%'" in sql
+        assert "\\" not in sql  # backslash-free: no SQL-literal escape rule applies
+
+
+def test_kug_named_records_read_live_19_dec():
+    s = _kug_sample()
+
+    def cls(i):
+        r = s[KUG + i]
+        return rf.kug_phaidra_class(r["id"], r["type"], r["description"])
+
+    def years(i):
+        r = s[KUG + i]
+        return rf.kug_phaidra_fallback_years(r["id"], r["date"], r["description"])
+
+    # ZD 29250's thesis: typed master thesis, no dc:date, year in the degree note
+    assert cls("o:137146") == "thesis" and years("o:137146") == ["2026"]
+    # untyped ('Text') theses named only in the description
+    assert cls("o:104990") == "thesis" and years("o:104990") == ["2020"]          # Bakkalaureatsarbeit
+    assert cls("o:17529") == "thesis" and years("o:17529") == ["2009"]           # "master's Dissertation"
+    assert cls("o:3326") == "thesis" and years("o:3326") == ["2010"]             # Schriftl. Pruefungsarb.
+    assert cls("o:134260") == "thesis" and years("o:134260") == []               # Mag.-arb., has dc:date 2000
+    # a published dissertation typed Buch/book keeps its book type
+    assert cls("o:136998") == "publication"
+    # LIT Verlag 1995, 'Zugl.: Oldenburg, Univ., Diss., 1992': the first line that ends in a year is the print's
+    assert cls("o:126582") == "thesis" and years("o:126582") == ["1995"]
+    # sound-engineering project reports: typed 'report' keeps it; untyped get the report hint
+    assert cls("o:11190") == "publication"
+    assert cls("o:127763") == "report" and years("o:127763") == ["2022"]
+    assert years("o:92195") == ["2019"] and years("o:95610") == ["2019"]          # 'Juni 2019', '[2019]'
+    # typed staff publication (KUGscholar)
+    assert cls("o:127693") == "publication"
+    # dropped: an autograph score, a big-band chart, an untyped KUGscholar poster
+    assert cls("o:428") == "drop"
+    assert cls("o:5761") == "drop"
+    assert cls("o:134836") == "drop"
+
+
+def test_kug_sample_class_counts():
+    # stratified sample of the 'text' set walked whole on 19 Dec 2026 (9,917 records: thesis 3,010, publication 486,
+    # report 35, drop 6,386); a regex edit that moves these counts must be looked at against the whole feed again.
+    import collections
+    s = _kug_sample()
+    got = collections.Counter(rf.kug_phaidra_class(r["id"], r["type"], r["description"]) for r in s.values())
+    assert got == collections.Counter(KUG_SAMPLE_COUNTS)
+    # no kept record is a score, part or autograph by its dc:type
+    for r in s.values():
+        if rf.kug_phaidra_class(r["id"], r["type"], r["description"]) != "drop":
+            assert not any("notation" in t.lower() or "musiknotation" in t.lower() for t in r["type"]), r["id"]
+
+
+def test_kug_year_pattern_needs_a_line_end_and_a_non_digit_before():
+    y = lambda d: rf.kug_phaidra_fallback_years(KUG + "o:1", [], [d])
+    assert y("Masterarbeit, Universität für Musik und darstellende Kunst Graz, 2026\nMasterstudium; Gesang") == ["2026"]
+    assert y("Toningenieurprojekt\n6.9.2018") == ["2018"]
+    assert y("ISBN: 3825821999") == []            # the tail of a digit run is no year
+    assert y("Dokumentation der künstlerischen Präsentationen") == []
+    assert y("Partitur, 1847") == []              # 18xx is not taken (walden drops pre-1900 anyway)
+    assert rf.kug_phaidra_fallback_years(KUG + "o:1", ["2001"], ["Masterarbeit, Graz, 2020"]) == []
+
+
+KUG_SAMPLE_COUNTS = {"thesis": 136, "publication": 65, "report": 30, "drop": 33}
+
+
+# --- oxjob #954 (ZD 29250): ITM's non-work communities and first-title rule ------------------------------------------
+
+ITM = "pscnledn16po3sgcz5mc"
+
+
+def test_itm_carve_is_exact_and_scoped():
+    assert rf.itm_carved(ITM, ["col_20.500.12622_99", "com_20.500.12622_7"])            # Podcast
+    assert rf.itm_carved(ITM, ["com_20.500.12622_6161", "com_20.500.12622_5998"])        # a policy
+    assert rf.itm_carved(ITM, ["com_20.500.12622_6162", "com_20.500.12622_5998"])        # a law in Memoria Institucional
+    # com_20.500.12622_7 is a prefix of com_20.500.12622_7952 (a book): exact match only
+    assert not rf.itm_carved(ITM, ["com_20.500.12622_7952", "com_20.500.12622_5753"])
+    # the parent community also holds a bachelor's thesis and a congress's proceedings
+    assert not rf.itm_carved(ITM, ["com_20.500.12622_6890", "com_20.500.12622_5998"])
+    assert not rf.itm_carved(ITM, None)
+    assert not rf.itm_carved("another_endpoint_id0", ["com_20.500.12622_7"])
+    sql = rf.itm_carve_sql("endpoint_id", "set_spec")
+    assert "s IN ('com_20.500.12622_7', 'com_20.500.12622_6161', 'com_20.500.12622_6162')" in sql
+    assert "LIKE" not in sql and sql.startswith("coalesce(")
+
+
+def test_itm_front_matter_is_carved_on_its_title_only():
+    # read 22 Dec 2026 from ITM's whole feed: 103 records whose first title is the issue's credits or colophon
+    for t in ("Créditos", "CRÉDITOS", "Colofón", "Colophon", "COLOPHON. Interpretation of the cover",
+              "Colofón. Interpretación de la portada", "  Créditos  "):
+        assert rf.itm_paratext(ITM, t), t
+    # an essay titled 'Colofón: ...' (70 characters), credit policies and microcredit studies are works
+    for t in ("Colofón: del mondadientes prehistórico a las refinadas maneras de mesa",
+              "Política de créditos académicos y flexibilización curricular",
+              "Aspectos del microcrédito en su concepción original", "Créditosx", "Editorial", None, ""):
+        assert not rf.itm_paratext(ITM, t), t
+    # scoped to ITM's endpoint
+    assert not rf.itm_paratext("another_endpoint_id0", "Créditos")
+    assert rf.ITM_PARATEXT_TITLE_PATTERN.startswith("^(") and rf.ITM_PARATEXT_TITLE_PATTERN.endswith("$")
+
+
+def test_first_title_is_every_repositorys_rule():
+    """oxjob #1965 (from #954's ITM rule): a record that repeats dc:title takes its first usable title."""
+    own = "Design and control of a buck-boost charger-discharger for DC-bus regulation in microgrids"
+    # ITM, read 20 Dec 2026: [own title, 'Energies']
+    assert rf.first_title([own, "Energies"], "Energies") == own
+    # TCI ThaiJO, oai:so04.tci-thaijo.org:article/181958 (ZD 30634), read 21 Dec 2026: en-US first, th-TH second
+    thai = "การคำนวณขนาดตัวอย่างด้วยโปรแกรมสำเร็จรูป G*Power"
+    assert rf.first_title(["SAMPLE SIZE CALCULATION USING G*POWER PROGRAM", thai], thai) == \
+        "SAMPLE SIZE CALCULATION USING G*POWER PROGRAM"
+    # Creighton, oai:cdr.creighton.edu:10504/40325: the journal's name comes second
+    assert rf.first_title(["Table of Contents 3 (Volume 33)", "Creighton Law Review"], "Creighton Law Review") == \
+        "Table of Contents 3 (Volume 33)"
+    # blank first values are skipped; all blank keeps the stored title
+    assert rf.first_title(["", "  \n", "Real title", "Journal"], "Journal") == "Real title"
+    assert rf.first_title([None, "Real title", "Journal"], "Journal") == "Real title"
+    assert rf.first_title(["", " "], "Stored") == "Stored"
+    # so are titles with no letter or digit (8 records read 14-20 Dec 2026)
+    for junk in ("-", ".", ";", "??????? ???", "\u00a0"):
+        assert rf.first_title([junk, "Urbi et orbi"], "Urbi et orbi") == "Urbi et orbi"
+    # and titles under MIN_TITLE_LENGTH, for which apply_repo_policy_filters would drop the record whole
+    assert rf.first_title(["渤海小考", "Bohai and Japan"], "Bohai and Japan") == "Bohai and Japan"
+    assert rf.first_title(["MRSA ", "Methicillin-resistant S. aureus"], "Methicillin-resistant S. aureus") == \
+        "Methicillin-resistant S. aureus"
+    assert rf.first_title(["ZNIO", "1984"], "1984") == "1984"
+    assert rf.first_title(["柔道競技者における後跳び", "A Study of Judo"], "A Study of Judo") == "柔道競技者における後跳び"
+    # elib.bsu.by 123456789/354417 (read 21 Dec 2026): a cp1251-garbled Russian title first, a clean English one last
+    garbled = "РЎРєСЂРёРЅРёРЅРі С€С‚Р°РјРјРѕРІ Aspergillus awamori"
+    assert rf.first_title([garbled, "Screening of Aspergillus awamori strains"], "Screening of Aspergillus awamori strains") == \
+        "Screening of Aspergillus awamori strains"
+    # the pattern covers all of А-я (outside review, 21 Dec 2026: a hand-typed class missed these)
+    for ru in ("Анализ данных", "Введение в анализ данных", "БИОЛОГИЯ И МЕДИЦИНА", "ИССЛЕДОВАНИЕ", "Історія України"):
+        assert rf.first_title([ru.encode().decode("cp1251", "replace"), "Data analysis"], "Data analysis") == "Data analysis"
+        assert rf.first_title([ru, "Data analysis"], "Data analysis") == ru
+    # real Russian text is not mistaken for it
+    assert rf.first_title(["Скрининг штаммов Aspergillus awamori", "Screening"], "Screening") == "Скрининг штаммов Aspergillus awamori"
+    # one title (dc_titles NULL or one value) keeps the stored title
+    assert rf.first_title(None, "Neurofonía: sonificación de las ondas cerebrales") == \
+        "Neurofonía: sonificación de las ondas cerebrales"
+    assert rf.first_title(["Only one"], "Only one") == "Only one"
+    sql = rf.first_title_sql("dc_titles", "t")
+    assert sql.startswith("CASE WHEN coalesce(size(dc_titles) > 1, false) ")
+    assert "try_element_at(filter(dc_titles, x -> length(trim(x)) >= 5 AND x RLIKE '[\\\\p{L}\\\\p{N}]' AND NOT (x RLIKE '(Р[" in sql and sql.endswith("ELSE t END")
+    assert "LIKE 'oai:" not in sql   # no feed prefix any more

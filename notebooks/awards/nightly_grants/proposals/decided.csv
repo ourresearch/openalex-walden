@@ -1,0 +1,827 @@
+source,source_id,content_hash,note
+ogrants,IOI_2019,4d99263f3f8421d7,linked (award_proposals.csv)
+ogrants,IOI_2023,3bc766eff23258a9,reviewed: reject (no Mellon award; a Wellcome award (313712/Z/24/Z) has a near-identical title)
+ogrants,abrams_stephen_2016,3e242ad6a926ab82,linked (award_proposals.csv)
+ogrants,acion_laura_2025,eed2161b409f182b,not funded
+ogrants,adams_lexie_2021,4e6c584293840f7c,NSF GRFP (block award)
+ogrants,agosti_donat_2016,e9a865fad31b1445,not funded
+ogrants,aguilar_liz_2022,ec6b088fa7152a48,NSF GRFP (block award)
+ogrants,ahmedien_diaa_2013,b4b0c18b8cacc168,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,aksoy_2014,34188e10259cada5,not funded
+ogrants,albo_jon_2020,3a61a443d009913d,NSF GRFP (block award)
+ogrants,alves_catherine_2017,0b2bdbc8dc11ede4,NSF GRFP (block award)
+ogrants,ambroggio_lilliam_2016,f4c42eef03abb534,linked (award_proposals.csv)
+ogrants,andersen_dan_2015,0ba6dfc22fe3094e,NSF GRFP (block award)
+ogrants,anonymous_2007,ad58bb8bc3838556,NSF GRFP (block award)
+ogrants,anonymous_2009,b90937dfed1a1c6b,NSF GRFP (block award)
+ogrants,anonymous_2010,7fb305c8e2a72514,NSF GRFP (block award)
+ogrants,anonymous_2010a,9de8c04f6fbf9218,NSF GRFP (block award)
+ogrants,anonymous_2013,af2ebdfec3a488f3,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,anonymous_2013a,c39a3f9bd9d22f9d,NSF GRFP (block award)
+ogrants,anonymous_2014,3119daf8b87c3541,NSF GRFP (block award)
+ogrants,anonymous_2014a,92aaed7fb6a9d332,NSF GRFP (block award)
+ogrants,anonymous_2014b,e9871b7b7976384b,NSF GRFP (block award)
+ogrants,anonymous_2014c,b13004d080b722fc,NSF GRFP (block award)
+ogrants,anonymous_2015,51bb7a428fc7bad7,NSF GRFP (block award)
+ogrants,anonymous_2016,0b81c2b41b886939,NSF GRFP (block award)
+ogrants,anonymous_2017,2714520675253ce4,NSF GRFP (block award)
+ogrants,anonymous_2017a,414ca8d4725e5db3,NSF GRFP (block award)
+ogrants,anonymous_2017b,11cddb1390552e83,NSF GRFP (block award)
+ogrants,anonymous_2017c,139872b9ac06fc03,NSF GRFP (block award)
+ogrants,anonymous_2017d,e41387c6ef4221de,NSF GRFP (block award)
+ogrants,anonymous_2017e,d231fffaca4cf9fa,NSF GRFP (block award)
+ogrants,anonymous_2017f,5bdd78f6c3f230b0,NSF GRFP (block award)
+ogrants,anonymous_2018,27c1ebe8ee1623ad,NSF GRFP (block award)
+ogrants,anonymous_2018a,117b0b365aae1f61,NSF GRFP (block award)
+ogrants,anonymous_2019,7d54932e5493e5b3,NSF GRFP (block award)
+ogrants,anonymous_2019a,888465586bcc37e8,NSF GRFP (block award)
+ogrants,anonymous_2019b,965139896a9f9762,NSF GRFP (block award)
+ogrants,anonymous_2020,11f272f75b873ab9,NSF GRFP (block award)
+ogrants,anonymous_2020a,47da5a4b7ee59c75,NSF GRFP (block award)
+ogrants,anonymous_2020b,0804f322f395534c,NSF GRFP (block award)
+ogrants,anonymous_2021,c1820f62096cb5d7,NSF GRFP (block award)
+ogrants,anonymous_2021a,cf415a5148fcf900,not funded
+ogrants,anonymous_2021b,846c297cbd9085ff,NSF GRFP (block award)
+ogrants,anonymous_2022,3fa2e3919bafd369,NSF GRFP (block award)
+ogrants,anonymous_2022a,d3df90aa5b8a0f0f,NSF GRFP (block award)
+ogrants,anonymous_2022b,688981bcc56005d1,NSF GRFP (block award)
+ogrants,anonymous_2023,ebb4900130473f20,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,anstreicher_garrett_2019,0025e4ea085e9d4c,NSF GRFP (block award)
+ogrants,asher_olivia_2021,3ae15fa1428a5938,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,ashey_jill_2020,d4d66c1154fc4c38,NSF GRFP (block award)
+ogrants,aull_katherine_2010,938e769a37d074c1,NSF GRFP (block award)
+ogrants,avallone_ellis_2018,a6fd398ae8f2dfe1,not funded
+ogrants,baecher_joseph_2023,dd0eb0bf1e8844c8,not funded
+ogrants,baecher_joseph_2024,4f37309705713e8e,not funded
+ogrants,bahlai_christie_2021,3da48370202f7a43,linked (award_proposals.csv)
+ogrants,ball_mad_2017,71a42ac14c2e36c0,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,baltz_emily_2020,2a1fa02ca7ca186e,NSF GRFP (block award)
+ogrants,barkdull_megan_2021,7172a58e713e004b,NSF GRFP (block award)
+ogrants,barker_brandon_2019,e0da963d7b3daf8a,NSF GRFP (block award)
+ogrants,barker_michelle_2020,0ccb17bafebb84a6,linked (award_proposals.csv)
+ogrants,barker_michelle_2021,ed4756fb414c6091,linked (award_proposals.csv)
+ogrants,barker_michelle_2024,27a55de345e5c474,linked (award_proposals.csv)
+ogrants,barker_michelle_and_hartley_kimberley_2022,8f3abed6ae5835d8,linked (award_proposals.csv)
+ogrants,barker_michelle_and_katz_daniels_2021,36d043b3f609610f,linked (award_proposals.csv)
+ogrants,barker_michelle_and_katz_daniels_2022,e3846d18cb4ed6dd,linked (award_proposals.csv)
+ogrants,barker_michelle_kimberleyhartleyanddanielskatz_2022,880fcd4e1b0e75e0,linked (award_proposals.csv)
+ogrants,barnett_adrian_2016,06e202ff7bf9e1d2,linked (award_proposals.csv)
+ogrants,bekkers_rene_2011,6f9c7393f10ab0c4,not funded
+ogrants,bekkers_rene_2019,2b4094bba8874877,not funded
+ogrants,bergman_casey_2007,2e27fa794eb9eb8f,not funded
+ogrants,bergman_casey_2008a,d73f7efc69ededbb,linked (award_proposals.csv)
+ogrants,bergman_casey_2008b,1b651913f0cfed32,linked (award_proposals.csv)
+ogrants,bergman_casey_2008c,fbb615f233ec6694,not funded
+ogrants,bernhardt_joey_2012,a7ecff94f5bc0a92,linked (award_proposals.csv)
+ogrants,bertolet_brittnil_2021,17b6b1ebffe63526,linked (award_proposals.csv)
+ogrants,bhaskar_aditi_2013,4f1b43011aa731f0,reviewed: reject (link dead: HTTP 404 on 8 Dec (rackcdn PDF))
+ogrants,bird_kevin_2016,1674c321ae8ec1dd,NSF GRFP (block award)
+ogrants,blanco_summer_2021,c3ed2685a2864438,NSF GRFP (block award)
+ogrants,blomdahl_daniel_2021,73d15ae46f092733,NSF GRFP (block award)
+ogrants,blunt_sarah_2017,dd2fb3723a111cd0,NSF GRFP (block award)
+ogrants,boettiger_carl_2008,498150139dca9d58,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,boettiger_carl_2023,fb3d8c4ea9b7d18b,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,boydston_darren_2022,cfcd6f5ee7153470,NSF GRFP (block award)
+ogrants,brady_riley_2016,6e399c6c62bbf20d,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,bramson_ali_2012,14cf7fd27698d9fc,NSF GRFP (block award)
+ogrants,brandner_jordann_2017,8cd79ea097f8d115,NSF GRFP (block award)
+ogrants,bridges_david_2016a,8837850ab0bba223,linked (award_proposals.csv)
+ogrants,bridges_david_2016b,d82ba066575c92f1,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,brooks_benjamin_2016,81b92ca4f687f3fd,linked (award_proposals.csv)
+ogrants,brown_ctitus_2007,d747a55e3f7260d8,not funded
+ogrants,brown_ctitus_2009,92e85a167ee88c6a,linked (award_proposals.csv)
+ogrants,brown_ctitus_2010,57647cf9e0faa76e,linked (award_proposals.csv)
+ogrants,brown_ctitus_2011,9c636b0a518db9e6,not funded
+ogrants,brown_ctitus_2012a,45ebed5fc0da8bf1,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,brown_ctitus_2012b,7b4d440af453d6c1,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,brown_ctitus_2012c,01ba7becb9771acc,not funded
+ogrants,brown_ctitus_2012d,19c3b7d76d2a30f5,linked (award_proposals.csv)
+ogrants,brown_ctitus_2012e,f1b5fad5da7f61b2,linked (award_proposals.csv)
+ogrants,brown_ctitus_2014,74cd1185d2aacd43,linked (award_proposals.csv)
+ogrants,bruce_alex_2014,afe06294eb98ad41,NSF GRFP (block award)
+ogrants,brumberg_alexandra_2016,49787ebdc88277d5,NSF GRFP (block award)
+ogrants,buffalo_vince_2014,692546572c28d721,NSF GRFP (block award)
+ogrants,bulfer_steven_2021,3d3a85e950f0f070,NSF GRFP (block award)
+ogrants,burgio_kevin_2010,c5c9d741dc3d15bc,NSF GRFP (block award)
+ogrants,burnett_jessica_2018,3d8bfdf8df14c714,not funded
+ogrants,burnett_jessica_2019,9c3c4b69fbfad8de,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,burnette_elizabeth_2020,e20e198eb108eb43,linked (award_proposals.csv)
+ogrants,caldwell_benjamin_2010,6884fcdd217278cd,NSF GRFP (block award)
+ogrants,calix_juan_2010,8001d026af823f9c,"reviewed: accept-auto (title >= 0.9, funder, PI or year (checked by eye))"
+ogrants,cangi_eryn_2019,020b950ddffe95ce,NSF GRFP (block award)
+ogrants,cannon_josh_2010,dc3cfec8ab9ec7a0,NSF GRFP (block award)
+ogrants,cardenas_stephanie_2016,8073e6c5de0886ca,NSF GRFP (block award)
+ogrants,cardot_charles_2022,239a0dc67b1d9b26,NSF GRFP (block award)
+ogrants,carrasco_jj_2014,61cde34b75ce6d28,linked (award_proposals.csv)
+ogrants,chabert_steren_2017,dc69830100f897b7,not funded
+ogrants,chamberlain_scott_2009a,415143d2499f997c,not funded
+ogrants,chamberlain_scott_2009b,5f16264c8d0d7d00,not funded
+ogrants,chamberlain_scott_2010,f3f6a242b39a824f,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,chamberlain_scott_unknowna,c2a12f4587294011,not funded
+ogrants,chamberlain_scott_unknownb,4d635ad7ccb42e19,not funded
+ogrants,chamberlain_scott_unknownc,e674c2a6415be92d,not funded
+ogrants,chamberlain_scott_unknownd,e99ddcb293430f4c,not funded
+ogrants,chamberlain_scott_unknowne,9a2470eaef318535,not funded
+ogrants,chan_joel_2014,87a6d1a48e14a060,linked (award_proposals.csv)
+ogrants,chen_emily_2024,a9a0b20ba7e2ee84,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,chen_nancy_2007,65d9bc2ad449194c,NSF GRFP (block award)
+ogrants,chen_robert_2016a,4af1d589f8791735,not funded
+ogrants,chen_robert_2016b,a5bf9b3e0e93b509,not funded
+ogrants,clark_adam_2011,b0cde76a32f161d9,NSF GRFP (block award)
+ogrants,clark_tj_2018,78466b0d6aba1d2d,NSF GRFP (block award)
+ogrants,coleman_kenneth_2014,f339a13393467978,linked (award_proposals.csv)
+ogrants,conry_bryan_2020,fbd6b528f7d72c90,NSF GRFP (block award)
+ogrants,cooper_endymion_2015,92d6c4064b2b2345,linked (award_proposals.csv)
+ogrants,crabtree_stefani_2010,67924e9b6188223a,NSF GRFP (block award)
+ogrants,cranston_karen_2011,c67c46ad6f75ab5d,linked (award_proposals.csv)
+ogrants,curtis_daniel_2026,61a3a50aa2bbce66,not funded
+ogrants,dahan_dylan_2017,d5db2644bba44b4b,NSF GRFP (block award)
+ogrants,daniel_himmelstein_2018,d20c8ab5021c7423,linked (award_proposals.csv)
+ogrants,das_undurti_2020,3d74b8e9b32ed623,not funded
+ogrants,dasari_mauna_2021,e0a3662db98eb80c,linked (award_proposals.csv)
+ogrants,dasari_sriswaroop_2016,67ebb61d8804ec42,not funded
+ogrants,david_kyle_2019,b74f49e88d8d15a6,NSF GRFP (block award)
+ogrants,davidow_juliet_2011,6ee0417cd6ea70bd,NSF GRFP (block award)
+ogrants,dawe_kelly_2009,87145743bbc2a7a3,linked (award_proposals.csv)
+ogrants,dayerizadeh_alireza_2018,a698ca7ba0ade5f5,NSF GRFP (block award)
+ogrants,deitzler_grace_2020,851a0d3f537da365,NSF GRFP (block award)
+ogrants,del_carpio_tina_2016,f58d56b1233b8f1a,NSF GRFP (block award)
+ogrants,demes_kyle_2025,e59af43c4f62506d,"week 2026-12-18: not linked (already served: curated row ourresearch-wellcome-2025, same document)"
+ogrants,depablo_luis_2024,82aaa42113439ba6,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,desalvo_anthony_2021,e206281401fd6c57,NSF GRFP (block award)
+ogrants,desilva_neksha_2026,de4618cbe934ac87,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,dewhurst_stephen_2010,cd7e4e200af1c491,linked (award_proposals.csv)
+ogrants,dhumuntarao_aditya_2016,591b881598673909,NSF GRFP (block award)
+ogrants,diaz_renata_2016,7caf23a86a66f697,NSF GRFP (block award)
+ogrants,ditusa_mark_2018,e2f41f54e8ed37bd,NSF GRFP (block award)
+ogrants,dlugosch_katrina_2017,f18eb442260f37e4,reviewed: reject (link dead: HTTP 404 on 8 Dec (rackcdn PDF))
+ogrants,docot_2021,fbafe6d4dbf57f81,not funded
+ogrants,domashevskiy_artem_2016,4a8230d249948133,linked (award_proposals.csv)
+ogrants,doran_michael_2016,4e74a1d54002e70c,not funded
+ogrants,dow_steven_2010,485530da24454d5f,linked (award_proposals.csv)
+ogrants,drabeck_danielle_2013,d536fd259b14e5b0,not funded
+ogrants,dumitrescu_adna_2020,7b9313293fd6bbd0,not funded
+ogrants,durvasula_arun_2018,e8526145f2414661,NSF GRFP (block award)
+ogrants,eck_randall_2019,a57fc9f865da892f,not funded
+ogrants,elliott_maxwell_2016,28f90852aed7ea1b,NSF GRFP (block award)
+ogrants,elsabry_elhassan_2017,c16b31c986bd3e49,not funded
+ogrants,epperly_ethan_2020,4319407180b7ce93,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,ernest_morgan_2013,d1df1cf99b0f40d9,linked (award_proposals.csv)
+ogrants,eskew_kalina_2021,2c22dc6119af3f49,NSF GRFP (block award)
+ogrants,estien_cesar_2021,04998de8481a220b,NSF GRFP (block award)
+ogrants,evans_michelle_2014,e322df8edd8db459,not funded
+ogrants,evans_michelle_2015,e5972f4eedb15636,NSF GRFP (block award)
+ogrants,fan_jean_2013,e1c4ada245b8cfc0,NSF GRFP (block award)
+ogrants,fan_jean_2015,7fc4747990e9055f,linked (award_proposals.csv)
+ogrants,farris_ashley_2015,f0629a3cfa6e6684,NSF GRFP (block award)
+ogrants,faubion_william_2015,180ab7787289c45a,linked (award_proposals.csv)
+ogrants,feinstein_adina_2019,7ba15450c5dd5d59,NSF GRFP (block award)
+ogrants,felker_kyle_2014,1dd8088267dd0e59,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,felkner_katy_2022,9910c9b8b3485830,NSF GRFP (block award)
+ogrants,fields_carl_2016,5f58005189f08fa3,NSF GRFP (block award)
+ogrants,fischer_emily_2021,4630db279858b131,NSF GRFP (block award)
+ogrants,fishman_nic_2020,6ccacf14b27bea53,NSF GRFP (block award)
+ogrants,flores_alejandro_2014,8f3d9a146ccd1463,"reviewed: reject (same Zenodo upload as #2933's DataCite row for NSF 1352631 (zenodo.3236623, W3208696506))"
+ogrants,fong_timothy_2013,0b020b889bab20cf,linked (award_proposals.csv)
+ogrants,formoso_jesica_2024,e2a1a8dd1c0499ab,not funded
+ogrants,formoso_jesica_2025,0729536d14ffe166,not funded
+ogrants,fournier_auriel_2014,fc9224981c34a432,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,fournier_auriel_2015a,ffb82bd36a8b3a32,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,fournier_auriel_2015b,38630e4abd019693,not funded
+ogrants,fournier_auriel_2015c,00c279acdda02ee5,not funded
+ogrants,fowler_julia_2020,f0341f2488cfdb0f,NSF GRFP (block award)
+ogrants,francis_emmet_2018,b884c94787c2ed24,NSF GRFP (block award)
+ogrants,franz_nico_2016,e063368b71864e07,not funded
+ogrants,frazer_ryane_2019,fa8f68b507de17a6,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,furman_katherine_2019,3c944a362f0755d9,not funded
+ogrants,galarza_jose_2013,5fdffa34190585ff,linked (award_proposals.csv)
+ogrants,gandhi_monica_2017,1ebb93bd2025bb88,linked (award_proposals.csv)
+ogrants,ganz_keenan_2022,9c0bfe04d99cf208,NSF GRFP (block award)
+ogrants,garcia_kristen_2016,408831cc9ece1697,NSF GRFP (block award)
+ogrants,garrett_patricia_2014,35ae23bcf582ffc0,linked (award_proposals.csv)
+ogrants,garrison_mason_2015,76453c9789958741,NSF GRFP (block award)
+ogrants,gawne_l_2014,23cf83241d226941,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,gentemann_chelle_2021,e2ea922335b5ad3b,not funded
+ogrants,gerhard_jonathan_2017,a4de136bd083f58f,NSF GRFP (block award)
+ogrants,gettle_noah_2013,b9f521dc44ee6480,NSF GRFP (block award)
+ogrants,glaeser_noemi_2019,389aba3279207ece,NSF GRFP (block award)
+ogrants,gloudemans_mike_2015,7a488d4457c85fcf,not funded
+ogrants,gloudemans_mike_2016,7577590a0f1a0fb6,not funded
+ogrants,gloudemans_mike_2017,4bba4cb829aefd56,not funded
+ogrants,goltsman_daniela_2008,f981e8d91bde1506,NSF GRFP (block award)
+ogrants,gordon_vernita_2017,9189369086c8975e,linked (award_proposals.csv)
+ogrants,gorssen_wim_2019,7a8453ef8340b7de,linked (award_proposals.csv)
+ogrants,gorssen_wim_2025,ff3ade3c088c1f68,linked (award_proposals.csv)
+ogrants,gosrich_walker_2018,c9aab89a28f6644a,NSF GRFP (block award)
+ogrants,grantham_theodore_2006,39a8615d0e5a303d,NSF GRFP (block award)
+ogrants,graziotin_daniel_2016,ba26a6b69139dc08,linked (award_proposals.csv)
+ogrants,greco_katharine_2016,05f108b5cf90b2c4,NSF GRFP (block award)
+ogrants,greene_casey_2017,5df58a7549bb95da,not funded
+ogrants,greenman_kevin_2021,e58b0ead0caf9b12,NSF GRFP (block award)
+ogrants,gregory_samantha_2018,0c99cf96a6d41385,linked (award_proposals.csv)
+ogrants,griston_molly_2022,9786d69b507c1ab4,NSF GRFP (block award)
+ogrants,gurney_christopher_2010,a436a19b58d578c5,NSF GRFP (block award)
+ogrants,guzman_gualberto_2017,3dd92baab742ec39,NSF GRFP (block award)
+ogrants,hamlington_peter_2019,494610239ea0149f,linked (award_proposals.csv)
+ogrants,hamman_joe_2021,5ee604647d793df0,not funded
+ogrants,hammond_chad_2016,abd0a9834077115b,linked (award_proposals.csv)
+ogrants,hammond_jeff_2005,c863503216a5af43,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,harte_ted_2008,a9c3b7c5685dd62f,linked (award_proposals.csv)
+ogrants,harte_ted_2012,2fb50fa334065ea4,not funded
+ogrants,hartgerink_chris_2015,b35a55caa3624caa,not funded
+ogrants,hartgerink_chris_2016,2d818d76f4e0a0b7,not funded
+ogrants,hatala_kevin_2012a,99feb0486a1a1348,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,hatala_kevin_2012b,e28e1890caea4178,linked (award_proposals.csv)
+ogrants,hatala_kevin_2012c,f7134c6dc21b7e2f,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,hatala_kevin_2014,695cd01bbd7ecb14,linked (award_proposals.csv)
+ogrants,hawa_angelo_2022,6cde32d6680e5204,NSF GRFP (block award)
+ogrants,hayashi_koby_2019,6bcdd420919fc6f5,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,hayden_lorien_2012,61029798321e76d6,NSF GRFP (block award)
+ogrants,hayes_katherine_2022,99fa2194e77b48b7,"reviewed: reject (the link is the NSF award abstract page, not the proposal)"
+ogrants,hejmadi_shanta_2017,73b9286300303cf4,NSF GRFP (block award)
+ogrants,henson_katherine_2021,3761c17bc43752c9,NSF GRFP (block award)
+ogrants,hoffman_tessa_2022,74c79c16db2d02dc,NSF GRFP (block award)
+ogrants,horin_lillian_2017,df0159f5e607f3a6,NSF GRFP (block award)
+ogrants,houghton_raymond_2014,ad2d7fd74b4caa6a,linked (award_proposals.csv)
+ogrants,howard_cody_2018,f003d6b5ed2cd3a8,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,howe_james_2019,77360bb6045b8a87,NSF GRFP (block award)
+ogrants,howison_james_2016,3d5cad6ae532482b,linked (award_proposals.csv)
+ogrants,huber_felix_2015,09dcf81d26af1749,linked (award_proposals.csv)
+ogrants,huber_felix_2017,de259d7d79ad65af,not funded
+ogrants,hutchison_taylor_2018,25a30f2eeaf733ef,NSF GRFP (block award)
+ogrants,hviding_raphael_2019,eee91f5329be1841,NSF GRFP (block award)
+ogrants,iadecola_tom_2014,fc7c07c07a4637f3,NSF GRFP (block award)
+ogrants,isko_emily_2022,87337c651e8e0b66,NSF GRFP (block award)
+ogrants,jack_brittany_2017,5286aaf0598e99ff,NSF GRFP (block award)
+ogrants,jacobsen_ragnhild_2021,b52f2b073dfd24c6,not funded
+ogrants,jacobsen_ragnhild_2024,0c60805d619339c2,not funded
+ogrants,jacobsen_ragnhildirene_2022,97807e46eb224d4e,not funded
+ogrants,jensen_jan_2002,dd72dfb35b6bcf1e,linked (award_proposals.csv)
+ogrants,jensen_jan_2006a,4f45d75dfe91538d,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,jensen_jan_2006b,70a53f42ecdbe633,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,jensen_jan_2006c,cf159144ad1d3353,reviewed: reject (a 2006 NSF renewal proposal; the only award found is the 2002 original 0209941 (NSF renewa)
+ogrants,jensen_jan_2008,06c65bf20e658ad5,linked (award_proposals.csv)
+ogrants,jensen_jan_2010,78f49b7d71a220e5,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,jensen_jan_2015,0dc8d4cde7268747,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,jiang_mengxi_2015,6ddc04566d6239f9,linked (award_proposals.csv)
+ogrants,johlas_hannah_2017,964e62a7e32cb66c,NSF GRFP (block award)
+ogrants,johnson_lisa_2016,103b5af146d27b30,not funded
+ogrants,johnson_milo_2016,7e247247d3ef1fff,NSF GRFP (block award)
+ogrants,johnston_etal_2021,dae28cf7ccb2daa3,linked (award_proposals.csv)
+ogrants,joschinski_jens_2016,446bbaabc7454cc1,not funded
+ogrants,josephs_emily_2010,e8a93fb195ba5d3a,NSF GRFP (block award)
+ogrants,joshi_neelakshi_2016,a2370872421ec447,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,ju_caleb_2021,d407c374a56e13be,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,juarez_madison_2026,86b43a6620b4c5a4,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,kain_isabel_2021,25d625d98b5de47f,NSF GRFP (block award)
+ogrants,kandlikar_gaurav_2013,fcba2d9e4fd7347f,NSF GRFP (block award)
+ogrants,karavolias_nicholas_2020,7c7f7d1c4fd9d718,NSF GRFP (block award)
+ogrants,karplus_martin_2014,45e1be6fad8e8643,linked (award_proposals.csv)
+ogrants,katsanevakis_stelios_2015,a8bbd65cd254ce2d,linked (award_proposals.csv)
+ogrants,kenyon-flatt_brittany_2020,b1b2652761c74969,linked (award_proposals.csv)
+ogrants,kenyon-flatt_brittany_2020b,697231dd2658d7e1,linked (award_proposals.csv)
+ogrants,kim_christina_2016,3f79ff139b40d5bc,linked (award_proposals.csv)
+ogrants,kim_christina_2019,16f49bc49e9e4611,linked (award_proposals.csv)
+ogrants,kiriazes_becca_2018,bdfd37fe26b15281,NSF GRFP (block award)
+ogrants,kissling_daniel_2016,b5608988b12a8e39,linked (award_proposals.csv)
+ogrants,kissling_daniel_2017,97fbca896ed4c052,linked (award_proposals.csv)
+ogrants,klein_arno_2013,b667a6d3913ec25a,not funded
+ogrants,klein_arno_2016a,e8f31d4277352e14,not funded
+ogrants,klein_arno_2016b,697af1cfa6b4eb39,not funded
+ogrants,klein_arno_2016c,c5c07d7f68da4a81,not funded
+ogrants,klein_arno_2016d,fdf71ae541ed539c,not funded
+ogrants,klein_arno_2016e,6b53c3a05d716ef1,not funded
+ogrants,klein_arno_2016f,0835507f24a14a59,not funded
+ogrants,klinges_j_2018,d6c04e88825e5ed8,NSF GRFP (block award)
+ogrants,knapp_freyja_2009,22085deb6951e4a3,NSF GRFP (block award)
+ogrants,kolody_bethany_2014,2150b5d737c79732,NSF GRFP (block award)
+ogrants,komarov_ilya_2020,98729857313ce493,not funded
+ogrants,koppenburg_patrick_2017,29239a912aabf972,not funded
+ogrants,korman_kyle_2021,da8fcaf696f9214c,NSF GRFP (block award)
+ogrants,kothari_shan_2013,53ef1ebe6113cf90,NSF GRFP (block award)
+ogrants,kovacevic_tanja_2022,0e32729fba82baea,NSF GRFP (block award)
+ogrants,kriz_seth_2020,104a3a84a4d9db8a,NSF GRFP (block award)
+ogrants,kundel_holly_2019,b56f4941308e6fdc,NSF GRFP (block award)
+ogrants,kunik_lewis_2021,5f1ae55dda1e6164,NSF GRFP (block award)
+ogrants,landrum_madeleine_2021,cc43544c812f1cd2,NSF GRFP (block award)
+ogrants,lapp_2010,02524de5426512f9,not funded
+ogrants,lau_vanessa_2022,2219fc418f1bcc5e,NSF GRFP (block award)
+ogrants,lazenby_katherine_2018,d635a6954e9326b8,NSF GRFP (block award)
+ogrants,le_jennifer_2021,a9ff730eb3b756f8,NSF GRFP (block award)
+ogrants,lee_kristin_2013,a9741907a9616b3f,NSF GRFP (block award)
+ogrants,lee_teresa_2009,6ab9657a5fe9ea0f,NSF GRFP (block award)
+ogrants,leese_florian_2016,07025a903d7b0881,linked (award_proposals.csv)
+ogrants,lehnigk_karin_2017,a0359a4021e26eec,NSF GRFP (block award)
+ogrants,leidig_katya_2022,77da7679ef81d765,NSF GRFP (block award)
+ogrants,lensgraf_samuel_2019,e52ba00403d5431b,NSF GRFP (block award)
+ogrants,letourneau_jeffrey_2019,d8dd89e013678a81,NSF GRFP (block award)
+ogrants,li_chengwen_2015,043777dee1848362,linked (award_proposals.csv)
+ogrants,ling_emi_2010a,c5f299fde7c0b699,NSF GRFP (block award)
+ogrants,ling_emi_2010b,59c12ce364bff37d,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,liu_haihao_2019,608c96835914b59e,NSF GRFP (block award)
+ogrants,liu_jerry_2022,dee99b0672fbeae3,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,liu_yingru_2016,b27f9b4abfdf5933,linked (award_proposals.csv)
+ogrants,lochhead_michael_2013,f48939caff11bda1,linked (award_proposals.csv)
+ogrants,lofgren_lotus_2014,55c38dd840693246,NSF GRFP (block award)
+ogrants,loh_kristine_2021,ef5095bbfbe76043,NSF GRFP (block award)
+ogrants,loo_hannah_2020,6cbf281f22bf854c,NSF GRFP (block award)
+ogrants,lopez-lloreda_carla_2020,7ae5a910091afe72,NSF GRFP (block award)
+ogrants,lowder_kaitlyn_2015,63403d9248aeb43c,NSF GRFP (block award)
+ogrants,lu_lenette_2016,59264dc3112ab00a,linked (award_proposals.csv)
+ogrants,lurie_daniel_2013,fe82ab5709878a55,NSF GRFP (block award)
+ogrants,m_maya_2022,5027c43a1709cc51,NSF GRFP (block award)
+ogrants,magee_andy_2015,6fe57accbeba9f33,NSF GRFP (block award)
+ogrants,malatesta_ravyn_2021,e7eb2d0b0506efee,NSF GRFP (block award)
+ogrants,manuel_tracey_2017,33d10ec0bc9d925b,not funded
+ogrants,mariakakis_alex_2015,d1b96267d07cde95,NSF GRFP (block award)
+ogrants,markelz_cody_2009,dc88b61af369be2c,NSF GRFP (block award)
+ogrants,marrs_ian_2021,99d3638fa52095d4,NSF GRFP (block award)
+ogrants,martinez_ciera_2010,1bd1cb83c8476686,NSF GRFP (block award)
+ogrants,matlock_alex_2017,1b65d1f0b413519b,NSF GRFP (block award)
+ogrants,mccabe_rebecca_2022,8718eac6f1100b89,NSF GRFP (block award)
+ogrants,mccahon_shelby_2022,2ddc12addd5cf7cb,NSF GRFP (block award)
+ogrants,mccarthy_orion_2018,bddb17543d4fdbfc,NSF GRFP (block award)
+ogrants,mccune_joseph_2010,4b2d2fa49fd35584,linked (award_proposals.csv)
+ogrants,mcglasson_riley_2021,e0212d17e517f838,not funded
+ogrants,mckenna_carleen_2019,3cc983c8b734d791,NSF GRFP (block award)
+ogrants,mcminn_madison_2019,bc5cfb226c17201f,NSF GRFP (block award)
+ogrants,mellenthin_lauren_2019,8536c4a1a3ecc058,not funded
+ogrants,mellenthin_lauren_2020,e637edb7d719d7da,NSF GRFP (block award)
+ogrants,mietchen_daniel_2015,6cab4375aee850b9,not funded
+ogrants,miller_henrye_2020,05fdb054c95dba57,linked (award_proposals.csv)
+ogrants,missa_olivier_2013,d4e98b5df05ea6b9,reviewed: reject (same Zenodo upload as #2933's DataCite row for ERC 629825 (zenodo.830238))
+ogrants,mixon_emily_2018,a7c5173bbd461c5c,NSF GRFP (block award)
+ogrants,modrak_martin_2018,92180e4cdc7d2523,not funded
+ogrants,molnar_mikayla_2018,7648319438212c81,NSF GRFP (block award)
+ogrants,mooney_jazlyn_2015,806af5db8fd97e74,NSF GRFP (block award)
+ogrants,moore_keegan_2015,b0549e539032f355,NSF GRFP (block award)
+ogrants,moore_samantha_2019,780f8e6048794be9,NSF GRFP (block award)
+ogrants,moritz_mark_1999,401f586b7f80728d,linked (award_proposals.csv)
+ogrants,moritz_mark_2008,62cb80731507cad8,linked (award_proposals.csv)
+ogrants,moritz_mark_2009,bc4408956ba13f73,linked (award_proposals.csv)
+ogrants,moritz_mark_2012,8c5872e06e5d9a7b,linked (award_proposals.csv)
+ogrants,moritz_mark_2015,61bb4ea3d184f29d,linked (award_proposals.csv)
+ogrants,morrow_zack_2018,e492a40c5da66dda,NSF GRFP (block award)
+ogrants,muir_tom_2016,1d564c868d229ee5,linked (award_proposals.csv)
+ogrants,muller_stefan_2016,63b8dfdc8f6bf59e,linked (award_proposals.csv)
+ogrants,murray-rust_peter_2016,e547cd2f6fbc4182,not funded
+ogrants,myler_peter_2010,72f4b1f9542a715e,linked (award_proposals.csv)
+ogrants,navascues_miguel_2017,e88168650107b478,linked (award_proposals.csv)
+ogrants,neittaanmäki_petta_2015,a50db0019a1fea9f,not funded
+ogrants,nell_lucas_2022,e2726f8910eccb70,linked (award_proposals.csv)
+ogrants,neylon_cameron_2015,9fb9a1b8896fc30a,linked (award_proposals.csv)
+ogrants,niemeyer_kyle_2009,ed0eca02dc8ff837,not funded
+ogrants,niemeyer_kyle_2010,6b5e41302cae1bef,NSF GRFP (block award)
+ogrants,nieves_luis_2017,08c9768f52a07a2e,NSF GRFP (block award)
+ogrants,norman_kari_2016a,17bcbbd9caebec0b,NSF GRFP (block award)
+ogrants,norman_kari_2016b,0b5e1f749b198368,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,ortiz_david_2023,12db6004fc4e7ac1,not funded
+ogrants,page_rod_2011,95a17f1d8a77d595,not funded
+ogrants,palmer_bryce_2022,e45fb679dc399444,NSF GRFP (block award)
+ogrants,palopoli_nicolas_2024,2e3a737870a19d9a,not funded
+ogrants,pantelopulos_george_2015,2f8e013aed03fa49,NSF GRFP (block award)
+ogrants,pash_graham_2020,c36126ee95749b2d,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,payne_sarah_2022,ad554426b111ce73,NSF GRFP (block award)
+ogrants,pearce_logan_2019,4f68bdbe98ce3656,NSF GRFP (block award)
+ogrants,peralta_roberto_2022,718581e3601e58e5,NSF GRFP (block award)
+ogrants,perryman_clarice_2016,7b04261482feace6,NSF GRFP (block award)
+ogrants,petrie_howard_2011,2cc54fedb4331bd3,linked (award_proposals.csv)
+ogrants,petronek_hannah_2022,315a3c86d6965558,NSF GRFP (block award)
+ogrants,petry_william_2014,fde8021ab8fbc216,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,piskulich_zeke_2018,e17e7fa76d757e1f,NSF GRFP (block award)
+ogrants,piwowar_heather_2011,d7e094bda69f1ebc,linked (award_proposals.csv)
+ogrants,piwowar_heather_2013a,6117b3c027ad6d9a,linked (award_proposals.csv)
+ogrants,piwowar_heather_2013b,d5f0664d9fbfb9fe,linked (award_proposals.csv)
+ogrants,piwowar_heather_2016a,5e41c2633a410fea,"reviewed: reject (two 2016 Sloan awards to UT Austin (Howison), same generic title)"
+ogrants,piwowar_heather_2016b,47e95291213b2582,not funded
+ogrants,piwowar_heather_2016c,886db51762604ba4,not funded
+ogrants,piwowar_heather_2017a,a5b5001cb6455c92,not funded
+ogrants,piwowar_heather_2017b,78b2f17ae6ea38dd,not funded
+ogrants,piwowar_heather_2018a,f93ddcbd21480cb4,not funded
+ogrants,piwowar_heather_2018b,ca3697832dd0a913,linked (award_proposals.csv)
+ogrants,piwowar_heather_2020,ae004311a5b9ca49,linked (award_proposals.csv)
+ogrants,polino_alexander_2017,59c91ba6a543718d,linked (award_proposals.csv)
+ogrants,polino_alexander_2017a,15ff5b93c37b881c,not funded
+ogrants,pollak_daniel_2021,d05d7e965a9c5a06,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,poritz_mark_2012,9deb992f0c526505,linked (award_proposals.csv)
+ogrants,priem_jason_2013,31effe1beaa5f655,"reviewed: accept-opus (ours: Sloan g-2013-6-23 ""Technology - ImpactStory (2013)"")"
+ogrants,priem_jason_2024a,d4ea1237fff039e5,linked (award_proposals.csv)
+ogrants,priem_jason_2024b,d372b3dd270457c9,linked (award_proposals.csv)
+ogrants,pulliam_juliet_2012,9cd833f3a3f67770,linked (award_proposals.csv)
+ogrants,pyhajarvi_tanja_2010,cccd393f94b4504c,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,qin_wenzer_2019,06bd6d6f8aa3e8fe,NSF GRFP (block award)
+ogrants,radocea_adrian_2010,28a61cff777b94f5,NSF GRFP (block award)
+ogrants,raghavan_rahul_2016,8c99371147695439,linked (award_proposals.csv)
+ogrants,rappleye_chad_2013,cd0eabedd977aff5,linked (award_proposals.csv)
+ogrants,rebeiro_peter_2017,9d6ad0d1a4278a53,linked (award_proposals.csv)
+ogrants,redfield_rosie_2007,0255dfdd68c4f331,linked (award_proposals.csv)
+ogrants,redfield_rosie_2012a,82390a9232f45e88,not funded
+ogrants,redfield_rosie_2012b,813794dba9bba7d6,not funded
+ogrants,redfield_rosie_2012c,1f35cd089fc4c29a,not funded
+ogrants,redmiles_elissa_2017,4897f6cf39ab520e,NSF GRFP (block award)
+ogrants,reisinger_alexander_2022,ff9256f4260fb8f9,linked (award_proposals.csv)
+ogrants,revyakin_andrey_unknown,06454a47053d5dc3,reviewed: reject (link dead: HTTP 404 on 8 Dec (le.ac.uk PDF))
+ogrants,richards_ashley_2014,59802367b11050f9,NSF GRFP (block award)
+ogrants,rick_jessica_2021,a997ce79c1eb7e07,linked (award_proposals.csv)
+ogrants,rios_gabriel_2023,a0294fda20b8208c,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,robinson_amy_2016,3bfc1ab47ab38989,linked (award_proposals.csv)
+ogrants,rodriguez_labra_sergio_2018,6b2222789c0214b8,not funded
+ogrants,roser_william_2021,e26838546773f8c1,NSF GRFP (block award)
+ogrants,ross-ibarra_jeff_2009,984df46d14d61163,linked (award_proposals.csv)
+ogrants,ross-ibarra_jeff_2015,1316b1f8a6c96ab8,linked (award_proposals.csv)
+ogrants,rubenzahl_ryan_2018,a2fa66087bdfa026,NSF GRFP (block award)
+ogrants,rubio_juan_2020,c3760b180dba4cad,NSF GRFP (block award)
+ogrants,ruiz_nicholas_2022,6e521d8e7c140aae,NSF GRFP (block award)
+ogrants,sakarvadia_mansi_2022,0959643b88cbf437,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,salim_hannah_2010,46d3bbb8885a3bf7,NSF GRFP (block award)
+ogrants,sandoval_carlos_2017,47fda9e0c8003d43,NSF GRFP (block award)
+ogrants,saravia_leonardo_2019,38dbdb2b9c97db08,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,sartor_steven_2017,8d07326ad5429fb1,NSF GRFP (block award)
+ogrants,scarpino_sam_2007,6a8efd3dc19363f5,NSF GRFP (block award)
+ogrants,schilthuizen_menno_2007,dbd03460ddef9aca,not funded
+ogrants,schilthuizen_menno_2009,c50a2429195c4fd8,linked (award_proposals.csv)
+ogrants,schilthuizen_menno_2010,c901e28725bb862d,linked (award_proposals.csv)
+ogrants,schilthuizen_menno_2011,42e4da099ead0b40,not funded
+ogrants,schilthuizen_menno_2014,524b13f062a218ba,not funded
+ogrants,schmelling_nicolas_2017,aaa83434143c1be6,not funded
+ogrants,schuster_tommy_2016,3d06c9be7fb143fb,NSF GRFP (block award)
+ogrants,scott_catherine_2015,631abde1d026f20e,linked (award_proposals.csv)
+ogrants,scott_matt_2010,bb6edb1422de752b,NSF GRFP (block award)
+ogrants,seekell_d_2010,2b531666c10dd569,NSF GRFP (block award)
+ogrants,seekell_d_2011,c981faded82f6de4,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,senderov_viktor_2015,42e38ffe0d50c233,"reviewed: reject (the deposit names the BIG4 ITN (642241); the document is one fellow's project, not the ITN)"
+ogrants,shelton_delia_2010,69b3f787f59c7d0e,NSF GRFP (block award)
+ogrants,shelton_delia_2016,d8b3c7183bf92142,linked (award_proposals.csv)
+ogrants,silva_laura_2019,c8af1fc45ead75e5,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,silva_laura_2021,aa8c7ef2392db5d4,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,silva_laura_2022,0c269a02ab8d52a1,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,silva_laura_2022a,f442f40322ab5c52,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,simms_stephanie_2016,56598b8dbc762683,not funded
+ogrants,sinclair_alyssa_2019,9b7f51cb0116d37e,linked (award_proposals.csv)
+ogrants,sinclair_alyssa_2019a,4a37cf77f5a2dece,NSF GRFP (block award)
+ogrants,skripchuk_james_2021,b849fb2e1c63689d,NSF GRFP (block award)
+ogrants,slavish_danica_2012,0ee40090b8a3ecd6,NSF GRFP (block award)
+ogrants,smalls-mantey_adjoa_2011,b7caca6d61db018e,"reviewed: accept-auto (title >= 0.9, funder, PI or year (checked by eye))"
+ogrants,smith_chase_2016,d2b19bc8623a5666,not funded
+ogrants,smith_emily_2011,532f89ce1a67dd3b,NSF GRFP (block award)
+ogrants,smith_james_2016,c9f804e0183068bb,linked (award_proposals.csv)
+ogrants,smith_rachel_2007,8e1a243883678f3d,NSF GRFP (block award)
+ogrants,smith_vince_2014,0895845b9f127fd1,not funded
+ogrants,spells_bryon_2018,7bacac22abaebce6,NSF GRFP (block award)
+ogrants,springer_nathan_2018,ab242e73cff1b35f,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,starnbach_michael_2011,51dc0e030dd5d57b,linked (award_proposals.csv)
+ogrants,stefanov_janet_2022,42c6f579782862f7,NSF GRFP (block award)
+ogrants,stone_adam_2016,40d313866c8cec02,linked (award_proposals.csv)
+ogrants,storer_dara_2019,1b64ac93a9cd4f8d,NSF GRFP (block award)
+ogrants,su_andrew_2014,470fe424387de709,linked (award_proposals.csv)
+ogrants,su_andrew_2017,d6dbb35249b76d28,linked (award_proposals.csv)
+ogrants,sun_rachel_2021,9c98bb7a96d38617,NSF GRFP (block award)
+ogrants,supp_sarah_2014,5acd7b1664ea2e1b,linked (award_proposals.csv)
+ogrants,susi_toma_2015,e49ef9336e871846,linked (award_proposals.csv)
+ogrants,swift_margaret_2021,18a8df1f5975d46e,NSF GRFP (block award)
+ogrants,tanade_cyrus_2020,0c13da87b1e79586,NSF GRFP (block award)
+ogrants,tashjian_sarah_2016,4bf8c3b94db20a3e,NSF GRFP (block award)
+ogrants,teal_tracy_2012,80b18520fbe6c0a7,not funded
+ogrants,team_metadocencia_2023,793883bdd2272221,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,team_ols_2023,b6e19f5e106fd121,linked (award_proposals.csv)
+ogrants,teitelbaum_clair_2016,9906c38dfdbab6ea,NSF GRFP (block award)
+ogrants,thaney_kaitlin_2020,25d9ef1590a12966,linked (award_proposals.csv)
+ogrants,thaney_kaitlin_2021,072c89ef56fcfad0,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,thaney_kaitlin_2023,404536a9fc971274,not funded
+ogrants,thies_angus_2019,23b4689a2051c9fc,NSF GRFP (block award)
+ogrants,thomas_j._2018,4f63970405f18377,linked (award_proposals.csv)
+ogrants,tollerud_erik_2019,81fdaaf5f59a87b4,linked (award_proposals.csv)
+ogrants,tollerud_erik_2020,554703224633166f,linked (award_proposals.csv)
+ogrants,torres_martin_2022,a103d3cdfcbd9e9e,NSF GRFP (block award)
+ogrants,toth_janos_2012,adc8b2dab0f11a07,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,toth_janos_2015,85e559cf6cf89297,not funded
+ogrants,tran_jeremy_2016,570c9b9ced551bc3,NSF GRFP (block award)
+ogrants,tran_tuan_2016,cd55259145ba3b64,linked (award_proposals.csv)
+ogrants,treddenick_andrew_2011,c51b6b14715a9024,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,treddenick_andrew_2014,f3ff8f87810b2269,linked (award_proposals.csv)
+ogrants,trinh_kevin_2019,3ada4b2786be0a6d,NSF GRFP (block award)
+ogrants,valatin_gregory_2016,28a24bcac114c4bb,linked (award_proposals.csv)
+ogrants,vanderhoeven_sonia_2017,ddd1f6dc86d118e9,linked (award_proposals.csv)
+ogrants,varella_thiago_2020,75e9b660a934d301,NSF GRFP (block award)
+ogrants,vargas_sebastian_2021,c5cfb229bb06c36c,NSF GRFP (block award)
+ogrants,vargason_ava_2019,39e6e1b1b87146b7,NSF GRFP (block award)
+ogrants,vasco-morales-_santiago_20XX,a0086f335cd904f5,not funded
+ogrants,vasco-morales-_santiago_20YY,6646c323e9811442,not funded
+ogrants,vasquez_krystal_2017,e97ced9de86c3a40,NSF GRFP (block award)
+ogrants,vazano_irene_2024,88d269cff1a18985,not funded
+ogrants,verbruggen_heroen_2009,b1e174cf76555edc,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,verbruggen_heroen_2012a,a7e502ae7c720f46,"reviewed: reject (no award in OpenAlex found by title, PI + year, funder-scoped or deposit lookups)"
+ogrants,verbruggen_heroen_2012b,3e2ea4dcb3a139bf,not funded
+ogrants,verbruggen_heroen_2013,57c05864653bcaa9,linked (award_proposals.csv)
+ogrants,verbruggen_heroen_2015a,c3befeff23f2f403,linked (award_proposals.csv)
+ogrants,verbruggen_heroen_2015b,fcfd51643edd655a,linked (award_proposals.csv)
+ogrants,verbruggen_heroen_unknown,b65fd2802f8fdc0e,not funded
+ogrants,vermaas_joshua_2011,73b38d678773368e,reviewed: never (fellowship with no per-person award (CSGF / GRFP supplement))
+ogrants,viola_hannah_2019,43a71b4ea9003090,not funded
+ogrants,vision_todd_2008,1e13730ac5ceee8f,linked (award_proposals.csv)
+ogrants,vision_todd_2012,200faddca1a5271c,linked (award_proposals.csv)
+ogrants,vogt_kristen_2019,6689c156c61e008d,NSF GRFP (block award)
+ogrants,wagner_david_2016,be10bf406cb5a433,linked (award_proposals.csv)
+ogrants,wagner_stefan_2015,68a04298c5485840,not funded
+ogrants,wan_alvin_2018,629d4a51193b0a94,NSF GRFP (block award)
+ogrants,watson_gwendolyn_2019,e8bcda42a6fc3e46,NSF GRFP (block award)
+ogrants,wedemeyer-strombel_katie_2014,b88210529153b3b6,NSF GRFP (block award)
+ogrants,weigel_detlef_2013,417547b4f9ee4bf5,linked (award_proposals.csv)
+ogrants,weinman_nate_2019,6348bca45139adcc,NSF GRFP (block award)
+ogrants,werden_leland_2012,9067ef76a5cc149c,NSF GRFP (block award)
+ogrants,white_2005,fe810a34376c728c,linked (award_proposals.csv)
+ogrants,white_2008,0bd6c2f67a266c25,linked (award_proposals.csv)
+ogrants,white_2010,8d4d31e66806c398,linked (award_proposals.csv)
+ogrants,white_2014,994740b8c1bc354e,linked (award_proposals.csv)
+ogrants,whitehead_andrew_2021,08569df2933bd12d,linked (award_proposals.csv)
+ogrants,wilkins_olivia_2016,65ba11fdabcd1f47,NSF GRFP (block award)
+ogrants,williams_castle_2015,1b239aadf5b0d4d9,NSF GRFP (block award)
+ogrants,wojnarski_marcin_2016,9199358991d7f86d,not funded
+ogrants,wolf_julian_2017,cd8eed62de5c8b26,not funded
+ogrants,wright_april_2013,2a041d9bf1c82382,linked (award_proposals.csv)
+ogrants,wright_april_2016,8607a6e53f49bca8,linked (award_proposals.csv)
+ogrants,wright_april_2020,f1472bc22221bdef,linked (award_proposals.csv)
+ogrants,wyss_kevin_2019,040d210ab9069238,NSF GRFP (block award)
+ogrants,yang_brenda_2015,6716d8cfa7a95bec,NSF GRFP (block award)
+ogrants,yin_jessica_2020,0eff9ea9c125787c,NSF GRFP (block award)
+ogrants,yoder_jeremy_2008,f005b5a68af9a7e0,linked (award_proposals.csv)
+ogrants,yu_javier_2018,2c4b4cb1d94ac366,NSF GRFP (block award)
+ogrants,zaranek_sarah_2021,a75874ea9a112c51,linked (award_proposals.csv)
+ogrants,zare_alina_2013,7a3ea6a1e3026110,linked (award_proposals.csv)
+ogrants,zheng_amy_2018,06e7b4b91dfd6101,NSF GRFP (block award)
+ogrants,zhu_rebecca_2018,1fec212234341b95,reviewed: reject (NSERC 532517-2019 has a different title and starts 2021: not sure)
+ogrants,zimmerman_grace_2021,af79f55f3bd7101e,NSF GRFP (block award)
+ogrants,zorowitz_sam_2018,38ad25c89eaeaeac,NSF GRFP (block award)
+datacite_proposal,10.17181/n78xk-qcv56,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.48440/os.helmholtz.059,f7823eab9bcf89fc,week 2026-12-18: linked G8606547319
+datacite_proposal,10.5281/zenodo.10046675,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.10144229,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.10205864,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.10221480,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.10424503,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.10450254,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.10640094,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.1065473,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.10794297,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.10912539,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.10929168,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.10953115,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.11121978,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.11407538,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.11461625,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.11475276,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.11521075,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.11652734,e5daf7dd1c3ca5c6,week 2026-12-18: linked G7218489330
+datacite_proposal,10.5281/zenodo.12188786,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.12635793,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.12699381,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12705259,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12721144,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12763756,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.12769921,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12772702,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12783550,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12788371,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.12953899,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.13118748,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.1312538,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13310635,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.13373480,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13377117,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13445354,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13685642,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13756737,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13757352,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13885196,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.13921324,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.13943707,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.14016173,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14018675,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14045278,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14230365,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.14258899,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14258963,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14281249,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.14281254,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.14329457,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.14373072,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14373686,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14394470,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.14507301,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.1451175,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14517029,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.14649003,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.14650757,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14658400,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14679959,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.14761792,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.14790902,,reviewed 4 Dec: not_in_openalex
+datacite_proposal,10.5281/zenodo.14997834,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.15043759,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15057376,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15088951,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.15100602,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15127026,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15130430,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.15148314,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15322013,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.15482167,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.15621965,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.15639418,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15775448,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15825626,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15971108,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.15971613,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.16250512,c6e896975b44332e,"week 2026-12-18: not linked (a preprint, not the proposal)"
+datacite_proposal,10.5281/zenodo.16423103,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.16535350,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.16753542,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.16908750,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.16927330,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.16996001,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.17037976,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17129687,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.17176270,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17179407,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17187100,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.17187367,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.17187448,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.17194113,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17201323,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17287582,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17296129,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17314663,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17338975,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17347942,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17358315,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17445366,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17479312,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17567040,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.17573186,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.17576127,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.17589617,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17630660,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17659797,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17675510,,reviewed 4 Dec: not_in_openalex
+datacite_proposal,10.5281/zenodo.17801040,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17822843,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.17866605,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17867918,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.17898037,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.17904560,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17936926,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.17980127,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.17992214,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18107557,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18118457,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18119387,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18134225,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18196510,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.18214166,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.18290688,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18291176,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18340250,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18400162,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18416164,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18466729,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.18489953,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18605731,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18620187,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18623316,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18740518,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.18846090,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19064699,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19065123,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19091579,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19203831,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19206869,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19207099,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19253418,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19259856,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19260219,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19376063,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19379984,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19402008,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19437331,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19438896,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19450474,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19493284,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19505036,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19527524,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.19552779,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19616060,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19704230,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19709979,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.19799196,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.19885632,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.20166944,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.20340148,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.20357443,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.20633330,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.20747279,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21188107,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21248842,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.21249053,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.21258613,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.21398687,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21406970,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21457263,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21462297,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21493671,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21512520,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21643527,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21647258,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21777979,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21900659,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.21914949,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.22025720,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.22127586,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.22149036,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.22210727,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.22232740,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.22692571,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.22772075,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.22871795,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23028246,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23041790,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23078758,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23091452,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.23091905,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23092315,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.23236555,,reviewed 4 Dec: not_in_openalex
+datacite_proposal,10.5281/zenodo.23364617,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23370914,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23376098,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.23393044,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23412367,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23461731,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23476621,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23748481,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23801821,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23802535,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23803123,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23809186,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23879465,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23888602,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23897246,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23917097,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23946118,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.23973758,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24124666,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24159188,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24209760,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.24346111,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24459903,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24494438,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24495036,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24695421,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.24695427,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.24712743,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.25046420,f4e0cdcb69b37969,"week 2026-12-18: not linked (a scoping review protocol, not a grant proposal)"
+datacite_proposal,10.5281/zenodo.25324975,a86e1e84aa984d06,"week 2026-12-18: not linked (a scoping review protocol, not a grant proposal)"
+datacite_proposal,10.5281/zenodo.2632015,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.2633286,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.3236623,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.3265443,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.3368373,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.3524653,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.3725912,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.3874428,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.3925125,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.3975766,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.4301691,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.4556714,,reviewed 4 Dec: proposal_word_and_similar_title
+datacite_proposal,10.5281/zenodo.4633678,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.4905494,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5704836,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5704885,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5708338,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5832778,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5898662,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.5998556,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6000549,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6376754,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6433767,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6505209,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6514369,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6598270,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6611721,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6623332,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.6684693,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7454755,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7551181,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7621086,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.7687637,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7701966,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7761102,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7845859,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.7845930,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.7962031,,reviewed 4 Dec: proposal_word_only
+datacite_proposal,10.5281/zenodo.7986024,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.830238,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.8325620,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.8366883,,reviewed 4 Dec: work_without_award_link
+datacite_proposal,10.5281/zenodo.8383112,,linked (award_proposals.csv)
+datacite_proposal,10.5281/zenodo.8424599,,reviewed 4 Dec: probably_project_output
+datacite_proposal,10.5281/zenodo.842733,,linked (award_proposals.csv)
+datacite_proposal,10.60493/3wqe6-3f365,287f1d4a16013b14,"week 2026-12-18: not linked (the DFG final report, not the proposal)"
