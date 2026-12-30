@@ -15,7 +15,7 @@ TABLE = 'CREATE OR REPLACE TABLE openalex.works.'
 DATES = next(s for s in INPUTS if TABLE + 'repo_page_issue_dates' in s)
 TAGS = next(s for s in INPUTS if TABLE + 'repo_page_tags' in s)
 RANGES = next(s for s in INPUTS if TABLE + 'repo_page_ranges' in s)
-MAIN = next(s for s in cells('CreateWorksBase.ipynb') if 'repo_page_issue_dates pid ON' in s)
+MAIN = next(s for s in cells('CreateWorksBase.ipynb') if 'FROM openalex.works.repo_page_issue_dates' in s)
 YEAR = next(r for r in re.findall(r"REGEXP_EXTRACT\(GET\(citation_dates, 0\), '([^']+)', 0\)", DATES) if '|20' in r)
 PICK = 'TRY_CAST(get_highest_priority_value(published_dates, published_dates.published_date) AS DATE)'
 
@@ -93,7 +93,10 @@ def test_rule_in_cell():
 def test_main_statement():
     assert f'WHEN YEAR({PICK}) = pid.upload_year\n           THEN pid.issue_date' in MAIN
     assert MAIN.index('THEN bod.pubmed_date') < MAIN.index('THEN pid.issue_date')     # last of the swaps
-    assert MAIN.count('LEFT JOIN openalex.works.repo_page_issue_dates pid ON pid.work_id = collect_all_values.work_id') == 1
+    # its row reaches the statement through work_date_fixes, the one join of all the date lookups (oxjob #2856)
+    assert MAIN.count("SELECT work_id, 'pid', CAST(NULL AS DATE), issue_date, upload_year FROM openalex.works.repo_page_issue_dates") == 1
+    assert "IF(k = 'pid', NAMED_STRUCT('upload_year', y, 'issue_date', b), NULL)) AS pid" in MAIN
+    assert MAIN.count('LEFT JOIN work_date_fixes ON work_date_fixes.fixed_work_id = collect_all_values.work_id') == 1
 
 
 def test_no_dollar_in_sql():

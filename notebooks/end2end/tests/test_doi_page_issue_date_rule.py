@@ -15,7 +15,7 @@ INPUTS = cells('CreateWorksBaseInputs.ipynb')
 TABLE = 'CREATE OR REPLACE TABLE openalex.works.'
 DATES = next(s for s in INPUTS if TABLE + 'doi_page_issue_dates' in s)
 TAGS = next(s for s in INPUTS if TABLE + 'doi_page_tags' in s)
-MAIN = next(s for s in cells('CreateWorksBase.ipynb') if 'doi_page_issue_dates dpd ON' in s)
+MAIN = next(s for s in cells('CreateWorksBase.ipynb') if 'FROM openalex.works.doi_page_issue_dates' in s)
 PICK = 'TRY_CAST(get_highest_priority_value(published_dates, published_dates.published_date) AS DATE)'
 YEAR = re.search(r"REGEXP_EXTRACT\(GET\(citation_dates, 0\), '(\^\(19\|20\)\[0-9\]\{2\})', 0\)", DATES).group(1)
 D = datetime.date
@@ -101,7 +101,10 @@ def test_one_row_per_work_and_a_full_online_day():
 
 
 def test_main_statement():
-    assert 'LEFT JOIN openalex.works.doi_page_issue_dates dpd ON dpd.work_id = collect_all_values.work_id' in MAIN
+    # its row reaches the statement through work_date_fixes, the one join of all the date lookups (oxjob #2856)
+    assert MAIN.count("SELECT work_id, 'dpd', online_date, issue_date, CAST(NULL AS INT) FROM openalex.works.doi_page_issue_dates") == 1
+    assert "IF(k = 'dpd', NAMED_STRUCT('online_date', a, 'issue_date', b), NULL)) AS dpd" in MAIN
+    assert MAIN.count('LEFT JOIN work_date_fixes ON work_date_fixes.fixed_work_id = collect_all_values.work_id') == 1
     assert 'WHEN %s = dpd.online_date\n           THEN dpd.issue_date' % PICK in MAIN
     assert MAIN.index('THEN pid.issue_date') < MAIN.index('THEN dpd.issue_date') < MAIN.index('END AS date_pick')
 
