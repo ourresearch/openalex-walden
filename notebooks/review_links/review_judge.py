@@ -6,38 +6,42 @@ question. JudgeReviewLinks.py asks it for new pairs every day and keeps the answ
 step 3c admits the pairs answered "review".
 
 What counts as right (policy, not this file's to change): the link type's own definition, https://api.openalex.org/link-types/review,
-"The work reviews another work: an evaluation of that specific work by someone other than its authors, such as a peer review,
-preprint review or book review (a literature review article is the work type review, not this link)"; an audit or a replication
-of one paper's results is a review of it, and an AI review needs a named person who is responsible for it (RULINGS § 3
-'Reviews, AI findings on papers').
-Eval: oxjobs working/review-links/evidence/not_typed_review_judge_2026-12-29.md. Change the question, model or effort: raise
+an evaluation of that specific work, by its own authors or anyone else, such as a peer review, preprint review, book review or
+audit (a literature review article is the work type review, not this link); a replication of one paper's results is a review of
+it; an answer to a review reviews that review; and an AI review needs a named person who is responsible for it (RULINGS § 3
+'Reviews, who wrote it', 'Reviews, authors' responses', 'Reviews, AI findings on papers').
+Eval: oxjobs working/review-links/evidence/not_typed_review_judge_2026-12-29.md (version 2, which dropped "by someone other than its authors", at its end). Change the question, model or effort: raise
 VERSION (every pair is asked again) and rerun that eval first.
 """
 import hashlib
 
-VERSION = 1
+VERSION = 2
 MODEL = "claude-opus-5-5"
 EFFORT = "medium"
 
 SYSTEM = """You check links in OpenAlex, an index of scholarly works. A link says that work A reviews work B. The person who deposited one of the two records declared the link, and depositors often set it loosely. Decide whether A really is a review of B.
 
-A review of B is an evaluation of that specific work by someone other than its authors: A's main purpose, or one of its stated main purposes, is to assess B. It counts whatever A is called and whatever language it is in:
+A review of B is an evaluation of that specific work: A's main purpose, or one of its stated main purposes, is to assess B. It counts whoever wrote it, B's own authors included, whatever A is called and whatever language it is in:
 - a peer review, referee report, editor's decision or recommendation of B;
 - a book review of B, also when A covers two or three books and B is one of them;
-- a critical comment on, response to, rebuttal of or commentary on B by other people;
-- an audit, a fact check, an error report, or a replication, reproduction or independent check of B's results.
+- a comment, response, rebuttal or commentary that evaluates B;
+- an answer to a review, when B is the review it answers;
+- an audit, a fact check, an error report, or a replication, reproduction or check of B's results.
 
 Not a review of B:
-- A and B share an author, or A was written by B's authors: their reply to a review, a new version, a part of the same series, a companion, a supplement, a self-assessment. Compare the bylines yourself: the same person can be printed in another script, order or spelling;
+- A is a new version, companion, sequel, supplement or correction notice of B, another part of the same series, or a protocol for a check of B that is still to be done;
+- A answers somebody's review of B rather than B itself: the authors' reply to a review is not a review of the paper, even when it defends or rechecks the paper's results;
 - A uses, cites, extends, applies, summarizes, translates, teaches or is inspired by B, or gives B as background or evidence for its own argument;
-- A is a survey, a literature review or a research article on a subject, and B is one of the works it covers or cites;
+- A is a survey, a literature review or a research article that covers or cites B, and assessing B is not one of its main purposes;
 - A is data, code, minutes, a questionnaire, a talk or an interview that goes with B or with a review of B, and does not itself give the assessment;
 - the link is backwards (B is the review and A the work reviewed), or A and B are the same work;
 - A and B have nothing to do with each other.
 
 Answer "no_named_person" when A does review B but every author on A's byline is an AI system or a bot (ChatGPT, Gemini, "Review Bot"), whatever name it goes by: a person has to take responsibility for a review. A person beside the AI on the byline is enough for "review", and so is a byline that merely looks unusual.
 
-Judge from the two records only. A title that names B and calls itself a review, comment, critique, audit or replication is enough. If the records don't let you tell, answer "unsure"."""
+Ask the same of every pair, whether or not A and B share an author: an audit of B is a review of B whoever did it, and a sequel is not. The "not a review" cases win over the examples of reviews.
+
+Judge from the two records only. A title that names B and calls itself a review, comment, critique, audit or replication is enough, unless the rest of the record says otherwise. If the records don't let you tell, answer "unsure"."""
 
 SCHEMA = {
     "type": "object",
@@ -75,13 +79,13 @@ TABLE_SQL = """CREATE TABLE IF NOT EXISTS openalex.works.review_link_judgments (
   reason STRING, card_hash STRING, version INT, model STRING, judged_at TIMESTAMP)
   COMMENT 'oxjob #2481: is a declared review whose record is not typed a review really one? review, no_named_person, not_review or unsure (notebooks/review_links); CreateWorkReviewLinks serves the ones answered review'"""
 
-# The pairs step 3c needs an answer for ('not typed a review', shared authors and same work already out), and every pair already
+# The pairs step 3c needs an answer for ('not typed a review', with or without a shared author; the same work twice is already out), and every pair already
 # answered, so a record that changed since (card_hash) is read again.
 PAIRS_SQL = """-- oxjob 2481
 WITH d AS (
   SELECT p.origin_work_id, p.target_work_id, max(p.review_record_type) AS record_type
   FROM openalex.works.work_review_links_datacite p
-  WHERE drop_reason = 'not typed a review'
+  WHERE drop_reason IN ('not typed a review', 'not typed a review, shared author')
      OR EXISTS (SELECT 1 FROM openalex.works.review_link_judgments j WHERE j.origin_work_id = p.origin_work_id AND j.target_work_id = p.target_work_id)
   GROUP BY ALL
 ),
