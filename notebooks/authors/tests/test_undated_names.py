@@ -86,7 +86,7 @@ def test_half_a_date_is_never_served():
 
 def test_a_full_date_inside_a_flipped_name():
     for raw, want in [('Jane Doe - 12/03/1961 Doe', 'Jane Doe Doe'), ('DOE 12.03.1981, JANE', 'DOE, JANE'), ('DOE 12.03.1981 ROETOWN, JANE', 'DOE ROETOWN, JANE'),
-                      ('JANE ANN DOE 123.456.789-00 12/03/1991', 'JANE ANN DOE 123.456.789-00'), ('Doe Jane Born 12.03.1971, b. Roetown.', 'Doe Jane, b. Roetown.')]:
+                      ('JANE ANN DOE 123.456.789-00 12/03/1991', 'JANE ANN DOE'), ('Doe Jane Born 12.03.1971, b. Roetown.', 'Doe Jane, b. Roetown.')]:
         assert one(raw) == want, (raw, one(raw))
     for n in ['Zeitung vom 12.03.1998 Berlin', 'Lei 9.123, de 12.03.1996', 'Jane Doe 12.03.2015 Doe', 'Jane Doe\x3b 12-03-1991']:
         assert one(n) == n, (n, one(n))
@@ -208,6 +208,16 @@ def test_a_body_or_a_ruling_keeps_its_years():
     for raw, want in [('Doe, Jane, 1881-1960. Treaties and agreements', 'Doe, Jane. Treaties and agreements'), ('Doe, Jane (Jane Board), 1950-', 'Doe, Jane (Jane Board)'), ('Doe, Jane, 1880-1950. Report to the board', 'Doe, Jane. Report to the board'),
                       ('Bureau, Jane (1952-....). Auteur du texte', 'Bureau, Jane. Auteur du texte'), ('Opera adaptation of (work): Doe, Jane, 1803-1870. Roe', 'Opera adaptation of (work): Doe, Jane. Roe')]:
         assert one(raw) == want, (raw, one(raw))
+
+
+def test_a_brazilian_tax_number_goes():
+    for raw, want in [('JANE ANN DOE 123.456.789-00', 'JANE ANN DOE'), ('JANE ANN DOE123.456.789-00', 'JANE ANN DOE'), ('123.456.789-00 Jane Doe', 'Jane Doe'), ('Doe, Jane (CPF: 123.456.789-00)', 'Doe, Jane'),
+                      ('JANE ANN DOE 123.456.789-00 12/03/1991', 'JANE ANN DOE')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['123.456.789-00', 'Jane Doe 12.345.678/0001-90', 'Roe Collaboration 1123.456.789-001']:   # alone: CreateWorkAuthorships drops the line
+        assert one(n) == n, (n, one(n))
+    gate = "'[0-9]{4}|[0-9]{3}[.][0-9]{3}-[0-9]{2}'"   # a tax number has no four digits in a row
+    assert sum(c.count(gate) for c in WORKS) == 2 and sum(c.count(gate) for c in AUTHORS) == 4
 
 
 def test_where_it_runs():
