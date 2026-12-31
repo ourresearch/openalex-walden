@@ -4,7 +4,7 @@ CreateWorkReviewLinks step 4 holds back each review whose record names an AI ("r
 openalex.works.review_screen, and never serves an AI review answered "hold". This script gives those reviews their row: Claude answers
 review_screen.py's two questions from the review's record (title, byline, description) beside the works it reviews. A record that
 changed since (card_hash) is read again. A review that people signed and whose record says an AI took part gets one more question, who did it
-(done_by): one that an AI did shows only once openalex.org marks it "AI review, read with caution" (labeled_at). A new review turns up in a Work Links run (18:00 UTC), is read here at 00:30 UTC
+(done_by): one that an AI did shows only once openalex.org marks it "AI review, read with caution" (labeled_at). Each review an AI did gets a last question, of its byline alone: does it name a person (names_person)? Without one it doesn't show. A new review turns up in a Work Links run (18:00 UTC), is read here at 00:30 UTC
 (jobs/review_recheck.yaml), and shows from the next Work Links run.
 A failed call stores nothing: the review waits for the next run. A refused one is stored as no_answer, does not show, is printed, and is
 asked again the next run. Answers are stored every 100 reads. At most --max-reads reviews a run (one or two model calls each), never-read ones first; what
@@ -74,7 +74,7 @@ def store(rows):
     spark.sql(f"""-- oxjob 2481
 MERGE INTO {S.TABLE} t USING new_rows n ON t.work_id = n.work_id
 WHEN MATCHED THEN UPDATE SET made_by_ai = n.made_by_ai, verdict = n.verdict, hold_reason = n.hold_reason, reason = n.reason,
-  card_hash = n.card_hash, version = n.version, model = n.model, done_by = n.done_by, read_at = current_timestamp()
+  card_hash = n.card_hash, version = n.version, model = n.model, done_by = n.done_by, names_person = NULL, read_at = current_timestamp()
 WHEN NOT MATCHED THEN INSERT (work_id, made_by_ai, verdict, hold_reason, reason, card_hash, version, model, done_by, read_at)
   VALUES (n.work_id, n.made_by_ai, n.verdict, n.hold_reason, n.reason, n.card_hash, n.version, n.model, n.done_by, current_timestamp())""")
 
@@ -92,5 +92,21 @@ if not DRY:
     for r in got:
         if r[2] != "show" or r[1] != "no":
             print(" ", r[2], f"W{r[0]}", "made by AI: " + r[1] + (f", done by: {r[8]}" if r[8] else ""), r[3], "|", r[4])
+    # its own pass, so an answer given by hand to the other questions stays; a new reading clears it (store), and a failed call is asked again the next run
+    byline = {p["work_id"]: p["authors"] for p in reviews}
+    todo = [r["work_id"] for r in spark.sql(f"SELECT work_id FROM {S.TABLE} WHERE made_by_ai = 'yes' AND coalesce(done_by, 'ai') = 'ai' AND names_person IS NULL").collect() if r["work_id"] in byline]
+
+    def named(w):
+        try:
+            return w, json.loads("".join(b.text for b in client.messages.create(**S.name_request(byline[w])).content if b.type == "text"))["names_person"]
+        except Exception as e:
+            print("names a person: no answer", w, repr(e)[:200])
+
+    with ThreadPoolExecutor(12) as ex:
+        names = [r for r in ex.map(named, todo) if r]
+    if names:
+        spark.createDataFrame(names, "work_id BIGINT, names_person STRING").createOrReplaceTempView("new_names")
+        spark.sql(f"-- oxjob 2481\nMERGE INTO {S.TABLE} t USING new_names n ON t.work_id = n.work_id WHEN MATCHED THEN UPDATE SET names_person = n.names_person")
+    print(f"{len(todo)} bylines asked, {len(names)} answered; no person named: {[(f'W{w}', byline[w]) for w, a in names if a == 'no']}")
     if failed > max(2, len(asked) / 10):
         raise RuntimeError(f"{failed} of {len(asked)} reads failed; what was read is stored")
