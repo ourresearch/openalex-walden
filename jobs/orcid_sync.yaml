@@ -5,7 +5,8 @@
 # shadow: the run plans and logs every decision in orcid_sync_candidates, and writes nothing to work_authors).
 # Tasks: gate (no End 2 End, Authors or ORCID Records run going) -> reconcile (finish any earlier run) -> plan -> gate again (and none
 # started since this job began) ->
-# write (one short MERGE, then its results) -> reconcile (owned seats, lost seats, pins).
+# write (while the bucket mint_printed is on, profiles for iDs that have none; one short MERGE; then its results) ->
+# reconcile (owned seats, lost seats, pins).
 # Beside the write, guard reads the printed-iD moves the plan held as 'unguarded' (one cheap model call each); those it passes move
 # the next day.
 # Revert: pause this job (or set every bucket off); undo runs with oxjob #3346 work/orcid_sync/v2/revert.py.
