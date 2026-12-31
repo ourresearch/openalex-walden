@@ -199,6 +199,7 @@ y AS (
 held AS (
   SELECT y.*, CASE
       WHEN NOT y.orphan AND g.ok IS NOT TRUE THEN 'holder_unchecked_or_fails'
+      WHEN y.bucket = 'mint_printed' AND wv.orcid IS NULL THEN 'not_in_wave'  -- vetoed by a run that was not checked for new profiles
       WHEN y.bucket = 'mint_printed' AND cy.orcid IS NOT NULL THEN 'profile_exists'
       WHEN y.bucket = 'mint_printed' AND rec.orcid IS NULL THEN 'no_record'  -- the guard reads the seat against the owner's record
       WHEN y.bucket = 'mint_printed' AND openalex.authors.placeholder_author_name(y.seat_name) IS NOT NULL THEN 'placeholder'
@@ -225,6 +226,9 @@ held AS (
              GROUP BY 1, 2) g
     ON g.author_id = y.to_author_id AND g.orcid = y.orcid
   LEFT JOIN openalex.authors.orcid_sync_carried cy ON cy.orcid = y.orcid
+  -- new profiles only for the iDs picked for one: their vetoes carry a run id of their own (oxjob #3346 mint_batch.sql)
+  LEFT JOIN (SELECT DISTINCT upper(right(trim(orcid), 19)) AS orcid FROM openalex.authors.author_orcid_holder_vetoes
+             WHERE run_id LIKE 'oxjob3346-mint-%') wv ON wv.orcid = y.orcid
   LEFT JOIN (SELECT orcid FROM openalex.authors.orcid_sync_snapshot WHERE doi IS NULL) rec ON rec.orcid = y.orcid
   LEFT JOIN openalex.authors.orcid_sync_lost_seats ls ON ls.work_id = y.work_id AND ls.author_sequence = y.author_sequence
   LEFT JOIN (SELECT DISTINCT work_id, author_sequence, author_id FROM openalex.authors.orcid_sync_exclusions) ex
@@ -332,7 +336,8 @@ WHEN MATCHED THEN DELETE;
 -- CELL ops
 -- one operation per seat (moves first: forward evidence beats an undo); then, among those that would act, no two seats of a work to
 -- one profile, no profile emptied (unless it is an iD-less splinter of 3 papers or fewer, or every seat it has is one the sync
--- placed), per-bucket limits, and the anomaly cap. Seats of buckets that are on are checked against each other only; shadow
+-- placed; a move to a new profile never empties one: a profile whose every seat is the owner's is the owner's), per-bucket limits,
+-- and the anomaly cap. Seats of buckets that are on are checked against each other only; shadow
 -- seats are checked against everything not off, as if all were on.
 CREATE OR REPLACE TABLE openalex.authors.orcid_sync_candidates CLUSTER BY (work_id) AS
 WITH fwd AS (SELECT p.work_id, p.author_sequence FROM openalex.authors.orcid_sync_plan p
@@ -347,7 +352,8 @@ m AS (SELECT a.*, md.mode, md.max_seats, md.anomaly_cap, coalesce(CAST(a.to_auth
       FROM a JOIN openalex.authors.orcid_sync_modes md ON md.bucket = a.bucket WHERE md.mode <> 'off'),
 two AS (SELECT work_id, to_key, count_if(mode = 'on') AS n_on, count(*) AS n_all FROM m
         WHERE hold_reason IS NULL AND (to_author_id IS NOT NULL OR bucket LIKE 'mint%') GROUP BY 1, 2),
-leaving AS (SELECT from_author_id, count_if(mode = 'on') AS n_on, count(*) AS n_all, bool_and(kind = 'undo') AS all_undo FROM m
+leaving AS (SELECT from_author_id, count_if(mode = 'on') AS n_on, count(*) AS n_all, bool_and(kind = 'undo') AS all_undo,
+                   bool_or(bucket = 'mint_printed' AND mode = 'on') AS any_mint FROM m
             WHERE hold_reason IS NULL AND from_author_id IS NOT NULL GROUP BY 1),
 seats AS (SELECT author_id, count(*) AS n FROM openalex.works.work_authors WHERE author_id IN (SELECT from_author_id FROM leaving) GROUP BY 1),
 owned_n AS (SELECT to_author_id AS author_id, count(*) AS n FROM openalex.authors.orcid_sync_owned
@@ -358,7 +364,7 @@ emptied AS (
   JOIN seats w ON w.author_id = l.from_author_id
   LEFT JOIN openalex.authors.openalex_authors fa ON fa.id = l.from_author_id
   LEFT JOIN owned_n ow ON ow.author_id = l.from_author_id
-  WHERE NOT (fa.id IS NOT NULL AND fa.orcid IS NULL AND size(coalesce(fa.observed_orcids, array())) = 0 AND w.n <= 3)
+  WHERE NOT (NOT l.any_mint AND fa.id IS NOT NULL AND fa.orcid IS NULL AND size(coalesce(fa.observed_orcids, array())) = 0 AND w.n <= 3)
     AND NOT (l.all_undo AND coalesce(ow.n, 0) >= w.n))
 SELECT m.*, CASE WHEN m.hold_reason IS NOT NULL THEN m.hold_reason
                  WHEN (m.mode = 'on' AND t.n_on > 1) OR (m.mode = 'shadow' AND t.n_all > 1) THEN 'two_seats_one_profile'

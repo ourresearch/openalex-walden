@@ -9,7 +9,7 @@
 -- CELL setup
 SET TIME ZONE 'UTC';
 CREATE TABLE IF NOT EXISTS openalex.authors.author_orcid_sync_control (bucket STRING, mode STRING, max_seats BIGINT)
-  COMMENT 'oxjob #3346: ORCID sync modes, one row per bucket (printed_blank, printed_idless, printed_otherid, claim_blank, claim_idless, claim_otherid, withdrawn) or * (default mode; its max_seats is the anomaly cap: a run that would apply more operations applies none; 300000 when empty). A bucket row''s max_seats limits that bucket''s operations per run (withdrawn: 10000 when empty). mode off | shadow | on; no row = shadow; two rows for one bucket or an unknown mode = off. mint_printed and mint_claim are always shadow.';
+  COMMENT 'oxjob #3346: ORCID sync modes, one row per bucket (printed_blank, printed_idless, printed_otherid, claim_blank, claim_idless, claim_otherid, withdrawn) or * (default mode; its max_seats is the anomaly cap: a run that would apply more operations applies none; 300000 when empty). A bucket row''s max_seats limits that bucket''s operations per run (withdrawn: 10000 when empty). mode off | shadow | on; no row = shadow; two rows for one bucket or an unknown mode = off. mint_printed is on only by its own row; mint_claim is always shadow.';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_holders (author_id BIGINT, orcid STRING, ok BOOLEAN, rule STRING, checked_at TIMESTAMP)
   COMMENT 'oxjob #3346: (profile, ORCID iD) pairs the ORCID sync may move seats onto (every row for the pair ok = true). orcid = bare 19 characters, upper case. Filled by the receiving-profile check (rule v2) until #2225 fixes holders.';
 CREATE TABLE IF NOT EXISTS openalex.authors.orcid_sync_exclusions (work_id BIGINT, author_sequence BIGINT, author_id BIGINT, reason STRING)

@@ -21,16 +21,18 @@ SELECT CASE WHEN EXISTS (SELECT 1 FROM openalex.authors.orcid_sync_minted WHERE 
             THEN raise_error('ORCID Sync: this run has created its profiles already; let the next daily run take over') END;
 
 -- asked again now: the bucket is still on, and no live profile that isn't vetoed carries the iD. Named after the longest byline, without a
--- library catalogue's life dates, 'Last, First' turned round
+-- library catalogue's life dates, 'Last, First' turned round ('John Smith, Jr.' stays)
 INSERT INTO openalex.authors.orcid_sync_minted
 WITH s AS (SELECT orcid, max_by(nm, struct(length(nm), nm)) AS nm
-           FROM (SELECT orcid, regexp_replace(trim(seat_name), '[ ,]+[(]?[0-9]{4} ?-( ?[0-9]{4})?[)]?[.]?$', '') AS nm FROM openalex.authors.orcid_sync_ops
+           FROM (SELECT orcid, regexp_replace(regexp_replace(seat_name, '[ ,]+[(]?[0-9]{4} ?-( ?[0-9]{4})?[)]?[.]? *$', ''), '^[ ,]+|[ ,]+$', '') AS nm FROM openalex.authors.orcid_sync_ops
                  WHERE run_id = sync_run_id AND bucket = 'mint_printed' AND status = 'act') GROUP BY orcid),
 carried AS (SELECT upper(right(trim(a.orcid), 19)) AS orcid FROM openalex.authors.authors a
             LEFT ANTI JOIN openalex.authors.orcid_sync_vetoes v ON v.author_id = a.id AND v.orcid = upper(right(trim(a.orcid), 19)) WHERE a.orcid IS NOT NULL)
 SELECT sync_run_id, greatest((SELECT max(id) FROM openalex.authors.authors), (SELECT coalesce(max(author_id), 0) FROM openalex.authors.deleted_authors))
          + row_number() OVER (ORDER BY s.orcid), s.orcid,
-       CASE WHEN size(split(nm, ',')) = 2 THEN concat(trim(split(nm, ',')[1]), ' ', trim(split(nm, ',')[0])) ELSE nm END, sync_write_ts
+       CASE WHEN size(split(nm, ',')) = 2 AND NOT lower(trim(split(nm, ',')[1])) RLIKE '^(jr|sr|ii|iii|iv|ph[.]? ?d|dds|esq|frs)[.]?$'
+                 AND NOT (trim(split(nm, ',')[1]) RLIKE '^M[.]?D[.]?$' AND nm <> upper(nm))  -- 'Rahman, Md' is a given name
+            THEN concat(trim(split(nm, ',')[1]), ' ', trim(split(nm, ',')[0])) ELSE nm END, sync_write_ts
 FROM s LEFT ANTI JOIN carried c ON c.orcid = s.orcid
 WHERE (SELECT count(*) = 1 AND bool_and(mode = 'on') FROM openalex.authors.author_orcid_sync_control WHERE bucket = 'mint_printed');
 
