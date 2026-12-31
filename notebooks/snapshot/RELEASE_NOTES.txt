@@ -37,6 +37,7 @@ NEW FIELDS AND FILES
 - Sources: is_suspected_hijacked marks the copy of a stolen journal title. The source object inside works carries it too.
 - Sources: ids.nlm, a list, and abbreviated_title give the NLM IDs and title abbreviation of about 35,000 journals.
 - Awards: amount_usd, amounts_by_year, recipients, recipient_countries, recipient_regions, research_scope, proposals, alternate_funder_award_ids, keywords and sustainable_development_goals. Investigators now carry their matched author and institutions. https://help.openalex.org/data/awards/
+- Awards: four more snapshot-only columns, recipients_full, recipient_countries_full, recipient_regions_full and investigators_full, join the five of October (primary_topic_full, topics_full, institution_awarded_full, parent_awards_full, sub_awards_full). The API uses them for its filters and never serves them. Each holds the same as the column without _full, except sub_awards_full and recipients_full, which hold every entry where sub_awards and recipients stop at 100, and investigators_full, which lists everyone on the award, lead and co-lead first. https://help.openalex.org/access/snapshot/#how-the-snapshot-differs-from-the-api
 - Work types: is_traditional is true for types such as article, book and dissertation, and false for types such as dataset and software.
 
 BETTER DATA

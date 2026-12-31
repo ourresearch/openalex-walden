@@ -108,6 +108,7 @@ include:
   - jobs/clinical_trials_affiliation_matcher.yaml
   - jobs/nightly_clinical_trials.yaml  # oxjob #3261 (PAUSED until two green hand-run nights)
   - jobs/weekly_clinical_trial_registries.yaml  # oxjob #3265 (PAUSED until the six registries are switched on)
+  - jobs/weekly_trial_classifiers.yaml  # oxjob #4249
   - jobs/produce_nih_pubmed_relinks.yaml
   - jobs/wunpaywall_weekly_data_feed.yaml
   - jobs/unpaywall_lakebase_stale_check.yaml
@@ -116,6 +117,7 @@ include:
   - jobs/map_work_ids.yaml
   - jobs/match_references.yaml
   - jobs/work_links.yaml
+  - jobs/review_recheck.yaml  # oxjob #2481
   - jobs/references_on_works.yaml
   - jobs/title_second_pass.yaml  # oxjob #2596
   - jobs/pdf_reference_fallback.yaml  # oxjob #2354
