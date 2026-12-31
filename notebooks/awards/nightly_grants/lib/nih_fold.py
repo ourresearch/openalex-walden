@@ -662,7 +662,7 @@ def _before_nih(awards):
     return f"""{_project_members('migration_manifest_v', awards, 'state_transitions_v')},
       earliest AS (SELECT id,funder_id,core FROM members QUALIFY id=min(id) OVER (PARTITION BY core)),
       unlisted AS (SELECT e.id,e.core FROM earliest e LEFT ANTI JOIN {awards} o
-        ON o.funder_id=e.funder_id AND upper(replace(o.funder_award_id,' ',''))=e.core AND o.id<>e.id)
+        ON o.funder_id=e.funder_id AND upper(regexp_replace(o.funder_award_id,'\\\\s',''))=e.core AND o.id<>e.id)
       SELECT a.*,u.core nih_unlisted_primary FROM {awards} a LEFT JOIN unlisted u ON u.id=a.id"""
 
 
@@ -679,6 +679,16 @@ def _nih_project(c):
       FROM {r}bindings_final b JOIN {r}nih_choice n USING(stable_id)""")
     c.artifact("nih_title_row", f"""SELECT o.* FROM {r}nih_obs o JOIN {r}nih_choice n USING(stable_id) WHERE o.number=n.title_from
       QUALIFY row_number() OVER (PARTITION BY o.stable_id ORDER BY o.source_rank,o.priority DESC,o.updated_date DESC NULLS LAST,o.observation_key)=1""")
+    # A chosen year with no description (none, or a placeholder the final projection blanks) or no lead shows the newest ExPORTER year
+    # that has one, by support year (a project's years share their start date). next_record.fill can't: it lends only across sources.
+    # The investigators list is not lent: another year's list names that year's other investigators (row 59, 23 Dec).
+    from build_awards import PLACEHOLDER_TEXTS, tuple_sql   # here, not at the top: build_awards imports nih_fold
+    no_text = lambda x: f"coalesce(lower(trim({x})) IN {tuple_sql(PLACEHOLDER_TEXTS)},true)"
+    newest = lambda name, col, has: c.artifact(name, f"""SELECT stable_id,{col} FROM {r}nih_obs
+      WHERE is_direct AND provenance='nih_exporter' AND {has}
+      QUALIFY row_number() OVER (PARTITION BY stable_id ORDER BY regexp_extract(number,'-([0-9]{{2}})',1) DESC,number DESC,observation_key)=1""")
+    newest("nih_description", "description", f"NOT {no_text('description')}")
+    newest("nih_lead", "lead_investigator", "lead_investigator IS NOT NULL")
     # sum: the bound ExPORTER fiscal-year rows, one per number; supplements and amendments are their own awards and count; no other
     # source adds to it; a sum of zero or less is no amount (as HHS TAGGS); a project with any bound year that has no cost gets no
     # amount (Rohan 11-19, option B, complete totals only: ExPORTER's FY1985-1999 files and intramural years before FY2007 carry
@@ -702,14 +712,17 @@ def _nih_project(c):
       AND start_date<{FY1985_START}) x""")
     title = s["title"] == "chosen_year"
     amount = {"null": "CAST(NULL AS DOUBLE)", "sum": f"CASE WHEN sp.currencies<=1 AND sp.amount_sum>0 AND sp.years_without_cost=0 AND {began_in_data('sp.start_date', FY1985_START)} THEN sp.amount_sum END", "elected": "a.amount"}[s["amount"]]
-    pick = lambda col: f"CASE WHEN n.stable_id IS NOT NULL AND t.stable_id IS NOT NULL THEN t.{col} ELSE a.{col} END" if title else f"a.{col}"
+    pick = lambda col, shown=None: (f"CASE WHEN n.stable_id IS NOT NULL AND t.stable_id IS NOT NULL THEN {shown or 't.' + col} ELSE a.{col} END"
+                                    if title else f"a.{col}")
     alternates = alternate_ids_on(c)
     c.artifact("awards_candidate_before_nih", _before_nih(r + "awards_candidate") if alternates else f"SELECT * FROM {r}awards_candidate")
     own_number = "coalesce(a.nih_unlisted_primary,a.funder_award_id)" if alternates else "a.funder_award_id"
     over = {
         "funder_award_id": f"CASE WHEN n.stable_id IS NOT NULL THEN n.primary_award_id ELSE {own_number} END",
-        "display_name": pick("display_name"), "description": pick("description"),
-        "lead_investigator": pick("lead_investigator"), "co_lead_investigator": pick("co_lead_investigator"), "investigators": pick("investigators"),
+        "display_name": pick("display_name"),
+        "description": pick("description", f"CASE WHEN {no_text('t.description')} THEN coalesce(d.description,t.description) ELSE t.description END"),
+        "lead_investigator": pick("lead_investigator", "coalesce(t.lead_investigator,l.lead_investigator)"),
+        "co_lead_investigator": pick("co_lead_investigator"), "investigators": pick("investigators"),
         "start_date": "CASE WHEN n.stable_id IS NOT NULL THEN coalesce(sp.start_date,a.start_date) ELSE a.start_date END",
         "end_date": "CASE WHEN n.stable_id IS NOT NULL THEN coalesce(sp.end_date,a.end_date) ELSE a.end_date END",
         "start_year": "CASE WHEN n.stable_id IS NOT NULL AND sp.start_date IS NOT NULL THEN year(sp.start_date) ELSE a.start_year END",
@@ -719,7 +732,8 @@ def _nih_project(c):
     exclude = ",".join(over) + (",nih_unlisted_primary" if alternates else "")
     c.artifact("awards_candidate", f"""SELECT a.* EXCEPT({exclude}),{",".join(f"{v} {k}" for k, v in over.items())}
       FROM {r}awards_candidate_before_nih a LEFT JOIN {r}nih_choice n ON n.stable_id=a.id
-      LEFT JOIN {r}nih_title_row t ON t.stable_id=a.id LEFT JOIN {r}nih_span sp ON sp.stable_id=a.id""")
+      LEFT JOIN {r}nih_title_row t ON t.stable_id=a.id LEFT JOIN {r}nih_span sp ON sp.stable_id=a.id
+      LEFT JOIN {r}nih_description d ON d.stable_id=a.id LEFT JOIN {r}nih_lead l ON l.stable_id=a.id""")
     c.zero("NIH_PROJECTION_SAME_ROWS", f"""(SELECT id FROM {r}awards_candidate EXCEPT ALL SELECT id FROM {r}awards_candidate_before_nih)
       UNION ALL (SELECT id FROM {r}awards_candidate_before_nih EXCEPT ALL SELECT id FROM {r}awards_candidate)""")
     c.zero("NIH_PRIMARY_PUBLISHED", f"""SELECT a.id,a.funder_award_id,n.primary_award_id FROM {r}awards_candidate a JOIN {r}nih_choice n ON n.stable_id=a.id
@@ -733,10 +747,10 @@ def _nih_project(c):
         renamed = f"SELECT id FROM {r}awards_candidate_before_nih WHERE nih_unlisted_primary IS NOT NULL"
         # Listed survivors can already share a shown core with paper-side awards. Stop on two feed
         # records (even if neither is listed) or any collision involving an unlisted rename.
-        shared = f"""SELECT a.funder_id,upper(trim(a.funder_award_id)) core,
-            count_if(a.provenance='nih_exporter') feed,count_if(a.provenance<>'nih_exporter') other_sources,count(u.id) renamed
+        shared = f"""SELECT a.funder_id,upper(regexp_replace(a.funder_award_id,'\\\\s','')) core,
+            count_if(a.provenance='nih_exporter') feed,count_if(coalesce(a.provenance,'')<>'nih_exporter') other_sources,count(u.id) renamed
           FROM {r}awards_candidate a LEFT JOIN ({renamed}) u ON u.id=a.id
-          WHERE a.funder_id IN {FAMILY_SQL} AND upper(trim(a.funder_award_id)) RLIKE '^[A-Z][A-Z0-9]{{2}}[A-Z]{{2}}[0-9]{{6}}$'
+          WHERE a.funder_id IN {FAMILY_SQL} AND upper(regexp_replace(a.funder_award_id,'\\\\s','')) RLIKE '^[A-Z][A-Z0-9]{{2}}[A-Z]{{2}}[0-9]{{6}}$'
           GROUP BY 1,2 HAVING count(*)>1"""
         c.count("nih_core_shared_other_sources", f"(SELECT * FROM ({shared}) g WHERE feed=1 AND other_sources>0 AND renamed=0) x")
         c.zero("NIH_CORE_UNIQUE", f"SELECT * FROM ({shared}) g WHERE feed>=2 OR renamed>0")
@@ -925,8 +939,8 @@ def _years_candidates(manifest, awards, entities, transitions, feed):
     number a fiscal year. Among direct dated years, min(id) keeps the earliest served ID. QUALIFY picks only
     the title source, in #1875's NEWEST_FY order.
     """
-    # Check #1875's support-year restart across the core's feed history, including years no longer served.
-    # Keep all applications in the latest object per number for this check. Only served IDs can win.
+    # Check #1875's support-year restart across the core's feed history, including years no longer served: every (form, fy) of
+    # every feed object that gives a support year. Rank on the latest object per number. Only served IDs can win.
     return f"""{_project_members(manifest, awards, transitions, entities)},
       projects AS (SELECT core FROM members GROUP BY core HAVING count(DISTINCT id)>=2 AND count(DISTINCT funder_id)=1),
       feed_years AS (SELECT coalesce(nullif(upper(trim(core_project_num)),''),{core('full_project_num')}) core,
@@ -936,11 +950,13 @@ def _years_candidates(manifest, awards, entities, transitions, feed):
         FROM {feed} WHERE nullif(trim(subproject_id),'') IS NULL AND fy IS NOT NULL),
       fiscal AS (SELECT f.* FROM feed_years f JOIN projects p ON p.core=f.core
         QUALIFY dense_rank() OVER (PARTITION BY f.form ORDER BY f.modified DESC,f.path DESC)=1),
-      dated AS (SELECT *,regexp_extract({norm('form')},'-([0-9]{{2}})',1) budget_yr,
-          lag(fy) OVER (PARTITION BY core ORDER BY fy,form) prev_fy,
-          lag(support_year) OVER (PARTITION BY core ORDER BY fy,form) prev_support FROM fiscal),
-      checked AS (SELECT *,count_if(coalesce(fy-prev_fy>=10 AND support_year<prev_support,false))
-          OVER (PARTITION BY core) resets FROM dated),
+      supported AS (SELECT DISTINCT f.core,f.form,f.fy,f.support_year FROM feed_years f JOIN projects p ON p.core=f.core
+        WHERE f.support_year IS NOT NULL),
+      restarts AS (SELECT core,count_if(coalesce(fy-prev_fy>=10 AND support_year<prev_support,false)) resets
+        FROM (SELECT *,lag(fy) OVER (PARTITION BY core ORDER BY fy,form,support_year) prev_fy,
+            lag(support_year) OVER (PARTITION BY core ORDER BY fy,form,support_year) prev_support FROM supported) s GROUP BY core),
+      dated AS (SELECT *,regexp_extract({norm('form')},'-([0-9]{{2}})',1) budget_yr FROM fiscal),
+      checked AS (SELECT d.*,coalesce(r.resets,0) resets FROM dated d LEFT JOIN restarts r ON r.core=d.core),
       first_targets AS (SELECT a.core,min(a.id) OVER (PARTITION BY a.core) target_id,a.form title_from,a.funder_id
         FROM checked f JOIN members a ON a.core=f.core AND a.form=f.form
         WHERE f.resets=0 AND a.entity_kind='DIRECT' AND {year_record('a.form')}

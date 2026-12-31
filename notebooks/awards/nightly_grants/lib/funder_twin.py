@@ -38,11 +38,17 @@ FUNDER_TWIN_CLASS = 'PUBLIC_SHELL_FUNDER_TWIN'
 HELD_REASONS = ('NUMBER', 'FUNDER', 'TARGET_NOT_FEED', 'TARGET_NOT_UNIQUE', 'LOSER_DIRECT', 'LOSER_NATIVE', 'LOSER_IS_TARGET',
                 'LOSER_RULE_RETIRING', 'LOSER_RULE_TARGET', 'TARGET_RETIRING', 'NOT_BOUND', 'NOT_ACTIVE')
 
-# The digit runs of 5 or more digits in a key: a copy names one grant when they are all the same run.
-_RUNS5 = "filter(regexp_extract_all({k},'([0-9]+)',1),x->length(x)>=5)"
+# The numbers of 5 or more digits in a key: a copy names one grant when they are all the same number. Six digits written as two
+# groups of three ('223 273', '223,252/F50', or with a no-break space: 912 papers cite '223 273') are one number; other digit runs
+# stay apart ('254830/E40 371' is not 40371).
+_SEP = " \u00a0\u202f,."
+_RUNS5 = (f"filter(flatten(transform(regexp_extract_all({{k}},'([0-9]+([{_SEP}][0-9]+)*)',1),r->CASE WHEN r RLIKE "
+          f"'^[0-9]{{{{3}}}}[{_SEP}][0-9]{{{{3}}}}$' THEN array(regexp_replace(r,'[^0-9]','')) ELSE split(r,'[{_SEP}]') END)),"
+          "x->length(x)>=5)")
 FUNDER_RULES = {
     # Research Council of Norway (F4320323299). Project Bank numbers are 5-6 digits (rcn-foriss-40123 ... rcn-foriss-36xxxx);
-    # papers add a programme or budget code ('223254/F20', '223254/O10'), a prefix ('NFR 223254', 'RCN#276730') or nothing.
+    # papers add a programme or budget code ('223254/F20', '223254/O10'), a prefix ('NFR 223254', 'RCN#276730') or nothing, and
+    # may group the digits ('223 252/F50').
     'rcn_project_bank': {
         'funder_id': 4320323299,
         'feed': 'research_council_norway_project_bank',

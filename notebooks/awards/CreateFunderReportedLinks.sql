@@ -50,6 +50,12 @@
 -- MAGIC `title_or_author`, and only where the paper's own credit agrees (`credit_agrees`): it names the listed grant or a
 -- MAGIC collaborative sibling, or it credits NSF and names no NSF grant at all.
 -- MAGIC
+-- MAGIC **Repository-declared grants** (oxjob #3341): the grant a repository's record of a paper declares
+-- MAGIC (`info:eu-repo/grantAgreement/...`), kept where the paper's own text prints the number, as `aris_ecris`,
+-- MAGIC `portal_fis_isciii` and `rscf` awards: the frozen list `openalex.awards.repo_declared_links`, made once from #3341's
+-- MAGIC tables (12 Dec 2026), the record's work as given (tier `work`, check `none`). Graded blind on 23 Dec 2026: ARIS 45 of
+-- MAGIC 45 right, ISCIII 44 of 45, RSF 45 of 45.
+-- MAGIC
 -- MAGIC **Gates, per source, before the links change:** it lists outputs and at least 99% of its grant ids are awards in raw;
 -- MAGIC its links are at least 95% and (when it holds any) at most 125% of the links it holds now. A source that fails keeps its
 -- MAGIC links, the others are written by one MERGE (deletions mirrored; a source dropped from `link_sources` loses its links),
@@ -138,7 +144,10 @@ CREATE OR REPLACE TEMP VIEW link_sources AS SELECT * FROM VALUES
   ('hakai_publications', 'doi', 'none'),
   ('cordis', 'work,doi', 'title_or_author'),   -- work: HAL deposits and deliverables, doi: the publication lists (#2951)
   ('erc', 'work,doi', 'title_or_author'),
-  ('nsf_award_search', 'doi', 'title_or_author')   -- DOI links only: its title links graded 21 of 24 (3 Dec), its DOI links 90 of 91
+  ('nsf_award_search', 'doi', 'title_or_author'),   -- DOI links only: its title links graded 21 of 24 (3 Dec), its DOI links 90 of 91
+  ('aris_ecris', 'work', 'none'),   -- oxjob #3341, grants a repository declares and the paper prints: the record's work, as given
+  ('portal_fis_isciii', 'work', 'none'),
+  ('rscf', 'work', 'none')
 AS t(source, tiers, check);
 
 -- COMMAND ----------
@@ -399,6 +408,49 @@ WHERE _metadata.file_path = (SELECT max_by(_metadata.file_path, struct(_metadata
 
 -- COMMAND ----------
 
+-- Repository-declared grants (oxjob #3341): the grant a university or national repository's record of a paper declares, kept
+-- where the paper's own text prints the number. A frozen list, made once from #3341's tables of 12 Dec 2026: one row per source,
+-- grant and work, the record's paper as its work. A number counts only when raw holds it under that source, so a grant our
+-- feeds lack never weighs on a source's coverage.
+CREATE OR REPLACE TEMP VIEW repo_declared_listed AS
+WITH awards AS (
+  SELECT DISTINCT provenance AS source, funder_award_id AS award_id FROM openalex.awards.openalex_awards_raw
+  WHERE provenance IN ('aris_ecris', 'portal_fis_isciii', 'rscf')
+)
+SELECT DISTINCT d.source, d.award_id, concat_ws('/', d.native_id, CAST(d.work_id AS STRING)) AS output_key, CAST(d.work_id AS BIGINT) AS work_id,
+  'repo_declared_links' AS object
+FROM openalex.awards.repo_declared_links d
+JOIN awards a ON a.source = d.source AND a.award_id = d.award_id;
+
+-- COMMAND ----------
+
+-- The grants of ARIS (Slovenia) that repositories declare and the papers print (#3341).
+CREATE OR REPLACE TEMP VIEW aris_ecris_listed AS
+SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
+  CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
+  CAST(NULL AS STRING) AS output_type, CAST(NULL AS ARRAY<STRING>) AS surnames, object
+FROM repo_declared_listed WHERE source = 'aris_ecris';
+
+-- COMMAND ----------
+
+-- The grants of ISCIII (Spain) that repositories declare and the papers print (#3341).
+CREATE OR REPLACE TEMP VIEW portal_fis_isciii_listed AS
+SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
+  CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
+  CAST(NULL AS STRING) AS output_type, CAST(NULL AS ARRAY<STRING>) AS surnames, object
+FROM repo_declared_listed WHERE source = 'portal_fis_isciii';
+
+-- COMMAND ----------
+
+-- The grants of the Russian Science Foundation that repositories declare and the papers print (#3341).
+CREATE OR REPLACE TEMP VIEW rscf_listed AS
+SELECT award_id, CAST(NULL AS BIGINT) AS funder_id, output_key, CAST(NULL AS STRING) AS doi, CAST(NULL AS STRING) AS pmid, work_id,
+  CAST(NULL AS STRING) AS title, CAST(NULL AS INT) AS year, CAST(NULL AS STRING) AS volume, CAST(NULL AS STRING) AS first_page,
+  CAST(NULL AS STRING) AS output_type, CAST(NULL AS ARRAY<STRING>) AS surnames, object
+FROM repo_declared_listed WHERE source = 'rscf';
+
+-- COMMAND ----------
+
 CREATE OR REPLACE TEMP VIEW link_listed AS
 SELECT 'nwopen' AS source, * FROM nwopen_listed
 UNION ALL SELECT 'fwf_open_api', * FROM fwf_open_api_listed
@@ -407,7 +459,10 @@ UNION ALL SELECT 'kaken', * FROM kaken_listed
 UNION ALL SELECT 'hakai_publications', * FROM hakai_publications_listed
 UNION ALL SELECT 'cordis', * FROM cordis_listed
 UNION ALL SELECT 'erc', * FROM erc_listed
-UNION ALL SELECT 'nsf_award_search', * FROM nsf_award_search_listed;
+UNION ALL SELECT 'nsf_award_search', * FROM nsf_award_search_listed
+UNION ALL SELECT 'aris_ecris', * FROM aris_ecris_listed
+UNION ALL SELECT 'portal_fis_isciii', * FROM portal_fis_isciii_listed
+UNION ALL SELECT 'rscf', * FROM rscf_listed;
 
 -- COMMAND ----------
 
