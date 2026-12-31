@@ -91,6 +91,10 @@ def datacite_states(dois):
         out = {d: s for d, s in out.items() if s != "unknown"}
         for got in ex.map(listed, chunks(failed, 100)):  # a passing outage: once more
             out.update(got)
+        for _ in range(2):  # the list leaves out public ones at random (5,488 one hour, 2,572 the next), and alone each takes over a second
+            left = [d for d in dois if d not in out]
+            for got in ex.map(listed, chunks(left, 100)):
+                out.update({d: s for d, s in got.items() if s != "unknown"})
         left = [d for d in dois if d not in out]
         print(f"datacite: {len(out):,} listed, {len(left):,} to ask one by one", flush=True)
         out.update(ex.map(alone, left))

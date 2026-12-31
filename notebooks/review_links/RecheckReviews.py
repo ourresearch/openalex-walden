@@ -77,7 +77,7 @@ w AS (
   UNION SELECT id FROM rv WHERE type IN ('peer-review', 'book-review')
   UNION SELECT coalesce(m.merge_into_id, s.work_id) FROM {STATE} s LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = s.work_id WHERE s.work_withdrawn
 ),
-l AS (  -- a withdrawn record keeps its row here, so a review published again is found again
+l AS (
   SELECT coalesce(m.merge_into_id, l.work_id) AS work_id, lower(l.native_id) AS doi, l.native_id_namespace AS ns, l.provenance
   FROM openalex.works.location_work_ids l
   LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = l.work_id
@@ -86,11 +86,16 @@ l AS (  -- a withdrawn record keeps its row here, so a review published again is
 j AS (
   SELECT DISTINCT l.doi, l.ns, l.work_id, l.provenance, max(l.provenance IN {ELSEWHERE} AND l.doi NOT RLIKE 'zenodo|figshare|^oai:share.osf.io') OVER (PARTITION BY l.work_id) AS elsewhere
   FROM l JOIN w ON w.id = l.work_id
+),
+q AS (
+  SELECT doi, work_id FROM j WHERE provenance = 'datacite' AND ns = 'doi' AND NOT elsewhere
+  UNION  -- a withdrawn review that has left OpenAlex is in none of the tables above: asked on, so that it stays out, and is found if published again
+  SELECT s.doi, coalesce(m.merge_into_id, s.work_id) FROM {STATE} s LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = s.work_id
+  WHERE s.work_withdrawn AND s.doi NOT IN (SELECT doi FROM l WHERE doi IS NOT NULL)
 )
-SELECT j.doi, j.work_id, rv.title, coalesce(rv.is_ai, false) OR s.work_id IS NOT NULL AS is_ai
-FROM j LEFT JOIN rv ON rv.id = j.work_id
-LEFT JOIN (SELECT DISTINCT work_id FROM openalex.works.review_screen WHERE made_by_ai = 'yes' AND coalesce(done_by, '') <> 'person') s ON s.work_id = j.work_id
-WHERE j.provenance = 'datacite' AND j.ns = 'doi' AND NOT j.elsewhere""").collect()
+SELECT q.doi, q.work_id, rv.title, coalesce(rv.is_ai, false) OR s.work_id IS NOT NULL AS is_ai
+FROM q LEFT JOIN rv ON rv.id = q.work_id
+LEFT JOIN (SELECT DISTINCT work_id FROM openalex.works.review_screen WHERE made_by_ai = 'yes' AND coalesce(done_by, '') <> 'person') s ON s.work_id = q.work_id""").collect()
 work = {r["doi"]: r["work_id"] for r in pop}
 ai = {r["doi"] for r in pop if r["is_ai"]}
 if len(work) != len(pop):
@@ -121,14 +126,17 @@ def write():
     sql(f"INSERT OVERWRITE TABLE {STATE} ({', '.join(COLS)}) SELECT {', '.join(COLS)} FROM next_rows")
 
     # ---- 4. the denylist: this endpoint's rows made equal to the confirmed reviews' records (a run cut short here is finished by the next) ----
-    sql(f"""
-    CREATE OR REPLACE TEMP VIEW want AS
+    want = sql(f"""
     -- every record of a confirmed review: one that another host also publishes is never asked about, so what is left are copies of the same deposit
     SELECT DISTINCT l.provenance, l.native_id_namespace, l.native_id, k.work_id
     FROM openalex.works.location_work_ids l LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = l.work_id
-    JOIN (SELECT DISTINCT work_id FROM {STATE} WHERE work_confirmed) k ON k.work_id = coalesce(m.merge_into_id, l.work_id)""")
+    JOIN (SELECT DISTINCT work_id FROM {STATE} WHERE work_confirmed) k ON k.work_id = coalesce(m.merge_into_id, l.work_id)
+    UNION  -- once a review has left, its records are only here: a row goes when this run found its review published again, never because it wasn't asked
+    SELECT d.provenance, d.native_id_namespace, d.native_id, coalesce(m.merge_into_id, d.work_id)
+    FROM {DENY} d LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = d.work_id
+    WHERE d.endpoint = '{ENDPOINT}' AND coalesce(m.merge_into_id, d.work_id) NOT IN (SELECT work_id FROM {STATE} WHERE NOT work_confirmed AND work_id IS NOT NULL)""").collect()
+    spark.createDataFrame([tuple(r) for r in want], "provenance STRING, native_id_namespace STRING, native_id STRING, work_id BIGINT").createOrReplaceTempView("want")
     same = "w.provenance = d.provenance AND w.native_id_namespace = d.native_id_namespace AND w.native_id = d.native_id"
-    want = sql("SELECT * FROM want").collect()
     have = sql(f"SELECT provenance, native_id_namespace, native_id FROM {DENY} WHERE endpoint = '{ENDPOINT}'").collect()
     keys = {tuple(r)[:3] for r in want}
     restored, listed = len({tuple(r) for r in have} - keys), len(keys - {tuple(r) for r in have})
