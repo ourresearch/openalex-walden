@@ -201,6 +201,85 @@ def test_latest_keeps_the_highest_version():
         ("2611.00953", "v3"), ("2611.00954", KOMINERS["title"])]
 
 
+def test_one_bad_record_is_set_aside():
+    works = [rec(identifier="2612.00001"), rec(identifier="2612.00002", status="removed"),
+             rec(identifier="2612.00003", tools=["Dot"]), rec(identifier="2612.00004")]  # the third: not a ShapeError
+    rows, set_aside = NS["shape_rows"](works)
+    assert list(rows) == ["hexagon:2612.00001", "hexagon:2612.00004"]
+    assert rows["hexagon:2612.00001"]["native_id"] == "hexagon:2612.00001"
+    assert set_aside["2612.00002"] == "2612.00002: unknown status 'removed'"
+    assert set_aside["2612.00003"].startswith("AttributeError") and len(set_aside) == 2
+
+
+def test_many_bad_records_or_no_rows_stop():
+    works = [rec(identifier=f"2612.{n:05d}", title="" if n < 26 else "A title") for n in range(100)]
+    assert len(NS["shape_rows"](works[1:])[1]) == 25
+    with pytest.raises(NS["ShapeError"], match="26 records"):
+        NS["shape_rows"](works)
+    for none_good in ([], works[:1]):
+        with pytest.raises(NS["ShapeError"]):
+            NS["shape_rows"](none_good)
+
+
+def _ask(answers):
+    """ask(identifier) from {identifier: [answers in turn]}; an exception is raised. Also the list of calls."""
+    calls = []
+
+    def ask(ident):
+        calls.append(ident)
+        answer = answers[ident].pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    return ask, calls
+
+
+@pytest.mark.parametrize("answers,removed,unclear", [
+    ([404], True, None), ([410], True, None), ([200], False, None),
+    ([500, 410], True, None), ([OSError("reset"), 200], False, None),
+    ([500, 502, 503], False, 503), ([OSError("reset")] * 3, False, "OSError: reset"),
+])
+def test_confirm_removed(answers, removed, unclear):
+    n = len(answers)
+    ask, calls = _ask({"2612.10168": list(answers), "2612.00002": [404]})
+    got = NS["confirm_removed"](ask, ["hexagon:2612.10168", "hexagon:2612.00002"], pause=0)
+    assert got == (["hexagon:2612.10168"] * removed + ["hexagon:2612.00002"],
+                   {"hexagon:2612.10168": unclear} if unclear else {})
+    assert calls == ["2612.10168"] * n + ["2612.00002"]
+
+
+def test_many_unclear_removals_stop():
+    gone = [f"hexagon:2612.{n:05d}" for n in range(6)]
+    assert len(NS["confirm_removed"](lambda i: 503, gone[:5], pause=0)[1]) == 5
+    with pytest.raises(NS["ShapeError"], match="outage"):
+        NS["confirm_removed"](lambda i: 503, gone, pause=0)
+
+
+def test_check_pages():
+    def ask(url):
+        ident = url.rsplit("/", 1)[1]
+        if ident == "down":
+            raise OSError("reset")
+        if ident == "gone":
+            return 410, "application/json"
+        if ident == "no-pdf" and "/pdf/" in url:
+            return 200, "text/html"
+        return 200, "application/pdf" if "/pdf/" in url else "text/html; charset=utf-8"
+
+    for papers in (["good"], ["gone", "good", "good"], ["down", "no-pdf", "good"]):
+        NS["check_pages"](ask, papers)
+    for papers in (["gone", "down", "no-pdf"], []):
+        with pytest.raises(NS["ShapeError"], match="did Hexagon move its pages"):
+            NS["check_pages"](ask, papers)
+
+
+@pytest.mark.parametrize("seconds,days", [
+    (None, 1), (0, 1), (3600, 1), (86400, 1), (86500, 1), (2 * 86400 - 60, 2), (3 * 86400 + 60, 3),
+])
+def test_new_cap_grows_with_missed_nights(seconds, days):
+    assert NS["new_cap"](2000, seconds) == (2000 * days, days)
+
+
 def _pages(works, size, total=None, keys=("works", "page")):
     pages = []
     for i in range(0, len(works), size):
