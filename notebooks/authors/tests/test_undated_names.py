@@ -210,6 +210,14 @@ def test_a_body_or_a_ruling_keeps_its_years():
         assert one(raw) == want, (raw, one(raw))
 
 
+def test_a_letter_straight_after_the_hyphen():
+    for raw, want in [('Doe, Jane, 1968-Roe, Richard', 'Doe, Jane, Roe, Richard'), ('Doe, Jane, 1968-Roe, Richard, 1970-', 'Doe, Jane, Roe, Richard'), ('Doe, Jane, 1868-l945.', 'Doe, Jane'),
+                      ('Doe, Jane A. (Jane Anne), 1868-l945', 'Doe, Jane A. (Jane Anne)'), ('Doe, Jane Ann , 1941-et al', 'Doe, Jane Ann, et al'), ('Doe, Jane, 1848-joint author.', 'Doe, Jane, joint author.')]:
+        assert undated([raw], [None]) == [want], raw
+    for n in ['Roe Summer School 1998-Doe', 'BVerfG, 1998-BvR', 'janedoe1998-web', 'University of Roe, Library 1968-Annex']:
+        assert undated([n], [None]) == [n], n
+
+
 def test_a_brazilian_tax_number_goes():
     for raw, want in [('JANE ANN DOE 123.456.789-00', 'JANE ANN DOE'), ('JANE ANN DOE123.456.789-00', 'JANE ANN DOE'), ('123.456.789-00 Jane Doe', 'Jane Doe'), ('Doe, Jane (CPF: 123.456.789-00)', 'Doe, Jane'),
                       ('JANE ANN DOE 123.456.789-00 12/03/1991', 'JANE ANN DOE')]:
