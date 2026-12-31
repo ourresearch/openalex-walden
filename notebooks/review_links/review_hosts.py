@@ -9,6 +9,7 @@ check(dois, titles) -> {doi: (status, detail)}, status one of
            journal had moved and let their DOIs lapse with every review still up.
   unknown  no clear answer: the caller changes nothing
 A Zenodo umbrella (concept) DOI is live when any of its versions is.
+The whole check has BUDGET_S: what isn't answered by then is unknown, and the answers there are get written. `first` (the AI reviews) are asked first.
 """
 import html
 import json
@@ -21,12 +22,16 @@ from concurrent.futures import ThreadPoolExecutor
 
 UA = {"User-Agent": "OpenAlex review recheck (https://openalex.org)", "Accept": "application/json"}
 ZENODO = re.compile(r"^10\.5281/zenodo\.(\d+)$")
+BUDGET_S = 90 * 60  # the job's task stops at 120 min with nothing written: 31 Dec 2026, when a host kept saying "wait"
+STOP = float("inf")  # set by check()
 PAGES_S = 1800  # the pages of hidden DOIs get half an hour together: slow servers must not hold up the run
 
 
 def get(url, tries=4):
-    """(status, body). 0 = no answer after the retries. Follows redirects; waits as long as a 429 says (at most 2 min)."""
+    """(status, body). 0 = no answer after the retries, or no time left. Follows redirects; waits as long as a 429 says (at most 2 min)."""
     for i in range(tries):
+        if time.time() > STOP:
+            break
         wait = 5 * (i + 1)
         try:
             with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=60) as r:
@@ -38,8 +43,12 @@ def get(url, tries=4):
             wait = min(120, int(after)) if after.isdigit() else wait  # it can also be a date
         except Exception:
             pass
-        time.sleep(wait)
+        pause(wait)
     return 0, b""
+
+
+def pause(seconds):
+    time.sleep(max(0, min(seconds, STOP - time.time())))
 
 
 def get_json(url):
@@ -71,7 +80,7 @@ def datacite_states(dois):
 
     def alone(doi):
         code, _ = get("https://api.datacite.org/dois/" + quote(doi))
-        time.sleep(0.5)
+        pause(0.5)
         return doi, {200: "findable", 404: "hidden"}.get(code, "unknown")
 
     out = {}
@@ -94,7 +103,7 @@ def agencies(dois):
     for part in chunks(dois, 20):
         for x in get_json("https://doi.org/ra/" + ",".join(quote(d) for d in part)) or []:
             out[x["DOI"].lower()] = x.get("RA") or ("none" if "not exist" in x.get("status", "") else "")
-        time.sleep(0.5)
+        pause(0.5)
     return out
 
 
@@ -163,7 +172,7 @@ def zenodo_states(numbers):
         t = time.time()
         q = urllib.parse.urlencode({"q": "recid:(" + " OR ".join(part) + ")", "size": 25, "all_versions": "true"})
         got = get_json("https://zenodo.org/api/records?" + q)
-        time.sleep(max(0, 4.2 - (time.time() - t)))
+        pause(4.2 - (time.time() - t))
         return part, got
 
     out = {}
@@ -186,21 +195,37 @@ def zenodo_states(numbers):
             except ValueError:
                 pass
         out[n] = ({200: "live", 410: "gone"}.get(code, "unknown"), detail[:300])
-        time.sleep(1.1)
+        pause(1.1)
     return out
 
 
-def check(dois, titles=None):
-    dois = sorted(set(dois))
-    with ThreadPoolExecutor(2) as ex:  # two hosts, side by side
+def check(dois, titles=None, first=()):
+    global STOP
+    start = time.time()
+    STOP = start + BUDGET_S
+    dois = sorted(set(dois), key=lambda d: (d not in first, d))
+
+    def minutes(what):
+        print(f"{(time.time() - start) / 60:.0f} min: {what}", flush=True)
+
+    def open_pages(left):
+        stop = min(STOP, time.time() + PAGES_S)
+        with ThreadPoolExecutor(4) as ex:
+            return dict(zip(left, ex.map(lambda d: hidden_state(d, (titles or {}).get(d), stop), left)))
+
+    with ThreadPoolExecutor(1) as ex:  # Zenodo beside the others
         zen = ex.submit(zenodo_states, [ZENODO.match(d).group(1) for d in dois if ZENODO.match(d)])
         dc = datacite_states(dois)
+        minutes("datacite asked")
+        ra = agencies([d for d in dois if dc[d] == "hidden"])
+        hidden = [d for d in dois if ra.get(d) in ("DataCite", "none")]
+        pages = open_pages([d for d in hidden if not ZENODO.match(d)])
+        minutes(f"{len(pages):,} pages of hidden DOIs opened")
         zen = zen.result()
-    ra = agencies([d for d in dois if dc[d] == "hidden"])
-    left = [d for d in dois if ra.get(d) in ("DataCite", "none") and not (ZENODO.match(d) and zen[ZENODO.match(d).group(1)][0] != "unknown")]
-    with ThreadPoolExecutor(4) as ex:
-        stop = time.time() + PAGES_S
-        pages = dict(zip(left, ex.map(lambda d: hidden_state(d, (titles or {}).get(d), stop), left)))
+        minutes("zenodo asked")
+    pages.update(open_pages([d for d in hidden if ZENODO.match(d) and zen[ZENODO.match(d).group(1)][0] == "unknown"]))
+    if time.time() > STOP:
+        minutes("out of time: what wasn't answered stays as it was")
     out = {}
     for d in dois:
         m = ZENODO.match(d)

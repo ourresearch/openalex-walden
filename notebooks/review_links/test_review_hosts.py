@@ -113,3 +113,33 @@ def test_no_answer_is_never_gone(monkeypatch):
     monkeypatch.setattr(h.time, "sleep", lambda s: None)
     assert set(status(["10.1/a", "10.5281/zenodo.1"]).values()) == {"unknown"}
 
+
+def test_out_of_time_keeps_the_answers_there_are_and_the_first_are_asked_first(monkeypatch):
+    # a host that says "wait two minutes" every time: 31 Dec 2026, two hours and nothing written
+    clock, asked = [0.0], []
+    single = {str(n): (410, b"{}") for n in range(1, 200)}
+    fake(monkeypatch, findable=[], single=single)
+    up = h.get
+
+    def slow(url, tries=4):
+        if "/api/records/" in url:
+            if h.time.time() > h.STOP:
+                return 0, b""
+            clock[0] += 120
+            asked.append(url.rsplit("/", 1)[1])
+        return up(url)
+    monkeypatch.setattr(h, "get", slow)
+    monkeypatch.setattr(h.time, "time", lambda: clock[0])
+    got = status([f"10.5281/zenodo.{n}" for n in range(1, 200)])
+    assert 0 < len(asked) < 60 and clock[0] < h.BUDGET_S + 200
+    assert sum(s == "gone" for s in got.values()) >= len(asked)
+    asked.clear()
+    clock[0] = 0.0
+    h.check([f"10.5281/zenodo.{n}" for n in range(1, 200)], first={"10.5281/zenodo.199"})
+    assert asked[0] == "199"
+
+
+def test_get_stops_when_time_is_up(monkeypatch):
+    monkeypatch.setattr(h, "STOP", 0)
+    monkeypatch.setattr(h.urllib.request, "urlopen", lambda *a, **k: 1 / 0)
+    assert h.get("https://api.datacite.org/x") == (0, b"")

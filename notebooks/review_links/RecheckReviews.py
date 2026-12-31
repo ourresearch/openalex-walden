@@ -31,6 +31,7 @@ import os
 import sys
 import time
 from collections import Counter
+from datetime import timedelta
 
 HERE = os.path.dirname(os.path.abspath(__file__)) if "__file__" in globals() else os.getcwd()
 sys.path.insert(0, HERE)
@@ -86,8 +87,9 @@ j AS (
   SELECT DISTINCT l.doi, l.ns, l.work_id, l.provenance, max(l.provenance IN {ELSEWHERE} AND l.doi NOT RLIKE 'zenodo|figshare|^oai:share.osf.io') OVER (PARTITION BY l.work_id) AS elsewhere
   FROM l JOIN w ON w.id = l.work_id
 )
-SELECT j.doi, j.work_id, rv.title, coalesce(rv.is_ai, false) AS is_ai
+SELECT j.doi, j.work_id, rv.title, coalesce(rv.is_ai, false) OR s.work_id IS NOT NULL AS is_ai
 FROM j LEFT JOIN rv ON rv.id = j.work_id
+LEFT JOIN (SELECT DISTINCT work_id FROM openalex.works.review_screen WHERE made_by_ai = 'yes' AND coalesce(done_by, '') <> 'person') s ON s.work_id = j.work_id
 WHERE j.provenance = 'datacite' AND j.ns = 'doi' AND NOT j.elsewhere""").collect()
 work = {r["doi"]: r["work_id"] for r in pop}
 ai = {r["doi"] for r in pop if r["is_ai"]}
@@ -97,9 +99,10 @@ print(f"{len(work):,} DOIs of {len(set(work.values())):,} reviews to ask about, 
 
 # ---- 2. ask ----
 title = {r["doi"]: r["title"] or (prev.get(r["doi"]) or {}).get("title") for r in pop}  # a review that left OpenAlex keeps the title it had
-answers = review_hosts.check(list(work), title)
+answers = review_hosts.check(list(work), title, first=ai)
 n = Counter(s for s, _ in answers.values())
-rows, withdrawn, confirmed = next_state(prev, work, ai, answers, sql("SELECT current_timestamp() AS t").collect()[0]["t"])
+NOW = sql("SELECT current_timestamp() AS t").collect()[0]["t"]
+rows, withdrawn, confirmed = next_state(prev, work, ai, answers, NOW)
 new = withdrawn - {r["work_id"] for r in prev.values() if r["work_withdrawn"]}
 print(f"answers {dict(n)}; {len(withdrawn)} reviews withdrawn, {len(new)} of them new, {len(confirmed)} confirmed, after {time.time() - T0:.0f} s")
 for r in sorted(rows, key=lambda r: (r["status"], r["doi"])):
@@ -142,3 +145,9 @@ def write():
 
 if not DRY:
     write()
+
+# every AI review has to be checked daily (RULINGS § 3, 30 Dec 2026): fail, with the answers written, when one has gone over a day without an answer
+late = [r["doi"] for r in rows if r["is_ai"] and r["doi"] in prev and (r["checked_at"] is None or r["checked_at"] < NOW - timedelta(hours=25))]
+print(f"AI reviews: {len(ai)} DOIs, {len(late)} without an answer for over a day")
+if late:
+    raise RuntimeError(f"written, but {len(late)} DOIs of AI reviews have had no answer for over a day: {late[:20]}")
