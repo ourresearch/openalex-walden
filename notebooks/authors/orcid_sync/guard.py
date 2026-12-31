@@ -26,9 +26,13 @@ dbutils.widgets.text("guard_table", "openalex.authors.orcid_sync_guard")
 dbutils.widgets.text("scratch", "openalex.transient.orcid_sync_guard_")
 dbutils.widgets.text("max_seats", "40000")
 dbutils.widgets.text("max_usd", "10")
+# how fast it reads: a wave run by hand raises these (each chunk waits for its slowest read, so a bigger chunk wastes less)
+dbutils.widgets.text("chunk", "1000")
+dbutils.widgets.text("conc", "100")
+dbutils.widgets.text("max_min", "60")
 PLAN, GUARD, T = (dbutils.widgets.get(k) for k in ("plan_table", "guard_table", "scratch"))
 MAX_SEATS, MAX_USD = int(dbutils.widgets.get("max_seats")), float(dbutils.widgets.get("max_usd"))
-MAX_MIN, CONC, CHUNK = 60, 100, 1000
+MAX_MIN, CONC, CHUNK = (int(dbutils.widgets.get(k)) for k in ("max_min", "conc", "chunk"))
 MODEL = "deepseek/deepseek-v4.1-flash-1214"
 # Each provider here gave the guard's answers on the judged seats: oxjob #3346 ACCEPTANCE.md "Guard route repair". Score a new one there
 # (work/orcid_sync/v2/score_providers.py) before adding it.
