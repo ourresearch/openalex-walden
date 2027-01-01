@@ -48,6 +48,17 @@
 # MAGIC rows; the other modes leave them alone. Revert: `DELETE FROM openalex.abstracts.repo_description_fill WHERE path =
 # MAGIC 'landing_page_doi'`.
 # MAGIC
+# MAGIC **Publisher API mode (oxjob #4548, 1 Jan 2027).** Some journal sites build every page in the browser from their own
+# MAGIC JSON API, so our reader stores only a loading shell and no record carries the abstract the page shows. First case:
+# MAGIC IOJES (S2764935645, iojes.net), Crossref member 6015, whose deposits hold no abstract. 390 of its 726 works showed none
+# MAGIC (ZD 31979). `mode=publisher_api` writes abstracts read from the journal's own API (`/api/articles/<id>`, the call its
+# MAGIC article page makes), for works with no abstract and no legacy backfill row, as rows with `path = 'publisher_api'`. The
+# MAGIC source (built off desk by oxjobs #4548, `work/iojes_abstract_fill_rows.jsonl`) matched each work to the site's article
+# MAGIC by DOI, legacy article key, title, or authors + year, and dropped DOI matches whose site title disagrees (the site
+# MAGIC files two other articles under a DOI). Bar: every row's title checked against the site's; 358 of 390 works filled. It
+# MAGIC rewrites only those rows; the other modes leave them alone. Revert: `DELETE FROM
+# MAGIC openalex.abstracts.repo_description_fill WHERE path = 'publisher_api'`.
+# MAGIC
 # MAGIC **MANUAL TRIGGER ONLY; built once per mode.** New records keep the ingest parse. Re-running a mode replaces that mode's
 # MAGIC rows; the table is never dropped, because CreateWorksBase reads it every night.
 # MAGIC **Revert:** `TRUNCATE TABLE openalex.abstracts.repo_description_fill` (the next nightly takes the abstracts back
@@ -67,9 +78,10 @@ from pyspark.sql.window import Window
 from openalex.dlt.transform import udf_abstract_features
 
 dbutils.widgets.text("source_table", "", "accepted choices: work_id, native_id, path, endpoint_id, p_abstract, text[, replace_hash]")
-dbutils.widgets.dropdown("mode", "fill", ["fill", "replace", "opening", "doi_page"],
+dbutils.widgets.dropdown("mode", "fill", ["fill", "replace", "opening", "doi_page", "publisher_api"],
                          "fill: works with no abstract; replace: works showing the stub; opening: #2162 kept openings; "
-                         "doi_page: #2274 page abstracts of DOIs with no Crossref record")
+                         "doi_page: #2274 page abstracts of DOIs with no Crossref record; "
+                         "publisher_api: #4548 abstracts from a journal site's own JSON API")
 SOURCE = dbutils.widgets.get("source_table").strip()
 MODE = dbutils.widgets.get("mode")
 assert SOURCE, "source_table is required"
@@ -78,18 +90,24 @@ FILTER_COMMIT = {  # stored on every row
     "replace": "repo-desc-v1 >= 0.95 on rule desc-v2, replacing the shown short first description (oxjobs #1800 EXPLORE § 45)",
     "opening": "opening-desc-v1 >= 0.15 on a page-marked opening parseland-lib 5ad0605 drops (oxjobs #2162 EXPLORE § 5)",
     "doi_page": "newest page abstract of a DOI with no Crossref record, every not-abstract check passed (oxjobs #2274 EXPLORE § 3)",
+    "publisher_api": "abstract from the journal site's own JSON API, where our reader stores only a script-loading shell; "
+                     "title checked against the site's (oxjobs #4548)",
 }[MODE]
 # oxjob #2162's rows. Plain comparisons: REPLACE WHERE refuses coalesce() ("Table does not support overwrite by expression").
 OPENING = "path = 'landing_page_opening'"
 NOT_OPENING = "(path IS NULL OR path <> 'landing_page_opening')"
 DOI_PAGE = "path = 'landing_page_doi'"  # oxjob #2274's rows
-PAGE_MODES = "(path = 'landing_page_opening' OR path = 'landing_page_doi')"  # rows the page modes own
-NOT_PAGE_MODES = "(path IS NULL OR (path <> 'landing_page_opening' AND path <> 'landing_page_doi'))"
+PUBLISHER_API = "path = 'publisher_api'"  # oxjob #4548's rows
+# rows the page and publisher-API modes own, which `fill` mode must leave alone
+PAGE_MODES = "(path = 'landing_page_opening' OR path = 'landing_page_doi' OR path = 'publisher_api')"
+NOT_PAGE_MODES = ("(path IS NULL OR (path <> 'landing_page_opening' AND path <> 'landing_page_doi'"
+                  " AND path <> 'publisher_api'))")
 MODE_ROWS = {  # the rows this mode owns
     "fill": f"replace_hash IS NULL AND {NOT_PAGE_MODES}",
     "replace": "replace_hash IS NOT NULL",
     "opening": OPENING,
     "doi_page": DOI_PAGE,
+    "publisher_api": PUBLISHER_API,
 }[MODE]
 TARGET = "openalex.abstracts.repo_description_fill"
 LEGACY = "openalex.abstracts.abstracts_backfill"  # CreateWorksBase unions the fill into it: no work may be in both
@@ -126,9 +144,12 @@ if MODE == "opening":  # one row per work: works another mode already holds are 
 elif MODE == "doi_page":  # one row per work: works another mode already holds are left out
     src = (src.withColumn("replace_hash", F.lit(None).cast("bigint")).withColumn("path", F.lit("landing_page_doi"))
            .join(spark.table(TARGET).filter("path IS NULL OR path <> 'landing_page_doi'").select("work_id"), "work_id", "left_anti"))
+elif MODE == "publisher_api":  # one row per work: works another mode already holds are left out
+    src = (src.withColumn("replace_hash", F.lit(None).cast("bigint")).withColumn("path", F.lit("publisher_api"))
+           .join(spark.table(TARGET).filter("path IS NULL OR path <> 'publisher_api'").select("work_id"), "work_id", "left_anti"))
 elif MODE == "fill":
     src = (src.withColumn("replace_hash", F.lit(None).cast("bigint"))
-           # one row per work: works #2162's opening rows and #2274's DOI-page rows hold are left out
+           # one row per work: works #2162's opening rows, #2274's DOI-page rows and #4548's publisher-API rows hold are left out
            .join(spark.table(TARGET).filter(PAGE_MODES).select("work_id"), "work_id", "left_anti"))
 else:
     assert "replace_hash" in src.columns, "replace mode needs replace_hash in the source"
