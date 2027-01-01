@@ -13,7 +13,6 @@ NORM = NIGHTLY / "identity" / "udf_award_norm_key.body.sql"
 FITS = NIGHTLY.parents[1] / "funders" / "resolver" / "award_fits_format.body.sql"
 LINE = re.compile(r"^\s*WHEN funder_id = (\d+) THEN (.*?)\s*$", re.M)
 KNOWN = {   # funder_id: "why, owner, date" for a difference someone has decided to keep
-    4320334506: "CIHR: the grant-number function cuts a two-letter-and-digit prefix only before six digits (c40ffc36, 15 Nov 2026, oxjob #2014); the resolver copy (71fb1f10) still cuts any 2-4 letter prefix. kit3-shortcode brings it over after Wed 23 Dec; award-identity-build-3, 19 Dec 2026",
 }
 
 
