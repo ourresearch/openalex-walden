@@ -296,6 +296,32 @@ def test_duquesne_carves_heritage_and_keeps_scholarship():
         assert not any(kept.startswith(p) for p in duq), kept
 
 
+def test_iris_unina_carves_non_works_and_keeps_publications():
+    # oxjob #4335 (ZD 31655): IRIS UNINA, registered whole. Every record carries its type community, the catalogue root
+    # (com_11588_611458) and its one type collection, so the carve names collections only, never a community: 8.10
+    # doctoral theses sit in community 8 beside the carved 8.01-8.09.
+    import re
+    unina = rf.ENDPOINT_SETSPEC_DELETE["fzhy0ee0cpz1bylamb9o"]
+    assert "fzhy0ee0cpz1bylamb9o" not in rf.ENDPOINTS_TO_DELETE
+    assert "fzhy0ee0cpz1bylamb9o" not in rf.ENDPOINT_SETSPEC_KEEP
+    assert all(re.fullmatch(r"col_11588_\d{6}", p) for p in unina), unina
+    carved = {f"col_11588_{n}" for n in (611448, 611449, 611450, 611451, 611452, 611453, 611454, 611455, 611456,
+                                         611431, 611432, 611434, 611435, 611438, 611439, 611440, 611445)}
+    assert set(unina) == carved
+    # the feed's other sets on 30 Dec (ListSets): communities, the root and the kept collections
+    kept = ["com_11588_6114" + c for c in ("58", "59", "60", "61", "62", "63", "64", "65", "66")] + \
+        ["col_11588_" + c for c in ("611407", "611408", "611409", "611410", "611411", "611412", "901139", "932424",
+                                    "611413", "611414", "611415", "611416", "611417", "611418", "611419", "611420",
+                                    "611421", "611422", "611423", "611424", "611425", "611426", "611427", "932425",
+                                    "611428", "611429", "611430", "611433", "611436", "611437", "611441", "611442",
+                                    "611443", "611444", "611446", "611447", "611457")]
+    for s in kept:
+        # the filter's own test: s LIKE '<p>%', '_' matching any one character
+        assert not any(re.match(re.escape(p).replace("_", ".") + ".*$", s) for p in unina), s
+    for s in carved:
+        assert any(s.startswith(p) for p in unina), s
+
+
 # --- oxjob #954 (ZD 29250): KUG Phaidra keep-rule, type hint and year fallback ---------------------------------------
 
 def _kug_sample():

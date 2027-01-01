@@ -9,10 +9,12 @@ resources:
       # registries change slowly, some ask for slow crawls, and a slow site must not delay the night.
       # Each harvest is one polite single-threaded client; a short or unclean run writes no manifest and fails its task.
       # Sundays 09:23 UTC, so a harvest is in well before the nightly's 23:17 UTC.
+      # On since 29 Dec 2026, after the public launch (oxjob #3326). DRKS allows one full download a week: before a run by
+      # hand, look when the last one was. To stop it, set PAUSED here and push main (a change in the UI is undone).
       schedule:
         quartz_cron_expression: 0 23 9 ? * SUN
         timezone_id: UTC
-        pause_status: PAUSED
+        pause_status: UNPAUSED
       max_concurrent_runs: 1
       timeout_seconds: 43200
       tasks:

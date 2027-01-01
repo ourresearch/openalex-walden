@@ -38,7 +38,7 @@ def execute(con, c):
             con.execute(f"CREATE OR REPLACE TABLE {name} AS " + sql)
 
 
-def publish(con):
+def publish(con, descriptions=None, leads=None):
     """Run the actual projection, alternate and amount statements. The input payload carries the original year.
     Mimic bindings_final for applied pairs only, so a pending loser can still appear in awards_candidate."""
     con.execute(f"CREATE OR REPLACE VIEW migration_manifest_v AS SELECT * FROM {M}")
@@ -50,6 +50,9 @@ def publish(con):
         NULL::VARCHAR co_lead_investigator, NULL::VARCHAR investigators, DATE '2020-01-01' start_date,
         DATE '2029-01-01' end_date, 2020 start_year, 2029 end_year, 'USD' currency, TIMESTAMP '2026-12-01' updated_date
         FROM {AWARDS} o JOIN {ENTITIES} e ON e.stable_id=o.id""")
+    for col, values in (("description", descriptions), ("lead_investigator", leads)):
+        for i, value in (values or {}).items():
+            con.execute(f"UPDATE payloads SET {col}=? WHERE id=?", [value, i])
     con.execute(f"""CREATE OR REPLACE TABLE bindings_final AS SELECT coalesce(m.target_id,p.id) stable_id,
         p.id::VARCHAR observation_key,true is_direct,3 priority,1 source_rank,p payload
         FROM payloads p JOIN {ENTITIES} e ON e.stable_id=p.id
@@ -119,6 +122,44 @@ def test_single_then_second_year_then_later_year_keeps_one_choice():
         assert evidence["survivor_rule"] == "earliest_served"
 
 
+@pytest.mark.parametrize("first,second,newest,shown", [
+    ("Year one", "Year two", None, "Year two"),             # the chosen (newest) year has none: the newest year that has one
+    ("Year one", "Year two", "   ", "Year two"),            # blank is none
+    ("Year one", "Year two", "Not applicable", "Year two"),  # so is a placeholder the final projection would blank
+    ("Year one", "N/A", None, "Year one"),                  # and a placeholder year never lends one
+    ("Year one", "Year two", "Year three", "Year three"),   # the chosen year's own text always wins
+    (None, None, None, None)])                              # no year has one: nothing changes
+def test_a_merged_grant_keeps_a_description_when_its_chosen_year_has_none(first, second, newest, shown):
+    con = duck()
+    record(con, 101, FIRST, 2025)
+    record(con, 102, SECOND, 2026)
+    record(con, 103, "5r01ca292649-03", 2027)
+    texts = {101: first, 102: second, 103: newest}
+    publish(con, texts)
+    nih_years_append.run(DuckSpark(con), clock=at(22, 30))
+    con.execute(f"UPDATE {ENTITIES} SET status='REDIRECTED' WHERE stable_id IN (102,103)")
+    assert publish(con, texts) == {101: CORE}
+    assert con.execute("SELECT display_name,description FROM awards_candidate").fetchone() == ("Title 103", shown)
+
+
+@pytest.mark.parametrize("first,second,newest,shown", [
+    ("Lead A", "Lead B", None, "Lead B"),    # the chosen (newest) year has no lead: the newest year that has one
+    ("Lead A", None, None, "Lead A"),
+    ("Lead A", "Lead B", "Lead C", "Lead C"),  # the chosen year's own lead always wins
+    (None, None, None, None)])               # no year has one: nothing changes
+def test_a_merged_grant_keeps_a_lead_when_its_chosen_year_has_none(first, second, newest, shown):
+    con = duck()
+    record(con, 101, FIRST, 2025)
+    record(con, 102, SECOND, 2026)
+    record(con, 103, "5r01ca292649-03", 2027)
+    leads = {101: first, 102: second, 103: newest}
+    publish(con, leads=leads)
+    nih_years_append.run(DuckSpark(con), clock=at(22, 30))
+    con.execute(f"UPDATE {ENTITIES} SET status='REDIRECTED' WHERE stable_id IN (102,103)")
+    assert publish(con, leads=leads) == {101: CORE}
+    assert con.execute("SELECT display_name,lead_investigator,investigators FROM awards_candidate").fetchone() == ("Title 103", shown, None)
+
+
 def test_a_backfilled_older_year_does_not_take_the_core_or_the_title():
     con = duck()
     record(con, 102, FIRST, 2025)
@@ -161,7 +202,7 @@ def test_listed_survivor_sharing_a_core_with_crossref_is_counted_once():
     assert shared_other_sources(con) == 1
 
 
-@pytest.mark.parametrize("number", [" r01Ca292649 ", " r01 CA 292649 "])
+@pytest.mark.parametrize("number", [" r01Ca292649 ", " r01 CA 292649 ", "r01\tCA292649"])
 def test_free_year_keeps_its_number_when_crossref_shows_the_core(number):
     con = duck()
     record(con, 101, FIRST, 2025)
@@ -169,6 +210,26 @@ def test_free_year_keeps_its_number_when_crossref_shows_the_core(number):
     assert publish(con) == {101: FIRST, 201: number}
     assert con.execute("SELECT id FROM awards_candidate_before_nih WHERE nih_unlisted_primary IS NOT NULL").fetchall() == []
     assert shared_other_sources(con) == 0
+
+
+def test_a_tab_inside_another_sources_number_counts_in_the_shared_core():
+    con = duck()
+    record(con, 101, FIRST, 2025)
+    con.execute(f"INSERT INTO {M} VALUES (102,101,?,'old',?,NULL)",
+                [nih_fold.NIH_CLASS, ev(CORE, CORE, FIRST, FAM)])
+    record(con, 201, "r01\tca292649", None, provenance="crossref_work_funders")
+    assert publish(con) == {101: CORE, 201: "r01\tca292649"}
+    assert shared_other_sources(con) == 1
+
+
+def test_a_record_without_a_provenance_counts_as_another_source():
+    con = duck()
+    record(con, 101, FIRST, 2025)
+    con.execute(f"INSERT INTO {M} VALUES (102,101,?,'old',?,NULL)",
+                [nih_fold.NIH_CLASS, ev(CORE, CORE, FIRST, FAM)])
+    record(con, 201, CORE, None, provenance=None)
+    assert publish(con) == {101: CORE, 201: CORE}
+    assert shared_other_sources(con) == 1
 
 
 def test_two_exporter_records_showing_one_core_stop_even_without_a_projection_target():
@@ -281,6 +342,24 @@ def test_a_support_year_restart_in_feed_history_holds_the_project_even_when_the_
     assert [r[:2] for r in batch(con)] == [(2, 1)]
     con.execute("""INSERT INTO feed SELECT '1Z01DK000111-09',1987,99,9,NULL,_metadata,'Z01DK000111' FROM feed LIMIT 1""")
     assert batch(con) == []
+
+
+def test_a_year_without_a_support_year_between_two_eras_still_holds_the_project():
+    con = duck()
+    record(con, 1, "1Z01DK000111-01", 2001, support=1)
+    record(con, 2, "5Z01DK000111-02", 2002, support=2)
+    con.execute("""INSERT INTO feed SELECT '1Z01DK000111-09',1987,99,9,NULL,_metadata,'Z01DK000111' FROM feed LIMIT 1""")
+    con.execute("""INSERT INTO feed SELECT '5Z01DK000111-10',1995,98,NULL,NULL,_metadata,'Z01DK000111' FROM feed LIMIT 1""")
+    assert batch(con) == []  # the restart is read across the year that gives no support year
+
+
+def test_a_supplement_at_the_same_support_year_a_decade_later_is_not_a_restart():
+    con = duck()  # K22LM008573: years 1-3 in 2004-06, then 3K22LM008573-03S1 in FY2018 at support year 3
+    record(con, 1, "1K22LM000111-01", 2004, support=1)
+    record(con, 2, "5K22LM000111-02", 2005, support=2)
+    record(con, 3, "5K22LM000111-03", 2006, support=3)
+    con.execute("""INSERT INTO feed SELECT '3K22LM000111-03S1',2018,97,3,NULL,_metadata,NULL FROM feed LIMIT 1""")
+    assert [r[:2] for r in batch(con)] == [(2, 1), (3, 1)]
 
 
 def test_each_append_gate_rejects_a_bad_first_listing():

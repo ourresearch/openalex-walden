@@ -1,5 +1,6 @@
 """Tests for the placeholder-host OAI re-key (oxjob #1407), its empty-host extension (oxjob #3031) and the AVESIS
-bare-GUID re-key (oxjob #2705), and the bare local ids of a moved Greenstone feed (oxjob #1287).
+bare-GUID re-key (oxjob #2705), the bare local ids of a moved Greenstone feed (oxjob #1287) and the Sinaweb re-key
+(oxjob #4515).
 
 The SQL builders are checked against the pure-Python reference on a warehouse (see
 test_sql_matches_reference_cases' docstring); here we pin the reference's behaviour and the
@@ -58,6 +59,18 @@ CASES = [
     ("g01931f3-a948-4ab0-8937-b84d503dd085", "avesis.x.edu.tr", "g01931f3-a948-4ab0-8937-b84d503dd085"),  # not hex
     ("oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085", "avesis.ebyu.edu.tr",
      "oai:avesis.ebyu.edu.tr:001931f3-a948-4ab0-8937-b84d503dd085"),  # already keyed
+    # oxjob #4515: a Sinaweb id (oai:article_<N>, no host) takes the endpoint's host
+    ("oai:article_31019", "jrrs.mui.ac.ir", "oai:jrrs.mui.ac.ir:article_31019"),
+    ("oai:article_7", "journal.x.org", "oai:journal.x.org:article_7", True),  # no placeholder to keep
+    ("oai:article_31019", None, "oai:article_31019"),  # no id_host row
+    ("oai:article_31019", "", "oai:article_31019"),
+    ("oai:jrrs.mui.ac.ir:article_31019", "jrrs.mui.ac.ir", "oai:jrrs.mui.ac.ir:article_31019"),  # already keyed
+    ("oai:article_", "x.org", "oai:article_"),  # no number
+    ("oai:article_12a", "x.org", "oai:article_12a"),
+    ("oai:article_1/2", "x.org", "oai:article_1/2"),
+    ("OAI:ARTICLE_5", "x.org", "OAI:ARTICLE_5"),  # Sinaweb writes it lower case; nothing else is read as one
+    ("oai:news_5", "x.org", "oai:news_5"),
+    ("xoai:article_5", "x.org", "xoai:article_5"),
 ]
 
 URL_CASES = [
@@ -279,3 +292,18 @@ def test_avesis_host_from_pmh_url():
     hosts = endpoint_hosts([("si69a28cza8z62fxdvua", "https://avesis.ebyu.edu.tr/api/oai2"),
                             ("80e9bf4c68bc87a10ff", "https://repo.example.org/oai")], excluded=set())
     assert {e for e, h in hosts.items() if is_guid_keyed_host_py(h)} == {"si69a28cza8z62fxdvua"}
+
+
+def test_sinaweb_ids_take_the_host_on_every_endpoint():
+    """oxjob #4515: the Spark wiring gives a Sinaweb id (oai:article_<N>) its endpoint's host, with no exclusion list."""
+    import inspect
+    import re
+    from openalex.dlt import oai_ids
+    src = inspect.getsource(oai_ids.with_rekeyed_native_id)
+    assert 'sinaweb_ok = F.expr(is_sinaweb_id_sql(f"`{raw_id_col}`"))' in src
+    assert ".when(sinaweb_ok, host_of_endpoint)" in src
+    assert "\\" not in oai_ids.SINAWEB_ID_RE
+    for nid in ("oai:article_1", "oai:article_31019"):
+        assert re.match(oai_ids.SINAWEB_ID_RE, nid)
+    for nid in ("oai:article_", "oai:x.org:article_1", "oai::article_1", "oai:article_1a", "OAI:ARTICLE_1"):
+        assert not re.match(oai_ids.SINAWEB_ID_RE, nid), nid

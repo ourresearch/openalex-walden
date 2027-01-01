@@ -49,6 +49,12 @@ resources:
             notebook_path: notebooks/authors/SyncAuthorClaims
             source: GIT
             warehouse_id: 3996dc0a9b183ce3
+        # oxjob #4071: where an author works now, set by them or a curator (author current_institutions curations)
+        - task_key: Sync_Author_Current_Institutions
+          notebook_task:
+            notebook_path: notebooks/authors/SyncAuthorCurrentInstitutions
+            source: GIT
+            warehouse_id: 3996dc0a9b183ce3
         - task_key: Create_Author_Observed_Orcids
           notebook_task:
             notebook_path: notebooks/authors/CreateAuthorObservedOrcids
@@ -74,6 +80,7 @@ resources:
             - task_key: Create_Author_Observed_Orcids
             - task_key: Sync_Author_Hidden_Names
             - task_key: Sync_Author_Claims
+            - task_key: Sync_Author_Current_Institutions
           notebook_task:
             notebook_path: notebooks/authors/CreateAuthors
             source: GIT

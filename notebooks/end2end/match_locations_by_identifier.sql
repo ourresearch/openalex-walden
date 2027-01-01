@@ -162,6 +162,13 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
        NULLIF(regexp_replace(t.merge_key.doi, '[^a-zA-Z0-9\./-]', ''), '') AS doi_clean,
        NULLIF(t.merge_key.pmid, '') AS pmid,
        CASE WHEN t.merge_key.arxiv IN ('arXiv:', '') THEN NULL
+            -- oxjob #4436: a DataCite dataset, software or supplement deposit has no arXiv id of its own. Its merge_key.arxiv is
+            -- the paper it declares a relation to (IsVariantFormOf, IsVersionOf, IsOriginalFormOf ...: identity relations in
+            -- normalize.py), so the arxiv tier bound it to that paper's work and registered the paper's key on it: DiffuCpG's
+            -- Zenodo software (IsVariantFormOf arXiv:2006.11239) sits on the DDPM paper W3036167779; on 31 Dec 2026, 114 such
+            -- records sat on 57 arXiv papers' works. A declaration never joins items of different types (dedup 2026-10-15,
+            -- Casey), so these bind by DOI, version declaration or the location matcher, never by the arXiv id they name.
+            WHEN t.provenance = 'datacite' AND lower(t.type) IN ('dataset', 'software', 'supplementary-materials') THEN NULL
             ELSE t.merge_key.arxiv END AS arxiv,
        NULLIF(t.merge_key.title_author, '') AS title_author,
        -- oxjob #880: curated junk titles never merge or mint on the title tier

@@ -26,11 +26,16 @@
 # #2102): open at the landing page, no PDF link. Hexagon's doi field (empty so far) is kept in hx_doi, not used as an id,
 # until we know a depositor cannot set it: a DOI binds on its own, with no title check.
 #
-# Fails before writing anything when the API's shape changes (a required field missing, an unknown status, an identifier
-# of another form, a date that does not parse, a licence changed on more than 5% of the stored papers that carry it), when the walk
-# reads fewer papers than the catalogue's total, when the landing page or PDF of a paper does not answer, when more than
-# max_new papers are new, or when more than delete_cap stored papers are missing from the list. A paper missing from the
-# list is deleted only when Hexagon's own per-paper endpoint (GET /api/v1/works/<id>) answers 404; CDC carries the delete.
+# One odd paper never stops the run (oxjob #2989, 31 Dec 2026: one 410 had stopped the whole harvest). A record we can't
+# shape (a required field missing, an unknown status, an identifier of another form, a date that does not parse) is set
+# aside, and its stored row, if any, stays; the result line names it ('FLAG').
+# Fails before writing anything when the API's shape changes (more than 25 records set aside, a licence changed on more
+# than 5% of the stored papers that carry it), when the walk reads fewer papers than the catalogue's total, when none of
+# three papers has both its landing page and its PDF answering, when more than max_new papers a day since the last write
+# are new, when more than delete_cap stored papers are missing from the list, or when Hexagon gives no clear answer on
+# more than 5 of those. A paper missing from the list is deleted only when Hexagon's own per-paper endpoint
+# (GET /api/v1/works/<id>) answers 404 or 410 (410 Gone: a removed record; oxjob #2989, 31 Dec 2026); CDC carries the
+# delete. With no clear answer its row stays, the result line names it, and the next run asks again.
 # New papers with a licence label we don't know never stop the run (oxjob #3837: 'HEX 1.0' stopped four nights): they are
 # stored with no licence and the run's result line names the label ('FLAG').
 #
@@ -52,7 +57,7 @@ dbutils.widgets.dropdown("dry_run", "false", ["false", "true"])  # true: harvest
 TARGET = dbutils.widgets.get("target")
 DRY_RUN = dbutils.widgets.get("dry_run") == "true"
 dbutils.widgets.text("delete_cap", "25")  # more papers gone from the list than this in one run reads as an API fault
-dbutils.widgets.text("max_new", "2000")  # more new papers than this in one run (about 100 a day in Dec 2026): stop and look
+dbutils.widgets.text("max_new", "2000")  # more new papers a day since the last write (about 1,000 in Dec 2026): stop
 DELETE_CAP = int(dbutils.widgets.get("delete_cap"))
 MAX_NEW = int(dbutils.widgets.get("max_new"))
 
@@ -79,8 +84,13 @@ ARXIV = _re.compile(r"^(?:arxiv:)?((?:\d{4}\.\d{4,5})|(?:[a-z][a-z.-]*/\d{7}))(?
 NO_OPEN_LICENCE = ("HEX 1.0", "HEX NOAI 1.0")
 
 
+MAX_SET_ASIDE = 25  # more records than this that we can't shape: the API changed, not a few odd papers
+MAX_UNCLEAR = 5  # more missing papers than this with no clear answer: an outage
+
+
 class ShapeError(Exception):
-    """Hexagon's API answered in a shape this notebook does not know: stop before writing anything."""
+    """Hexagon's API answered in a shape this notebook does not know: stop before writing anything (from
+    hexagon_row, for one record: shape_rows sets that record aside)."""
 
 
 def licence(value):
@@ -296,6 +306,74 @@ def latest(records):
     return list(best.values())
 
 
+def shape_rows(records):
+    """The walk's records -> ({native_id: row}, {identifier: reason}): a record hexagon_row can't shape is set aside, so
+    one odd paper never stops the harvest. Raises ShapeError on more than MAX_SET_ASIDE of them, or no rows."""
+    rows, set_aside = {}, {}
+    for r in latest(records):
+        try:
+            row = hexagon_row(r)
+            rows[row["native_id"]] = row
+        except Exception as e:
+            reason = str(e) if isinstance(e, ShapeError) else f"{type(e).__name__}: {e}"
+            set_aside[str(r.get("identifier")).strip()] = reason[:200]
+    if len(set_aside) > MAX_SET_ASIDE or not rows:
+        raise ShapeError(f"{len(set_aside):,} records could not be shaped and {len(rows):,} could, e.g. "
+                         f"{list(set_aside.values())[:5]}: did Hexagon change its API? Nothing written")
+    return rows, set_aside
+
+
+def check_pages(ask, identifiers):
+    """The landing page and PDF are built from the identifier, not read from the record: raises ShapeError unless one of
+    these papers has both answering. ask(url) -> (HTTP status, content type); an exception counts as a bad answer."""
+    bad = []
+    for ident in identifiers:
+        for url, kind in ((f"{SITE}/{ident}", "text/html"), (f"{SITE}/pdf/{ident}", "application/pdf")):
+            try:
+                status, content_type = ask(url)
+            except Exception as e:
+                status, content_type = type(e).__name__, e
+            if status != 200 or kind not in (content_type or ""):
+                bad.append(f"{url} answered {status} {content_type}")
+                break
+        else:
+            return
+    raise ShapeError(f"{'; '.join(bad) or 'no published paper to check'}: did Hexagon move its pages?")
+
+
+def new_cap(max_new, seconds):
+    """(cap on new papers, days): max_new for each day since the last write, to the nearest day (a nightly run is a few
+    minutes over or under 24 hours), so missed nights don't make every later one fail."""
+    days = max(1, round((seconds or 0) / 86400))
+    return max_new * days, days
+
+
+def confirm_removed(ask, gone, tries=3, pause=10):
+    """Missing from the list is not proof of removal (a paging fault looks the same): ask Hexagon for each paper.
+    ask(identifier) -> HTTP status, may raise. Returns (removed, unclear): 404 or 410 = removed; 200 = still there, in
+    neither; anything else is tried again, then unclear as {native_id: last answer}: its row stays and the next run asks
+    again. Raises ShapeError on more than MAX_UNCLEAR unclear papers."""
+    removed, unclear = [], {}
+    for nid in gone:
+        for attempt in range(tries):
+            if attempt:
+                time.sleep(pause)
+            try:
+                answer = ask(nid.split(":", 1)[1])
+            except Exception as e:
+                answer = f"{type(e).__name__}: {e}"[:200]
+            if answer in (200, 404, 410):
+                break
+        if answer in (404, 410):
+            removed.append(nid)
+        elif answer != 200:
+            unclear[nid] = answer
+        if len(unclear) > MAX_UNCLEAR:  # at once: in an outage every further paper costs its timeouts
+            raise ShapeError(f"no clear answer on whether {len(unclear)} papers were removed ({unclear}): an outage? "
+                             "Nothing written")
+    return removed, unclear
+
+
 def fetch_all(get, pause=0.5, limit=100, max_pages=5000, slack=5):
     """Walk GET /api/v1/works newest first. get(url, params) -> parsed JSON. Returns (records, total), total as page 1
     gave it: a paper published mid-walk lands above the cursor and raises later pages' totals, not what the walk can
@@ -378,21 +456,22 @@ def get(url, params):
 
 
 records, total = fetch_all(get)
-rows = {row["native_id"]: row for row in map(hexagon_row, latest(records))}
+rows, set_aside = shape_rows(records)
 print(f"read {len(records):,} records, {len(rows):,} papers; Hexagon says {total:,}")
+print(f"{len(set_aside):,} records set aside, not shaped: {set_aside}")
 unknown = unknown_licences(rows.values())
 print(f"licence labels we have no rule for (stored without a licence): {unknown}")
 if spark.catalog.tableExists(TARGET):
     check_licences_kept(rows.values(), {r.native_id: r.license for r in spark.sql(
         f"SELECT native_id, license FROM {TARGET} WHERE license IS NOT NULL").collect()})
 
-# The landing page and PDF are built from the identifier, not read from the record: check one paper's pair answers.
-_probe = next(row["hx_identifier"] for row in rows.values() if row["hx_status"] == "published")
-for _url, _kind in ((f"{SITE}/{_probe}", "text/html"), (f"{SITE}/pdf/{_probe}", "application/pdf")):
-    _resp = session.get(_url, timeout=60, stream=True)
-    _resp.close()
-    if _resp.status_code != 200 or _kind not in _resp.headers.get("content-type", ""):
-        raise ShapeError(f"{_url} answered {_resp.status_code} {_resp.headers.get('content-type')}: did Hexagon move its pages?")
+
+def ask_page(url):
+    with session.get(url, timeout=60, stream=True) as resp:
+        return resp.status_code, resp.headers.get("content-type")
+
+
+check_pages(ask_page, [row["hx_identifier"] for row in rows.values() if row["hx_status"] == "published"][:3])
 
 # An arXiv id binds the record to that arXiv paper's work, so it is kept only when arXiv's own record (repo_works,
 # native_id 'oai:arXiv.org:<id>') has the same title and shares an author: a depositor sometimes gives the arXiv id of a
@@ -446,23 +525,19 @@ AS SELECT * FROM hexagon_new WHERE FALSE
 stored = spark.table(TARGET).count()
 new = spark.sql(f"SELECT count(*) FROM hexagon_new WHERE native_id NOT IN (SELECT native_id FROM {TARGET})").first()[0]
 print(f"{new:,} new papers (stored before this run: {stored:,})")
-if stored and new > MAX_NEW:
-    raise ShapeError(f"{new:,} new papers in one run (max_new {MAX_NEW}): a flood or an API fault? Nothing written")
+cap, days = new_cap(MAX_NEW, spark.sql(
+    f"SELECT unix_timestamp(current_timestamp()) - unix_timestamp(max(ingested_at)) FROM {TARGET}").first()[0])
+if stored and new > cap:
+    raise ShapeError(f"{new:,} new papers in one run (cap {cap:,}: max_new {MAX_NEW} x {days} days since the last "
+                     "write): a flood or an API fault? Nothing written")
 gone = [g.native_id for g in spark.sql(
-    f"SELECT native_id FROM {TARGET} WHERE native_id NOT IN (SELECT native_id FROM hexagon_new)").collect()]
+    f"SELECT native_id FROM {TARGET} WHERE native_id NOT IN (SELECT native_id FROM hexagon_new)").collect()
+    if g.native_id.split(":", 1)[1] not in set_aside]  # set aside = still listed: its stored row stays
 print(f"{len(gone):,} stored papers missing from Hexagon's list: {gone[:50]}")
 if len(gone) > DELETE_CAP:
     raise ShapeError(f"{len(gone)} papers missing from the list at once (delete_cap {DELETE_CAP}): an API fault? Nothing written")
-# Missing from the list is not proof of removal (a paging fault looks the same): ask Hexagon for each one. 404 = removed;
-# 200 = still there, the row stays as it is; anything else stops the run.
-removed = []
-for nid in gone:
-    _resp = session.get(f"{API}/{nid.split(':', 1)[1]}", timeout=60)
-    if _resp.status_code == 404:
-        removed.append(nid)
-    elif _resp.status_code != 200:
-        raise ShapeError(f"{API}/{nid} answered {_resp.status_code}: cannot tell whether it was removed. Nothing written")
-print(f"{len(removed):,} confirmed removed (404), to delete: {removed}")
+removed, unclear = confirm_removed(lambda ident: session.get(f"{API}/{ident}", timeout=60).status_code, gone)
+print(f"{len(removed):,} confirmed removed (404 or 410), to delete: {removed}; no clear answer, kept: {unclear}")
 _removed_sql = ", ".join(f"'{n}'" for n in removed) or "NULL"
 
 CONTENT = [c for c in spark.table("hexagon_new").columns if c not in ("updated_date", "ingested_at")]
@@ -484,5 +559,8 @@ display(spark.sql(f"DESCRIBE HISTORY {TARGET} LIMIT 1").select("version", "times
 # COMMAND ----------
 
 # The run's result, one line: `databricks jobs get-run-output` shows it, prints are not kept there.
-dbutils.notebook.exit(f"{len(rows):,} papers read, {new:,} new, {len(removed):,} removed" + (
-    f"; FLAG: licence labels we have no rule for, stored without a licence: {unknown}" if unknown else ""))
+flags = [f"; FLAG: {what}: {found}" for what, found in (
+    ("licence labels we have no rule for, stored without a licence", unknown),
+    ("records we could not shape, set aside", set_aside),
+    ("papers missing from the list with no clear answer on removal, kept", unclear)) if found]
+dbutils.notebook.exit(f"{len(rows):,} papers read, {new:,} new, {len(removed):,} removed" + "".join(flags))

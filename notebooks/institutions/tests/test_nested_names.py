@@ -26,6 +26,7 @@ UMN_SYS, UMN, UMN_DULUTH, MN_VA = 2800403580, 130238516, 4210115145, 4210117246
 CHEM_INST, VU, FTMC, VGTU = 4405293329, 173212132, 4210087412, 167420956
 ST_THOMAS_JP, SAPIENTIA, SAPIENZA = 4210167006, 43886, 861853513
 UNION_U, UUNT, U_PRISTINA, U_PRISTINA_KM = 4210105304, 4210120853, 78768387, 4387155013
+UISU, UINSU, USU = 4210096893, 4210137904, 254887060
 
 
 @pytest.mark.parametrize("s, ids, want", [
@@ -227,6 +228,29 @@ UNION_U, UUNT, U_PRISTINA, U_PRISTINA_KM = 4210105304, 4210120853, 78768387, 438
      [UNION_U, UUNT], [UNION_U, UUNT]),
     ("Nikola Tesla Institute of Electrical Engineering, Belgrade; Union University", [UNION_U, UUNT], [UNION_U, UUNT]),
     ("University Union Nikola Tesla, Belgrade", [UNION_U], [UNION_U]),                       # alone: untouched
+    # oxjob #4297: Universitas Islam Negeri Sumatera Utara (UINSU) differs from Universitas Islam Sumatera Utara (UISU)
+    # by "Negeri" only; UISU dropped unless the string names it outside UINSU's names
+    ("Faculty of Public Health, Universitas Islam Negeri Sumatera Utara, Indonesia", [UISU, UINSU], [UINSU]),
+    ("FAKULTAS ILMU TARBIYAH DAN KEGURUAN, UNIVERSITAS ISLAM NEGERI SUMATERA UTARA", [UISU, UINSU], [UINSU]),
+    ("Doctoral Programe School of Economics and Business , Universitas Sumatera Utara & Lecturer Universitas Islam "
+     "Negeri Sumatera Utara ", [USU, UISU, UINSU], [USU, UINSU]),
+    ("Universitas Islam NegeriSumatera Utara,Indonesia", [UISU, UINSU], [UINSU]),
+    ("Program Studi Ilmu Kesehatan Masyarakat, Universitas Islam Negri Sumatra Utara1", [UISU, UINSU], [UINSU]),
+    ("FAKULTAS EKONOMI DAN BISNIS ISLAM, UNIVERSITAS NEGERI ISLAM SUMATERA UTARA", [UINSU, UISU], [UINSU]),
+    ("Faculty of Islamic Economics and Business, UIN Sumatera Utara, Medan, Indonesia", [UISU, UINSU], [UINSU]),
+    ("Program Studi Ekonomi Islam FEBI UINSU, Medan", [UISU, UINSU], [UINSU]),
+    ("Library Science, State Islamic University of North Sumatra", [UISU, UINSU], [UINSU]),
+    ("Public Health Science, North Sumatra State Islamic University, Medan, Indonesia", [UISU, UINSU], [UINSU]),
+    # ... but a string that names UISU outside UINSU's names keeps both
+    ("Universitas Islam Sumatera Utara (UINSU)", [UISU, UINSU], [UISU, UINSU]),
+    ("Islamic University of North Sumatera (UINSU), Medan", [UISU, UINSU], [UISU, UINSU]),
+    ("Universitas Islam Negeri Sumatera Utara; Fakultas Hukum, Universitas Islam Sumatera Utara", [UISU, UINSU],
+     [UISU, UINSU]),
+    # strings that name no UINSU form: the chooser's answer stands
+    ("Program Studi Pendidikan Kewarganegaraan, Universitas Islam Sumatera Utara, Medan", [UISU, UINSU], [UISU, UINSU]),
+    ("Faculty of Literature, Islamic University of North Sumatra, Medan 20217, Indonesia", [UISU, UINSU],
+     [UISU, UINSU]),
+    ("Universitas Islam Negeri Sumatera Utara", [UISU], [UISU]),                              # alone: untouched
     # the outer one named by no listed name: both kept (the answer before this rule)
     ("Department of Oncology, Shahid Beheshti University", [SBU, SBMU], [SBU, SBMU]),
     ("School of Earth Sciences, China University of Geosciences, Ministry of Education, Beijing 100083", [CUG, CUGB], [CUG, CUGB]),
