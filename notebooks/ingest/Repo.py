@@ -879,6 +879,25 @@ DDUVS_OLD_HOST_URLS_EXPR = r"""transform(array(urls), own -> CASE
   ELSE own END)[0]"""
 
 
+# oxjob #4515 (ZD 31939): a Sinaweb journal's record names no address at all: its oai_dc holds only the id (oai:article_<N>),
+# title, creators, abstract and date, so the filters below dropped every one (jrrs.mui.ac.ir's 982 records, 1 Jan 2027).
+# Sinaweb serves the article at <journal host>/article_<N>.html: jrrs.mui.ac.ir/article_31019.html is the record's own page
+# (its title, byline and citation_doi). The host is the endpoint's, from the re-keyed native_id
+# (oai_ids.with_rekeyed_native_id: oai:article_31019 -> oai:jrrs.mui.ac.ir:article_31019), and only a plain host (no install
+# path). The key host drops a leading www.; a Sinaweb install on www. sends the bare host to www (checked 1 Jan 2027).
+# Only a record left with no address of its own but doi.org. `urls` is named once, as in DABAR_URN_URLS_EXPR (why: its
+# note above). Revert: drop the step; records parsed meanwhile keep the page until re-parsed.
+SINAWEB_URLS_EXPR = r"""transform(array(urls), own -> CASE
+  WHEN oai_identifier RLIKE '^oai:article_[0-9]+$'
+       AND native_id RLIKE '^oai:[a-z0-9.-]+:article_[0-9]+$'
+       AND NOT exists(coalesce(own, array()), u -> NOT contains(u.url, 'doi.org'))
+  THEN array(named_struct(
+    'url', concat('https://', regexp_extract(native_id, '^oai:([a-z0-9.-]+):article_[0-9]+$', 1), '/',
+                  substring(oai_identifier, 5), '.html'),
+    'content_type', 'html'))
+  ELSE own END)[0]"""
+
+
 def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, first_page=None, last_page=None,
                        dedupe=True, pdf_urls=None):
   """repo_parsed's column rules for any stream of oai_dc-shaped records (`ns0:header`, `ns0:metadata`.`ns1:dc`,
@@ -1300,6 +1319,8 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     .withColumn("urls", F.expr(DABAR_URN_URLS_EXPR))
     # oxjob #954 (ZD 31214): DDUVS's records named on its old host get the new host's page (why: DDUVS_OLD_HOST_URLS_EXPR)
     .withColumn("urls", F.expr(DDUVS_OLD_HOST_URLS_EXPR))
+    # oxjob #4515 (ZD 31939): a Sinaweb record gets its article page on the journal's host (why: SINAWEB_URLS_EXPR)
+    .withColumn("urls", F.expr(SINAWEB_URLS_EXPR))
     # oxjob #2429: an oai_openaire record names its files' mime types, so its PDFs are typed pdf even when the URL
     # doesn't say so (Wageningen's https://edepot.wur.nl/215208). Other streams skip this step: their plan is unchanged.
     .transform(lambda d: d if pdf_urls is None else d.withColumn("urls", F.transform(

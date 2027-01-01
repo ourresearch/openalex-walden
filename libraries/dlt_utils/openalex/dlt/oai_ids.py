@@ -78,6 +78,19 @@ new server's working links. Measured on the new feed's whole ListRecords walk (2
 29,054 re-keyed ids are stored records, 17,431 are new. An id that already has the oai: scheme, and every id on any
 other endpoint, passes through unchanged. Revert: empty BARE_LOCAL_ID_ENDPOINTS (records harvested meanwhile keep
 the prefixed key; the bare key would be a new record).
+
+SINAWEB id (oxjob #4515, ZD 31939): Sinaweb, the platform of ~2,400 Iranian journals (one install per journal host),
+sends oai:article_<N> as the header identifier: no host at all, and <N> is the install's own article number, so two
+journals' feeds send the same ids for different articles (repo_works is keyed on native_id alone). It is keyed on the
+endpoint's host, exactly like an empty host:
+
+    oai:article_31019  --(endpoint https://jrrs.mui.ac.ir/oai, Journal of Research in Rehabilitation Sciences)-->
+    oai:jrrs.mui.ac.ir:article_31019
+
+on every endpoint with a usable host, no exclusion list: on 1 Jan 2027 repo_works held 0 ids of this shape and the
+registry 0 Sinaweb feeds, so no stored record changes key. Repo.py builds the record's page from this key
+(SINAWEB_URLS_EXPR); a Sinaweb record names no URL of its own. Revert: drop the Sinaweb arm here and in
+with_rekeyed_native_id (records harvested meanwhile keep the host key; the bare key would be a new record).
 """
 
 import re
@@ -108,6 +121,8 @@ _EMPTY_HOST_RE = "(?i)^oai::"
 # are read by Spark (Java regex) and by Python's re alike: no backslashes, no flags.
 _BARE_GUID_RE = "^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}$"
 AVESIS_HOST_RE = "^avesis([.][a-z0-9-]+)+$"
+# oxjob #4515: a Sinaweb header id, oai:article_<N> (no host). Read by Spark and by Python alike: no backslashes, no flags.
+SINAWEB_ID_RE = "^oai:article_[0-9]+$"
 # oxjob #1287: {endpoint_id: the repositoryIdentifier its old server put in front of each id}; see the module docstring.
 BARE_LOCAL_ID_ENDPOINTS = {
     "09f01b83e11a72aac7b": "ibdigital.uib.cat",  # IB Digital (S4306400044): Greenstone 2 CGI -> Greenstone 3 oaiserver
@@ -145,6 +160,11 @@ def is_bare_guid_id_sql(id_sql):
     return f"coalesce({id_sql} RLIKE '{_BARE_GUID_RE}', false)"
 
 
+def is_sinaweb_id_sql(id_sql):
+    """SQL predicate: the id is oai:article_<N>, as Sinaweb sends it (oxjob #4515)."""
+    return f"coalesce({id_sql} RLIKE '{SINAWEB_ID_RE}', false)"
+
+
 def is_guid_keyed_host_py(id_host):
     """The endpoints whose bare GUIDs are keyed on their host (oxjob #2705): an AVESIS key host."""
     return bool(id_host) and re.match(AVESIS_HOST_RE, id_host) is not None
@@ -152,15 +172,18 @@ def is_guid_keyed_host_py(id_host):
 
 def rekey_native_id_sql(id_sql, id_host_sql, keep_placeholder_sql="false"):
     """SQL: the re-keyed native_id. Unchanged unless the host is a placeholder or empty, or the id is a bare
-    GUID (oxjob #2705), AND id_host is set. Which endpoints get an id_host for which kind is the caller's
-    (with_rekeyed_native_id). A bare GUID has no host to keep and is the whole local part."""
+    GUID (oxjob #2705) or a Sinaweb id (oxjob #4515), AND id_host is set. Which endpoints get an id_host for which
+    kind is the caller's (with_rekeyed_native_id). A bare GUID has no host to keep and is the whole local part; a
+    Sinaweb id's local part is what follows 'oai:'."""
     return (
         f"CASE WHEN {id_host_sql} IS NOT NULL AND {id_host_sql} <> '' "
-        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)} OR {is_bare_guid_id_sql(id_sql)}) "
+        f"AND ({is_placeholder_id_sql(id_sql)} OR {is_empty_host_id_sql(id_sql)} OR {is_bare_guid_id_sql(id_sql)} "
+        f"OR {is_sinaweb_id_sql(id_sql)}) "
         f"THEN concat('oai:', {id_host_sql}, "
         f"CASE WHEN coalesce({keep_placeholder_sql}, false) AND {oai_host_sql(id_sql)} <> '' "
         f"THEN concat('/', {oai_host_sql(id_sql)}) ELSE '' END, "
         f"':', CASE WHEN {is_bare_guid_id_sql(id_sql)} THEN {id_sql} "
+        f"WHEN {is_sinaweb_id_sql(id_sql)} THEN substring({id_sql}, 5) "
         f"ELSE regexp_extract({id_sql}, '{_LOCAL_RE}', 1) END) "
         f"ELSE {id_sql} END"
     )
@@ -230,7 +253,7 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     """Set native_id from `raw_id_col`, re-keyed with `hosts` ({endpoint_id: host},
     read_endpoint_hosts). The raw id stays in `raw_id_col` for code that parses the OAI host.
 
-    The map is a literal, looked up only for placeholder, empty-host and (AVESIS) bare-GUID ids: in a
+    The map is a literal, looked up only for placeholder, empty-host, (AVESIS) bare-GUID and Sinaweb ids: in a
     streaming query this is a plain projection, so it never changes the query's stateful plan (checked
     against an existing dropDuplicates checkpoint on Spark 4.2), and registry changes apply from the
     next update.
@@ -258,9 +281,13 @@ def with_rekeyed_native_id(df, hosts, endpoint_col, raw_id_col="oai_identifier")
     # oxjob #2705: a bare GUID takes the host when the endpoint's key host is an AVESIS host (AVESIS_HOST_RE, read from
     # the same map, so a new AVESIS feed is keyed from its first harvest; no exclusion list).
     guid_ok = F.expr(is_bare_guid_id_sql(f"`{raw_id_col}`")) & F.coalesce(host_of_endpoint.rlike(AVESIS_HOST_RE), F.lit(False))
+    # oxjob #4515: a Sinaweb id (oai:article_<N>) takes the host on every endpoint in the map (no exclusion list: none
+    # was stored before this rule).
+    sinaweb_ok = F.expr(is_sinaweb_id_sql(f"`{raw_id_col}`"))
     id_host = (F.when(F.expr(is_placeholder_id_sql(f"`{raw_id_col}`")), host_of_endpoint)
                 .when(empty_ok, host_of_endpoint)
-                .when(guid_ok, host_of_endpoint))
+                .when(guid_ok, host_of_endpoint)
+                .when(sinaweb_ok, host_of_endpoint))
     return (
         df.withColumn("_id_host", id_host)
           .withColumn("native_id", F.coalesce(bare, F.expr(rekey_native_id_sql(f"`{raw_id_col}`", "_id_host"))))
@@ -281,6 +308,8 @@ def rekey_native_id_py(native_id, id_host, keep_placeholder_host=False):
         return f"oai:{id_host}:{native_id}"
     if native_id[:5].lower() == "oai::":  # oxjob #3031: oai::<local>
         return f"oai:{id_host}:{native_id[5:]}"
+    if re.match(SINAWEB_ID_RE, native_id):  # oxjob #4515: oai:article_<N>
+        return f"oai:{id_host}:{native_id[4:]}"
     m = _HOST_PY.match(native_id)
     if not m or m.group(1).lower() not in DEFAULT_OAI_HOSTS:
         return native_id
