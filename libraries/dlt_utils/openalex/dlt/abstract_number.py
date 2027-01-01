@@ -83,6 +83,22 @@ Databricks (19 Nov 2026): work_prefixes_sql over openalex_works gave the frozen 
 1,252,251 of step 3 minus 11 whose title is curated), and on a 14,468-work clone of the build the cells' effect
 (column NULL, then set) changed 0 content hashes switched off and exactly the 5,028 prefixed works' switched on, with
 `title` byte-identical and display_title_sql equal to the stripped titles (oxjob #1162 work/d7_step4_*).
+
+A book chapter's own first page run into its title (oxjob #4522, 1 Jan 2027): De Gruyter's Crossref deposits (and
+Routledge's, CRC Press's) start some chapter titles with the chapter's first page, with no space: '155Ulrich Ellenbog
+über Pest und Gewerbehygiene' (pages 155-162, 10.1515/9783111379685-005), 'VIIVorwort' (page VII). The book's printed
+table of contents sets the page apart from the title (DNB's scan, d-nb.info/1343683742/04). ``first_page_prefix`` and
+``first_page_prefixes_sql`` find that page, and work_prefixes_sql adds those works (form FIRST_PAGE_FORM, no series) to
+the same stored prefix, so the served title drops the page by the same display-only route: `title`, every key and
+every model input keep the title as deposited. Scope: a book chapter or paratext (the abstract series never reach
+them: EXCLUDED_WORK_TYPES) with a DOI of FIRST_PAGE_DOI_PREFIXES whose title starts with its biblio.first_page, glued to
+a capital letter (an arabic page of one digit, or a roman page, also needs a lower-case letter next: 'VIIIntroduction'
+yes, 'LITERATURVERZEICHNIS' on page LI, '1H NMR' and 'VIIVIIIContents' no). A curated title is never stripped.
+Measured on openalex_works 1 Jan 2027 (oxjob #4522 work/): 13,155 works (10.1515 11,668, 10.4324 1,405, 10.1201 82),
+none with an abstract number or author statement stored; a seeded draw of 100 read 100/100 page numbers (the 38 works
+of other prefixes held isotopes and sigla: FIRST_PAGE_DOI_PREFIXES). About 28 titles also end with their last page
+('VIIVorwortVIII'): the served title keeps that end. Revert: FIRST_PAGE_SWITCH_ON = False, regenerate the
+CreateWorksEnriched cells, push (the works re-stamp back to the title as deposited).
 """
 
 import re
@@ -259,6 +275,59 @@ def strip_abstract_number(title, publication_year=None, series_forms=()):
 def _sql_str(pattern):
     """A Java regex or plain value as a Spark SQL string literal (backslashes doubled, quotes escaped)."""
     return "'" + pattern.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+# oxjob #4522: a book chapter's own first page run into its title (module docstring, last section).
+FIRST_PAGE_SWITCH_ON = True
+FIRST_PAGE_FORM = "first_page"
+FIRST_PAGE_WORK_TYPES = ("book-chapter", "paratext")
+# The DOI prefixes whose Crossref deposits run the page into the title (1 Jan 2027: 10.1515 De Gruyter 11,668 works,
+# 10.4324 Routledge 1,405, 10.1201 CRC Press 82). Elsewhere the rule meets more isotopes and sigla than pages ('99Tc
+# Bioassay', ASTM; '68Ga-FAPI', Springer; '14TH CENTURY', Elsevier; '1Chr 11', Vandenhoeck & Ruprecht): 38 works left out.
+FIRST_PAGE_DOI_PREFIXES = ("10.1515", "10.4324", "10.1201")
+_FIRST_PAGE_ARABIC = r"[0-9]{1,5}"
+_FIRST_PAGE_ROMAN = r"[IVXLCDM]{1,8}|[ivxlcdm]{1,8}"
+FIRST_PAGE_MIN_REST = 4  # what is left after the page: at least this many characters
+
+
+def first_page_prefix(title, first_page, work_type, doi):
+    """The work's first page when its title starts with it glued to the title's first word, else None (the Python twin
+    of first_page_prefixes_sql's test). An arabic page of 2+ digits needs a capital next ('155Ulrich ...'); a one-digit
+    or roman page needs a capital and then a lower-case letter ('1Introduction', 'VIIVorwort'), so '1H NMR ...', '3D
+    ...', 'LITERATURVERZEICHNIS' (page LI) and 'VIIVIIIContents' keep their title. Only DOIs of FIRST_PAGE_DOI_PREFIXES
+    (doi as 'https://doi.org/10.1515/...' or bare)."""
+    if not title or not first_page or work_type not in FIRST_PAGE_WORK_TYPES:
+        return None
+    if not doi or doi.lower().replace("https://doi.org/", "").split("/", 1)[0] not in FIRST_PAGE_DOI_PREFIXES:
+        return None
+    n = len(first_page)
+    if not title.startswith(first_page) or len(title) < n + FIRST_PAGE_MIN_REST:
+        return None
+    if unicodedata.category(title[n]) != "Lu":
+        return None
+    if re.fullmatch(_FIRST_PAGE_ARABIC, first_page):
+        return first_page if n >= 2 or unicodedata.category(title[n + 1]) == "Ll" else None
+    if re.fullmatch(_FIRST_PAGE_ROMAN, first_page):
+        return first_page if unicodedata.category(title[n + 1]) == "Ll" else None
+    return None
+
+
+def first_page_prefixes_sql(works_table, curated_table):
+    """SQL: one row per work whose displayed title drops its first page (id, prefix, form, series_key), the same columns
+    as work_prefixes_sql's abstract numbers. A curated title is never stripped."""
+    fp = "fw.biblio.first_page"
+    return f"""
+SELECT fw.id, {fp} AS prefix, '{FIRST_PAGE_FORM}' AS form, CAST(NULL AS STRING) AS series_key
+FROM {works_table} fw
+LEFT ANTI JOIN (SELECT work_id FROM {curated_table} WHERE title IS NOT NULL) fc ON fc.work_id = fw.id
+WHERE fw.type IN ({_sql_list(FIRST_PAGE_WORK_TYPES)})
+  AND regexp_extract(lower(fw.doi), {_sql_str("^https://doi.org/(10[.][0-9]+)/")}, 1) IN ({_sql_list(FIRST_PAGE_DOI_PREFIXES)})
+  AND {fp} RLIKE {_sql_str("^(" + _FIRST_PAGE_ARABIC + "|" + _FIRST_PAGE_ROMAN + ")$")}
+  AND substr(fw.title, 1, length({fp})) = {fp}
+  AND length(fw.title) >= length({fp}) + {FIRST_PAGE_MIN_REST}
+  AND substr(fw.title, length({fp}) + 1, 1) RLIKE {_sql_str(r"^\p{Lu}$")}
+  AND ({fp} RLIKE {_sql_str("^[0-9]{2,5}$")} OR substr(fw.title, length({fp}) + 2, 1) RLIKE {_sql_str(r"^\p{Ll}$")})
+""".strip()
 
 
 def _sql_list(values):
@@ -541,7 +610,10 @@ def work_prefixes_sql(works_table=BUILD_TABLE, series_table=SERIES_TABLE, exclud
                       curated_table=CURATED_FIELDS_TABLE):
     """SQL: one row per work whose displayed title drops its leading number (id, prefix, form, series_key): the title
     (as deposited) has a prefix that passes the guards, of a series key its source-year holds in series_table, not
-    taken out in excluded_table, and the work's title is not curated. The same filters as series_sql's input."""
+    taken out in excluded_table, and the work's title is not curated. The same filters as series_sql's input.
+    With FIRST_PAGE_SWITCH_ON, plus the book chapters whose title starts with their own first page (oxjob #4522,
+    first_page_prefixes_sql): their types are in EXCLUDED_WORK_TYPES, so no work comes out of both parts."""
+    first_page = ("\nUNION ALL\n" + first_page_prefixes_sql(works_table, curated_table)) if FIRST_PAGE_SWITCH_ON else ""
     return f"""
 WITH w AS (
   SELECT w.id, w.title, w.type, w.publication_year AS year, w.primary_location.source.id AS source_id
@@ -563,7 +635,7 @@ LEFT SEMI JOIN {series_table} s ON s.source_id = g.source_id AND s.year = g.year
 LEFT ANTI JOIN {excluded_table} e ON e.source_id = g.source_id
   AND (e.year IS NULL OR e.year = g.year) AND (e.series_key IS NULL OR e.series_key = g.series_key)
 LEFT ANTI JOIN (SELECT work_id FROM {curated_table} WHERE title IS NOT NULL) c ON c.work_id = g.id
-WHERE NOT g.guarded
+WHERE NOT g.guarded{first_page}
 """.strip()
 
 
@@ -596,7 +668,8 @@ def enriched_strip_cell_sql(switch_on=None, build_table=BUILD_TABLE, published_t
 -- stored, not stripped: {col} holds the number and `title` keeps it, so every key, matcher, topic and
 -- model input reads the title as deposited. sync_works, BuildLakebaseWorksDocs and export_works serve the title without
 -- it (abstract_number.display_title_sql). Before the hash cell, which hashes the column when set: a work re-stamps when
--- its prefix starts or stops."""
+-- its prefix starts or stops. Since oxjob #4522 (FIRST_PAGE_SWITCH_ON = {FIRST_PAGE_SWITCH_ON}) the column also holds a book
+-- chapter's own first page run into its title by the publisher's deposit ('155Ulrich Ellenbog ...', first_page_prefixes_sql)."""
     if not on:
         return header + f"""
 -- Switched off: this cell changes nothing, {col} stays NULL on every work and no content hash changes.

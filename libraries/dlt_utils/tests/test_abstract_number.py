@@ -259,7 +259,8 @@ def test_work_prefixes_sql_renders():
     s = work_prefixes_sql("x.build", "x.series", "x.excl", "x.cur")
     assert "FROM x.build w" in s and "LEFT SEMI JOIN x.series s ON s.source_id = g.source_id" in s
     assert "LEFT ANTI JOIN x.excl e ON e.source_id = g.source_id" in s
-    assert "SELECT work_id FROM x.cur WHERE title IS NOT NULL" in s and s.endswith("WHERE NOT g.guarded")
+    assert "SELECT work_id FROM x.cur WHERE title IS NOT NULL" in s
+    assert "WHERE NOT g.guarded\nUNION ALL\n" in s  # then the first pages (oxjob #4522, test_first_page_sql_renders_...)
     assert "s.series_key = g.series_key" in s  # a letter_code series only strips its own code shape
 
 
@@ -315,3 +316,65 @@ def test_publishers_serve_the_display_title():
         assert display_title_sql().replace('"', '\\"') in text or display_title_sql() in text, f
         assert "title_abstract_number" in text, f
         assert "title_author_statement" in text.replace(display_title_sql(), ""), f  # and a table without the column still reads
+
+
+# oxjob #4522: a book chapter's own first page run into its title by the publisher's deposit (De Gruyter, Routledge).
+_DG = "https://doi.org/10.1515/9783111379685-005"
+
+
+def test_first_page_is_found():
+    from openalex.dlt.abstract_number import first_page_prefix
+    assert first_page_prefix("155Ulrich Ellenbog über Pest und Gewerbehygiene", "155", "book-chapter", _DG) == "155"
+    assert first_page_prefix("215In sechzig Jahren von Virchow zu Mengele", "215", "book-chapter", _DG) == "215"
+    assert first_page_prefix("1Die medizinischen Publikationen der Augsburger Ärzte", "1", "book-chapter", _DG) == "1"
+    assert first_page_prefix("VIIVorwortVIII", "VII", "book-chapter", _DG) == "VII"
+    assert first_page_prefix("VIIIntroduction", "VII", "book-chapter", _DG) == "VII"
+    assert first_page_prefix("xiTable of Contents", "xi", "paratext", _DG) == "xi"
+    assert first_page_prefix("155Über die Pest", "155", "book-chapter", _DG) == "155"
+    assert first_page_prefix("259Managing Demotion", "259", "book-chapter", "10.4324/9780203712345-13") == "259"
+    assert first_page_prefix("101Introduction", "101", "book-chapter", "https://doi.org/10.1201/9781003-5") == "101"
+
+
+def test_first_page_keeps_other_titles():
+    from openalex.dlt.abstract_number import first_page_prefix
+    assert first_page_prefix("155 Ulrich Ellenbog", "155", "book-chapter", _DG) is None  # a space: not run in
+    assert first_page_prefix("19th century Augsburg", "19", "book-chapter", _DG) is None  # lower case next
+    assert first_page_prefix("1H NMR studies", "1", "book-chapter", _DG) is None  # one digit: capital, then lower
+    assert first_page_prefix("3D printing", "3", "book-chapter", _DG) is None
+    assert first_page_prefix("LITERATURVERZEICHNIS", "LI", "book-chapter", _DG) is None  # roman: capital, then lower
+    assert first_page_prefix("VIIVIIIContents", "VII", "book-chapter", _DG) is None
+    assert first_page_prefix("Inhalt", "I", "book-chapter", _DG) is None
+    assert first_page_prefix("155Ulrich Ellenbog", "155", "article", _DG) is None  # chapters and paratext only
+    assert first_page_prefix("99Tc Bioassay", "99", "book-chapter", "https://doi.org/10.1520/STP1") is None  # prefixes
+    assert first_page_prefix("155Ulrich Ellenbog", "155", "book-chapter", None) is None
+    assert first_page_prefix("155Ulrich Ellenbog", "156", "book-chapter", _DG) is None  # its own first page only
+    assert first_page_prefix("155Abc", "155", "book-chapter", _DG) is None  # too little left
+    assert first_page_prefix("e12Some title", "e12", "book-chapter", _DG) is None  # not a page number form
+
+
+def test_first_page_sql_renders_and_is_disjoint_from_the_series():
+    from openalex.dlt.abstract_number import (first_page_prefixes_sql, work_prefixes_sql, FIRST_PAGE_WORK_TYPES,
+                                              EXCLUDED_WORK_TYPES, FIRST_PAGE_SWITCH_ON, FIRST_PAGE_DOI_PREFIXES)
+    assert set(FIRST_PAGE_WORK_TYPES) <= set(EXCLUDED_WORK_TYPES)  # the MERGE on id never meets a work twice
+    assert FIRST_PAGE_SWITCH_ON is True and FIRST_PAGE_DOI_PREFIXES == ("10.1515", "10.4324", "10.1201")
+    s = first_page_prefixes_sql("x.build", "x.cur")
+    assert s.startswith("SELECT fw.id, fw.biblio.first_page AS prefix, 'first_page' AS form") and "FROM x.build fw" in s
+    assert "SELECT work_id FROM x.cur WHERE title IS NOT NULL" in s
+    assert "fw.type IN ('book-chapter', 'paratext')" in s and "IN ('10.1515', '10.4324', '10.1201')" in s
+    assert "RLIKE '^\\\\p{Lu}$'" in s and "RLIKE '^\\\\p{Ll}$'" in s  # Spark reads '\\p' as \p
+    assert ";" not in s
+    w = work_prefixes_sql("x.build", "x.series", "x.excl", "x.cur")
+    assert "WHERE NOT g.guarded\nUNION ALL\nSELECT fw.id" in w and w.endswith(s.splitlines()[-1])
+
+
+def test_first_page_switch_off_leaves_the_abstract_numbers(monkeypatch):
+    import openalex.dlt.abstract_number as an
+    monkeypatch.setattr(an, "FIRST_PAGE_SWITCH_ON", False)
+    assert an.work_prefixes_sql("x.build", "x.series", "x.excl", "x.cur").endswith("WHERE NOT g.guarded")
+
+
+def test_first_page_display_title():
+    from openalex.dlt.abstract_number import display_title, first_page_prefix
+    t = "155Ulrich Ellenbog über Pest und Gewerbehygiene"
+    assert display_title(t, first_page_prefix(t, "155", "book-chapter", _DG)) == "Ulrich Ellenbog über Pest und Gewerbehygiene"
+    assert display_title("VIIVorwortVIII", "VII") == "VorwortVIII"  # the last page at the end stays (about 28 works)
