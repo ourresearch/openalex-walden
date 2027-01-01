@@ -170,7 +170,22 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
             -- Casey), so these bind by DOI, version declaration or the location matcher, never by the arXiv id they name.
             WHEN t.provenance = 'datacite' AND lower(t.type) IN ('dataset', 'software', 'supplementary-materials') THEN NULL
             ELSE t.merge_key.arxiv END AS arxiv,
-       NULLIF(t.merge_key.title_author, '') AS title_author,
+       -- oxjob #2785: a record with no DOI, PMID or arXiv id starts a work only when its title key (normalized title + '_' + first
+       -- author) is longer than 20 characters. A complete Chinese title is often 10 to 16 characters, so such a record of the
+       -- Chinese journals crawled from their own websites registered with a NULL work forever. Its key becomes the record's own
+       -- id, as key_language_archive_records in notebooks/ingest/Repo.py does for The Language Archive: each record can start its
+       -- own work and never pools with another by title. First-sight records still go to the location matcher first. Titles with
+       -- no author, and titles with under 6 Chinese characters (column headings, notices), keep the old behaviour. Revert: put
+       -- back the one line NULLIF(t.merge_key.title_author, '') AS title_author.
+       CASE WHEN t.provenance = 'repo'
+             AND (t.endpoint_id LIKE 'cn2785x%'
+                  OR t.endpoint_id IN ('jvs2785zdycj8magtech1', 'cje2785stxzz8magtech1', 'cjae2785yys8magtech01'))
+             AND NULLIF(t.merge_key.doi, '') IS NULL AND NULLIF(t.merge_key.pmid, '') IS NULL
+             AND NULLIF(t.merge_key.arxiv, '') IS NULL
+             AND length(t.merge_key.title_author) <= 20 AND instr(t.merge_key.title_author, '_') > 0
+             AND length(regexp_replace(t.title, '[^一-龥]', '')) >= 6
+            THEN concat('chinese-journal:', t.native_id)
+            ELSE NULLIF(t.merge_key.title_author, '') END AS title_author,
        -- oxjob #880: curated junk titles never merge or mint on the title tier
        (bt.title IS NOT NULL) AS bad_title,
        CAST(get(filter(t.ids, x -> x.namespace = 'mag').id, 0) AS BIGINT) AS mag_id,

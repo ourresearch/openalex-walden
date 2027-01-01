@@ -513,6 +513,20 @@ resources:
             notebook_path: notebooks/end2end/CreateWorkFulltext
             source: GIT
             warehouse_id: 4d37bf76372a2901
+        # oxjob #4000: reads the language of tonight's new or changed article texts and relabels the records of works served in
+        # another language than their article, by the rules of the one-off write of 27 Dec 2026. Served the next night. Off the
+        # critical path: nothing depends on it. Revert: delete this task, then the MERGE in the notebook's first cell.
+        - task_key: Work_Text_Language
+          timeout_seconds: 2700
+          max_retries: 1
+          min_retry_interval_millis: 60000
+          depends_on:
+            - task_key: Works_Fulltext
+          notebook_task:
+            notebook_path: notebooks/end2end/CreateWorkTextLanguage
+            source: GIT
+            # jobs-xl (X-Large)
+            warehouse_id: 3996dc0a9b183ce3
         - task_key: Parsed_Author_Names
           timeout_seconds: 1200
           depends_on:
