@@ -89,9 +89,10 @@ j AS (
 ),
 q AS (
   SELECT doi, work_id FROM j WHERE provenance = 'datacite' AND ns = 'doi' AND NOT elsewhere
-  UNION  -- a withdrawn review that has left OpenAlex is in none of the tables above: asked on, so that it stays out, and is found if published again
+  UNION  -- a withdrawn review that has left OpenAlex: asked on, so that it stays out, and is found if published again. "NOT IN j", not "NOT IN l": the
+         -- night after it leaves, the work map gives its DOIs new, empty work ids, so they are in l under works nobody asks about (1 Jan 2027: 15 of 16 lost)
   SELECT s.doi, coalesce(m.merge_into_id, s.work_id) FROM {STATE} s LEFT JOIN openalex.works.merged_work_ids_map m ON m.id = s.work_id
-  WHERE s.work_withdrawn AND s.doi NOT IN (SELECT doi FROM l WHERE doi IS NOT NULL)
+  WHERE s.work_withdrawn AND s.doi NOT IN (SELECT doi FROM j WHERE doi IS NOT NULL)
 )
 SELECT q.doi, q.work_id, rv.title, coalesce(rv.is_ai, false) OR s.work_id IS NOT NULL AS is_ai
 FROM q LEFT JOIN rv ON rv.id = q.work_id
