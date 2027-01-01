@@ -56,6 +56,11 @@ def test_only_tonights_batch_of_published_works_is_judged():
     assert 't.batch_at = NULL, t.judged_at = NULL' in CELLS[READ]
 
 
+def test_text_decides_alone_only_where_it_passed_its_bar():
+    assert "dir = 'en2x' AND NOT x AND b IN ('ru','uk','be','id','ms') AND coalesce(cited_by_count, 999) < 50 AS text_alone" in CELLS[DELTA]
+    assert "WHERE text_alone OR (sup <> 'none' AND (" in CELLS[DELTA]
+
+
 def test_watermark_is_a_scalar_subquery():
     assert re.search(r'f\.updated_at > \(SELECT COALESCE\(max\(text_updated_at\) - INTERVAL 24 HOURS', CELLS[READ])
 
