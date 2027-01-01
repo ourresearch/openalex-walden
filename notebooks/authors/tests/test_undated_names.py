@@ -6,6 +6,7 @@ CreateWorkAuthorshipsPrep. No warehouse, no network. Every name here is made up.
 Run from any directory: python3 notebooks/authors/tests/test_undated_names.py   (also collected by pytest)
 """
 import json
+import re
 import unicodedata
 from pathlib import Path
 
@@ -28,6 +29,9 @@ def load():
 
 
 undated = load()
+
+
+FILTER = '[0-9]{4}|[0-9][. ][0-9]{3}|[A-Z][0-9]{3}[A-Z]'   # a name reaches the function only when it matches
 
 
 def one(n, c=None, others=()):
@@ -224,7 +228,7 @@ def test_a_brazilian_tax_number_goes():
         assert one(raw) == want, (raw, one(raw))
     for n in ['123.456.789-00', 'Jane Doe 12.345.678/0001-90', 'Roe Collaboration 1123.456.789-001']:   # alone: CreateWorkAuthorships drops the line
         assert one(n) == n, (n, one(n))
-    gate = "'[0-9]{4}|[0-9]{3}[.][0-9]{3}-[0-9]{2}'"   # a tax number has no four digits in a row
+    gate = FILTER
     assert sum(c.count(gate) for c in WORKS) == 2 and sum(c.count(gate) for c in AUTHORS) == 4
 
 
@@ -235,6 +239,20 @@ def test_a_student_staff_or_national_number_goes():
         assert one(raw) == want, (raw, one(raw))
     for n in ['NIM. 12345678', '12345678901', 'Doe, Jane\x3b 123456', 'user12345678', '1234567890-lab', 'jane-k-123456789', 'Universitas Roe 12345678', 'Jane Doe (Scopus ID 12345678901)', 'http://x.org/12345678',
               'Doe, Jane 0000-0002-1825-0097', 'Doe, Jane (gnd: 123456789)', 'Nim Doe']:   # lines without a name, accounts, bodies, ORCID and library numbers
+        assert one(n) == n, (n, one(n))
+
+
+def test_the_filter_lets_every_number_through():
+    """It asked for four digits in a row, so an Italian fiscal code and grouped student numbers never reached the rule."""
+    for raw, want in [('JANE DOE DOEJNA90A41F205X', 'JANE DOE'), ('Jane Doe, NIM. 12 345 678', 'Jane Doe'), ('Jane Doe, NIM.: 12.345.678', 'Jane Doe'), ('NIM. 12 345 678 Jane Doe', 'Jane Doe'), ('J. Doe, NIM.: 12 3 456', 'J. Doe'),
+                      ('JANE DOE 123.456.789-00', 'JANE DOE'), ('Jane Doe (123-45-6789)', 'Jane Doe')]:
+        assert re.search(FILTER, raw) and one(raw) == want, (raw, one(raw))
+
+
+def test_a_stray_comma_at_the_end():
+    for raw, want in [('Doe, Jane, 1968,', 'Doe, Jane'), ('Doe, Jane Ann, tr. d 1868,', 'Doe, Jane Ann, tr.'), ('Doe, J. Roe, -1868,', 'Doe, J. Roe')]:
+        assert one(raw) == want, (raw, one(raw))
+    for n in ['Doe, Jane,', 'Doe, Jane, , editor, 1968']:   # no year, no change; a college's class year is not a birth
         assert one(n) == n, (n, one(n))
 
 
