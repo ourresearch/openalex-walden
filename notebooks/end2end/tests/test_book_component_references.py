@@ -19,7 +19,7 @@ PASS = ['References and further reading', 'Bibliography and index', 'Works Cited
         'References to Part I', 'Back Matter ("Bibliography", "Index")', 'Bibliography & Indexes', 'Select Bibliography',
         'Abbreviations and Bibliography', 'References for 3.1.1 - 3.1.3', 'Endnotes', 'Bibliography of Works Cited',
         'Works cited in the text', 'Références bibliographiques', 'Fuentes y bibliografía', 'Список литературы', 'Kaynakça',
-        'Suggestions for Further Reading', 'Anmerkungen', 'References / Bibliographie', 'Sources', '<i>Notes</i>']
+        'Suggestions for Further Reading', 'Anmerkungen', 'References / Bibliographie', 'Sources', '<i>Notes</i>', 'Bibliography &amp; Index', 'Works  Cited', 'Further\n reading']
 FAIL = ['References to Shakespeare', 'References to Shakespeare in Modern Fiction', 'Anmerkungen zu Goethe', 'Anmerkungen zu ...',
         'Fuentes y métodos', '文献综述', 'Chapter 2: Literature', '2. Literature', 'Part I: Primary Sources', 'Civil Sources',
         'Civil Notes', 'Bibliography counselor', 'Bibliography counselor: a citation recommendation tool',
@@ -27,20 +27,37 @@ FAIL = ['References to Shakespeare', 'References to Shakespeare in Modern Fictio
         'Литература XIX века', 'Fonti e documenti', 'Law and Literature', 'Notes on Contributors', 'Note to the Reader',
         'Index', 'Index of Sources', 'Contents', 'Front Matter', 'Abbreviations', 'Preface', 'Part II', 'Introduction', '',
         'Notes and Queries', 'Sources of Chemicals and Equipment', 'Literature and Culture', None]
+LONG = 'Smith, J. (2020). A history of printed references. Example Press.'   # identifies a work by itself
 # (case, book's own lines, {component: lines}, expected), a line = (text, doi, work)
 CASES = [
     ('own empty line takes the printed text', [('A', None, 1), (None, None, 2), ('C', None, None)],
      [[('Smith 2020', '10.1/s', 2)]], [('A', None, 1), ('Smith 2020', '10.1/s', 2), ('C', None, None)]),
     ('own unlinked line takes the link', [('Smith 2020', '10.1/s', None), ('B', None, None)],
      [[('Smith 2020', '10.1/s', 2), ('D', None, 3)]], [('Smith 2020', '10.1/s', 2), ('B', None, None), ('D', None, 3)]),
-    ('own unlinked line takes the link and stands for its empty line', [('Smith 2020', None, None), (None, None, 2)],
-     [[('Smith 2020', None, 2)]], [('Smith 2020', None, 2)]),
+    ('own unlinked line takes the link and stands for its empty line', [(LONG, None, None), (None, None, 2)],
+     [[(LONG, None, 2)]], [(LONG, None, 2)]),
+    ('the same DOI in other words is the same reference', [('Smith 2020', '10.1/S', None)], [[('J. Smith, 2020', '10.1/s', 2)]],
+     [('Smith 2020', '10.1/S', 2)]),
+    ('Ibid. takes no link from another list, and hides no citation there', [('Smith 2020', None, 1), ('Ibid.', None, None)],
+     [[('Jones 2019', None, 2), ('Ibid.', None, 2)]],
+     [('Smith 2020', None, 1), ('Ibid.', None, None), ('Jones 2019', None, 2), ('Ibid.', None, 2)]),
+    ('an unlinked Ibid. in both lists stays in both', [('Smith 2020', None, 1), ('Ibid.', None, None)],
+     [[('Jones 2019', None, 2), ('Ibid.', None, None)]],
+     [('Smith 2020', None, 1), ('Ibid.', None, None), ('Jones 2019', None, 2), ('Ibid.', None, None)]),
+    ('a long line that leans on its list is not matched', [('See note 12 above, and the discussion in Smith (2020), pp. 4-9.', None, None)],
+     [[('See note 12 above, and the discussion in Smith (2020), pp. 4-9.', None, 2)]],
+     [('See note 12 above, and the discussion in Smith (2020), pp. 4-9.', None, None),
+      ('See note 12 above, and the discussion in Smith (2020), pp. 4-9.', None, 2)]),
+    ('initials are not a note number', [('S. N. Eisenstadt (1963). The political systems of empires. Free Press.', None, None)],
+     [[('S. N. Eisenstadt (1963). The political systems of empires. Free Press.', None, 2)]],
+     [('S. N. Eisenstadt (1963). The political systems of empires. Free Press.', None, 2)]),
+    ('an empty line is not filled with Ibid.', [(None, None, 2)], [[('Ibid.', None, 2), ('Jones 2019', None, 2)]], [('Jones 2019', None, 2)]),
     ('repeats inside one component stay', [],
      [[('Smith 2020, p. 5', None, 2), ('Ibid.', None, None), ('Ibid.', None, None), ('Smith 2020, p. 9', None, 2)]],
      [('Smith 2020, p. 5', None, 2), ('Ibid.', None, None), ('Ibid.', None, None), ('Smith 2020, p. 9', None, 2)]),
     ('two components cite one work; the first has no text for it', [],
-     [[('A', None, 1), (None, None, 2), ('U', None, None)], [('Smith 2020', '10.1/s', 2), ('U', None, None)]],
-     [('A', None, 1), ('Smith 2020', '10.1/s', 2), ('U', None, None)]),
+     [[('A', None, 1), (None, None, 2), (LONG, None, None)], [('Smith 2020', '10.1/s', 2), (LONG, None, None)]],
+     [('A', None, 1), ('Smith 2020', '10.1/s', 2), (LONG, None, None)]),
     ('two components cite one work in different words', [],
      [[('A', None, 1), ('Smith 2020', None, 2)], [('J. Smith, 2020', '10.1/s', 2)]], [('A', None, 1), ('Smith 2020', None, 2)]),
     ('the same words, two works: both stay', [('Smith 2020', None, 2)], [[('Smith 2020', None, 3)]],
@@ -58,12 +75,12 @@ def cell(nb, text):
 
 
 def lit(v):
-    return 'NULL' if v is None else str(v) if isinstance(v, int) else "'" + v.replace("'", r"\'") + "'"
+    return 'NULL' if v is None else str(v) if isinstance(v, int) else "'" + v.replace("'", r"\'").replace('\n', r'\n') + "'"
 
 
 def titles_sql():
     """The cell's title steps (bare, split_up, headed) over the fixture titles; the ids are the fixtures' positions."""
-    s = cell('CreateWorkCitationMetrics.ipynb', 'TABLE openalex.works.book_component_citations')
+    s = cell('CreateWorkCitationMetrics.ipynb', 'TABLE openalex.works._book_component_citations_build')
     steps = s[s.index('bare AS ('):s.index('removed AS (')].rstrip().rstrip(',')
     rows = ', '.join(f'({i}, 0, {lit(t)})' for i, t in enumerate(PASS + FAIL))
     return (f"WITH candidates AS (SELECT * FROM VALUES {rows} AS v(component_work_id, work_id, title)),\n{steps}\n"
