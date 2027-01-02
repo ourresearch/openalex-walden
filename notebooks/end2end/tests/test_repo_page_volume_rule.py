@@ -96,7 +96,7 @@ def test_issue_rule():
     assert [(i, issue(i)) for i, _ in ISSUES] == ISSUES
 
 
-NOT_THERE = "s.indexed_in_crossref OR s.type IN ('book', 'book-chapter')"
+NOT_THERE = "s.indexed_in_crossref OR COALESCE(s.type, 'article') IN ('book', 'book-chapter')"
 VOLUME_SQL = ("NULLIF(COALESCE(s.volume, IF((s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue) "
               "AND NOT (rpv.source_rank = 3 AND (" + NOT_THERE + ")), rpv.volume, NULL)), '') AS volume")
 ISSUE_SQL = ("NULLIF(COALESCE(s.issue, CASE WHEN rpv.source_rank = 1 AND s.volume IS NULL THEN rpv.issue "
@@ -307,7 +307,7 @@ def digital_commons(url):
 def served(volume, issue, year, in_crossref, rpv, type_='article'):
     """The main statement's (volume, issue): VOLUME_SQL, ISSUE_SQL. rpv = (source_rank, volume, issue, link_year, beside)."""
     rank, rv, ri, link_year, beside = rpv or (None,) * 5
-    held_back = in_crossref or type_ in ('book', 'book-chapter')
+    held_back = in_crossref or (type_ or 'article') in ('book', 'book-chapter')
     v, i = volume, issue
     if v is None and (issue is None or ri is None or issue == ri) and not (rank == 3 and held_back):
         v = rv
@@ -366,6 +366,7 @@ def test_issue_fill_only():
     assert served(None, None, 1998, False, link) == ('69', '2')
     assert served(None, None, 1998, True, link) == (None, None)             # neither field from a link on a Crossref work
     assert served(None, None, 1998, False, link, 'book-chapter') == (None, None)
+    assert served(None, None, 1998, False, link, None) == ('69', '2')       # no type yet: both fields, never the issue alone
     assert served('69', None, 1998, False, link) == ('69', None)
     assert served(None, None, 1998, False, (3, None, '5', None, False)) == (None, '5')
 
