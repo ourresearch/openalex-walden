@@ -114,6 +114,8 @@ def test_publisher_years():
     assert publisher_year(['1939/01/12']) == 1939                         # Wiley prints some dates year/day/month: only the year is read
     assert publisher_year(['1728001234']) is None                         # seconds since 1970, not the year 1728
     assert publisher_year(['1970/01/01']) is None and publisher_year(['1970']) == 1970
+    assert publisher_year(['1970/01/10']) == 1970 and publisher_year(['1970-01-01T00:00:00Z']) is None
+    assert publisher_year(['2010-12-30T00:00:00+01:00']) == 2010 and publisher_year(['2011 - 2012']) is None
     assert publisher_year(['Vol. 60 (2005)']) is None and publisher_year(['2011-2012']) is None and publisher_year(['1957', '1958']) is None
 
 
@@ -124,7 +126,7 @@ def test_publisher_pages():
     assert 'WHERE SIZE(publisher_dates) > 0 AND SIZE(citation_dates) = 0)' in DATES      # an OJS page decides alone
     assert 'WHERE SIZE(publisher_page_dois) = 0 OR publisher_page_dois = ARRAY(doi)' in DATES
     guard = DATES[DATES.index("AND (j.site = 'ojs' OR ("):DATES.index('-- digitised back catalogues: a journal')]
-    for part in ["j.type = 'journal-article'", 'COALESCE(j.issue_print_year, j.issue_year) - j.issue_year <= 1',   # never over a print date
+    for part in ["j.type = 'journal-article'", 'COALESCE(j.issue_print_year, j.issue_year) = j.issue_year',   # never over a print date
                  'j.work_id NOT IN (SELECT work_id FROM openalex.works.backfile_online_pubmed_dates']:
         assert part in guard, part
     for part in ['ON r.site = j.site AND', 'JOIN batches b ON b.site = c.site AND', 'GROUP BY 1, 2, 3 HAVING COUNT(DISTINCT issue_year) >= 3']:
