@@ -184,7 +184,7 @@ def test_gain_only_after_the_chooser_and_on_the_list_only():
 
 def test_the_dedupe_hash_never_sees_it():
     """#1800's lesson: hashing a new abstract switched 174,783 tied duplicates to another endpoint's copy."""
-    assert 'c not in ("_abstract_desc", "_cc_licence", "_iris", "_idc")' in BACKFILL
+    assert 'c not in ("_abstract_desc", "_cc_licence", "_iris", "_idc", "_gallica_pd")' in BACKFILL
     assert ('parsed_df = parsed_df.withColumn("abstract", coalesce(col("abstract"), col("_abstract_desc")))'
             '.drop("_abstract_desc")') in BACKFILL
 

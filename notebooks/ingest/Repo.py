@@ -389,6 +389,24 @@ CC0_TEXT_PATTERNS = (
 # itself, whose behaviour is unchanged). Tested on the normalised form (spaces/hyphens removed).
 RIGHTS_RESTRICTED_PATTERN = r"restrictedaccess|closedaccess|embargoedaccess|rightsstatements\.org/vocab/inc|incopyright"
 
+# --- gallica public domain (oxjob #4085): start. RepoBackfill.py holds the same expression, byte for byte ---
+# oxjob #4085: Gallica, the French national library's digital library, writes its rights twice, 'domaine public' then
+# 'public domain' (the normaliser knows only the English words, and reads only the first value), so about 140K visible
+# works read closed though anyone can read the scan. A record of a scan (ark types bpt6k and bd6t, printed books and
+# papers; btv1b, manuscripts, maps, coins) whose every dc:rights value says public domain is an open copy, licence
+# public-domain. Checked 2 Jan 2027 signed out through the library's image API: the middle page opened for 184 of 184
+# random closed works undated or before 1956, and 127 of 130 from 1956 on (2 restricted, 1 server error). By ark type
+# because the record alone opens nothing (Jason, 22 Oct 2026): bc6p (born-digital reports) lists no pages there, and
+# 'conditions spécifiques d'utilisation' / 'restricted use' stays closed. This repository only: Deep Blue has records
+# whose first value is 'research only in the Reading Room' and a later one public domain. Revert: drop this block and
+# its one use.
+GALLICA_PUBLIC_DOMAIN_EXPR = """
+    lower(oai_identifier) RLIKE '^oai:bnf[.]fr:gallica/ark:/12148/(bpt6k|bd6t|btv1b)'
+    AND size({rights}) > 0
+    AND forall({rights}, v -> coalesce(lower(trim(v)) IN ('domaine public', 'public domain'), false))
+"""
+# --- gallica public domain (oxjob #4085): end ---
+
 # --- cc licence block (oxjob #2516): start. RepoBackfill.py holds the same block, byte for byte ---
 # oxjob #2516: a Creative Commons licence a dc:rights value states without a creativecommons.org URL. EPrints exports
 # its licence codes (cc_by_4, cc_by_nc_nd, cc_by_nc_sa_4_0: underscores, which normalize_license never matched), and
@@ -1053,6 +1071,9 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
         "license",
         F.coalesce(
             normalize_license_udf(F.col("raw_license")),
+            # oxjob #4085: a Gallica scan whose record says public domain (GALLICA_PUBLIC_DOMAIN_EXPR); is_oa follows below
+            F.when(F.expr(GALLICA_PUBLIC_DOMAIN_EXPR.format(rights="`ns0:metadata`.`ns1:dc`.`dc:rights`")),
+                   F.lit("public-domain")),
             F.when(
                 ~F.col("_rights_restricted"),
                 F.coalesce(

@@ -124,6 +124,24 @@ DC_RIGHTS_OPEN_TAG_PATTERN = r"<dc:rights(?:\s[^>]*)?(?<!/)>"   # every non-self
 # value. The patterns are passed with lit(), so they reach the regex engine unescaped. (No comments inside the
 # backslash-continued chain: a comment line would end the continuation.)
 
+# --- gallica public domain (oxjob #4085): start. Repo.py holds the same expression, byte for byte ---
+# oxjob #4085: Gallica, the French national library's digital library, writes its rights twice, 'domaine public' then
+# 'public domain' (the normaliser knows only the English words, and reads only the first value), so about 140K visible
+# works read closed though anyone can read the scan. A record of a scan (ark types bpt6k and bd6t, printed books and
+# papers; btv1b, manuscripts, maps, coins) whose every dc:rights value says public domain is an open copy, licence
+# public-domain. Checked 2 Jan 2027 signed out through the library's image API: the middle page opened for 184 of 184
+# random closed works undated or before 1956, and 127 of 130 from 1956 on (2 restricted, 1 server error). By ark type
+# because the record alone opens nothing (Jason, 22 Oct 2026): bc6p (born-digital reports) lists no pages there, and
+# 'conditions spécifiques d'utilisation' / 'restricted use' stays closed. This repository only: Deep Blue has records
+# whose first value is 'research only in the Reading Room' and a later one public domain. Revert: drop this block and
+# every _gallica_pd below.
+GALLICA_PUBLIC_DOMAIN_EXPR = """
+    lower(oai_identifier) RLIKE '^oai:bnf[.]fr:gallica/ark:/12148/(bpt6k|bd6t|btv1b)'
+    AND size({rights}) > 0
+    AND forall({rights}, v -> coalesce(lower(trim(v)) IN ('domaine public', 'public domain'), false))
+"""
+# --- gallica public domain (oxjob #4085): end ---
+
 # --- cc licence block (oxjob #2516): start. Repo.py holds the same block, byte for byte ---
 # oxjob #2516: a Creative Commons licence a dc:rights value states without a creativecommons.org URL. EPrints exports
 # its licence codes (cc_by_4, cc_by_nc_nd, cc_by_nc_sa_4_0: underscores, which normalize_license never matched), and
@@ -1008,6 +1026,9 @@ parsed_df = clean_df \
             & ~exists(col("_dc_rights_all"),
                 lambda x: coalesce(regexp_replace(lower(x), "[ -]", "").rlike(CC_RIGHTS_BLOCK_PATTERN), lit(False))),
             col("_dc_rights_all")))) \
+    .withColumn("_gallica_pd",
+        expr(GALLICA_PUBLIC_DOMAIN_EXPR.format(rights="_dc_rights_all"))
+        & (size(regexp_extract_all(col("cleaned_xml"), lit(DC_RIGHTS_OPEN_TAG_PATTERN), lit(0))) == size(col("_dc_rights_all")))) \
     .drop("_alt_rights", "raw_alt_license", "_dc_rights_all", "_rights_blocked", "_cc0_text") \
     .withColumn("issue", lit(None).cast("string")) \
     .withColumn("volume", lit(None).cast("string")) \
@@ -1079,7 +1100,8 @@ parsed_df = parsed_df.select(
     "_abstract_desc",
     "_cc_licence",
     "_iris",
-    "_idc"
+    "_idc",
+    "_gallica_pd"
 )
 
 # oxjob #911: the whole backfill corpus arrived in S3 as one parquet_output export
@@ -1106,12 +1128,18 @@ parsed_df = dedupe_by_sequence(
     parsed_df,
     keys=["native_id"],
     order_by=[col("updated_date").desc_nulls_last()],
-    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence", "_iris", "_idc")],
+    hash_columns=[c for c in parsed_df.columns if c not in ("_abstract_desc", "_cc_licence", "_iris", "_idc", "_gallica_pd")],
 )
 parsed_df = parsed_df.withColumn("abstract", coalesce(col("abstract"), col("_abstract_desc"))).drop("_abstract_desc")
 # oxjob #2516: the CC licence read from every dc:rights value (cc_licence_from_rights_udf above) fills in after the dedupe
 # too, for the same reason; is_oa was decided before it from the pick. Revert: drop these lines and _cc_licence above.
 parsed_df = parsed_df.withColumn("license", coalesce(col("_cc_licence"), col("license"))).drop("_cc_licence")
+# oxjob #4085: a Gallica scan whose record says public domain is an open copy (GALLICA_PUBLIC_DOMAIN_EXPR above). After the
+# dedupe too, so every native_id keeps the copy it kept before.
+parsed_df = parsed_df \
+    .withColumn("license", coalesce(col("license"), when(col("_gallica_pd"), lit("public-domain")))) \
+    .withColumn("is_oa", col("is_oa") | coalesce(col("_gallica_pd"), lit(False))) \
+    .drop("_gallica_pd")
 # oxjob #2850: an IRIS record's journal or book name (where dc:source is empty), volume, issue and pages (iris_citation_udf
 # above) fill in after the dedupe too, so every native_id keeps the copy it kept before. Volume, issue and pages only from
 # a record with no DOI, as in Repo.py (why there). Revert: drop these lines and _iris above.
