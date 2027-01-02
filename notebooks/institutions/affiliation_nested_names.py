@@ -192,9 +192,58 @@ NESTED_KEEP = {
     # "China University of Geosciences, Beijing, Wuhan": both campuses named
     (3124059619, 3125743391): r"geosci\w*\s(?:,\s)?(?:beijing|peking)\s(?:,\s)?(?:and\s)?wuhan\b",
 }
-NESTED_TAG = "nested2"  # appended to matcher_version (every row) and to decider (rows where an inner name was dropped);
+NESTED_TAG = "nested3"  # appended to matcher_version (every row) and to decider (rows where an inner name was dropped);
+#                         nested2 (5 Dec 2026) lacked REGION_LABELS (oxjob #4571);
 #                         nested1 (4 Dec 2026) lacked NESTED_KEEP, "U. della Svizzera italiana" and "University of
 #                         Medicine Sciences"
+
+
+# Region labels (oxjob #4571, ZD 31996): an institution whose ROR label is also the name of the region it governs.
+# Comunidad de Madrid I4210139293 (ROR 040scgh75, the regional government) has the English label "Community of
+# Madrid", which addresses print as the region: "Universidad Politécnica de Madrid, Community of Madrid, Spain",
+# "Hospital Universitario 12 de Octubre, Madrid, Community of Madrid, Spain". The chooser keeps the government on such
+# strings (230 of the 607 strings it gave I4210139293 with that phrase on 1 Jan 2027; RAS curations fixed those). The
+# id goes when every clause naming the region is that name alone (a postcode and Spain may follow), the first clause
+# is not it, and nothing in the string names a government body (`body`, on the folded copy): a consejería or ministry,
+# a directorate, the health service (SERMAS, SUMMA 112), the transfusion centre, a regional office, laboratory or
+# programme, a health centre. A bare "Community of Madrid" and "Blood Center of the Community of Madrid" keep it, as
+# does an unpunctuated line ("Sport Medical Center Madrid Community of Madrid Spain"), which is the answer before this
+# rule; so `body` errs toward keeping. Only drops, and only the listed id; every other id passes through in its order.
+_MAD_BODY = (r"consejer|minist|\bcounc?il\b|counsel|direct|direcci|subdirec|\bgeneral\soffice|health\sdep|dep\w*\sof\s"
+             r"(?:health|family|education|economy|environment|social|culture|public\shealth)\b|\bdept\sof\spublic\shealth|"
+             r"health\sserv|servicio\smadrile|sermas|summa|transfus|blood|regional|public\shealth\slab|commission|"
+             r"govern|gobierno|agency|agencia\s(?!estatal)|museum|museo|transplant|social\sserv|social\saffairs|"
+             r"care\smanagement|smok|tobacco|tabaqu|mental\shealth\sserv|health\scent|centro\sde\ssalud|primary\s"
+             r"(?:health\s)?care|atencion\sprimaria|gerencia|emerit|imidra|madrid\shealth|comunidad\sde\smadrid|"
+             r"teaching\scorps|early\scare|programm?e?\s(?:for|research)|technology\sassessment|\bfespi\b|association|"
+             r"hemophilia|cluster|sport\s?medic|koplowitz|\bsti\sclinic|hospital\sprovincial|teaching\sunit|"
+             r"coordinat|epidemiolog\w*\s(?:area|dep|serv|unit|branch|section)|area\sof\sepidemiolog|surveill|"
+             r"agricultur\w*\sresearch\sserv|\beia\b|environmental\simpact|statistic\w*\sinstitute|institute\sof\sstatistic|"
+             r"inspect|\bvice\b|secretar|\bcam\b|\bsalud\smadrid\b|madrid\sorg\b")
+REGION_LABELS = {
+    # id: (the region's name as the clause copy prints it, words that make the string name the body)
+    4210139293: (r"(?:the\s)?(?:autonomous\s)?(?:community|comunity)\sof\smadrid", _MAD_BODY),
+}
+
+
+def region_label(s, ids):
+    """oxjob #4571: drop a listed region-label id (REGION_LABELS) when the string prints its name only as the region
+    in an address: every clause that names it is the name alone (postcode and country may follow), the first clause
+    is not it, and no government-body word appears. Other ids pass through unchanged, in their order."""
+    ids = list(ids)
+    listed = [int(i) for i in ids if int(i) in REGION_LABELS]
+    if not listed:
+        return ids
+    cl = [c.strip() for c in _clauses(s or "").split(",")]
+    f = _folded(s or "")
+    drop = set()
+    for i in listed:
+        place, body = REGION_LABELS[i]
+        where = [k for k, c in enumerate(cl) if re.search(place, c)]
+        alone = rf"{place}(?:\s(?:es\s)?\d{{5}})?(?:\s(?:spain|espana))?(?:\s\d{{5}})?"
+        if where and where[0] > 0 and all(re.fullmatch(alone, cl[k]) for k in where) and not re.search(body, f):
+            drop.add(i)
+    return [i for i in ids if int(i) not in drop]
 
 
 def _clauses(s):
@@ -208,8 +257,8 @@ def _clauses(s):
 def nested_name(s, ids):
     """oxjob #2595: drop the inner institution of a listed nested-name pair (NESTED_PAIRS) when the chooser kept both,
     the string names the outer one, and the inner one's name is nowhere in the string outside the outer one's (nor in
-    a clause NESTED_KEEP finds). Other ids pass through unchanged, in their order."""
-    ids = list(ids)
+    a clause NESTED_KEEP finds); then region_label (oxjob #4571). Other ids pass through unchanged, in their order."""
+    ids = region_label(s, ids)
     chosen = {int(i) for i in ids}
     pairs = [p for p in NESTED_PAIRS if p[0] in chosen and p[1] in chosen]
     if not pairs:
