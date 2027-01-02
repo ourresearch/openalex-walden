@@ -1092,6 +1092,10 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
     # value that is a year or a date. Those values join dc:date for these records, so the earliest (the session) wins.
     # Checked 9 Dec on the warehouse: every Padua record gets a date; a 0.05% sample of repo_items (683,500 records of
     # other feeds) gets the same date as before. Revert: back to `ns0:metadata`.`ns1:dc`.`dc:date` alone below.
+    # oxjob #4570 (ZD 31992, 1 Jan 2027): Ca' Foscari Venezia's thesis repository UNItesi (oai:unitesi.unive.it:..., the same
+    # CINECA platform) has the same shape: on 1 Jan 2027 each of its 28,050 live records carried exactly one dc:relation that is a
+    # date (the degree session, e.g. '2022-10-27'), never later than its dc:date values, which are a year or more after the session
+    # on 9,192 of them (33%). Revert: drop the unitesi OR below.
     # oxjob #954 (19 Dec 2026): a KUG Phaidra record with no dc:date takes the year that closes a line of its dc:description
     # (__KUG_YEARS__, repo_filters.kug_phaidra_year_sql): 3,003 of its 3,006 typed theses carry no dc:date.
     .withColumn(
@@ -1102,7 +1106,7 @@ def parse_repo_records(df, id_hosts, abstract=None, issue=None, volume=None, fir
                     transform(
                         concat(
                             coalesce(`ns0:metadata`.`ns1:dc`.`dc:date`, CAST(array() AS ARRAY<STRING>)),
-                            CASE WHEN native_id LIKE 'oai:thesis.unipd.it:%'
+                            CASE WHEN native_id LIKE 'oai:thesis.unipd.it:%' OR native_id LIKE 'oai:unitesi.unive.it:%'
                                  THEN transform(filter(coalesce(`ns0:metadata`.`ns1:dc`.`dc:relation`, CAST(array() AS ARRAY<STRING>)),
                                                        x -> trim(x) RLIKE '^(19|20)[0-9]{2}(-[0-9]{2}-[0-9]{2})?$'),
                                                 x -> trim(x))
