@@ -17,12 +17,13 @@ RETURN coalesce(nullif(regexp_extract(netloc, '([a-z0-9-]+\\.(co|ac|com|org|edu|
 
 CREATE OR REPLACE FUNCTION openalex.monitoring.landing_page_netloc_host(netloc STRING)
 RETURNS STRING
-COMMENT 'oxjob #1789. Host key of a fetched netloc: its registered domain, with pdf.sciencedirectassets.com and linkinghub.elsevier.com folded into sciencedirect.com and wileyonlinelibrary.com into wiley.com. NULL for NULL.'
+COMMENT 'oxjob #1789. Host key of a fetched netloc: its registered domain, with pdf.sciencedirectassets.com and linkinghub.elsevier.com folded into sciencedirect.com, wileyonlinelibrary.com into wiley.com and mdpi-res.com into mdpi.com. NULL for NULL.'
 RETURN CASE
   WHEN netloc = 'linkinghub.elsevier.com' THEN 'sciencedirect.com'
   ELSE CASE openalex.monitoring.landing_page_registered_domain(netloc)
     WHEN 'sciencedirectassets.com' THEN 'sciencedirect.com'
     WHEN 'wileyonlinelibrary.com' THEN 'wiley.com'
+    WHEN 'mdpi-res.com' THEN 'mdpi.com'  -- MDPI's file server: from 8 Dec 2026 every PDF link that works redirects there
     ELSE openalex.monitoring.landing_page_registered_domain(netloc) END
   END;
 
