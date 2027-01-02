@@ -22,6 +22,9 @@ Good to know when using the output:
 - A parent that also has a PCT number gives two related documents, same relation and child, one per number.
 - title and abstract are the office's words, unchanged: only tags go and white space collapses (oxjob #4564: they may be
   served only word for word). Paragraphs of an abstract are joined by a newline.
+- parent_case_text (Green Book only) is the paragraph that claims earlier filings. Provisional filings (from June 1995)
+  are printed nowhere else in that era, so they are read from it into related_documents. It is part of the full text:
+  expect None in front-page files.
 - government_interest keeps the section's heading ("STATEMENT REGARDING FEDERALLY SPONSORED RESEARCH ...") when printed.
 - `type` is the office's code for an assignee (02 US company, 03 foreign company, 04 US person, 05 foreign person,
   06 US government, 07 foreign government, 08 county, 09 state; a leading 1 means part interest), and the printed
@@ -139,7 +142,7 @@ def empty_record():
         "us_classes": [], "ipc": [], "cpc": [],
         "patent_citations": [], "literature_citations": [],
         "related_documents": [], "foreign_priority": [], "pct_filing": None, "pct_publication": None,
-        "government_interest": None, "format": None, "parse_warnings": [],
+        "parent_case_text": None, "government_interest": None, "format": None, "parse_warnings": [],
     }
 
 
@@ -287,6 +290,20 @@ def _gb_name(nam):
     return (_clean(first), _clean(last)) if semi else (None, None)
 
 
+MONTHS = "jan feb mar apr may jun jul aug sep oct nov dec".split()
+
+
+def _provisionals(text):
+    """[(number, filing date or None)] for each provisional filing named in a sentence: 60/035,205 filed Jan. 10, 1997."""
+    found = list(re.finditer(r"\b60/ ?(\d{3}),? ?(\d{3})\b", text))
+    out = {}
+    for m, after in zip(found, [n.start() for n in found[1:]] + [len(text)]):
+        d = re.search(r"filed(?: on)?,? (?:on )?([A-Z][a-z]{2})[a-z]*\.? (\d{1,2}),? (\d{4})", text[m.end():after])
+        month = MONTHS.index(d[1].lower()) + 1 if d and d[1].lower() in MONTHS else None
+        out.setdefault(f"60/{m[1]}{m[2]}", f"{d[3]}-{month:02d}-{int(d[2]):02d}" if month else None)
+    return list(out.items())
+
+
 def _parse_greenbook(raw, rec):
     relation = child = previous = None
     for group, fields in _greenbook_groups(raw):
@@ -344,6 +361,12 @@ def _parse_greenbook(raw, rec):
                 rec["pct_filing"] = {"number": _clean(g["PCN"]), "date": _date(g.get("PD3"), rec)}
             if g.get("PCP"):
                 rec["pct_publication"] = {"number": _clean(g["PCP"]), "date": _date(g.get("PCD"), rec)}
+        elif group == "PARN":
+            rec["parent_case_text"] = _clean(" ".join(text for _, text in fields))
+            have = {re.sub(r"\D", "", d["parent_number"] or "") for d in rec["related_documents"]}
+            for number, filed in _provisionals(rec["parent_case_text"] or ""):
+                if re.sub(r"\D", "", number) not in have:
+                    rec["related_documents"].append(_related("provisional", number, filed))
         elif group == "GOVT":
             rec["government_interest"] = _clean(" ".join(text for _, text in fields))
         elif group == "ABST":

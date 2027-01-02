@@ -193,3 +193,15 @@ def test_v4_parts_no_sample_has():
 def test_greek_letters_and_abstract_words():
     assert up._plain("5 &mgr;m, &OHgr; and &bgr;<SB>2</SB> &lt; &agr;") == "5 μm, Ω and β2 < α"
     assert up._abstract("<abstract id='a'><p>One &amp; two.</p><p>Three</p></abstract>", "abstract") == "One & two.\nThree"
+
+
+def test_provisional_filing_named_only_in_a_sentence():
+    rec = up.parse_record(green("""PARN
+PAC  CROSS-REFERENCES TO RELATED APPLICATIONS
+PAR  This application claims priority from U.S. provisional patent application Ser.
+      No. 60/035,205 filed Jan. 10, 1997, and of Ser. No. 60/041,112, filed on March 3,
+      1997, which are incorporated by reference. See also 60/041,112.
+"""))
+    got = [(d["relation"], d["parent_number"], d["parent_date"]) for d in rec["related_documents"]]
+    assert got == [("provisional", "60/035205", "1997-01-10"), ("provisional", "60/041112", "1997-03-03")]
+    assert rec["parent_case_text"].startswith("CROSS-REFERENCES TO RELATED APPLICATIONS This application claims")
