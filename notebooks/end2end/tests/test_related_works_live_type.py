@@ -17,3 +17,13 @@ def test_live_type_is_the_merge_type():
     assert len(merge) == 2 and len(live) == 1
     as_one = lambda s, a, b: re.sub(rf"\b{b}\.", "T.", re.sub(rf"\b{a}\.", "S.", s))
     assert {as_one(m, "source", "target") for m in merge} == {as_one(live[0], "d", "b")}
+
+
+def test_titled_works_only_on_both_sides():
+    """oxjob #3901: a work with no title tonight has no list and is on no other work's list."""
+    sql = code("CreateWorkRelatedWorks")
+    live = re.search(r"\nlive AS \((.*?)\n\),", sql, re.S).group(1)
+    assert "AND b.title IS NOT NULL AND LENGTH(TRIM(b.title)) > 0" in live
+    assert re.search(r"titled AS \(\s*SELECT id FROM openalex\.works\.openalex_works_base "
+                     r"WHERE title IS NOT NULL AND LENGTH\(TRIM\(title\)\) > 0\s*\)", sql)
+    assert "JOIN titled s ON s.id = e.work_id" in sql
