@@ -18,9 +18,10 @@
 # on the journal, as for CyberLeninka (#2195).
 #
 # Terms: the same data is on Korea's open data portal (data.go.kr/data/3049042) as free, scope "no restriction".
-# Revert: DELETE FROM openalex.repo.kci_parsed; DELETE FROM openalex.sources.article_page_journal_sources WHERE platform =
-# 'kci' AND provenance = 'repo'. The Repo pipeline carries the deletes into repo_works (CDC), and the next End 2 End drops the
-# locations and the works minted for them.
+# Revert, all of it or one wave: DELETE FROM openalex.repo.kci_parsed [WHERE native_id IN (SELECT concat('kci:', art) FROM <that
+# wave's load_list>)], and the same native_ids from openalex.sources.article_page_journal_sources WHERE platform = 'kci' AND
+# provenance = 'repo' (never provenance 'mag': those rows are #2196's). The Repo pipeline carries the deletes into repo_works
+# (CDC), and the next End 2 End drops the locations and the works minted for them.
 
 import pyspark.sql.functions as F
 
@@ -34,6 +35,9 @@ dbutils.widgets.text("kci_source_id", "")  # the registry's 'Korea Citation Inde
 HARVEST, LOAD_LIST, TARGET, JOURNAL_MAP = (dbutils.widgets.get(w) for w in ("harvest", "load_list", "target", "journal_map"))
 KCI_SOURCE_ID = int(dbutils.widgets.get("kci_source_id"))
 assert LOAD_LIST, "load_list is required: a table with the article ids (art) to load"
+if TARGET == "openalex.repo.kci_parsed":  # a wrong id would leave every record on the KCI source, silently
+    bound = [x.source_id for x in spark.sql("SELECT source_id FROM openalex.sources.endpoint_to_source WHERE endpoint_id = 'kci_oai'").collect()]
+    assert bound == [KCI_SOURCE_ID], f"endpoint kci_oai is bound to {bound}, not to kci_source_id {KCI_SOURCE_ID}"
 
 # COMMAND ----------
 
@@ -58,7 +62,7 @@ WITH k AS (
 SELECT
   concat('kci:', k.art) AS native_id,
   'kci' AS native_id_namespace,
-  substring(trim(coalesce(nullif(trim(k.titles.original), ''), k.titles.english)), 1, 5000) AS title,
+  substring(trim(regexp_replace(coalesce(nullif(trim(k.titles.original), ''), k.titles.english), '[[:space:]]+', ' ')), 1, 5000) AS title,
   -- KCI's names, in byline order and as printed: a Hangul name stays whole in `name` (as #2956 keeps KCI's own)
   transform(filter(k.authors, a -> length(trim(a.name)) > 1), a -> named_struct(
     'given', CAST(NULL AS STRING), 'family', CAST(NULL AS STRING), 'name', trim(a.name), 'orcid', CAST(NULL AS STRING),
@@ -104,7 +108,9 @@ WHERE try_cast(k.year AS INT) BETWEEN 1900 AND year(current_date()) + 1
 COLUMNS = spark.table("openalex.repo.zbmath_parsed").columns
 COLUMNS = [c for c in COLUMNS if not c.startswith("zb_")] + ["kci_issns", "kci_title_english"]
 rows.select(*COLUMNS).createOrReplaceTempView("kci_new")
-print(f"{spark.table('kci_new').count():,} records from {LOAD_LIST}")
+n_list, n_new = spark.sql(f"SELECT count(DISTINCT art) AS n FROM {LOAD_LIST}").first().n, spark.table("kci_new").count()
+print(f"{n_new:,} records from the {n_list:,} articles of {LOAD_LIST}; {n_list - n_new:,} left out (a DOI since, no author, no year, no title)")
+assert n_new >= 0.99 * n_list, "more than 1 in 100 listed articles were left out: look before loading"
 
 # COMMAND ----------
 
