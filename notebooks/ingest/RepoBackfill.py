@@ -129,11 +129,12 @@ DC_RIGHTS_OPEN_TAG_PATTERN = r"<dc:rights(?:\s[^>]*)?(?<!/)>"   # every non-self
 # 'public domain' (the normaliser knows only the English words, and reads only the first value), so about 140K visible
 # works read closed though anyone can read the scan. A record of a scan (ark types bpt6k and bd6t, printed books and
 # papers; btv1b, manuscripts, maps, coins) whose every dc:rights value says public domain is an open copy, licence
-# public-domain. Checked 2 Jan 2027 signed out through the library's image API: the middle page opened for 100 of 100
-# random closed works. By ark type because the record alone opens nothing (Jason, 22 Oct 2026): bc6p (born-digital
-# reports) lists no pages there, and 'conditions spécifiques d'utilisation' / 'restricted use' stays closed. This
-# repository only: Deep Blue has records whose first value is 'research only in the Reading Room' and a later one
-# public domain. Revert: drop this block and every _gallica_pd below.
+# public-domain. Checked 2 Jan 2027 signed out through the library's image API: the middle page opened for 184 of 184
+# random closed works undated or before 1956, and 127 of 130 from 1956 on (2 restricted, 1 server error). By ark type
+# because the record alone opens nothing (Jason, 22 Oct 2026): bc6p (born-digital reports) lists no pages there, and
+# 'conditions spécifiques d'utilisation' / 'restricted use' stays closed. This repository only: Deep Blue has records
+# whose first value is 'research only in the Reading Room' and a later one public domain. Revert: drop this block and
+# every _gallica_pd below.
 GALLICA_PUBLIC_DOMAIN_EXPR = """
     lower(oai_identifier) RLIKE '^oai:bnf[.]fr:gallica/ark:/12148/(bpt6k|bd6t|btv1b)'
     AND size({rights}) > 0
