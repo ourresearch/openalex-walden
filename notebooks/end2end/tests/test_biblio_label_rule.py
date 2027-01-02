@@ -20,7 +20,7 @@ PLACEHOLDERS = ('&na;', 'null', 'none', 'n/a', 'na', 'n.a.', 'nan', 'undefined',
 
 # the distinct patterns, in the order the notebook first names them
 PATTERNS = list(dict.fromkeys(re.findall(r"'(\(\?i\)\^[^']*\$)'", RULE)))
-BOTH, BARE, VOL1, VOLY, VOLR, VWORD, NUMERAL, WORD, ISSY, ISS1 = PATTERNS
+BOTH, BARE, VOL1, VOLY, VOLR, VWORD, NUMERAL, ISS1, WORD, ISSY = PATTERNS
 
 
 def x(pattern, s, group=1):
@@ -52,14 +52,18 @@ def label(v, i, y=None):
         sv = x(VOLR, tv, 1) + '-' + x(VOLR, tv, 2)
     elif hit(VWORD, tv) and hit(NUMERAL, ti):
         sv = ti
+    elif hit(ISS1, tv):
+        sv = '' if ti is None else x(ISS1, tv, 1) + x(ISS1, tv, 2)
     else:
         sv = '' if hit(WORD, tv) else None
     if near(x(ISSY, ti, 2), y):
         si = x(ISSY, ti, 1)
     elif hit(ISS1, ti):
         si = x(ISS1, ti, 1) + x(ISS1, ti, 2)
+    elif hit(WORD, ti):
+        si = ''
     else:
-        si = '' if hit(WORD, ti) else None
+        si = x(ISS1, tv, 1) + x(ISS1, tv, 2) if ti is None and hit(ISS1, tv) else None
     if v1 is None and v2 is None and sv is None and si is None:
         return None, None, False
     cv, ci = (sv if sv is not None else tv), (si if si is not None else ti)
@@ -136,6 +140,14 @@ def test_both_in_one():
     assert read('16 (Number 61)', '2') == ('16', '2')
 
 
+def test_issue_label_in_the_volume():
+    assert read('N° 97', '4') == ('97', '4')                       # 10.3917, Cairn: cited as vol. 97, n° 4
+    assert read('n° 72-73', '2') == ('72-73', '2')
+    assert read('Numéro 77', '1') == ('77', '1')
+    assert read('No. 109', None) == (None, '109')                  # no issue beside it: the label is taken at its word
+    assert label('No. 109', None) == ('', '109', False)            # '' keeps MAG's copy of the issue out of the volume
+
+
 def test_label_without_a_number():
     assert read('No.', None) == (None, None)
     assert read(None, 'OF') == (None, None)                        # 10.18805: Online First
@@ -147,8 +159,8 @@ def test_label_without_a_number():
 
 def test_real_values_stay():
     for v, i in (('14', '3'), ('S1', 'Pt 2'), ('T115', None), ('MA2025-02', '5'), ('20', 'Suppl 1'), ('33 Spec No', None),
-                 ('N° 46', '1'), ('No. 109', None), ('12', 'Nov'), ('12', 'nov07'), (None, 'Special Issue 3'), ('E94-A', '4'),
-                 ('Numéro 77', None), ('2003', 'Novembre'), ('12', 'Number'[:3]), ('IV', 'I')):
+                 ('Hors-série n° 7', '1'), ('12', 'Nov'), ('12', 'nov07'), (None, 'Special Issue 3'), ('E94-A', '4'),
+                 ('2003', 'Novembre'), ('12', 'Number'[:3]), ('IV', 'I')):
         assert label(v, i, 2025) == (None, None, False), (v, i)
 
 
