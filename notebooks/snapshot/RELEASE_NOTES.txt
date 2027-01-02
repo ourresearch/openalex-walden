@@ -38,6 +38,7 @@ NEW FIELDS AND FILES
 - Works: ids.arxiv is the paper's arXiv address, and ids.isbn lists a book's ISBNs.
 - Works (authorships): contributor_roles gives each person's role where a source states it. author.type and acted_on_behalf_of are new too; acted_on_behalf_of is empty for now.
 - Authors: type (human, organization or software-agent, null when not stated), is_claimed, awards_count, awards_api_url and ids.ror.
+- Authors: current_institutions lists where someone works now, as set by them or their institution. It is an empty list for almost everyone so far. last_known_institutions still comes from the author's papers. https://help.openalex.org/data/authors/#current_institutions
 - Institutions: works_count_with_children, works_count_with_children_and_predecessors, awards_count and awards_api_url.
 - Sources: is_suspected_hijacked marks the copy of a stolen journal title. The source object inside works carries it too.
 - Sources: ids.nlm, a list, and abbreviated_title give the NLM IDs and title abbreviation of about 35,000 journals.
