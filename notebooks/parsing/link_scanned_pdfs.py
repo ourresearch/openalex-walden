@@ -202,7 +202,7 @@ if errors > 20 and errors > len(to_read) // 10:
 # One file per copy (the newest), and a link two copies would share is dropped for both. The latest look at a file counts.
 shells = spark.sql(f"""
   WITH good AS (SELECT source_pdf_id, max_by(pages, checked_at) pages FROM {CHECKS} GROUP BY 1 HAVING max_by(verdict, checked_at) = 'scan'),
-  one AS (SELECT t.* FROM today t JOIN good ON good.source_pdf_id = t.source_pdf_id
+  one AS (SELECT t.*, good.pages FROM today t JOIN good USING (source_pdf_id)
     WHERE t.copy_open OR NOT coalesce(t.type IN ('book', 'dissertation') AND good.pages <= 30, false)
     QUALIFY row_number() OVER (PARTITION BY native_id_namespace, native_id ORDER BY parsed_at DESC, startswith(url, 'https://') DESC, url, source_pdf_id) = 1)
   SELECT uuid() id, * FROM one QUALIFY count(*) OVER (PARTITION BY url) = 1""").localCheckpoint()
