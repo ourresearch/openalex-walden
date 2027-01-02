@@ -8,7 +8,7 @@
 # MAGIC
 # MAGIC - **Rule.** A text (letters and digits, case-free) that 3+ parts of one book show under 3+ different titles, held only by the stored landing
 # MAGIC   page, the PDF or the legacy backfill. A text the chapter's own Crossref, DataCite, PubMed or repository record holds is left alone, and so are
-# MAGIC   section-list templates.
+# MAGIC   section-list templates, and a record that another work reads too.
 # MAGIC - **Two reads, both by Haiku 5.5, each once (`READS`, seeded with the wave's).** First the book + text pair, with the titles of the parts that show
 # MAGIC   it: `whole` (the book's, a series', a template's), `part` n (one part's own abstract, copied onto the others: that part keeps it), `each` or
 # MAGIC   `unsure` (left alone). Then each part by itself: only `other` or `junk` goes. The pair alone failed its bar (3% of what it passed was the chapter's own), the
@@ -95,7 +95,9 @@ own AS (
   SELECT p.work_id FROM p JOIN lp ON lp.provenance IN ('crossref', 'datacite') AND lower(lp.native_id) = p.doi AND lp.text_key = p.text_key
   UNION
   SELECT p.work_id FROM p JOIN openalex.works.locations_mapped_curated m ON m.work_id = p.work_id AND m.provenance NOT IN ('crossref', 'datacite')
-    AND xxhash64({KEY.format('m.abstract')}) = p.text_key),
+    AND xxhash64({KEY.format('m.abstract')}) = p.text_key
+  UNION
+  SELECT p.work_id FROM p JOIN openalex.abstracts.repo_description_fill f ON f.work_id = p.work_id),
 bf AS (
   SELECT b.work_id, CASE WHEN r.work_id IS NOT NULL THEN r.abstract ELSE b.abstract END AS abstract
   FROM openalex.abstracts.abstracts_backfill b JOIN p ON p.work_id = b.work_id LEFT JOIN openalex.abstracts.abstracts_backfill_repair r ON r.work_id = b.work_id
@@ -109,6 +111,22 @@ SELECT p.*, 'backfill', 'backfill', xxhash64(bf.abstract), CAST(length(bf.abstra
 FROM p JOIN bf ON bf.work_id = p.work_id AND xxhash64({KEY.format('bf.abstract')}) = p.text_key
 LEFT ANTI JOIN own ON own.work_id = p.work_id
 """)
+
+# The page and PDF list blanks a record, not a work. So a record that any other work also reads (by DOI or by OAI id: the book itself, another
+# part, a repository copy) is left alone. On the wave of 2 Jan 2027 every record had one work. (GPT-6 Astra's and Gemini 4 Argon's reviews, #4084)
+spark.sql(rf"""
+CREATE OR REPLACE TABLE {S}shared AS
+WITH k AS (SELECT provenance, native_id, abstract_hash, text_len, min(work_id) AS work_id, count(DISTINCT work_id) AS works FROM {S}rows WHERE provenance <> 'backfill' GROUP BY ALL),
+ids AS (
+  SELECT k.*, explode(transform(filter(lp.ids, x -> x.namespace IN ('doi', 'pmh')), x -> lower(x.id))) AS id
+  FROM openalex.works.locations_parsed lp JOIN k ON k.provenance = lp.provenance AND k.native_id = lp.native_id AND k.abstract_hash = xxhash64(lp.abstract) AND k.text_len = length(lp.abstract)),
+m AS (SELECT DISTINCT lower(native_id) AS id, work_id FROM openalex.works.locations_mapped_curated WHERE provenance IN ('crossref', 'datacite', 'repo', 'repo_backfill'))
+SELECT DISTINCT ids.provenance, ids.native_id, ids.abstract_hash, ids.text_len FROM ids LEFT JOIN m ON m.id = ids.id WHERE ids.works > 1 OR m.work_id <> ids.work_id
+""")
+shared = spark.table(f"{S}shared").count()
+spark.sql(f"""DELETE FROM {S}rows r WHERE EXISTS (SELECT 1 FROM {S}shared s WHERE s.provenance = r.provenance AND s.native_id = r.native_id
+  AND s.abstract_hash = r.abstract_hash AND s.text_len = r.text_len)""")
+print(f"{shared:,} records left alone: another work reads them too")
 
 # COMMAND ----------
 
