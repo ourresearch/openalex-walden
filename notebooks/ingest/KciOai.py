@@ -131,10 +131,10 @@ print(spark.sql(f"SELECT count(*) AS n FROM {TARGET}").first().n, "records in", 
 spark.sql(f"""
 MERGE INTO {JOURNAL_MAP} t
 USING (
-  SELECT p.native_id, max(s.id) AS source_id, max(p.source_name) AS journal_title, max(i.issn) AS issn
-  FROM {TARGET} p LATERAL VIEW explode(p.kci_issns) i AS issn
+  SELECT p.native_id, max(s.id) AS source_id, max(p.source_name) AS journal_title, max(p.issn) AS issn
+  FROM (SELECT native_id, source_name, explode(kci_issns) AS issn FROM {TARGET}) p
   JOIN (SELECT id, upper(x) AS issn FROM openalex.sources.sources LATERAL VIEW explode(issns) e AS x WHERE type = 'journal') s
-    ON s.issn = i.issn
+    ON s.issn = p.issn
   GROUP BY p.native_id HAVING count(DISTINCT s.id) = 1
 ) s ON t.provenance = 'repo' AND t.native_id = s.native_id
 WHEN MATCHED AND t.platform = 'kci' AND t.source_id <> s.source_id THEN UPDATE SET source_id = s.source_id, issn = s.issn, journal_title = s.journal_title
