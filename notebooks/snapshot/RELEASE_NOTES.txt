@@ -65,6 +65,7 @@ FIXED
 - Authors: about 59,000 profiles named from a library catalogue are corrected: "Georges Mazet", not "Georges. Auteur du texte Mazet". Some author names on works regain missing letters.
 - Authors: about 25,000 profiles, mostly organization names, no longer get a new id every week. If an author id you stored is gone, look its works up again.
 - Authors, sources, institutions, funders and publishers: cited_by_count in counts_by_year again counts the citations received in that year, starting in 2012. Since November 2025 it had counted the citations of works published in that year, so recent years looked too low.
+- Works: a review comment on a Copernicus preprint, published since January 2021, no longer lists the reviewed paper's references as its own. Crossref holds that copy on the comment. About 3.2 million citations are gone, and about 450,000 works have fewer.
 - Many smaller corrections are not listed here.
 
 ALREADY IN THE 14 OCTOBER 2026 RELEASE, NOT LISTED THEN
