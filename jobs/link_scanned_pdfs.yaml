@@ -15,6 +15,10 @@ resources:
       parameters:
         - name: dry_run
           default: "false"
+        - name: closed_copies   # true also opens closed repository copies (oxjob #3867)
+          default: "false"
+        - name: max_files
+          default: "50000"
       tasks:
         - task_key: link
           notebook_task:
