@@ -100,8 +100,9 @@ NOT_THERE = "s.indexed_in_crossref OR COALESCE(s.type, 'article') IN ('book', 'b
 VOLUME_SQL = ("NULLIF(COALESCE(s.volume, IF((s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue) "
               "AND NOT (rpv.source_rank = 3 AND (" + NOT_THERE + ")), rpv.volume, NULL)), '') AS volume")
 ISSUE_SQL = ("NULLIF(COALESCE(s.issue, CASE WHEN rpv.source_rank = 1 AND s.volume IS NULL THEN rpv.issue "
+             "WHEN COALESCE(s.type, 'article') IN ('book', 'book-chapter') THEN NULL "
              "WHEN rpv.source_rank = 4 THEN IF(s.volume IS NULL AND rpv.link_year = s.publication_year, rpv.issue, NULL) "
-             "WHEN " + NOT_THERE + " THEN NULL "
+             "WHEN s.indexed_in_crossref THEN NULL "
              "WHEN s.volume IS NULL OR (s.volume = rpv.volume AND rpv.fills_beside_volume) THEN rpv.issue END), '') AS issue")
 
 
@@ -314,9 +315,11 @@ def served(volume, issue, year, in_crossref, rpv, type_='article'):
     if i is None:
         if rank == 1 and volume is None:
             i = ri
+        elif (type_ or 'article') in ('book', 'book-chapter'):
+            i = None
         elif rank == 4:
             i = ri if volume is None and link_year == year else None
-        elif not held_back and (volume is None or (volume == rv and beside)):
+        elif not in_crossref and (volume is None or (volume == rv and beside)):
             i = ri
     return v or None, i or None
 
@@ -331,7 +334,7 @@ def test_cnki_file_name():
                'AHNY201206011']:                                                    # a held-out journal
         assert cnki(base % no) is None, no
     assert cnki('https://cn/article/doi/10.14135/j.cnki.1006-3080.20190404001') is None
-    assert len(HELD) == 222
+    assert len(HELD) == 222 + 1315            # disagree with the served issue; no work to compare
 
 
 def test_digital_commons_link():
@@ -347,6 +350,8 @@ def test_issue_fill_only():
     assert served(None, None, 2007, False, cn) == (None, '4')
     assert served(None, None, 2008, False, cn) == (None, None)              # another paper's link on a fused work
     assert served('12', None, 2007, False, cn) == ('12', None)              # the volume is another record's
+    assert served(None, None, 2007, False, cn, 'book-chapter') == (None, None)
+    assert served(None, None, 2007, True, cn) == (None, '4')
     assert served(None, '5', 2007, False, cn) == (None, '5')                # a record's issue wins
     assert served(None, '', 2007, False, cn) == (None, None)                # a record's placeholder stays empty (#3496)
     page = (2, None, '33', None, False)
