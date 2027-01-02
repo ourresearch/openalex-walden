@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks for oxjob #2703: CreateWorksEnriched serves no SDG on page furniture the topic model calls not
-classifiable (typed paratext / erratum / retraction, or a furniture or notice title). No warehouse, no network.
+classifiable (typed paratext / erratum / retraction, or a furniture or notice title), and (oxjob #3901) none on a work
+with no title. No warehouse, no network.
 
 Run from any directory: python3 notebooks/end2end/tests/test_sdg_furniture_gate.py   (also collected by pytest)
 """
@@ -66,6 +67,8 @@ def test_both_clauses_carry_the_same_gate():
     a = sdg_assignments(sql)
     assert len(a) == 2 and a[0] == a[1]
     assert "WHEN source.sustainable_development_goals IS NULL THEN target.sustainable_development_goals" in a[0]
+    assert ("WHEN target.title IS NULL OR LENGTH(TRIM(target.title)) = 0\n"
+            "      OR COALESCE(source.topics_not_classifiable, FALSE)\n      AND ((CASE") in a[0]   # oxjob #3901: no title, no SDG
     assert "COALESCE(source.topics_not_classifiable, FALSE)" in a[0]
     # oxjob #2198: the MERGE that sets the gate also sets type from tonight's work-type decisions; the gate reads that type
     assert ("((CASE WHEN source.type_decision.served THEN source.served_type ELSE target.type END) IN ('paratext', "

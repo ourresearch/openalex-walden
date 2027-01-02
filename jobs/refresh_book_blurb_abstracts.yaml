@@ -1,0 +1,44 @@
+resources:
+  jobs:
+    Refresh_Book_Blurb_Abstracts:
+      name: Refresh Book Blurb Abstracts
+      description: |
+        oxjob #4084: weekly, adds the new chapters, reference entries and front matter that show their book's blurb (or another
+        part's text) as their abstract to openalex.abstracts.different_item_abstracts (CreateSuperLocations NULLs those rows) and to
+        different_item_backfill + abstracts_backfill_not_abstract (CreateWorksBase anti-joins them). Rule: the text sits on 3+ parts of
+        one book, no record of the chapter's own holds it, and Haiku 5.5 reads it as the book's; a part whose own abstract was copied
+        onto the others keeps it. Only adds; a normal week is about 1,500 rows, cents of Haiku. Stops before writing above
+        max_new_rows. Dry run: job parameter dry_run=true. Revert one run: the notebook's first cell.
+      schedule:
+        # Sunday 20:00 UTC: after the nightly End 2 End publishes, before the next one.
+        quartz_cron_expression: 0 0 20 ? * SUN
+        timezone_id: UTC
+        pause_status: UNPAUSED
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: refresh
+          environment_key: Default
+          notebook_task:
+            notebook_path: notebooks/maintenance/RefreshBookBlurbAbstracts
+            source: GIT
+            base_parameters:
+              dry_run: "{{job.parameters.dry_run}}"
+              max_new_rows: "{{job.parameters.max_new_rows}}"
+              max_reads: "{{job.parameters.max_reads}}"
+          timeout_seconds: 5400
+      environments:
+        - environment_key: Default
+          spec:
+            environment_version: "4"
+      git_source:
+        git_url: https://github.com/ourresearch/openalex-walden.git
+        git_provider: gitHub
+        git_branch: main
+      parameters:
+        - name: dry_run
+          default: "false"
+        - name: max_new_rows
+          default: "20000"
+        - name: max_reads
+          default: "5000"
+      performance_target: STANDARD
