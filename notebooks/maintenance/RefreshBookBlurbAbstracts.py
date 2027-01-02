@@ -9,9 +9,10 @@
 # MAGIC - **Rule.** A text (letters and digits, case-free) that 3+ parts of one book show under 3+ different titles, held only by the stored landing
 # MAGIC   page, the PDF or the legacy backfill. A text the chapter's own Crossref, DataCite, PubMed or repository record holds is left alone, and so are
 # MAGIC   section-list templates.
-# MAGIC - **Gate.** Haiku 5.5 reads each new book + text once, with the titles of the parts that show it: `whole` (the book's, a series', a template's),
-# MAGIC   `part` n (one part's own abstract, copied onto the others: that part keeps it), `each` or `unsure` (left alone). Verdicts stay in `READS`,
-# MAGIC   seeded with the wave's 48K. Same card as the wave (#4084 `work/card_group.txt`; bar in its README).
+# MAGIC - **Two reads, both by Haiku 5.5, each once (`READS`, seeded with the wave's).** First the book + text pair, with the titles of the parts that show
+# MAGIC   it: `whole` (the book's, a series', a template's), `part` n (one part's own abstract, copied onto the others: that part keeps it), `each` or
+# MAGIC   `unsure` (left alone). Then each part by itself: only `other` or `junk` goes. The pair alone failed its bar (3% of what it passed was the chapter's own), the
+# MAGIC   second read holds those. Same cards as the wave (#4084 `work/card_group.txt`, `card_fallback.txt`; bars in its README).
 # MAGIC - **Lists.** `different_item_abstracts` (page and PDF rows, CreateSuperLocations NULLs them) and `different_item_backfill` +
 # MAGIC   `abstracts_backfill_not_abstract` (legacy rows, CreateWorksBase anti-joins them), cls `part_shows_whole`.
 # MAGIC - **Guard:** stops before writing above `max_new_rows` rows or `max_reads` new texts. A jump that size means an input changed (a wave of new
@@ -30,7 +31,7 @@ MAX_NEW_ROWS = int(dbutils.widgets.get("max_new_rows"))
 MAX_READS = int(dbutils.widgets.get("max_reads"))
 LABEL = "oxjob4084-book-blurb-weekly " + spark.sql("SELECT date_format(current_timestamp(), 'yyyy-MM-dd HH:mm') AS t").first()["t"]
 MODEL = "databricks-claude-haiku-5-5"
-READS = "openalex.abstracts.book_blurb_reads"  # one verdict per (book, text)
+READS = "openalex.abstracts.book_blurb_reads"  # one verdict per (book, text), work_id NULL, and one per (work, text)
 PAGES = "openalex.abstracts.different_item_abstracts"
 BF_LIST = "openalex.abstracts.different_item_backfill"
 NOT_ABSTRACT = "openalex.abstracts.abstracts_backfill_not_abstract"
@@ -38,7 +39,7 @@ S = "openalex.transient.oxjob4084_weekly_"  # scratch
 KEY = r"lower(regexp_replace({}, '[^\\p{{L}}\\p{{N}}]', ''))"
 print(f"{LABEL} dry_run={DRY_RUN} max_new_rows={MAX_NEW_ROWS:,} max_reads={MAX_READS:,}")
 
-CARD = """You check a library catalogue. Below is one BOOK and one TEXT that the catalogue now shows as the abstract of several PARTS of that book (chapters, entries, front matter). Decide what the text is about.
+PAIR_CARD = """You check a library catalogue. Below is one BOOK and one TEXT that the catalogue now shows as the abstract of several PARTS of that book (chapters, entries, front matter). Decide what the text is about.
 
 Labels:
 - "whole": the text describes, advertises or belongs to the book as a whole, or to a volume, series, collection, journal issue or another book; or it is a template, subject line, copyright or author line, page furniture or a stray fragment that describes no single part.
@@ -51,6 +52,19 @@ A text that says "this book", "this volume", "the author(s) of this study", list
 Answer with one JSON object, nothing else: {"label": "whole|part|each|unsure", "n": <number or null>}
 """
 
+PART_CARD = """You check a library catalogue. Each item is one PART of a book (a chapter, an entry, front matter) and a TEXT that the catalogue could show as that part's abstract. Decide whether the text belongs to this part.
+
+Labels:
+- "own": the text is this part's own: its abstract or summary, or text taken from this part itself that says what it is about.
+- "other": the text belongs to something else: it describes the book as a whole, a series, a volume, another part, or another work.
+- "junk": the text describes nothing: page furniture, a template, a citation, page numbers, copyright, a list of names, a broken fragment, references.
+- "unsure": you can't tell.
+
+Judge by what the text says, against the part's title and the book's title. Part of an abstract is still "own". If the text says "this book" or "this volume" and describes all of it, it is "other", also for a part called Introduction.
+
+Answer with one JSON object per item, one per line, nothing else: {"id": "<id>", "label": "own|other|junk|unsure"}
+"""
+
 # COMMAND ----------
 
 # MAGIC %md ## 1. Parts of one book that show the same text
@@ -61,7 +75,7 @@ spark.sql(rf"""
 CREATE OR REPLACE TABLE {S}parts AS
 WITH w AS (
   SELECT id AS work_id, replace(lower(doi), 'https://doi.org/', '') AS doi, get(parent_works, 0).id AS book, get(parent_works, 0).display_name AS book_title,
-         title, {KEY.format('title')} AS title_key, xxhash64({KEY.format('abstract')}) AS text_key, abstract
+         type, title, {KEY.format('title')} AS title_key, xxhash64({KEY.format('abstract')}) AS text_key, abstract
   FROM openalex.works.openalex_works
   WHERE NOT coalesce(is_xpac, false) AND type IN ('book-chapter', 'reference-entry', 'paratext') AND size(parent_works) > 0 AND length(abstract) > 0
     AND NOT abstract RLIKE '(?i)^(this chapter contains sections|the following sections|this document is part of|this chapter|chapter contents)')
@@ -98,7 +112,7 @@ LEFT ANTI JOIN own ON own.work_id = p.work_id
 
 # COMMAND ----------
 
-# MAGIC %md ## 2. Read each new book + text once
+# MAGIC %md ## 2. Read each new book + text once, then each part by itself
 
 # COMMAND ----------
 
@@ -106,7 +120,7 @@ spark.sql(rf"""
 CREATE OR REPLACE TABLE {S}ask AS
 SELECT book, text_key, any_value(book_title) AS book_title, min_by(abstract, work_id) AS text, array_sort(collect_list(struct(work_id, title, title_key))) AS parts
 FROM {S}parts p WHERE EXISTS (SELECT 1 FROM {S}rows r WHERE r.book = p.book AND r.text_key = p.text_key)
-  AND NOT EXISTS (SELECT 1 FROM {READS} v WHERE v.book = p.book AND v.text_key = p.text_key)
+  AND NOT EXISTS (SELECT 1 FROM {READS} v WHERE v.work_id IS NULL AND v.book = p.book AND v.text_key = p.text_key)
 GROUP BY book, text_key
 """)
 unread = spark.table(f"{S}ask").count()
@@ -117,12 +131,33 @@ if not DRY_RUN and unread:
     CREATE OR REPLACE TABLE {S}answers AS
     SELECT book, text_key, parts, ai_query('{MODEL}', concat(:card, '\nBOOK: ', coalesce(book_title, ''), '\nPARTS SHOWING THE TEXT:\n',
       array_join(transform(slice(parts, 1, 60), (x, i) -> concat(i + 1, '. ', left(x.title, 90))), '\n'), '\nTEXT:\n', left(text, 1500)), failOnError => false) AS out
-    FROM {S}ask""", args={"card": CARD})
+    FROM {S}ask""", args={"card": PAIR_CARD})
     spark.sql(rf"""
     INSERT INTO {READS}
-    SELECT book, text_key, label, CASE WHEN label = 'part' AND n BETWEEN 1 AND size(parts) THEN parts[n - 1].title_key END, '{MODEL}', current_timestamp()
+    SELECT book, text_key, CAST(NULL AS BIGINT), label, CASE WHEN label = 'part' AND n BETWEEN 1 AND size(parts) THEN parts[n - 1].title_key END, '{MODEL}', current_timestamp()
     FROM (SELECT *, regexp_extract(out.result, '"label"\\s*:\\s*"(whole|part|each|unsure)"', 1) AS label, try_cast(regexp_extract(out.result, '"n"\\s*:\\s*([0-9]+)', 1) AS INT) AS n FROM {S}answers)
     WHERE label <> ''""")  # no answer: asked again next week
+
+# The parts whose pair was read as not theirs, each with its own title
+spark.sql(rf"""
+CREATE OR REPLACE TABLE {S}ask_part AS
+SELECT p.work_id, p.book, p.text_key, any_value(p.type) AS type, any_value(p.title) AS title, any_value(p.book_title) AS book_title, any_value(p.abstract) AS text
+FROM {S}parts p JOIN {S}rows r ON r.work_id = p.work_id AND r.text_key = p.text_key
+JOIN {READS} v ON v.work_id IS NULL AND v.book = p.book AND v.text_key = p.text_key AND (v.label = 'whole' OR (v.label = 'part' AND v.owner_title_key <> p.title_key))
+WHERE NOT EXISTS (SELECT 1 FROM {READS} d WHERE d.work_id = p.work_id AND d.text_key = p.text_key)
+GROUP BY p.work_id, p.book, p.text_key""")
+unread_parts = spark.table(f"{S}ask_part").count()
+print(f"{unread_parts:,} unread parts")
+assert unread_parts <= MAX_NEW_ROWS, f"{unread_parts:,} unread parts > {MAX_NEW_ROWS:,}: look at {S}ask_part before raising max_new_rows"
+if not DRY_RUN and unread_parts:
+    spark.sql(rf"""
+    CREATE OR REPLACE TABLE {S}answers_part AS
+    SELECT work_id, book, text_key, ai_query('{MODEL}', concat(:card, '\n### ITEM id=', work_id, '\nBook: ', coalesce(book_title, ''), '\nPart (', type, '): ', coalesce(title, ''),
+      '\nTEXT:\n', left(text, 1500)), failOnError => false) AS out FROM {S}ask_part""", args={"card": PART_CARD})
+    spark.sql(rf"""
+    INSERT INTO {READS}
+    SELECT book, text_key, work_id, label, CAST(NULL AS STRING), '{MODEL}', current_timestamp()
+    FROM (SELECT *, regexp_extract(out.result, '"label"\\s*:\\s*"(own|other|junk|unsure)"', 1) AS label FROM {S}answers_part) WHERE label <> ''""")
 
 # COMMAND ----------
 
@@ -133,9 +168,9 @@ if not DRY_RUN and unread:
 spark.sql(rf"""
 CREATE OR REPLACE TABLE {S}new AS
 SELECT r.*, try_cast(regexp_extract(r.book, 'W([0-9]+)', 1) AS BIGINT) AS book_id
-FROM {S}rows r JOIN {READS} v ON v.book = r.book AND v.text_key = r.text_key
-WHERE v.label = 'whole' OR (v.label = 'part' AND v.owner_title_key IS NOT NULL AND v.owner_title_key <> r.title_key)
-QUALIFY row_number() OVER (PARTITION BY provenance, CASE WHEN provenance = 'backfill' THEN CAST(work_id AS STRING) ELSE native_id END, abstract_hash, text_len ORDER BY work_id) = 1
+FROM {S}rows r JOIN {READS} v ON v.work_id IS NULL AND v.book = r.book AND v.text_key = r.text_key AND (v.label = 'whole' OR (v.label = 'part' AND v.owner_title_key <> r.title_key))
+JOIN {READS} d ON d.work_id = r.work_id AND d.text_key = r.text_key AND d.label IN ('other', 'junk')
+QUALIFY row_number() OVER (PARTITION BY r.provenance, CASE WHEN r.provenance = 'backfill' THEN CAST(r.work_id AS STRING) ELSE r.native_id END, r.abstract_hash, r.text_len ORDER BY r.work_id) = 1
 """)
 n = spark.sql(f"SELECT count(*) AS n, count(DISTINCT work_id) AS works, count_if(provenance = 'backfill') AS bf FROM {S}new").first()
 print(f"{n['n']:,} new rows on {n['works']:,} works ({n['bf']:,} legacy)")
@@ -157,4 +192,4 @@ if not DRY_RUN and n["n"]:
     dup = spark.sql(f"SELECT count(*) - count(DISTINCT provenance, native_id, abstract_hash, text_len) AS n FROM {PAGES}").first()["n"]
     assert dup == 0, f"{dup} double keys in {PAGES}: CreateSuperLocations would double locations. Delete this run's rows: label_version = '{LABEL}'"
 
-dbutils.notebook.exit(str({"label": LABEL, "dry_run": DRY_RUN, "unread_texts": unread, "new_rows": n["n"], "works": n["works"]}))
+dbutils.notebook.exit(str({"label": LABEL, "dry_run": DRY_RUN, "unread_texts": unread, "unread_parts": unread_parts, "new_rows": n["n"], "works": n["works"]}))
