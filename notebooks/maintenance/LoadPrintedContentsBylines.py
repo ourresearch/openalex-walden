@@ -24,8 +24,12 @@
 # MAGIC function the landing-page and Crossref paths use, so keys match theirs. (Not the SQL function
 # MAGIC `openalex.works.udf_last_name_only`: same name, older code, no key.)
 # MAGIC
+# MAGIC Before a batch goes in, `openalex.works.printed_contents_bylines_before` keeps what each of its works served (names and
+# MAGIC author ids, from work_authors). Insert-only: a second run never overwrites a 'before'.
+# MAGIC
 # MAGIC Revert one batch: `DELETE FROM openalex.works.printed_contents_bylines WHERE batch = '<batch>'`. Revert all: empty the
-# MAGIC table. The next End 2 End goes back to the page's list. Don't drop it while CreateDoiSuperAuthorships reads it.
+# MAGIC table. The next End 2 End goes back to the page's list, and UpdateWorkAuthors puts the names and ids back: it finds the
+# MAGIC works in the 'before' table, so leave its rows there. Don't drop either table while the End 2 End reads them.
 
 # COMMAND ----------
 
@@ -33,6 +37,7 @@ dbutils.widgets.text("staging", "")
 dbutils.widgets.text("batch", "")
 dbutils.widgets.text("target", "openalex.works.printed_contents_bylines")
 STAGING, BATCH, TARGET = (dbutils.widgets.get(k).strip() for k in ("staging", "batch", "target"))
+BEFORE = TARGET + "_before"
 
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {TARGET} (
@@ -48,6 +53,17 @@ CREATE TABLE IF NOT EXISTS {TARGET} (
   batch STRING COMMENT 'The load this row came with; delete by it to revert.',
   added_at TIMESTAMP COMMENT 'When the row was loaded.'
 ) COMMENT 'oxjob #4086: authors of book chapters whose Crossref record names none, read from the book''s printed contents. Kept; loaded by notebooks/maintenance/LoadPrintedContentsBylines.py, read by CreateDoiSuperAuthorships.'
+""")
+
+spark.sql(f"""
+CREATE TABLE IF NOT EXISTS {BEFORE} (
+  work_id BIGINT COMMENT 'The work of the chapter when the batch was loaded.',
+  doi STRING COMMENT 'The chapter DOI.',
+  batch STRING COMMENT 'The batch of printed_contents_bylines.',
+  names ARRAY<STRING> COMMENT 'The byline names the work had in work_authors, in seat order. Empty: it had none.',
+  author_ids ARRAY<BIGINT> COMMENT 'The author id of each name, NULL where the seat had none.',
+  saved_at TIMESTAMP
+) COMMENT 'oxjob #4086: what each work loaded into printed_contents_bylines had in work_authors before its batch. Kept, insert-only. Read by CreateWorksBaseBylines and UpdateWorkAuthors, so a batch taken back is undone there too.'
 """)
 
 # COMMAND ----------
@@ -70,6 +86,22 @@ if STAGING:
           'is_corresponding', FALSE)) AS authors
       FROM {STAGING}
     """).filter("SIZE(authors) > 0").withColumn("authors", udf_last_name_only(F.col("authors"))).createOrReplaceTempView("keyed")
+
+    # what the batch's works have now, saved first; names[i] and author_ids[i] are one seat
+    spark.sql(f"""
+      INSERT INTO {BEFORE}
+      SELECT l.work_id, l.doi, '{BATCH}', COALESCE(TRANSFORM(w.seats, x -> x.name), CAST(ARRAY() AS ARRAY<STRING>)),
+        COALESCE(TRANSFORM(w.seats, x -> x.author_id), CAST(ARRAY() AS ARRAY<BIGINT>)), current_timestamp()
+      FROM (SELECT DISTINCT l.work_id, k.doi FROM openalex.works.location_work_ids l
+            JOIN keyed k ON l.provenance = 'crossref' AND l.native_id = k.doi WHERE l.work_id IS NOT NULL) l
+      LEFT JOIN (
+        SELECT work_id, ARRAY_SORT(COLLECT_LIST(NAMED_STRUCT('seq', author_sequence, 'name', raw_author_name, 'author_id', author_id))) AS seats
+        FROM openalex.works.work_authors
+        WHERE work_id IN (SELECT l2.work_id FROM openalex.works.location_work_ids l2
+                          JOIN keyed k2 ON l2.provenance = 'crossref' AND l2.native_id = k2.doi)
+        GROUP BY work_id) w ON w.work_id = l.work_id
+      LEFT ANTI JOIN {BEFORE} b ON b.work_id = l.work_id AND b.doi = l.doi AND b.batch = '{BATCH}'
+    """).show()
 
     spark.sql(f"""
       MERGE INTO {TARGET} t USING keyed s ON t.doi = s.doi
