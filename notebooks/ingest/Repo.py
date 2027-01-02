@@ -1938,6 +1938,25 @@ def repo_parsed_zbmath():
 
 
 @dlt.table(
+    name="repo_parsed_kci",
+    temporary=True,
+    comment="Streaming read of Korea Citation Index records using CDF (oxjob #4562)"
+)
+def repo_parsed_kci():
+    # oxjob #4562: Korean journal articles without a DOI, written by notebooks/ingest/KciOai.py. Raw CDF passthrough like
+    # repo_parsed_cinii_books; deletes forwarded (#881). The table's kci_* columns are left behind by apply_walden_schema.
+    schema = spark.table("openalex.repo.kci_parsed").schema
+    return (
+        spark.readStream
+            .option("readChangeFeed", "true")
+            .schema(schema)
+            .table("openalex.repo.kci_parsed")
+            .filter(F.col("_change_type").isin("insert", "update_postimage", "delete"))
+            .drop("_commit_timestamp")
+    )
+
+
+@dlt.table(
     name="repo_parsed_cordis_deliverables",
     temporary=True,
     comment="Streaming read of CORDIS project deliverables using CDF (oxjob #2943)"
@@ -2251,6 +2270,20 @@ def repo_enriched_cinii_books():
 def repo_enriched_zbmath():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_zbmath"))
 
+# oxjob #4562: Korea Citation Index articles without a DOI, rank 2 like HAL TEI (one _sequence type for every flow); their own
+# stream and flow (#1786). Ordinary title-and-author keys, except where the key is 20 characters or fewer: a full Korean
+# title is often 8 to 15 characters, and match_locations_by_identifier starts a work only from a longer key, so those records
+# key on their own KCI id ('kci-article:ART002936556'), as #2785's Chinese journal records do. The location matcher sees every
+# record first, whatever its key.
+@dlt.table(name="repo_enriched_kci",
+           comment="Korea Citation Index records (oxjob #4562) after repo_enriched's rules; a CDC source of repo_works")
+def repo_enriched_kci():
+    df = enrich_hal_tei(dlt.read_stream("repo_parsed_kci"))
+    key = F.col("merge_key")["title_author"]
+    own = F.regexp_replace("native_id", "^kci:", "kci-article:")
+    return df.withColumn("merge_key", F.col("merge_key").withField(
+        "title_author", F.when(F.length(key) > 20, key).otherwise(own)))
+
 # oxjob #2943: CORDIS project deliverables, rank 2 like HAL TEI (one _sequence type for every flow). Each record keys on its
 # own CORDIS id, never its title: deliverables name no author and their titles are generic ('Data management plan' 9,273
 # times, 'Project website' 1,866), so a title key would park the short ones and pool the rest of one night into one work
@@ -2336,6 +2369,9 @@ dlt.create_auto_cdc_flow(source="repo_enriched_cinii_books", name="repo_works_ci
 
 # oxjob #2938: zbMATH Open bibliographic records.
 dlt.create_auto_cdc_flow(source="repo_enriched_zbmath", name="repo_works_zbmath", **REPO_WORKS_CDC)
+
+# oxjob #4562: Korea Citation Index articles without a DOI.
+dlt.create_auto_cdc_flow(source="repo_enriched_kci", name="repo_works_kci", **REPO_WORKS_CDC)
 
 # oxjob #2943: CORDIS project deliverables.
 dlt.create_auto_cdc_flow(source="repo_enriched_cordis_deliverables", name="repo_works_cordis_deliverables", **REPO_WORKS_CDC)
