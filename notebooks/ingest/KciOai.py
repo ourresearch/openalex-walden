@@ -10,7 +10,8 @@
 # and the registration agency feeds (#2956, provenance 'kisti') carry them.
 #
 # Input: `harvest`, KCI's OAI-PMH records (open.kci.go.kr/oai/request, oai_kci, set ARTI; #1776's table), and `load_list`, a
-# table of the article ids to load (art): the articles oxjob 4562's match (work/kci/sql/k1..k10) found no copy of in OpenAlex.
+# table of the article ids to load (art): the articles oxjob 4562 found no copy of in OpenAlex (work/kci in its folder: exact
+# page link, title, and citation matches, then a model's reading of each remaining article against its closest works).
 # Upserts the ids given (a pilot, a wave); it never deletes.
 #
 # A record's source is the repository 'Korea Citation Index' (endpoint kci_oai) unless its journal is known: rows of
@@ -21,7 +22,8 @@
 # Revert, all of it or one wave: DELETE FROM openalex.repo.kci_parsed [WHERE native_id IN (SELECT concat('kci:', art) FROM <that
 # wave's load_list>)], and the same native_ids from openalex.sources.article_page_journal_sources WHERE platform = 'kci' AND
 # provenance = 'repo' (never provenance 'mag': those rows are #2196's). The Repo pipeline carries the deletes into repo_works
-# (CDC), and the next End 2 End drops the locations and the works minted for them.
+# (CDC), and the next End 2 End drops the locations and the works minted for them. DELETE, never DROP: Repo.py reads this
+# table's schema when the pipeline starts, so a missing table stops every repository.
 
 import pyspark.sql.functions as F
 
@@ -35,6 +37,7 @@ dbutils.widgets.text("kci_source_id", "")  # the registry's 'Korea Citation Inde
 HARVEST, LOAD_LIST, TARGET, JOURNAL_MAP = (dbutils.widgets.get(w) for w in ("harvest", "load_list", "target", "journal_map"))
 KCI_SOURCE_ID = int(dbutils.widgets.get("kci_source_id"))
 assert LOAD_LIST, "load_list is required: a table with the article ids (art) to load"
+assert (TARGET == "openalex.repo.kci_parsed") == (JOURNAL_MAP == "openalex.sources.article_page_journal_sources"), "a rehearsal writes two scratch copies, a load the two live tables"
 if TARGET == "openalex.repo.kci_parsed":  # a wrong id would leave every record on the KCI source, silently
     bound = [x.source_id for x in spark.sql("SELECT source_id FROM openalex.sources.endpoint_to_source WHERE endpoint_id = 'kci_oai'").collect()]
     assert bound == [KCI_SOURCE_ID], f"endpoint kci_oai is bound to {bound}, not to kci_source_id {KCI_SOURCE_ID}"
