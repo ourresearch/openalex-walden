@@ -96,9 +96,12 @@ def test_issue_rule():
     assert [(i, issue(i)) for i, _ in ISSUES] == ISSUES
 
 
-ISSUE_SQL = ("NULLIF(COALESCE(s.issue, CASE WHEN s.volume IS NULL AND rpv.volume IS NOT NULL THEN rpv.issue "
-             "WHEN s.volume IS NULL AND rpv.link_year IS NOT NULL THEN IF(rpv.link_year = s.publication_year, rpv.issue, NULL) "
-             "WHEN s.indexed_in_crossref THEN NULL "
+NOT_THERE = "s.indexed_in_crossref OR s.type IN ('book', 'book-chapter')"
+VOLUME_SQL = ("NULLIF(COALESCE(s.volume, IF((s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue) "
+              "AND NOT (rpv.source_rank = 3 AND (" + NOT_THERE + ")), rpv.volume, NULL)), '') AS volume")
+ISSUE_SQL = ("NULLIF(COALESCE(s.issue, CASE WHEN rpv.source_rank = 1 AND s.volume IS NULL THEN rpv.issue "
+             "WHEN rpv.source_rank = 4 THEN IF(s.volume IS NULL AND rpv.link_year = s.publication_year, rpv.issue, NULL) "
+             "WHEN " + NOT_THERE + " THEN NULL "
              "WHEN s.volume IS NULL OR (s.volume = rpv.volume AND rpv.fills_beside_volume) THEN rpv.issue END), '') AS issue")
 
 
@@ -107,8 +110,7 @@ def test_main_statement_fills_only():
                 or 'LEFT JOIN openalex.works.crossref_article_numbers crn' in c)
     assert 'LEFT JOIN ' + TABLE + ' rpv ON rpv.work_id = s.id' in main
     # oxjob #3496 wraps both in NULLIF(..., ''): a record's placeholder volume / issue ('') is served NULL, unfilled
-    assert ("NULLIF(COALESCE(s.volume, IF(s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue, rpv.volume, NULL)), '') AS volume"
-            in main)
+    assert VOLUME_SQL in ' '.join(main.split())
     # oxjob #4052: issues stated without a volume, and beside an equal volume; the record's own issue always comes first
     assert ISSUE_SQL in ' '.join(main.split())
     # the table is built before the statement that reads it
@@ -302,18 +304,21 @@ def digital_commons(url):
     return (m.group(1).lstrip('0') or None, m.group(2).lstrip('0')) if m and m.group(2).lstrip('0') else None
 
 
-def served_issue(volume, issue, year, in_crossref, rpv):
-    """The main statement's issue (ISSUE_SQL). rpv = (volume, issue, link_year, fills_beside_volume) or None."""
-    rv, ri, link_year, beside = rpv or (None, None, None, None)
-    if issue is not None:
-        return issue or None
-    if volume is None and rv is not None:
-        return ri
-    if volume is None and link_year is not None:
-        return ri if link_year == year else None
-    if in_crossref:
-        return None
-    return ri if volume is None or (volume == rv and beside) else None
+def served(volume, issue, year, in_crossref, rpv, type_='article'):
+    """The main statement's (volume, issue): VOLUME_SQL, ISSUE_SQL. rpv = (source_rank, volume, issue, link_year, beside)."""
+    rank, rv, ri, link_year, beside = rpv or (None,) * 5
+    held_back = in_crossref or type_ in ('book', 'book-chapter')
+    v, i = volume, issue
+    if v is None and (issue is None or ri is None or issue == ri) and not (rank == 3 and held_back):
+        v = rv
+    if i is None:
+        if rank == 1 and volume is None:
+            i = ri
+        elif rank == 4:
+            i = ri if volume is None and link_year == year else None
+        elif not held_back and (volume is None or (volume == rv and beside)):
+            i = ri
+    return v or None, i or None
 
 
 def test_cnki_file_name():
@@ -326,7 +331,7 @@ def test_cnki_file_name():
                'AHNY201206011']:                                                    # a held-out journal
         assert cnki(base % no) is None, no
     assert cnki('https://cn/article/doi/10.14135/j.cnki.1006-3080.20190404001') is None
-    assert len(HELD) == 149
+    assert len(HELD) == 222
 
 
 def test_digital_commons_link():
@@ -338,23 +343,31 @@ def test_digital_commons_link():
 
 
 def test_issue_fill_only():
-    cn = (None, '4', 2007, False)
-    assert served_issue(None, None, 2007, False, cn) == '4'
-    assert served_issue(None, None, 2008, False, cn) is None               # another paper's link on a fused work
-    assert served_issue('12', None, 2007, False, cn) is None               # the volume is another record's
-    assert served_issue(None, '5', 2007, False, cn) == '5'                 # a record's issue wins
-    assert served_issue(None, '', 2007, False, cn) is None                 # a record's placeholder stays empty (#3496)
-    page = (None, '33', None, False)
-    assert served_issue(None, None, 2001, False, page) == '33'
-    assert served_issue(None, None, 2001, True, page) is None              # Crossref's record gives no issue
-    both = ('19', '3', None, True)
-    assert served_issue(None, None, 2001, True, both) == '3'               # as before #4052: the volume comes with it
-    assert served_issue('19', None, 2001, False, both) == '3'
-    assert served_issue('18', None, 2001, False, both) is None
-    assert served_issue('19', None, 2001, True, both) is None
-    assert served_issue('19', None, 2001, False, ('19', '3', None, False)) is None   # DOAJ alone, or a link
-    assert served_issue('', None, 2001, False, both) is None
-    assert served_issue('19', None, 2001, False, None) is None
+    cn = (4, None, '4', 2007, False)
+    assert served(None, None, 2007, False, cn) == (None, '4')
+    assert served(None, None, 2008, False, cn) == (None, None)              # another paper's link on a fused work
+    assert served('12', None, 2007, False, cn) == ('12', None)              # the volume is another record's
+    assert served(None, '5', 2007, False, cn) == (None, '5')                # a record's issue wins
+    assert served(None, '', 2007, False, cn) == (None, None)                # a record's placeholder stays empty (#3496)
+    page = (2, None, '33', None, False)
+    assert served(None, None, 2001, False, page) == (None, '33')
+    assert served(None, None, 2001, True, page) == (None, None)             # Crossref's record gives no issue
+    assert served(None, None, 2022, False, page, 'book-chapter') == (None, None)   # Cairn's book pages say issue 1
+    both = (1, '19', '3', None, True)
+    for type_ in ('article', 'book-chapter'):
+        assert served(None, None, 2001, True, both, type_) == ('19', '3')   # as before #4052
+    assert served('19', None, 2001, False, both) == ('19', '3')
+    assert served('18', None, 2001, False, both) == ('18', None)
+    assert served('19', None, 2001, True, both) == ('19', None)
+    assert served('19', None, 2001, False, (1, '19', '3', None, False)) == ('19', None)   # DOAJ alone
+    assert served('', None, 2001, False, both) == (None, None)
+    assert served('19', None, 2001, False, None) == ('19', None)
+    link = (3, '69', '2', None, False)
+    assert served(None, None, 1998, False, link) == ('69', '2')
+    assert served(None, None, 1998, True, link) == (None, None)             # neither field from a link on a Crossref work
+    assert served(None, None, 1998, False, link, 'book-chapter') == (None, None)
+    assert served('69', None, 1998, False, link) == ('69', None)
+    assert served(None, None, 1998, False, (3, None, '5', None, False)) == (None, '5')
 
 
 def test_earlier_rows_come_first():

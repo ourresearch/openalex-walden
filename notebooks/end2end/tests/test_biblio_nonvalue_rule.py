@@ -124,8 +124,10 @@ def test_shape():
     # the raw columns are no longer passed straight through
     assert '      a.volume,\n      a.issue,\n' not in SRC
     # the final STRUCT serves a placeholder's '' as NULL and lets nothing fill it
-    assert "NULLIF(COALESCE(s.volume, IF(s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue, rpv.volume, NULL)), '') AS volume" in SRC
-    assert "NULLIF(COALESCE(s.issue, IF(s.volume IS NULL, rpv.issue, NULL)), '') AS issue" in SRC
+    # the record's value comes first, '' included, and '' is served NULL; what fills a NULL is test_repo_page_volume_rule's
+    flat = ' '.join(re.sub(r'(?m)--.*', '', SRC).split())
+    for field in ('volume', 'issue'):
+        assert re.search(r"NULLIF\(COALESCE\(s\.%s, (?:(?!AS volume|AS issue).)*, ''\) AS %s\b" % (field, field), flat), field
 
 
 def test_no_numeric_cast_in_base():
