@@ -212,6 +212,12 @@ def _keep_supplied_lists(df):
     .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_raw")
 )
 raw = spark.table(f"{OUT}_raw")
+# oxjob #4430: the hosts the dry run's parse needs, not the whole registry. The map is a literal the plan repeats wherever
+# native_id is read (245 times since #4515's Sinaweb pages, 155 before), and with every endpoint in it the plan's text
+# passed Spark's 1 GB string limit ("UTF16 String size is 1432281134") and the dry run failed. Every endpoint on the
+# same hosts stays in, because empty_host_endpoints() holds back an endpoint for what shares its host: same ids.
+_raw_hosts = {ID_HOSTS[r.repository_id] for r in raw.select("repository_id").distinct().collect() if r.repository_id in ID_HOSTS}
+PARSE_HOSTS = {e: h for e, h in ID_HOSTS.items() if h in _raw_hosts}
 WORKS = spark.table("openalex.repo.repo_works")
 # repo_works rows for these records only, before any wide join (a left join can't broadcast its 218M-row right side).
 stored = WORKS.join(F.broadcast(raw.select("native_id").distinct()), "native_id", "left_semi")
@@ -251,7 +257,7 @@ items.groupBy("repository_id").agg(
 if MODE == "dry_run":
     # The flow's own two steps; _commit_version as the CDF read would add it.
     src = items.withColumn("_commit_version", F.lit(1).cast("long"))
-    repo["enrich_reparse"](repo["parse_reparse_records"](src, ID_HOSTS)) \
+    repo["enrich_reparse"](repo["parse_reparse_records"](src, PARSE_HOSTS)) \
         .write.mode("overwrite").option("overwriteSchema", "true").saveAsTable(f"{OUT}_enriched")
     en = spark.table(f"{OUT}_enriched")
     _seq = en.schema["_sequence"].dataType
