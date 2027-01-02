@@ -52,6 +52,10 @@ dbutils.widgets.text("min_recall", "0.85")          # recall counting ties (step
 dbutils.widgets.text("append_vectors", "true")
 dbutils.widgets.text("works_table", "openalex.works.openalex_works")   # oxjob #2937: the End 2 End's task Vectors
                                                     # passes openalex.works.openalex_works_base (tonight's build)
+dbutils.widgets.text("redo_table", "")              # oxjob #3901: recompute only these works (a table with a work_id column), where their
+                                                    # vector is newer than their list, and no new works. Their old vectors leave the
+                                                    # vector table, so they also stop being found under their old subject
+dbutils.widgets.text("staging_suffix", "")          # oxjob #3901: a redo or test run keeps its own staging tables, so it can't collide with the nightly
 dbutils.widgets.text("check_sample", "0")           # tests only: recompute this many backfill works (never written) and
                                                     # report how many of their 10 match the backfill's list
 
@@ -68,6 +72,12 @@ N_EXACT = int(dbutils.widgets.get("exact_sample"))
 MIN_RECALL = float(dbutils.widgets.get("min_recall"))
 APPEND = dbutils.widgets.get("append_vectors").lower() == "true"
 N_CHECK = int(dbutils.widgets.get("check_sample"))
+REDO = dbutils.widgets.get("redo_table").strip()
+SUFFIX = dbutils.widgets.get("staging_suffix").strip()
+assert not REDO or (REDO.count(".") == 2 and " " not in REDO and SUFFIX), "redo_table: catalog.schema.table, with a staging_suffix"
+REDO_SEMI = f"LEFT SEMI JOIN {REDO} x ON CAST(x.work_id AS BIGINT) = ev.work_id" if REDO else ""
+if REDO:
+    REEMBED_CAP, NEW_CAP = MAX_QUERIES + 1, "LIMIT 0"     # one over the cap, so the guardrail below refuses a table that is too big
 BACKFILL_ALGO, BACKFILL_VEC_AT = "qwen3-knn-v1.2", "2026-10-27 16:20:00"   # the 27 Oct backfill and its vectors' time
 
 E = "openalex.vector_search.work_embeddings_qwen3"
@@ -75,9 +85,9 @@ W = dbutils.widgets.get("works_table").strip()
 assert W.count(".") == 2 and " " not in W, W
 R = "openalex.works.work_related_works"
 B = "openalex.vector_search.work_vectors_ivf"
-QT = "openalex.vector_search.related_works_nightly_queries"
-PARTS = "openalex.vector_search.related_works_nightly_parts"
-OUT = "openalex.vector_search.related_works_nightly_out"
+QT = "openalex.vector_search.related_works_nightly_queries" + SUFFIX
+PARTS = "openalex.vector_search.related_works_nightly_parts" + SUFFIX
+OUT = "openalex.vector_search.related_works_nightly_out" + SUFFIX
 LOG = "openalex.vector_search.related_works_nightly_log"
 VOL = "/Volumes/openalex/vector_search/related_works_ivf"
 ALGO = "qwen3-knn-v1.2-ivf-nightly"
@@ -99,7 +109,7 @@ RUN_ID = time.strftime("%Y%m%dT%H%M%S", time.gmtime()) + "-" + uuid.uuid4().hex[
 RUN = f"{VOL}/runs/{RUN_ID}"
 os.makedirs(RUN, exist_ok=True)
 stats = {"run_id": RUN_ID, "mode": MODE, "nprobe": NPROBE, "reembed_cap": REEMBED_CAP, "works_table": W,
-         "max_queries": MAX_QUERIES, "cap_queries": CAP_QUERIES}
+         "max_queries": MAX_QUERIES, "cap_queries": CAP_QUERIES, "redo_table": REDO}
 T0 = time.time()
 def step(msg):
     print(f"+{time.time() - T0:7.0f}s {msg}", flush=True)
@@ -128,6 +138,7 @@ re AS (
   SELECT ev.work_id, ev.embedded_at, 'reembed' AS reason
   FROM ev JOIN {R} r ON r.work_id = ev.work_id
   JOIN {W} w ON w.id = ev.work_id
+  {REDO_SEMI}
   WHERE ev.embedded_at > r.computed_at
   ORDER BY ev.embedded_at, ev.work_id
   LIMIT {REEMBED_CAP}
@@ -167,7 +178,7 @@ stats.update({"n_new": cnt.get("new", 0), "n_reembed": cnt.get("reembed", 0), "n
 step(f"queries: {NQ:,} ({cnt})")
 if CAP_QUERIES and cnt.get("new", 0) >= MAX_QUERIES:
     step(f"capped at {MAX_QUERIES:,} new works (with an abstract first, then newest); the rest wait for the next run")
-if not CAP_QUERIES and NQ > MAX_QUERIES:
+if (REDO or not CAP_QUERIES) and NQ > MAX_QUERIES:
     raise RuntimeError(f"{NQ:,} queries > max_queries={MAX_QUERIES:,}: refusing unattended; re-run with a larger max_queries if intended")
 
 # COMMAND ----------
@@ -231,6 +242,11 @@ LEFT ANTI JOIN {B} b ON b.work_id = q.work_id AND b.vec_at = q.embedded_at
 DISTRIBUTE BY CAST(h.list_id DIV {LISTS_PER_GROUP} AS INT)""")
     stats["appended"] = spark.table(B).count() - before
     step(f"vectors appended: {stats['appended']:,}")
+    # oxjob #3901: a recomputed work's older vectors go, so no list finds it under the text it had before
+    gone = spark.sql(f"""MERGE INTO {B} b USING (SELECT work_id, embedded_at FROM {QT} WHERE reason = 'reembed') q
+      ON b.work_id = q.work_id AND b.vec_at < q.embedded_at WHEN MATCHED THEN DELETE""").first()
+    stats["old_vectors_deleted"] = int(gone.num_deleted_rows)
+    step(f"older vectors of recomputed works deleted: {stats['old_vectors_deleted']:,}")
     # compact the nightly small files now and then (only files under 64 MB: the big list-ordered files stay as they are)
     nfiles = spark.sql(f"DESCRIBE DETAIL {B}").first().numFiles
     if nfiles > 12 * 1024:
@@ -379,7 +395,7 @@ FROM (SELECT qi, cand, s AS score FROM (SELECT qi, cand, MAX(score) s FROM {PART
       QUALIFY ROW_NUMBER() OVER (PARTITION BY qi ORDER BY s DESC) <= {POOL}) p
 JOIN {QT} q ON q.qi = p.qi
 JOIN {W} qw ON qw.id = q.work_id
-JOIN {W} cw ON cw.id = p.cand
+JOIN {W} cw ON cw.id = p.cand AND LENGTH(TRIM(cw.title)) > 0   -- titled works only, as served (oxjob #3901)
 """)
 
 PAPER_SET, JUNK_SET = frozenset(PAPERLIKE), frozenset(JUNK)
