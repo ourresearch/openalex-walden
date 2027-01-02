@@ -585,6 +585,38 @@ def filter_valid_authors(authors, place_lines=None):
 
 # COMMAND ----------
 
+# oxjob #3790 (Jason, 1 Jan 2027; RULINGS § 3 "authorships"): whoever wrote a work is its author, and a peer review is no
+# exception. Publishers (Wiley, Copernicus, PeerJ, F1000, Royal Society, Open Research Europe) deposit a review's writer in
+# Crossref's `contributor` list with a reviewer role, never in `author`, so ~129K reviews served no author (W7125238023).
+# On a peer-review record with no `author`, those people are its authors, in deposit order, with name, ORCID and
+# affiliations. Never a `reader` (Copernicus: a commenter's or editor's role, not the writer's). A record that has an
+# `author` keeps it, a review that names nobody stays without one, and a paper never gets its reviewers: only the review's
+# own record is read. Existing records change when re-fed (oxjob #3790 PLAN.md). Revert: git revert, then the same re-feed.
+REVIEW_WRITER_ROLES = ["reviewer", "reviewer-external", "stats-reviewer", "review-assistant"]
+
+
+def with_contributor(items_schema):
+    """crossref_items' fixed schema plus Crossref's `contributor` (the fields of `author`, and each person's `role`), which
+    it lacked. Adds it only when missing, so the table's own schema carries it after the first run."""
+    record = items_schema["items"].dataType.elementType
+    if "contributor" in record.fieldNames():
+        return items_schema
+    role = ArrayType(StructType([StructField("role", StringType()), StructField("vocabulary", StringType())]))
+    person = StructType(record["author"].dataType.elementType.fields + [StructField("role", role)])
+    record = StructType(record.fields + [StructField("contributor", ArrayType(person))])
+    return StructType([StructField("items", ArrayType(record), f.nullable) if f.name == "items" else f
+                       for f in items_schema.fields])
+
+
+def byline_entries():
+    """The record's `author` list, or, on a peer review that has none, its `contributor` people with a reviewer role as
+    author entries. NULL, as before, when nobody is named: downstream an empty list would outrank another source's byline."""
+    writers = F.transform(
+        F.filter("contributor", lambda c: F.exists(c["role"], lambda r: F.lower(r["role"]).isin(REVIEW_WRITER_ROLES))),
+        lambda c: c.dropFields("role"))
+    return F.when((F.col("type") == "peer-review") & (F.coalesce(F.size("author"), F.lit(0)) <= 0) & (F.size(writers) > 0),
+                  writers).otherwise(F.col("author"))
+
 # COMMAND ----------
 
 # Raw data in single column as items table
@@ -596,7 +628,7 @@ def filter_valid_authors(authors, place_lines=None):
 @dlt.expect("rescued_data_null", "_rescued_data IS NULL")
 def crossref_items():
   # use fixed schema - pipeline breaks with errors to replace structs with strings otherwise
-  current_schema = spark.table("openalex.crossref.crossref_items").schema
+  current_schema = with_contributor(spark.table("openalex.crossref.crossref_items").schema)  # oxjob #3790
 
   return ( spark.readStream
     .format("cloudFiles")
@@ -855,6 +887,7 @@ def crossref_parsed():
              .when(F.expr(TITLE_BLANK_ORIGINAL_TITLE_SET_SQL), F.expr(ORIGINAL_TITLE_SQL))  # oxjob #2160
              .otherwise(F.expr(TITLE_SKIP_PLACEHOLDER_SQL)), 0, MAX_TITLE_LENGTH))  # oxjob #2684
         .withColumn("normalized_title", normalize_title_udf(F.col("title")))
+        .withColumn("author", byline_entries())  # oxjob #3790: a peer review's writers
         .withColumn(
             "authors",
             F.when(
