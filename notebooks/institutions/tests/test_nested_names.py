@@ -8,7 +8,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 sys.path[:0] = [str(ROOT), str(ROOT / "notebooks" / "institutions")]
 
-from affiliation_nested_names import NESTED_KEEP, NESTED_PAIRS, _clauses, nested_name  # noqa: E402
+from affiliation_nested_names import NESTED_KEEP, NESTED_PAIRS, _clauses, nested_name, region_label  # noqa: E402
 from utils.affiliation_matcher.nightly import _folded  # noqa: E402
 
 SBU, SBMU = 48379061, 58048189
@@ -285,3 +285,45 @@ def test_clauses():
 
 def test_keep_pairs_listed():
     assert set(NESTED_KEEP) <= {(inner, outer) for inner, outer, _, _ in NESTED_PAIRS}
+
+
+CAM, UPM, H12O, UAM = 4210139293, 88060688, 4210096227, 63634437
+
+
+@pytest.mark.parametrize("s, ids, want", [
+    # oxjob #4571 (ZD 31996): "Community of Madrid" only as the region of an address: the regional government dropped
+    ("Universidad Politécnica de Madrid, Community of Madrid, Spain", [CAM, UPM], [UPM]),
+    ("Hospital Universitario 12 de Octubre, Madrid, Community of Madrid, Spain;", [H12O, CAM], [H12O]),
+    ("Departamento de Física Teórica, Universidad Autónoma de Madrid, 20849 Madrid, Community of Madrid, Spain", [UAM, CAM], [UAM]),
+    ("Department of Neurology, University Hospital12 de Octubre, Avenida de Córdoba 41, Community of Madrid 28026, Spain",
+     [H12O, CAM], [H12O]),
+    ("Chemistry, CSIC, C/Marie Curie 2, Madrid, Community of Madrid, 28006, Spain", [5, CAM], [5]),
+    ("Compass Lexecon, Madrid, Community of Madrid, Spain", [CAM], []),
+    ("Infectious Disease Department; Hospital Ramón y Cajal; Community of Madrid; Madrid Spain", [7, CAM], [7]),
+    ("ITEFI, Agencia Estatal Consejo Superior de Investigaciones Cientificas, Madrid, Community of Madrid, 28006, Spain",
+     [5, 6, CAM], [5, 6]),
+    # a government body named, or the region as the first clause or inside a longer name: kept (the answer before)
+    ("Community of Madrid", [CAM], [CAM]),
+    ("Community of Madrid, Spain", [CAM], [CAM]),
+    ("Epidemiology Unit, Regional Ministry of Health, Community of Madrid, Madrid, Spain", [CAM, 9], [CAM, 9]),
+    ("Meco Health Centre, Community of Madrid Health Service (SERMAS), 28880 Madrid, Spain", [9, CAM], [9, CAM]),
+    ("Histocompatibility, Blood Center of the Community of Madrid, Madrid, Spain", [CAM], [CAM]),
+    ("Emergency Medical Service of the Community of Madrid (SUMMA112), Madrid, Spain", [CAM], [CAM]),
+    ("Subdirección General de Prevención y Promoción de la Salud, Consejería de Sanidad, Autonomous Community of Madrid, "
+     "C/López de Hoyos, 35, 28002 Madrid, Spain", [CAM], [CAM]),
+    ("Paediatrician at Lavapies Health Centre, Community of Madrid, Ministry of Health, Madrid, Spain", [CAM, 9], [CAM, 9]),
+    ("Vice-counselor of Public Health, Community of Madrid, Madrid, Spain", [CAM], [CAM]),
+    ("Smokers Clinic, Community of Madrid, Spain", [CAM], [CAM]),
+    ("Director of Social and Health Coordination, Community of Madrid, Madrid, Spain", [CAM], [CAM]),
+    ("Surveillance Branch, Community of Madrid, Spain", [CAM], [CAM]),
+    ("Sport Medical Center Madrid Community of Madrid Spain", [CAM], [CAM]),
+    ("Surgery Madrid Community of Madrid Universidad Autonoma de Madrid Facultad de Medicina", [CAM, UAM], [CAM, UAM]),
+    # the region printed but the government not chosen, or other ids only: untouched
+    ("Universidad Politécnica de Madrid, Community of Madrid, Spain", [UPM], [UPM]),
+    ("Universidad Politécnica de Madrid, Madrid, Spain", [UPM, CAM], [UPM, CAM]),
+    (None, [CAM], [CAM]),
+    ("Universidad Politécnica de Madrid, Community of Madrid, Spain", [str(CAM), str(UPM)], [str(UPM)]),  # string ids
+])
+def test_region_label(s, ids, want):
+    assert region_label(s, ids) == want
+    assert nested_name(s, ids) == want  # nested_name runs region_label first
