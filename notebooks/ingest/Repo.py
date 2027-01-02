@@ -2271,8 +2271,9 @@ def repo_enriched_zbmath():
     return enrich_hal_tei(dlt.read_stream("repo_parsed_zbmath"))
 
 # oxjob #4562: Korea Citation Index articles without a DOI, rank 2 like HAL TEI (one _sequence type for every flow); their own
-# stream and flow (#1786). Ordinary title-and-author keys, except where the key is 20 characters or fewer: a full Korean
-# title is often 8 to 15 characters, and match_locations_by_identifier starts a work only from a longer key, so those records
+# stream and flow (#1786). Ordinary title-and-author keys, except where the key is 20 characters or fewer:
+# match_locations_by_identifier starts a work only from a longer key. In the dry run that was 4,289 of 99,444 records, mostly
+# titles in Chinese characters (the key splits each Korean syllable into 2 or 3 letters, so few Korean titles are short); those
 # key on their own KCI id ('kci-article:ART002936556'), as #2785's Chinese journal records do. The location matcher sees every
 # record first, whatever its key.
 @dlt.table(name="repo_enriched_kci",
