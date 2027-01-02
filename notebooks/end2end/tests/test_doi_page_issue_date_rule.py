@@ -100,6 +100,39 @@ def test_one_row_per_work_and_a_full_online_day():
     assert "REGEXP_EXTRACT(j.doi, '^[^/]+/(.*)$', 1) RLIKE" in DATES               # the DOI's suffix, not its prefix
 
 
+def publisher_year(values, today=D(2026, 12, 19)):
+    """The publisher half of the page CTE (oxjob #4152): the year one value states, or None."""
+    pattern = re.search(r"REGEXP_EXTRACT\(GET\(publisher_dates, 0\), '([^']+)', 1\)", DATES).group(1)
+    empty = re.search(r"GET\(publisher_dates, 0\) RLIKE '([^']+)'", DATES).group(1)
+    m = re.match(pattern, values[0]) if len(values) == 1 and not re.match(empty, values[0]) else None
+    return int(m.group(1)) if m and int(m.group(1)) <= today.year else None
+
+
+def test_publisher_years():
+    assert publisher_year(['1957/01/01']) == 1957                         # 10.1002/bs.3830020303, 'The Concept of Power'
+    assert publisher_year(['1955']) == 1955 and publisher_year(['1880/03']) == 1880 and publisher_year(['1871/12/01']) == 1871
+    assert publisher_year(['1939/01/12']) == 1939                         # Wiley prints some dates year/day/month: only the year is read
+    assert publisher_year(['1728001234']) is None                         # seconds since 1970, not the year 1728
+    assert publisher_year(['1970/01/01']) is None and publisher_year(['1970']) == 1970
+    assert publisher_year(['Vol. 60 (2005)']) is None and publisher_year(['2011-2012']) is None and publisher_year(['1957', '1958']) is None
+
+
+def test_publisher_pages():
+    five = "('10.1159', '10.1111', '10.1002', '10.7202', '10.1055')"
+    assert TAGS.count("SUBSTRING_INDEX(native_id, '/', 1) IN " + five) == 1 and TAGS.count("SUBSTRING_INDEX(doi, '/', 1) IN " + five) == 1
+    assert 'AND NOT journal_software AS publisher_page' in TAGS
+    assert 'WHERE SIZE(publisher_dates) > 0 AND SIZE(citation_dates) = 0)' in DATES      # an OJS page decides alone
+    assert 'WHERE SIZE(publisher_page_dois) = 0 OR publisher_page_dois = ARRAY(doi)' in DATES
+    guard = DATES[DATES.index("AND (j.site = 'ojs' OR ("):DATES.index('-- digitised back catalogues: a journal')]
+    for part in ["j.type = 'journal-article'", 'COALESCE(j.issue_print_year, j.issue_year) - j.issue_year <= 1',   # never over a print date
+                 'j.work_id NOT IN (SELECT work_id FROM openalex.works.backfile_online_pubmed_dates']:
+        assert part in guard, part
+    for part in ['ON r.site = j.site AND', 'JOIN batches b ON b.site = c.site AND', 'GROUP BY 1, 2, 3 HAVING COUNT(DISTINCT issue_year) >= 3']:
+        assert part in DATES, part                                        # the two kinds of page never mix, so the OJS rows stay as they were
+    at = lambda name: next(i for i, s in enumerate(INPUTS) if TABLE + name in s)
+    assert at('backfile_online_pubmed_dates') < at('doi_page_issue_dates')
+
+
 def test_main_statement():
     # its row reaches the statement through work_date_fixes, the one join of all the date lookups (oxjob #2856)
     assert MAIN.count("SELECT work_id, 'dpd', online_date, issue_date, CAST(NULL AS INT) FROM openalex.works.doi_page_issue_dates") == 1
