@@ -185,6 +185,20 @@ SELECT t.provenance, t.native_id_namespace, t.native_id,
              AND length(t.merge_key.title_author) <= 20 AND instr(t.merge_key.title_author, '_') > 0
              AND length(regexp_replace(t.title, '[^一-龥]', '')) >= 6
             THEN concat('chinese-journal:', t.native_id)
+            -- oxjob #4575: the same for every other repository record whose title key has an author, 20 characters or fewer and
+            -- at least 6 Chinese or Japanese characters in its title: its key becomes its own id, so it can start its own work
+            -- and never pools with another by title. The rule of 3 Sep 2026 (oxjob #969): every record gets a work, however
+            -- short its title, and a key of 20 characters or fewer is never used to merge. First-sight records still go to the
+            -- location matcher first. Left as they were: types other (covers, contents pages) and dataset (specimen photos), OSF
+            -- projects, whole journal issues (raw type journal) and Taiwanese teacher-qualification files. Revert: delete this WHEN.
+            WHEN t.provenance IN ('repo', 'repo_backfill')
+             AND NULLIF(t.merge_key.doi, '') IS NULL AND NULLIF(t.merge_key.pmid, '') IS NULL
+             AND (NULLIF(t.merge_key.arxiv, '') IS NULL OR t.merge_key.arxiv = 'arXiv:')
+             AND length(t.merge_key.title_author) <= 20 AND split_part(t.merge_key.title_author, '_', 2) <> ''
+             AND length(regexp_replace(split_part(t.merge_key.title_author, '_', 1), '[^ぁ-ヿ㐀-鿿]', '')) >= 6
+             AND COALESCE(t.type, '') NOT IN ('other', 'dataset') AND lower(COALESCE(t.raw_type, '')) NOT IN ('project', 'journal')
+             AND COALESCE(t.title, '') NOT LIKE '%教師資格審查資料%'
+            THEN concat('short-title:', t.native_id)
             ELSE NULLIF(t.merge_key.title_author, '') END AS title_author,
        -- oxjob #880: curated junk titles never merge or mint on the title tier
        (bt.title IS NOT NULL) AS bad_title,
