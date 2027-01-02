@@ -10,8 +10,9 @@ Four layouts, one output shape (`empty_record` lists the keys):
   grant-xml-4.x, app-xml-4.x   2005 on
 
 Only the front-page block is ever parsed as XML, so nothing in claims, figures or description can leak into a field or
-break a record. Two things are read outside it: whether an abstract exists, and government_interest, which the office
-prints in a marked section of the description (`_government`). Structures were checked against the office's DTDs. Standard library only, no network: DOCTYPEs and external entities are dropped unread.
+break a record. Two things are read outside it: the abstract, and government_interest, which the office prints in a
+marked section of the description (`_government`). Structures were checked against the office's DTDs. Standard library
+only, no network: DOCTYPEs and external entities are dropped unread.
 
 Good to know when using the output:
 - application_number is the file's own text. Green Book's ends in a check digit (5184541 is application 518,454);
@@ -19,6 +20,8 @@ Good to know when using the output:
 - Green Book related documents: child_number None means this patent's own application.
 - Green Book and the 2.x grants leave out the country of US addresses; it is filled in as US when a state is given.
 - A parent that also has a PCT number gives two related documents, same relation and child, one per number.
+- title and abstract are the office's words, unchanged: only tags go and white space collapses (oxjob #4564: they may be
+  served only word for word). Paragraphs of an abstract are joined by a newline.
 - government_interest keeps the section's heading ("STATEMENT REGARDING FEDERALLY SPONSORED RESEARCH ...") when printed.
 - `type` is the office's code for an assignee (02 US company, 03 foreign company, 04 US person, 05 foreign person,
   06 US government, 07 foreign government, 08 county, 09 state; a leading 1 means part interest), and the printed
@@ -131,7 +134,7 @@ def empty_record():
     return {
         "publication_number": None, "kind": None, "doc_type": None,
         "application_number": None, "application_series": None, "filing_date": None, "publication_date": None,
-        "title": None, "abstract_present": False,
+        "title": None, "abstract": None,
         "inventors": [], "assignees": [], "applicants": [],
         "us_classes": [], "ipc": [], "cpc": [],
         "patent_citations": [], "literature_citations": [],
@@ -344,10 +347,15 @@ def _parse_greenbook(raw, rec):
         elif group == "GOVT":
             rec["government_interest"] = _clean(" ".join(text for _, text in fields))
         elif group == "ABST":
-            rec["abstract_present"] = any(text.strip() for _, text in fields)
+            rec["abstract"] = "\n".join(filter(None, (_clean(text) for _, text in fields))) or None
 
 
 # ---------------------------------------------------------------- shared by the three XML layouts
+
+# ISO 8879's Greek letters (isogrk1), used in 2001-04 files and unknown to HTML: &mgr; is a mu
+GREEK = dict(zip("a b g d e z ee th i k l m n x o p r s t u ph kh ps oh".split(), "αβγδεζηθικλμνξοπρστυφχψω"))
+GREEK = {name + "gr": c for n, c in GREEK.items() for name, c in ((n, c), (n.upper(), c.upper()))} | {"sfgr": "ς"}
+
 
 def _entity(m):
     name = m[1]
@@ -360,7 +368,7 @@ def _entity(m):
             return "&amp;" + name + ";"
         ok = n in (9, 10, 13) or 32 <= n < 0xD800 or 0xE000 <= n < 0xFFFE or 0x10000 <= n < 0x110000
         return f"&#{n};" if ok else ""
-    char = html.entities.html5.get(name + ";")
+    char = html.entities.html5.get(name + ";") or GREEK.get(name)
     return "".join(f"&#{ord(c)};" for c in char) if char else f"&amp;{name};"
 
 
@@ -379,9 +387,15 @@ def _front_page(raw, tag):
     return ET.fromstring(block)
 
 
-def _has_abstract(raw, tag):
-    m = re.search(rf"<{tag}[\s>].*?</{tag}>", raw, re.S)
-    return bool(m and re.sub(r"<[^>]*>", "", m[0]).strip())
+def _plain(markup):
+    """Text of a piece of markup that isn't parsed as XML: tags dropped, entities decoded."""
+    return _clean(html.unescape(re.sub(r"&(#?\w[\w.-]*);", _entity, re.sub(r"<[^>]*>", "", markup))))
+
+
+def _abstract(raw, tag):
+    m = re.search(rf"<{tag}(?:\s[^>]*)?>(.*?)</{tag}>", raw, re.S)
+    parts = re.split(r"</(?:p|PARA|paragraph[\w-]*)>", m[1]) if m else []
+    return "\n".join(filter(None, map(_plain, parts))) or None
 
 
 def _government(raw, tag):
@@ -391,7 +405,7 @@ def _government(raw, tag):
     if not m:
         return None
     text = re.sub(r"</(?:p|heading|H|PARA|paragraph[\w-]*)>", " ", m[1])  # so a heading doesn't run into its text
-    return _clean(html.unescape(re.sub(r"&(#?\w[\w.-]*);", _entity, re.sub(r"<[^>]*>", "", text))))
+    return _plain(text)
 
 
 def _text(node, path=None):
@@ -450,7 +464,7 @@ def _parse_sgml(raw, rec):
     rec["application_number"], rec["application_series"] = _text(bib, "B200/B210"), _text(bib, "B200/B211US")
     rec["filing_date"] = _date(_text(bib, "B200/B220"), rec)
     rec["title"] = _text(bib, "B500/B540")
-    rec["abstract_present"] = _has_abstract(raw, "SDOAB")
+    rec["abstract"] = _abstract(raw, "SDOAB")
     rec["government_interest"] = _government(raw, "GOVINT")
     for node in bib.iterfind("B300/*"):
         if node.tag == "B310":
@@ -534,7 +548,7 @@ def _parse_pap(raw, rec):
     rec["application_series"] = _text(bib, "domestic-filing-data/application-number-series-code")
     rec["filing_date"] = _date(_text(bib, "domestic-filing-data/filing-date"), rec)
     rec["title"] = _text(bib, "technical-information/title-of-invention")
-    rec["abstract_present"] = _has_abstract(raw, "subdoc-abstract")
+    rec["abstract"] = _abstract(raw, "subdoc-abstract")
     rec["government_interest"] = _government(raw, "federal-research-statement")
     for node in bib.iterfind("foreign-priority-data"):
         rec["foreign_priority"].append({"country": _text(node, "country-code"),
@@ -631,7 +645,7 @@ def _parse_v4(raw, rec):
     rec["application_series"] = _text(bib, "us-application-series-code")
     rec["filing_date"] = _date(_text(app, "date"), rec)
     rec["title"] = _text(bib, "invention-title")
-    rec["abstract_present"] = _has_abstract(raw, "abstract")
+    rec["abstract"] = _abstract(raw, "abstract")
     rec["government_interest"] = _government(raw, "GOVINT|federal-research-statement")
     for node in bib.iterfind("priority-claims/priority-claim"):
         rec["foreign_priority"].append({"country": _text(node, "country"), "number": _text(node, "doc-number"),

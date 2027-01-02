@@ -59,7 +59,7 @@ def test_real_patents_match_an_independent_count(path):
     rec = up.parse_record(raw)
     assert [len(rec[k]) for k in LISTS] == regex_counts(raw)
     assert set(rec) == set(up.empty_record())
-    assert rec["parse_warnings"] == [] and rec["abstract_present"] is True
+    assert rec["parse_warnings"] == [] and len(rec["abstract"]) > 40
     number = re.search(r"US0*(\d+)", os.path.basename(path))[1]
     assert rec["publication_number"].split("-")[1] == number
 
@@ -121,11 +121,11 @@ def test_a_bad_record_is_counted_and_the_file_goes_on():
 
 def test_latin1_entities_and_unclosed_sgml_tags():
     raw = small("US06336130.xml").replace("<CITED-BY-EXAMINER/>", "<CITED-BY-EXAMINER>").replace("<B597US/>", "<B597US>")
-    raw = raw.replace("Arrangement for", "&mgr; Ångström &eacute; A&B &#x1;for").replace('<?xml version="1.0" encoding="UTF-8"?>\n', "")
+    raw = raw.replace("Arrangement for", "&mgr; &zzunknown; Ångström &eacute; A&B &#x1;for").replace('<?xml version="1.0" encoding="UTF-8"?>\n', "")
     (_, one), (_, two) = up.iter_records((raw + raw).encode("latin-1"))
     assert one == two == raw
     rec = up.parse_record(one)
-    assert rec["title"].startswith("&mgr; Ångström é A&B for improving")
+    assert rec["title"].startswith("μ &zzunknown; Ångström é A&B for improving")
     assert sum(c["cited_by"] == "examiner" for c in rec["patent_citations"]) == 5
 
 
@@ -188,3 +188,8 @@ def test_v4_parts_no_sample_has():
     cited_by = [c["cited_by"] for c in rec["patent_citations"] + rec["literature_citations"]]
     assert "third_party" in cited_by and "unspecified" in cited_by
     assert rec["parse_warnings"] == ["citation category 'odd words'"]
+
+
+def test_greek_letters_and_abstract_words():
+    assert up._plain("5 &mgr;m, &OHgr; and &bgr;<SB>2</SB> &lt; &agr;") == "5 μm, Ω and β2 < α"
+    assert up._abstract("<abstract id='a'><p>One &amp; two.</p><p>Three</p></abstract>", "abstract") == "One & two.\nThree"
