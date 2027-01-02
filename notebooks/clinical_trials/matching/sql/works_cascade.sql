@@ -160,10 +160,16 @@ primary_candidates AS (
     CAST(NULL AS STRING) AS v_pn_first,
     CAST(NULL AS STRING) AS v_pn_last,
     CAST(NULL AS STRING) AS v_kind
-  FROM signal_reps e
-  JOIN openalex.authors.authors_for_matching alm
+  -- oxjob #1642 (2 Jan 2027): every name is split over 128 tasks by profile (a profile has one salt, a seat tuple carries all
+  -- 128), so each pair still comes out exactly once. One task used to build a whole name: 'y wang' alone made 1.8B of night
+  -- 2027-01-02's 29B pairs and ran over an hour (task timeout 130 min). The numbered REPARTITION stays: without it adaptive
+  -- execution merges the pieces back into a few tasks. Revert: join signal_reps to authors_for_matching on block_key alone.
+  FROM (SELECT /*+ REPARTITION(2048, block_key, salt) */ tuple_key, block_key, salt
+        FROM (SELECT tuple_key, block_key, EXPLODE(SEQUENCE(0, 127)) AS salt FROM signal_reps WHERE block_key != '')) e
+  JOIN (SELECT /*+ REPARTITION(2048, block_key, salt) */ *
+        FROM (SELECT *, CAST(PMOD(XXHASH64(author_id), 128) AS INT) AS salt FROM openalex.authors.authors_for_matching WHERE block_key != '')) alm
     ON alm.block_key = e.block_key
-    AND e.block_key != ''
+    AND alm.salt = e.salt
 ),
 
 -- 3b. Variant reach (oxjob #1341): any key the seat carries (primary + alternates) that a profile
@@ -225,9 +231,10 @@ variant_ids AS (
     MIN_BY(fk.first,   sk.key) AS v_cand_first,
     MIN_BY(fk.last,    sk.key) AS v_cand_last,
     MIN_BY(CONCAT(sk.s_kind, '|', fk.k_kind), sk.key) AS v_kind
-  FROM seat_keys sk
-  JOIN profile_keys fk
-    ON fk.key = sk.key
+  -- oxjob #1642: split over 32 tasks a key, as in primary_candidates ('j lee' alone is ~0.6B pairs on a Chinese-journal night)
+  FROM (SELECT /*+ REPARTITION(2048, key, salt) */ * FROM (SELECT *, EXPLODE(SEQUENCE(0, 31)) AS salt FROM seat_keys)) sk
+  JOIN (SELECT /*+ REPARTITION(2048, key, salt) */ * FROM (SELECT *, CAST(PMOD(XXHASH64(author_id), 32) AS INT) AS salt FROM profile_keys)) fk
+    ON fk.key = sk.key AND fk.salt = sk.salt
     AND NOT (sk.is_primary AND fk.is_primary)
     -- allowed reading pairs only (see the kinds comment above)
     AND sk.s_kind <> 'reversed_middle' AND fk.k_kind <> 'reversed_middle'
