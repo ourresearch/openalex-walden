@@ -96,6 +96,12 @@ def test_issue_rule():
     assert [(i, issue(i)) for i, _ in ISSUES] == ISSUES
 
 
+ISSUE_SQL = ("NULLIF(COALESCE(s.issue, CASE WHEN s.volume IS NULL AND rpv.volume IS NOT NULL THEN rpv.issue "
+             "WHEN s.volume IS NULL AND rpv.link_year IS NOT NULL THEN IF(rpv.link_year = s.publication_year, rpv.issue, NULL) "
+             "WHEN s.indexed_in_crossref THEN NULL "
+             "WHEN s.volume IS NULL OR (s.volume = rpv.volume AND rpv.fills_beside_volume) THEN rpv.issue END), '') AS issue")
+
+
 def test_main_statement_fills_only():
     main = next(c for c in cells() if 'CREATE OR REPLACE TABLE openalex.works.openalex_works_base' in c
                 or 'LEFT JOIN openalex.works.crossref_article_numbers crn' in c)
@@ -103,7 +109,8 @@ def test_main_statement_fills_only():
     # oxjob #3496 wraps both in NULLIF(..., ''): a record's placeholder volume / issue ('') is served NULL, unfilled
     assert ("NULLIF(COALESCE(s.volume, IF(s.issue IS NULL OR rpv.issue IS NULL OR s.issue = rpv.issue, rpv.volume, NULL)), '') AS volume"
             in main)
-    assert "NULLIF(COALESCE(s.issue, IF(s.volume IS NULL, rpv.issue, NULL)), '') AS issue" in main
+    # oxjob #4052: issues stated without a volume, and beside an equal volume; the record's own issue always comes first
+    assert ISSUE_SQL in ' '.join(main.split())
     # the table is built before the statement that reads it
     order = cells()
     assert order.index(CELL) < order.index(main)
@@ -272,6 +279,90 @@ def test_tied_pages_rule():
     assert work_value({'a': [('7', '2')], 'b': [('7', None)]}) == ('7', None)
     assert work_value({'a': [('7', '2')], 'b': [('7', '02')]}) == ('7', '2')
     assert work_value({'a': [(None, '2')]}) is None
+
+
+# ---- oxjob #4052: issues stated by pages without a volume, Digital Commons links and CNKI file names
+
+CNKI_RX = next(r for r in RX if r.startswith('(?i)cnki'))
+DC_RX = next(r for r in RX if r.startswith('/vol('))
+HELD = set(re.findall(r"'([A-Z]{4})'", CELL[CELL.index('SUBSTR(cnki_file, 1, 4) IN ('):]))
+
+
+def cnki(url):
+    """The cell's (link_year, issue) for one CNKI link, None when it states none or its journal code is held out."""
+    f = extract(CNKI_RX, url).upper()
+    if not f or f[:4] in HELD or not f[8:10].isdigit() or not 1 <= int(f[8:10]) <= 53:
+        return None
+    return int(f[4:8]), str(int(f[8:10]))
+
+
+def digital_commons(url):
+    """The cell's (volume, issue) for one Digital Commons link."""
+    m = re.search(DC_RX, url)
+    return (m.group(1).lstrip('0') or None, m.group(2).lstrip('0')) if m and m.group(2).lstrip('0') else None
+
+
+def served_issue(volume, issue, year, in_crossref, rpv):
+    """The main statement's issue (ISSUE_SQL). rpv = (volume, issue, link_year, fills_beside_volume) or None."""
+    rv, ri, link_year, beside = rpv or (None, None, None, None)
+    if issue is not None:
+        return issue or None
+    if volume is None and rv is not None:
+        return ri
+    if volume is None and link_year is not None:
+        return ri if link_year == year else None
+    if in_crossref:
+        return None
+    return ri if volume is None or (volume == rv and beside) else None
+
+
+def test_cnki_file_name():
+    base = 'https://en.cnki.com.cn/Article_en/CJFDTOTAL-%s.htm'
+    assert cnki(base % 'ZDZC200704026') == (2007, '4')                     # W2369521822
+    assert cnki('https://oversea.cnki.net/kcms/detail/detail.aspx?dbcode=CJFD&filename=ZZZZ200702020') == (2007, '2')
+    assert cnki('http://www.cnki.com.cn/Article/CJFDTotal-XYJJ20125203C.htm') == (2012, '52')
+    for no in ['ZDZC2007S1026', 'ZDZC2007Z1026', 'ZDZC200700026', 'ZDZC200754026',  # supplements, issue 0, over 53
+               'ZGJY20070425001', 'ZDZC20070402601',                                # newspaper and online-first: a full date
+               'AHNY201206011']:                                                    # a held-out journal
+        assert cnki(base % no) is None, no
+    assert cnki('https://cn/article/doi/10.14135/j.cnki.1006-3080.20190404001') is None
+    assert len(HELD) == 149
+
+
+def test_digital_commons_link():
+    assert digital_commons('https://digitalcommons.unl.edu/jfo/vol69/iss2/8') == ('69', '2')
+    assert digital_commons('https://scholar.example.edu/x/vol0/iss5/3') == (None, '5')
+    assert digital_commons('https://scholar.example.edu/x/vol2015/iss1/3') == ('2015', '1')
+    assert digital_commons('https://scholar.example.edu/x/vol7/iss0/3') is None
+    assert digital_commons('https://digitalcommons.unl.edu/etd/12') is None
+
+
+def test_issue_fill_only():
+    cn = (None, '4', 2007, False)
+    assert served_issue(None, None, 2007, False, cn) == '4'
+    assert served_issue(None, None, 2008, False, cn) is None               # another paper's link on a fused work
+    assert served_issue('12', None, 2007, False, cn) is None               # the volume is another record's
+    assert served_issue(None, '5', 2007, False, cn) == '5'                 # a record's issue wins
+    assert served_issue(None, '', 2007, False, cn) is None                 # a record's placeholder stays empty (#3496)
+    page = (None, '33', None, False)
+    assert served_issue(None, None, 2001, False, page) == '33'
+    assert served_issue(None, None, 2001, True, page) is None              # Crossref's record gives no issue
+    both = ('19', '3', None, True)
+    assert served_issue(None, None, 2001, True, both) == '3'               # as before #4052: the volume comes with it
+    assert served_issue('19', None, 2001, False, both) == '3'
+    assert served_issue('18', None, 2001, False, both) is None
+    assert served_issue('19', None, 2001, True, both) is None
+    assert served_issue('19', None, 2001, False, ('19', '3', None, False)) is None   # DOAJ alone, or a link
+    assert served_issue('', None, 2001, False, both) is None
+    assert served_issue('19', None, 2001, False, None) is None
+
+
+def test_earlier_rows_come_first():
+    for part in ['SELECT work_id, 1 AS source_rank, volume, issue, CAST(NULL AS INT) AS link_year, fills_beside_volume FROM by_volume',
+                 'QUALIFY has_volume_tag OR NOT COALESCE(BOOL_OR(has_volume_tag) OVER (PARTITION BY pmh_id), FALSE)',
+                 'HAVING BOOL_AND(no_volume) AND SIZE(COLLECT_SET(iss)) = 1 AND COUNT(iss) = COUNT(*)',
+                 'CAST(NULL AS INT), FALSE FROM digital_commons']:
+        assert part in CELL, part
 
 
 def test_no_dollar_in_sql():
