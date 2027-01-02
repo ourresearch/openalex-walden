@@ -106,7 +106,7 @@ def test_skips_and_one_row_per_key():
 
 
 def test_rebuild_serves_it_for_repository_records_only():
-    assert 'COALESCE(spt.title_out, pte.title_out, sub.title_out, act.title_out, t.title)' in REBUILD  # #1161's spt first
+    assert 'COALESCE(spt.title_out, cct.title_out, pte.title_out, sub.title_out, act.title_out, t.title)' in REBUILD  # #1161's spt first
     join = REBUILD[REBUILD.index('LEFT JOIN ' + TABLE + ' act'):]
     join = join[:join.index('),')]
     assert "t.provenance IN ('repo', 'repo_backfill')" in join and 't.title = act.title_in' in join

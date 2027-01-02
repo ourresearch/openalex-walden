@@ -133,7 +133,7 @@ def test_cell_guards_in_place():
 
 
 def test_rebuild_serves_title_out_first():
-    assert 'COALESCE(spt.title_out, pte.title_out, sub.title_out, act.title_out, t.title)' in REBUILD
+    assert 'COALESCE(spt.title_out, cct.title_out, pte.title_out, sub.title_out, act.title_out, t.title)' in REBUILD
     join = REBUILD[REBUILD.index('LEFT JOIN openalex.works.shafr_page_titles spt'):]
     join = join[:join.index('LEFT JOIN', 10)]
     for cond in ("t.provenance = 'crossref'", 't.native_id = spt.native_id', 't.title = spt.title_in'):
