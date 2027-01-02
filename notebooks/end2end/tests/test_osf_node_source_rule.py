@@ -34,8 +34,9 @@ def test_cell_after_every_tier_before_the_write():
     hal = next(j for j, s in enumerate(CELLS) if s.startswith('-- HAL copies (oxjob #2925'))
     write = next(j for j, s in enumerate(CELLS) if 'CREATE OR REPLACE TABLE openalex.works.locations_w_sources' in s)
     assert hal < i < write
-    # nothing between this cell and the write touches location_sources again
-    assert not any('location_sources' in s and 'locations_w_sources' not in s for s in CELLS[i + 1:write])
+    # nothing between this cell and the write touches these copies again: a later rule (#4157, SPIE) reads Crossref rows only
+    later = [s for s in CELLS[i + 1:write] if 'location_sources' in s and 'locations_w_sources' not in s]
+    assert all("ON target.provenance = 'crossref'\n   AND " in s for s in later)
 
 
 def test_cell_moves_only_node_copies_still_on_osf_preprints():
