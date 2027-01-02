@@ -21,6 +21,11 @@ CHANGED: CHECK YOUR CODE
 - Works: about 42 million ids were removed since October, around two thirds of them merged into another work. With the new works added, the total goes from 465 million to about 450 million.
 - Awards: copies of the same grant are now one award, such as the yearly records of an NIH project. The total goes from 17.9 million to about 15.7 million.
 
+COUNTS THAT CHANGE
+- Institutions: this table compares each institution's works and articles in the 14 October 2026 release and in our data of 1 January 2027, for each publication year from 2016 to 2025. Articles are the types article and review, child institutions are included, and institutions with under 100 works are left out. We put in the final numbers after the release. https://openalex-merges.s3.amazonaws.com/institution-counts-january-2027.zip
+- Institutions: of those with 1,000 or more works in a year, about one in five has over 10% more or fewer works for that year than in October. The typical change in articles is -6% for 2016, -3% for 2021 and under -1% for 2025. Duplicates were merged, some articles got a more exact type, such as conference abstract, and affiliations were matched again.
+- Works (authorships): an affiliation that names only a hospital now counts for that hospital. It counts for the university too only when ROR lists the hospital as a child of the university, not when it lists them as related. More than 600,000 works lost a university this way. A few medical universities have about half the 2021 articles they had in October.
+
 NEW FIELDS AND FILES
 - references/ holds the reference lists of about 178 million works. A reference we couldn't match to a work has a null work_id. Its folders are dated by when the list changed, not the work, and it runs one day behind works. https://help.openalex.org/data/works/references/
 - merged_ids.csv.gz, in the works, authors, sources and institutions folders, gives each merged id and the id it now lives under.
@@ -60,6 +65,7 @@ FIXED
 - Authors: about 59,000 profiles named from a library catalogue are corrected: "Georges Mazet", not "Georges. Auteur du texte Mazet". Some author names on works regain missing letters.
 - Authors: about 25,000 profiles, mostly organization names, no longer get a new id every week. If an author id you stored is gone, look its works up again.
 - Authors, sources, institutions, funders and publishers: cited_by_count in counts_by_year again counts the citations received in that year, starting in 2012. Since November 2025 it had counted the citations of works published in that year, so recent years looked too low.
+- Works: a review comment on a Copernicus preprint, published since January 2021, no longer lists the reviewed paper's references as its own. Crossref holds that copy on the comment. About 3.2 million citations are gone, and about 450,000 works have fewer.
 - Many smaller corrections are not listed here.
 
 ALREADY IN THE 14 OCTOBER 2026 RELEASE, NOT LISTED THEN
