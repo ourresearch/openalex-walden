@@ -234,7 +234,7 @@ def test_a_brazilian_tax_number_goes():
 
 def test_a_student_staff_or_national_number_goes():
     for raw, want in [('Jane Doe, NIM.: 12345678901', 'Jane Doe'), ('Jane Doe, NIM. 1234 5678', 'Jane Doe'), ('ROE, NIM, 12345678', 'ROE'), ('Jane Doe, NIM123456789', 'Jane Doe'), ('Dra.Jane Doe, M.Si., NIDN. 0123456789', 'Dra.Jane Doe, M.Si.'),
-                      ('JANE DOE , 1234567890', 'JANE DOE'), ('1234567890, JANE DOE', 'JANE DOE'), ('NIM.: 12345678901 Jane Doe', 'Jane Doe'), ('Jane Doe, 123456789 N', 'Jane Doe'), ('Jane Doe, 123456789/M', 'Jane Doe'), ('Doe, Jane (12345678)', 'Doe, Jane'),
+                      ('JANE DOE , 1234567890', 'JANE DOE'), ('1234567890, JANE DOE', 'JANE DOE'), ('NIM.: 12345678901 Jane Doe', 'Jane Doe'), ('Jane Doe, 123456789 N', 'Jane Doe'), ('Jane Doe, 123456789/M', 'Jane Doe'), ('Doe, Jane (12345678)', 'Doe, Jane'), ('Jane Doe (1968-) (12345678)', 'Jane Doe'),
                       ('Doe, Jane\x3b-DOEJ900101MDFRRN09', 'Doe, Jane'), ('JANE DOE DOEJNA90A41F205X', 'JANE DOE'), ('Jane Doe (123-45-6789)', 'Jane Doe'), ('123-45-6789, Jane Doe', 'Jane Doe')]:
         assert one(raw) == want, (raw, one(raw))
     for n in ['NIM. 12345678', '12345678901', 'Doe, Jane\x3b 123456', 'user12345678', '1234567890-lab', 'jane-k-123456789', 'Universitas Roe 12345678', 'Jane Doe (Scopus ID 12345678901)', 'http://x.org/12345678',
